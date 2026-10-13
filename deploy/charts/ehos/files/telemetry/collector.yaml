@@ -43,11 +43,14 @@ receivers:
       # collector's memory (#428).
       - type: container
         max_log_size: 1MiB
-  # Closed to every pod by the collector's network rule until the environments are let in.
+  # Open to the environments' workloads only, by the collector's network rule (#454).
+  # A request is read whole before anything can refuse it, so its size is bounded here: 4 MiB, the
+  # most a workload may send at once (#454).
   otlp:
     protocols:
       http:
         endpoint: ${env:POD_IP}:4318
+        max_request_body_size: 4194304
 
 processors:
   memory_limiter:
@@ -74,6 +77,8 @@ processors:
       metadata: [k8s.namespace.name, k8s.pod.name, k8s.pod.uid]
       labels:
         - {tag_name: ehos.application, key: ehos.empowered.house/application, from: pod}
+        # The image the pod runs, by the first 32 hex digits of its digest (#454).
+        - {tag_name: ehos.image, key: ehos.empowered.house/image, from: pod}
         - {tag_name: ehos.pod_managed_by, key: app.kubernetes.io/managed-by, from: pod}
         # An environment is a namespace the operator made and labelled, and admission keeps the
         # operator from changing it (D-55); labelling a namespace takes rights over the cluster,
@@ -98,6 +103,7 @@ processors:
           - set(attributes["ehos.environment"], "{{ .namespace }}") where attributes["k8s.namespace.name"] == "{{ .namespace }}"
           - set(attributes["service.name"], attributes["ehos.application"])
           - set(attributes["deployment.environment.name"], attributes["ehos.environment"])
+          - set(attributes["service.version"], attributes["ehos.image"]) where attributes["ehos.image"] != nil
           - delete_key(attributes, "ehos.pod_managed_by")
           - delete_key(attributes, "ehos.namespace_managed_by")
     trace_statements:
@@ -107,8 +113,10 @@ processors:
   # fields made attributes and loses its raw text, which would still hold what is dropped below
   # (#425); its body becomes its `message` or `msg`. A line that only looks like JSON keeps its
   # text. Keys nested under the names the collector sets are flattened first, so a line cannot show
-  # itself as another application's whatever its shape; flattening stops ten levels down, where a
-  # key can no longer pass for one of them.
+  # itself as another application's whatever its shape. Flattening stops ten levels down, and an
+  # empty key adds no dot, so a chain of empty keys is dropped before and after it; otherwise it
+  # would end in a bare `ehos.application` (#454). Every empty key: a request may hold several, and
+  # deleting one by its name removes only the first (#454).
   # A line that only looks like JSON fails here, as it should; that is no news to log. Alone, so
   # that a failure anywhere else is logged.
   transform/parse:
@@ -127,38 +135,43 @@ processors:
           - delete_key(attributes, "ehos.json")
           - merge_maps(attributes, cache["json"], "insert") where IsMap(cache["json"])
           - merge_maps(attributes, body, "insert") where IsMap(body)
+          - delete_matching_keys(attributes, "^$")
           - flatten(attributes, depth=10)
+          - delete_matching_keys(attributes, "^$")
+          - &reserved delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)(\\.|$)")
           - set(attributes["message"], attributes["msg"]) where attributes["message"] == nil and attributes["msg"] != nil
           - set(body, attributes["message"]) where attributes["message"] != nil
           - set(body, "") where attributes["message"] == nil and IsMap(cache["json"])
           - set(body, "") where IsMap(body) or IsList(body)
           - delete_key(attributes, "msg") where attributes["msg"] == attributes["message"]
           - delete_key(attributes, "message")
-          - delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)(\\.|$)")
   # What usually carries a credential, whatever its case, nesting or place in a list (D-93's net,
   # which catches known shapes, not every leak): a key whose last part names one.
   transform/redact:
     error_mode: ignore
     log_statements:
       - context: log
-        statements: &redact
+        statements: &record
+          - delete_matching_keys(attributes, "^$")
           - flatten(attributes, depth=10)
+          - delete_matching_keys(attributes, "^$")
+          - *reserved
           - &credentials delete_matching_keys(attributes, "(?i)(^|\\.)[^.]*(authorization|cookie|passw(or)?d|secret|token|api[_-]?key|bearer|jwt|credential|private[_-]?key|session[_-]?id)[^.]*(\\.[0-9]+)*$")
+      # The collector's own names are on the resource, where a claim was deleted before the pod was
+      # looked up; only credentials are dropped here.
       - context: resource
-        statements: *redact
+        statements: &redact
+          - delete_matching_keys(attributes, "^$")
+          - flatten(attributes, depth=10)
+          - delete_matching_keys(attributes, "^$")
+          - *credentials
     # A span's events are redacted as the span is. Its links are not: OTTL has no context for them
     # (#433), and EHOS sends none of its own.
     trace_statements:
       - context: spanevent
-        statements:
-          - flatten(attributes, depth=10)
-          - delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)(\\.|$)")
-          - *credentials
+        statements: *record
       - context: span
-        statements:
-          - flatten(attributes, depth=10)
-          - delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)(\\.|$)")
-          - *credentials
+        statements: *record
       - context: resource
         statements: *redact
   batch:

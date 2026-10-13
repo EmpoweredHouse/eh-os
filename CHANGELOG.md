@@ -9,6 +9,17 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- Every workload EHOS deploys is given the log collector's address
+  (`OTEL_EXPORTER_OTLP_ENDPOINT`, OTLP/HTTP), and its environment's network rules let it reach the
+  collector and nothing else in `ehos-system`; metrics, and traces unless a destination is bound,
+  are not exported. Its pods carry the image they run (`ehos.empowered.house/image`), and every
+  line and span they send is attributed to their application, environment and image from the pod,
+  whatever the workload claims. In an environment, only the operator, and the controllers that make
+  its workloads' pods, may set or change those labels on a pod or a pod's template. Upgrading
+  restarts every application once, for the new variables and label (#454).
+
 ### Changed
 
 - Inviting a person again ends every sign-in link they were given before, so a link someone else

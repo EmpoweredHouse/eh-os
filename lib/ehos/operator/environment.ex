@@ -37,7 +37,7 @@ defmodule Ehos.Operator.Environment do
     :ehos_ca,
     :pull_credential
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [telemetry: nil]
 
   @typedoc """
   The installation's settings for every environment, from the chart:
@@ -61,7 +61,10 @@ defmodule Ehos.Operator.Environment do
     * `ehos_ca` — whether the installation's CA is its own, so a workload is given it as
       `EHOS_CA_FILE` from the `ehos-ca` ConfigMap (D-56, D-59);
     * `pull_credential` — the path of the mounted file holding the pull credential for the
-      installation's private registry, in `.dockerconfigjson`'s form, or nil when there is none.
+      installation's private registry, in `.dockerconfigjson`'s form, or nil when there is none;
+    * `telemetry` — where the log collector runs, as `ingress_controller`, with the `"endpoint"`
+      a workload sends OpenTelemetry to and whether it takes `"traces"` (only when the
+      installation sends them on), or nil when the installation collects no logs (D-93).
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
@@ -77,7 +80,8 @@ defmodule Ehos.Operator.Environment do
           issuer: String.t(),
           ingress: %{required(String.t()) => term()},
           ehos_ca: boolean(),
-          pull_credential: Path.t() | nil
+          pull_credential: Path.t() | nil,
+          telemetry: peer() | nil
         }
 
   @typedoc "Where some pods run, and the ports an environment's pods may reach them on."
@@ -131,7 +135,8 @@ defmodule Ehos.Operator.Environment do
          {:ok, domain} <- fetch(map, "domain", &domain?/1, "a lowercase DNS name"),
          {:ok, issuer} <- fetch(map, "issuer", &issuer?/1, "an https or http URL"),
          {:ok, ingress} <- ingress(map),
-         {:ok, ehos_ca} <- fetch(map, "ehosCa", &is_boolean/1, "true or false") do
+         {:ok, ehos_ca} <- fetch(map, "ehosCa", &is_boolean/1, "true or false"),
+         {:ok, telemetry} <- telemetry(map) do
       {:ok,
        %__MODULE__{
          service_account: service_account,
@@ -147,8 +152,24 @@ defmodule Ehos.Operator.Environment do
          issuer: issuer,
          ingress: ingress,
          ehos_ca: ehos_ca,
-         pull_credential: opts[:pull_credential]
+         pull_credential: opts[:pull_credential],
+         telemetry: telemetry
        }}
+    end
+  end
+
+  # D-93: absent or null when the installation collects no logs, a chart from before Stage 15's
+  # step 3 among them.
+  defp telemetry(map) do
+    case Map.get(map, "telemetry") do
+      nil ->
+        {:ok, nil}
+
+      _collector ->
+        with {:ok, peer} <- peer(map, "telemetry"),
+             :ok <- field(peer, "telemetry", "endpoint", &issuer?/1, "an http or https URL"),
+             :ok <- field(peer, "telemetry", "traces", &is_boolean/1, "true or false"),
+             do: {:ok, peer}
     end
   end
 
@@ -324,6 +345,20 @@ defmodule Ehos.Operator.Environment do
       network_policy(name, "ehos-allow-ingress-controller", %{
         "policyTypes" => ["Egress"],
         "egress" => [egress_to(settings.ingress_controller)]
+      })
+    ] ++ telemetry_policy(name, settings)
+  end
+
+  # D-93: a workload sends its traces and logs to the collector, which its Service keeps on the
+  # workload's own node, and to nothing else in ehos-system. An installation that stops collecting
+  # keeps the rule until the namespace goes, admitting pods that no longer run.
+  defp telemetry_policy(_name, %__MODULE__{telemetry: nil}), do: []
+
+  defp telemetry_policy(name, %__MODULE__{telemetry: collector}) do
+    [
+      network_policy(name, "ehos-allow-telemetry", %{
+        "policyTypes" => ["Egress"],
+        "egress" => [egress_to(collector)]
       })
     ]
   end

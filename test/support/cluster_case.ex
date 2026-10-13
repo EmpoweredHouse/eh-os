@@ -243,7 +243,9 @@ defmodule Ehos.ClusterCase do
   tries `target`'s `port` directly, then returns what it printed: `dns-ok`, then `reached` or
   `blocked`. The pod carries `labels`, which network rules may select it by, and, with `owner:`, an
   owner reference that controls it: a pod carrying a workload's selector labels with no controller
-  of its own is adopted and deleted by that workload's controller.
+  of its own is adopted and deleted by that workload's controller. With `as:`, it is created as that
+  user: in an environment, only the operator's workloads' controllers may make a pod with an
+  application's labels (#454).
 
   kube-router programs a new pod's rules a moment after the pod starts, and a connection in that
   moment gets through (G-23): measured on k3s 1.36.4, the first attempt, at once, did; every one
@@ -302,9 +304,11 @@ defmodule Ehos.ClusterCase do
 
     path = write!(manifest, dir)
 
+    as = if opts[:as], do: ["--as", opts[:as]], else: []
+
     # A new namespace's default service account appears a moment after it.
     await("the probe could not be created in #{ns}", 20, fn ->
-      match?({_output, 0}, kubectl(["-n", ns, "create", "-f", path]))
+      match?({_output, 0}, kubectl(as ++ ["-n", ns, "create", "-f", path]))
     end)
 
     await("the probe in #{ns} did not finish", 60, fn ->
@@ -518,6 +522,13 @@ defmodule Ehos.ClusterCase do
       30_000 -> ExUnit.Assertions.flunk("kubectl port-forward did not start:\n#{seen}")
     end
   end
+
+  @doc """
+  The account the ReplicaSet controller makes pods as, which a test impersonates to make a pod with
+  an application's labels in an environment, as its Deployment would (#454).
+  """
+  @spec replicaset_controller() :: String.t()
+  def replicaset_controller, do: "system:serviceaccount:kube-system:replicaset-controller"
 
   @doc "The last line of kubectl's output, after any warnings it merged in; empty when none."
   @spec last_line(String.t()) :: String.t()

@@ -56,6 +56,56 @@ defmodule Ehos.Operator.WorkloadTest do
     end)
   end
 
+  describe "the log collector (D-93)" do
+    test "is where every container sends logs over OTLP/HTTP, and traces only when they go on" do
+      collector = %{
+        "namespace" => "ehos-system",
+        "podLabels" => %{},
+        "ports" => [],
+        "endpoint" => "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318",
+        "traces" => false
+      }
+
+      deployment = deployment(%{}, settings(%{telemetry: collector}))
+
+      for container <- [container(deployment), migration(deployment)] do
+        assert Map.take(variables(container), [
+                 "OTEL_EXPORTER_OTLP_ENDPOINT",
+                 "OTEL_EXPORTER_OTLP_PROTOCOL",
+                 "OTEL_METRICS_EXPORTER",
+                 "OTEL_TRACES_EXPORTER"
+               ]) == %{
+                 "OTEL_EXPORTER_OTLP_ENDPOINT" =>
+                   "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318",
+                 "OTEL_EXPORTER_OTLP_PROTOCOL" => "http/protobuf",
+                 "OTEL_METRICS_EXPORTER" => "none",
+                 "OTEL_TRACES_EXPORTER" => "none"
+               }
+      end
+
+      traced = deployment(%{}, settings(%{telemetry: %{collector | "traces" => true}}))
+      refute Map.has_key?(variables(container(traced)), "OTEL_TRACES_EXPORTER")
+
+      refute Map.has_key?(variables(container(deployment())), "OTEL_EXPORTER_OTLP_ENDPOINT")
+    end
+
+    # #454, D-65: by its image, which changes only when the pods roll anyway.
+    test "attributes the pods to the image they run, which is not in the selector" do
+      labels = deployment()["spec"]["template"]["metadata"]["labels"]
+      assert labels["ehos.empowered.house/image"] == String.duplicate("a", 32)
+
+      refute Map.has_key?(
+               deployment()["spec"]["selector"]["matchLabels"],
+               "ehos.empowered.house/image"
+             )
+    end
+
+    test "names no deployment id on the pods, so a deployment of the same image rolls nothing" do
+      same = deployment(%{"deployment" => "0f8b6a1e-7c55-4bb6-9d0a-3c2f1e9a8b77"})
+      assert same["spec"]["template"] == deployment()["spec"]["template"]
+    end
+  end
+
   describe "the variables (D-56)" do
     test "are exactly D-56's, the secret ones from Secrets, for a workload with a database" do
       assert variables(container(deployment())) == %{

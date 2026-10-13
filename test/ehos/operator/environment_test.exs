@@ -173,9 +173,84 @@ defmodule Ehos.Operator.EnvironmentTest do
       policies = for %{"kind" => "NetworkPolicy"} = policy <- contents, do: policy
       assert length(policies) == 4
     end
+
+    # D-93: a workload reaches the log collector's OTLP port, and nothing else in ehos-system.
+    test "allow egress to the log collector's port when the installation collects logs" do
+      collector = %{
+        "namespace" => "ehos-system",
+        "podLabels" => %{"app.kubernetes.io/component" => "telemetry-collector"},
+        "ports" => [%{"port" => 4318, "protocol" => "TCP"}],
+        "endpoint" => "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318"
+      }
+
+      contents = Environment.contents("production", %{settings() | telemetry: collector})
+
+      assert [policy] =
+               for(
+                 %{"kind" => "NetworkPolicy", "metadata" => %{"name" => "ehos-allow-telemetry"}} =
+                   policy <- contents,
+                 do: policy
+               )
+
+      assert policy["spec"] == %{
+               "podSelector" => %{},
+               "policyTypes" => ["Egress"],
+               "egress" => [
+                 %{
+                   "to" => [
+                     %{
+                       "namespaceSelector" => %{
+                         "matchLabels" => %{"kubernetes.io/metadata.name" => "ehos-system"}
+                       },
+                       "podSelector" => %{
+                         "matchLabels" => %{
+                           "app.kubernetes.io/component" => "telemetry-collector"
+                         }
+                       }
+                     }
+                   ],
+                   "ports" => [%{"port" => 4318, "protocol" => "TCP"}]
+                 }
+               ]
+             }
+    end
   end
 
   describe "settings" do
+    test "read the log collector, and none when the chart names none (D-93)" do
+      assert settings().telemetry == nil
+
+      collector = %{
+        "namespace" => "ehos-system",
+        "podLabels" => %{"app.kubernetes.io/component" => "telemetry-collector"},
+        "ports" => [%{"port" => 4318, "protocol" => "TCP"}],
+        "endpoint" => "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318",
+        "traces" => false
+      }
+
+      read = fn telemetry ->
+        @settings_json
+        |> Jason.decode!()
+        |> Map.put("telemetry", telemetry)
+        |> Jason.encode!()
+        |> Environment.settings({"ehos-system", "ehos-operator"}, "role", @image)
+      end
+
+      assert {:ok, %Environment{telemetry: ^collector}} = read.(collector)
+      assert {:ok, %Environment{telemetry: nil}} = read.(nil)
+
+      assert {:error,
+              "the environment settings' telemetry.endpoint is missing or not an http or https URL"} =
+               read.(Map.put(collector, "endpoint", "collector:4318"))
+
+      assert {:error, "the environment settings' telemetry.ports is missing or not a list"} =
+               read.(Map.delete(collector, "ports"))
+
+      assert {:error,
+              "the environment settings' telemetry.traces is missing or not true or false"} =
+               read.(Map.delete(collector, "traces"))
+    end
+
     test "are read from the chart's JSON" do
       settings = settings()
 

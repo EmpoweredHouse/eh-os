@@ -179,7 +179,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_ENVIRONMENT_SETTINGS
-            value: '{"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"domain":"ehos.localhost","ehosCa":false,"ingress":{"annotations":{},"className":"traefik","tls":false},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"issuer":"https://ehos.localhost","limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"2Gi"},"type":"Container"}],"quota":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"}}'
+            value: '{"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"domain":"ehos.localhost","ehosCa":false,"ingress":{"annotations":{},"className":"traefik","tls":false},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"issuer":"https://ehos.localhost","limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"2Gi"},"type":"Container"}],"quota":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"},"telemetry":{"endpoint":"http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318","namespace":"ehos-system","podLabels":{"app.kubernetes.io/component":"telemetry-collector","app.kubernetes.io/instance":"ehos","app.kubernetes.io/name":"ehos"},"ports":[{"port":4318,"protocol":"TCP"}],"traces":false}}'
       # D-54: the image a binding's grants Job runs is the operator's own, by digest.
       - contains:
           path: spec.template.spec.containers[0].env
@@ -211,6 +211,18 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
           pattern: '"ehosCa":true'
+
+  # D-93, #454: no collector, no address for the workloads and no rule to it.
+  - it: names no log collector when the installation collects no logs
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      telemetry.enabled: false
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"telemetry":null'
 
   - it: refuses an ingress class or an annotation that is not a string's, which reach the policy
     set:

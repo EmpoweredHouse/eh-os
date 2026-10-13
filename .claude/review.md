@@ -137,6 +137,10 @@ Look for these on purpose; each one has already happened here.
   `app.kubernetes.io/managed-by` is guarded by its value only.
 - A policy on cert-manager's `Certificate` leaves `CertificateRequest` and Kubernetes'
   `CertificateSigningRequest`, which cert-manager signs too.
+- An OTLP request may repeat a key, and deleting a key by its name (`delete_key`, an attributes
+  processor's `key`) removes only the first, moving the last key into its place. Delete by a
+  pattern (`delete_matching_keys`), and test with the key three times: #454's forged environment
+  reached the store with two deletions in its way.
 
 **Tests against a cluster**
 

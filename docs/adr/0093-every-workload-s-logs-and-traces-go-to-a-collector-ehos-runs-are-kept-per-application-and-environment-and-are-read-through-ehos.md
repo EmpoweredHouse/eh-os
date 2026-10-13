@@ -123,6 +123,15 @@ What it consists of:
   in `ehos-system`, and drops anything else on the node. The tenant now trusts those labels, so the
   stage proves that only the operator can set them on a pod in an environment's namespace, as the
   operator's admission policy already bounds what the operator itself writes there (D-55).
+
+  *Clarification, 13 October 2026 (the user's choice, Stage 15's step 3, #454):* the label the
+  operator adds names the pod's image, `ehos.empowered.house/image`, the first 32 hex digits of its
+  digest, and the collector sets `ehos.image` and `service.version` from it, not a deployment's id.
+  An id on the pod would roll every workload at each deployment of the same image, which
+  [D-65](0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)
+  keeps from happening; `--deployment <id>` reads that deployment's image. An admission policy,
+  `ehos-environment-labels`, lets only the operator and the controllers that make its workloads'
+  pods set or change those labels in an environment.
 - **The store keeps each application × environment apart** as the store's own tenant, so that a
   query names one tenant and cannot return another's lines. EHOS's own workloads are one more
   tenant, `ehos-system`. Retention is a setting of the installation, seven days unless set.

@@ -228,6 +228,7 @@ refuses rather than start an operator with no quota or network rules to apply.
 {{- define "ehos.environmentSettings" -}}
 {{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
 {{- $environments := .Values.environments | default dict -}}
+{{- $collector := include "ehos.telemetryCollectorPeer" . -}}
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
       "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
@@ -237,7 +238,25 @@ refuses rather than start an operator with no quota or network rules to apply.
       "domain" (include "ehos.host" .)
       "issuer" (include "ehos.issuer" .)
       "ingress" (include "ehos.applicationIngress" . | fromJson)
-      "ehosCa" (not (empty $environments.caCertificate))) -}}
+      "ehosCa" (not (empty $environments.caCertificate))
+      "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))) -}}
+{{- end -}}
+
+{{/*
+Where an environment's workloads send OpenTelemetry (D-93): the collector's pods and port, which
+the operator's egress rule names, and the address it gives each workload. Empty when no logs are
+collected.
+*/}}
+{{- define "ehos.telemetryCollectorPeer" -}}
+{{- if include "ehos.telemetryEnabled" . -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- toJson (dict
+      "namespace" $namespace
+      "podLabels" (include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | fromYaml)
+      "ports" (list (dict "port" 4318 "protocol" "TCP"))
+      "traces" (not (empty .Values.telemetry.destination.endpoint))
+      "endpoint" (printf "http://%s.%s.svc.cluster.local:4318" (include "ehos.telemetryCollector" .) $namespace)) -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

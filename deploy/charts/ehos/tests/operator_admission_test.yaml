@@ -11,7 +11,7 @@ tests:
   - it: installs each policy with a binding that denies what it refuses
     asserts:
       - hasDocuments:
-          count: 6
+          count: 8
       - equal:
           path: spec.validationActions
           value: ["Deny"]
@@ -165,3 +165,49 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "does not match environments.allowedImagePrefixes"
+
+  # #454: the labels the log collector trusts, in an environment, are the operator's and its
+  # workloads' controllers' to set, and nobody's to change.
+  - it: lets only the operator and its workloads' controllers set the labels that name a pod's application
+    documentIndex: 6
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-environment-labels
+      - equal:
+          path: kind
+          value: ValidatingAdmissionPolicy
+      - equal:
+          path: spec.validations[0].expression
+          value: "!variables.managed || !variables.touched || variables.allowed"
+      - matchRegex:
+          path: spec.variables[?(@.name == "allowed")].expression
+          pattern: "request\\.userInfo\\.username == 'system:serviceaccount:ehos-system:ehos-operator'"
+      - matchRegex:
+          path: spec.variables[?(@.name == "allowed")].expression
+          pattern: "(?s)replicaset-controller'.*job-controller'\\]\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "keys")].expression
+          pattern: "(?s)'ehos\\.empowered\\.house/application'.*'ehos\\.empowered\\.house/image'"
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: ["apps"]
+            apiVersions: ["v1"]
+            resources: ["deployments", "replicasets", "statefulsets", "daemonsets"]
+            operations: ["CREATE", "UPDATE"]
+      - equal:
+          path: spec.matchConstraints.namespaceSelector
+          value:
+            matchLabels:
+              app.kubernetes.io/managed-by: ehos-operator
+      - matchRegex:
+          path: spec.variables[?(@.name == "touched")].expression
+          pattern: "(?s)k != 'app\\.kubernetes\\.io/managed-by' \\|\\| variables\\.labels\\[k\\] == 'ehos-operator'.*\\(variables\\.oldLabels\\[\\?k\\]\\.orValue\\(''\\) == 'ehos-operator'\\)"
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [""]
+            apiVersions: ["v1"]
+            resources: ["pods", "pods/status", "replicationcontrollers"]
+            operations: ["CREATE", "UPDATE"]
