@@ -140,6 +140,8 @@ initialize "auth" {
       bound_service_account_namespaces = ["{{ $namespace }}"]
       audience                         = "{{ $name }}"
       token_policies                   = ["ehos-{{ index $role 0 }}"]
+      # Its own policy alone, without OpenBao's `default` (cubbyhole, response wrapping, tools).
+      token_no_default_policy          = true
       token_ttl                        = "15m"
       token_max_ttl                    = "15m"
     }

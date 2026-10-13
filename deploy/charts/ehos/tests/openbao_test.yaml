@@ -282,6 +282,10 @@ tests:
       - matchRegex:
           path: data["config.hcl"]
           pattern: 'auth/kubernetes/role/ehos-admin"\s+data = \{\s+bound_service_account_names\s+= \["ehos-openbao-admin"\]'
+      # Each role's tokens hold its policy and nothing else (#469).
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: '(token_policies\s+= \["ehos-[a-z]+"\]\s+# [^\n]+\s+token_no_default_policy\s+= true[\s\S]*){3}'
       - matchRegex:
           path: data["config.hcl"]
           pattern: 'path\s+= "sys/mounts/ehos"\s+data = \{\s+type\s+= "kv"\s+options = \{ version = "2" \}'
