@@ -140,13 +140,15 @@ defmodule Ehos.TelemetryFollowTest do
   end
 
   test "goes when the store never begins its answer, and its subscriber can tell", c do
-    store!([], stall: true)
+    store!([], stall: true, hold: 400)
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
     ref = Process.monitor(follower)
 
     assert_receive {:DOWN, ^ref, :process, ^follower, :killed}, 2_000
-    # And it no longer counts: the person may follow again.
-    assert Registry.count_match(Ehos.Telemetry.Followers, c.reader.person.id, :_) == 0
+    # And it no longer counts: the person may follow again. The Registry lets go of it soon after.
+    assert_eventually(fn ->
+      Registry.count_match(Ehos.Telemetry.Followers, c.reader.person.id, :_) == 0
+    end)
   end
 
   test "is recorded refused, and never allowed, when the store will not answer", c do
@@ -184,12 +186,26 @@ defmodule Ehos.TelemetryFollowTest do
     for _tail <- 1..3, do: assert({:ok, _follower} = Telemetry.follow(c.reader, c.target, %{}))
 
     assert Telemetry.follow(c.reader, c.target, %{}) == {:error, :too_many_tails}
-    assert %{outcome: :refused, reason: "too_many_tails"} = latest()
+
+    # The three record themselves as their store answers, in their own time: the refusal is found
+    # by its reason.
+    assert Repo.exists?(
+             from e in Event,
+               where: e.action == "telemetry.read" and e.reason == "too_many_tails"
+           )
   end
 
   test "are refused, and recorded, where reading is", c do
     outsider = Scope.for_person(person_fixture())
     assert Telemetry.follow(outsider, c.target, %{}) == {:error, :forbidden}
     assert %{outcome: :refused, reason: "missing_capability"} = latest()
+  end
+
+  defp assert_eventually(check, tries \\ 50) do
+    cond do
+      check.() -> :ok
+      tries == 0 -> flunk("it did not happen")
+      true -> Process.sleep(20) && assert_eventually(check, tries - 1)
+    end
   end
 end

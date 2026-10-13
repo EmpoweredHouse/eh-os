@@ -130,7 +130,7 @@ defmodule Ehos.Telemetry do
       start_offset: opts |> Keyword.get(:start_offset, 0) |> min(@max_start_offset) |> max(0),
       # FM-20 for a tail: asked again while it runs, and a refusal is recorded as one.
       still_allowed?: fn -> Authority.allowed?(principal, @capability, reading.at) end,
-      # Once, when the store has answered or has not, or the limit refused it.
+      # Once, when the store has answered or has not, or the binding has gone.
       record: fn
         :allowed ->
           Audit.allowed!(scope, "telemetry.read",
@@ -145,9 +145,17 @@ defmodule Ehos.Telemetry do
     }
 
     case DynamicSupervisor.start_child(Ehos.Telemetry.FollowerSupervisor, {Follower, spec}) do
-      {:ok, follower} -> {:ok, follower}
-      {:error, :too_many_tails} -> {:error, :too_many_tails}
-      _not_started -> {:error, :unavailable}
+      {:ok, follower} ->
+        {:ok, follower}
+
+      {:error, :too_many_tails} ->
+        _ = refuse(scope, :too_many_tails, reading.at, details)
+        {:error, :too_many_tails}
+
+      # The node's tails are all taken.
+      _not_started ->
+        _ = refuse(scope, :unavailable, reading.at, details)
+        {:error, :unavailable}
     end
   end
 

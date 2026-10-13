@@ -17,8 +17,9 @@ defmodule Ehos.Telemetry.Follower do
   answer within 10 seconds: a subscriber that monitors it learns of that too. Each principal's
   tails are registered under their id in `Ehos.Telemetry.Followers`; a follower that finds itself
   past the principal's limit there does not start, so two asked for at once cannot both pass it.
-  A tail is recorded once: allowed when the store answers, refused when it says it cannot, past
-  the limit, or when the binding goes; a store that never begins its answer leaves no record.
+  A tail is recorded once: allowed when the store answers, refused when it says it cannot or when
+  the binding goes; a store that never begins its answer leaves no record. A refusal past the
+  limit is `Ehos.Telemetry.follow/4`'s to record.
   """
 
   use GenServer, restart: :temporary
@@ -76,8 +77,9 @@ defmodule Ehos.Telemetry.Follower do
     {:ok, _owner} = Registry.register(Ehos.Telemetry.Followers, spec.principal_id, nil)
 
     # Registered first, then counted: of two started at once, neither passes the limit unseen.
+    # The refusal is recorded by whoever asked: init runs in the supervisor's start, which every
+    # Stop waits behind, and a write to the database there would hold them all.
     if Registry.count_match(Ehos.Telemetry.Followers, spec.principal_id, :_) > spec.max_tails do
-      _ = spec.record.({:refused, :too_many_tails})
       {:stop, :too_many_tails}
     else
       _ref = Process.monitor(spec.subscriber)
