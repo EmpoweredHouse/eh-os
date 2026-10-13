@@ -18,19 +18,15 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 | 3 · TaxVision on the production cluster | ☑ done on 12 October 2026: the server upgraded to EHOS 0.5.0; TaxVision deployed with `ehosctl` 0.4.0, used and refused | [#411](https://github.com/EmpoweredHouse/eh-os/issues/411); findings #410, ehos-tools#148 |
 | 4 · The golden path, written down | ☑ merged on 12 October 2026: ehos-tools' `docs/golden-path.md` (`ee642da`) and INSTALLING.md §3–§7 (`6d06488`); every [doc] and [trap] finding of TaxVision's journal answered or open | [#439](https://github.com/EmpoweredHouse/eh-os/issues/439); PRs [#442](https://github.com/EmpoweredHouse/eh-os/pull/442), [#445](https://github.com/EmpoweredHouse/eh-os/pull/445), ehos-tools #193, #199; follow-ups #441, ehos-tools#190 |
 | 5 · The closing test: the user makes Rehmed from the golden path | ☑ done on 13 October 2026: Rehmed generated with `ehosctl` 0.6.0, CI passed (run 38361652863), deployed to its own installation `rehmed` and used, every command the user's; one question the path did not answer, filed; no journal kept | [#447](https://github.com/EmpoweredHouse/eh-os/issues/447); finding ehos-tools#157 (its duplicate #208) |
-| 6 · Close the stage | ◐ the evidence record, [stage-6.md](../evidence/stage-6.md), written; no release of EHOS; the milestone is closed with its merge | |
+| 6 · Close the stage | ☑ closed on 13 October 2026 on the merge of the evidence record, [stage-6.md](../evidence/stage-6.md) (`558fa3d`), without a release of EHOS; the milestone closed | PR [#448](https://github.com/EmpoweredHouse/eh-os/pull/448) |
 
-**Current:** steps 1 to 5 are done. On 13 October 2026 the user made Rehmed from the golden path:
-generated, CI passing on `main`, deployed with `ehosctl` 0.6.0 to an installation of its own,
-`rehmed` at `141.147.20.58`, and used (#447). TaxVision runs on its own installation, `taxvision`
-at `92.5.3.194`, since the night before, and Stage 10's server is gone (decision 6). The closing
-test passed in part: the user had walked the path once with the assistant, and its one question,
-SSH from a network with two public addresses, is ehos-tools#157. The evidence record,
-[stage-6.md](../evidence/stage-6.md), is written.
+**Current:** the stage is closed (13 October 2026), its record in
+[stage-6.md](../evidence/stage-6.md). Rehmed and TaxVision each run on an installation of their own;
+the closing test passed in part, as the record says.
 
-**Next:** step 6, the record's pull request; on its merge the stage is closed, the milestone with
-it, and its open follow-ups (#418, #441, #446, ehos-tools#157 and the rest the record lists) are
-taken up by priority.
+**Next:** nothing in this stage. Its open follow-ups (#418, #441, #446, ehos-tools#157 and the rest
+the record lists) are taken up by priority; the night's fixes in ehos-tools reach developers with
+their next release.
 
 ## The user's goals
 
