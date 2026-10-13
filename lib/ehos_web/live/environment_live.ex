@@ -101,15 +101,16 @@ defmodule EhosWeb.EnvironmentLive do
         <div>
           <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Resources</h2>
           <p class="mt-1 text-sm text-fg-tertiary">
-            Where an application deployed here keeps its PostgreSQL database. Each one gets a schema
-            of its own, with an owner role and a runtime role, on its own resource if it is given
-            one below, and otherwise on this environment's default.
+            Where an application deployed here keeps its PostgreSQL database: a schema of its own,
+            with an owner role and a runtime role, on one resource. An application keeps the
+            resource it was given, or the default it was first deployed on, so its data does not
+            move when the default changes.
           </p>
         </div>
 
         <.resource_panel
           title="Default resource"
-          about="Every application without a resource of its own uses this one."
+          about="An application is first deployed on this one, unless it was given another."
         >
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
@@ -171,8 +172,8 @@ defmodule EhosWeb.EnvironmentLive do
         needs ehos.application.register. --%>
         <.resource_panel
           :if={@manage_resources?}
-          title="Applications with a resource of their own"
-          about="These use their own resource here instead of the default."
+          title="Each application's resource"
+          about="Given here, or kept from its first deployment. One no deployment used yet can be given another."
         >
           <.table id="application-resources" rows={@streams.overrides} align="middle">
             <:col :let={{_id, binding}} label="Application">{binding.application.name}</:col>
@@ -201,7 +202,7 @@ defmodule EhosWeb.EnvironmentLive do
             </:col>
             <:empty>
               <span id="no-application-resources">
-                No application has a resource of its own here.
+                No application is deployed here or given a resource yet.
               </span>
             </:empty>
           </.table>

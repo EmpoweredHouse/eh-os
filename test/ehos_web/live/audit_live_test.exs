@@ -37,7 +37,7 @@ defmodule EhosWeb.AuditLiveTest do
 
   test "says nothing is recorded only when no row is", c do
     # The empty row is shown, by CSS, only in a table with no row: what this selector asks.
-    empty = "table:not(:has(>tbody.audit-row)) > #audit-events-empty"
+    empty = "table:not(:has(>tbody.audit-row)) > #audit-events_empty"
 
     {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/audit")
     assert has_element?(view, empty)

@@ -385,10 +385,11 @@ defmodule EhosWeb.CoreComponents do
         <tbody id={@id} phx-update={is_struct(@rows, Phoenix.LiveView.LiveStream) && "stream"}>
           <%!-- A stream's container keeps what is not one of its items, so the row is always
                rendered, and shown only while it is the container's only child: once connected,
-               LiveView puts it after the rows, so nothing here may rely on which is last. --%>
+               LiveView puts it after the rows, so nothing here may rely on which is last. Its id
+               parts from the table's with `_`, which no row's id built from a name holds. --%>
           <tr
             :if={@empty != []}
-            id={"#{@id}-empty"}
+            id={"#{@id}_empty"}
             class={if(@loading, do: "hidden", else: "hidden only:table-row")}
           >
             <td colspan={@span} class="px-4 py-5 text-center text-[13px] text-fg-tertiary">
@@ -417,7 +418,7 @@ defmodule EhosWeb.CoreComponents do
           </tr>
         </tbody>
         <%!-- Apart from the rows, which a stream would keep: it goes when the rows come. --%>
-        <tbody :if={@loading} id={"#{@id}-loading"} aria-busy="true">
+        <tbody :if={@loading} id={"#{@id}_loading"} aria-busy="true">
           <tr :for={width <- ~w(w-3/4 w-1/2)}>
             <td :for={_col <- @col} class={@td_class}>
               <span class={[

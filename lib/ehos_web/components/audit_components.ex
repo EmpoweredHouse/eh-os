@@ -45,7 +45,7 @@ defmodule EhosWeb.AuditComponents do
           </tr>
         </thead>
         <tbody
-          id={"#{@id}-empty"}
+          id={"#{@id}_empty"}
           class="hidden [table:not(:has(>tbody.audit-row))_&]:table-row-group"
         >
           <tr>
@@ -118,7 +118,7 @@ defmodule EhosWeb.AuditComponents do
           <tr :if={details?(listed)} id={"#{id}-details"} hidden>
             <td colspan="7" class="px-4 pb-4">
               <%!-- Wrapped, so a long string does not widen every column of the table. --%>
-              <pre class="details whitespace-pre-wrap break-all rounded-md border border-line-faint bg-surface-2 px-4 py-3 font-mono text-[12px] leading-relaxed"><span
+              <pre class="details whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md border border-line-faint bg-surface-2 px-4 py-3 font-mono text-[12px] leading-relaxed"><span
                 :for={{kind, text} <- json(listed.event.details)}
                 class={kind && ["json-#{kind}", colour(kind)]}
               >{text}</span></pre>

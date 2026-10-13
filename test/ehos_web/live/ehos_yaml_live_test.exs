@@ -78,7 +78,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
       |> open()
       |> paste("schema: ehos.yaml/v1\nhealth:\n  port: 4001\n  ready: /r\n  live: /l\n")
 
-    assert has_element?(view, "#check-no-serves")
+    assert has_element?(view, "#check-serves_empty:only-child #check-no-serves")
     assert text(view, "#check-database") =~ "None"
   end
 

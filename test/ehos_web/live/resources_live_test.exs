@@ -73,7 +73,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
     test "says when nothing is registered", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/resources")
-      assert has_element?(view, "#no-resources")
+      assert has_element?(view, "#resources_empty:only-child #no-resources")
     end
   end
 
@@ -151,7 +151,11 @@ defmodule EhosWeb.ResourcesLiveTest do
       own = resource_fixture(name: "ledger-db")
 
       {:ok, view, _html} = live(conn, ~p"/environments/production")
-      assert has_element?(view, "#no-application-resources")
+
+      assert has_element?(
+               view,
+               "#application-resources_empty:only-child #no-application-resources"
+             )
 
       view
       |> form("#application-resource-form", override: %{application: ledger.id, resource: own.id})
@@ -163,7 +167,11 @@ defmodule EhosWeb.ResourcesLiveTest do
       view |> element("#overrides-#{binding.id}-unbind") |> render_click()
 
       assert Resources.bindings(environment) == []
-      assert has_element?(view, "#no-application-resources")
+
+      assert has_element?(
+               view,
+               "#application-resources_empty:only-child #no-application-resources"
+             )
     end
 
     test "says why a binding was refused", %{conn: conn, operator: operator} do

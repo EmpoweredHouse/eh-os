@@ -232,8 +232,8 @@ defmodule EhosWeb.InstallationLive do
   end
 
   # What an empty table says when the cluster was not read: not that it holds nothing.
-  defp unread(reading) when reading in [:failed, :refused],
-    do: "Not shown: the cluster was not read."
+  defp unread(:failed), do: "Not shown: the cluster was not read."
+  defp unread(:refused), do: "Not shown: reading the installation needs a platform capability."
 
   defp unread(_reading), do: nil
 

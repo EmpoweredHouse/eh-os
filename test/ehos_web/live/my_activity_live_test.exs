@@ -99,7 +99,7 @@ defmodule EhosWeb.MyActivityLiveTest do
        %{conn: conn} do
     person = person_fixture()
     # The empty row is shown, by CSS, only in a table with no row: what this selector asks.
-    empty = "table:not(:has(>tbody.audit-row)) > #my-activity-empty"
+    empty = "table:not(:has(>tbody.audit-row)) > #my-activity_empty"
 
     {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/me/activity")
     assert has_element?(view, empty)

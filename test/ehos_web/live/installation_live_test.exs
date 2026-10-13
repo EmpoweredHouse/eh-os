@@ -39,8 +39,8 @@ defmodule EhosWeb.InstallationLiveTest do
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
 
-    refute has_element?(view, "#nodes-loading")
-    refute has_element?(view, "#installation-applications-empty:only-child")
+    refute has_element?(view, "#nodes_loading")
+    refute has_element?(view, "#installation-applications_empty:only-child")
     assert has_element?(view, "#installation-console", "https://ehos.test")
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
     assert has_element?(view, "#node_k3d-ehos-server-0_memory", "4.5 GiB of 7.7 GiB")
@@ -66,7 +66,7 @@ defmodule EhosWeb.InstallationLiveTest do
 
     refute document |> LazyHTML.query("#installation-pending") |> Enum.empty?()
     # Placeholder rows hold the tables' places until the reading arrives.
-    refute document |> LazyHTML.query("#nodes-loading[aria-busy] tr") |> Enum.empty?()
+    refute document |> LazyHTML.query("#nodes_loading[aria-busy] tr") |> Enum.empty?()
   end
 
   test "says the usage is unavailable without the metrics API, and shows the rest", %{
@@ -88,7 +88,7 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu_quota", "0m CPU of 2 CPU")
-    assert has_element?(view, "#installation-applications-empty:only-child #no-applications")
+    assert has_element?(view, "#installation-applications_empty:only-child #no-applications")
   end
 
   test "says which lists could not be read, and shows the description", %{conn: conn} do
@@ -200,8 +200,8 @@ defmodule EhosWeb.InstallationLiveTest do
     for table <- ~w(nodes installation-environments installation-applications) do
       assert has_element?(
                view,
-               "##{table}-empty:only-child",
-               "Not shown: the cluster was not read"
+               "##{table}_empty:only-child",
+               "Not shown: reading the installation needs a platform capability"
              )
     end
   end
