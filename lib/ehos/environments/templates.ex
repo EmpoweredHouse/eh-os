@@ -99,8 +99,7 @@ defmodule Ehos.Environments.Templates do
     entry = [
       capability: @manage,
       # What was typed, as the record keeps it (D-46); a name accepted is shorter.
-      details:
-        Environments.given(Map.take(stringified(attrs), ["name", "seed_profile", "default"]))
+      details: given(attrs, ["name", "seed_profile", "default"])
     ]
 
     Audit.decide(scope, "environment_template.create", entry, fn ->
@@ -124,7 +123,7 @@ defmodule Ehos.Environments.Templates do
       details:
         Map.merge(
           details(template),
-          Environments.given(Map.take(stringified(attrs), ["seed_profile", "default"]))
+          given(attrs, ["seed_profile", "default"])
         )
     ]
 
@@ -311,6 +310,21 @@ defmodule Ehos.Environments.Templates do
     |> details()
     |> Map.merge(%{"seed_profile" => template.seed_profile, "default" => template.default})
     |> then(&if(taken_from == [], do: &1, else: Map.put(&1, "default_taken_from", taken_from)))
+  end
+
+  # What was given, as the record keeps it (D-46): text cut, and a default that means true or false
+  # kept as one, as an allowed decision records it.
+  defp given(attrs, keys) do
+    attrs
+    |> stringified()
+    |> Map.take(keys)
+    |> Map.new(fn
+      {"default", value} when is_boolean(value) -> {"default", value}
+      # A form's checkbox sends text.
+      {"default", "true"} -> {"default", true}
+      {"default", "false"} -> {"default", false}
+      {key, value} -> {key, Audit.given(value)}
+    end)
   end
 
   defp stringified(attrs), do: Map.new(attrs, fn {key, value} -> {to_string(key), value} end)

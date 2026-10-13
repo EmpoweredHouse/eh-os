@@ -56,11 +56,15 @@ defmodule Ehos.Environments.TemplatesTest do
       bind_role(deployer, "ehos.application_administrator")
 
       assert {:error, :forbidden} =
-               Templates.create(Scope.for_person(deployer), %{"name" => "standard"})
+               Templates.create(Scope.for_person(deployer), %{
+                 "name" => "standard",
+                 "default" => "true"
+               })
 
       assert Templates.list_templates() == []
 
-      assert [%Event{outcome: :refused, reason: "forbidden"}] =
+      # As an allowed decision records it, whichever way it was sent.
+      assert [%Event{outcome: :refused, reason: "forbidden", details: %{"default" => true}}] =
                events("environment_template.create")
     end
 

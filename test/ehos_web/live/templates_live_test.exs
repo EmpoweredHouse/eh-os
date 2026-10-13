@@ -82,7 +82,8 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     render_hook(view, "remove", %{"template" => "nothing"})
 
-    assert [%{details: %{"template" => "standard"}}, %{details: %{"template" => "nothing"}}] =
+    # By `name`, as the API records the same refusal.
+    assert [%{details: %{"name" => "standard"}}, %{details: %{"name" => "nothing"}}] =
              Repo.all(
                from e in Event,
                  where: e.action == "environment_template.remove" and e.outcome == :refused,

@@ -83,6 +83,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 409 | `in_use` | Removing an environment something still names: role bindings, versions, resource bindings |
 | 409 | `being_removed` | An environment of that name is still being removed from the cluster; try again shortly |
 | 409 | `already_set`, `not_classified`, `used`, `schema_taken`, `conflict` | A resource's class is set already, or not yet; a binding a deployment used; a schema's name another binding's; a binding that changed meanwhile |
+| 409 | `default_taken` | Another decision made a different template the default meanwhile; trying again takes the place from it |
 | 422 | `invalid` | A field: an environment's name or type, with `fields`; a missing `resource`; a class that is neither |
 | 422 | `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved` | D-57's line, or a schema's name PostgreSQL would cut or reserves ([D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |
 | 502 | `cluster_refused` | The cluster refused the environment's object or could not be reached; nothing changed |

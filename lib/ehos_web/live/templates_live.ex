@@ -207,8 +207,7 @@ defmodule EhosWeb.TemplatesLive do
     name = text(params, "template")
     scope = socket.assigns.current_scope
 
-    with :ok <-
-           Templates.may_manage(scope, action, Map.take(params, ["template", "resource", "kind"])),
+    with :ok <- Templates.may_manage(scope, action, given(action, name, params)),
          %Template{} = template <- Templates.get_template_by_name(name) do
       fun.(template)
     else
@@ -216,6 +215,14 @@ defmodule EhosWeb.TemplatesLive do
       {:error, reason} -> {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
     end
   end
+
+  # What the API records for the same refusal: a template it changes or removes by `name`, one it
+  # binds in by `template`.
+  defp given(action, name, _params)
+       when action in ["environment_template.update", "environment_template.remove"],
+       do: %{"name" => name}
+
+  defp given(_action, _name, params), do: Map.take(params, ["template", "resource", "kind"])
 
   defp said({:ok, value}, socket, message),
     do: {:noreply, socket |> put_flash(:info, message.(value)) |> load()}
