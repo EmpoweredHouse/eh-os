@@ -29,8 +29,10 @@ defmodule Ehos.Telemetry.Follower do
   @check_every :timer.seconds(15)
   @lasts :timer.hours(1)
 
-  # Messages a subscriber may have waiting, each a chunk's lines, before it is let go.
+  # Messages a subscriber may have waiting, each a chunk's lines, or memory it may hold, before
+  # it is let go: a reader that does not keep up must not take the node's memory.
   @max_waiting 1_000
+  @max_memory 64 * 1024 * 1024
 
   # The most of one line the follower holds before its end comes: far more than the store keeps.
   @max_line_bytes 1024 * 1024
@@ -49,6 +51,7 @@ defmodule Ehos.Telemetry.Follower do
           stream: Store.stream(),
           logsql: String.t(),
           start_offset: non_neg_integer(),
+          ends_at: integer() | nil,
           still_allowed?: (-> boolean()),
           record: (:allowed | {:refused, atom()} -> term())
         }
@@ -98,7 +101,7 @@ defmodule Ehos.Telemetry.Follower do
       {:ok, response} ->
         _ = spec.record.(:allowed)
         _check = Process.send_after(self(), :check, check_every())
-        _end = Process.send_after(self(), :expired, lasts())
+        _end = Process.send_after(self(), :expired, lasts(spec.ends_at))
         {:noreply, %{state | response: response}}
 
       {:error, :unavailable} ->
@@ -149,7 +152,7 @@ defmodule Ehos.Telemetry.Follower do
       lines == [] ->
         {:cont, {:noreply, state}}
 
-      waiting(state.spec.subscriber) > @max_waiting ->
+      behind?(state.spec.subscriber) ->
         {:halt, finish(state, :too_slow)}
 
       true ->
@@ -170,10 +173,13 @@ defmodule Ehos.Telemetry.Follower do
 
   defp part(_other, acc), do: {:cont, acc}
 
-  defp waiting(pid) do
-    case Process.info(pid, :message_queue_len) do
-      {:message_queue_len, length} -> length
-      nil -> 0
+  defp behind?(pid) do
+    case Process.info(pid, [:message_queue_len, :memory]) do
+      [message_queue_len: waiting, memory: memory] ->
+        waiting > @max_waiting or memory > @max_memory
+
+      nil ->
+        false
     end
   end
 
@@ -192,6 +198,10 @@ defmodule Ehos.Telemetry.Follower do
 
   # Shorter in tests, which wait for them.
   defp lasts, do: Application.get_env(:ehos, __MODULE__, [])[:lasts] || @lasts
+
+  # An hour, or less when what opened the tail ends sooner.
+  defp lasts(nil), do: lasts()
+  defp lasts(ends_at), do: min(lasts(), max((ends_at - System.os_time(:second)) * 1_000, 0))
   defp check_every, do: Application.get_env(:ehos, __MODULE__, [])[:check_every] || @check_every
 
   defp answer_within,

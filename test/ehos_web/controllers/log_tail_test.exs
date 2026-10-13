@@ -76,6 +76,7 @@ defmodule EhosWeb.LogTailTest do
 
     assert conn.status == 200
     assert ["text/event-stream" <> _] = get_resp_header(conn, "content-type")
+    assert get_resp_header(conn, "cache-control") == ["no-store"]
 
     assert conn.resp_body =~ "id: 2026-10-13T10:00:00.5Z\nevent: line\ndata: "
 
@@ -94,6 +95,13 @@ defmodule EhosWeb.LogTailTest do
   end
 
   test "ends with refused once the binding is removed (FM-20)", c do
+    # Long enough that the hour, here three seconds, does not end it first.
+    Application.put_env(:ehos, Telemetry.Follower,
+      check_every: 100,
+      lasts: 3_000,
+      answer_within: 1_000
+    )
+
     request = Task.async(fn -> get(c.conn, c.tail) end)
     assert_receive {:tail, _path, _headers, _form}, 2_000
 
@@ -103,7 +111,42 @@ defmodule EhosWeb.LogTailTest do
     assert String.ends_with?(conn.resp_body, "event: end\ndata: refused\n\n")
   end
 
-  test "resumes from the Last-Event-ID it is given", c do
+  test "ends, saying so, when its tail goes without a word", c do
+    telemetry = Application.get_env(:ehos, Telemetry)
+    url = Ehos.TailingStore.start!([], stall: true, hold: 1_500)
+    Application.put_env(:ehos, Telemetry, Keyword.put(telemetry, :url, url))
+
+    Application.put_env(:ehos, Telemetry.Follower,
+      check_every: 100,
+      lasts: 600,
+      answer_within: 200
+    )
+
+    conn = get(c.conn, c.tail)
+    assert String.ends_with?(conn.resp_body, "event: end\ndata: unavailable\n\n")
+  end
+
+  test "resumes after the Last-Event-ID it is given, and sends no line it had", c do
+    telemetry = Application.get_env(:ehos, Telemetry)
+
+    url =
+      Ehos.TailingStore.start!([
+        %{"_time" => "2026-10-13T10:00:05Z", "_msg" => "had"},
+        %{"_time" => "2026-10-13T10:00:05.000000001Z", "_msg" => "new"},
+        %{"_msg" => "no time"}
+      ])
+
+    Application.put_env(:ehos, Telemetry, Keyword.put(telemetry, :url, url))
+
+    conn = c.conn |> put_req_header("last-event-id", "2026-10-13T10:00:05Z") |> get(c.tail)
+
+    refute conn.resp_body =~ ~s("message":"had")
+    assert conn.resp_body =~ "id: 2026-10-13T10:00:05.000000001Z\nevent: line\n"
+    # A line without a time has no id, which would clear the client's place.
+    assert conn.resp_body =~ ~r/\n\nevent: line\ndata: \{[^\n]*"no time"/
+  end
+
+  test "asks the store from a second before the Last-Event-ID it is given", c do
     at = DateTime.utc_now() |> DateTime.add(-60, :second) |> DateTime.to_iso8601()
     _conn = c.conn |> put_req_header("last-event-id", at) |> get(c.tail)
 
@@ -120,6 +163,12 @@ defmodule EhosWeb.LogTailTest do
         do: {:ok, _follower} = Telemetry.follow(scope, target, %{}, subscriber: holder)
 
     assert %{"error" => "too_many_tails"} = c.conn |> get(c.tail) |> json_response(429)
+
+    # Let go of the three before the test's sandbox goes.
+    for {follower, _value} <- Registry.lookup(Ehos.Telemetry.Followers, c.reader.id) do
+      Telemetry.unfollow(follower)
+    end
+
     Process.exit(holder, :kill)
 
     assert %{"error" => "forbidden"} = c.conn |> get(c.other) |> json_response(403)

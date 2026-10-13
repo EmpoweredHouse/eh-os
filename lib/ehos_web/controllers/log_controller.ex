@@ -16,8 +16,9 @@ defmodule EhosWeb.LogController do
   - `event: line`, whose `data` is a line as a reading gives it and whose `id` is its time;
   - `: keep-alive`, a comment, every 15 seconds without a line;
   - `event: end`, whose `data` says why the tail ended: `refused` once the binding that let it
-    read is gone, `expired` after an hour, `unavailable` when the store stops answering, `too_slow`
-    when the client does not take the lines as they come.
+    read is gone, `expired` after an hour or when the credential that opened it expires,
+    `unavailable` when the store stops answering or never begins, `too_slow` when the client does
+    not take the lines as they come.
 
   A client that reconnects with `Last-Event-ID` gets the lines after that time again, from at most
   five minutes back. A principal follows at most three logs at once; a fourth is
@@ -55,15 +56,25 @@ defmodule EhosWeb.LogController do
     filters = Map.take(params, ["deployment", "grep"])
     scope = conn.assigns.current_scope
 
-    case Telemetry.follow(scope, target, filters, start_offset: resumed_from(conn)) do
+    resumed = resumed_after(conn)
+
+    opts = [
+      start_offset: start_offset(resumed),
+      ends_at: conn.assigns[:credential_expires_at]
+    ]
+
+    case Telemetry.follow(scope, target, filters, opts) do
       {:ok, follower} ->
+        # A tail that goes without a word, as one whose store never began its answer, ends too.
+        _ref = Process.monitor(follower)
+
         conn
         |> put_resp_content_type("text/event-stream")
-        |> put_resp_header("cache-control", "no-cache")
+        |> put_resp_header("cache-control", "no-store")
         # A proxy that buffers replies would hold the events back.
         |> put_resp_header("x-accel-buffering", "no")
         |> send_chunked(200)
-        |> events(follower)
+        |> events(follower, resumed)
 
       {:error, :too_many_tails} ->
         refuse(
@@ -78,40 +89,59 @@ defmodule EhosWeb.LogController do
     end
   end
 
-  # Last-Event-ID is the last line's time the client had: it is asked for again from there, at
-  # most five minutes back, which Ehos.Telemetry.follow/4 bounds.
-  defp resumed_from(conn) do
+  # Last-Event-ID is the last line's time the client had: the store is asked again from a second
+  # before it, at most five minutes back, which Ehos.Telemetry.follow/4 bounds, and what is not
+  # after it is not sent again.
+  defp resumed_after(conn) do
     with [id | _] <- get_req_header(conn, "last-event-id"),
          {:ok, at, 0} <- DateTime.from_iso8601(id) do
-      max(DateTime.diff(DateTime.utc_now(), at) + 1, 0)
+      {at, Telemetry.nanoseconds(id)}
     else
-      _none -> 0
+      _none -> nil
     end
   end
+
+  defp start_offset(nil), do: 0
+  defp start_offset({at, _id}), do: max(DateTime.diff(DateTime.utc_now(), at) + 1, 0)
 
   # The request's process holds the stream until the tail ends or the client goes: a chunk that
   # cannot be sent says so, and the tail is let go.
-  defp events(conn, follower) do
+  defp events(conn, follower, resumed) do
     receive do
       {Telemetry, ^follower, {:lines, lines}} ->
         lines
+        |> Enum.filter(&after?(&1, resumed))
         |> Enum.map(&event/1)
         |> then(&send_or_stop(conn, follower, &1))
-        |> continue(follower)
+        |> continue(follower, resumed)
 
       {Telemetry, ^follower, {:end, reason}} ->
-        case chunk(conn, "event: end\ndata: #{reason}\n\n") do
-          {:ok, conn} -> conn
-          {:error, _closed} -> conn
-        end
+        ended(conn, reason)
+
+      {:DOWN, _ref, :process, ^follower, _reason} ->
+        ended(conn, :unavailable)
     after
       heartbeat() ->
-        conn |> send_or_stop(follower, ": keep-alive\n\n") |> continue(follower)
+        conn |> send_or_stop(follower, ": keep-alive\n\n") |> continue(follower, resumed)
     end
   end
 
-  defp continue({:ok, conn}, follower), do: events(conn, follower)
-  defp continue({:gone, conn}, _follower), do: conn
+  defp after?(_line, nil), do: true
+
+  defp after?(%{"_time" => time}, {_at, id}) when is_binary(time),
+    do: Telemetry.nanoseconds(time) > id
+
+  defp after?(_line, _resumed), do: true
+
+  defp ended(conn, reason) do
+    case chunk(conn, "event: end\ndata: #{reason}\n\n") do
+      {:ok, conn} -> conn
+      {:error, _closed} -> conn
+    end
+  end
+
+  defp continue({:ok, conn}, follower, resumed), do: events(conn, follower, resumed)
+  defp continue({:gone, conn}, _follower, _resumed), do: conn
 
   defp send_or_stop(conn, follower, data) do
     case chunk(conn, data) do
@@ -124,9 +154,16 @@ defmodule EhosWeb.LogController do
     end
   end
 
+  # A line without a time sends no id, which would reset the client's place to nothing. The store
+  # writes the time; a line break in it would end the field all the same.
   defp event(fields) do
     line = line(fields)
-    ["id: ", line.time || "", "\nevent: line\ndata: ", Jason.encode!(line), "\n\n"]
+    data = ["event: line\ndata: ", Jason.encode!(line), "\n\n"]
+
+    case line.time do
+      time when is_binary(time) -> ["id: ", String.replace(time, ["\r", "\n"], ""), "\n" | data]
+      nil -> data
+    end
   end
 
   defp heartbeat,
@@ -143,6 +180,8 @@ defmodule EhosWeb.LogController do
   defp answer({:ok, page}, conn, params, about) do
     conn
     |> next_link(params, page)
+    # Logs can hold what no cache should keep.
+    |> put_resp_header("cache-control", "no-store")
     |> json(Map.put(about, :lines, Enum.map(page.lines, &line/1)))
   end
 

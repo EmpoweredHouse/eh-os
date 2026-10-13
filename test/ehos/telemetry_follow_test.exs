@@ -112,6 +112,21 @@ defmodule Ehos.TelemetryFollowTest do
              latest()
   end
 
+  test "ends sooner when what opened it ends sooner", c do
+    store!([])
+
+    Application.put_env(:ehos, Telemetry.Follower,
+      check_every: 100,
+      lasts: 10_000,
+      answer_within: 300
+    )
+
+    {:ok, follower} =
+      Telemetry.follow(c.reader, c.target, %{}, ends_at: System.os_time(:second) + 1)
+
+    assert_receive {Telemetry, ^follower, {:end, :expired}}, 3_000
+  end
+
   test "ends when its time is over", c do
     store!([])
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})

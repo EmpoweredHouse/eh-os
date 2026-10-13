@@ -583,23 +583,27 @@ defmodule Ehos.Cluster.TelemetryTest do
     marker = marker()
     test = self()
 
-    # Each chunk of the stream goes to the test; the tail stops once the marker has come.
+    # Each chunk of the stream goes to the test; the tail stops once the marker has come, in one
+    # chunk or across two.
     collect = fn {:data, data}, {request, response} ->
       send(test, {:events, data})
-      if data =~ marker, do: {:halt, {request, response}}, else: {:cont, {request, response}}
+      seen = Req.Response.get_private(response, :seen, "") <> data
+      response = Req.Response.put_private(response, :seen, seen)
+      if seen =~ marker, do: {:halt, {request, response}}, else: {:cont, {request, response}}
     end
+
+    # From a minute back: a line written before the store's tail began is not missed.
+    since = DateTime.utc_now() |> DateTime.add(-60, :second) |> DateTime.to_iso8601()
 
     tail =
       Task.async(fn ->
         request("/api/v1/applications/ledger/environments/production/logs/tail?grep=#{marker}",
-          headers: [{"authorization", "Bearer #{token}"}],
+          headers: [{"authorization", "Bearer #{token}"}, {"last-event-id", since}],
           into: collect,
           receive_timeout: 90_000
         )
       end)
 
-    # The tail has begun once its response has: give it a moment, then write the line.
-    Process.sleep(2_000)
     _pod = writer!("ehos-env-production", "echo #{marker}", operator_labels("ledger"), dir)
 
     events = await_events(marker, "", 90_000)

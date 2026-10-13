@@ -199,7 +199,12 @@ defmodule Ehos.Telemetry.Query do
   # The store reads a time to the precision written: `_time:<=…:02Z` is up to the end of that
   # second, not the instant. A line's time is written to the nanosecond, so lines after it in that
   # second are not read again.
-  defp nanoseconds(time) do
+  @doc """
+  A line's time, as the store writes it, to the nanosecond: `…:02Z` and `…:02.5Z` become
+  `…:02.000000000Z` and `…:02.500000000Z`, so two such times compare as strings.
+  """
+  @spec nanoseconds(String.t()) :: String.t()
+  def nanoseconds(time) do
     [seconds, fraction] =
       case String.split(String.trim_trailing(time, "Z"), ".") do
         [seconds] -> [seconds, ""]
