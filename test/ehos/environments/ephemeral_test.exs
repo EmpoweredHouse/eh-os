@@ -217,7 +217,7 @@ defmodule Ehos.Environments.EphemeralTest do
                Enum.filter(events("environment.create"), &(&1.outcome == :refused))
 
       # An ephemeral environment that belongs to no application counts in all as well.
-      caps(per_application: 2, per_installation: 3)
+      caps(per_application: 2, per_installation: 4)
       {:ok, _} = Environments.create(Scope.release(), %{name: "older", type: "ephemeral"})
 
       assert {:error, :too_many_ephemeral} =

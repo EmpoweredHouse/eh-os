@@ -182,7 +182,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
         {:application, Repo.get_by!(Application, name: "aaa").id}
       )
 
-      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+      # An administrator is offered production first, so the template's field appears on the change.
+      {:ok, view, _html} = live(log_in_person(c.conn, c.admin), ~p"/environments")
+      refute has_element?(view, "#environment-template")
 
       view
       |> form("#environment-form", environment: %{name: "ledger-pr-3", type: "ephemeral"})
