@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-13
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
-# D-100 · An ephemeral environment is taken down whole: its deployments withdrawn, what names it removed, and its data dropped
+# D-100 · An ephemeral environment is taken down whole: its deployments withdrawn, what names it removed, and its data dropped; and no environment is removed by accident
 
 Amends [D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md),
 which says an expired environment's deployment is withdrawn and its bindings removed without saying
@@ -36,7 +36,9 @@ removed as [D-58](0058-a-removed-environment-keeps-its-row-and-frees-its-name.md
   reaches a new one of the same name.
 
 The user decided on 13 October 2026, on #468, that an ephemeral environment's data is dropped when
-it goes, and that a deployment withdrawn with it gets a state of its own.
+it goes, and that a deployment withdrawn with it gets a state of its own. Accepting this record, the
+user added that removing an environment must never happen by accident: an ephemeral one's removal
+asks for its name, and a production one's needs a capability of its own as well.
 
 ## Decision drivers
 
@@ -123,9 +125,24 @@ left.
   refusals (a used binding, the last administrator) guard decisions about one binding, and the last
   administrator is only ever bound at platform scope, which no environment names.
 
-**Production is unchanged.** A production environment is still refused removal while anything
+**Production is not torn down.** A production environment is still refused removal while anything
 names it, deployments included, which [D-58](0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)
-says and `Ehos.Environments.remove/2` did not check until now.
+says and `Ehos.Environments.remove/2` did not check until now. Its data is never dropped (D-54).
+
+**No environment is removed by accident.**
+
+- **Typing the name.** A person removing any environment types its name, as a repository's
+  deletion asks on GitHub:
+  - the console shows a field for it;
+  - `ehosctl env remove` asks for it, or takes `--confirm <name>` where nobody can type;
+  - the API takes `confirm`, which must equal the name.
+
+  A removal without it, or with another name, is refused (`confirmation_required`) and recorded.
+  Expiry asks nobody: it is the date the person set or accepted.
+- **A capability for production.** Removing a production environment needs
+  `ehos.environment.remove_production` on the whole platform, a capability of its own that only
+  `ehos.administrator` holds. `ehos.environment.manage` creates production environments and no
+  longer removes them, so a platform operator can make one and cannot take one away.
 
 ### Consequences
 
@@ -171,6 +188,10 @@ says and `Ehos.Environments.remove/2` did not check until now.
 - Creating an environment is refused `being_removed` while an `EhosDeployment` of that environment's
   name is still being deleted.
 - A production environment with a deployment in force is refused removal (`in_use`).
+- A removal without `confirm`, or with another name, is refused `confirmation_required` and
+  recorded, through the console, the API and `ehosctl`.
+- A platform operator holding `ehos.environment.manage` is refused a production environment's
+  removal, and an administrator is not.
 - A teardown interrupted after its commit is finished by the next pass.
 
 ## Pros and cons of the options
