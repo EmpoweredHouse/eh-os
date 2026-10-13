@@ -15,16 +15,17 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 1 · The store, chosen by a spike | ☑ merged on 12 October 2026 (`3e46eaad`); VictoriaLogs chosen by the user ([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)), measured locally, the server half skipped by the user | [#425](https://github.com/EmpoweredHouse/eh-os/issues/425); PR #427 |
 | 2 · The collector and the store in the chart | ☑ merged on 13 October 2026 (`4841d8ab`); follow-ups #430–#433 merged the same day (`b7d63d72`, [D-96](../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md) accepted by the user) | [#428](https://github.com/EmpoweredHouse/eh-os/issues/428); PR #434, PR #453 |
 | 3 · The operator attributes and opens the way | ☑ merged on 13 October 2026 (`1e609637`) | [#454](https://github.com/EmpoweredHouse/eh-os/issues/454); PR #462; follow-up #463 |
-| 4 · Reading logs through EHOS | ☐ | |
+| 4 · Reading logs through EHOS | ◐ started on 13 October 2026 | [#464](https://github.com/EmpoweredHouse/eh-os/issues/464) |
 | 5 · `ehosctl logs` (ehos-tools) | ☐ | |
 | 6 · The template logs JSON and sends traces (ehos-tools) | ☐ | |
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 4, reading logs through EHOS, is next; its issue is not open yet. Step 3 (#454)
-merged as PR #462; Cluster on `main` was started by hand after the merge.
+**Current:** step 4 (#464), reading logs through EHOS, has started: its issue is open, nothing
+is built yet. Step 3 (#454) merged as PR #462.
 
-**Next:** open step 4's issue and start it. Open follow-ups: #450, #451, #452, #458, #463.
+**Next:** in #464, decide the API's live-tail transport, then build the capability, the chart's
+wiring and `Ehos.Telemetry` first. Open follow-ups: #450, #451, #452, #458, #463.
 
 ## Context
 
@@ -151,24 +152,34 @@ clarification in D-93 that the destination's credential is the installation's, n
 
 ### 4 · Reading logs through EHOS
 
+A person bound on an application's environment reads its logs in the console and through
+`/api/v1`; a person bound at platform scope reads EHOS's own. Nothing else reads the store.
+
 - `ehos.telemetry.read` in `Ehos.Authority`'s catalogue, in `ehos.administrator`,
-  `ehos.application_administrator` and `ehos.platform_operator`.
-- `Ehos.Telemetry`: checks the capability for one application × environment, or at platform scope
-  for EHOS's own; queries the store narrowed to that scope by `extra_stream_filters` and the tenant's
-  headers, built from the scope checked and never from the request (D-94), with the person's filters
-  (the deployment's image, since, text, a limit and a cursor) in the query; the only module that talks to the
-  store; records `telemetry.read` for a refusal and for an accepted read, with the scope and the
-  time range and no line. Every call to the store has a timeout, and a reply is bounded in lines and
-  bytes.
-- The console: a Logs tab on an application's environment, and a platform page for EHOS's own; a
-  live tail as a LiveView stream.
-- `/api/v1`: the same reading, and a live tail whose transport (server-sent events or a long poll) is
-  decided on the issue; each route's row in `docs/ehosctl.md`, naming step 5's issue in ehos-tools.
+  `ehos.application_administrator` and `ehos.platform_operator`; `telemetry.read` in
+  `Ehos.Audit.actions/0`.
+- The chart gives the governance plane the store's address and its password (from the store's
+  Secret, as a file), when the installation keeps logs; the store's rule already admits it.
+- `Ehos.Telemetry`, the only module that talks to the store: checks the capability for one
+  application × environment, or at platform scope for EHOS's own; queries the store narrowed to that
+  scope by `extra_stream_filters` and the tenant's headers, built from the scope checked and never
+  from the request (D-94), with the person's filters in the query: a deployment (read as its image,
+  `ehos.image`, D-93's clarification), since, text, a limit and a cursor. Records `telemetry.read`
+  for a refusal and for an accepted read, with the scope and the time range and no line. Every call
+  to the store has a timeout; a reply is bounded in lines and bytes; a store that does not answer
+  is a refusal that says so (`unavailable`, in `docs/refusals.md`), not a crash.
+- The console: a Logs view on an application's environment, and a platform page for EHOS's own,
+  with a live tail as a LiveView stream.
+- `/api/v1`: the same reading, and a live tail whose transport (server-sent events or a long poll)
+  is decided on the issue, with a record if it is a wire format `ehosctl` will rely on; each route's
+  row in `docs/ehosctl.md`, naming step 5's issue in ehos-tools.
 - `ARCHITECTURE.md`'s rows for the governance plane's reads checked against what was built.
-- Tests: FM-16, FM-20 and FM-21 for reading, through the console and the API; D-94's confirmation,
-  #425's injection queries among them; a store that does not answer gives a refusal that says so, not a crash.
-- Depends on step 2 for the store and step 3 for the applications' attribution. Ends with a person bound on
-  one application reading its logs in the console and through the API, and refused another's.
+- Tests: FM-16, FM-20 and FM-21 for reading, through the console and the API; D-94's confirmation:
+  the request builder's unit test, no other module naming the store, and on the cluster #425's
+  injection queries and a query without tenant headers each returning none of another
+  application's lines.
+- Ends with a person bound on one application reading its logs in the console and through the API,
+  and refused another's, on the Cluster job.
 
 ### 5 · `ehosctl logs` (ehos-tools)
 
