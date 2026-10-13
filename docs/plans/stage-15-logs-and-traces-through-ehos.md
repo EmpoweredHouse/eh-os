@@ -21,13 +21,16 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 2 and its follow-ups merged (PR #434, PR #453). The chart installs the collector
-and VictoriaLogs; the collector keeps its read offsets on the node (D-96), reaches only DNS, the
-API server, the store and its destination, and routes each line once. Three of its follow-ups
-are open: #450, #451 and #452.
+**Current:** step 3 (#454) is on the branch `stage-15/03-operator`, not yet a pull request. Its
+first commit gives workloads the collector's address, opens the way between the environments and
+the collector, and labels pods with their image (the user chose the image over the deployment's id
+on 13 October 2026, so D-65 holds). Its second commit closes the first review's findings: an
+admission policy guarding the labels the collector trusts, a 4 MiB cap on OTLP, empty keys dropped
+around every flatten. Unit and chart tests pass; the cluster tests of that second commit have not
+finished a run yet.
 
-**Next:** step 3 (#454): the deployment on each pod, the collector's address for each workload,
-and the network rules between the environments and the collector.
+**Next:** run step 3's cluster tests, a mutation for the admission policy, the second review round,
+then its pull request; then step 4. Open follow-ups: #450, #451, #452, #458.
 
 ## Context
 
