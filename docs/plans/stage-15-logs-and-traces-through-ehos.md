@@ -15,17 +15,18 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 1 · The store, chosen by a spike | ☑ merged on 12 October 2026 (`3e46eaad`); VictoriaLogs chosen by the user ([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)), measured locally, the server half skipped by the user | [#425](https://github.com/EmpoweredHouse/eh-os/issues/425); PR #427 |
 | 2 · The collector and the store in the chart | ☑ merged on 13 October 2026 (`4841d8ab`); follow-ups #430–#433 merged the same day (`b7d63d72`, [D-96](../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md) accepted by the user) | [#428](https://github.com/EmpoweredHouse/eh-os/issues/428); PR #434, PR #453 |
 | 3 · The operator attributes and opens the way | ☑ merged on 13 October 2026 (`1e609637`) | [#454](https://github.com/EmpoweredHouse/eh-os/issues/454); PR #462; follow-up #463 |
-| 4 · Reading logs through EHOS | ◐ started on 13 October 2026 | [#464](https://github.com/EmpoweredHouse/eh-os/issues/464) |
+| 4 · Reading logs through EHOS | ◐ started on 13 October 2026; the API's reading in review | [#464](https://github.com/EmpoweredHouse/eh-os/issues/464); PR #467; follow-up #466 |
 | 5 · `ehosctl logs` (ehos-tools) | ☐ | |
 | 6 · The template logs JSON and sends traces (ehos-tools) | ☐ | |
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 4 (#464), reading logs through EHOS, has started: its issue is open, nothing
-is built yet. Step 3 (#454) merged as PR #462.
+**Current:** step 4 (#464). Its first pull request, #467, reads logs through the API and waits
+for its checks and the user's merge. [D-97](../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md)
+(the API's live tail as server-sent events) is accepted, on #467's branch.
 
-**Next:** in #464, decide the API's live-tail transport, then build the capability, the chart's
-wiring and `Ehos.Telemetry` first. Open follow-ups: #450, #451, #452, #458, #463.
+**Next:** the console's Logs view and EHOS's own page, then the API's tail (D-97), each its own
+pull request under #464. Open follow-ups: #450, #451, #452, #458, #463, #466.
 
 ## Context
 
