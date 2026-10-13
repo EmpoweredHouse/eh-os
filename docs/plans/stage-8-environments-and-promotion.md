@@ -12,7 +12,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
-| 1 · Ephemeral environments: who makes them, their expiry, their templates | ◐ started on 13 October 2026 | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468) |
+| 1 · Ephemeral environments: who makes them, their expiry, their templates | ◐ started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) accepted, D-100 accepted (in review); the templates merged (`c4fe31c6`) | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472 |
 | 2 · OpenBao in the chart | ◐ started on 13 October 2026 | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469) |
 | 3 · Secrets held by name and scope | ☐ | |
 | 4 · A candidate, its approval and its promotion | ☐ | |
@@ -21,13 +21,14 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 1 (#468) has started on the branch `stage-8/01-ephemeral-environments`: its
-record is being written. Step 2 (#469) has started on the branch `stage-8/02-openbao`: its record,
-D-99, is proposed there, and OpenBao's memory, measured on the local cluster, is on the issue.
+**Current:** step 1 (#468) is in its pull requests, as the issue splits them. PR #472 (the
+templates) is merged. Next on `stage-8/01b-ephemeral-lifecycle` is D-100, accepted, and ephemeral
+environments with an owner, an expiry, caps, extension and removal by name. Step 2 (#469) runs in
+a session of its own.
 
-**Next:** the user decides on step 1's record (D-98) and step 2's (D-99), and whether step 2 runs
-on a server; then their code. Stage 15 is in progress beside this
-stage (see *Beside Stage 15*).
+**Next:** that pull request; then teardown and expiry with the operator dropping an ephemeral
+environment's data (D-100), the quota per template, the seed, and the isolation test. Stage 15 is
+in progress beside this stage (see *Beside Stage 15*).
 
 ## Context
 
