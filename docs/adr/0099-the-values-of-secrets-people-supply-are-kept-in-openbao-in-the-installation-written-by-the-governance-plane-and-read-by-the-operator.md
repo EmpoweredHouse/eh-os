@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-13
-decision-makers: []
+decision-makers: [Emil]
 consulted: [OpenBao 2.7.1's changelog and documentation; openbao-helm 0.30.3; the measurement on the local cluster (#469)]
 ---
 
