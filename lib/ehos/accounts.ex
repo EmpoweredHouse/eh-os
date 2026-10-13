@@ -356,6 +356,9 @@ defmodule Ehos.Accounts do
   `name:` gives the person a name (D-80), which an invitation again also replaces. `hand_link:
   false`, which the API passes, invites without mail and hands no link to anyone (`:none`): a
   sign-in link goes only into the console, never into another system's responses and logs (D-80).
+
+  Every invitation ends the person's earlier sign-in links (#446), `hand_link: false` included,
+  which then leaves them none until they are given another.
   """
   @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t()), keyword()) ::
           {:ok, Person.t(), :mailed | {:link, String.t()} | :none}

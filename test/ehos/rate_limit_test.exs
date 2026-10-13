@@ -10,6 +10,6 @@ defmodule Ehos.RateLimitTest do
 
     assert {:allow, 1} = Ehos.RateLimit.hit(key, hour, 1)
     assert {:deny, retry_after_ms} = Ehos.RateLimit.hit(key, hour, 1)
-    assert retry_after_ms > hour - :timer.seconds(10)
+    assert retry_after_ms > hour - :timer.seconds(1)
   end
 end
