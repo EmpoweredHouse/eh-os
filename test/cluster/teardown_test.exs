@@ -72,7 +72,13 @@ defmodule Ehos.Cluster.TeardownTest do
     manifest = %{
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosDeployment",
-      "metadata" => %{"name" => c.deployment},
+      "metadata" => %{
+        "name" => c.deployment,
+        "labels" => %{
+          "ehos.empowered.house/application" => c.app,
+          "ehos.empowered.house/environment" => c.environment
+        }
+      },
       "spec" => %{
         "application" => c.app,
         "environment" => c.environment,

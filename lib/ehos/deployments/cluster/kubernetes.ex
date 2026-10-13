@@ -33,7 +33,12 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
       "kind" => "EhosDeployment",
       "metadata" => %{
         "name" => Cluster.name(application, environment),
-        "namespace" => Ehos.Cluster.namespace()
+        "namespace" => Ehos.Cluster.namespace(),
+        # D-100: what an environment's namespace waits for, found by the environment's label.
+        "labels" => %{
+          "ehos.empowered.house/application" => application,
+          "ehos.empowered.house/environment" => environment
+        }
       },
       "spec" => spec
     }

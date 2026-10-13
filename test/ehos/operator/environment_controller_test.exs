@@ -285,7 +285,11 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
         {:ok, our_namespace()}
       end)
-      |> expect(:list, fn _conn, _api, "EhosDeployment", "ehos-system", %{} ->
+      |> expect(:list, fn _conn,
+                          _api,
+                          "EhosDeployment",
+                          "ehos-system",
+                          %{"ehos.empowered.house/environment" => "production"} ->
         # Another environment's deployment does not hold this one's namespace.
         {:ok, [%{"spec" => %{"environment" => "staging"}}]}
       end)
@@ -303,7 +307,11 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
         {:ok, our_namespace()}
       end)
-      |> expect(:list, fn _conn, _api, "EhosDeployment", "ehos-system", %{} ->
+      |> expect(:list, fn _conn,
+                          _api,
+                          "EhosDeployment",
+                          "ehos-system",
+                          %{"ehos.empowered.house/environment" => "production"} ->
         {:ok, [%{"spec" => %{"environment" => "production"}}]}
       end)
 
@@ -318,7 +326,11 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
         {:ok, our_namespace()}
       end)
-      |> expect(:list, fn _conn, _api, "EhosDeployment", "ehos-system", %{} ->
+      |> expect(:list, fn _conn,
+                          _api,
+                          "EhosDeployment",
+                          "ehos-system",
+                          %{"ehos.empowered.house/environment" => "production"} ->
         {:error, :timeout}
       end)
 

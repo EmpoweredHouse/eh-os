@@ -280,15 +280,15 @@ defmodule Ehos.Operator.EnvironmentController do
   end
 
   # D-100: a deployment there still being removed may run its reclaim Job in the namespace, so the
-  # namespace waits for every deployment that names the environment; the next reconciliation looks
-  # again. One that cannot be listed is waited for too.
+  # namespace waits for every deployment that names the environment, which the governance plane
+  # labels with it; the next reconciliation looks again. One that cannot be listed is waited for too.
   defp deployments_left?(conn, name) do
     case Kube.impl().list(
            conn,
            "#{Ehos.Cluster.group()}/v1alpha1",
            "EhosDeployment",
            Ehos.Cluster.namespace(),
-           %{}
+           %{Environment.environment_label() => name}
          ) do
       {:ok, deployments} ->
         left = Enum.filter(deployments, &(get_in(&1, ["spec", "environment"]) == name))

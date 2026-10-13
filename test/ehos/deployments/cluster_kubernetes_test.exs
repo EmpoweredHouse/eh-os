@@ -89,7 +89,17 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
 
     assert_received {"PATCH", path, _query, body, _type}
     assert path == @group <> "/ehosdeployments/ledger-production"
-    assert body["metadata"] == %{"name" => "ledger-production", "namespace" => "ehos-system"}
+    # D-100: labelled with its application and environment, which an environment's namespace
+    # waits for by.
+    assert body["metadata"] == %{
+             "name" => "ledger-production",
+             "namespace" => "ehos-system",
+             "labels" => %{
+               "ehos.empowered.house/application" => "ledger",
+               "ehos.empowered.house/environment" => "production"
+             }
+           }
+
     assert body["spec"] == spec
     assert body["spec"]["deployment"] == @id
   end
