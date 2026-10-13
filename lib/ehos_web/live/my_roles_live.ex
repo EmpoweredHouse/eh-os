@@ -51,14 +51,21 @@ defmodule EhosWeb.MyRolesLive do
             <.binding_scope binding={listed.binding} />
           <% end %>
         </:col>
+        <:empty>
+          <span id="no-bindings">
+            You hold no roles yet. Someone who manages bindings can bind you one.
+          </span>
+        </:empty>
       </.table>
-      <p :if={@bindings_empty?} id="no-bindings" class="text-sm">
-        You hold no roles yet. Someone who manages bindings can bind you one.
-      </p>
 
       <h2 class="text-base font-medium tracking-[-0.012em] text-fg">My agents</h2>
       <.table id="my-agents" rows={@streams.agents}>
         <:col :let={{_id, agent}} label="Name">{agent.name}</:col>
+        <:empty>
+          <span id="no-agents">
+            You have no agents yet. An agent acts in your name, with the roles bound to it.
+          </span>
+        </:empty>
       </.table>
 
       <.form for={@agent_form} id="agent-form" phx-submit="create_agent">

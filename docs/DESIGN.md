@@ -79,12 +79,17 @@ Use the component before writing markup: it already follows the rules.
 - `<.button>` is secondary; `variant="primary"` is the one primary action on a view.
 - `<.input>`, with its label above the field.
 - `<.header>` for the page's title, with `:subtitle` and `:actions`.
-- `<.table>` for anything tabular; `<.list>` for one item's properties.
+- `<.table>` for anything tabular; `<.list>` for one item's properties. A table says what it lacks
+  in its `:empty` slot rather than in a paragraph under it, shows placeholder rows with `loading`
+  while what fills it is still being read, and takes `align="middle"` when a row holds a control.
+- `<.disclosure>` for what a reader looks up rather than reads every time, such as what the roles
+  grant: a panel that opens on its title, with a chevron, never the browser's own marker.
 - `<.badge>` for a short state; `kind={:accent}` only for the one that matters, `:error` for one that
   failed or no longer holds.
 - `<.capability>` (`EhosWeb.CapabilityComponents`) for an application's capability wherever a role
   that holds it is reviewed or bound: the label its manifest gives the person who binds it, its
-  kind (command, query or record) as a badge, and its name in small mono.
+  kind (command, query or record) as a badge, and its name in small mono. Several of them, as a
+  role's, line up in `<.capability_grid>`, each part in its own column.
 - `<.picker>` (`EhosDesign.Components`) to choose one item from a list offered, each a title and
   what it means, as the bindings page chooses a role; `<.combobox>` from the same module to choose
   from what a search found. Both work from the keyboard, and send the choice with the form's

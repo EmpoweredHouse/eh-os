@@ -39,6 +39,7 @@ defmodule EhosWeb.InstallationLiveTest do
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
 
+    refute has_element?(view, "#nodes-loading")
     assert has_element?(view, "#installation-console", "https://ehos.test")
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
     assert has_element?(view, "#node_k3d-ehos-server-0_memory", "4.5 GiB of 7.7 GiB")
@@ -63,6 +64,8 @@ defmodule EhosWeb.InstallationLiveTest do
     document = conn |> get(~p"/installation") |> html_response(200) |> LazyHTML.from_document()
 
     refute document |> LazyHTML.query("#installation-pending") |> Enum.empty?()
+    # Placeholder rows hold the tables' places until the reading arrives.
+    refute document |> LazyHTML.query("#nodes-loading[aria-busy] tr") |> Enum.empty?()
   end
 
   test "says the usage is unavailable without the metrics API, and shows the rest", %{

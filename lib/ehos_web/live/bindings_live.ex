@@ -100,34 +100,39 @@ defmodule EhosWeb.BindingsLive do
         </:action>
       </.table>
 
-      <details :if={@application_roles != []} id="application-roles" class="text-sm">
-        <summary class="cursor-pointer font-medium text-fg">
-          What the application roles grant
-        </summary>
-        <section :for={{where, roles} <- @application_roles} class="mt-3">
-          <h3 class="eh-eyebrow">{where}</h3>
-          <div class="mt-1.5 space-y-2">
-            <.role :for={role <- roles} role={role} />
-          </div>
-        </section>
-      </details>
+      <div class="space-y-3">
+        <.disclosure
+          :if={@application_roles != []}
+          id="application-roles"
+          title="What the application roles grant"
+        >
+          <section :for={{where, roles} <- @application_roles} class="mb-5 last:mb-0 text-[13px]">
+            <h3 class="eh-eyebrow">{where}</h3>
+            <div class="mt-2 space-y-3">
+              <.role :for={role <- roles} role={role} />
+            </div>
+          </section>
+        </.disclosure>
 
-      <details id="platform-roles" class="text-sm">
-        <summary class="cursor-pointer font-medium text-fg">What the platform roles grant</summary>
-        <dl class="mt-2 space-y-2">
-          <%= for {role, capabilities} <- @platform_roles do %>
-            <dt class="font-mono">{role}</dt>
-            <dd class="pl-4">
-              <span :for={capability <- capabilities} class="block">
-                {capability.name}: {capability.description}
-                <span :if={capability.stage > 4} class="opacity-70">
-                  (acts from Stage {capability.stage})
-                </span>
-              </span>
-            </dd>
-          <% end %>
-        </dl>
-      </details>
+        <.disclosure id="platform-roles" title="What the platform roles grant">
+          <dl class="space-y-4 text-[13px]">
+            <div :for={{role, capabilities} <- @platform_roles} data-role={role}>
+              <dt class="font-mono text-[12.5px] font-medium text-fg">{role}</dt>
+              <dd class={[
+                "mt-1.5 ml-0.5 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5",
+                "border-l border-line-soft pl-3"
+              ]}>
+                <%= for capability <- capabilities do %>
+                  <span class="font-mono text-[12px] text-fg" data-capability={capability.name}>
+                    {capability.name}
+                  </span>
+                  <span class="text-fg-secondary">{capability.description}</span>
+                <% end %>
+              </dd>
+            </div>
+          </dl>
+        </.disclosure>
+      </div>
     </Layouts.app>
     """
   end

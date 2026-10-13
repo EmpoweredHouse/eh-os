@@ -35,6 +35,19 @@ defmodule EhosWeb.AuditLiveTest do
     assert has_element?(view, "#audit-events-#{refused.id} .reason", "already_bound")
   end
 
+  test "a row's details are under it, closed, as indented JSON", c do
+    {:ok, _agent} = Ehos.Agents.create_agent(c.admin, "month-closer")
+    event = Repo.get_by!(Event, action: "agent.create")
+    row = "#audit-events-#{event.id}"
+
+    {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/audit")
+
+    assert has_element?(view, "#{row}-toggle[aria-controls='audit-events-#{event.id}-details']")
+    assert has_element?(view, "#{row}-details[hidden] .details")
+    assert has_element?(view, "#{row}-details .json-key", ~s("name"))
+    assert has_element?(view, "#{row}-details .json-string", ~s("month-closer"))
+  end
+
   test "someone who reads one application's record sees none of the platform's", c do
     version = submit_manifest!(c.administrator)
     reader = person_fixture()

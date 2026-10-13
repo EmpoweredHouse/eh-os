@@ -65,7 +65,7 @@ defmodule EhosWeb.InstallationLive do
 
       <section class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Nodes</h2>
-        <.table id="nodes" rows={@streams.nodes}>
+        <.table id="nodes" rows={@streams.nodes} loading={@reading == :pending}>
           <:col :let={{_id, node}} label="Node"><span class="font-mono">{node.name}</span></:col>
           <:col :let={{id, node}} label="CPU used">
             <span id={"#{id}_cpu"}>{used(node.used, :cpu_millicores, node.allocatable)}</span>
@@ -85,7 +85,11 @@ defmodule EhosWeb.InstallationLive do
           The quota limits what an environment's pods request; a pod may use more than it requested,
           up to its limit.
         </p>
-        <.table id="installation-environments" rows={@streams.environments}>
+        <.table
+          id="installation-environments"
+          rows={@streams.environments}
+          loading={@reading == :pending}
+        >
           <:col :let={{_id, environment}} label="Environment">
             <.link navigate={~p"/environments/#{environment.name}"}>{environment.name}</.link>
           </:col>
@@ -106,12 +110,17 @@ defmodule EhosWeb.InstallationLive do
             </span>
           </:col>
           <:col :let={{_id, environment}} label="Pods">{against(environment, :pods, @quotas)}</:col>
+          <:empty>There are no environments yet.</:empty>
         </.table>
       </section>
 
       <section class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Applications</h2>
-        <.table id="installation-applications" rows={@streams.applications}>
+        <.table
+          id="installation-applications"
+          rows={@streams.applications}
+          loading={@reading == :pending}
+        >
           <:col :let={{_id, row}} label="Application">{row.application}</:col>
           <:col :let={{_id, row}} label="Environment">{row.environment}</:col>
           <:col :let={{_id, row}} label="Pods">{row.pods}</:col>
@@ -119,10 +128,12 @@ defmodule EhosWeb.InstallationLive do
             <span id={"#{id}_cpu"}>{cpu(row.used.cpu_millicores)}</span>
           </:col>
           <:col :let={{_id, row}} label="Memory used">{memory(row.used.memory_bytes)}</:col>
+          <:empty>
+            <span id="no-applications">
+              No application's pods are running, or their use is not known.
+            </span>
+          </:empty>
         </.table>
-        <p :if={@applications == 0} id="no-applications" class="text-sm text-fg-tertiary">
-          No application's pods are running, or their use is not known.
-        </p>
       </section>
     </Layouts.app>
     """

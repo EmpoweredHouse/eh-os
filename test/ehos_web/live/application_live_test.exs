@@ -42,7 +42,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
 
     assert has_element?(view, "#environments-#{environment.id}", "none")
-    assert has_element?(view, "#versions-#{version.id}", version.digest)
+    assert has_element?(view, "#versions-#{version.id} [title='#{version.digest}']")
     assert has_element?(view, "#versions-#{version.id}", "taxvision.accountant")
 
     # #177: each role's capabilities by the label the manifest gives whoever binds it.

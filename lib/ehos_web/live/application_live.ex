@@ -99,18 +99,28 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <div :if={@tab == :versions} id="versions-tab" class="space-y-6">
-        <.table id="environments" rows={@streams.environments}>
+        <.table id="environments" rows={@streams.environments} align="middle">
           <:col :let={{_id, row}} label="Environment">
-            {row.environment.name} ({row.environment.type})
+            {row.environment.name}
+            <span class="text-fg-tertiary">({row.environment.type})</span>
           </:col>
-          <:col :let={{_id, row}} label="In force">{digest_or_none(row.in_force)}</:col>
+          <:col :let={{_id, row}} label="In force">
+            <span class="eh-record whitespace-nowrap">{digest_or_none(row.in_force)}</span>
+          </:col>
           <:col :let={{_id, row}} label="Activate">
-            <.form for={@activation_form} id={"review-#{row.id}"} phx-submit="review">
+            <.form
+              for={@activation_form}
+              id={"review-#{row.id}"}
+              phx-submit="review"
+              class="flex items-center gap-2"
+            >
               <input type="hidden" name="environment_id" value={row.id} />
-              <select name="version_id" class="select select-sm" aria-label="Version">
+              <select name="version_id" class="select select-sm min-w-0 flex-1" aria-label="Version">
                 <option :for={{label, id} <- @version_options} value={id}>{label}</option>
               </select>
-              <.button id={"review-button-#{row.id}"}>Review</.button>
+              <.button id={"review-button-#{row.id}"} class="btn btn-secondary btn-sm">
+                Review
+              </.button>
             </.form>
           </:col>
         </.table>
@@ -177,17 +187,26 @@ defmodule EhosWeb.ApplicationLive do
             </:item>
           </.list>
 
-          <.button variant="primary" id="confirm-activation" phx-click="activate">Activate</.button>
-          <.button id="cancel-activation" phx-click="cancel">Cancel</.button>
+          <div class="flex items-center gap-2 pt-2">
+            <.button variant="primary" id="confirm-activation" phx-click="activate">
+              Activate
+            </.button>
+            <.button id="cancel-activation" phx-click="cancel">Cancel</.button>
+          </div>
         </section>
 
         <.table id="versions" rows={@streams.versions}>
+          <%!-- The digest is shortened as everywhere on the page; the whole of it is its title. --%>
           <:col :let={{_id, row}} label="Version">
-            <span class="font-mono text-xs break-all">{row.version.digest}</span>
+            <span class="eh-record whitespace-nowrap" title={row.version.digest}>
+              {short(row.version)}
+            </span>
           </:col>
-          <:col :let={{_id, row}} label="Submitted">{row.version.inserted_at}</:col>
+          <:col :let={{_id, row}} label="Submitted">
+            <span class="eh-record whitespace-nowrap">{at(row.version.inserted_at)}</span>
+          </:col>
           <:col :let={{_id, row}} label="Roles">
-            <.role :for={role <- row.roles} role={role} class="mb-2 last:mb-0" />
+            <.role :for={role <- row.roles} role={role} class="mb-3 last:mb-0" />
           </:col>
         </.table>
       </div>

@@ -28,7 +28,6 @@ defmodule EhosWeb.MyRolesLiveTest do
     assert has_element?(view, "#my-bindings-#{binding.id}", "taxvision in staging")
     # An application's role does not open the application's page, so it is not linked.
     refute has_element?(view, "#my-bindings-#{binding.id} a")
-    refute has_element?(view, "#no-bindings")
   end
 
   test "links a binding to its application when the viewer may open its page", %{conn: conn} do
@@ -54,6 +53,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
 
     assert has_element?(view, "#no-bindings")
+    assert has_element?(view, "#no-agents")
   end
 
   test "creates an agent of one's own, and refuses the same name twice", %{conn: conn} do

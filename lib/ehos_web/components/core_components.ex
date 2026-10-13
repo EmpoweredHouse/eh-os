@@ -323,17 +323,25 @@ defmodule EhosWeb.CoreComponents do
   @doc """
   Renders a table with generic styling.
 
+  `:empty` is what the table says when it has no rows, in place of a row. `loading` shows
+  placeholder rows instead, while what fills the table is still being read, so the page does not
+  jump when it arrives. `align="middle"` centres the cells of a row on each other, for rows that
+  hold a control taller than a line of text.
+
   ## Examples
 
       <.table id="users" rows={@users}>
         <:col :let={user} label="id">{user.id}</:col>
         <:col :let={user} label="username">{user.username}</:col>
+        <:empty>No users yet.</:empty>
       </.table>
   """
   attr :id, :string, required: true
   attr :rows, :list, required: true
   attr :row_id, :any, default: nil, doc: "the function for generating the row id"
   attr :row_click, :any, default: nil, doc: "the function for handling phx-click on each row"
+  attr :loading, :boolean, default: false, doc: "shows placeholder rows in place of the rows"
+  attr :align, :string, values: ~w(top middle), default: "top"
 
   attr :row_item, :any,
     default: &Function.identity/1,
@@ -344,6 +352,7 @@ defmodule EhosWeb.CoreComponents do
   end
 
   slot :action, doc: "the slot for showing user actions in the last table column"
+  slot :empty, doc: "what the table says when it has no rows"
 
   def table(assigns) do
     assigns =
@@ -357,7 +366,11 @@ defmodule EhosWeb.CoreComponents do
         th_class:
           "border-b border-line-soft px-4 py-3 text-left align-bottom font-mono text-[10px] " <>
             "font-normal uppercase tracking-[0.07em] whitespace-nowrap text-fg-tertiary",
-        td_class: "border-b border-line-faint px-4 py-3 align-top text-fg-secondary"
+        td_class: [
+          "border-b border-line-faint px-4 py-3 text-fg-secondary",
+          if(assigns.align == "middle", do: "align-middle", else: "align-top")
+        ],
+        span: length(assigns.col) + if(assigns.action == [], do: 0, else: 1)
       )
 
     ~H"""
@@ -373,6 +386,18 @@ defmodule EhosWeb.CoreComponents do
           </tr>
         </thead>
         <tbody id={@id} phx-update={is_struct(@rows, Phoenix.LiveView.LiveStream) && "stream"}>
+          <%!-- A stream's container keeps what is not one of its items, so the row is always
+               rendered, and shown only while it is the container's only child. It comes first,
+               so the last row is still the last child, without a hairline under it. --%>
+          <tr
+            :if={@empty != []}
+            id={"#{@id}-empty"}
+            class={if(@loading, do: "hidden", else: "hidden only:table-row")}
+          >
+            <td colspan={@span} class="px-4 py-5 text-center text-[13px] text-fg-tertiary">
+              {render_slot(@empty)}
+            </td>
+          </tr>
           <tr
             :for={row <- @rows}
             id={@row_id && @row_id.(row)}
@@ -392,6 +417,18 @@ defmodule EhosWeb.CoreComponents do
                 <% end %>
               </div>
             </td>
+          </tr>
+        </tbody>
+        <%!-- Apart from the rows, which a stream would keep: it goes when the rows come. --%>
+        <tbody :if={@loading} id={"#{@id}-loading"} aria-busy="true">
+          <tr :for={width <- ~w(w-3/4 w-1/2)} class="[&:last-child>td]:border-b-0">
+            <td :for={_col <- @col} class={@td_class}>
+              <span class={[
+                "block h-3.5 rounded-sm bg-surface-3 motion-safe:animate-pulse",
+                width
+              ]} />
+            </td>
+            <td :if={@action != []} class={@td_class} />
           </tr>
         </tbody>
       </table>
@@ -488,6 +525,44 @@ defmodule EhosWeb.CoreComponents do
     >
       {render_slot(@inner_block)}
     </div>
+    """
+  end
+
+  @doc """
+  Renders a panel that opens on its title, for what a reader looks up rather than reads every
+  time. It is a native `<details>`, so it opens from the keyboard and without a script, and it
+  stays open while the page is patched.
+
+  ## Examples
+
+      <.disclosure id="platform-roles" title="What the platform roles grant">…</.disclosure>
+  """
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def disclosure(assigns) do
+    ~H"""
+    <details
+      id={@id}
+      phx-mounted={JS.ignore_attributes("open")}
+      class="group rounded-lg border border-line-faint bg-surface-1"
+      {@rest}
+    >
+      <summary class={[
+        "flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-3 select-none",
+        "text-[13.5px] font-medium text-fg transition-colors duration-200 ease-eh",
+        "hover:bg-surface-2 group-open:rounded-b-none [&::-webkit-details-marker]:hidden"
+      ]}>
+        <.icon
+          name="hero-chevron-right"
+          class="size-4 text-fg-tertiary transition-transform duration-200 ease-eh group-open:rotate-90"
+        />
+        {@title}
+      </summary>
+      <div class="border-t border-line-faint px-4 py-4">{render_slot(@inner_block)}</div>
+    </details>
     """
   end
 
