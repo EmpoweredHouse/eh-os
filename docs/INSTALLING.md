@@ -297,51 +297,57 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 
 OpenBao holds the values of the secrets people supply
 ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
-A backup is two things, kept in different places: a snapshot of its data, unreadable without the
-key, and the key, which holds nothing without the snapshot. Nobody holds a token for OpenBao; a
+A backup is two things, kept in different places: snapshots of its data, unreadable without the
+key, and the key, which holds nothing without a snapshot. Nobody holds a token for OpenBao; a
 backup uses the account `ehos-openbao-admin`, which no pod runs as, through a token `kubectl`
-makes for it. With the tunnel open and `KUBECONFIG=~/.ehos/trial/kubeconfig`, forward OpenBao's
-port in one terminal:
+makes for it. That account may change OpenBao's policies, so it can give itself any right:
+whoever may make a token for it holds as much as whoever may read the key. With the tunnel open and
+`KUBECONFIG=~/.ehos/trial/kubeconfig`, forward OpenBao's port in one terminal:
 
 ```bash
 kubectl -n ehos-system port-forward service/ehos-openbao 8200:8200
 ```
 
-and in another, define how to reach it and log in as the admin account:
+and in another, in a directory of your own, define how to reach it and log in as the admin
+account. The tokens go through a pipe and a file readable by you alone, never on a command line,
+where other users of the machine could see them:
 
 ```bash
 kubectl -n ehos-system get secret ehos-openbao-ca -o jsonpath='{.data.ca\.crt}' | base64 -d > openbao-ca.crt
 bao() { curl -sS --cacert openbao-ca.crt --resolve ehos-openbao.ehos-system.svc:8200:127.0.0.1 "$@"; }
-JWT="$(kubectl -n ehos-system create token ehos-openbao-admin --audience ehos-openbao --duration 10m)"
-TOKEN="$(bao https://ehos-openbao.ehos-system.svc:8200/v1/auth/kubernetes/login -d "{\"role\":\"ehos-admin\",\"jwt\":\"$JWT\"}" | sed -E 's/.*"client_token":"([^"]+)".*/\1/')"
+(umask 077; kubectl -n ehos-system create token ehos-openbao-admin --audience ehos-openbao --duration 10m | sed 's/.*/{"role":"ehos-admin","jwt":"&"}/' | bao https://ehos-openbao.ehos-system.svc:8200/v1/auth/kubernetes/login -d @- | sed -E 's/.*"client_token":"([^"]+)".*/X-Vault-Token: \1/' > openbao-token.header)
 ```
 
-**Back up** the snapshot and, once and after every rotation of it, the key:
+**Back up** a snapshot:
 
 ```bash
-bao -H "X-Vault-Token: $TOKEN" https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot -o "openbao-$(date +%F).snap"
+bao -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot -o "openbao-$(date +%F).snap"
 ```
 
+and, once and after every rotation of it, the key, with every key the Secret holds, straight to
+somewhere other than the snapshots, such as a password manager or another disk:
+
 ```bash
-kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data.current}' > openbao-seal-current.b64
+kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}' > /somewhere/else/openbao-seal.json
 ```
 
-**Restore** a snapshot into the same installation, which takes OpenBao back to that moment, with
-`-w '%{http_code}\n'` printing 204 when it is done:
+**Restore** a snapshot into the same installation, which takes OpenBao back to that moment;
+`-w '%{http_code}\n'` prints 204 when it is done:
 
 ```bash
-bao -w '%{http_code}\n' -H "X-Vault-Token: $TOKEN" --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot
+bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot
 ```
 
 **Restore into a new installation**, made with `ehosctl install`, whose OpenBao has a key of its
-own: force the snapshot in, give OpenBao the key the snapshot was sealed with, and restart it.
+own: force the snapshot in, give OpenBao the keys the snapshot was sealed with, and restart it.
+An installation whose key was rotated through `secrets.seal` gives the new one the same ids.
 
 ```bash
-bao -w '%{http_code}\n' -H "X-Vault-Token: $TOKEN" --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot-force
+bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot-force
 ```
 
 ```bash
-kubectl -n ehos-system patch secret ehos-openbao-seal -p "{\"data\":{\"current\":\"$(cat openbao-seal-current.b64)\"}}"
+kubectl -n ehos-system patch secret ehos-openbao-seal --type merge --patch-file <(printf '{"data":%s}' "$(cat /somewhere/else/openbao-seal.json)")
 ```
 
 ```bash
@@ -349,7 +355,14 @@ kubectl -n ehos-system delete pod -l app.kubernetes.io/component=openbao
 ```
 
 `kubectl -n ehos-system exec deployment/ehos-openbao -- bao status` then says `Sealed false`. The
-chart keeps the key it finds on every later upgrade.
+chart keeps the keys it finds on every later upgrade.
+
+**When you are done**, end the session and remove its token, which a forced restore has already
+ended:
+
+```bash
+bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
+```
 
 ## The server check in CI
 

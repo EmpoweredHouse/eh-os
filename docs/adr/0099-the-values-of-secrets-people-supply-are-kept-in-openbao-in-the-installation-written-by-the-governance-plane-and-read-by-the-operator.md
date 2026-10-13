@@ -161,9 +161,11 @@ The governance plane's server and the operator each mount a second projected tok
 audience, so a token shown to OpenBao is not one the API server accepts, and the reverse. The
 migrations' container gets none.
 
-`ehos-admin` is the way in for backups and repairs. A person who may create a token for a service
-account in `ehos-system` (`kubectl create token`) can use it, so it gives nobody more than reading
-the seal key would. Each use is in OpenBao's audit. No person reaches OpenBao through EHOS: the
+`ehos-admin` is the way in for backups and repairs. It may change OpenBao's policies, so it can give
+itself any right, a value's reading included: it is as strong as a root token. A person who may
+create a token for a service account in `ehos-system` (`kubectl create token`) can use it, and
+that person may read the seal key and the volume too, so it gives nobody more than they hold. Each
+use is in OpenBao's audit. No person reaches OpenBao through EHOS: the
 console, the API and `ehosctl` have no operation that touches it.
 
 Self-initialisation runs once. A later version of EHOS that changes a policy, a role or the mount
@@ -217,7 +219,11 @@ and the path. It never holds a value.
 - Bad, because the governance plane may now write somewhere other than EHOS objects. A compromised
   console could overwrite or delete a value, never read one. Mitigated by OpenBao's audit, EHOS's
   record of each action, and the versions: an overwritten value is a new version, the previous one
-  still there.
+  still there. Deleting a secret removes every version, those deployments pin included, so FM-25
+  holds against a console that is not compromised.
+- Bad, because OpenBao's audit lines, in EHOS's own tenant of the log store, name each path read or
+  written, and so each secret's application, environment and name, to whoever may read EHOS's own
+  logs. The values are hashed with one key, so two equal values have equal hashes there.
 - Bad, because the static seal protects backups, not the server (see above). Mitigated where a
   cloud's KMS exists, by a later record.
 - Bad, because OpenBao's service account is bound `system:auth-delegator` cluster-wide.

@@ -95,7 +95,8 @@ defmodule Ehos.Cluster.SecretsBackendTest do
              "blocked"
   end
 
-  test "the account no pod runs as takes a snapshot, and cannot read a value", %{path: path} do
+  test "the account no pod runs as takes a snapshot, and reads no value with the policy it starts with",
+       %{path: path} do
     assert [snapshot, read] =
              as!("openbao-admin", [
                bao("get", "/sys/storage/raft/snapshot"),

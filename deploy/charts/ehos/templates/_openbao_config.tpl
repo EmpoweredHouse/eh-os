@@ -114,6 +114,10 @@ initialize "policies" {
         path "auth/kubernetes/*" {
           capabilities = ["create", "read", "update", "delete", "list"]
         }
+        # Ending its own session; its tokens carry no `default` policy, which would allow it.
+        path "auth/token/revoke-self" {
+          capabilities = ["update"]
+        }
       EOT
     }
   }
