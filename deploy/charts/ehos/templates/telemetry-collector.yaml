@@ -250,26 +250,6 @@ spec:
       targetPort: otlp-http
 ---
 {{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns }}
-{{- $api := required "dataResources.apiServer is required" (.Values.dataResources | default dict).apiServer }}
-{{- /*
-The API server's own addresses and port, from the cluster's `kubernetes` EndpointSlice, after
-kube-router's translation, as they are when the chart is installed or upgraded: a control plane
-that moves needs the chart applied again. A render without the cluster falls back to
-dataResources.apiServer, whose default admits any address on 6443 (#431).
-*/ -}}
-{{- $apiTo := list }}
-{{- $apiPorts := list }}
-{{- with lookup "discovery.k8s.io/v1" "EndpointSlice" "default" "kubernetes" }}
-{{- range .endpoints }}{{- range .addresses }}
-{{- $apiTo = append $apiTo (dict "ipBlock" (dict "cidr" (ternary (printf "%s/128" .) (printf "%s/32" .) (contains ":" .)))) }}
-{{- end }}{{- end }}
-{{- range .ports }}{{- $apiPorts = append $apiPorts (dict "port" (int .port) "protocol" (.protocol | default "TCP")) }}{{- end }}
-{{- end }}
-{{- if or (not $apiTo) (not $apiPorts) }}
-{{- $apiTo = list }}
-{{- range $api.cidrs }}{{- $apiTo = append $apiTo (dict "ipBlock" (dict "cidr" .)) }}{{- end }}
-{{- $apiPorts = $api.ports }}
-{{- end }}
 # Only the environments' workloads reach the collector, on its OTLP port: a namespace the operator
 # made as an environment, whose labels only the operator sets (D-55, #454). The collector reaches
 # DNS, the Kubernetes API, the store and its destination, and nothing else (#431).
@@ -307,10 +287,7 @@ spec:
               {{- toYaml $dns.podLabels | nindent 14 }}
       ports:
         {{- toYaml $dns.ports | nindent 8 }}
-    - to:
-        {{- toYaml $apiTo | nindent 8 }}
-      ports:
-        {{- toYaml $apiPorts | nindent 8 }}
+    {{- include "ehos.apiServerEgress" . | nindent 4 }}
     {{- if $telemetry.store.enabled }}
     - to:
         - podSelector:

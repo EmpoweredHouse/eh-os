@@ -1,0 +1,427 @@
+suite: OpenBao keeps the values of the secrets people supply (D-99)
+templates:
+  - templates/openbao.yaml
+  - templates/governance.yaml
+  - templates/operator.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  - it: runs OpenBao by digest, one replica, restricted, with Go's limit below its memory limit
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^quay\\.io/openbao/openbao-distroless:2\\.7\\.1@sha256:[a-f0-9]{64}$"
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOMEMLIMIT
+            value: 200MiB
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 256Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.memory
+          value: 64Mi
+      # A snapshot is restored through a temporary file (#469).
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+
+  - it: refuses an image that is not pinned by digest
+    template: templates/openbao.yaml
+    set:
+      secrets.imageName: quay.io/openbao/openbao-distroless:2.7.1
+    asserts:
+      - failedTemplate:
+          errorPattern: "secrets.imageName must be pinned by digest"
+
+  # The data and the key that unseals it outlive an uninstall, so a reinstall reads what it held.
+  - it: keeps OpenBao's volume when the release is uninstalled
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: PersistentVolumeClaim
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.resources.requests.storage
+          value: 1Gi
+
+  - it: generates a 32-byte seal key, kept on uninstall
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-openbao-seal
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      # 32 bytes are 44 characters of base64.
+      - matchRegex:
+          path: data.current
+          pattern: "^[A-Za-z0-9+/]{43}=$"
+
+  # Whatever the Secret holds is kept, a rotation's previous key with it.
+  - it: keeps the seal key across upgrades
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: Secret
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-openbao-seal
+            namespace: ehos-system
+          data:
+            current: a2VwdA==
+            previous: b2xk
+    asserts:
+      - equal:
+          path: data
+          value:
+            current: a2VwdA==
+            previous: b2xk
+
+  - it: generates no seal key when the installation names its own, and mounts that one
+    template: templates/openbao.yaml
+    set:
+      secrets.seal.existingSecret: my-seal
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: seal
+            secret:
+              secretName: ehos-openbao-seal
+              defaultMode: 288
+        documentSelector:
+          path: kind
+          value: Deployment
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: seal
+            secret:
+              secretName: my-seal
+              defaultMode: 288
+        documentSelector:
+          path: kind
+          value: Deployment
+      - hasDocuments:
+          count: 0
+        documentSelector:
+          path: kind
+          value: Secret
+          skipEmptyTemplates: true
+
+  - it: unseals with the current key, and during a rotation with the previous one too
+    template: templates/openbao.yaml
+    set:
+      secrets.seal.currentKeyId: ehos-2
+      secrets.seal.previousKeyId: ehos-1
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'current_key_id = "ehos-2"\s+current_key\s+= "file:///openbao/seal/current"\s+previous_key_id = "ehos-1"\s+previous_key\s+= "file:///openbao/seal/previous"'
+
+  - it: refuses a key id that would break the configuration
+    template: templates/openbao.yaml
+    set:
+      secrets.seal.currentKeyId: 'a" }'
+    asserts:
+      - failedTemplate:
+          errorPattern: "secrets.seal.currentKeyId must be letters"
+
+  - it: refuses the same id for the current and the previous key
+    template: templates/openbao.yaml
+    set:
+      secrets.seal.previousKeyId: ehos-1
+    asserts:
+      - failedTemplate:
+          errorPattern: "secrets.seal.previousKeyId must differ"
+
+  # D-99: Raft, a static seal, the audit device in the configuration, TLS on the listener.
+  - it: configures Raft storage, the static seal, TLS and the audit device
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'storage "raft" \{\s+path\s+= "/openbao/data"'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'seal "static" \{\s+current_key_id = "ehos-1"\s+current_key\s+= "file:///openbao/seal/current"\s+\}'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'tls_cert_file\s+= "/openbao/tls/tls.crt"'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'audit "file" "stdout" \{\s+options \{\s+file_path = "stdout"'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'ui\s+= false'
+      - notMatchRegex:
+          path: data["config.hcl"]
+          pattern: tls_disable
+
+  # D-99: the governance plane only writes, the operator only reads, the admin takes snapshots and
+  # never reads a value; each role is bound to one account and to OpenBao's audience.
+  - it: lets the governance plane only write values and the operator only read them
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'path\s+= "sys/policies/acl/ehos-governance"\s+data = \{\s+policy = <<-EOT\s+path "ehos/data/\*" \{\s+capabilities = \["create", "update"\]\s+\}\s+path "ehos/metadata/\*" \{\s+capabilities = \["delete"\]\s+\}\s+EOT'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'path\s+= "sys/policies/acl/ehos-operator"\s+data = \{\s+policy = <<-EOT\s+path "ehos/data/\*" \{\s+capabilities = \["read"\]\s+\}\s+EOT'
+      - notMatchRegex:
+          path: data["config.hcl"]
+          pattern: 'sys/policies/acl/ehos-admin"[\s\S]*path "ehos/'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'auth/kubernetes/role/ehos-governance"\s+data = \{\s+bound_service_account_names\s+= \["ehos-governance"\]\s+bound_service_account_namespaces = \["ehos-system"\]\s+audience\s+= "ehos-openbao"\s+token_policies\s+= \["ehos-governance"\]'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'auth/kubernetes/role/ehos-operator"\s+data = \{\s+bound_service_account_names\s+= \["ehos-operator"\]\s+bound_service_account_namespaces = \["ehos-system"\]\s+audience\s+= "ehos-openbao"\s+token_policies\s+= \["ehos-operator"\]'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'auth/kubernetes/role/ehos-admin"\s+data = \{\s+bound_service_account_names\s+= \["ehos-openbao-admin"\]'
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'path\s+= "sys/mounts/ehos"\s+data = \{\s+type\s+= "kv"\s+options = \{ version = "2" \}'
+
+  - it: lets OpenBao review tokens and nothing else
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRoleBinding
+    asserts:
+      - equal:
+          path: roleRef.name
+          value: system:auth-delegator
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: ehos-openbao
+              namespace: ehos-system
+
+  - it: gives the admin account no token of its own
+    template: templates/openbao.yaml
+    documentSelector:
+      path: metadata.name
+      value: ehos-openbao-admin
+    asserts:
+      - isKind:
+          of: ServiceAccount
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+
+  - it: admits only the governance plane and the operator, and lets OpenBao reach DNS and the API server
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: governance
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: operator
+              ports:
+                - port: 8200
+                  protocol: TCP
+      - equal:
+          path: spec.egress
+          value:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+                  podSelector:
+                    matchLabels:
+                      k8s-app: kube-dns
+              ports:
+                - port: 53
+                  protocol: UDP
+                - port: 53
+                  protocol: TCP
+            - to:
+                - ipBlock:
+                    cidr: 0.0.0.0/0
+              ports:
+                - port: 6443
+                  protocol: TCP
+
+  - it: certifies OpenBao's names from a CA of its own
+    template: templates/openbao.yaml
+    documentSelector:
+      path: metadata.name
+      value: ehos-openbao-server
+    asserts:
+      - isKind:
+          of: Certificate
+      - equal:
+          path: spec.issuerRef.name
+          value: ehos-openbao-ca
+      - contains:
+          path: spec.dnsNames
+          content: ehos-openbao.ehos-system.svc
+
+  # The server reaches OpenBao; the migrations never do.
+  - it: gives the governance plane's server OpenBao's address, CA and a token for its audience
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_SECRETS_URL
+            value: https://ehos-openbao.ehos-system.svc:8200
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_SECRETS_ROLE
+            value: ehos-governance
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_SECRETS_URL
+            value: https://ehos-openbao.ehos-system.svc:8200
+      - notContains:
+          path: spec.template.spec.initContainers[0].volumeMounts
+          content:
+            name: secrets-backend
+            mountPath: /etc/ehos/secrets
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: secrets-backend
+            mountPath: /etc/ehos/secrets
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: secrets-backend
+            projected:
+              defaultMode: 292
+              sources:
+                - serviceAccountToken:
+                    path: token
+                    audience: ehos-openbao
+                    expirationSeconds: 3600
+                - secret:
+                    name: ehos-openbao-ca
+                    items:
+                      - key: ca.crt
+                        path: ca.crt
+
+  - it: gives the operator OpenBao's address, CA and a token for its audience
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_SECRETS_ROLE
+            value: ehos-operator
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: secrets-backend
+            mountPath: /etc/ehos/secrets
+            readOnly: true
+
+  - it: runs no OpenBao, and tells nobody of one, when it is turned off
+    set:
+      secrets.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/openbao.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_SECRETS_ROLE
+            value: ehos-governance
+        template: templates/governance.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_SECRETS_ROLE
+            value: ehos-operator
+        template: templates/operator.yaml
+        documentSelector:
+          path: kind
+          value: Deployment

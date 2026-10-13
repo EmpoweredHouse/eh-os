@@ -540,3 +540,90 @@ true
 {{- end -}}
 {{- $image -}}
 {{- end -}}
+
+{{/*
+The API server's own addresses and port, as a NetworkPolicy's egress rule, from the cluster's
+`kubernetes` EndpointSlice, after kube-router's translation, as they are when the chart is
+installed or upgraded: a control plane that moves needs the chart applied again. A render without
+the cluster falls back to dataResources.apiServer, whose default admits any address on 6443 (#431).
+*/}}
+{{- define "ehos.apiServerEgress" -}}
+{{- $api := required "dataResources.apiServer is required" (.Values.dataResources | default dict).apiServer -}}
+{{- $apiTo := list -}}
+{{- $apiPorts := list -}}
+{{- with lookup "discovery.k8s.io/v1" "EndpointSlice" "default" "kubernetes" -}}
+{{- range .endpoints }}{{- range .addresses -}}
+{{- $apiTo = append $apiTo (dict "ipBlock" (dict "cidr" (ternary (printf "%s/128" .) (printf "%s/32" .) (contains ":" .)))) -}}
+{{- end }}{{- end -}}
+{{- range .ports }}{{- $apiPorts = append $apiPorts (dict "port" (int .port) "protocol" (.protocol | default "TCP")) }}{{- end -}}
+{{- end -}}
+{{- if or (not $apiTo) (not $apiPorts) -}}
+{{- $apiTo = list -}}
+{{- range $api.cidrs }}{{- $apiTo = append $apiTo (dict "ipBlock" (dict "cidr" .)) }}{{- end -}}
+{{- $apiPorts = $api.ports -}}
+{{- end -}}
+- to:
+    {{- toYaml $apiTo | nindent 4 }}
+  ports:
+    {{- toYaml $apiPorts | nindent 4 }}
+{{- end -}}
+
+{{/*
+D-99: OpenBao keeps the values of the secrets people supply. Whether it runs, its name, which is
+also the audience of the tokens shown to it, its address, and its seal key's Secret.
+*/}}
+{{- define "ehos.secretsEnabled" -}}
+{{- if (.Values.secrets | default dict).enabled -}}true{{- end -}}
+{{- end -}}
+
+{{- define "ehos.openbao" -}}
+{{- include "ehos.name" (dict "context" . "component" "openbao") -}}
+{{- end -}}
+
+{{- define "ehos.openbaoUrl" -}}
+{{- printf "https://%s.%s.svc:8200" (include "ehos.openbao" .) (include "ehos.namespace" .) -}}
+{{- end -}}
+
+{{- define "ehos.openbaoSealSecret" -}}
+{{- .Values.secrets.seal.existingSecret | default (printf "%s-seal" (include "ehos.openbao" .)) -}}
+{{- end -}}
+
+{{/*
+D-99: what the governance plane's server and the operator are given to reach OpenBao, `.role`
+being `governance` or `operator`: its address, the CA its certificate verifies against, and a token
+of their service account for OpenBao's audience alone, which the API server refuses, as OpenBao
+refuses the API server's.
+*/}}
+{{- define "ehos.secretsEnv" -}}
+- name: EHOS_SECRETS_URL
+  value: {{ include "ehos.openbaoUrl" .context | quote }}
+- name: EHOS_SECRETS_ROLE
+  value: ehos-{{ .role }}
+- name: EHOS_SECRETS_CA_FILE
+  value: /etc/ehos/secrets/ca.crt
+- name: EHOS_SECRETS_TOKEN_FILE
+  value: /etc/ehos/secrets/token
+{{- end -}}
+
+{{- define "ehos.secretsVolumeMount" -}}
+- name: secrets-backend
+  mountPath: /etc/ehos/secrets
+  readOnly: true
+{{- end -}}
+
+{{- define "ehos.secretsVolume" -}}
+- name: secrets-backend
+  projected:
+    defaultMode: 292
+    sources:
+      - serviceAccountToken:
+          path: token
+          audience: {{ include "ehos.openbao" . }}
+          expirationSeconds: 3600
+      # The CA's certificate alone; its key stays in the Secret, which neither account may read.
+      - secret:
+          name: {{ include "ehos.openbao" . }}-ca
+          items:
+            - key: ca.crt
+              path: ca.crt
+{{- end -}}

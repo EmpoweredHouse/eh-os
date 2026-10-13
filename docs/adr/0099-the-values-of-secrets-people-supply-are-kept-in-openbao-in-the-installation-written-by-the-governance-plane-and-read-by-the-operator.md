@@ -88,8 +88,8 @@ laptop, a bare server and a cloud (driver 7).
 
 - **OpenBao from its distroless image, pinned by digest**: `openbao-distroless` 2.7.1 when this was
   written. The digest is in `values.yaml` as for every image the chart runs. One replica in
-  `ehos-system`, Pod Security `restricted`, read-only root filesystem, `disable_mlock` (the
-  container has no `IPC_LOCK`). The UI is off.
+  `ehos-system`, Pod Security `restricted`, read-only root filesystem and no capabilities; OpenBao
+  has not locked memory since it forked, so it needs no `IPC_LOCK`. The UI is off.
 - **The chart's own templates**, as for VictoriaLogs (D-94), not OpenBao's Helm chart as a
   dependency (see "Pros and cons").
 - **Integrated storage (Raft), one node**, on a volume annotated `helm.sh/resource-policy: keep`, so
