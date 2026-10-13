@@ -67,6 +67,16 @@ defmodule EhosWeb.LogController do
     refuse(conn, :unprocessable_entity, :invalid, Enum.map_join(reasons, " ", &(&1 <> ".")))
   end
 
+  defp answer({:error, :too_large}, conn, _params, _about) do
+    refuse(
+      conn,
+      :unprocessable_entity,
+      :too_large,
+      "The newest line asked for is larger than a reading takes, so none can be shown. " <>
+        "Narrow the reading with grep or deployment."
+    )
+  end
+
   defp answer({:error, :unavailable}, conn, _params, _about) do
     refuse(
       conn,

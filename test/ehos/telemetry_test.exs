@@ -51,9 +51,22 @@ defmodule Ehos.TelemetryTest do
     Req.Test.stub(Store, fn conn ->
       {:ok, body, conn} = Plug.Conn.read_body(conn)
       send(test, {:store, conn.req_headers, URI.decode_query(body)})
-      Plug.Conn.send_resp(conn, 200, Enum.map_join(lines, "\n", &Jason.encode!/1))
+      # In chunks of 64 KiB, as a reply comes over the network.
+      body = Enum.map_join(lines, "\n", &Jason.encode!/1)
+      Enum.reduce_while(chunks(body), Plug.Conn.send_chunked(conn, 200), &send_chunk/2)
     end)
   end
+
+  # The reader stops taking chunks at its bound.
+  defp send_chunk(chunk, conn) do
+    case Plug.Conn.chunk(conn, chunk) do
+      {:ok, conn} -> {:cont, conn}
+      {:error, _closed} -> {:halt, conn}
+    end
+  end
+
+  defp chunks(<<chunk::binary-size(65_536), rest::binary>>), do: [chunk | chunks(rest)]
+  defp chunks(rest), do: [rest]
 
   defp store_untouched do
     Req.Test.stub(Store, fn _conn -> flunk("the store was asked") end)
@@ -243,7 +256,7 @@ defmodule Ehos.TelemetryTest do
       assert_received {:store, _headers, second}
 
       assert second["query"] ==
-               "_time:>=#{DateTime.to_iso8601(since)} _time:<2026-10-13T10:00:02Z" <>
+               "_time:>=#{DateTime.to_iso8601(since)} _time:<2026-10-13T10:00:02.000000000Z" <>
                  " | sort by (_time desc) | limit 3"
     end
 
@@ -258,9 +271,9 @@ defmodule Ehos.TelemetryTest do
       assert {:ok, %{lines: [%{"_msg" => "c"}], next: next}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"limit" => "2"})
 
-      store_answers([])
+      store_answers([line("2026-10-13T10:00:02Z", "b1"), line("2026-10-13T10:00:02Z", "b2")])
 
-      assert {:ok, _page} =
+      assert {:ok, %{lines: [%{"_msg" => "b1"}, %{"_msg" => "b2"}], next: nil}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
                  "limit" => "2",
                  "after" => next
@@ -268,23 +281,65 @@ defmodule Ehos.TelemetryTest do
 
       assert_received {:store, _headers, _first}
       assert_received {:store, _headers, %{"query" => query}}
-      assert query =~ " _time:<=2026-10-13T10:00:02Z |"
+      # Up to and including that time, to the nanosecond: a second written whole would be read
+      # by the store to its end.
+      assert query =~ " _time:<=2026-10-13T10:00:02.000000000Z |"
+    end
+
+    test "read before a time that fills a whole page", c do
+      store_answers(for message <- ~w(a b c), do: line("2026-10-13T10:00:02.5Z", message))
+
+      assert {:ok, %{lines: [_, _], next: next}} =
+               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"limit" => "2"})
+
+      store_answers([])
+
+      assert {:ok, _page} =
+               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"after" => next})
+
+      assert_received {:store, _headers, _first}
+      assert_received {:store, _headers, %{"query" => query}}
+      assert query =~ " _time:<2026-10-13T10:00:02.500000000Z |"
     end
 
     test "go on after a reply cut at its bound", c do
-      # Some 4.5 MiB of lines, each with a field of 15 KiB, which the bound cuts short.
-      store_answers(
-        for second <- 59..0//-1, minute <- 59..55//-1 do
+      # Some 4.5 MiB of lines, newest first, each with a field of 15 KiB, which the bound cuts.
+      lines =
+        for minute <- 59..55//-1, second <- 59..0//-1 do
           time = "2026-10-13T10:#{pad(minute)}:#{pad(second)}Z"
           time |> line("x") |> Map.put("payload", String.duplicate("y", 15_000))
         end
-      )
 
-      assert {:ok, %{lines: lines, next: next}} =
+      store_answers(lines)
+
+      assert {:ok, %{lines: shown, next: next}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"limit" => "1000"})
 
-      assert length(lines) < 300
-      assert is_binary(next)
+      assert length(shown) < 300
+      store_answers([])
+
+      assert {:ok, _page} =
+               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"after" => next})
+
+      # Lines may follow the last whole one at its time: it goes to the next page, which reads up
+      # to and including that time.
+      %{"_time" => held_back} = Enum.at(lines, length(shown))
+      assert_received {:store, _headers, _first}
+      assert_received {:store, _headers, %{"query" => query}}
+      assert query =~ " _time:<=#{String.trim_trailing(held_back, "Z")}.000000000Z |"
+    end
+
+    test "are refused when the newest line is past the bound, not answered with none", c do
+      store_answers([
+        "2026-10-13T10:00:00Z"
+        |> line("x")
+        |> Map.put("payload", String.duplicate("y", 5_000_000))
+      ])
+
+      assert Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{}) ==
+               {:error, :too_large}
+
+      assert %{outcome: :refused, reason: "too_large"} = latest("telemetry.read")
     end
 
     test "are refused with what is wrong with the filters, and it is recorded", c do
@@ -292,7 +347,7 @@ defmodule Ehos.TelemetryTest do
 
       assert {:error, {:invalid, refusals}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
-                 "since" => "-0001-01-01T00:00:00Z",
+                 "since" => "0999-01-01T00:00:00Z",
                  "limit" => "0",
                  "after" => "1 or 1",
                  # One letter and marks: one character, far more bytes than grep takes.

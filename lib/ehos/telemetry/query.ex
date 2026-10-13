@@ -98,7 +98,7 @@ defmodule Ehos.Telemetry.Query do
 
   # A time from year 1000 on, as LogsQL reads one: ISO 8601 takes negative years too.
   defp at(given) do
-    with true <- Regex.match?(~r/\A\d{4}-\d{2}-\d{2}T/, given),
+    with true <- Regex.match?(~r/\A[1-9]\d{3}-\d{2}-\d{2}T/, given),
          {:ok, at, _offset} <- DateTime.from_iso8601(given) do
       {:ok, DateTime.truncate(at, :second)}
     else
@@ -141,7 +141,9 @@ defmodule Ehos.Telemetry.Query do
   defp decode_cursor(given) when is_binary(given) do
     with {:ok, json} <- Base.url_decode64(given, padding: false),
          {:ok, [time, kind]} when kind in ["at_or_before", "before"] <- Jason.decode(json),
-         true <- is_binary(time) and Regex.match?(~r/\A\d{4}-\d{2}-\d{2}T[0-9:.]+Z\z/, time),
+         true <-
+           is_binary(time) and
+             Regex.match?(~r/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z\z/, time),
          {:ok, _at, 0} <- DateTime.from_iso8601(time) do
       {:ok, {time, String.to_existing_atom(kind)}}
     else
@@ -173,8 +175,21 @@ defmodule Ehos.Telemetry.Query do
   end
 
   defp after_filter(nil), do: nil
-  defp after_filter({time, :at_or_before}), do: "_time:<=#{time}"
-  defp after_filter({time, :before}), do: "_time:<#{time}"
+  defp after_filter({time, :at_or_before}), do: "_time:<=#{nanoseconds(time)}"
+  defp after_filter({time, :before}), do: "_time:<#{nanoseconds(time)}"
+
+  # The store reads a time to the precision written: `_time:<=…:02Z` is up to the end of that
+  # second, not the instant. A line's time is written to the nanosecond, so lines after it in that
+  # second are not read again.
+  defp nanoseconds(time) do
+    [seconds, fraction] =
+      case String.split(String.trim_trailing(time, "Z"), ".") do
+        [seconds] -> [seconds, ""]
+        [seconds, fraction] -> [seconds, fraction]
+      end
+
+    "#{seconds}.#{String.pad_trailing(fraction, 9, "0")}Z"
+  end
 
   @doc """
   `text` as a LogsQL quoted string: a backslash and a double quote escaped, so nothing in it ends

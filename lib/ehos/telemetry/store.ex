@@ -126,14 +126,15 @@ defmodule Ehos.Telemetry.Store do
     size = size + byte_size(data)
     response = Req.Response.put_private(response, :ehos_body, {[data | kept], size})
 
-    if size > @max_bytes, do: {:halt, {request, response}}, else: {:cont, {request, response}}
+    if size > @max_bytes,
+      do: {:halt, {request, Req.Response.put_private(response, :ehos_cut, true)}},
+      else: {:cont, {request, response}}
   end
 
   defp body(response) do
-    {kept, size} = Req.Response.get_private(response, :ehos_body, {[], 0})
-
-    {kept |> Enum.reverse() |> IO.iodata_to_binary(),
-     if(size > @max_bytes, do: :cut, else: :whole)}
+    {kept, _size} = Req.Response.get_private(response, :ehos_body, {[], 0})
+    read = if Req.Response.get_private(response, :ehos_cut), do: :cut, else: :whole
+    {kept |> Enum.reverse() |> IO.iodata_to_binary(), read}
   end
 
   # One JSON object a line. A line the bound cut short, the last, is not JSON, and is dropped.

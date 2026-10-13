@@ -43,7 +43,8 @@ defmodule Ehos.Telemetry do
   @type page :: %{lines: [map()], since: DateTime.t(), next: String.t() | nil}
 
   @typedoc "Why a reading was refused."
-  @type refusal :: :forbidden | :not_found | :unavailable | {:invalid, [String.t()]}
+  @type refusal ::
+          :forbidden | :not_found | :unavailable | :too_large | {:invalid, [String.t()]}
 
   @doc """
   The lines of `target` that `params` asks for, read as `scope`.
@@ -166,6 +167,12 @@ defmodule Ehos.Telemetry do
     details = Map.merge(given, filters(query))
 
     case Store.query(tenant, stream, Query.logsql(query)) do
+      # One line past the bound: nothing to show, nor to go on from. Saying there are no lines
+      # would hide every older one.
+      {:ok, [], :cut} ->
+        _ = refuse(scope, :too_large, at, details)
+        {:error, :too_large}
+
       {:ok, lines, read} ->
         {lines, next} = page(lines, query.limit, read)
 
@@ -211,7 +218,8 @@ defmodule Ehos.Telemetry do
     end
   end
 
-  # What a row keeps of a reading: its time range and filters, each as given, never a line.
+  # What a row keeps of a reading: the time range it read, from a duration resolved to a time,
+  # the time of the page before, and the filters as given; never a line.
   defp filters(%Query{} = query) do
     %{
       "since" => DateTime.to_iso8601(query.since),
