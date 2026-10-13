@@ -11,8 +11,8 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
-- Inviting a person again, from the console or with `ehosctl server invite`, ends every sign-in
-  link they were given before: only the newest signs in, so a link someone else may have seen is
+- Inviting a person again, from the console, with `ehosctl server invite` or with `ehosctl people
+  invite`, ends every sign-in link they were given before: only the newest signs in, so a link someone else may have seen is
   taken away by inviting again (#446).
 
 ### Fixed
