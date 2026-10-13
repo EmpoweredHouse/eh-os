@@ -16,9 +16,10 @@ defmodule EhosWeb.LogController do
   - `event: line`, whose `data` is a line as a reading gives it and whose `id` is its time;
   - `: keep-alive`, a comment, every 15 seconds without a line;
   - `event: end`, whose `data` says why the tail ended: `refused` once the binding that let it
-    read is gone, `expired` after an hour or when the credential that opened it expires,
-    `unavailable` when the store stops answering or never begins, `too_slow` when the client does
-    not take the lines as they come.
+    read is gone, `expired` after an hour, `credential_expired` when the credential that opened
+    it expires, which a client renews before it reconnects with `Last-Event-ID`, `unavailable`
+    when the store stops answering or never begins, `too_slow` when the client does not take the
+    lines as they come.
 
   A client that reconnects with `Last-Event-ID` gets the lines after that time again, from at most
   five minutes back. A principal follows at most three logs at once; a fourth is
@@ -66,7 +67,7 @@ defmodule EhosWeb.LogController do
     case Telemetry.follow(scope, target, filters, opts) do
       {:ok, follower} ->
         # A tail that goes without a word, as one whose store never began its answer, ends too.
-        _ref = Process.monitor(follower)
+        ref = Process.monitor(follower)
 
         conn
         |> put_resp_content_type("text/event-stream")
@@ -74,7 +75,7 @@ defmodule EhosWeb.LogController do
         # A proxy that buffers replies would hold the events back.
         |> put_resp_header("x-accel-buffering", "no")
         |> send_chunked(200)
-        |> events(follower, resumed)
+        |> events({follower, ref}, resumed)
 
       {:error, :too_many_tails} ->
         refuse(
@@ -93,7 +94,9 @@ defmodule EhosWeb.LogController do
   # before it, at most five minutes back, which Ehos.Telemetry.follow/4 bounds, and what is not
   # after it is not sent again.
   defp resumed_after(conn) do
+    # Only an id this API gave, a line's time as the store writes it, is taken back.
     with [id | _] <- get_req_header(conn, "last-event-id"),
+         true <- Telemetry.store_time?(id),
          {:ok, at, 0} <- DateTime.from_iso8601(id) do
       {at, Telemetry.nanoseconds(id)}
     else
@@ -106,23 +109,23 @@ defmodule EhosWeb.LogController do
 
   # The request's process holds the stream until the tail ends or the client goes: a chunk that
   # cannot be sent says so, and the tail is let go.
-  defp events(conn, follower, resumed) do
+  defp events(conn, {follower, ref} = tail, resumed) do
     receive do
       {Telemetry, ^follower, {:lines, lines}} ->
         lines
         |> Enum.filter(&after?(&1, resumed))
         |> Enum.map(&event/1)
-        |> then(&send_or_stop(conn, follower, &1))
-        |> continue(follower, resumed)
+        |> then(&send_or_stop(conn, tail, &1))
+        |> continue(tail, resumed)
 
       {Telemetry, ^follower, {:end, reason}} ->
-        ended(conn, reason)
+        ended(conn, ref, reason)
 
-      {:DOWN, _ref, :process, ^follower, _reason} ->
-        ended(conn, :unavailable)
+      {:DOWN, ^ref, :process, ^follower, _reason} ->
+        ended(conn, ref, :unavailable)
     after
       heartbeat() ->
-        conn |> send_or_stop(follower, ": keep-alive\n\n") |> continue(follower, resumed)
+        conn |> send_or_stop(tail, ": keep-alive\n\n") |> continue(tail, resumed)
     end
   end
 
@@ -133,22 +136,26 @@ defmodule EhosWeb.LogController do
 
   defp after?(_line, _resumed), do: true
 
-  defp ended(conn, reason) do
+  # Bandit may serve the connection's next request from this process: nothing of the tail is left.
+  defp ended(conn, ref, reason) do
+    Process.demonitor(ref, [:flush])
+
     case chunk(conn, "event: end\ndata: #{reason}\n\n") do
       {:ok, conn} -> conn
       {:error, _closed} -> conn
     end
   end
 
-  defp continue({:ok, conn}, follower, resumed), do: events(conn, follower, resumed)
-  defp continue({:gone, conn}, _follower, _resumed), do: conn
+  defp continue({:ok, conn}, tail, resumed), do: events(conn, tail, resumed)
+  defp continue({:gone, conn}, _tail, _resumed), do: conn
 
-  defp send_or_stop(conn, follower, data) do
+  defp send_or_stop(conn, {follower, ref}, data) do
     case chunk(conn, data) do
       {:ok, conn} ->
         {:ok, conn}
 
       {:error, _closed} ->
+        Process.demonitor(ref, [:flush])
         :ok = Telemetry.unfollow(follower)
         {:gone, conn}
     end

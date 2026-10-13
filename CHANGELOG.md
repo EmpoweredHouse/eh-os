@@ -40,9 +40,9 @@ GitHub (`docs/releases.md`).
   at once (D-97, #464).
 - The API follows the same logs as they come: `…/logs/tail` and `/api/v1/platform/logs/tail`
   answer server-sent events, a line each with its time as the event's id, a heartbeat every
-  fifteen seconds, and an `end` event saying why the tail stopped. `Last-Event-ID` resumes from
-  the last line had, at most five minutes back; a fourth tail at once is `429 too_many_tails`
-  (D-97, #464).
+  fifteen seconds, and an `end` event saying why the tail stopped. A tail ends with the
+  credential that opened it (`credential_expired`), and `Last-Event-ID` resumes after the last
+  line had, at most five minutes back; a fourth tail at once is `429 too_many_tails` (D-97, #464).
 
 ### Changed
 

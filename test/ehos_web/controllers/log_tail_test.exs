@@ -146,6 +146,17 @@ defmodule EhosWeb.LogTailTest do
     assert conn.resp_body =~ ~r/\n\nevent: line\ndata: \{[^\n]*"no time"/
   end
 
+  test "takes back only an id it gave, a line's time as the store writes it", c do
+    for id <- [
+          "2026-10-13 10:00:05Z",
+          "2026-10-13T10:00:05+00:00",
+          "2026-10-13T10:00:05.1234567891Z"
+        ] do
+      _conn = c.conn |> put_req_header("last-event-id", id) |> get(c.tail)
+      assert_receive {:tail, _path, _headers, %{"start_offset" => "0s"}}
+    end
+  end
+
   test "asks the store from a second before the Last-Event-ID it is given", c do
     at = DateTime.utc_now() |> DateTime.add(-60, :second) |> DateTime.to_iso8601()
     _conn = c.conn |> put_req_header("last-event-id", at) |> get(c.tail)

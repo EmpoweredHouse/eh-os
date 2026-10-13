@@ -78,6 +78,10 @@ defmodule Ehos.Telemetry do
   @spec nanoseconds(String.t()) :: String.t()
   defdelegate nanoseconds(time), to: Query
 
+  @doc "Whether `time` is a line's time as the store writes it (`Ehos.Telemetry.Query`)."
+  @spec store_time?(term()) :: boolean()
+  defdelegate store_time?(time), to: Query
+
   @doc "Ends a tail `follow/4` started; its subscriber hears nothing more of it."
   @spec unfollow(pid()) :: :ok
   def unfollow(follower), do: Follower.stop(follower)

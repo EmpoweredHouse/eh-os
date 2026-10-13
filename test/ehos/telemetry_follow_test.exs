@@ -124,7 +124,7 @@ defmodule Ehos.TelemetryFollowTest do
     {:ok, follower} =
       Telemetry.follow(c.reader, c.target, %{}, ends_at: System.os_time(:second) + 1)
 
-    assert_receive {Telemetry, ^follower, {:end, :expired}}, 3_000
+    assert_receive {Telemetry, ^follower, {:end, :credential_expired}}, 3_000
   end
 
   test "ends when its time is over", c do

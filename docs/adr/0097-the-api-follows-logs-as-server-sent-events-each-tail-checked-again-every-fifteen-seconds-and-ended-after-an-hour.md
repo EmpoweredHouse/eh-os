@@ -122,6 +122,17 @@ plane can check the binding again between events.
   tell a refusal from a dropped connection, or resume.
 - Bad, because a client and a proxy must be told it is a stream; nothing standard says so.
 
+## Clarification, 13 October 2026 (#464)
+
+The user decided, on the review of the tail's code, that **an API tail ends with the credential
+that opened it**. An API credential lasts ten minutes (D-33), and a tail held for an hour would
+let a credential read on for fifty minutes after it expired: a leaked one, for instance. So an API
+tail ends at the credential's expiry with `event: end`, `data: credential_expired`, distinct from
+`expired`, the hour's end; a client renews its credential and reconnects with `Last-Event-ID`,
+losing no line. The console's tails, held by a signed-in session and checked every 15 seconds,
+keep the hour. The confirmation adds a test that a tail ends at its credential's expiry with that
+reason.
+
 ## More information
 
 Decided under [#464](https://github.com/EmpoweredHouse/eh-os/issues/464). The store's tail is

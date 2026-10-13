@@ -10,6 +10,8 @@ defmodule Ehos.Telemetry.Follower do
     * `:refused` - the binding that let it read is gone; it is asked again every 15 seconds, and
       the refusal is recorded;
     * `:expired` - an hour has passed;
+    * `:credential_expired` - what opened it, the API's credential, has expired (D-97's
+      clarification); a client renews it and resumes;
     * `:unavailable` - the store did not answer, stopped answering, or sent a line past the bound;
     * `:too_slow` - the subscriber did not take the lines as fast as they came.
 
@@ -101,7 +103,8 @@ defmodule Ehos.Telemetry.Follower do
       {:ok, response} ->
         _ = spec.record.(:allowed)
         _check = Process.send_after(self(), :check, check_every())
-        _end = Process.send_after(self(), :expired, lasts(spec.ends_at))
+        {lasts, reason} = lasts(spec.ends_at)
+        _end = Process.send_after(self(), {:ends, reason}, lasts)
         {:noreply, %{state | response: response}}
 
       {:error, :unavailable} ->
@@ -121,7 +124,7 @@ defmodule Ehos.Telemetry.Follower do
     end
   end
 
-  def handle_info(:expired, state), do: finish(state, :expired)
+  def handle_info({:ends, reason}, state), do: finish(state, reason)
 
   def handle_info(
         {:DOWN, _ref, :process, subscriber, _reason},
@@ -173,13 +176,23 @@ defmodule Ehos.Telemetry.Follower do
 
   defp part(_other, acc), do: {:cont, acc}
 
+  # Lines held are mostly binaries off the process's heap, which :memory does not count: they are
+  # added up, once a subscriber has a hundred chunks waiting, which a reader keeping up never has.
   defp behind?(pid) do
-    case Process.info(pid, [:message_queue_len, :memory]) do
-      [message_queue_len: waiting, memory: memory] ->
-        waiting > @max_waiting or memory > @max_memory
+    case Process.info(pid, :message_queue_len) do
+      {:message_queue_len, waiting} when waiting > @max_waiting -> true
+      {:message_queue_len, waiting} when waiting > 100 -> held(pid) > @max_memory
+      _keeping_up -> false
+    end
+  end
+
+  defp held(pid) do
+    case Process.info(pid, [:memory, :binary]) do
+      [memory: memory, binary: binaries] ->
+        memory + Enum.reduce(binaries, 0, fn {_id, size, _refs}, sum -> sum + size end)
 
       nil ->
-        false
+        0
     end
   end
 
@@ -199,9 +212,14 @@ defmodule Ehos.Telemetry.Follower do
   # Shorter in tests, which wait for them.
   defp lasts, do: Application.get_env(:ehos, __MODULE__, [])[:lasts] || @lasts
 
-  # An hour, or less when what opened the tail ends sooner.
-  defp lasts(nil), do: lasts()
-  defp lasts(ends_at), do: min(lasts(), max((ends_at - System.os_time(:second)) * 1_000, 0))
+  # An hour, or less when what opened the tail ends sooner, and why it ends then.
+  defp lasts(nil), do: {lasts(), :expired}
+
+  defp lasts(ends_at) do
+    left = max((ends_at - System.os_time(:second)) * 1_000, 0)
+    if left < lasts(), do: {left, :credential_expired}, else: {lasts(), :expired}
+  end
+
   defp check_every, do: Application.get_env(:ehos, __MODULE__, [])[:check_every] || @check_every
 
   defp answer_within,
