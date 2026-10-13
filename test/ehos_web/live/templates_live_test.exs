@@ -1,6 +1,9 @@
 defmodule EhosWeb.TemplatesLiveTest do
   # Stage 8, step 1 (#468, D-98) in the console: the templates ephemeral environments are made from.
-  use EhosWeb.ConnCase, async: true
+  # Not async: a template's name and the default are unique across the installation, and two tests
+  # holding their sandbox transactions open on the same name or both on a default wait on each
+  # other's index entries until PostgreSQL finds a deadlock. Decisions themselves are short.
+  use EhosWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures

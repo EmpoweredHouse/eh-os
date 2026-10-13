@@ -1,7 +1,10 @@
 defmodule Ehos.Environments.TemplatesTest do
   # D-98: the templates ephemeral environments are made from are the installation's, changed only
   # by decisions of whoever holds ehos.environment.manage, and never name a production resource.
-  use Ehos.DataCase, async: true
+  # Not async: a template's name and the default are unique across the installation, and two tests
+  # holding their sandbox transactions open on the same name or both on a default wait on each
+  # other's index entries until PostgreSQL finds a deadlock. Decisions themselves are short.
+  use Ehos.DataCase, async: false
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
