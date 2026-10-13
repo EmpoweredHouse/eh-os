@@ -12,7 +12,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
-| 1 · Ephemeral environments: who makes them, their expiry, their templates | ☐ | |
+| 1 · Ephemeral environments: who makes them, their expiry, their templates | ◐ started on 13 October 2026 | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468) |
 | 2 · OpenBao in the chart | ☐ | |
 | 3 · Secrets held by name and scope | ☐ | |
 | 4 · A candidate, its approval and its promotion | ☐ | |
@@ -21,11 +21,11 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 0 is merged; no step is started.
+**Current:** step 1 (#468) has started on the branch `stage-8/01-ephemeral-environments`: its
+record is being written. Step 2 is offered to a session of its own.
 
-**Next:** step 1 (ephemeral environments, its record first) or step 2 (OpenBao in the chart, its
-record first), which depend on nothing in this stage and may run side by side. Stage 15 is in
-progress beside this stage (see *Beside Stage 15*).
+**Next:** the user decides on step 1's record; then its code. Stage 15 is in progress beside this
+stage (see *Beside Stage 15*).
 
 ## Context
 
@@ -130,26 +130,37 @@ already has the stage's row. Ends with it merged.
 
 ### 1 · Ephemeral environments: who makes them, their expiry, their templates
 
+Decided with the user on 13 October 2026, on the step's issue: an ephemeral environment belongs to
+one application and is made by whoever may deploy it; it lives 24 hours unless asked otherwise, 7
+days at most; an installation caps them per application and in all, and gives them a smaller quota;
+isolation from production rests on credentials bound to an application × environment, proven by a
+test, with the network path through the ingress controller named in the record.
+
 - The record first.
-- Fields on an environment: its expiry (required for an ephemeral one, refused on production), who
-  made it, its template, and for one made by CI the repository and pull request.
-- A capability for creating and removing an ephemeral environment that a developer's role holds
-  (the conflict with today's platform-wide `ehos.environment.manage` resolved in the record);
-  production and permanent environments stay as they are.
-- Expiry: the environment removed when it runs out, its namespace and schemas with it, recorded;
-  extending it is an action of its own. What happens while the governance plane is down is said in
-  the record (P-7).
-- Templates: an installation's named sets of default resource bindings, a seed profile and
-  secrets' defaults (filled in step 3), one of which an ephemeral environment is made from.
-- The seed: the application's own, run after migrations in a non-production environment and never
-  in production, as the record decides (a declared command, or a key in `ehos.yaml`).
-- Isolation: what a workload in an ephemeral environment can reach of production through the
-  ingress controller (ARCHITECTURE's "Isolation between environments" row) closed or bounded, since
-  the stage's "done when" says nothing in the test environment could reach production.
-- Console, `/api/v1` and `ehosctl env create <name> --template T --ttl 24h`, `env extend`.
-- Tests: an expired environment removed; production refused an expiry; a template's bindings never
-  production's (D-57); a seed run in an ephemeral environment and refused in production; a cluster
-  test of the ingress rule.
+- An environment's fields: for an ephemeral one, the application it belongs to, its expiry, who
+  made it and its template; production refuses them all.
+- Whoever holds `ehos.application.deploy` on an application (D-31's scopes) creates, extends and
+  removes its ephemeral environments, and deploys only that application there; production and
+  `ehos.environment.manage` stay as they are.
+- Expiry: 24 hours by default, extended by an action of its own to at most 7 days from then, both
+  values the installation's; an environment past its expiry is removed with its namespace and
+  schemas by the governance plane, recorded. While the governance plane is down, it lives longer
+  (P-7); nothing it holds is production's.
+- Limits: a cap per application and one for the installation (3 and 6 by default) refusing a
+  creation past them, recorded; an ephemeral environment's quota and limits from their own values
+  in the chart.
+- Templates: an installation's named sets of default resource bindings, never production's (D-57),
+  and a seed profile; secrets' defaults are added in step 3.
+- The seed: the application's own, declared by it, run after migrations in an ephemeral environment
+  and never in production, as the record decides.
+- Isolation: a workload's credential in an ephemeral environment is refused by the same application
+  in production, and the network path through the ingress controller is named as what remains.
+- Console, `/api/v1` and `ehosctl env create <name> --app A --template T --ttl 24h` and
+  `ehosctl env extend`, each route's row in `docs/ehosctl.md` and its issue in ehos-tools.
+- Tests: an expired environment removed, and its name free again (D-58); production refused an
+  expiry; the caps refused and recorded; a person bound on another application refused; a template's
+  bindings never production's; a seed run in an ephemeral environment and refused in production;
+  a cluster test in which an ephemeral workload's credential is refused by production.
 - Depends on nothing in this stage. Ends with an ephemeral environment made by a developer from a
   template, seeded, and gone when it expires.
 
@@ -285,4 +296,3 @@ milestone closed.
 ## Open questions, the user's
 
 - Whether a pull request from a fork gets an ephemeral environment (step 5).
-- The default and maximum expiry, and the cap on ephemeral environments (step 1).
