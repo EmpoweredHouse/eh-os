@@ -1071,34 +1071,34 @@ defmodule Ehos.Operator.DeploymentController do
     name = Binding.reclaim_job_name(binding)
 
     case Kube.impl().get(conn, "batch/v1", "Job", namespace, name) do
-      {:error, :not_found} ->
-        case Kube.impl().create(conn, Binding.reclaim_job(binding, settings)) do
-          result when result in [:ok, {:error, :already_exists}] ->
-            {:error, "Reclaiming", "The reclaim Job #{name} is starting."}
+      {:error, :not_found} -> reclaim_started(conn, binding, settings, name)
+      {:ok, job} -> reclaim_state(conn, namespace, name, job["status"] || %{})
+      {:error, reason} -> {:error, "NotReclaimed", "Job #{name}: #{describe(reason)}"}
+    end
+  end
 
-          {:error, reason} ->
-            {:error, "NotReclaimed", "Job #{name}: #{describe(reason)}"}
-        end
-
-      {:ok, job} ->
-        status = job["status"] || %{}
-
-        cond do
-          (status["succeeded"] || 0) > 0 ->
-            :ok
-
-          failed?(status) ->
-            # Deleted, with its pod, so the next pass runs it again.
-            with :ok <- deleted(conn, "batch/v1", "Job", namespace, name, "NotReclaimed") do
-              {:error, "ReclaimFailed", "The reclaim Job #{name} failed; it runs again."}
-            end
-
-          true ->
-            {:error, "Reclaiming", "The reclaim Job #{name} is running."}
-        end
+  defp reclaim_started(conn, binding, settings, name) do
+    case Kube.impl().create(conn, Binding.reclaim_job(binding, settings)) do
+      result when result in [:ok, {:error, :already_exists}] ->
+        {:error, "Reclaiming", "The reclaim Job #{name} is starting."}
 
       {:error, reason} ->
         {:error, "NotReclaimed", "Job #{name}: #{describe(reason)}"}
+    end
+  end
+
+  defp reclaim_state(conn, namespace, name, status) do
+    cond do
+      (status["succeeded"] || 0) > 0 ->
+        :ok
+
+      # Deleted, with its pod, so the next pass runs it again.
+      failed?(status) ->
+        with :ok <- deleted(conn, "batch/v1", "Job", namespace, name, "NotReclaimed"),
+             do: {:error, "ReclaimFailed", "The reclaim Job #{name} failed; it runs again."}
+
+      true ->
+        {:error, "Reclaiming", "The reclaim Job #{name} is running."}
     end
   end
 
@@ -1106,24 +1106,24 @@ defmodule Ehos.Operator.DeploymentController do
     name = Binding.database_name(binding.resource)
 
     case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
-      {:ok, database} ->
-        schemas = get_in(database, ["spec", "schemas"]) || []
-        kept = Enum.reject(schemas, &(&1["name"] == binding.schema))
+      {:ok, database} -> entry_removed_from(conn, database, binding.schema, name)
+      {:error, :not_found} -> :ok
+      {:error, reason} -> {:error, "NotReclaimed", "Database #{name}: #{describe(reason)}"}
+    end
+  end
 
-        if kept == schemas do
-          :ok
-        else
-          case Kube.impl().merge(conn, database, %{"spec" => %{"schemas" => kept}}) do
-            :ok -> :ok
-            {:error, reason} -> {:error, "NotReclaimed", "Database #{name}: #{describe(reason)}"}
-          end
-        end
+  defp entry_removed_from(conn, database, schema, name) do
+    schemas = get_in(database, ["spec", "schemas"]) || []
 
-      {:error, :not_found} ->
+    case Enum.reject(schemas, &(&1["name"] == schema)) do
+      ^schemas ->
         :ok
 
-      {:error, reason} ->
-        {:error, "NotReclaimed", "Database #{name}: #{describe(reason)}"}
+      kept ->
+        case Kube.impl().merge(conn, database, %{"spec" => %{"schemas" => kept}}) do
+          :ok -> :ok
+          {:error, reason} -> {:error, "NotReclaimed", "Database #{name}: #{describe(reason)}"}
+        end
     end
   end
 

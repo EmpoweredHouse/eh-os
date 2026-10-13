@@ -180,4 +180,27 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
 
     assert Kubernetes.apply_application("ledger") == {:error, :not_configured}
   end
+
+  # D-100: a teardown deletes a deployment's object; one already gone is deleted already.
+  test "deletes a deployment's object, and one already gone is no error", context do
+    test = self()
+
+    serve(context, fn conn ->
+      send(test, {conn.method, conn.request_path})
+
+      case conn.request_path do
+        @group <> "/ehosdeployments/gone" -> status(conn, 404, "NotFound", "not found")
+        _found -> respond(conn, 200, %{"kind" => "EhosDeployment"})
+      end
+    end)
+
+    assert Kubernetes.delete_deployment("ledger-pr-1") == :ok
+    assert_received {"DELETE", @group <> "/ehosdeployments/ledger-pr-1"}
+    assert Kubernetes.delete_deployment("gone") == :ok
+  end
+
+  test "a deletion the API server refuses is its error", context do
+    serve(context, fn conn -> status(conn, 403, "Forbidden", "no") end)
+    assert {:error, _reason} = Kubernetes.delete_deployment("ledger-pr-1")
+  end
 end

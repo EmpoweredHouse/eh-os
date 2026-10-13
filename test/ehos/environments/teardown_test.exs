@@ -14,9 +14,11 @@ defmodule Ehos.Environments.TeardownTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.VersionInForce
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
+  alias Ehos.Deployments.Cluster, as: DeploymentsCluster
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments
   alias Ehos.Environments.{ClusterMock, Environment, Expirer, Templates}
@@ -231,6 +233,27 @@ defmodule Ehos.Environments.TeardownTest do
     end
   end
 
+  describe "the expirer" do
+    test "passes on its own, every interval, and takes down what is due", c do
+      {environment, _object} = populated!(c, "pr-8", %{"expires_in" => 3600})
+
+      Repo.update_all(
+        from(e in Environment, where: e.id == ^environment.id),
+        set: [expires_at: DateTime.add(DateTime.utc_now(:second), -60)]
+      )
+
+      expect(ClusterMock, :delete_environment, fn "pr-8" -> :ok end)
+      refute Expirer.enabled?()
+
+      start_supervised!({Expirer, name: :test_expirer, interval: 20})
+
+      assert Enum.find_value(1..100, fn _attempt ->
+               Process.sleep(20)
+               Environments.get_environment_by_name("pr-8") == nil
+             end)
+    end
+  end
+
   describe "a name" do
     test "comes back only once every deployment object that named it is gone", c do
       expect(Ehos.Deployments.ClusterMock, :deployment_objects, fn ->
@@ -247,11 +270,11 @@ defmodule Ehos.Environments.TeardownTest do
 
   describe "an ephemeral deployment's spec" do
     test "asks its data dropped, and a production one never does" do
-      runtime = %Ehos.Applications.EhosYaml{
+      runtime = %EhosYaml{
         version: "ehos.yaml/v3",
         serves: [],
-        health: %Ehos.Applications.EhosYaml.Health{port: 4001, ready: "/r", live: "/l"},
-        database: %Ehos.Applications.EhosYaml.Database{engine: "postgres"}
+        health: %EhosYaml.Health{port: 4001, ready: "/r", live: "/l"},
+        database: %EhosYaml.Database{engine: "postgres"}
       }
 
       deployment = %{
@@ -264,10 +287,10 @@ defmodule Ehos.Environments.TeardownTest do
 
       id = Ecto.UUID.generate()
 
-      assert Ehos.Deployments.Cluster.spec(deployment, id)["data"]["reclaim"] == "delete"
+      assert DeploymentsCluster.spec(deployment, id)["data"]["reclaim"] == "delete"
 
       production = %{deployment | data: %{deployment.data | reclaim: false}}
-      refute Map.has_key?(Ehos.Deployments.Cluster.spec(production, id)["data"], "reclaim")
+      refute Map.has_key?(DeploymentsCluster.spec(production, id)["data"], "reclaim")
     end
   end
 end

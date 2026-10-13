@@ -618,15 +618,13 @@ defmodule Ehos.Environments do
 
   defp no_deployment_left(name) do
     case Ehos.Deployments.Cluster.impl().deployment_objects() do
-      {:ok, objects} ->
-        if Enum.any?(objects, fn {_name, object} -> object["spec"]["environment"] == name end),
-          do: {:error, :being_removed},
-          else: :ok
-
-      error ->
-        cluster(error)
+      {:ok, objects} -> if names?(objects, name), do: {:error, :being_removed}, else: :ok
+      error -> cluster(error)
     end
   end
+
+  defp names?(objects, name),
+    do: Enum.any?(objects, fn {_name, object} -> object["spec"]["environment"] == name end)
 
   # A write that timed out may have been made all the same: the object says whether it was, so
   # the decision records what the cluster holds rather than what the call answered.
