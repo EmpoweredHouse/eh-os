@@ -7,6 +7,10 @@ consulted: []
 
 # D-93 · Every workload's logs and traces go to an OpenTelemetry Collector EHOS runs, and logs are kept in the installation per application and environment and read through EHOS by a capability scoped like a role binding
 
+*Amended by [D-96](0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md) (accepted, 13 October 2026):* the collector
+keeps its read offsets in a writable directory on the node, which an init step running as root
+with `CAP_CHOWN` alone hands to it, so it is not wholly read-only as this record says.
+
 *Amended by [D-94](0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md) (accepted, 12 October 2026):* the store is VictoriaLogs; the
 applications share one tenant, and every query is narrowed to one application × environment by a
 filter the store enforces, since neither candidate can take a tenant from a log's attribute.
