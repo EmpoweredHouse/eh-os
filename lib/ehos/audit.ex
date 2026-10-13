@@ -87,7 +87,10 @@ defmodule Ehos.Audit do
     "sign_in.withdraw" =>
       "Withdraw an agreement that another application's pages may get credentials",
     "people.agree" => "Agree that an application may read the company's people in an environment",
-    "people.withdraw" => "Withdraw an agreement that an application may read the company's people"
+    "people.withdraw" =>
+      "Withdraw an agreement that an application may read the company's people",
+    "telemetry.read" =>
+      "Read the logs of an application's environment, or EHOS's own, with the filters, never a line"
   }
 
   @read "ehos.audit.read"

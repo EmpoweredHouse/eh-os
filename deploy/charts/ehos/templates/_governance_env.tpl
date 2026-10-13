@@ -46,6 +46,13 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- if eq $as "runtime" }}
 - name: SIGNING_KEYS_DIR
   value: {{ include "ehos.signingKeysDir" . | quote }}
+{{- /* #464: the server reads the logs; the migrations never talk to the store. */}}
+{{- if include "ehos.telemetryReadable" . }}
+- name: EHOS_TELEMETRY_STORE_URL
+  value: {{ include "ehos.telemetryStoreUrl" . | quote }}
+- name: EHOS_TELEMETRY_STORE_PASSWORD_FILE
+  value: /etc/ehos/telemetry-store/password
+{{- end }}
 {{- end }}
 - name: SECRET_KEY_BASE
   valueFrom:

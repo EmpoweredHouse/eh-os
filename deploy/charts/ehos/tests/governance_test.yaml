@@ -608,7 +608,8 @@ tests:
           value: true
 
   # D-39: the same settings, but the server connects as the runtime role, whose password is one
-  # variable more. D-33: the directory of the signing keys is one more, the server's alone.
+  # variable more. D-33: the directory of the signing keys is one more, the server's alone, and
+  # #464: the store's address and password file two more.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -619,7 +620,7 @@ tests:
           count: 12
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 14
+          count: 16
 
   - it: verifies the database with CloudNativePG's CA, mounting only its certificate
     documentSelector:
@@ -694,10 +695,10 @@ tests:
           content:
             name: DATABASE_TLS
             value: disable
-      # /tmp, the signing keys and the API token, and no CA.
+      # /tmp, the signing keys, the API token and the store's password, and no CA.
       - lengthEqual:
           path: spec.template.spec.volumes
-          count: 3
+          count: 4
 
   - it: connects to an external database unencrypted only when TLS is turned off
     set:

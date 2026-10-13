@@ -35,7 +35,7 @@ and writes nothing to the cluster.
   "namespace" $namespace
   "collector" $name
   "store" $telemetry.store.enabled
-  "storeUrl" (printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetryStore" .) $namespace)
+  "storeUrl" (include "ehos.telemetryStoreUrl" .)
   "destination" $telemetry.destination.endpoint
   "destinationSecret" $telemetry.destination.secretName) -}}
 apiVersion: v1

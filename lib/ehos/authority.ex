@@ -70,6 +70,12 @@ defmodule Ehos.Authority do
       name: "ehos.people.read",
       description: "See the people of the installation, at the whole platform",
       stage: 11
+    },
+    # D-93: an application's logs within scope; EHOS's own at the whole platform.
+    %{
+      name: "ehos.telemetry.read",
+      description: "Read the logs within scope",
+      stage: 15
     }
   ]
 
@@ -84,13 +90,15 @@ defmodule Ehos.Authority do
       "ehos.role_binding.manage",
       "ehos.application.register",
       "ehos.application.deploy",
-      "ehos.audit.read"
+      "ehos.audit.read",
+      "ehos.telemetry.read"
     ],
     "ehos.platform_operator" => [
       "ehos.environment.manage",
       "ehos.resource.manage",
       "ehos.application.deploy",
-      "ehos.audit.read"
+      "ehos.audit.read",
+      "ehos.telemetry.read"
     ],
     # D-80: reading the directory without managing it. It holds only at the whole platform.
     "ehos.people_reader" => ["ehos.people.read"]

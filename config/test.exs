@@ -64,3 +64,9 @@ config :phoenix, :plug_init_mode, :runtime
 # Enable helpful, but potentially expensive runtime checks
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
+
+# #464: the log store is Req.Test's, with a password of the tests' own.
+config :ehos, Ehos.Telemetry,
+  url: "http://store.test:9428",
+  password_file: Path.expand("../test/support/telemetry-store-password", __DIR__),
+  req_options: [plug: {Req.Test, Ehos.Telemetry.Store}]

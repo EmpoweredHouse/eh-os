@@ -181,6 +181,10 @@ defmodule EhosWeb.Router do
 
       get "/audit", AuditController, :index
       get "/installation", InstallationController, :show
+
+      # #464: the logs, an application's in an environment and EHOS's own (D-93).
+      get "/applications/:name/environments/:environment/logs", LogController, :index
+      get "/platform/logs", LogController, :platform
     end
 
     scope prefix <> "/me", EhosWeb do

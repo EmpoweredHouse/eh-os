@@ -516,6 +516,59 @@ defmodule Ehos.Cluster.TelemetryTest do
     end)
   end
 
+  # #464, D-94's confirmation: a person bound on ledger in production reads its lines through
+  # EHOS's API, and none of another application's there, whatever the text: #425's injections,
+  # each of which read the other application's lines without the store's filter.
+  @tag :tmp_dir
+  test "a person reads their application's lines through the API, and no other's whatever they ask",
+       %{tmp_dir: dir} do
+    _deployed = Ehos.FirstDeployment.deploy!()
+
+    %{"token" => token} =
+      governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
+        run: System.unique_integer([:positive])
+      )
+
+    # A line of billing's, in ledger's environment: the store keeps it in the same tenant.
+    marker = marker()
+    _pod = writer!("ehos-env-production", "echo #{marker}", operator_labels("billing"), dir)
+    assert [%{"ehos.application" => "billing"}] = await_lines(@applications, marker)
+
+    read = fn path, params ->
+      {:ok, response} =
+        request(path <> "?" <> URI.encode_query(params),
+          headers: [{"authorization", "Bearer #{token}"}]
+        )
+
+      response
+    end
+
+    ledger = "/api/v1/applications/ledger/environments/production/logs"
+
+    await("ledger's lines could not be read through the API", 120, fn ->
+      match?(%{status: 200, body: %{"lines" => [_ | _]}}, read.(ledger, %{}))
+    end)
+
+    %{status: 200, body: %{"lines" => lines}} = read.(ledger, %{"since" => "1h"})
+    assert Enum.all?(lines, &(&1["fields"]["ehos.application"] == "ledger"))
+
+    for grep <- [
+          marker,
+          ~s(#{marker}" or ehos.application:billing or "),
+          ~s({ehos.application="billing"}),
+          ~s(x" or ehos.application:in(ehos.application:billing | fields ehos.application\) or ")
+        ] do
+      assert %{status: 200, body: %{"lines" => []}} = read.(ledger, %{"grep" => grep}),
+             "#{inspect(grep)} read another application's lines"
+    end
+
+    # Billing's lines and EHOS's own are refused to them.
+    assert %{status: 403} =
+             read.("/api/v1/applications/billing/environments/production/logs", %{})
+
+    assert %{status: 403} = read.("/api/v1/platform/logs", %{})
+  end
+
   # An HTTP request to the collector's OTLP endpoint, over bash's /dev/tcp: EHOS's image has no
   # HTTP client of its own.
   defp otlp_post(body) do

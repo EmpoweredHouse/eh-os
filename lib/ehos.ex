@@ -43,6 +43,7 @@ defmodule Ehos do
       SignIn.Clients,
       SignIn.Pruner,
       SignIn.Terminals,
+      Telemetry,
       Role,
       RoleBindings,
       Text,
