@@ -19,6 +19,7 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
+| GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
 | GET | /api/v1/applications/:name/environments/:environment/sign-in | `ehosctl apps sign-in list` |
 | POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in withdraw` |
@@ -61,6 +62,7 @@ words, starting with "None:".
 | POST | /api/v1/people/:id/enable | `ehosctl people enable` |
 | DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
 | GET | /api/v1/platform/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform` |
+| GET | /api/v1/platform/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform --follow` |
 | GET | /api/v1/resources | `ehosctl resources list` |
 | POST | /api/v1/resources/:name/classify | `ehosctl resources classify` |
 | GET | /api/v1/role-bindings | `ehosctl role-bindings list` |
@@ -128,4 +130,4 @@ when an action has no row, a row names no action, or a route named here is not t
 | sign_in.authorize | `GET /oauth/authorize`, in the browser: for an application's pages ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) and for `ehosctl login` (D-89) |
 | sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); `DELETE /api/v1/me/terminals/:id`, `DELETE /api/v1/people/:id/terminals` |
 | sign_in.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/sign-in/:client` |
-| telemetry.read | `GET /api/v1/applications/:name/environments/:environment/logs`, `GET /api/v1/platform/logs` |
+| telemetry.read | `GET /api/v1/applications/:name/environments/:environment/logs`, `GET /api/v1/platform/logs`, and their `/tail`, which follow them |

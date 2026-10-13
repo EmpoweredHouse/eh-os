@@ -569,6 +569,55 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert %{status: 403} = read.("/api/v1/platform/logs", %{})
   end
 
+  # D-97: the same person follows ledger's lines through the API, as server-sent events through
+  # the Ingress, and sees one written after the tail began.
+  @tag :tmp_dir
+  test "a person follows their application's lines through the API as they come", %{tmp_dir: dir} do
+    _deployed = Ehos.FirstDeployment.deploy!()
+
+    %{"token" => token} =
+      governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
+        run: System.unique_integer([:positive])
+      )
+
+    marker = marker()
+    test = self()
+
+    # Each chunk of the stream goes to the test; the tail stops once the marker has come.
+    collect = fn {:data, data}, {request, response} ->
+      send(test, {:events, data})
+      if data =~ marker, do: {:halt, {request, response}}, else: {:cont, {request, response}}
+    end
+
+    tail =
+      Task.async(fn ->
+        request("/api/v1/applications/ledger/environments/production/logs/tail?grep=#{marker}",
+          headers: [{"authorization", "Bearer #{token}"}],
+          into: collect,
+          receive_timeout: 90_000
+        )
+      end)
+
+    # The tail has begun once its response has: give it a moment, then write the line.
+    Process.sleep(2_000)
+    _pod = writer!("ehos-env-production", "echo #{marker}", operator_labels("ledger"), dir)
+
+    events = await_events(marker, "", 90_000)
+    assert events =~ "event: line"
+    assert events =~ ~s("ehos.application":"ledger")
+    assert {:ok, %{status: 200}} = Task.await(tail, 100_000)
+  end
+
+  defp await_events(marker, seen, wait) do
+    receive do
+      {:events, data} ->
+        seen = seen <> data
+        if seen =~ marker, do: seen, else: await_events(marker, seen, wait)
+    after
+      wait -> flunk("the tail did not send #{marker}; it sent: #{String.slice(seen, 0, 500)}")
+    end
+  end
+
   # An HTTP request to the collector's OTLP endpoint, over bash's /dev/tcp: EHOS's image has no
   # HTTP client of its own.
   defp otlp_post(body) do

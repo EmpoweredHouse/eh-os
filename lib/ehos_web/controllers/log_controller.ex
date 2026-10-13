@@ -9,6 +9,19 @@ defmodule EhosWeb.LogController do
 
   Both take `deployment` (an application's only), `since`, `grep`, `limit` and `after`, and answer
   the newest lines first, a page at a time, the next one named in a `Link` header.
+
+  `…/logs/tail` follows the same logs as they come, as server-sent events (D-97), narrowed by
+  `deployment` and `grep`:
+
+  - `event: line`, whose `data` is a line as a reading gives it and whose `id` is its time;
+  - `: keep-alive`, a comment, every 15 seconds without a line;
+  - `event: end`, whose `data` says why the tail ended: `refused` once the binding that let it
+    read is gone, `expired` after an hour, `unavailable` when the store stops answering, `too_slow`
+    when the client does not take the lines as they come.
+
+  A client that reconnects with `Last-Event-ID` gets the lines after that time again, from at most
+  five minutes back. A principal follows at most three logs at once; a fourth is
+  `429 too_many_tails`. A refusal before the stream starts is the reading's, as JSON.
   """
 
   use EhosWeb, :controller
@@ -30,6 +43,94 @@ defmodule EhosWeb.LogController do
     |> read(:platform, params)
     |> answer(conn, params, %{application: "ehos"})
   end
+
+  @doc false
+  def tail(conn, %{"name" => name, "environment" => environment} = params),
+    do: follow(conn, {name, environment}, params, %{application: name, environment: environment})
+
+  @doc false
+  def platform_tail(conn, params), do: follow(conn, :platform, params, %{application: "ehos"})
+
+  defp follow(conn, target, params, about) do
+    filters = Map.take(params, ["deployment", "grep"])
+    scope = conn.assigns.current_scope
+
+    case Telemetry.follow(scope, target, filters, start_offset: resumed_from(conn)) do
+      {:ok, follower} ->
+        conn
+        |> put_resp_content_type("text/event-stream")
+        |> put_resp_header("cache-control", "no-cache")
+        # A proxy that buffers replies would hold the events back.
+        |> put_resp_header("x-accel-buffering", "no")
+        |> send_chunked(200)
+        |> events(follower)
+
+      {:error, :too_many_tails} ->
+        refuse(
+          conn,
+          :too_many_requests,
+          :too_many_tails,
+          "You already follow three logs. Stop one to follow another."
+        )
+
+      refused ->
+        answer(refused, conn, params, about)
+    end
+  end
+
+  # Last-Event-ID is the last line's time the client had: it is asked for again from there, at
+  # most five minutes back, which Ehos.Telemetry.follow/4 bounds.
+  defp resumed_from(conn) do
+    with [id | _] <- get_req_header(conn, "last-event-id"),
+         {:ok, at, 0} <- DateTime.from_iso8601(id) do
+      max(DateTime.diff(DateTime.utc_now(), at) + 1, 0)
+    else
+      _none -> 0
+    end
+  end
+
+  # The request's process holds the stream until the tail ends or the client goes: a chunk that
+  # cannot be sent says so, and the tail is let go.
+  defp events(conn, follower) do
+    receive do
+      {Telemetry, ^follower, {:lines, lines}} ->
+        lines
+        |> Enum.map(&event/1)
+        |> then(&send_or_stop(conn, follower, &1))
+        |> continue(follower)
+
+      {Telemetry, ^follower, {:end, reason}} ->
+        case chunk(conn, "event: end\ndata: #{reason}\n\n") do
+          {:ok, conn} -> conn
+          {:error, _closed} -> conn
+        end
+    after
+      heartbeat() ->
+        conn |> send_or_stop(follower, ": keep-alive\n\n") |> continue(follower)
+    end
+  end
+
+  defp continue({:ok, conn}, follower), do: events(conn, follower)
+  defp continue({:gone, conn}, _follower), do: conn
+
+  defp send_or_stop(conn, follower, data) do
+    case chunk(conn, data) do
+      {:ok, conn} ->
+        {:ok, conn}
+
+      {:error, _closed} ->
+        :ok = Telemetry.unfollow(follower)
+        {:gone, conn}
+    end
+  end
+
+  defp event(fields) do
+    line = line(fields)
+    ["id: ", line.time || "", "\nevent: line\ndata: ", Jason.encode!(line), "\n\n"]
+  end
+
+  defp heartbeat,
+    do: Application.get_env(:ehos, __MODULE__, [])[:heartbeat] || :timer.seconds(15)
 
   defp read(conn, target, params),
     do:
