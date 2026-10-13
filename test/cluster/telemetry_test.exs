@@ -174,12 +174,19 @@ defmodule Ehos.Cluster.TelemetryTest do
     end)
   end
 
-  # FM-10: losing telemetry loses nothing else.
   @tag :tmp_dir
-  test "with the collector and the store stopped, EHOS answers, and collection resumes after", %{
-    tmp_dir: dir
-  } do
+  # FM-10: losing telemetry loses nothing else. #430: the collector carries on where it stopped, so
+  # what was written while it was down is collected once it is back, and what it had read before
+  # is not read again.
+  test "with the collector and the store stopped, EHOS answers, and what was written meanwhile is collected after",
+       %{
+         tmp_dir: dir
+       } do
     store = ["-n", namespace(), "deployment/#{@store}"]
+    before = marker()
+    writer!(namespace(), ~s(echo "#{before}"), %{}, dir)
+    assert [_line] = await_lines(@platform, before)
+    meanwhile = marker()
     kubectl!(["scale", "--replicas=0" | store])
     # A DaemonSet has no replicas: a node selector no node matches stops its pods.
     kubectl!(
@@ -209,6 +216,13 @@ defmodule Ehos.Cluster.TelemetryTest do
         assert %Req.Response{status: 200} = get("/")
         Process.sleep(1_000)
       end
+
+      writer!(namespace(), ~s(echo "#{meanwhile}"), %{"telemetry-test" => "meanwhile"}, dir)
+      # Written to its file before the collector comes back.
+      await("the writer did not write", 30, fn ->
+        kubectl(["-n", namespace(), "logs", "-l", "telemetry-test=meanwhile"]) |> elem(0) =~
+          meanwhile
+      end)
     after
       kubectl!(
         ["patch" | @collector] ++
@@ -220,9 +234,52 @@ defmodule Ehos.Cluster.TelemetryTest do
       kubectl!(["rollout", "status", "--timeout=2m" | @collector])
     end
 
+    assert [_line] = await_lines(@platform, meanwhile)
+    # Read before the stop, from a file still on the node: once, not again from its start.
+    assert [_line] = lines(@platform, before)
+
     marker = marker()
     writer!(namespace(), ~s(echo "#{marker}"), %{}, dir)
     assert [_line] = await_lines(@platform, marker)
+    # Collected after everything a full re-read would have sent: still once.
+    assert [_line] = lines(@platform, before)
+  end
+
+  # #431: the collector reaches DNS, the API server, the store and its destination, nothing else.
+  # A pod beside it in ehos-system reaches the governance plane; one carrying its labels does not.
+  @tag :tmp_dir
+  test "the collector reaches nothing it does not need", %{tmp_dir: dir} do
+    target = "ehos-governance.#{namespace()}.svc.cluster.local"
+    assert probe(namespace(), target, 80, dir) =~ "reached"
+
+    collector = %{
+      "app.kubernetes.io/name" => "ehos",
+      "app.kubernetes.io/instance" => "ehos",
+      "app.kubernetes.io/component" => "telemetry-collector"
+    }
+
+    # The collector's DaemonSet would adopt and delete a pod with its labels and no controller.
+    owner = "telemetry-test-owner-#{System.unique_integer([:positive])}"
+    kubectl!(["-n", namespace(), "create", "configmap", owner])
+    on_exit(fn -> kubectl(["-n", namespace(), "delete", "configmap", owner, "--wait=false"]) end)
+
+    uid =
+      kubectl!(["-n", namespace(), "get", "configmap", owner, "-o", "jsonpath={.metadata.uid}"])
+      |> last_line()
+
+    output =
+      probe(namespace(), target, 80, dir, collector,
+        owner: %{
+          "apiVersion" => "v1",
+          "kind" => "ConfigMap",
+          "name" => owner,
+          "uid" => uid,
+          "controller" => true
+        }
+      )
+
+    assert output =~ "dns-ok"
+    assert output =~ "blocked"
   end
 
   defp operator_labels(application),

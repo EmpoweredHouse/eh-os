@@ -13,7 +13,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 12 October 2026 (`b4bf8b54`) | PR #424; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/8) |
 | 1 · The store, chosen by a spike | ☑ merged on 12 October 2026 (`3e46eaad`); VictoriaLogs chosen by the user ([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)), measured locally, the server half skipped by the user | [#425](https://github.com/EmpoweredHouse/eh-os/issues/425); PR #427 |
-| 2 · The collector and the store in the chart | ☑ merged on 13 October 2026 (`4841d8ab`); follow-ups #430–#433 in progress | [#428](https://github.com/EmpoweredHouse/eh-os/issues/428); PR #434 |
+| 2 · The collector and the store in the chart | ☑ merged on 13 October 2026 (`4841d8ab`); follow-ups #430–#433 merged the same day (`b7d63d72`, [D-96](../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md) accepted by the user) | [#428](https://github.com/EmpoweredHouse/eh-os/issues/428); PR #434, PR #453 |
 | 3 · The operator attributes and opens the way | ☐ | |
 | 4 · Reading logs through EHOS | ☐ | |
 | 5 · `ehosctl logs` (ehos-tools) | ☐ | |
@@ -21,12 +21,12 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 2 merged (PR #434): the chart installs the collector and VictoriaLogs, and
-EHOS's and the applications' logs are kept, attributed from their pods. The follow-ups of its
-review, #430 to #433, are being done in one pull request.
+**Current:** step 2 and its follow-ups merged (PR #434, PR #453). The chart installs the collector
+and VictoriaLogs; the collector keeps its read offsets on the node (D-96), reaches only DNS, the
+API server, the store and its destination, and routes each line once. Three of its follow-ups
+are open: #450, #451 and #452.
 
-**Next:** the follow-ups; then step 3, the operator's deployment label, OTLP endpoint and egress
-rule to the collector.
+**Next:** step 3, the operator's deployment label, OTLP endpoint and egress rule to the collector.
 
 ## Context
 

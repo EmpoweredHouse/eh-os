@@ -22,6 +22,12 @@ GitHub (`docs/releases.md`).
   values set the retention, the share of the disk the store may use, and an external OTLP
   destination ([D-93](docs/adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md),
   [D-94](docs/adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), #428).
+  A restarted collector carries on where it stopped, with its offsets on the node under
+  `/var/lib/ehos`; it reaches only DNS, the Kubernetes API (`dataResources.apiServer`), the store
+  and its destination. The API server's own address is read from the cluster when the chart is
+  applied; a render without the cluster gives it `dataResources.apiServer` (#430, #431,
+  [D-96](docs/adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md)).
+  A span's events are redacted as the span is before traces reach a destination (#433).
 
 ### Changed
 
