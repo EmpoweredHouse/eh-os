@@ -23,8 +23,20 @@ from a CA of its own.
 {{- fail "secrets.seal.previousKeyId must differ from secrets.seal.currentKeyId: each id names one key (D-99)" -}}
 {{- end -}}
 {{- $admin := printf "%s-admin" $name -}}
+{{- /*
+The seal key read back. A new key over data sealed with another makes it unreadable for good, so
+a volume that holds OpenBao's data with no key to be found stops the render: the Secret was
+removed, or whoever renders may not read it. A render without the cluster (`helm template`,
+Argo CD) finds neither, and must name an existing Secret (values.yaml).
+*/ -}}
+{{- $existing := lookup "v1" "Secret" $namespace (include "ehos.openbaoSealSecret" .) -}}
+{{- if and (not $existing) (lookup "v1" "PersistentVolumeClaim" $namespace $name) -}}
+{{- fail (printf "OpenBao's data is in the volume %s, but its seal key, the Secret %s, cannot be read: restore it (docs/INSTALLING.md) or render with a user who may read it; a new key would make the data unreadable (D-99)" $name (include "ehos.openbaoSealSecret" .)) -}}
+{{- end -}}
+{{- if and $seal.previousKeyId $existing (not (hasKey $existing.data "previous")) -}}
+{{- fail (printf "secrets.seal.previousKeyId is set, but the Secret %s holds no key `previous`: add it before naming its id, or OpenBao cannot start (D-99)" (include "ehos.openbaoSealSecret" .)) -}}
+{{- end -}}
 {{- if not $seal.existingSecret }}
-{{- $existing := lookup "v1" "Secret" $namespace (include "ehos.openbaoSealSecret" .) }}
 # The key that unseals OpenBao. Without it the volume and every snapshot are unreadable, so it
 # outlives an uninstall, and an upgrade keeps whatever it holds, a rotation's previous key too.
 apiVersion: v1

@@ -126,6 +126,49 @@ tests:
             current: a2VwdA==
             previous: b2xk
 
+  # #469: OpenBao's volume is there, its key is not to be read: a new key would lose the data.
+  - it: refuses to generate a seal key over OpenBao's existing data
+    template: templates/openbao.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/PersistentVolumeClaim":
+          gvr:
+            version: "v1"
+            resource: "persistentvolumeclaims"
+          namespaced: true
+      objects:
+        - kind: PersistentVolumeClaim
+          apiVersion: v1
+          metadata:
+            name: ehos-openbao
+            namespace: ehos-system
+    asserts:
+      - failedTemplate:
+          errorPattern: "its seal key, the Secret ehos-openbao-seal, cannot be read"
+
+  - it: refuses a previous key id the Secret holds no key for
+    template: templates/openbao.yaml
+    set:
+      secrets.seal.previousKeyId: ehos-0
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-openbao-seal
+            namespace: ehos-system
+          data:
+            current: a2VwdA==
+    asserts:
+      - failedTemplate:
+          errorPattern: "holds no key `previous`"
+
   - it: generates no seal key when the installation names its own, and mounts that one
     template: templates/openbao.yaml
     set:
