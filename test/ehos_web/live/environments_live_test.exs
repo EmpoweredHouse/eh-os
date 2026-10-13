@@ -203,7 +203,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
 
-      assert has_element?(view, "#no-environments")
+      assert has_element?(view, "#environments_empty:only-child #no-environments")
       refute has_element?(view, "#environment-form")
     end
   end
@@ -333,8 +333,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} =
         live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/#{production.name}")
 
-      refute has_element?(view, "#deployed")
-      assert has_element?(view, "#nothing-deployed")
+      refute has_element?(view, "#deployed-ledger")
+      assert has_element?(view, "#deployed_empty:only-child #nothing-deployed")
     end
 
     # D-65: a deployment there moved, by the poller, while the page was open.

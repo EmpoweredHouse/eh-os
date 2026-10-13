@@ -104,6 +104,7 @@ defmodule EhosWeb.PeopleLive do
               </.link>
           <% end %>
         </:action>
+        <:empty>No one is listed within your scope.</:empty>
       </.table>
 
       <.reading_requests :if={@manager? and @reading != []} requests={@reading} />

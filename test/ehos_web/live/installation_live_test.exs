@@ -39,6 +39,9 @@ defmodule EhosWeb.InstallationLiveTest do
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
 
+    refute has_element?(view, "#nodes_loading")
+    refute has_element?(view, "#nodes.hidden")
+    refute has_element?(view, "#installation-applications_empty:only-child")
     assert has_element?(view, "#installation-console", "https://ehos.test")
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
     assert has_element?(view, "#node_k3d-ehos-server-0_memory", "4.5 GiB of 7.7 GiB")
@@ -63,6 +66,8 @@ defmodule EhosWeb.InstallationLiveTest do
     document = conn |> get(~p"/installation") |> html_response(200) |> LazyHTML.from_document()
 
     refute document |> LazyHTML.query("#installation-pending") |> Enum.empty?()
+    # Placeholder rows hold the tables' places until the reading arrives.
+    refute document |> LazyHTML.query("#nodes_loading[aria-busy] tr") |> Enum.empty?()
   end
 
   test "says the usage is unavailable without the metrics API, and shows the rest", %{
@@ -84,7 +89,7 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu_quota", "0m CPU of 2 CPU")
-    assert has_element?(view, "#no-applications")
+    assert has_element?(view, "#installation-applications_empty:only-child #no-applications")
   end
 
   test "says which lists could not be read, and shows the description", %{conn: conn} do
@@ -176,6 +181,30 @@ defmodule EhosWeb.InstallationLiveTest do
     render_async(view)
 
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "1.50 CPU of 14 CPU")
+  end
+
+  test "says what it did not read is not shown, not that there is none", %{conn: conn} do
+    viewer = platform_viewer_fixture()
+    environment_named("production")
+    stub!(%{nodes: [node_object()]})
+    {:ok, view, _html} = conn |> log_in_person(viewer) |> live(~p"/installation")
+    render_async(view)
+
+    # The capability goes while the page is open: the next reading is refused, and none is shown.
+    Ehos.Repo.delete_all(
+      from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^viewer.id
+    )
+
+    send(view.pid, :refresh)
+    render_async(view)
+
+    for table <- ~w(nodes installation-environments installation-applications) do
+      assert has_element?(
+               view,
+               "##{table}_empty:only-child",
+               "Not shown: reading the installation needs a platform capability"
+             )
+    end
   end
 
   test "is refused, and recorded, without a platform capability", %{conn: conn} do

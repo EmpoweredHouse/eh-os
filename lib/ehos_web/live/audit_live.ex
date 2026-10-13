@@ -21,7 +21,9 @@ defmodule EhosWeb.AuditLive do
         <:subtitle>The newest {@limit} decisions within your scope, allowed and refused.</:subtitle>
       </.header>
 
-      <.audit_table id="audit-events" rows={@streams.events} />
+      <.audit_table id="audit-events" rows={@streams.events}>
+        <:empty>No decision within your scope is recorded yet.</:empty>
+      </.audit_table>
     </Layouts.app>
     """
   end

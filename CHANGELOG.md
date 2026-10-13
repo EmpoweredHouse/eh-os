@@ -31,6 +31,16 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- The console reads more easily. A row of the audit record, and of My activity, opens on a click
+  to its details, as indented JSON coloured by kind, in place of a narrow column of raw JSON, and
+  its time reads `2026-10-13 09:01:01 UTC`, the full timestamp in its title. A role lists its
+  capabilities with their labels, kinds and names each in a column; what the platform's and the
+  applications' roles grant opens in a panel with a chevron. Every table with no rows says so in
+  the table, and Installation holds its tables' places with placeholder rows until the cluster is
+  read. An environment's resources say what each part is for: the default resource an
+  application is first deployed on, and the resource each application keeps, so its data does
+  not move when the default changes. Forms that sit beside a table's row, or below it, line up
+  (#449).
 - **Breaking:** `mix ehos.server.check --version V [--upgrade-to W]` checks a released EHOS with the
   released `ehosctl` eh-os pins, as an operator installs it, and can upgrade it to a later release
   and be refused the way back; it takes no `--digest`, and the Server check workflow takes a

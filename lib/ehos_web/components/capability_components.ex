@@ -20,21 +20,49 @@ defmodule EhosWeb.CapabilityComponents do
     default: nil,
     doc: "the capability as `Ehos.Applications.capabilities/1` describes it"
 
+  attr :row, :boolean,
+    default: false,
+    doc: "lays its parts out as three cells of a `capability_grid/1`, in line with the others"
+
   def capability(assigns) do
     ~H"""
     <span
-      class="capability inline-flex flex-wrap items-baseline gap-x-1.5"
+      class={[
+        "capability",
+        if(@row, do: "contents", else: "inline-flex flex-wrap items-center gap-x-2")
+      ]}
       data-capability={@name}
     >
       <%= if @described do %>
         <bdi class="text-fg">{@described.label}</bdi>
-        <CoreComponents.badge class="capability-kind" data-kind={@described.kind}>
+        <CoreComponents.badge
+          class={["capability-kind", @row && "justify-center"]}
+          data-kind={@described.kind}
+        >
           {@described.kind}
         </CoreComponents.badge>
-        <span class="font-mono text-[11px] text-fg-tertiary">{@name}</span>
+        <span class="font-mono text-[11px] break-all text-fg-tertiary">{@name}</span>
       <% else %>
-        <span class="font-mono text-[12.5px] text-fg">{@name}</span>
+        <span class={["font-mono text-[12.5px] text-fg", @row && "col-span-3"]}>{@name}</span>
       <% end %>
+    </span>
+    """
+  end
+
+  @doc """
+  Capabilities one to a line, their labels, kinds and names each in a column, so a list reads
+  down as well as across.
+  """
+  attr :class, :any, default: nil
+  slot :inner_block, required: true
+
+  def capability_grid(assigns) do
+    ~H"""
+    <span class={[
+      "grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5",
+      @class
+    ]}>
+      {render_slot(@inner_block)}
     </span>
     """
   end
@@ -48,9 +76,9 @@ defmodule EhosWeb.CapabilityComponents do
     <%= if @names == [] do %>
       none
     <% else %>
-      <span :for={name <- @names} class="block">
-        <.capability name={name} described={@capabilities[name]} />
-      </span>
+      <.capability_grid>
+        <.capability :for={name <- @names} name={name} described={@capabilities[name]} row />
+      </.capability_grid>
     <% end %>
     """
   end
@@ -90,11 +118,21 @@ defmodule EhosWeb.CapabilityComponents do
   def role(assigns) do
     ~H"""
     <div class={["role", @class]} data-role={@role.name}>
-      <bdi class="text-fg">{@role.label}</bdi>
-      <span class="font-mono text-[11px] text-fg-tertiary">{@role.name}</span>
-      <span :for={capability <- @role.capabilities} class="block pl-4">
-        <.capability name={capability.name} described={capability} />
-      </span>
+      <div class="flex flex-wrap items-baseline gap-x-2">
+        <bdi class="font-medium text-fg">{@role.label}</bdi>
+        <span class="font-mono text-[11px] text-fg-tertiary">{@role.name}</span>
+      </div>
+      <.capability_grid
+        :if={@role.capabilities != []}
+        class="mt-1.5 ml-0.5 border-l border-line-soft pl-3"
+      >
+        <.capability
+          :for={capability <- @role.capabilities}
+          name={capability.name}
+          described={capability}
+          row
+        />
+      </.capability_grid>
     </div>
     """
   end
@@ -107,7 +145,7 @@ defmodule EhosWeb.CapabilityComponents do
     <%= if @roles == [] do %>
       none
     <% else %>
-      <.role :for={role <- @roles} role={role} class="mb-2 last:mb-0" />
+      <.role :for={role <- @roles} role={role} class="mb-3 last:mb-0" />
     <% end %>
     """
   end

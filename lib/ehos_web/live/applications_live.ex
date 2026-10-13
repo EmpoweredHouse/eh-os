@@ -25,6 +25,7 @@ defmodule EhosWeb.ApplicationsLive do
         <:col :let={{_id, application}} label="Name">
           <.link navigate={~p"/applications/#{application.name}"}>{application.name}</.link>
         </:col>
+        <:empty>No application is registered yet. Upload its manifest below.</:empty>
       </.table>
 
       <.form for={@upload_form} id="manifest-upload" phx-change="validate" phx-submit="upload">

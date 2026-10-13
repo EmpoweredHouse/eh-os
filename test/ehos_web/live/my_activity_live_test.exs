@@ -95,6 +95,20 @@ defmodule EhosWeb.MyActivityLiveTest do
     })
   end
 
+  test "says when nothing is recorded in the person's name, and not once something is",
+       %{conn: conn} do
+    person = person_fixture()
+    # The empty row is shown, by CSS, only in a table with no row: what this selector asks.
+    empty = "table:not(:has(>tbody.audit-row)) > #my-activity_empty"
+
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/me/activity")
+    assert has_element?(view, empty)
+
+    row(person.id, "person.rename")
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/me/activity")
+    refute has_element?(view, empty)
+  end
+
   test "needs no capability, and someone signed out is asked to sign in", %{conn: conn} do
     assert {:ok, _view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me/activity")
     assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/me/activity")

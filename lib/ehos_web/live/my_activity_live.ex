@@ -22,7 +22,9 @@ defmodule EhosWeb.MyActivityLive do
         <:subtitle>The decisions made in your name or your agents', allowed and refused.</:subtitle>
       </.header>
 
-      <.audit_table id="my-activity" rows={@streams.events} />
+      <.audit_table id="my-activity" rows={@streams.events}>
+        <:empty>Nothing is recorded in your name yet.</:empty>
+      </.audit_table>
 
       <.button :if={@before} id="older" phx-click="older">Older</.button>
     </Layouts.app>

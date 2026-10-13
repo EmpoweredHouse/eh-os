@@ -65,7 +65,7 @@ defmodule EhosWeb.InstallationLive do
 
       <section class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Nodes</h2>
-        <.table id="nodes" rows={@streams.nodes}>
+        <.table id="nodes" rows={@streams.nodes} loading={@reading == :pending}>
           <:col :let={{_id, node}} label="Node"><span class="font-mono">{node.name}</span></:col>
           <:col :let={{id, node}} label="CPU used">
             <span id={"#{id}_cpu"}>{used(node.used, :cpu_millicores, node.allocatable)}</span>
@@ -76,6 +76,7 @@ defmodule EhosWeb.InstallationLive do
           <:col :let={{_id, node}} label="Capacity">
             {cpu(node.capacity.cpu_millicores)}, {memory(node.capacity.memory_bytes)}
           </:col>
+          <:empty>{unread(@reading) || nodes_empty(@nodes)}</:empty>
         </.table>
       </section>
 
@@ -85,7 +86,11 @@ defmodule EhosWeb.InstallationLive do
           The quota limits what an environment's pods request; a pod may use more than it requested,
           up to its limit.
         </p>
-        <.table id="installation-environments" rows={@streams.environments}>
+        <.table
+          id="installation-environments"
+          rows={@streams.environments}
+          loading={@reading == :pending}
+        >
           <:col :let={{_id, environment}} label="Environment">
             <.link navigate={~p"/environments/#{environment.name}"}>{environment.name}</.link>
           </:col>
@@ -106,12 +111,17 @@ defmodule EhosWeb.InstallationLive do
             </span>
           </:col>
           <:col :let={{_id, environment}} label="Pods">{against(environment, :pods, @quotas)}</:col>
+          <:empty>{unread(@reading) || "There are no environments yet."}</:empty>
         </.table>
       </section>
 
       <section class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Applications</h2>
-        <.table id="installation-applications" rows={@streams.applications}>
+        <.table
+          id="installation-applications"
+          rows={@streams.applications}
+          loading={@reading == :pending}
+        >
           <:col :let={{_id, row}} label="Application">{row.application}</:col>
           <:col :let={{_id, row}} label="Environment">{row.environment}</:col>
           <:col :let={{_id, row}} label="Pods">{row.pods}</:col>
@@ -119,10 +129,12 @@ defmodule EhosWeb.InstallationLive do
             <span id={"#{id}_cpu"}>{cpu(row.used.cpu_millicores)}</span>
           </:col>
           <:col :let={{_id, row}} label="Memory used">{memory(row.used.memory_bytes)}</:col>
+          <:empty>
+            <span id="no-applications">
+              {unread(@reading) || "No application's pods are running, or their use is not known."}
+            </span>
+          </:empty>
         </.table>
-        <p :if={@applications == 0} id="no-applications" class="text-sm text-fg-tertiary">
-          No application's pods are running, or their use is not known.
-        </p>
       </section>
     </Layouts.app>
     """
@@ -192,8 +204,7 @@ defmodule EhosWeb.InstallationLive do
       stale?: false,
       nodes: :available,
       quotas: :available,
-      usage: :available,
-      applications: 0
+      usage: :available
     )
     |> stream(:nodes, [], reset: true)
     |> stream(:environments, [], reset: true)
@@ -213,13 +224,21 @@ defmodule EhosWeb.InstallationLive do
       description: reading.description,
       nodes: if(reading.nodes, do: :available, else: :unavailable),
       quotas: reading.quotas,
-      usage: reading.usage,
-      applications: length(applications)
+      usage: reading.usage
     )
     |> stream(:nodes, reading.nodes || [], reset: true)
     |> stream(:environments, reading.environments, reset: true)
     |> stream(:applications, applications, reset: true)
   end
+
+  # What an empty table says when the cluster was not read: not that it holds nothing.
+  defp unread(:failed), do: "Not shown: the cluster was not read."
+  defp unread(:refused), do: "Not shown: reading the installation needs a platform capability."
+
+  defp unread(_reading), do: nil
+
+  defp nodes_empty(:unavailable), do: "Not shown: the nodes could not be listed."
+  defp nodes_empty(:available), do: "The cluster lists no nodes."
 
   defp used(nil, _key, _of), do: "not known"
 

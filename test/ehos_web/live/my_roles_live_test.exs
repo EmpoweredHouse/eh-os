@@ -28,7 +28,8 @@ defmodule EhosWeb.MyRolesLiveTest do
     assert has_element?(view, "#my-bindings-#{binding.id}", "taxvision in staging")
     # An application's role does not open the application's page, so it is not linked.
     refute has_element?(view, "#my-bindings-#{binding.id} a")
-    refute has_element?(view, "#no-bindings")
+    # The empty row is shown only as its table's only row, which is what CSS asks.
+    refute has_element?(view, "#my-bindings_empty:only-child")
   end
 
   test "links a binding to its application when the viewer may open its page", %{conn: conn} do
@@ -53,7 +54,8 @@ defmodule EhosWeb.MyRolesLiveTest do
   test "someone with no roles is told so", %{conn: conn} do
     {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
 
-    assert has_element?(view, "#no-bindings")
+    assert has_element?(view, "#my-bindings_empty:only-child #no-bindings")
+    assert has_element?(view, "#my-agents_empty:only-child #no-agents")
   end
 
   test "creates an agent of one's own, and refuses the same name twice", %{conn: conn} do
@@ -65,6 +67,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     [agent] = Agents.list_agents(Scope.for_person(grace))
     assert agent.owner_id == grace.id
     assert has_element?(view, "#my-agents-#{agent.id}", "month-closer")
+    refute has_element?(view, "#my-agents_empty:only-child")
 
     html = view |> form("#agent-form", agent: %{name: "month-closer"}) |> render_submit()
     assert html =~ "you have one already"
