@@ -24,9 +24,10 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 [stage-6.md](../evidence/stage-6.md). Rehmed and TaxVision each run on an installation of their own;
 the closing test passed in part, as the record says.
 
-**Next:** nothing in this stage. Its open follow-ups (#418, #441, #446, ehos-tools#157 and the rest
-the record lists) are taken up by priority; the night's fixes in ehos-tools reach developers with
-their next release.
+**Next:** nothing in this stage. Its open follow-ups (#441, #460, ehos-tools#221 and the rest the
+record lists) are taken up by priority; #418 and #446 closed with #461, ehos-tools#157 with
+ehos-tools#222 (13 October 2026). The night's fixes in ehos-tools reach developers with their next
+release.
 
 ## The user's goals
 
