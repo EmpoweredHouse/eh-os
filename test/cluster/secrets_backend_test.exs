@@ -18,11 +18,10 @@ defmodule Ehos.Cluster.SecretsBackendTest do
 
   @openbao "ehos-openbao"
   @audience "ehos-openbao"
-  @rollout ["-n", "ehos-system", "rollout", "status", "deployment/ehos-openbao", "--timeout=3m"]
   @marker "SECRETS-BACKEND-TEST"
 
   setup_all do
-    kubectl!(@rollout)
+    rollout!()
     path = "cluster-test/#{System.unique_integer([:positive])}/app/smtp_password"
 
     assert [%{"status" => 200, "version" => 1}, %{"status" => 200, "version" => 2}] =
@@ -111,8 +110,16 @@ defmodule Ehos.Cluster.SecretsBackendTest do
   test "OpenBao comes back unsealed after its pod is deleted, holding what it held", %{
     path: path
   } do
+    old = pods()
     kubectl!(["-n", namespace(), "delete", "pod", "-l", component(), "--wait=true"])
-    kubectl!(@rollout)
+
+    # The Deployment's own status can still count the old pod as ready: wait for a new one.
+    await("OpenBao's new pod was not ready", 180, fn ->
+      match?(
+        [{_new, "True"}],
+        Enum.reject(pods(), fn {name, _ready} -> name in Enum.map(old, &elem(&1, 0)) end)
+      )
+    end)
 
     assert {_status, 0} =
              kubectl(["-n", namespace(), "exec", "deployment/#{@openbao}", "--", "bao", "status"])
@@ -148,10 +155,38 @@ defmodule Ehos.Cluster.SecretsBackendTest do
 
   defp scale!(replicas) do
     kubectl!(["-n", namespace(), "scale", "deployment/#{@openbao}", "--replicas=#{replicas}"])
-    if replicas > 0, do: kubectl!(@rollout)
+    if replicas > 0, do: rollout!()
   end
 
   defp component, do: "app.kubernetes.io/component=openbao"
+
+  defp rollout! do
+    kubectl!([
+      "-n",
+      namespace(),
+      "rollout",
+      "status",
+      "deployment/#{@openbao}",
+      "--timeout=3m"
+    ])
+  end
+
+  # OpenBao's pods, each with its Ready condition's status.
+  defp pods do
+    kubectl!([
+      "-n",
+      namespace(),
+      "get",
+      "pods",
+      "-l",
+      component(),
+      "-o",
+      ~s|jsonpath={range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\\n"}{end}|
+    ])
+    |> String.split("\n", trim: true)
+    |> Enum.filter(&String.starts_with?(&1, @openbao))
+    |> Enum.map(fn line -> line |> String.split(" ") |> List.to_tuple() end)
+  end
 
   defp write(path, value),
     do: bao("post", "/ehos/data/#{path}", %{"data" => %{"value" => value}})
@@ -176,7 +211,14 @@ defmodule Ehos.Cluster.SecretsBackendTest do
   # API server. Returns each request's status, value, version, size and whether it authenticated
   # anyone.
   defp as!(account, requests) do
-    jwts = %{"$own" => token!(account, @audience), "$api" => token!(account, nil)}
+    jwts = %{"$own" => token!(account, @audience)}
+
+    # One for the API server's audience only when a request shows it.
+    jwts =
+      if Enum.any?(requests, &(&1.body && &1.body["jwt"] == "$api")),
+        do: Map.put(jwts, "$api", token!(account, nil)),
+        else: jwts
+
     role = if account == "openbao-admin", do: "ehos-admin", else: "ehos-#{account}"
 
     with_port_forward(namespace(), "service/#{@openbao}", 8200, fn port ->
@@ -231,10 +273,14 @@ defmodule Ehos.Cluster.SecretsBackendTest do
     |> last_line()
   end
 
-  # The certificate of OpenBao's CA, never its key, in a file of the test run's own.
+  # The certificate of OpenBao's CA, never its key, in a file of the test run's own, read from
+  # the cluster once per run.
   defp openbao_ca! do
     path = Path.join(Path.dirname(ca_file()), "openbao-ca.crt")
+    if :persistent_term.get({__MODULE__, :ca}, false), do: path, else: write_openbao_ca!(path)
+  end
 
+  defp write_openbao_ca!(path) do
     kubectl!([
       "-n",
       namespace(),
@@ -248,6 +294,7 @@ defmodule Ehos.Cluster.SecretsBackendTest do
     |> Base.decode64!()
     |> then(&File.write!(path, &1))
 
+    :persistent_term.put({__MODULE__, :ca}, true)
     path
   end
 
