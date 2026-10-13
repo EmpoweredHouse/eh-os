@@ -17,21 +17,20 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 | 2 · Whether a deployment became active, from the terminal (both) | ☑ done on 12 October 2026: EHOS 0.6.0 (`bf493c6`) and `ehosctl` 0.5.0 (`ee4e43e`) released; the production cluster on 0.6.0, where `deploy` waited until active | [#413](https://github.com/EmpoweredHouse/eh-os/issues/413); PRs [#414](https://github.com/EmpoweredHouse/eh-os/pull/414) (#410), [#416](https://github.com/EmpoweredHouse/eh-os/pull/416) (the route), #417 and #420 (EHOS 0.6.0); ehos-tools [#150](https://github.com/EmpoweredHouse/ehos-tools/issues/150), PR #154; #148, PR #152; #159 and #160 (`ehosctl` 0.5.0); follow-ups #418, ehos-tools#80 |
 | 3 · TaxVision on the production cluster | ☑ done on 12 October 2026: the server upgraded to EHOS 0.5.0; TaxVision deployed with `ehosctl` 0.4.0, used and refused | [#411](https://github.com/EmpoweredHouse/eh-os/issues/411); findings #410, ehos-tools#148 |
 | 4 · The golden path, written down | ☑ merged on 12 October 2026: ehos-tools' `docs/golden-path.md` (`ee642da`) and INSTALLING.md §3–§7 (`6d06488`); every [doc] and [trap] finding of TaxVision's journal answered or open | [#439](https://github.com/EmpoweredHouse/eh-os/issues/439); PRs [#442](https://github.com/EmpoweredHouse/eh-os/pull/442), ehos-tools #193; follow-ups #441, ehos-tools#190 |
-| 5 · The closing test: the user makes Rehmed from the golden path | ☐ | |
-| 6 · Close the stage | ☐ | |
+| 5 · The closing test: the user makes Rehmed from the golden path | ☑ done on 13 October 2026: Rehmed generated with `ehosctl` 0.6.0, CI passed (run 38361652863), deployed to its own installation `rehmed` and used, every command the user's; one question the path did not answer, filed; no journal kept | [#447](https://github.com/EmpoweredHouse/eh-os/issues/447); finding ehos-tools#208 |
+| 6 · Close the stage | ◐ the evidence record, [stage-6.md](../evidence/stage-6.md), written; no release of EHOS; the milestone is closed with its merge | |
 
-**Current:** steps 1 to 4 are done. The golden path is written, in ehos-tools'
-[`docs/golden-path.md`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md),
-for `ehosctl` 0.6.0, and INSTALLING.md names the `ehosctl` command beside each console step. On
-13 October 2026 the user removed Stage 10's server, with appunite-equipment and the old TaxVision on
-it, and made TaxVision an installation of its own on Oracle Cloud by the golden path, guided:
-`taxvision` at `92.5.3.194`, EHOS 0.6.0, TaxVision active at
-`https://taxvision.production.ehos.92-5-3-194.sslip.io`. Every finding is in TaxVision's
-[journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md); those of
-that night are ehos-tools#194, #195, #197 and #198.
+**Current:** steps 1 to 5 are done. On 13 October 2026 the user made Rehmed from the golden path:
+generated, CI passing on `main`, deployed with `ehosctl` 0.6.0 to an installation of its own,
+`rehmed` at `141.147.20.58`, and used (#447). TaxVision runs on its own installation, `taxvision`
+at `92.5.3.194`, since the night before, and Stage 10's server is gone (decision 6). The closing
+test passed in part: the user had walked the path once with the assistant, and its one question,
+SSH from a network with two public addresses, is ehos-tools#208. The evidence record,
+[stage-6.md](../evidence/stage-6.md), is written.
 
-**Next:** the user makes Rehmed from the golden path alone (step 5), in `ehos_rehmed`, writing in its
-journal every question the path does not answer.
+**Next:** step 6, the record's pull request; on its merge the stage is closed, the milestone with
+it, and its open follow-ups (#418, #441, #446, ehos-tools#208 and the rest the record lists) are
+taken up by priority.
 
 ## The user's goals
 
