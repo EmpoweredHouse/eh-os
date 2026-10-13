@@ -10,6 +10,10 @@ defmodule Ehos.Environments.Environment do
   `EhosEnvironment` types (D-28).
 
   A removed environment keeps its row, with `removed_at`, because the audit record names it (D-58).
+
+  An ephemeral environment made under D-98 names the application it belongs to, the template it was
+  made from, who made it, and when it expires; a production environment has none of these, which
+  the database checks too. These are set by `Ehos.Environments`, never cast from a request.
   """
 
   use Ecto.Schema
@@ -21,10 +25,17 @@ defmodule Ehos.Environments.Environment do
   @max_name_length 54
 
   @primary_key {:id, :binary_id, autogenerate: true}
+  @foreign_key_type :binary_id
   schema "environments" do
     field :name, :string
     field :type, Ecto.Enum, values: [:production, :ephemeral]
     field :removed_at, :utc_datetime
+
+    # D-98: an ephemeral environment's owner, template, maker and expiry.
+    belongs_to :application, Ehos.Applications.Application
+    belongs_to :template, Ehos.Environments.Template
+    belongs_to :created_by, Ehos.Accounts.Principal
+    field :expires_at, :utc_datetime
 
     timestamps(type: :utc_datetime)
   end
@@ -47,5 +58,7 @@ defmodule Ehos.Environments.Environment do
     |> unique_constraint(:name, message: "is already an environment's name")
     |> check_constraint(:name, name: :name_is_a_dns_label)
     |> check_constraint(:name, name: :name_fits_a_namespace)
+    |> check_constraint(:type, name: :production_is_nobodys)
+    |> check_constraint(:application_id, name: :owned_is_ephemeral_and_expires)
   end
 end

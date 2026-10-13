@@ -1,0 +1,342 @@
+defmodule Ehos.Environments.EphemeralTest do
+  # D-98, D-100: an ephemeral environment belongs to one application, is made from a template by
+  # whoever may deploy it, expires, is capped, and is removed only by name; a production one is
+  # removed only by whoever holds ehos.environment.remove_production.
+  #
+  # Not async: the caps are the installation's settings, which some tests change, and templates
+  # share a unique default (see Ehos.Environments.TemplatesTest).
+  use Ehos.DataCase, async: false
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
+  alias Ehos.Environments
+  alias Ehos.Environments.{ClusterMock, Environment, Ephemeral, Templates}
+  alias Ehos.Resources
+
+  @moduletag evidence: "D-98"
+
+  setup :verify_on_exit!
+
+  setup do
+    stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+    stub(ClusterMock, :delete_environment, fn _name -> :ok end)
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    {:ok, template} = Templates.create(admin, %{"name" => "standard", "default" => true})
+    resource = resource_fixture(name: "trials", serves: :non_production)
+    {:ok, _} = Templates.bind(admin, template, resource)
+
+    ledger = Repo.insert!(%Application{name: "ledger"})
+    other = Repo.insert!(%Application{name: "other"})
+
+    deployer = person_fixture()
+    bind_role(deployer, "ehos.application_administrator", {:application, ledger.id})
+
+    previous = Elixir.Application.get_env(:ehos, Ephemeral)
+    on_exit(fn -> restore(previous) end)
+
+    %{
+      admin: admin,
+      deployer: Scope.for_person(deployer),
+      ledger: ledger,
+      other: other,
+      resource: resource
+    }
+  end
+
+  defp restore(nil), do: Elixir.Application.delete_env(:ehos, Ephemeral)
+  defp restore(previous), do: Elixir.Application.put_env(:ehos, Ephemeral, previous)
+
+  defp caps(settings),
+    do: Elixir.Application.put_env(:ehos, Ephemeral, settings: Map.new(settings))
+
+  defp events(action),
+    do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
+
+  defp ephemeral!(scope, name, attrs \\ %{}) do
+    {:ok, environment} =
+      Environments.create_ephemeral(
+        scope,
+        Map.merge(%{"name" => name, "application" => "ledger"}, attrs)
+      )
+
+    environment
+  end
+
+  # The template's default binding names an environment until teardown, step 1's next part, removes
+  # it with the environment (D-100).
+  defp unbound!(environment),
+    do: Repo.delete_all(from b in Resources.Binding, where: b.environment_id == ^environment.id)
+
+  describe "the settings" do
+    test "are read from the chart's JSON, over the defaults" do
+      assert {:ok, %{default_hours: 12, per_application: 2}} =
+               Ephemeral.settings(~s({"defaultHours": 12, "perApplication": 2}))
+
+      assert {:ok, %{}} = Ephemeral.settings("{}")
+    end
+
+    test "refuse what the governance plane must not start on" do
+      for {json, said} <- [
+            {"[]", "not a JSON object"},
+            {~s({"maxHours": 0}), "maxHours must be a whole number from 1"},
+            {~s({"maxHours": 2.5}), "maxHours must be a whole number from 1"},
+            {~s({"perInstallation": "6"}), "perInstallation must be a whole number from 1"},
+            {~s({"maxHours": 10}), "defaultHours must be at most maxHours"},
+            {~s({"maxHours": 9000}), "maxHours must be at most 8784"}
+          ] do
+        assert {:error, message} = Ephemeral.settings(json)
+        assert message =~ said
+      end
+    end
+
+    test "an expiry is the default without one, and refused past the maximum or below a minute" do
+      now = ~U[2026-10-13 12:00:00Z]
+
+      assert {:ok, ~U[2026-10-14 12:00:00Z]} = Ephemeral.expires_at(now)
+      assert {:ok, ~U[2026-10-13 13:00:00Z]} = Ephemeral.expires_at(now, 3600)
+      assert {:ok, _} = Ephemeral.expires_at(now, 168 * 3600)
+      assert {:error, :expiry_too_long} = Ephemeral.expires_at(now, 168 * 3600 + 1)
+      assert {:error, :invalid_expiry} = Ephemeral.expires_at(now, 59)
+      assert {:error, :invalid_expiry} = Ephemeral.expires_at(now, "3600")
+    end
+  end
+
+  describe "creating an ephemeral environment" do
+    test "belongs to its application, takes the template's resources, and expires", c do
+      before = DateTime.utc_now(:second)
+      environment = ephemeral!(c.deployer, "ledger-pr-1")
+
+      assert %Environment{type: :ephemeral, application_id: application_id} = environment
+      assert application_id == c.ledger.id
+      assert environment.created_by_id == c.deployer.person.id
+      assert environment.template_id == Templates.get_template_by_name("standard").id
+      assert DateTime.diff(environment.expires_at, before) in (24 * 3600)..(24 * 3600 + 5)
+
+      assert [%{kind: "postgres", resource_id: resource_id, application_id: nil}] =
+               Resources.bindings(environment)
+
+      assert resource_id == c.resource.id
+
+      assert [%Event{outcome: :allowed} = event] = events("environment.create")
+      assert event.capability == "ehos.application.deploy"
+      assert event.application_id == c.ledger.id
+      assert event.details["template"] == "standard"
+      assert event.details["bindings"] == [%{"kind" => "postgres", "resource" => "trials"}]
+    end
+
+    test "a template's later change does not move what an environment was made with", c do
+      environment = ephemeral!(c.deployer, "ledger-pr-1")
+      template = Templates.get_template_by_name("standard")
+      {:ok, _} = Templates.bind(c.admin, template, resource_fixture(serves: :non_production))
+
+      assert [%{resource_id: resource_id}] = Resources.bindings(environment)
+      assert resource_id == c.resource.id
+    end
+
+    test "is refused, and recorded, for an application the person may not deploy", c do
+      assert {:error, :forbidden} =
+               Environments.create_ephemeral(c.deployer, %{
+                 "name" => "other-pr-1",
+                 "application" => "other"
+               })
+
+      assert {:error, :no_application} =
+               Environments.create_ephemeral(c.deployer, %{
+                 "name" => "x-pr-1",
+                 "application" => "nothing"
+               })
+
+      assert Environments.get_environment_by_name("other-pr-1") == nil
+      assert ["forbidden", "no_application"] = Enum.map(events("environment.create"), & &1.reason)
+    end
+
+    test "is refused without a template, and past the longest life", c do
+      {:ok, _} = Templates.remove(c.admin, Templates.get_template_by_name("standard"))
+
+      assert {:error, :no_template} =
+               Environments.create_ephemeral(c.deployer, %{
+                 "name" => "ledger-pr-1",
+                 "application" => "ledger"
+               })
+
+      {:ok, _} = Templates.create(c.admin, %{"name" => "plain"})
+
+      assert {:error, :expiry_too_long} =
+               Environments.create_ephemeral(c.deployer, %{
+                 "name" => "ledger-pr-1",
+                 "application" => "ledger",
+                 "template" => "plain",
+                 "expires_in" => 8 * 24 * 3600
+               })
+
+      assert %Environment{} =
+               ephemeral!(c.deployer, "ledger-pr-1", %{
+                 "template" => "plain",
+                 "expires_in" => 3600
+               })
+    end
+
+    test "is capped for one application and for the installation", c do
+      caps(per_application: 2, per_installation: 3)
+      ephemeral!(c.deployer, "ledger-1")
+      ephemeral!(c.deployer, "ledger-2")
+
+      assert {:error, :too_many_for_application} =
+               Environments.create_ephemeral(c.deployer, %{
+                 "name" => "ledger-3",
+                 "application" => "ledger"
+               })
+
+      ephemeral!(c.admin, "other-1", %{"application" => "other"})
+
+      assert {:error, :too_many_ephemeral} =
+               Environments.create_ephemeral(c.admin, %{
+                 "name" => "other-2",
+                 "application" => "other"
+               })
+
+      assert [%{details: %{"cap" => 2}}, %{details: %{"cap" => 3}}] =
+               Enum.filter(events("environment.create"), &(&1.outcome == :refused))
+
+      # A removed one no longer counts.
+      ledger_1 = Environments.get_environment_by_name("ledger-1")
+      unbound!(ledger_1)
+      {:ok, _} = Environments.remove(c.deployer, ledger_1, "ledger-1")
+      assert %Environment{} = ephemeral!(c.deployer, "ledger-3")
+    end
+
+    test "is not made by create/2, but by the release command" do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      assert {:error, :application_required} =
+               Environments.create(Scope.for_person(operator), %{name: "uat", type: "ephemeral"})
+
+      assert {:ok, %Environment{type: :ephemeral, application_id: nil}} =
+               Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+    end
+
+    test "the database refuses an owner on a production environment", c do
+      assert_raise Ecto.ConstraintError, ~r/production_is_nobodys/, fn ->
+        Repo.insert!(%Environment{
+          name: "p",
+          type: :production,
+          expires_at: DateTime.utc_now(:second)
+        })
+      end
+
+      assert_raise Ecto.ConstraintError, ~r/owned_is_ephemeral_and_expires/, fn ->
+        Repo.insert!(%Environment{name: "e", type: :ephemeral, application_id: c.ledger.id})
+      end
+    end
+  end
+
+  describe "extending an ephemeral environment" do
+    test "sets its expiry again from now, as often as asked", c do
+      environment = ephemeral!(c.deployer, "ledger-pr-1", %{"expires_in" => 3600})
+
+      assert {:ok, extended} = Environments.extend(c.deployer, environment, 72 * 3600)
+      assert DateTime.diff(extended.expires_at, environment.expires_at) >= 71 * 3600
+      assert {:ok, _again} = Environments.extend(c.deployer, extended, nil)
+
+      assert [%Event{outcome: :allowed} = first, %Event{outcome: :allowed}] =
+               events("environment.extend")
+
+      assert first.details["was"] == DateTime.to_iso8601(environment.expires_at)
+    end
+
+    test "is refused past the longest life, to another application's deployer, and in production",
+         c do
+      environment = ephemeral!(c.deployer, "ledger-pr-1")
+      stranger = person_fixture()
+      bind_role(stranger, "ehos.application_administrator", {:application, c.other.id})
+
+      assert {:error, :expiry_too_long} =
+               Environments.extend(c.deployer, environment, 169 * 3600)
+
+      assert {:error, :forbidden} =
+               Environments.extend(Scope.for_person(stranger), environment, 3600)
+
+      production = environment_fixture(%{type: "production"})
+      assert {:error, :not_ephemeral} = Environments.extend(c.admin, production, 3600)
+    end
+  end
+
+  describe "removing an environment" do
+    @tag evidence: "D-100"
+    test "an ephemeral one, by a deployer of its application, once its name is typed", c do
+      environment = ephemeral!(c.deployer, "ledger-pr-1")
+
+      unbound!(environment)
+
+      assert {:error, :confirmation_required} =
+               Environments.remove(c.deployer, environment, nil)
+
+      assert {:error, :confirmation_required} =
+               Environments.remove(c.deployer, environment, "ledger-pr-2")
+
+      assert {:ok, %Environment{removed_at: %DateTime{}}} =
+               Environments.remove(c.deployer, environment, "ledger-pr-1")
+
+      assert [
+               %{outcome: :refused, reason: "confirmation_required"},
+               %{outcome: :refused, reason: "confirmation_required"},
+               %{outcome: :allowed, capability: "ehos.application.deploy"}
+             ] = events("environment.remove")
+    end
+
+    @tag evidence: "D-100"
+    test "a production one only by whoever holds ehos.environment.remove_production", c do
+      production = environment_fixture(%{type: "production", name: "eu"})
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      assert {:error, :forbidden} =
+               Environments.remove(Scope.for_person(operator), production, "eu")
+
+      assert Environments.remove?(c.admin, production)
+      refute Environments.remove?(Scope.for_person(operator), production)
+      assert {:ok, _removed} = Environments.remove(c.admin, production, "eu")
+
+      assert [
+               %{reason: "forbidden", capability: "ehos.environment.remove_production"},
+               %{outcome: :allowed}
+             ] = events("environment.remove")
+    end
+
+    @tag evidence: "D-100"
+    test "is refused while a deployment may be in force there", c do
+      production = environment_fixture(%{type: "production", name: "eu"})
+      version = submit_manifest!(c.admin.person)
+
+      Repo.insert!(%Ehos.Deployments.Deployment{
+        application_id: version.application_id,
+        manifest_version_id: version.id,
+        environment_id: production.id,
+        state: :active,
+        image: "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
+        image_digest: "sha256:" <> String.duplicate("a", 64),
+        manifest_digest: "sha256:" <> String.duplicate("b", 64),
+        authority_digest: "sha256:" <> String.duplicate("c", 64),
+        object: "ledger-eu",
+        names: [],
+        deployed_by_id: c.admin.person.id
+      })
+
+      assert {:error, :in_use} = Environments.remove(c.admin, production, "eu")
+
+      assert [%{details: %{"named_by" => ["deployments"]}}] = events("environment.remove")
+    end
+  end
+end

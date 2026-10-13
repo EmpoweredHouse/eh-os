@@ -26,6 +26,7 @@ defmodule Ehos do
       Deployments.Poller,
       Environments,
       Environments.Environment,
+      Environments.Ephemeral,
       Environments.Template,
       Environments.TemplateBinding,
       Environments.Templates,

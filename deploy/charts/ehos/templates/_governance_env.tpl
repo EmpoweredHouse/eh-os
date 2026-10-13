@@ -30,6 +30,9 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- /* D-90: what the installation is, for its page. */}}
 - name: EHOS_INSTALLATION
   value: {{ include "ehos.installationSettings" . | quote }}
+{{- /* D-98: how long ephemeral environments live, and how many there may be. */}}
+- name: EHOS_EPHEMERAL
+  value: {{ include "ehos.ephemeralSettings" . | quote }}
 {{- /* D-54: the data resources bin/migrate registers. */}}
 - name: EHOS_DATA_RESOURCES
   value: {{ include "ehos.dataResourcesSettings" . | quote }}

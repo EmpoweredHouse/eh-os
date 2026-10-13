@@ -297,6 +297,15 @@ environments:
     className: traefik
     annotations: {}
     tls: false
+  # -- Ephemeral environments (D-98): how many hours one lives unless whoever makes or extends it
+  # asks otherwise, the most it may be given at once, and how many there may be for one application
+  # and in all. Whole numbers from 1, the default at most the maximum, the maximum at most 8784
+  # (a year); the governance plane refuses to start on anything else.
+  ephemeral:
+    defaultHours: 24
+    maxHours: 168
+    perApplication: 3
+    perInstallation: 6
   # -- The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running
   # copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`).
   quota:

@@ -140,6 +140,7 @@ defmodule EhosWeb.Router do
       post "/environments", EnvironmentController, :create
       get "/environments/:name", EnvironmentController, :show
       delete "/environments/:name", EnvironmentController, :delete
+      post "/environments/:name/extend", EnvironmentController, :extend
       post "/environments/:name/bindings", EnvironmentController, :bind
       delete "/environments/:name/bindings/:id", EnvironmentController, :unbind
       # Stage 8, step 1 (#468, D-98): the templates ephemeral environments are made from.

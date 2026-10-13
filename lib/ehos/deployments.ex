@@ -327,6 +327,7 @@ defmodule Ehos.Deployments do
           | :schema_taken
           | :binding_moved
           | :changed
+          | :not_its_environment
           | Ecto.Changeset.t()
 
   @summaries %{
@@ -341,7 +342,8 @@ defmodule Ehos.Deployments do
     changed: "the version in force changed after the preview",
     forbidden: "the deployment needs a capability the deployer does not hold there",
     not_found: "the environment was removed",
-    invalid_image: "the image is not named by digest"
+    invalid_image: "the image is not named by digest",
+    not_its_environment: "the environment is an ephemeral one that belongs to another application"
   }
 
   @doc """
@@ -456,6 +458,7 @@ defmodule Ehos.Deployments do
          known = Applications.lock_application({:name, name}),
          at = authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
+         :ok <- its_own(environment, known),
          :ok <- as_previewed(known, environment, opts),
          :ok <- authority_allowed(scope, known, environment, parsed, at),
          {:ok, bound} <- bound(environment, name, runtime),
@@ -488,6 +491,14 @@ defmodule Ehos.Deployments do
       end
     end
   end
+
+  # D-98: an ephemeral environment belongs to one application, and only that one is deployed there.
+  # An application EHOS does not know yet is not it.
+  defp its_own(%Environment{application_id: nil}, _application), do: :ok
+  defp its_own(%Environment{application_id: id}, %Application{id: id}), do: :ok
+
+  defp its_own(%Environment{}, _other),
+    do: {:error, :not_its_environment}
 
   # An arbitrary key for PostgreSQL's advisory locks, "EHDP" in ASCII, with the environment's.
   @deploy_lock 0x45484450
@@ -850,6 +861,10 @@ defmodule Ehos.Deployments do
     do: "the version in force in #{about["environment"]} changed after the preview"
 
   defp sentence(:not_found, _details, about), do: "#{about["environment"]} was removed meanwhile"
+
+  defp sentence(:not_its_environment, _details, about),
+    do: "#{about["environment"]} is an ephemeral environment of another application"
+
   defp sentence(reason, _details, _about), do: "refused: #{reason}"
 
   ## Status back (D-65)

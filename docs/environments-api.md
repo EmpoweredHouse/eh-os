@@ -21,8 +21,10 @@ An environment and a resource are named by their name; a binding by its `id`.
 
 | Call | Needs |
 | --- | --- |
-| Reading environments, an environment's bindings, and resources | One of the platform capabilities ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)): `ehos.application.register`, `ehos.application.deploy`, `ehos.release.approve`, `ehos.environment.manage`, `ehos.resource.manage`, held anywhere |
-| Creating and removing an environment | `ehos.environment.manage`, at the whole platform |
+| Reading environments, an environment's bindings, and resources | One of the platform capabilities ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)): `ehos.application.register`, `ehos.application.deploy`, `ehos.release.approve`, `ehos.environment.manage`, `ehos.environment.remove_production`, `ehos.resource.manage`, held anywhere |
+| Creating a production environment | `ehos.environment.manage`, at the whole platform |
+| Removing a production environment | `ehos.environment.remove_production`, at the whole platform, which only `ehos.administrator` holds ([D-100](adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)) |
+| Creating, extending and removing an ephemeral environment | `ehos.application.deploy` on the application it belongs to ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)); one made before D-98, which belongs to none, is removed with `ehos.environment.manage` |
 | Creating, changing and removing a template, and naming its resources | `ehos.environment.manage`, at the whole platform |
 | Binding, unbinding, classifying | `ehos.resource.manage`, at the whole platform |
 
@@ -36,14 +38,21 @@ names exist, and the record keeps what they gave.
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/v1/environments` | 200 `{"environments": [{"name", "type"}]}`, those not removed, by name |
-| `GET /api/v1/environments/:name` | 200 `{"environment": {"name", "type", "bindings": [...]}}`; 404 `not_found` |
-| `POST /api/v1/environments` `{"name", "type"}` | 201 `{"environment": ...}`; `type` is `production` or `ephemeral` |
-| `DELETE /api/v1/environments/:name` | 200 `{"environment": ...}`, removed |
+| `GET /api/v1/environments` | 200 `{"environments": [...]}`, those not removed, by name |
+| `GET /api/v1/environments/:name` | 200 `{"environment": {..., "bindings": [...]}}`; 404 `not_found` |
+| `POST /api/v1/environments` `{"name", "type": "production"}` | 201 `{"environment": ...}` |
+| `POST /api/v1/environments` `{"name", "type": "ephemeral", "application", "template"?, "expires_in"?}` | 201 `{"environment": ...}`: one that belongs to `application`, made from `template` (the installation's default without one), its default bindings the template's, expiring `expires_in` seconds from now (the installation's default without one, at most its maximum) |
+| `POST /api/v1/environments/:name/extend` `{"expires_in"?}` | 200 `{"environment": ...}`: an ephemeral environment now expires `expires_in` seconds from now, or the default from now; as often as needed |
+| `DELETE /api/v1/environments/:name` `{"confirm"}` | 200 `{"environment": ...}`, removed; `confirm` must be its name |
 | `POST /api/v1/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
 | `DELETE /api/v1/environments/:name/bindings/:id` | 200 `{"binding": {"id"}}`; 404 for a binding that is not this environment's |
 | `GET /api/v1/resources` | 200 `{"resources": [{"name", "kind", "provider", "version", "serves"}]}`; `serves` is `production`, `non_production` or null |
 | `POST /api/v1/resources/:name/classify` `{"serves"}` | 200 `{"resource": ...}`; set once |
+
+An environment is `{"name", "type", "application", "template", "expires_at"}`: the last three are
+null for a production environment, and `expires_at` is when an ephemeral one is removed unless it
+is extended. The installation sets how long one lives by default (24 hours), the longest it may be
+given at once (7 days), and how many there may be for one application (3) and in all (6).
 
 A binding is `{"id", "kind", "resource", "application", "schema", "used"}`: `application` and
 `schema` are null for an environment's default, and `used` says a deployment has used it, after
@@ -79,11 +88,15 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | Status | `error` | When |
 | --- | --- | --- |
 | 403 | `forbidden` | The capability the table above names is not held |
-| 404 | `not_found` | No environment, resource, application or binding of that name or id |
-| 409 | `in_use` | Removing an environment something still names: role bindings, versions, resource bindings |
+| 404 | `not_found`, `no_application`, `no_template` | No environment, resource, application, template or binding of that name or id; `no_template` also when none is named and the installation has no default |
+| 409 | `in_use` | Removing an environment something still names: deployments, role bindings, versions, resource bindings |
+| 409 | `too_many_for_application`, `too_many_ephemeral` | The application, or the installation, has as many ephemeral environments as the installation allows |
 | 409 | `being_removed` | An environment of that name is still being removed from the cluster; try again shortly |
 | 409 | `already_set`, `not_classified`, `used`, `schema_taken`, `conflict` | A resource's class is set already, or not yet; a binding a deployment used; a schema's name another binding's; a binding that changed meanwhile |
 | 409 | `default_taken` | Another decision made a different template the default meanwhile; trying again takes the place from it |
 | 422 | `invalid` | A field: an environment's name or type, with `fields`; a missing `resource`; a class that is neither |
+| 422 | `application_required` | An ephemeral environment asked for without the application it belongs to |
+| 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |
+| 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending an environment that does not expire |
 | 422 | `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved` | D-57's line, or a schema's name PostgreSQL would cut or reserves ([D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |
 | 502 | `cluster_refused` | The cluster refused the environment's object or could not be reached; nothing changed |

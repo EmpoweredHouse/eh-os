@@ -193,6 +193,28 @@ defmodule Ehos.DeploymentDecisionsTest do
   end
 
   describe "a deployment refused" do
+    @tag evidence: "D-98"
+    test "to an ephemeral environment of another application, before anything is bound", c do
+      other = Repo.insert!(%Ehos.Applications.Application{name: "other"})
+      template = Repo.insert!(%Ehos.Environments.Template{name: "plain"})
+
+      theirs =
+        Repo.insert!(%Ehos.Environments.Environment{
+          name: "other-pr-1",
+          type: :ephemeral,
+          application_id: other.id,
+          template_id: template.id,
+          created_by_id: c.admin.person.id,
+          expires_at: DateTime.add(DateTime.utc_now(:second), 3600)
+        })
+
+      assert deploy(c.admin, theirs, v2()) == {:error, :not_its_environment}
+      assert deployments() == []
+
+      assert [%{reason: "not_its_environment"}] = events(:refused)
+      assert Deployments.summary(:not_its_environment) =~ "belongs to another application"
+    end
+
     test "for someone who deploys nowhere near the environment, before the document is read", c do
       for scope <- [Scope.for_person(person_fixture()), nil] do
         assert Deployments.deploy(scope, c.production, @image, "not a manifest") ==

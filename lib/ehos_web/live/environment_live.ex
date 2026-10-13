@@ -39,16 +39,6 @@ defmodule EhosWeb.EnvironmentLive do
       <.header>
         {@environment.name}
         <:subtitle>A {@environment.type} environment.</:subtitle>
-        <:actions>
-          <.button
-            :if={@manage?}
-            id="remove-environment"
-            phx-click="remove"
-            data-confirm={"Remove #{@environment.name}? The operator deletes its namespace and everything in it."}
-          >
-            Remove
-          </.button>
-        </:actions>
       </.header>
 
       <.list>
@@ -67,7 +57,35 @@ defmodule EhosWeb.EnvironmentLive do
         <:item title="Created">
           {Calendar.strftime(@environment.inserted_at, "%Y-%m-%d %H:%M UTC")}
         </:item>
+        <:item :if={@environment.application} title="Belongs to">
+          <span id="environment-application">{@environment.application.name}</span>
+        </:item>
+        <:item :if={@environment.template} title="Made from">
+          <span id="environment-template">{@environment.template.name}</span>
+        </:item>
+        <:item :if={@environment.expires_at} title="Expires">
+          <span id="environment-expires" class="eh-record">
+            {Calendar.strftime(@environment.expires_at, "%Y-%m-%d %H:%M UTC")}
+          </span>
+        </:item>
       </.list>
+
+      <.form
+        :if={@extend?}
+        for={@extend_form}
+        id="extend-environment"
+        phx-submit="extend"
+        class="flex items-end gap-2"
+      >
+        <.input
+          field={@extend_form[:hours]}
+          type="number"
+          min="1"
+          max={@max_hours}
+          label={"Extend it to this many hours from now, at most #{@max_hours}"}
+        />
+        <.button id="extend-button" class="btn btn-secondary">Extend</.button>
+      </.form>
 
       <section id="environment-deployments" class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Deployed here</h2>
@@ -236,6 +254,16 @@ defmodule EhosWeb.EnvironmentLive do
           </:form>
         </.resource_panel>
       </section>
+      <section :if={@remove?} id="environment-removal" class="space-y-3">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Remove this environment</h2>
+        <p class="text-sm text-fg-tertiary">
+          The operator deletes its namespace and everything running in it. Type its name, <span class="font-mono">{@environment.name}</span>, to remove it.
+        </p>
+        <.form for={@remove_form} id="remove-environment" phx-submit="remove">
+          <.input field={@remove_form[:confirm]} type="text" label="Its name" autocomplete="off" />
+          <.button id="remove-button" class="btn btn-secondary">Remove</.button>
+        </.form>
+      </section>
     </Layouts.app>
     """
   end
@@ -272,6 +300,8 @@ defmodule EhosWeb.EnvironmentLive do
          |> push_navigate(to: ~p"/environments")}
 
       environment ->
+        environment = preloaded(environment)
+
         :ok =
           if connected?(socket),
             do: Deployments.subscribe({:environment, environment.id}),
@@ -281,6 +311,11 @@ defmodule EhosWeb.EnvironmentLive do
          socket
          |> assign(:environment, environment)
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
+         |> assign(:remove?, Environments.remove?(socket.assigns.current_scope, environment))
+         |> assign(:extend?, Environments.extend?(socket.assigns.current_scope, environment))
+         |> assign(:max_hours, Ehos.Environments.Ephemeral.settings().max_hours)
+         |> assign(:extend_form, to_form(%{"hours" => nil}, as: :extend))
+         |> assign(:remove_form, to_form(%{"confirm" => ""}, as: :remove))
          |> stream_configure(:deployed, dom_id: &"deployed-#{&1.application.name}")
          |> deployed(environment)
          |> assign(:state, :pending)
@@ -294,6 +329,8 @@ defmodule EhosWeb.EnvironmentLive do
          |> ask()}
     end
   end
+
+  defp preloaded(environment), do: Ehos.Repo.preload(environment, [:application, :template])
 
   @impl true
   def handle_info(:refresh, socket), do: {:noreply, ask(socket)}
@@ -316,10 +353,13 @@ defmodule EhosWeb.EnvironmentLive do
   end
 
   @impl true
-  def handle_event("remove", _params, socket) do
+  # D-100: the name typed is handed to the decision, which refuses any other; a crafted request
+  # without it is refused the same way.
+  def handle_event("remove", params, socket) do
     environment = socket.assigns.environment
+    confirm = get_in(params, ["remove", "confirm"])
 
-    case Environments.remove(socket.assigns.current_scope, environment) do
+    case Environments.remove(socket.assigns.current_scope, environment, confirm) do
       {:ok, _removed} ->
         {:noreply,
          socket
@@ -328,6 +368,30 @@ defmodule EhosWeb.EnvironmentLive do
            "Removed #{environment.name}. The operator is deleting its namespace."
          )
          |> push_navigate(to: ~p"/environments")}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, EnvironmentsLive.refusal(reason))}
+    end
+  end
+
+  # D-98: hours as the form gives them, as seconds; anything else is handed on to be refused.
+  def handle_event("extend", params, socket) do
+    seconds =
+      case Integer.parse(to_string(get_in(params, ["extend", "hours"]) || "")) do
+        {hours, ""} -> hours * 3600
+        _not_whole -> :invalid
+      end
+
+    case Environments.extend(socket.assigns.current_scope, socket.assigns.environment, seconds) do
+      {:ok, extended} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :info,
+           "#{extended.name} now expires at " <>
+             Calendar.strftime(extended.expires_at, "%Y-%m-%d %H:%M UTC") <> "."
+         )
+         |> assign(:environment, preloaded(extended))}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, EnvironmentsLive.refusal(reason))}

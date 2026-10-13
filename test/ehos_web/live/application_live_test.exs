@@ -237,7 +237,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     review(view, version, environment)
 
     Mox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
-    {:ok, _removed} = Ehos.Environments.remove(scope, environment)
+    {:ok, _removed} = Ehos.Environments.remove(scope, environment, environment.name)
 
     view |> element("#confirm-activation") |> render_click()
 

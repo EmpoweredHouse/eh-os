@@ -68,6 +68,17 @@ if role == :governance do
   end
 end
 
+# D-98: how long ephemeral environments live and how many there may be. Settings that cannot be read
+# stop the governance role, as the data resources' list does.
+if role == :governance do
+  if json = System.get_env("EHOS_EPHEMERAL") do
+    case Ehos.Environments.Ephemeral.settings(json) do
+      {:ok, settings} -> config :ehos, Ehos.Environments.Ephemeral, settings: settings
+      {:error, message} -> raise "EHOS_EPHEMERAL: #{message}"
+    end
+  end
+end
+
 # D-90: what the installer said the installation is, shown on the Installation page. A description
 # that cannot be read stops the governance role, as the data resources' list does.
 if role == :governance do

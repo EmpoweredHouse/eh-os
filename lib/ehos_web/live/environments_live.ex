@@ -4,9 +4,11 @@ defmodule EhosWeb.EnvironmentsLive do
   creates one (D-55, D-57, D-58), with its default resource for a database (D-54).
 
   Whoever holds a platform capability at any scope may see the environments, since their
-  bindings, credentials and deployments name them; nobody else does (D-82). Creating one needs
-  `ehos.environment.manage` on the whole platform: the form is shown only to its holders, and
-  `Ehos.Environments.create/2` checks it again. What the operator reported is read from the
+  bindings, credentials and deployments name them; nobody else does (D-82). Creating a production
+  environment needs `ehos.environment.manage` on the whole platform; an ephemeral one belongs to an
+  application, is made from a template and expires, and needs `ehos.application.deploy` on that
+  application (D-98). The form offers each to those who may make it, and `Ehos.Environments`
+  checks again. What the operator reported is read from the
   cluster once the page is connected and every few seconds while it is open, in a task, so a slow
   cluster never holds the page up.
   """
@@ -17,7 +19,7 @@ defmodule EhosWeb.EnvironmentsLive do
   import EhosWeb.EnvironmentComponents
 
   alias Ehos.Environments
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Ephemeral, Templates}
   alias Ehos.Resources
   alias EhosWeb.ResourcesLive
 
@@ -46,13 +48,23 @@ defmodule EhosWeb.EnvironmentsLive do
           </.link>
         </:col>
         <:col :let={{_id, row}} label="Type">{row.environment.type}</:col>
+        <:col :let={{id, row}} label="Belongs to">
+          <span id={"#{id}-application"}>
+            {row.environment.application && row.environment.application.name}
+          </span>
+        </:col>
+        <:col :let={{id, row}} label="Expires">
+          <span :if={row.environment.expires_at} id={"#{id}-expires"} class="eh-record">
+            {Calendar.strftime(row.environment.expires_at, "%Y-%m-%d %H:%M UTC")}
+          </span>
+        </:col>
         <:col :let={{id, row}} label="State">
           <.status_badge id={"#{id}-state"} state={row.state} />
         </:col>
         <:empty><span id="no-environments">There are no environments yet.</span></:empty>
       </.table>
 
-      <section :if={@manage?} class="space-y-3">
+      <section :if={@types != []} class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Create an environment</h2>
         <.form for={@form} id="environment-form" phx-change="validate" phx-submit="create">
           <.input
@@ -61,14 +73,37 @@ defmodule EhosWeb.EnvironmentsLive do
             label={"Name, at most #{Environment.max_name_length()} characters"}
             autocomplete="off"
           />
+          <.input field={@form[:type]} type="select" label="Type" options={@types} />
+          <%= if @type == :ephemeral do %>
+            <.input
+              name="environment[application]"
+              id="environment-application"
+              type="select"
+              value={@chosen["application"]}
+              label="The application it is for"
+              options={Enum.map(@ephemeral_applications, &{&1.name, &1.name})}
+            />
+            <.input
+              name="environment[template]"
+              id="environment-template"
+              type="select"
+              value={@chosen["template"]}
+              label="Made from the template"
+              options={Enum.map(@templates, &{&1.name, &1.name})}
+              prompt={if(@templates == [], do: "There are no templates yet")}
+            />
+            <.input
+              name="environment[hours]"
+              id="environment-hours"
+              type="number"
+              min="1"
+              max={@settings.max_hours}
+              value={@chosen["hours"] || @settings.default_hours}
+              label={"It expires after this many hours, at most #{@settings.max_hours}"}
+            />
+          <% end %>
           <.input
-            field={@form[:type]}
-            type="select"
-            label="Type"
-            options={[Production: "production", Ephemeral: "ephemeral"]}
-          />
-          <.input
-            :if={@manage_resources?}
+            :if={@manage_resources? and @type == :production}
             name="environment[resource]"
             id="environment-resource"
             type="select"
@@ -88,13 +123,34 @@ defmodule EhosWeb.EnvironmentsLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    scope = socket.assigns.current_scope
+    manage? = Environments.manage?(scope)
+    ephemeral_applications = Environments.ephemeral_applications(scope)
+
+    # D-98: each type offered to those who may make it.
+    types =
+      if(manage?, do: [Production: "production"], else: []) ++
+        if(ephemeral_applications != [], do: [Ephemeral: "ephemeral"], else: [])
+
+    first = if manage?, do: :production, else: :ephemeral
+    templates = Templates.list_templates()
+    default = Enum.find(templates, & &1.default)
+
     {:ok,
      socket
-     |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
-     |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
+     |> assign(:manage?, manage?)
+     |> assign(:types, types)
+     |> assign(:first_type, first)
+     |> assign(:ephemeral_applications, ephemeral_applications)
+     |> assign(:templates, templates)
+     |> assign(:settings, Ephemeral.settings())
+     |> assign(:initial, %{"template" => default && default.name})
+     |> assign(:chosen, %{"template" => default && default.name})
+     |> assign(:type, first)
+     |> assign(:manage_resources?, Resources.manage?(scope))
      |> assign(:resource, "")
-     |> choosing(:production)
-     |> assign(:form, to_form(Environments.change_environment(%{type: "production"})))
+     |> choosing(first)
+     |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))
      |> assign(:statuses, :pending)
      |> load()
      |> ask()}
@@ -135,23 +191,34 @@ defmodule EhosWeb.EnvironmentsLive do
   def handle_event("validate", %{"environment" => params}, socket) do
     changeset = params |> Environments.change_environment() |> Map.put(:action, :validate)
 
+    type = Ecto.Changeset.get_field(changeset, :type) || socket.assigns.first_type
+
     {:noreply,
      socket
      |> assign(:form, to_form(changeset))
      |> assign(:resource, chosen(params))
-     |> choosing(Ecto.Changeset.get_field(changeset, :type) || :production)}
+     |> assign(:type, type)
+     |> assign(:chosen, Map.take(params, ["application", "template", "hours"]))
+     |> choosing(type)}
   end
 
   def handle_event("create", %{"environment" => params}, socket) do
-    case Environments.create(socket.assigns.current_scope, params) do
+    case create(socket.assigns.current_scope, params) do
       {:ok, environment} ->
         {:noreply,
          socket
          |> put_flash(:info, created(socket, environment, chosen(params)))
-         |> assign(:form, to_form(Environments.change_environment(%{type: "production"})))
+         |> assign(
+           :form,
+           to_form(
+             Environments.change_environment(%{type: Atom.to_string(socket.assigns.first_type)})
+           )
+         )
          |> assign(:resource, "")
          |> assign(:serves, nil)
-         |> choosing(:production)
+         |> assign(:type, socket.assigns.first_type)
+         |> assign(:chosen, socket.assigns.initial)
+         |> choosing(socket.assigns.first_type)
          |> checking(environment.name)
          |> load()}
 
@@ -171,6 +238,27 @@ defmodule EhosWeb.EnvironmentsLive do
         {:noreply, put_flash(socket, :error, refusal(reason))}
     end
   end
+
+  # D-98: an ephemeral environment from its application, template and hours; any other as before.
+  defp create(scope, %{"type" => "ephemeral"} = params) do
+    Environments.create_ephemeral(scope, %{
+      "name" => params["name"],
+      "application" => params["application"],
+      "template" => params["template"],
+      "expires_in" => seconds(params["hours"])
+    })
+  end
+
+  defp create(scope, params), do: Environments.create(scope, params)
+
+  defp seconds(hours) when is_binary(hours) do
+    case Integer.parse(hours) do
+      {whole, ""} -> whole * 3600
+      _not_whole -> :invalid
+    end
+  end
+
+  defp seconds(_none), do: nil
 
   # The resources an environment of `type` may take as its default (D-57), read again only when
   # the type changes, and only for someone who is offered them.
@@ -200,8 +288,9 @@ defmodule EhosWeb.EnvironmentsLive do
   defp created(socket, environment, id) do
     made = "Created #{environment.name}. The operator is making its namespace."
 
-    case Resources.get_resource(id) do
-      nil ->
+    # An ephemeral environment's defaults came from its template (D-98).
+    case environment.type == :production && Resources.get_resource(id) do
+      falsy when falsy in [nil, false] ->
         made
 
       resource ->
@@ -216,7 +305,7 @@ defmodule EhosWeb.EnvironmentsLive do
   end
 
   defp load(socket) do
-    environments = Environments.list_environments()
+    environments = Ehos.Repo.preload(Environments.list_environments(), :application)
     statuses = socket.assigns.statuses
 
     rows =
@@ -231,15 +320,51 @@ defmodule EhosWeb.EnvironmentsLive do
 
   @doc false
   @spec refusal(atom() | {:schema_too_long, [String.t()]}) :: String.t()
-  def refusal(:forbidden), do: "Creating and removing environments needs ehos.environment.manage."
+  def refusal(:forbidden),
+    do:
+      "That needs ehos.environment.manage for a production environment, " <>
+        "ehos.environment.remove_production to remove one, or ehos.application.deploy on the " <>
+        "application an ephemeral environment belongs to."
+
+  def refusal(:application_required),
+    do: "An ephemeral environment belongs to an application: name the application it is for."
+
+  def refusal(:no_application), do: "There is no application of that name."
+
+  def refusal(:no_template),
+    do:
+      "There is no template of that name, or the installation has no default template. " <>
+        "Templates are kept on the Templates page."
+
+  def refusal(:not_ephemeral),
+    do: "Only an ephemeral environment that belongs to an application expires and is extended."
+
+  def refusal(:expiry_too_long),
+    do:
+      "An ephemeral environment lives at most #{Ehos.Environments.Ephemeral.settings().max_hours} " <>
+        "hours at a time. Extend it again later."
+
+  def refusal(:invalid_expiry), do: "How long it lives is a whole number of seconds, at least 60."
+
+  def refusal(:too_many_for_application),
+    do:
+      "This application has as many ephemeral environments as the installation allows " <>
+        "(#{Ehos.Environments.Ephemeral.settings().per_application}). Remove one first."
+
+  def refusal(:too_many_ephemeral),
+    do:
+      "The installation has as many ephemeral environments as it allows " <>
+        "(#{Ehos.Environments.Ephemeral.settings().per_installation}). Remove one first."
+
+  def refusal(:confirmation_required), do: "Type the environment's name to remove it."
 
   def refusal(:being_removed),
     do: "An environment of that name is still being removed from the cluster. Try again shortly."
 
   def refusal(:in_use),
     do:
-      "Something still names this environment. Remove its role bindings, versions and resource " <>
-        "bindings first."
+      "Something still names this environment. Remove its deployments, role bindings, versions " <>
+        "and resource bindings first."
 
   def refusal(:not_found), do: "That environment no longer exists."
 
