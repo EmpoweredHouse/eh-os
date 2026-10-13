@@ -39,7 +39,7 @@ From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage
 | … passing CI | pass | run 38361652863 | On `main`, from the push: `check` (`ehosctl verify`: the lock, the format, the compile, the tests, the contract check, the manifest), the image for each architecture, and `publish` |
 | … deployed through EHOS | pass | `rehmed`, EHOS 0.6.0 | `ehosctl deploy rehmed --env production` printed `active`; `ehosctl apps show rehmed` says `production … active`; `role-bindings bind rehmed.clerk`, then a credential issued for `rehmed` in `production` for `call`. Rehmed answers at `https://rehmed.production.ehos.141-147-20-58.sslip.io` (#447) |
 | … by a person following the golden path alone | in part | `ehosctl` 0.6.0; golden path `ee642da8` | The user ran every command, steps 0 to 10, in about fifteen minutes. They had walked the same path for TaxVision with the assistant the night before, and a script derived from the golden path was beside it (#447; Deviations) |
-| … every question it had to ask recorded and answered | in part | — | One question: SSH from a network with two public addresses, filed as ehos-tools#208 and still open, so recorded but not yet answered in the golden path or by `ehosctl`. Rehmed has no journal: the user said there was nothing else to write (#447) |
+| … every question it had to ask recorded and answered | in part | — | One question: SSH from a network with two public addresses. It is ehos-tools#157, which Stage 13 had filed the day before on the same network and which is still open (ehos-tools#208, filed by the test, is closed as its duplicate), so recorded but not yet answered in the golden path or by `ehosctl`. Rehmed has no journal: the user said there was nothing else to write (#447) |
 
 ### P-2 for a generated project
 
@@ -62,7 +62,7 @@ From [ROADMAP.md, Stage 6](../ROADMAP.md#stage-6--application-template).
 | … add a contract | pass, by decision 4 | The template's example contract stands for it: generated, checked in CI, published in the manifest and called through EHOS. Neither application has a contract of its own yet |
 | … see CI pass | pass | Rehmed's run 38361652863; TaxVision's run 38287693166 |
 | … and deploy it through EHOS | pass | Rehmed on `rehmed`, TaxVision on `taxvision`, each with `ehosctl deploy`, which waited until `active` (#447; TaxVision's [journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md), `ec8b23f`) |
-| … without asking us | in part | Rehmed was stuck once (ehos-tools#208), and the path was walked with the assistant's help the night before |
+| … without asking us | in part | Rehmed was stuck once (ehos-tools#157), and the path was walked with the assistant's help the night before |
 
 ## The plan's goals
 
@@ -120,9 +120,9 @@ Under the milestone, each with why it waits:
 
 In ehos-tools, open at the time of writing:
 
-- ehos-tools#208, the closing test's one question: `server up` admits one of a network's two
-  public addresses and the wait for SSH never says why. The same fault as ehos-tools#157, filed by
-  Stage 13 on the same network and not yet fixed;
+- ehos-tools#157, the closing test's one question: `server up` admits one of a network's two
+  public addresses and the wait for SSH never says why. Stage 13 filed it on the same network the
+  day before; ehos-tools#208, filed again by the test, is closed as its duplicate;
 - ehos-tools#197, `ehosctl server invite`, with its pull request ehos-tools#204 open: the first
   invitation and a new sign-in link are still a `kubectl exec` line;
 - ehos-tools PR #199, still open, which corrects the golden path's step 10: on `main` it still
@@ -168,8 +168,6 @@ credential that reads every package its owner sees (#219, Stage 10).
   that a generated project keeps it so.
 - **The closing test used `ehosctl` 0.6.0**, for which the golden path is written, while 0.7.0 was
   already released; Rehmed's `mix.lock` (`ehos_app` 0.9.0 at `96775ad7`) shows it.
-- **Step 1's `ehos_app` is 0.8.1, not 0.9.0** as the plan said: a release with fixes alone is a
-  patch (#396).
 - **Follow-up pull requests at the time of writing:** ehos-tools #202 (#190, #194, #195) and #207
   (#198) merged, not released; ehos-tools #199 (the golden path's sign-in) and #204 (`server invite`,
   #197) open; eh-os PR #445 (`INSTALLING.md` §4 and §7) merged.
