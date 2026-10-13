@@ -9,7 +9,6 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Ehos.ResourcesFixtures
   import Mox
 
   alias Ehos.Accounts.Scope

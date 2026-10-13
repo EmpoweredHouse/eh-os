@@ -338,13 +338,11 @@ defmodule Ehos.Environments do
     held = Authority.scopes(person, @deploy)
 
     query =
-      cond do
-        :platform in held ->
-          from(a in Ehos.Applications.Application)
-
-        true ->
-          ids = for {:application, id} <- held, do: id
-          from(a in Ehos.Applications.Application, where: a.id in ^ids)
+      if :platform in held do
+        from(a in Ehos.Applications.Application)
+      else
+        ids = for {:application, id} <- held, do: id
+        from(a in Ehos.Applications.Application, where: a.id in ^ids)
       end
 
     Repo.all(from a in query, order_by: a.name)

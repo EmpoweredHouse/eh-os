@@ -26,6 +26,7 @@ defmodule EhosWeb.EnvironmentLive do
 
   alias Ehos.Deployments
   alias Ehos.Environments
+  alias Ehos.Environments.Ephemeral
   alias Ehos.Resources
   alias EhosWeb.{EnvironmentsLive, ResourcesLive}
 
@@ -313,7 +314,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
          |> assign(:remove?, Environments.remove?(socket.assigns.current_scope, environment))
          |> assign(:extend?, Environments.extend?(socket.assigns.current_scope, environment))
-         |> assign(:max_hours, Ehos.Environments.Ephemeral.settings().max_hours)
+         |> assign(:max_hours, Ephemeral.settings().max_hours)
          |> assign(:extend_form, to_form(%{"hours" => nil}, as: :extend))
          |> assign(:remove_form, to_form(%{"confirm" => ""}, as: :remove))
          |> stream_configure(:deployed, dom_id: &"deployed-#{&1.application.name}")

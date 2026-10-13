@@ -341,7 +341,7 @@ defmodule EhosWeb.EnvironmentsLive do
 
   def refusal(:expiry_too_long),
     do:
-      "An ephemeral environment lives at most #{Ehos.Environments.Ephemeral.settings().max_hours} " <>
+      "An ephemeral environment lives at most #{Ephemeral.settings().max_hours} " <>
         "hours at a time. Extend it again later."
 
   def refusal(:invalid_expiry), do: "How long it lives is a whole number of seconds, at least 60."
@@ -349,12 +349,12 @@ defmodule EhosWeb.EnvironmentsLive do
   def refusal(:too_many_for_application),
     do:
       "This application has as many ephemeral environments as the installation allows " <>
-        "(#{Ehos.Environments.Ephemeral.settings().per_application}). Remove one first."
+        "(#{Ephemeral.settings().per_application}). Remove one first."
 
   def refusal(:too_many_ephemeral),
     do:
       "The installation has as many ephemeral environments as it allows " <>
-        "(#{Ehos.Environments.Ephemeral.settings().per_installation}). Remove one first."
+        "(#{Ephemeral.settings().per_installation}). Remove one first."
 
   def refusal(:confirmation_required), do: "Type the environment's name to remove it."
 
