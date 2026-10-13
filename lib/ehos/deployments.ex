@@ -121,16 +121,10 @@ defmodule Ehos.Deployments do
       application = Applications.get_application_by_name(parsed.manifest.application)
       at = authority_scope(application, environment)
 
-      cond do
-        not Authority.allowed?(principal(scope), @deploy, at) ->
-          refuse(scope, environment, parsed, at)
-
-        # D-98: as the deployment would be refused, after the capability, so it leaks nothing.
-        its_own(environment, application) != :ok ->
-          not_its_own(scope, environment, at)
-
-        true ->
-          {:ok, build(scope, environment, application, parsed, at)}
+      if Authority.allowed?(principal(scope), @deploy, at) do
+        {:ok, build(scope, environment, application, parsed, at)}
+      else
+        refuse(scope, environment, parsed, at)
       end
     end
   end
@@ -203,9 +197,13 @@ defmodule Ehos.Deployments do
     # What the decision would refuse the names or the data for, said as its record says it.
     about = %{"application" => name, "environment" => environment.name}
 
+    # D-98: an ephemeral environment of another application refuses it, as the deployment would.
+    owned =
+      if its_own(environment, application) == :ok, do: [], else: [{:not_its_environment, %{}}]
+
     naming =
       for {reason, details} <-
-            naming(environment, name, runtime) ++ kept(environment, application, runtime),
+            owned ++ naming(environment, name, runtime) ++ kept(environment, application, runtime),
           do: sentence(reason, details, about)
 
     %{
@@ -496,17 +494,6 @@ defmodule Ehos.Deployments do
          }}
       end
     end
-  end
-
-  defp not_its_own(scope, environment, at) do
-    _ =
-      Audit.refused(scope, "deployment.preview", :not_its_environment,
-        capability: @deploy,
-        scope: at,
-        details: %{"environment" => environment.name}
-      )
-
-    {:error, [sentence(:not_its_environment, %{}, %{"environment" => environment.name})]}
   end
 
   # D-98: an ephemeral environment belongs to one application, and only that one is deployed there.

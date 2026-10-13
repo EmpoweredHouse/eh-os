@@ -17,8 +17,8 @@ GitHub (`docs/releases.md`).
   `POST /api/v1/environments/:name/extend` (`environment.extend`). One lives 24 hours unless asked
   otherwise and at most 7 days at once, and an installation has at most 3 for one application and 6
   in all; the chart's `environments.ephemeral` sets each. Only its application is deployed or put
-  in force there (`not_its_environment`). Removing one takes the defaults its template gave it with
-  it; nothing removes one when it expires, or one that something was deployed to, yet (#468).
+  in force there (`not_its_environment`). Removing one removes its default bindings and names them
+  in its record; nothing removes one when it expires, or one that something was deployed to, yet (#468).
 - Templates for ephemeral environments: the Templates page, `/api/v1/environment-templates` and
   their audit actions (`environment_template.*`). Whoever holds `ehos.environment.manage` names, for
   each kind of need, the resource an environment made from a template binds by default, which must

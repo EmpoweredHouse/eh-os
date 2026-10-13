@@ -383,7 +383,8 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
-  # D-98: hours as the form gives them, as seconds; anything else is handed on to be refused.
+  # D-98: hours as the form gives them, as seconds; an empty or missing field is the installation's
+  # default, and anything but whole hours is handed on to be refused.
   def handle_event("extend", params, socket) do
     seconds = params |> field("extend", "hours") |> Ephemeral.seconds_from_hours()
 

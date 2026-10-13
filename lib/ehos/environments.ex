@@ -307,18 +307,22 @@ defmodule Ehos.Environments do
   defp owner(%Environment{application_id: id}),
     do: {:ok, Repo.get!(Ehos.Applications.Application, id)}
 
-  # D-98: an ephemeral environment's default bindings came with it from its template, and go with
-  # it while no deployment has used them; a used one still names it until D-100's teardown.
-  defp template_bindings_removed(%Environment{application_id: nil}), do: :ok
+  # D-98: an ephemeral environment's default bindings, which came with it from its template, go
+  # with it, and the decision names them; an application's own binding still names it until
+  # D-100's teardown.
+  defp defaults_removed(%Environment{application_id: nil}), do: {:ok, []}
 
-  defp template_bindings_removed(%Environment{id: id}) do
-    _ =
+  defp defaults_removed(%Environment{id: id}) do
+    {_count, removed} =
       Repo.delete_all(
-        from b in Ehos.Resources.Binding,
-          where: b.environment_id == ^id and is_nil(b.application_id) and is_nil(b.used_at)
+        from(b in Ehos.Resources.Binding,
+          where: b.environment_id == ^id and is_nil(b.application_id),
+          join: r in assoc(b, :resource),
+          select: %{"kind" => b.kind, "resource" => r.name}
+        )
       )
 
-    :ok
+    {:ok, removed}
   end
 
   @doc """
@@ -357,7 +361,7 @@ defmodule Ehos.Environments do
       with :ok <- may_remove(scope, environment),
            :ok <- name_confirmed(scope, environment, confirm),
            %Environment{} = locked <- lock_current(environment.id, :update),
-           :ok <- template_bindings_removed(locked),
+           {:ok, defaults} <- defaults_removed(locked),
            :ok <- unused(locked),
            :ok <- deleted(locked.name) do
         removed =
@@ -365,7 +369,7 @@ defmodule Ehos.Environments do
           |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second))
           |> Repo.update!()
 
-        {:ok, removed, []}
+        {:ok, removed, details: if(defaults == [], do: %{}, else: %{"defaults" => defaults})}
       else
         nil -> {:error, :not_found}
         refused -> refused

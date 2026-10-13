@@ -55,8 +55,8 @@ is extended. The installation sets how long one lives by default (24 hours), the
 given at once (7 days), and how many ephemeral environments there may be for one application (3)
 and in all (6). An application that is not there is `no_application` only to whoever holds
 `ehos.application.deploy` at the whole platform, and `forbidden` to anyone else, so asking tells
-nobody which names exist. Removing an ephemeral environment removes the default bindings its
-template gave it, until a deployment has used one.
+nobody which names exist. Removing an ephemeral environment removes its default bindings, those
+its template gave it, and the decision names them.
 
 A binding is `{"id", "kind", "resource", "application", "schema", "used"}`: `application` and
 `schema` are null for an environment's default, and `used` says a deployment has used it, after
