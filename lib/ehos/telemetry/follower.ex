@@ -149,6 +149,11 @@ defmodule Ehos.Telemetry.Follower do
     state = %{state | rest: rest}
 
     cond do
+      # Nothing goes out past what opened the tail, whatever the order of the store's chunks and
+      # the timer that ends it.
+      expired?(state.spec.ends_at) ->
+        {:halt, finish(state, :credential_expired)}
+
       byte_size(rest) > @max_line_bytes ->
         {:halt, finish(state, :unavailable)}
 
@@ -166,12 +171,12 @@ defmodule Ehos.Telemetry.Follower do
 
   # The store ended the reply: what came after its last line break is a line too.
   defp part(:done, {:noreply, state}) do
-    case Store.line(state.rest) do
-      nil -> :ok
-      line -> send(state.spec.subscriber, {Ehos.Telemetry, self(), {:lines, [line]}})
-    end
+    line = Store.line(state.rest)
 
-    {:halt, finish(%{state | rest: ""}, :unavailable)}
+    if line && not expired?(state.spec.ends_at),
+      do: send(state.spec.subscriber, {Ehos.Telemetry, self(), {:lines, [line]}})
+
+    {:halt, finish(%{state | rest: ""}, closed_reason(state.spec.ends_at))}
   end
 
   defp part(_other, acc), do: {:cont, acc}
@@ -211,6 +216,13 @@ defmodule Ehos.Telemetry.Follower do
 
   # Shorter in tests, which wait for them.
   defp lasts, do: Application.get_env(:ehos, __MODULE__, [])[:lasts] || @lasts
+
+  # The store closed its reply: the credential's end, if it has come, says more than the store's.
+  defp closed_reason(ends_at),
+    do: if(expired?(ends_at), do: :credential_expired, else: :unavailable)
+
+  defp expired?(nil), do: false
+  defp expired?(ends_at), do: System.os_time(:second) >= ends_at
 
   # An hour, or less when what opened the tail ends sooner, and why it ends then.
   defp lasts(nil), do: {lasts(), :expired}

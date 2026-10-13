@@ -127,6 +127,14 @@ defmodule Ehos.TelemetryFollowTest do
     assert_receive {Telemetry, ^follower, {:end, :credential_expired}}, 3_000
   end
 
+  test "sends no line once what opened it has ended, whatever comes first", c do
+    store!([%{"_time" => "2026-10-13T10:00:00Z", "_msg" => "too late"}])
+    {:ok, follower} = Telemetry.follow(c.reader, c.target, %{}, ends_at: System.os_time(:second))
+
+    assert_receive {Telemetry, ^follower, {:end, :credential_expired}}, 2_000
+    refute_received {Telemetry, ^follower, {:lines, _lines}}
+  end
+
   test "ends when its time is over", c do
     store!([])
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
