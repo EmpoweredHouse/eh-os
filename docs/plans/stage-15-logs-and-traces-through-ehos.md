@@ -22,8 +22,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 8 · Close the stage | ☐ | |
 
 **Current:** step 4 (#464). Its first pull request, #467, reads logs through the API and waits
-for its checks and the user's merge. [D-97](../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md)
-(the API's live tail as server-sent events) is accepted, on #467's branch.
+for its checks and the user's merge. D-97 (the API's live tail as server-sent events) is accepted, and arrives on `main` with #467.
 
 **Next:** the console's Logs view and EHOS's own page, then the API's tail (D-97), each its own
 pull request under #464. Open follow-ups: #450, #451, #452, #458, #463, #466.
