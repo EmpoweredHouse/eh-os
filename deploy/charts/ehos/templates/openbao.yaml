@@ -23,6 +23,7 @@ from a CA of its own.
 {{- fail "secrets.seal.previousKeyId must differ from secrets.seal.currentKeyId: each id names one key (D-99)" -}}
 {{- end -}}
 {{- $admin := printf "%s-admin" $name -}}
+{{- $tokenReview := printf "%s-%s-token-review" $namespace $name -}}
 {{- /*
 The seal key read back. A new key over data sealed with another makes it unreadable for good, so
 a volume that holds OpenBao's data with no key to be found, a removed Secret, stops the render. A
@@ -86,7 +87,7 @@ automountServiceAccountToken: false
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ printf "%s-%s-token-review" $namespace $name }}
+  name: {{ $tokenReview }}
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: openbao
@@ -98,14 +99,14 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: {{ printf "%s-%s-token-review" $namespace $name }}
+  name: {{ $tokenReview }}
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: openbao
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ printf "%s-%s-token-review" $namespace $name }}
+  name: {{ $tokenReview }}
 subjects:
   - kind: ServiceAccount
     name: {{ $name }}

@@ -334,6 +334,9 @@ tests:
       value: ClusterRole
     asserts:
       - equal:
+          path: metadata.name
+          value: ehos-system-ehos-openbao-token-review
+      - equal:
           path: rules
           value:
             - apiGroups: ["authentication.k8s.io"]

@@ -310,19 +310,19 @@ kubectl -n ehos-system port-forward service/ehos-openbao 8200:8200
 
 and in another, in a directory of your own, define how to reach it and log in as the admin
 account. The tokens go through a pipe and a file readable by you alone, never on a command line,
-where other users of the machine could see them; a refusal stops with curl's error rather than
-leaving the refusal in the file:
+where other users of the machine could see them. A refusal stops with OpenBao's reason and leaves
+the file as it was:
 
 ```bash
 kubectl -n ehos-system get secret ehos-openbao-ca -o jsonpath='{.data.ca\.crt}' | base64 -d > openbao-ca.crt
-bao() { curl -sS --fail --cacert openbao-ca.crt --resolve ehos-openbao.ehos-system.svc:8200:127.0.0.1 "$@"; }
-(set -o pipefail; umask 077; kubectl -n ehos-system create token ehos-openbao-admin --audience ehos-openbao --duration 10m | sed 's/.*/{"role":"ehos-admin","jwt":"&"}/' | bao https://ehos-openbao.ehos-system.svc:8200/v1/auth/kubernetes/login -d @- | sed -E 's/.*"client_token":"([^"]+)".*/X-Vault-Token: \1/' > openbao-token.header)
+bao() { curl -sS --fail-with-body --cacert openbao-ca.crt --resolve ehos-openbao.ehos-system.svc:8200:127.0.0.1 "$@"; }
+(set -o pipefail; umask 077; kubectl -n ehos-system create token ehos-openbao-admin --audience ehos-openbao --duration 10m | sed 's/.*/{"role":"ehos-admin","jwt":"&"}/' | bao https://ehos-openbao.ehos-system.svc:8200/v1/auth/kubernetes/login -d @- | sed -E 's/.*"client_token":"([^"]+)".*/X-Vault-Token: \1/' > openbao-token.header.new && mv openbao-token.header.new openbao-token.header)
 ```
 
-**Back up** a snapshot:
+**Back up** a snapshot, named only once it is whole:
 
 ```bash
-(umask 077; bao -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot -o "openbao-$(date +%F).snap")
+(umask 077; bao -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot -o "openbao-$(date +%F).snap.part" && mv "openbao-$(date +%F).snap.part" "openbao-$(date +%F).snap")
 ```
 
 and, once and after every rotation of it, the key, with every key the Secret holds, straight to
@@ -367,8 +367,8 @@ printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal
 `kubectl -n ehos-system exec deployment/ehos-openbao -- bao status` then says `Sealed false`. The
 chart keeps the keys it finds on every later upgrade.
 
-**When you are done**, end the session and remove its token, which a forced restore has already
-ended:
+**When you are done**, end the session and remove its token. After a forced restore OpenBao no
+longer knows the token and answers 403, which is expected:
 
 ```bash
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
