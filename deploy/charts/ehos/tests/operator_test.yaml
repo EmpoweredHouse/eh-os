@@ -306,9 +306,10 @@ tests:
           content:
             name: EHOS_PULL_CREDENTIAL_FILE
             value: /etc/ehos/pull/.dockerconfigjson
+      # /tmp, and OpenBao's CA and token (D-99).
       - lengthEqual:
           path: spec.template.spec.volumes
-          count: 1
+          count: 2
 
   - it: refuses a pull credential that is not a Secret's name
     set:
