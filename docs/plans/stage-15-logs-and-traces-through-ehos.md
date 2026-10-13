@@ -14,7 +14,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 12 October 2026 (`b4bf8b54`) | PR #424; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/8) |
 | 1 · The store, chosen by a spike | ☑ merged on 12 October 2026 (`3e46eaad`); VictoriaLogs chosen by the user ([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)), measured locally, the server half skipped by the user | [#425](https://github.com/EmpoweredHouse/eh-os/issues/425); PR #427 |
 | 2 · The collector and the store in the chart | ☑ merged on 13 October 2026 (`4841d8ab`); follow-ups #430–#433 merged the same day (`b7d63d72`, [D-96](../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md) accepted by the user) | [#428](https://github.com/EmpoweredHouse/eh-os/issues/428); PR #434, PR #453 |
-| 3 · The operator attributes and opens the way | ☐ | |
+| 3 · The operator attributes and opens the way | ◐ started on 13 October 2026 | [#454](https://github.com/EmpoweredHouse/eh-os/issues/454) |
 | 4 · Reading logs through EHOS | ☐ | |
 | 5 · `ehosctl logs` (ehos-tools) | ☐ | |
 | 6 · The template logs JSON and sends traces (ehos-tools) | ☐ | |
@@ -26,7 +26,8 @@ and VictoriaLogs; the collector keeps its read offsets on the node (D-96), reach
 API server, the store and its destination, and routes each line once. Three of its follow-ups
 are open: #450, #451 and #452.
 
-**Next:** step 3, the operator's deployment label, OTLP endpoint and egress rule to the collector.
+**Next:** step 3 (#454): the deployment on each pod, the collector's address for each workload,
+and the network rules between the environments and the collector.
 
 ## Context
 
