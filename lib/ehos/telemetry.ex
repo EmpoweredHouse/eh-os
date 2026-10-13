@@ -62,7 +62,8 @@ defmodule Ehos.Telemetry do
   Follows the lines of `target` as they come, for `scope` (D-97): `params` as `read/3` takes them,
   of which only `"deployment"` and `"grep"` narrow a tail. The lines go to `:subscriber`, the
   caller unless it says otherwise, as `Ehos.Telemetry.Follower` says, from `:start_offset`
-  seconds back, at most five minutes.
+  seconds back, at most five minutes. `:ends_at`, a Unix time, ends it sooner than its hour: the
+  API's tail ends with the credential that opened it.
 
   A principal follows at most three tails at once; a fourth is `:too_many_tails`. A tail is one
   `telemetry.read` record, with `"follow"` in its details.
@@ -72,6 +73,14 @@ defmodule Ehos.Telemetry do
   def follow(scope, target, params, opts \\ []) do
     with {:ok, reading} <- prepare(scope, target, params), do: start(scope, reading, opts)
   end
+
+  @doc "A line's time to the nanosecond, so two compare as strings (`Ehos.Telemetry.Query`)."
+  @spec nanoseconds(String.t()) :: String.t()
+  defdelegate nanoseconds(time), to: Query
+
+  @doc "Whether `time` is a line's time as the store writes it (`Ehos.Telemetry.Query`)."
+  @spec store_time?(term()) :: boolean()
+  defdelegate store_time?(time), to: Query
 
   @doc "Ends a tail `follow/4` started; its subscriber hears nothing more of it."
   @spec unfollow(pid()) :: :ok
@@ -128,6 +137,7 @@ defmodule Ehos.Telemetry do
       stream: reading.stream,
       logsql: Query.tail_logsql(reading.query),
       start_offset: opts |> Keyword.get(:start_offset, 0) |> min(@max_start_offset) |> max(0),
+      ends_at: Keyword.get(opts, :ends_at),
       # FM-20 for a tail: asked again while it runs, and a refusal is recorded as one.
       still_allowed?: fn -> Authority.allowed?(principal, @capability, reading.at) end,
       # Once, when the store has answered or has not, or the binding has gone.

@@ -569,6 +569,59 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert %{status: 403} = read.("/api/v1/platform/logs", %{})
   end
 
+  # D-97: the same person follows ledger's lines through the API, as server-sent events through
+  # the Ingress, and sees one written after the tail began.
+  @tag :tmp_dir
+  test "a person follows their application's lines through the API as they come", %{tmp_dir: dir} do
+    _deployed = Ehos.FirstDeployment.deploy!()
+
+    %{"token" => token} =
+      governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
+        run: System.unique_integer([:positive])
+      )
+
+    marker = marker()
+    test = self()
+
+    # Each chunk of the stream goes to the test; the tail stops once the marker has come, in one
+    # chunk or across two.
+    collect = fn {:data, data}, {request, response} ->
+      send(test, {:events, data})
+      seen = Req.Response.get_private(response, :seen, "") <> data
+      response = Req.Response.put_private(response, :seen, seen)
+      if seen =~ marker, do: {:halt, {request, response}}, else: {:cont, {request, response}}
+    end
+
+    # From a minute back: a line written before the store's tail began is not missed.
+    since = DateTime.utc_now() |> DateTime.add(-60, :second) |> DateTime.to_iso8601()
+
+    tail =
+      Task.async(fn ->
+        request("/api/v1/applications/ledger/environments/production/logs/tail?grep=#{marker}",
+          headers: [{"authorization", "Bearer #{token}"}, {"last-event-id", since}],
+          into: collect,
+          receive_timeout: 90_000
+        )
+      end)
+
+    _pod = writer!("ehos-env-production", "echo #{marker}", operator_labels("ledger"), dir)
+
+    events = await_events(marker, "", 90_000)
+    assert events =~ "event: line"
+    assert events =~ ~s("ehos.application":"ledger")
+    assert {:ok, %{status: 200}} = Task.await(tail, 100_000)
+  end
+
+  defp await_events(marker, seen, wait) do
+    receive do
+      {:events, data} ->
+        seen = seen <> data
+        if seen =~ marker, do: seen, else: await_events(marker, seen, wait)
+    after
+      wait -> flunk("the tail did not send #{marker}; it sent: #{String.slice(seen, 0, 500)}")
+    end
+  end
+
   # An HTTP request to the collector's OTLP endpoint, over bash's /dev/tcp: EHOS's image has no
   # HTTP client of its own.
   defp otlp_post(body) do

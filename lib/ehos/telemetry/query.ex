@@ -12,6 +12,9 @@ defmodule Ehos.Telemetry.Query do
   first page is read, so every later page reads the same range.
   """
 
+  # A time as the store writes a line's: UTC, to at most the nanosecond.
+  @store_time ~r/\A(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z\z/
+
   @default_limit 100
   @max_limit 1_000
   @max_text_length 256
@@ -199,15 +202,23 @@ defmodule Ehos.Telemetry.Query do
   # The store reads a time to the precision written: `_time:<=…:02Z` is up to the end of that
   # second, not the instant. A line's time is written to the nanosecond, so lines after it in that
   # second are not read again.
-  defp nanoseconds(time) do
-    [seconds, fraction] =
-      case String.split(String.trim_trailing(time, "Z"), ".") do
-        [seconds] -> [seconds, ""]
-        [seconds, fraction] -> [seconds, fraction]
-      end
-
-    "#{seconds}.#{String.pad_trailing(fraction, 9, "0")}Z"
+  @doc """
+  A line's time, as the store writes it, to the nanosecond: `…:02Z` and `…:02.5Z` become
+  `…:02.000000000Z` and `…:02.500000000Z`, so two such times compare as strings.
+  """
+  @spec nanoseconds(String.t()) :: String.t()
+  def nanoseconds(time) do
+    case Regex.run(@store_time, time, capture: :all_but_first) do
+      [seconds] -> "#{seconds}.000000000Z"
+      [seconds, fraction] -> "#{seconds}.#{String.pad_trailing(fraction, 9, "0")}Z"
+      # Not one the store writes: left as it is.
+      nil -> time
+    end
   end
+
+  @doc "Whether `time` is one as the store writes it: UTC, `Z`, to at most the nanosecond."
+  @spec store_time?(term()) :: boolean()
+  def store_time?(time), do: is_binary(time) and Regex.match?(@store_time, time)
 
   @doc """
   `text` as a LogsQL quoted string: a backslash and a double quote escaped, so nothing in it ends

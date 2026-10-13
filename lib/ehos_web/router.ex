@@ -77,6 +77,14 @@ defmodule EhosWeb.Router do
     get "/ehos.yaml/:file", SchemaController, :show
   end
 
+  # D-97: a live tail of the logs answers server-sent events, which `accepts` would refuse; a
+  # refusal before the stream starts, and an error, is the API's JSON all the same.
+  pipeline :api_events do
+    plug :put_format, :json
+    plug EhosWeb.Plugs.APIAuth
+    plug EhosWeb.Plugs.DeprecatedAPI
+  end
+
   # Stage 7, steps 8 to 11 (#337, #340, #343, #349): the environments and resources, role bindings,
   # an application's versions, the audit record and the installation, as their pages manage them,
   # at most 600 calls a minute per principal.
@@ -193,6 +201,14 @@ defmodule EhosWeb.Router do
       # #464: the logs, an application's in an environment and EHOS's own (D-93).
       get "/applications/:name/environments/:environment/logs", LogController, :index
       get "/platform/logs", LogController, :platform
+    end
+
+    scope prefix, EhosWeb do
+      pipe_through [:api_events, :platform_api]
+
+      # D-97: the same logs, followed as they come.
+      get "/applications/:name/environments/:environment/logs/tail", LogController, :tail
+      get "/platform/logs/tail", LogController, :platform_tail
     end
 
     scope prefix <> "/me", EhosWeb do

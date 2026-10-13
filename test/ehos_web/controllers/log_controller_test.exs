@@ -78,6 +78,7 @@ defmodule EhosWeb.LogControllerTest do
 
     conn = c.conn |> as(c.reader) |> get(logs(c, c.staging), %{"limit" => "2", "grep" => "e d"})
     body = json_response(conn, 200)
+    assert get_resp_header(conn, "cache-control") == ["no-store"]
 
     assert body["application"] == c.application.name
     assert body["environment"] == c.staging.name

@@ -182,8 +182,8 @@ defmodule Ehos.ClusterCase do
         retry_delay: 1_000,
         max_retries: 5,
         retry_log_level: false,
-        receive_timeout: 5_000
-      ] ++ Keyword.take(opts, [:body, :redirect])
+        receive_timeout: Keyword.get(opts, :receive_timeout, 5_000)
+      ] ++ Keyword.take(opts, [:body, :redirect, :into])
     )
   end
 
