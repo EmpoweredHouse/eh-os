@@ -606,7 +606,9 @@ defmodule Ehos.AccountsTest do
       second = Base.url_encode64(sent_token(), padding: false)
 
       assert {:error, :not_found} = Accounts.login_person_by_magic_link(first)
-      assert {:ok, {%Person{email: ^email}, _expired}} = Accounts.login_person_by_magic_link(second)
+
+      assert {:ok, {%Person{email: ^email}, _expired}} =
+               Accounts.login_person_by_magic_link(second)
     end
   end
 
