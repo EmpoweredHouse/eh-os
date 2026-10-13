@@ -514,6 +514,18 @@ true
 {{- include "ehos.name" (dict "context" . "component" "telemetry-store") -}}
 {{- end -}}
 
+{{/* The store's address inside the cluster, for the collector and the governance plane. */}}
+{{- define "ehos.telemetryStoreUrl" -}}
+{{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetryStore" .) (include "ehos.namespace" .) -}}
+{{- end -}}
+
+{{/* #464: whether the governance plane reads logs, which only a store the chart runs keeps. */}}
+{{- define "ehos.telemetryReadable" -}}
+{{- if and (include "ehos.telemetryEnabled" .) .Values.telemetry.store.enabled -}}
+true
+{{- end -}}
+{{- end -}}
+
 {{/* The Secret holding the store's password: the one named, or the one the chart generates. */}}
 {{- define "ehos.telemetryStoreSecret" -}}
 {{- .Values.telemetry.store.existingSecret | default (include "ehos.telemetryStore" .) -}}

@@ -2,6 +2,7 @@ suite: logs, the collector and the store (D-93, D-94)
 templates:
   - templates/telemetry-collector.yaml
   - templates/telemetry-store.yaml
+  - templates/governance.yaml
 release:
   name: ehos
   namespace: ehos-system
@@ -485,11 +486,25 @@ tests:
           errorMessage: "telemetry.enabled needs telemetry.store.enabled or telemetry.destination.endpoint: logs collected must go somewhere (D-93)"
 
   - it: installs nothing when logs are not collected
+    templates:
+      - templates/telemetry-collector.yaml
+      - templates/telemetry-store.yaml
     set:
       telemetry.enabled: false
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: gives the governance plane no store when logs are not collected
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      telemetry.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "telemetry-store")]
 
   - it: refuses an image not pinned by digest
     set:
@@ -703,3 +718,72 @@ tests:
       - equal:
           path: spec.egress
           value: []
+
+  # #464: the governance plane's server reads the store with its password, from a file; the
+  # migrations never talk to it.
+  - it: gives the governance plane's server the store's address and its password as a file
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_TELEMETRY_STORE_URL
+            value: http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_TELEMETRY_STORE_PASSWORD_FILE
+            value: /etc/ehos/telemetry-store/password
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: telemetry-store
+            mountPath: /etc/ehos/telemetry-store
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: telemetry-store
+            secret:
+              secretName: ehos-telemetry-store
+              defaultMode: 288
+              items:
+                - key: password
+                  path: password
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_TELEMETRY_STORE_URL
+            value: http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428
+
+  - it: reads the store's password from the Secret named for it
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      telemetry.store.existingSecret: logs-password
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[?(@.name == "telemetry-store")].secret.secretName
+          value: logs-password
+
+  - it: gives the governance plane no store when the installation keeps no logs itself
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      telemetry.store.enabled: false
+      telemetry.destination.endpoint: https://otel.example.com
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_TELEMETRY_STORE_PASSWORD_FILE
+            value: /etc/ehos/telemetry-store/password
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "telemetry-store")]

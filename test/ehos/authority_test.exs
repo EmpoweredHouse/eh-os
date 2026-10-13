@@ -23,7 +23,7 @@ defmodule Ehos.AuthorityTest do
     test "every capability is named under ehos. and says the stage whose action it allows" do
       for capability <- Authority.catalogue() do
         assert capability.name =~ ~r/^ehos\.[a-z_]+\.[a-z_]+$/
-        assert capability.stage in 4..11
+        assert capability.stage in 4..15
         assert capability.description != ""
       end
     end
@@ -32,9 +32,11 @@ defmodule Ehos.AuthorityTest do
     test "every capability either opens the platform's pages or is named as one that does not" do
       opens = Authority.platform_capabilities()
 
-      # Each of these is about people, bindings or the record, not the platform's infrastructure.
+      # Each of these is about people, bindings, the record or the logs, not the platform's
+      # infrastructure.
       does_not =
-        ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read)
+        ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read
+           ehos.telemetry.read)
 
       assert Enum.sort(opens ++ does_not) == Enum.sort(Enum.map(Authority.catalogue(), & &1.name))
     end
@@ -66,7 +68,7 @@ defmodule Ehos.AuthorityTest do
       refute Authority.allowed?(reader, "ehos.people.manage", :platform)
     end
 
-    test "the administrator holds every capability, and the other roles hold D-31's and D-54's" do
+    test "the administrator holds every capability, and the other roles hold D-31's, D-54's and D-93's" do
       roles = Authority.roles()
 
       assert Enum.sort(roles["ehos.administrator"]) ==
@@ -76,14 +78,16 @@ defmodule Ehos.AuthorityTest do
                "ehos.application.deploy",
                "ehos.application.register",
                "ehos.audit.read",
-               "ehos.role_binding.manage"
+               "ehos.role_binding.manage",
+               "ehos.telemetry.read"
              ]
 
       assert Enum.sort(roles["ehos.platform_operator"]) == [
                "ehos.application.deploy",
                "ehos.audit.read",
                "ehos.environment.manage",
-               "ehos.resource.manage"
+               "ehos.resource.manage",
+               "ehos.telemetry.read"
              ]
     end
 

@@ -141,6 +141,15 @@ if config_env() == :prod and role == :governance do
     issuer: URI.to_string(%URI{scheme: url_scheme, host: host, port: url_port}),
     keys: {:directory, System.get_env("SIGNING_KEYS_DIR")}
 
+  # #464: the log store the chart runs, when the installation keeps logs; without it, a reading
+  # says the logs are unavailable. The password is read at each reading, so a new one needs no
+  # restart.
+  if url = System.get_env("EHOS_TELEMETRY_STORE_URL") do
+    config :ehos, Ehos.Telemetry,
+      url: url,
+      password_file: System.fetch_env!("EHOS_TELEMETRY_STORE_PASSWORD_FILE")
+  end
+
   config :ehos, EhosWeb.Endpoint,
     url: [host: host, port: url_port, scheme: url_scheme],
     # The exact public origin, scheme included, so a page served over plain HTTP cannot open the

@@ -203,6 +203,12 @@ spec:
             - name: kube-api
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
+            {{- if include "ehos.telemetryReadable" . }}
+            # #464: the password the store asks of whoever reads it (D-94).
+            - name: telemetry-store
+              mountPath: /etc/ehos/telemetry-store
+              readOnly: true
+            {{- end }}
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
         - name: tmp
@@ -240,6 +246,15 @@ spec:
             items:
               - key: {{ .key }}
                 path: ca.crt
+        {{- end }}
+        {{- if include "ehos.telemetryReadable" . }}
+        - name: telemetry-store
+          secret:
+            secretName: {{ include "ehos.telemetryStoreSecret" . }}
+            defaultMode: 288
+            items:
+              - key: password
+                path: password
         {{- end }}
 ---
 apiVersion: v1
