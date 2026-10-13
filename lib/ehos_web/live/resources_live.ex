@@ -66,12 +66,13 @@ defmodule EhosWeb.ResourcesLive do
             </.button>
           </.form>
         </:col>
+        <:empty>
+          <span id="no-resources">
+            No resource is registered. The chart's list, under <code>dataResources</code>, is
+            registered when EHOS is installed or upgraded.
+          </span>
+        </:empty>
       </.table>
-
-      <p :if={@count == 0} id="no-resources" class="text-sm">
-        No resource is registered. The chart's list, under <code>dataResources</code>, is
-        registered when EHOS is installed or upgraded.
-      </p>
     </Layouts.app>
     """
   end
@@ -120,7 +121,6 @@ defmodule EhosWeb.ResourcesLive do
     resources = Resources.list_resources()
 
     socket
-    |> assign(:count, length(resources))
     |> stream(:resources, resources, reset: true)
   end
 

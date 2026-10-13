@@ -333,7 +333,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} =
         live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/#{production.name}")
 
-      refute has_element?(view, "#deployed")
+      refute has_element?(view, "#deployed-ledger")
       assert has_element?(view, "#nothing-deployed")
     end
 

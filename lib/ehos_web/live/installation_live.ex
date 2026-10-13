@@ -76,6 +76,11 @@ defmodule EhosWeb.InstallationLive do
           <:col :let={{_id, node}} label="Capacity">
             {cpu(node.capacity.cpu_millicores)}, {memory(node.capacity.memory_bytes)}
           </:col>
+          <:empty>
+            {if @nodes == :unavailable,
+              do: "Not shown: the nodes could not be listed.",
+              else: "The cluster lists no nodes."}
+          </:empty>
         </.table>
       </section>
 

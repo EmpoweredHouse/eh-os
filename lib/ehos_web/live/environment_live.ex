@@ -72,7 +72,7 @@ defmodule EhosWeb.EnvironmentLive do
       <section id="environment-deployments" class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Deployed here</h2>
 
-        <.table :if={@deployed?} id="deployed" rows={@streams.deployed}>
+        <.table id="deployed" rows={@streams.deployed}>
           <:col :let={{_id, row}} label="Application">
             <.link navigate={
               ~p"/applications/#{row.application.name}?#{[environment: @environment.name]}"
@@ -91,121 +91,169 @@ defmodule EhosWeb.EnvironmentLive do
               {Calendar.strftime(row.deployment.inserted_at, "%Y-%m-%d %H:%M UTC")}
             </span>
           </:col>
+          <:empty>
+            <span id="nothing-deployed">Nothing you may see is deployed here.</span>
+          </:empty>
         </.table>
-
-        <p :if={not @deployed?} id="nothing-deployed" class="text-sm">
-          Nothing you may see is deployed here.
-        </p>
       </section>
 
-      <section id="environment-resources" class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Resources</h2>
-        <p class="text-sm text-fg-tertiary">
-          What satisfies an application's database here: the environment's default, unless the
-          application has its own. Each application gets a schema on it, with an owner role and a
-          runtime role.
-        </p>
+      <section id="environment-resources" class="space-y-4">
+        <div>
+          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Resources</h2>
+          <p class="mt-1 text-sm text-fg-tertiary">
+            Where an application deployed here keeps its PostgreSQL database. Each one gets a schema
+            of its own, with an owner role and a runtime role, on its own resource if it is given
+            one below, and otherwise on this environment's default.
+          </p>
+        </div>
 
-        <.list>
-          <:item title="Default for postgres">
-            <span :if={@default} id="default-resource" class="font-mono">
-              {@default.resource.name}
-            </span>
-            <span :if={is_nil(@default)} id="default-resource">None: a database is refused here</span>
-            <span
-              :if={@default && @default.used_at}
-              id="default-used"
-              class="text-sm text-fg-tertiary"
-            >
-              Used by a deployment, so it does not move
-            </span>
+        <.resource_panel
+          title="Default resource"
+          about="Every application without a resource of its own uses this one."
+        >
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              <span :if={@default} id="default-resource" class="font-mono text-[13.5px] text-fg">
+                {@default.resource.name}
+              </span>
+              <span :if={is_nil(@default)} id="default-resource" class="text-[13.5px] text-fg-secondary">
+                None: a deployment that needs a database is refused here
+              </span>
+              <span
+                :if={@default_used?}
+                id="default-used"
+                class="mt-0.5 block text-[13px] text-fg-tertiary"
+              >
+                A deployment uses it, so it can no longer change.
+              </span>
+            </div>
             <.button
-              :if={(@manage_resources? and @default) && is_nil(@default.used_at)}
+              :if={@manage_resources? and @default != nil and not @default_used?}
               id="unbind-default"
+              class="btn btn-secondary btn-sm"
               phx-click="unbind"
               phx-value-id={@default.id}
               data-confirm="Remove the default? A deployment that needs a database is then refused here."
             >
               Remove
             </.button>
-          </:item>
-        </.list>
+          </div>
 
-        <.form
-          :if={@manage_resources?}
-          for={@default_form}
-          id="default-resource-form"
-          phx-submit="bind_default"
-          class="flex items-end gap-2"
-        >
-          <.input
-            field={@default_form[:resource]}
-            type="select"
-            label={"Default for postgres, among those serving #{EhosWeb.ResourcesLive.serves(@serves)}"}
-            options={Enum.map(@bindable, &{&1.name, &1.id})}
-            prompt="Choose a resource"
-          />
-          <.button id="bind-default" phx-disable-with="Binding...">Bind</.button>
-        </.form>
+          <:form :if={@manage_resources? and not @default_used?}>
+            <.form
+              for={@default_form}
+              id="default-resource-form"
+              phx-submit="bind_default"
+              class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
+            >
+              <div class="min-w-56 flex-1">
+                <.input
+                  field={@default_form[:resource]}
+                  type="select"
+                  label={if(@default, do: "Change it to", else: "Set it to")}
+                  options={Enum.map(@bindable, &{&1.name, &1.id})}
+                  prompt="Choose a resource"
+                />
+              </div>
+              <.button id="bind-default" phx-disable-with="Binding...">Set as default</.button>
+            </.form>
+            <p class="mt-2 text-[12.5px] text-fg-tertiary">
+              Only resources that serve {EhosWeb.ResourcesLive.serves(@serves)} are offered.
+            </p>
+          </:form>
+        </.resource_panel>
 
         <%!-- An application's name is for those who manage its bindings: the list of applications
         needs ehos.application.register. --%>
-        <.table :if={@manage_resources?} id="application-resources" rows={@streams.overrides}>
-          <:col :let={{_id, binding}} label="Application">{binding.application.name}</:col>
-          <:col :let={{_id, binding}} label="Resource">
-            <span class="font-mono">{binding.resource.name}</span>
-          </:col>
-          <:col :let={{_id, binding}} label="Schema">
-            <span class="font-mono">{binding.schema}</span>
-          </:col>
-          <:col :let={{id, binding}} label="">
-            <span :if={binding.used_at} id={"#{id}-used"} class="text-sm text-fg-tertiary">
-              Used by a deployment
-            </span>
-            <.button
-              :if={@manage_resources? and is_nil(binding.used_at)}
-              id={"#{id}-unbind"}
-              phx-click="unbind"
-              phx-value-id={binding.id}
-              data-confirm={"Remove #{binding.application.name}'s own binding? It then gets the default."}
+        <.resource_panel
+          :if={@manage_resources?}
+          title="Applications with a resource of their own"
+          about="These use their own resource here instead of the default."
+        >
+          <.table id="application-resources" rows={@streams.overrides} align="middle">
+            <:col :let={{_id, binding}} label="Application">{binding.application.name}</:col>
+            <:col :let={{_id, binding}} label="Resource">
+              <span class="font-mono">{binding.resource.name}</span>
+            </:col>
+            <:col :let={{_id, binding}} label="Schema">
+              <span class="font-mono">{binding.schema}</span>
+            </:col>
+            <:col :let={{id, binding}} label="">
+              <div class="flex justify-end">
+                <span :if={binding.used_at} id={"#{id}-used"} class="text-[13px] text-fg-tertiary">
+                  A deployment uses it
+                </span>
+                <.button
+                  :if={is_nil(binding.used_at)}
+                  id={"#{id}-unbind"}
+                  class="btn btn-secondary btn-sm"
+                  phx-click="unbind"
+                  phx-value-id={binding.id}
+                  data-confirm={"Remove #{binding.application.name}'s own binding? It then gets the default."}
+                >
+                  Remove
+                </.button>
+              </div>
+            </:col>
+            <:empty>
+              <span id="no-application-resources">
+                No application has a resource of its own here.
+              </span>
+            </:empty>
+          </.table>
+
+          <:form :if={@applications != []}>
+            <.form
+              for={@override_form}
+              id="application-resource-form"
+              phx-submit="bind_application"
+              class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
             >
-              Remove
-            </.button>
-          </:col>
-        </.table>
-
-        <p
-          :if={@manage_resources? and @override_count == 0}
-          id="no-application-resources"
-          class="text-sm"
-        >
-          No application has a resource of its own here.
-        </p>
-
-        <.form
-          :if={@manage_resources? and @applications != []}
-          for={@override_form}
-          id="application-resource-form"
-          phx-submit="bind_application"
-          class="flex items-end gap-2"
-        >
-          <.input
-            field={@override_form[:application]}
-            type="select"
-            label="Application"
-            options={Enum.map(@applications, &{&1.name, &1.id})}
-          />
-          <.input
-            field={@override_form[:resource]}
-            type="select"
-            label="Its own resource"
-            options={Enum.map(@bindable, &{&1.name, &1.id})}
-            prompt="Choose a resource"
-          />
-          <.button id="bind-application" phx-disable-with="Binding...">Bind</.button>
-        </.form>
+              <div class="min-w-44 flex-1">
+                <.input
+                  field={@override_form[:application]}
+                  type="select"
+                  label="Application"
+                  options={Enum.map(@applications, &{&1.name, &1.id})}
+                />
+              </div>
+              <div class="min-w-56 flex-1">
+                <.input
+                  field={@override_form[:resource]}
+                  type="select"
+                  label="Resource"
+                  options={Enum.map(@bindable, &{&1.name, &1.id})}
+                  prompt="Choose a resource"
+                />
+              </div>
+              <.button id="bind-application" phx-disable-with="Binding...">Bind</.button>
+            </.form>
+          </:form>
+        </.resource_panel>
       </section>
     </Layouts.app>
+    """
+  end
+
+  attr :title, :string, required: true
+  attr :about, :string, required: true
+  attr :rest, :global
+  slot :inner_block, required: true
+  slot :form, doc: "how it is changed, under a hairline, for whoever may change it"
+
+  # A part of the environment's resources: what it is, what is bound now, and how it changes.
+  defp resource_panel(assigns) do
+    ~H"""
+    <div class="rounded-lg border border-line-faint bg-surface-1" {@rest}>
+      <div class="px-5 pt-4">
+        <h3 class="text-[13.5px] font-medium text-fg">{@title}</h3>
+        <p class="mt-0.5 text-[13px] text-fg-tertiary">{@about}</p>
+      </div>
+      <div class="px-5 py-4">{render_slot(@inner_block)}</div>
+      <div :for={form <- @form} class="border-t border-line-faint px-5 py-4">
+        {render_slot(form)}
+      </div>
+    </div>
     """
   end
 
@@ -382,9 +430,12 @@ defmodule EhosWeb.EnvironmentLive do
       |> Resources.bindings()
       |> Enum.split_with(&is_nil(&1.application_id))
 
+    default = Enum.find(defaults, &(&1.kind == "postgres"))
+
     socket
-    |> assign(:default, Enum.find(defaults, &(&1.kind == "postgres")))
-    |> assign(:override_count, length(overrides))
+    |> assign(:default, default)
+    # A default a deployment used does not move (D-54), so it is neither removed nor replaced.
+    |> assign(:default_used?, default != nil and default.used_at != nil)
     |> stream(:overrides, overrides, reset: true)
   end
 
@@ -392,7 +443,6 @@ defmodule EhosWeb.EnvironmentLive do
     deployed = Deployments.deployed(socket.assigns.current_scope, environment)
 
     socket
-    |> assign(:deployed?, deployed != [])
     |> stream(:deployed, deployed, reset: true)
   end
 

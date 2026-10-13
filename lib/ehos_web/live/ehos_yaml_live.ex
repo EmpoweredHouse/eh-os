@@ -137,6 +137,7 @@ defmodule EhosWeb.EhosYamlLive do
           <:col :let={role} label="Grants">
             <span class="font-mono">{Enum.join(role.capabilities, ", ")}</span>
           </:col>
+          <:empty>It declares no roles.</:empty>
         </.table>
         <.runtime :if={@manifest.runtime} model={@manifest.runtime} />
       </section>
@@ -168,7 +169,7 @@ defmodule EhosWeb.EhosYamlLive do
       </:item>
     </.list>
 
-    <div :if={@model.serves != []}>
+    <div>
       <h2 class="eh-eyebrow mb-2">serves</h2>
       <.table id="check-serves" rows={@model.serves} row_id={&"check-serve-#{&1.name}"}>
         <:col :let={serve} label="Name"><span class="font-mono">{serve.name}</span></:col>
@@ -176,11 +177,9 @@ defmodule EhosWeb.EhosYamlLive do
         <:col :let={serve} label="Exposure">
           {if serve.public, do: "Asks to be public", else: "Inside the installation only"}
         </:col>
+        <:empty><span id="check-no-serves">It serves nothing but its health port.</span></:empty>
       </.table>
     </div>
-    <p :if={@model.serves == []} id="check-no-serves" class="text-[13.5px] text-fg-secondary">
-      It serves nothing but its health port.
-    </p>
     """
   end
 

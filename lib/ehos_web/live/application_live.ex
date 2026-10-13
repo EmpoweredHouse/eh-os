@@ -123,11 +123,12 @@ defmodule EhosWeb.ApplicationLive do
               </.button>
             </.form>
           </:col>
+          <:empty>
+            <span id="no-environments">
+              There are no environments yet. Create one on the Environments page.
+            </span>
+          </:empty>
         </.table>
-
-        <p :if={not @environments?} id="no-environments" class="text-sm">
-          There are no environments yet. Create one on the Environments page.
-        </p>
 
         <section :if={@pending} id="activation-review" class="space-y-2">
           <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
@@ -208,6 +209,7 @@ defmodule EhosWeb.ApplicationLive do
           <:col :let={{_id, row}} label="Roles">
             <.role :for={role <- row.roles} role={role} class="mb-3 last:mb-0" />
           </:col>
+          <:empty>No version is submitted yet.</:empty>
         </.table>
       </div>
     </Layouts.app>
@@ -323,11 +325,8 @@ defmodule EhosWeb.ApplicationLive do
           <% end %>
         </:col>
         <:col :let={{_id, past}} label="By">{past.by}</:col>
+        <:empty><span id="no-past-deployments">Nothing before it.</span></:empty>
       </.table>
-
-      <p :if={not @history.past?} id="no-past-deployments" class="text-sm">
-        Nothing before it.
-      </p>
     </section>
     """
   end
@@ -480,7 +479,6 @@ defmodule EhosWeb.ApplicationLive do
         socket
         |> assign(:register?, true)
         |> assign(:version_options, Enum.map(overview.versions, &{short(&1.version), &1.id}))
-        |> assign(:environments?, overview.environments != [])
         |> stream(:versions, overview.versions, reset: true)
         |> stream(:environments, overview.environments, reset: true)
 
@@ -488,7 +486,6 @@ defmodule EhosWeb.ApplicationLive do
         socket
         |> assign(:register?, false)
         |> assign(:version_options, [])
-        |> assign(:environments?, false)
         |> stream(:versions, [], reset: true)
         |> stream(:environments, [], reset: true)
     end
@@ -529,11 +526,8 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:people, people)
       |> assign(:tab, environment.id)
       |> assign(:environment, environment)
-      # The list is streamed, and only whether there is one is kept.
-      |> assign(
-        :history,
-        history |> Map.delete(:before) |> Map.put(:past?, history.before != [])
-      )
+      # The list is streamed, and only the rest is kept.
+      |> assign(:history, Map.delete(history, :before))
       |> assign(
         :deploy?,
         Authority.allowed?(

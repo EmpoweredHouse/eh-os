@@ -49,9 +49,8 @@ defmodule EhosWeb.EnvironmentsLive do
         <:col :let={{id, row}} label="State">
           <.status_badge id={"#{id}-state"} state={row.state} />
         </:col>
+        <:empty><span id="no-environments">There are no environments yet.</span></:empty>
       </.table>
-
-      <p :if={@count == 0} id="no-environments" class="text-sm">There are no environments yet.</p>
 
       <section :if={@manage?} class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Create an environment</h2>
@@ -226,7 +225,6 @@ defmodule EhosWeb.EnvironmentsLive do
       end
 
     socket
-    |> assign(:count, length(rows))
     |> assign(:unknown?, match?({:error, _}, statuses))
     |> stream(:environments, rows, reset: true)
   end

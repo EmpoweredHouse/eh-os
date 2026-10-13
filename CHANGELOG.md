@@ -30,7 +30,9 @@ GitHub (`docs/releases.md`).
   role lists its capabilities with their labels, kinds and names each in a column; what the
   platform's and the applications' roles grant opens in a panel with a chevron. The Installation
   page holds its tables' places with placeholder rows until the cluster is read, a table with no
-  rows says so, as My agents now does, and the version review's controls line up.
+  rows says so in the table, as My agents now does, and the version review's controls line up.
+  An environment's resources say what each part does: the default resource every application
+  without its own uses, then the applications given one of their own, each with how it changes.
 - **Breaking:** `mix ehos.server.check --version V [--upgrade-to W]` checks a released EHOS with the
   released `ehosctl` eh-os pins, as an operator installs it, and can upgrade it to a later release
   and be refused the way back; it takes no `--digest`, and the Server check workflow takes a

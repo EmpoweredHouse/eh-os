@@ -98,6 +98,7 @@ defmodule EhosWeb.BindingsLive do
             Unbind
           </.link>
         </:action>
+        <:empty>No role is bound within your scope yet.</:empty>
       </.table>
 
       <div class="space-y-3">

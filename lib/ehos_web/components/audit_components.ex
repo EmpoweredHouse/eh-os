@@ -18,6 +18,7 @@ defmodule EhosWeb.AuditComponents do
   @doc "The rows of a stream of `Ehos.Audit.listed/0`, newest first, appended to only."
   attr :id, :string, required: true
   attr :rows, :any, required: true, doc: "a stream of listed rows"
+  slot :empty, required: true, doc: "what the table says when it has no rows"
 
   def audit_table(assigns) do
     assigns =
@@ -44,6 +45,14 @@ defmodule EhosWeb.AuditComponents do
             <th class={[@th_class, "w-0"]}><span class="sr-only">Details</span></th>
           </tr>
         </thead>
+        <%!-- Rows are appended after it, so it is the last child only while there are none. --%>
+        <tbody id={"#{@id}-empty"} class="hidden last:table-row-group">
+          <tr>
+            <td colspan="7" class="px-4 py-5 text-center text-[13px] text-fg-tertiary">
+              {render_slot(@empty)}
+            </td>
+          </tr>
+        </tbody>
         <tbody
           :for={{id, listed} <- @rows}
           id={id}
