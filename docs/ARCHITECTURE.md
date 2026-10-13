@@ -1123,7 +1123,7 @@ before the first application exists, and grows into the full list as stages add 
 | Governance plane | Yes: a Deployment, with its Service, an Ingress for the console (Traefik on k3s) and a generated session key | |
 | Governance database | Yes: a CloudNativePG `Cluster`, PostgreSQL by digest, or secrets naming an external database. Migrations run in an init container of the governance pod as the database's owner, serialised by a database lock; the server runs as a role that owns nothing and may only insert into and read the audit record ([D-39](adr/0039-audit-record-of-platform-decisions.md)) | |
 | Operator | Yes: a Deployment with a leader lease; only the leader acts | |
-| Telemetry collector and the store that keeps logs ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)) | No | Stage 15 |
+| Telemetry collector and the store that keeps logs ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)) | Yes: the OpenTelemetry Collector as a DaemonSet and VictoriaLogs with its volume, both pinned by digest; read through EHOS later in Stage 15 | |
 | Admission rules, the stream, data services for applications, certificates, the production environment | No | Stages 5 and after |
 
 CloudNativePG itself is a prerequisite release, not part of the chart, because Helm resolves every

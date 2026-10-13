@@ -1,0 +1,223 @@
+{{- /*
+The collector (D-93, D-94): one pod per node reads the logs of the pods on it, keeps those of
+EHOS's own workloads and of the pods the operator made, attributes each line from its pod, and
+sends it to the store and to the destination the installation binds. It is the most privileged
+reader EHOS ships: it reads every pod's log file on its node and looks pods up across the cluster,
+and writes nothing to the cluster.
+*/ -}}
+{{- if include "ehos.telemetryEnabled" . }}
+{{- $name := include "ehos.telemetryCollector" . -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $telemetry := .Values.telemetry -}}
+{{- $image := include "ehos.pinnedImage" (dict "name" "telemetry.collector.imageName" "image" $telemetry.collector.imageName) -}}
+{{- with $telemetry.destination.endpoint }}
+{{- /* Logs leave the cluster only encrypted, and a credential never sits in a ConfigMap (#428). */ -}}
+{{- $inCluster := `^http://[a-z0-9]([-a-z0-9.]*[a-z0-9])?\.svc(\.cluster\.local)?(:[0-9]+)?(/[^\s"'$@?#]*)?$` -}}
+{{- $external := `^https://[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?(:[0-9]+)?(/[^\s"'$@?#]*)?$` -}}
+{{- if not (or (regexMatch $external .) (regexMatch $inCluster .)) -}}
+{{- fail (printf "telemetry.destination.endpoint must be an https URL, or http to a Service in the cluster (<name>.<namespace>.svc), with no credential or query in it, not %q" .) -}}
+{{- end -}}
+{{- end }}
+{{- $config := tpl (.Files.Get "files/telemetry/collector.yaml") (dict
+  "Template" .Template
+  "namespace" $namespace
+  "collector" $name
+  "store" $telemetry.store.enabled
+  "storeUrl" (printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetryStore" .) $namespace)
+  "destination" $telemetry.destination.endpoint
+  "destinationSecret" $telemetry.destination.secretName) -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-collector
+---
+# What k8s_attributes needs to find a line's pod, its labels and its namespace's, and nothing more.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-collector
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "namespaces"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-collector
+data:
+  config.yaml: |
+    {{- $config | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-collector
+spec:
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: telemetry-collector
+      annotations:
+        checksum/config: {{ $config | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      # Every node's pods write logs, a tainted one's too.
+      tolerations:
+        - operator: Exists
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        # The kubelet writes the pods' log files root:root 0640: group 0 reads them, and the
+        # collector stays non-root (#425).
+        supplementalGroups: [0]
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: {{ $image }}
+          imagePullPolicy: IfNotPresent
+          args: ["--config=/etc/otelcol/config.yaml"]
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: K8S_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            # Go's garbage collector works to stay under this, below the container's limit, beside
+            # the memory limiter's own check each second.
+            - name: GOMEMLIMIT
+              value: {{ $telemetry.collector.goMemLimit | quote }}
+          ports:
+            - name: otlp-http
+              containerPort: 4318
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 13133
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 13133
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $telemetry.collector.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: configuration
+              mountPath: /etc/otelcol
+              readOnly: true
+            - name: pods
+              mountPath: /var/log/pods
+              readOnly: true
+            {{- if $telemetry.store.enabled }}
+            - name: store-password
+              mountPath: /etc/otelcol/store
+              readOnly: true
+            {{- end }}
+            {{- if and $telemetry.destination.endpoint $telemetry.destination.secretName }}
+            - name: destination
+              mountPath: /etc/otelcol/destination
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: configuration
+          configMap:
+            name: {{ $name }}
+        {{- if $telemetry.store.enabled }}
+        - name: store-password
+          secret:
+            secretName: {{ include "ehos.telemetryStoreSecret" . }}
+            items:
+              - key: password
+                path: password
+        {{- end }}
+        {{- if and $telemetry.destination.endpoint $telemetry.destination.secretName }}
+        - name: destination
+          secret:
+            secretName: {{ $telemetry.destination.secretName }}
+            items:
+              - key: authorization
+                path: authorization
+        {{- end }}
+        - name: pods
+          hostPath:
+            path: /var/log/pods
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-collector
+spec:
+  selector:
+    {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | nindent 4 }}
+  # A workload's data goes to the collector on its own node, which is the one that can look it up.
+  internalTrafficPolicy: Local
+  ports:
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http
+---
+# No pod reaches the collector yet: the environments are let in when the operator gives their
+# workloads its address (Stage 15, step 3).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-collector
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress: []
+{{- end }}

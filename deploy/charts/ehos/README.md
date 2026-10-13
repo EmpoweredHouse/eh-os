@@ -39,14 +39,16 @@ own CA, as with Amazon RDS, Cloud SQL or Supabase, needs that CA in `caSecretNam
 without TLS is refused unless `governance.database.tls=false`, which sends the password and the
 governance data unencrypted.
 
-Three secrets are generated on first install and read back from the cluster on every upgrade: the
-key that signs sessions, the password of the database role the server connects as (D-39), and the
-keys that sign credentials (D-33). Tools that render the chart without the cluster, such as
-`helm template` or Argo CD, cannot read them back and would generate new ones on each render. A new
-session key logs everyone out, a new password is applied to the role while the server still holds
-the old one, and a new signing key makes every credential issued so far fail to verify. With such a
+Four secrets are generated on first install and read back from the cluster on every upgrade: the key
+that signs sessions, the password of the database role the server connects as (D-39), the keys that
+sign credentials (D-33), and the log store's password (D-94). Tools that render the chart without
+the cluster, such as `helm template` or Argo CD, cannot read them back and would generate new ones
+on each render. A new session key logs everyone out, a new password is applied to the role while the
+server still holds the old one, a new signing key makes every credential issued so far fail to
+verify, and a new store password stops the collector's writes until its pods restart. With such a
 tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
-`governance.database.cloudnativepg.runtimeRoleSecret` and `governance.signingKeys.existingSecret`.
+`governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret` and
+`telemetry.store.existingSecret`.
 
 ## Rotating the signing key
 
@@ -229,6 +231,20 @@ Kubernetes: `>=1.33.0-0`
 | installation.size | string | `""` | The server's size, in the provider's own words (`t4g.large`, `4 OCPUs, 24 GB`). |
 | operator.replicas | int | `1` | Number of operator replicas. Only the leader acts; the others wait on the lease. |
 | operator.resources | object | `{"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"50m","memory":"128Mi"}}` | Requests and limits of the operator container. |
+| telemetry | object | `{"collector":{"goMemLimit":"200MiB","imageName":"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6","resources":{"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}},"destination":{"endpoint":"","secretName":""},"enabled":true,"store":{"enabled":true,"existingSecret":"","imageName":"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d","maxDiskUsagePercent":80,"resources":{"limits":{"cpu":"1","memory":"512Mi"},"requests":{"cpu":"50m","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"10Gi"}}` | Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the applications it deploys write to standard output, and VictoriaLogs in the installation keeps it. A line is attributed to its application and environment from the pod that wrote it, never from what the workload says, and a pod that is neither EHOS's nor the operator's is dropped. |
+| telemetry.collector.goMemLimit | string | `"200MiB"` | Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works before the container is killed. |
+| telemetry.collector.imageName | string | `"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6"` | The OpenTelemetry Collector, contrib distribution, pinned by digest: 0.162.0. |
+| telemetry.collector.resources | object | `{"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}` | Requests and limits of the collector's container. Its memory limiter refuses new data at 80% of the memory limit, so a burst loses logs, never the node's memory. |
+| telemetry.destination.endpoint | string | `""` | An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send: https, such as `https://otlp.example.com`, or http to a Service in the cluster (`http://collector.observability.svc:4318`), with no credential or query in it. Empty sends nowhere else. |
+| telemetry.destination.secretName | string | `""` | A Secret in ehos-system whose key `authorization` is sent as the destination's `Authorization` header. Empty sends none. |
+| telemetry.enabled | bool | `true` | Collect logs. |
+| telemetry.store.enabled | bool | `true` | Keep the logs in VictoriaLogs in the installation, where EHOS reads them. With `false`, they go only to `destination`, which must then be set. |
+| telemetry.store.existingSecret | string | `""` | A Secret in ehos-system whose key `password`, letters and digits only, the collector writes with and the governance plane reads with. Empty generates one on install and reads it back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. The store reads a changed password within seconds; the collector reads it when it starts, so restart it after a change (`kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector`). |
+| telemetry.store.imageName | string | `"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d"` | VictoriaLogs, pinned by digest: v1.53.0. |
+| telemetry.store.maxDiskUsagePercent | int | `80` | Past this percentage of the filesystem holding the store's data, the oldest days are dropped. On k3s that filesystem is the node's disk. The limit is soft (D-94): it is checked periodically and the last two days are always kept, so the rest is the margin. |
+| telemetry.store.resources | object | `{"limits":{"cpu":"1","memory":"512Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}` | Requests and limits of the store's container. |
+| telemetry.store.retention | string | `"7d"` | How long logs are kept, at least a day: `7d`, `4w`, `48h`. |
+| telemetry.store.storageSize | string | `"10Gi"` | The size of the store's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |
 | unavailablePage.enabled | bool | `true` | Serve the page. Traefik only: set `false` with another ingress controller, which would not know the middlewares. |
 | unavailablePage.imageName | string | `"docker.io/nginxinc/nginx-unprivileged:1.30.5-alpine@sha256:ed04ec1ff34502c339ee5c3ae3f855442398edc1d05591e2b98981dcbbd20b1e"` | The web server's image, pinned by digest: nginx's unprivileged build, stable 1.30.5 on Alpine. |
 | unavailablePage.replicas | int | `1` | Replicas of the web server. While it has none, the console still answers when the governance plane does, and Traefik's own 503 when it does not. |

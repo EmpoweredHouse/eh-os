@@ -461,6 +461,60 @@ defmodule Ehos.ClusterCase do
     :ok
   end
 
+  @doc """
+  Forwards a free local port to `target`'s `remote_port` in `ns` (`service/ledger`, for one), calls
+  `fun` with the local port, and stops the forward. A port forward reaches the pod from inside its
+  own network namespace, so the pod's network rules do not stand in the way: a test of those rules
+  uses `probe/5`.
+  """
+  @spec with_port_forward(String.t(), String.t(), pos_integer(), (pos_integer() -> result)) ::
+          result
+        when result: term()
+  def with_port_forward(ns, target, remote_port, fun) do
+    kubectl = System.find_executable("kubectl")
+
+    port =
+      Port.open({:spawn_executable, kubectl}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: [
+          "--context",
+          Cluster.context(cluster()),
+          "-n",
+          ns,
+          "port-forward",
+          target,
+          ":#{remote_port}"
+        ]
+      ])
+
+    try do
+      fun.(forwarded_port(port, ""))
+    after
+      # Gone already when kubectl has exited, which forwarded_port/2 reports itself.
+      with {:os_pid, pid} <- Port.info(port, :os_pid),
+           do: System.cmd("kill", [Integer.to_string(pid)])
+    end
+  end
+
+  defp forwarded_port(port, seen) do
+    receive do
+      {^port, {:data, data}} ->
+        seen = seen <> data
+
+        case Regex.run(~r/Forwarding from 127\.0\.0\.1:(\d+)/, seen, capture: :all_but_first) do
+          [number] -> String.to_integer(number)
+          nil -> forwarded_port(port, seen)
+        end
+
+      {^port, {:exit_status, status}} ->
+        ExUnit.Assertions.flunk("kubectl port-forward exited #{status}:\n#{seen}")
+    after
+      30_000 -> ExUnit.Assertions.flunk("kubectl port-forward did not start:\n#{seen}")
+    end
+  end
+
   @doc "The last line of kubectl's output, after any warnings it merged in; empty when none."
   @spec last_line(String.t()) :: String.t()
   def last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
