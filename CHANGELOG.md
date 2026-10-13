@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-10-13
+
 ### Added
 
 - `mix ehos.cluster up --from-release newest|VERSION` installs that EHOS release into a new local
@@ -19,15 +21,16 @@ GitHub (`docs/releases.md`).
 - The chart installs a log collector on every node and VictoriaLogs, which keep what EHOS's own
   workloads and the applications it deploys write to standard output, for seven days, each line
   attributed to its application and environment from the pod that wrote it. The `telemetry.*`
-  values set the retention, the share of the disk the store may use, and an external OTLP
-  destination ([D-93](docs/adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md),
+  values set the retention, how full the disk may get before the oldest days go, and an external
+  OTLP destination ([D-93](docs/adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md),
   [D-94](docs/adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), #428).
   A restarted collector carries on where it stopped, with its offsets on the node under
   `/var/lib/ehos`; it reaches only DNS, the Kubernetes API (`dataResources.apiServer`), the store
   and its destination. The API server's own address is read from the cluster when the chart is
   applied; a render without the cluster gives it `dataResources.apiServer` (#430, #431,
   [D-96](docs/adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md)).
-  A span's events are redacted as the span is before traces reach a destination (#433).
+  Traces are not received yet: no workload can reach the collector's OTLP port. When they are, a
+  span's events are redacted as the span is before they reach a destination (#433).
 
 ### Changed
 
@@ -55,7 +58,20 @@ GitHub (`docs/releases.md`).
 
 - **Breaking:** `mix ehos.server` and `mix ehos.install`. A server is made and EHOS installed and
   upgraded with `ehosctl server`, `ehosctl install` and `ehosctl upgrade`, by version, with no
-  checkout of eh-os (`docs/INSTALLING.md`, #429).
+  checkout of eh-os (`docs/INSTALLING.md`, #429). They need `ehosctl` 0.6.0 or later; `ehosctl
+  upgrade` finds an EHOS that `mix ehos.install` put there by its image's digest.
+
+### Security
+
+- Upgrading from 0.6.0 installs the log collector and its store unless `telemetry.enabled` is
+  `false`. The collector runs on every node, tainted ones included; it reads every pod's log files
+  under `/var/log/pods` before it keeps EHOS's and the applications', may get, list and watch
+  every pod and namespace, and keeps its offsets in a directory on the node, handed to it by a step
+  that runs as root with `CAP_CHOWN` alone (D-96). The store keeps what workloads write to
+  standard output, which can hold personal data, for seven days on a 10Gi volume of the cluster's
+  default storage class; the volume and its password are kept when the chart is removed. Their
+  images come from Docker Hub, pinned by digest: a cluster that cannot pull from `docker.io`
+  needs a mirror before upgrading.
 
 ## [0.6.0] - 2026-10-12
 
