@@ -39,8 +39,12 @@ defmodule EhosWeb.PlatformLogsLive do
   def mount(_params, _session, socket), do: {:ok, LogsPage.mount(socket, :platform)}
 
   @impl true
-  def handle_params(params, _uri, socket),
-    do: {:noreply, LogsPage.read(socket, :platform, LogsPage.filters(params))}
+  # Read once the page is connected, so a reading is read and recorded once.
+  def handle_params(params, _uri, socket) do
+    if connected?(socket),
+      do: {:noreply, LogsPage.read(socket, :platform, LogsPage.filters(params))},
+      else: {:noreply, socket}
+  end
 
   @impl true
   def handle_event("filter", %{"filters" => filters}, socket) do
@@ -57,4 +61,7 @@ defmodule EhosWeb.PlatformLogsLive do
   @impl true
   def handle_info({Telemetry, follower, message}, socket),
     do: {:noreply, LogsPage.handle_tail(socket, follower, message)}
+
+  def handle_info({:DOWN, _ref, :process, pid, _reason}, socket),
+    do: {:noreply, LogsPage.handle_down(socket, pid)}
 end

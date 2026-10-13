@@ -60,7 +60,9 @@ defmodule Ehos.Application do
       {Ehos.RateLimit, clean_period: :timer.minutes(1)},
       # D-97: the live tails of the logs, counted per principal.
       {Registry, keys: :duplicate, name: Ehos.Telemetry.Followers},
-      {DynamicSupervisor, name: Ehos.Telemetry.FollowerSupervisor, strategy: :one_for_one},
+      # At most so many on a node, whoever follows: each holds a connection to the store.
+      {DynamicSupervisor,
+       name: Ehos.Telemetry.FollowerSupervisor, strategy: :one_for_one, max_children: 200},
       EhosWeb.Endpoint
     ] ++ health_server() ++ poller() ++ pruner()
   end

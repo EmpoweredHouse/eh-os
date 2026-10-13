@@ -70,28 +70,43 @@ defmodule EhosWeb.LogsLive do
   end
 
   @impl true
+  # Read once the page is connected: the first render, without a socket, would read and record
+  # the same reading twice.
   def handle_params(params, _uri, socket) do
     %{application: application, environments: environments} = socket.assigns
+    filters = LogsPage.filters(params)
 
     case {params["environment"], environments} do
       {nil, [first | _]} ->
-        {:noreply, push_patch(socket, to: logs_path(application, first, %{}))}
+        {:noreply, push_patch(socket, to: logs_path(application, first, filters))}
 
       {name, _environments} ->
         case Enum.find(environments, &(&1.name == name)) do
-          nil -> {:noreply, assign(socket, :environment, nil)}
-          environment -> {:noreply, open(socket, environment, LogsPage.filters(params))}
+          nil -> {:noreply, close(socket)}
+          environment -> {:noreply, open(socket, environment, filters)}
         end
     end
+  end
+
+  defp close(socket) do
+    socket
+    |> LogsPage.stop_following()
+    |> assign(environment: nil, target: nil)
+    |> stream(:lines, [], reset: true)
   end
 
   defp open(socket, environment, filters) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    socket
-    |> assign(:environment, environment)
-    |> assign(:deployments, Telemetry.deployments(scope, application, environment))
-    |> LogsPage.read({application.name, environment.name}, filters)
+    socket = assign(socket, :environment, environment)
+
+    if connected?(socket) do
+      socket
+      |> assign(:deployments, Telemetry.deployments(scope, application, environment))
+      |> LogsPage.read({application.name, environment.name}, filters)
+    else
+      socket
+    end
   end
 
   defp logs_path(application, environment, filters) do
@@ -114,4 +129,7 @@ defmodule EhosWeb.LogsLive do
   @impl true
   def handle_info({Telemetry, follower, message}, socket),
     do: {:noreply, LogsPage.handle_tail(socket, follower, message)}
+
+  def handle_info({:DOWN, _ref, :process, pid, _reason}, socket),
+    do: {:noreply, LogsPage.handle_down(socket, pid)}
 end

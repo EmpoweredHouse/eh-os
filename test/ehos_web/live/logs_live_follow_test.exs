@@ -34,7 +34,12 @@ defmodule EhosWeb.LogsLiveFollowTest do
 
     telemetry = Application.get_env(:ehos, Telemetry)
     follower = Application.get_env(:ehos, Telemetry.Follower)
-    Application.put_env(:ehos, Telemetry.Follower, check_every: 100, lasts: 5_000)
+
+    Application.put_env(:ehos, Telemetry.Follower,
+      check_every: 100,
+      lasts: 5_000,
+      answer_within: 300
+    )
 
     url =
       Ehos.TailingStore.start!([%{"_time" => "2026-10-13T10:00:00Z", "_msg" => "a new line"}])
@@ -47,15 +52,20 @@ defmodule EhosWeb.LogsLiveFollowTest do
     end)
 
     path = ~p"/applications/#{application.name}/logs?#{[environment: staging.name]}"
-    %{conn: log_in_person(conn, reader), path: path, binding: binding}
+    %{conn: log_in_person(conn, reader), path: path, binding: binding, person_id: reader.id}
   end
 
   test "follows until asked to stop", c do
     {:ok, view, _html} = live(c.conn, c.path)
 
+    refute has_element?(view, "#log-lines tr", "a new line")
     view |> element("#follow-logs") |> render_click()
     assert_eventually(fn -> has_element?(view, "#log-lines tr", "a new line") end)
     assert has_element?(view, "#following")
+
+    # From when the page was read: what was written in between is not missed.
+    assert_receive {:tail, "/select/logsql/tail", _headers, %{"start_offset" => offset}}
+    refute offset == "0s"
 
     view |> element("#stop-following") |> render_click()
     assert has_element?(view, "#follow-logs")
@@ -81,6 +91,31 @@ defmodule EhosWeb.LogsLiveFollowTest do
 
     Repo.delete!(%RoleBinding{id: c.binding.id})
     assert_eventually(fn -> render(view) =~ "you may no longer read these logs" end)
+  end
+
+  test "ends the tail when the address names an environment it may not read", c do
+    {:ok, view, _html} = live(c.conn, c.path)
+    view |> element("#follow-logs") |> render_click()
+    assert has_element?(view, "#following")
+
+    render_patch(view, String.replace(c.path, ~r/environment=[^&]+/, "environment=nowhere"))
+    refute has_element?(view, "#log-filters")
+
+    assert_eventually(fn ->
+      Registry.count_match(Ehos.Telemetry.Followers, c.person_id, :_) == 0
+    end)
+  end
+
+  test "says following stopped when the store never begins its answer", c do
+    {:ok, view, _html} = live(c.conn, c.path)
+
+    telemetry = Application.get_env(:ehos, Telemetry)
+    url = Ehos.TailingStore.start!([], stall: true, hold: 2_000)
+    Application.put_env(:ehos, Telemetry, Keyword.put(telemetry, :url, url))
+
+    view |> element("#follow-logs") |> render_click()
+    assert_eventually(fn -> render(view) =~ "the log store stopped answering" end)
+    assert has_element?(view, "#follow-logs")
   end
 
   defp assert_eventually(check, tries \\ 100) do

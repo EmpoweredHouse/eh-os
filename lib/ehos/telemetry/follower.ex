@@ -10,11 +10,15 @@ defmodule Ehos.Telemetry.Follower do
     * `:refused` - the binding that let it read is gone; it is asked again every 15 seconds, and
       the refusal is recorded;
     * `:expired` - an hour has passed;
-    * `:unavailable` - the store stopped answering;
+    * `:unavailable` - the store did not answer, stopped answering, or sent a line past the bound;
     * `:too_slow` - the subscriber did not take the lines as fast as they came.
 
-  It ends without a word when the subscriber goes. Each principal's tails are registered under
-  their id in `Ehos.Telemetry.Followers`, so `Ehos.Telemetry.follow/4` can count them.
+  It ends without a word when the subscriber goes, and dies when the store has not begun its
+  answer within 10 seconds: a subscriber that monitors it learns of that too. Each principal's
+  tails are registered under their id in `Ehos.Telemetry.Followers`; a follower that finds itself
+  past the principal's limit there does not start, so two asked for at once cannot both pass it.
+  A tail is recorded once: allowed when the store answers, refused when it says it cannot, past
+  the limit, or when the binding goes; a store that never begins its answer leaves no record.
   """
 
   use GenServer, restart: :temporary
@@ -24,20 +28,28 @@ defmodule Ehos.Telemetry.Follower do
   @check_every :timer.seconds(15)
   @lasts :timer.hours(1)
 
-  # Lines a subscriber may have waiting before it is let go: a page's worth, many times over.
-  @max_waiting 10_000
+  # Messages a subscriber may have waiting, each a chunk's lines, before it is let go.
+  @max_waiting 1_000
+
+  # The most of one line the follower holds before its end comes: far more than the store keeps.
+  @max_line_bytes 1024 * 1024
+
+  # How long the store has to begin its answer: a tail's wait for lines has no bound, its first
+  # answer does.
+  @answer_within :timer.seconds(10)
 
   @typedoc "What a follower needs, from `Ehos.Telemetry.follow/4`."
   @type spec :: %{
           callers: [pid()],
           subscriber: pid(),
           principal_id: Ecto.UUID.t(),
+          max_tails: pos_integer(),
           tenant: Store.tenant(),
           stream: Store.stream(),
           logsql: String.t(),
           start_offset: non_neg_integer(),
           still_allowed?: (-> boolean()),
-          refused: (-> term())
+          record: (:allowed | {:refused, atom()} -> term())
         }
 
   @doc false
@@ -47,12 +59,14 @@ defmodule Ehos.Telemetry.Follower do
   @spec bounds() :: %{lasts: pos_integer(), check_every: pos_integer()}
   def bounds, do: %{lasts: lasts(), check_every: check_every()}
 
-  @doc "Ends `follower`'s tail, and its subscriber hears nothing more."
+  @doc """
+  Ends `follower`'s tail, and its subscriber hears nothing more. It does not wait on the follower,
+  which may be waiting on the store.
+  """
   @spec stop(pid()) :: :ok
   def stop(follower) do
-    GenServer.stop(follower, :normal)
-  catch
-    :exit, _gone -> :ok
+    _ = DynamicSupervisor.terminate_child(Ehos.Telemetry.FollowerSupervisor, follower)
+    :ok
   end
 
   @impl true
@@ -60,19 +74,33 @@ defmodule Ehos.Telemetry.Follower do
     # As a Task would: whoever started it is its caller, for the test sandboxes that follow them.
     Process.put(:"$callers", spec.callers)
     {:ok, _owner} = Registry.register(Ehos.Telemetry.Followers, spec.principal_id, nil)
-    _ref = Process.monitor(spec.subscriber)
-    {:ok, %{spec: spec, response: nil, rest: ""}, {:continue, :tail}}
+
+    # Registered first, then counted: of two started at once, neither passes the limit unseen.
+    if Registry.count_match(Ehos.Telemetry.Followers, spec.principal_id, :_) > spec.max_tails do
+      _ = spec.record.({:refused, :too_many_tails})
+      {:stop, :too_many_tails}
+    else
+      _ref = Process.monitor(spec.subscriber)
+      {:ok, %{spec: spec, response: nil, rest: ""}, {:continue, :tail}}
+    end
   end
 
   @impl true
   def handle_continue(:tail, %{spec: spec} = state) do
-    case Store.tail(spec.tenant, spec.stream, spec.logsql, spec.start_offset) do
+    # Nothing else is handled while the store is asked, so a store that never answers ends it.
+    {:ok, deadline} = :timer.kill_after(answer_within())
+    tail = Store.tail(spec.tenant, spec.stream, spec.logsql, spec.start_offset)
+    {:ok, :cancel} = :timer.cancel(deadline)
+
+    case tail do
       {:ok, response} ->
+        _ = spec.record.(:allowed)
         _check = Process.send_after(self(), :check, check_every())
         _end = Process.send_after(self(), :expired, lasts())
         {:noreply, %{state | response: response}}
 
       {:error, :unavailable} ->
+        _ = spec.record.({:refused, :unavailable})
         finish(state, :unavailable)
     end
   end
@@ -83,7 +111,7 @@ defmodule Ehos.Telemetry.Follower do
       _check = Process.send_after(self(), :check, check_every())
       {:noreply, state}
     else
-      _ = spec.refused.()
+      _ = spec.record.({:refused, :missing_capability})
       finish(state, :refused)
     end
   end
@@ -113,6 +141,9 @@ defmodule Ehos.Telemetry.Follower do
     state = %{state | rest: rest}
 
     cond do
+      byte_size(rest) > @max_line_bytes ->
+        {:halt, finish(state, :unavailable)}
+
       lines == [] ->
         {:cont, {:noreply, state}}
 
@@ -160,4 +191,7 @@ defmodule Ehos.Telemetry.Follower do
   # Shorter in tests, which wait for them.
   defp lasts, do: Application.get_env(:ehos, __MODULE__, [])[:lasts] || @lasts
   defp check_every, do: Application.get_env(:ehos, __MODULE__, [])[:check_every] || @check_every
+
+  defp answer_within,
+    do: Application.get_env(:ehos, __MODULE__, [])[:answer_within] || @answer_within
 end

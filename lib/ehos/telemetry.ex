@@ -70,10 +70,7 @@ defmodule Ehos.Telemetry do
   @spec follow(Scope.t() | nil, target(), map(), keyword()) ::
           {:ok, pid()} | {:error, refusal() | :too_many_tails}
   def follow(scope, target, params, opts \\ []) do
-    with {:ok, reading} <- prepare(scope, target, params),
-         :ok <- room(scope, reading) do
-      start(scope, reading, opts)
-    end
+    with {:ok, reading} <- prepare(scope, target, params), do: start(scope, reading, opts)
   end
 
   @doc "Ends a tail `follow/4` started; its subscriber hears nothing more of it."
@@ -118,41 +115,38 @@ defmodule Ehos.Telemetry do
   @max_tails 3
   @max_start_offset 300
 
-  defp room(scope, reading) do
-    if Registry.count_match(Ehos.Telemetry.Followers, scope.person.id, :_) < @max_tails do
-      :ok
-    else
-      _ = refuse(scope, :too_many_tails, reading.at, follow_details(reading))
-      {:error, :too_many_tails}
-    end
-  end
-
   defp start(scope, reading, opts) do
     details = follow_details(reading)
-    principal = scope.person
-
-    _ =
-      Audit.allowed!(scope, "telemetry.read",
-        capability: @capability,
-        scope: reading.at,
-        details: details
-      )
+    principal = principal(scope)
 
     spec = %{
       callers: [self() | Process.get(:"$callers", [])],
       subscriber: Keyword.get(opts, :subscriber, self()),
       principal_id: principal.id,
+      max_tails: @max_tails,
       tenant: reading.tenant,
       stream: reading.stream,
       logsql: Query.tail_logsql(reading.query),
       start_offset: opts |> Keyword.get(:start_offset, 0) |> min(@max_start_offset) |> max(0),
       # FM-20 for a tail: asked again while it runs, and a refusal is recorded as one.
       still_allowed?: fn -> Authority.allowed?(principal, @capability, reading.at) end,
-      refused: fn -> refuse(scope, :missing_capability, reading.at, details) end
+      # Once, when the store has answered or has not, or the limit refused it.
+      record: fn
+        :allowed ->
+          Audit.allowed!(scope, "telemetry.read",
+            capability: @capability,
+            scope: reading.at,
+            details: details
+          )
+
+        {:refused, reason} ->
+          refuse(scope, reason, reading.at, details)
+      end
     }
 
     case DynamicSupervisor.start_child(Ehos.Telemetry.FollowerSupervisor, {Follower, spec}) do
       {:ok, follower} -> {:ok, follower}
+      {:error, :too_many_tails} -> {:error, :too_many_tails}
       _not_started -> {:error, :unavailable}
     end
   end

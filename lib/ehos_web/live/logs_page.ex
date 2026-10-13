@@ -27,6 +27,7 @@ defmodule EhosWeb.LogsPage do
   def mount(socket, target) do
     socket
     |> assign(target: target, filters: %{}, next: nil, since: nil, refusal: nil, follower: nil)
+    |> assign(:read_at, nil)
     |> assign(:form, to_form(%{}, as: :filters))
     |> LiveView.stream_configure(:lines, dom_id: & &1.id)
     |> LiveView.stream(:lines, [])
@@ -48,6 +49,7 @@ defmodule EhosWeb.LogsPage do
       {:ok, page} ->
         socket
         |> assign(next: page.next, since: page.since, refusal: nil)
+        |> assign(:read_at, System.monotonic_time(:second))
         |> LiveView.stream(:lines, Enum.map(page.lines, &shown/1), reset: true)
 
       {:error, refusal} ->
@@ -79,14 +81,23 @@ defmodule EhosWeb.LogsPage do
   @doc "Starts a tail of the page's target and filters, whose lines come to the page."
   @spec follow(LiveView.Socket.t()) :: LiveView.Socket.t()
   def follow(%{assigns: %{follower: follower}} = socket) when is_pid(follower), do: socket
+  def follow(%{assigns: %{target: nil}} = socket), do: socket
 
   def follow(socket) do
-    %{current_scope: scope, target: target, filters: filters} = socket.assigns
+    %{current_scope: scope, target: target, filters: filters, read_at: read_at} = socket.assigns
+    # From when the page was read, so nothing written since is missed.
+    start_offset = if read_at, do: System.monotonic_time(:second) - read_at + 1, else: 0
 
-    case Telemetry.follow(scope, target, filters) do
-      {:ok, follower} -> assign(socket, :follower, follower)
-      {:error, :too_many_tails} -> LiveView.put_flash(socket, :error, too_many())
-      {:error, refusal} -> assign(socket, :refusal, refusal)
+    case Telemetry.follow(scope, target, filters, start_offset: start_offset) do
+      {:ok, follower} ->
+        _ref = Process.monitor(follower)
+        assign(socket, :follower, follower)
+
+      {:error, :too_many_tails} ->
+        LiveView.put_flash(socket, :error, too_many())
+
+      {:error, refusal} ->
+        assign(socket, :refusal, refusal)
     end
   end
 
@@ -113,10 +124,20 @@ defmodule EhosWeb.LogsPage do
   # A tail stopped before its last message came.
   def handle_tail(socket, _follower, _message), do: socket
 
+  @doc """
+  What the page does when a process it monitors goes: its tail, gone without a word, as when the
+  store never began its answer, is said to have stopped.
+  """
+  @spec handle_down(LiveView.Socket.t(), pid()) :: LiveView.Socket.t()
+  def handle_down(%{assigns: %{follower: follower}} = socket, follower),
+    do: handle_tail(socket, follower, {:end, :unavailable})
+
+  def handle_down(socket, _pid), do: socket
+
   defp add(socket, line, at),
     do: LiveView.stream_insert(socket, :lines, shown(line), at: at, limit: limit(at))
 
-  # New lines go on top and the oldest go; older pages go under, and the newest are kept.
+  # New lines go on top, and the oldest go past 500; older pages go under, and the newest go.
   defp limit(0), do: @kept
   defp limit(_at), do: -@kept
 

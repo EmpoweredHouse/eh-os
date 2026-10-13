@@ -35,7 +35,12 @@ defmodule Ehos.TelemetryFollowTest do
 
     telemetry = Application.get_env(:ehos, Telemetry)
     follower = Application.get_env(:ehos, Telemetry.Follower)
-    Application.put_env(:ehos, Telemetry.Follower, check_every: 100, lasts: 1_500)
+
+    Application.put_env(:ehos, Telemetry.Follower,
+      check_every: 100,
+      lasts: 1_500,
+      answer_within: 300
+    )
 
     on_exit(fn ->
       Application.put_env(:ehos, Telemetry, telemetry)
@@ -132,6 +137,45 @@ defmodule Ehos.TelemetryFollowTest do
 
     {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
     assert_receive {Telemetry, ^follower, {:end, :unavailable}}, 3_000
+  end
+
+  test "goes when the store never begins its answer, and its subscriber can tell", c do
+    store!([], stall: true)
+    {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
+    ref = Process.monitor(follower)
+
+    assert_receive {:DOWN, ^ref, :process, ^follower, :killed}, 2_000
+    # And it no longer counts: the person may follow again.
+    assert Registry.count_match(Ehos.Telemetry.Followers, c.reader.person.id, :_) == 0
+  end
+
+  test "is recorded refused, and never allowed, when the store will not answer", c do
+    Application.put_env(
+      :ehos,
+      Telemetry,
+      Keyword.merge(telemetry_config(), url: "http://127.0.0.1:1", req_options: [])
+    )
+
+    {:ok, follower} = Telemetry.follow(c.reader, c.target, %{})
+    assert_receive {Telemetry, ^follower, {:end, :unavailable}}, 3_000
+
+    assert [%{outcome: :refused, reason: "unavailable"}] =
+             Repo.all(from e in Event, where: e.action == "telemetry.read")
+  end
+
+  test "are three at most for one principal, even asked for all at once", c do
+    store!([])
+    test = self()
+
+    results =
+      1..6
+      |> Enum.map(fn _tail ->
+        Task.async(fn -> Telemetry.follow(c.reader, c.target, %{}, subscriber: test) end)
+      end)
+      |> Task.await_many()
+
+    assert Enum.count(results, &match?({:ok, _follower}, &1)) == 3
+    assert Enum.count(results, &(&1 == {:error, :too_many_tails})) == 3
   end
 
   test "are three at most for one principal", c do

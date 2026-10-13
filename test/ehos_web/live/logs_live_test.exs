@@ -77,14 +77,27 @@ defmodule EhosWeb.LogsLiveTest do
     refute has_element?(view, "#older-logs")
   end
 
-  test "opens the first environment it may read when none is named", c do
+  test "opens the first environment it may read when none is named, with the filters given", c do
     store_answers([])
     conn = log_in_person(c.conn, c.reader)
 
     assert {:error, {:live_redirect, %{to: to}}} =
-             live(conn, ~p"/applications/#{c.application.name}/logs")
+             live(conn, ~p"/applications/#{c.application.name}/logs?#{[grep: "timeout"]}")
 
     assert to =~ "environment=#{c.staging.name}"
+    assert to =~ "grep=timeout"
+  end
+
+  test "reads, and records, a page once when it is opened", c do
+    store_answers([])
+    {:ok, _view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.staging))
+
+    assert Repo.aggregate(
+             from(e in Ehos.Audit.Event,
+               where: e.action == "telemetry.read" and e.actor_id == ^c.reader.id
+             ),
+             :count
+           ) == 1
   end
 
   test "reads with the filters in the address, and keeps them there", c do
