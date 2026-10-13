@@ -9,7 +9,10 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
-## [0.7.0] - 2026-10-13
+## [0.7.1] - 2026-10-13
+
+The first release of 0.7: the tag `v0.7.0` was pushed on a commit that was not its release, and
+published nothing. A tag is never moved or removed, so the release is 0.7.1.
 
 ### Added
 
