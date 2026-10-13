@@ -360,7 +360,12 @@ spec:
 # workloads it makes, and the controllers that make their pods copy them: the ReplicaSet and Job
 # controllers, and the Deployment controller for a Deployment's ReplicaSets. Nobody else may put
 # them on a pod or a pod's template there, and nobody changes them afterwards. Whoever may
-# impersonate those accounts is the cluster's administrator, whom nothing here bounds.
+# impersonate those accounts is the cluster's administrator, whom nothing here bounds. A pod's
+# labels can also be written through its status, which every account that may update a pod's status
+# could otherwise do. app.kubernetes.io/managed-by counts only as ehos-operator, the one value the
+# collector trusts: a chart's own value there is not the operator's to guard. Unlike the policies
+# above, this one has nothing to refuse outside an environment, so it is matched only there, and the
+# kubelets' status updates elsewhere never reach it.
 {{- $labelsPolicy := include "ehos.name" (dict "context" . "component" "environment-labels") }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -372,10 +377,13 @@ metadata:
 spec:
   failurePolicy: Fail
   matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        app.kubernetes.io/managed-by: ehos-operator
     resourceRules:
       - apiGroups: [""]
         apiVersions: ["v1"]
-        resources: ["pods", "replicationcontrollers"]
+        resources: ["pods", "pods/status", "replicationcontrollers"]
         operations: ["CREATE", "UPDATE"]
       - apiGroups: ["apps"]
         apiVersions: ["v1"]
@@ -411,8 +419,12 @@ spec:
     - name: touched
       expression: >-
         request.operation == 'CREATE' ?
-          variables.keys.exists(k, k in variables.labels) :
-          variables.keys.exists(k, variables.labels[?k] != variables.oldLabels[?k])
+          variables.keys.exists(k, k in variables.labels &&
+            (k != 'app.kubernetes.io/managed-by' || variables.labels[k] == 'ehos-operator')) :
+          variables.keys.exists(k, k == 'app.kubernetes.io/managed-by' ?
+            (variables.labels[?k].orValue('') == 'ehos-operator') !=
+              (variables.oldLabels[?k].orValue('') == 'ehos-operator') :
+            variables.labels[?k] != variables.oldLabels[?k])
     - name: allowed
       expression: >-
         request.userInfo.username == {{ $user | squote }} ||

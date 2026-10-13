@@ -331,7 +331,26 @@ defmodule Ehos.Cluster.TelemetryTest do
                 claim.("ehos.environment", "production"),
                 claim.("ehos.image", "someone-else"),
                 claim.("k8s.namespace.name", "ehos-system"),
-                claim.("k8s.pod.uid", victim)
+                claim.("k8s.pod.uid", victim),
+                # Empty keys, the map among them: deleting the first alone, at each step, moves the
+                # last key into its place and leaves the map to be flattened over the names the
+                # collector set.
+                claim.("", "first"),
+                claim.("", "second"),
+                %{
+                  "key" => "",
+                  "value" => %{
+                    "kvlistValue" => %{
+                      "values" =>
+                        Enum.map(
+                          ~w(service.name service.version ehos.application ehos.environment ehos.image
+                             deployment.environment.name k8s.namespace.name k8s.pod.name k8s.pod.uid),
+                          &claim.(&1, "someone-else")
+                        )
+                    }
+                  }
+                },
+                claim.("", "third")
               ]
             },
             "scopeLogs" => [
@@ -451,6 +470,36 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     assert status != 0
     assert refused =~ "ValidatingAdmissionPolicy 'ehos-environment-labels'"
+
+    # The same through the pod's status, which keeps a label it is sent.
+    {refused, status} =
+      kubectl([
+        "-n",
+        env_namespace,
+        "patch",
+        "pod",
+        pod,
+        "--subresource=status",
+        "--type=merge",
+        "-p",
+        ~s({"metadata":{"labels":{"ehos.empowered.house/application":"billing"}}}),
+        "--dry-run=server"
+      ])
+
+    assert status != 0
+    assert refused =~ "ValidatingAdmissionPolicy 'ehos-environment-labels'"
+
+    # A chart's own app.kubernetes.io/managed-by is not the operator's, and passes.
+    helm =
+      put_in(template, ["spec", "template", "metadata", "labels"], %{
+        "app.kubernetes.io/managed-by" => "Helm",
+        "x" => "y"
+      })
+
+    {admitted, status} =
+      kubectl(["-n", env_namespace, "create", "--dry-run=server", "-f", write!(helm, dir)])
+
+    assert status == 0, admitted
   end
 
   # #454: every line of an application EHOS deployed carries the image it runs, as the console's
@@ -493,9 +542,9 @@ defmodule Ehos.Cluster.TelemetryTest do
     ns
   end
 
-  # A pod running EHOS's own image, restricted, that runs `script` and then waits, so its log file
-  # stays on the node until the collector has read it. It is deleted when the test ends.
   # A pod running EHOS's own image, restricted, so that only the rule a test is about refuses it.
+  # It runs `script` and then waits, so its log file stays on the node until the collector has read
+  # it.
   defp writer(pod, script, labels) do
     image =
       kubectl!([
@@ -536,17 +585,18 @@ defmodule Ehos.Cluster.TelemetryTest do
     }
   end
 
+  # The writer, made in `ns`; it is deleted when the test ends.
   defp writer!(ns, script, labels, dir) do
     pod = "telemetry-writer-#{System.unique_integer([:positive])}"
     manifest = writer(pod, script, labels)
 
     path = write!(manifest, dir)
 
-    # A new namespace's default service account appears a moment after it.
     # In an environment, a pod with an application's labels is made as the ReplicaSet controller
     # makes one; nobody else may (#454).
     as = if String.starts_with?(ns, "ehos-env-"), do: ["--as", replicaset_controller()], else: []
 
+    # A new namespace's default service account appears a moment after it.
     await("the writer could not be created in #{ns}", 20, fn ->
       match?({_output, 0}, kubectl(as ++ ["-n", ns, "create", "-f", path]))
     end)

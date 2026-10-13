@@ -16,8 +16,9 @@ GitHub (`docs/releases.md`).
   collector and nothing else in `ehos-system`; metrics, and traces unless a destination is bound,
   are not exported. Its pods carry the image they run (`ehos.empowered.house/image`), and every
   line and span they send is attributed to their application, environment and image from the pod,
-  whatever the workload claims. Upgrading restarts every application once, for the new variables
-  and label (#454).
+  whatever the workload claims. In an environment, only the operator, and the controllers that make
+  its workloads' pods, may set or change those labels on a pod or a pod's template. Upgrading
+  restarts every application once, for the new variables and label (#454).
 
 ### Changed
 

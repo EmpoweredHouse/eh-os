@@ -304,9 +304,9 @@ defmodule Ehos.ClusterCase do
 
     path = write!(manifest, dir)
 
-    # A new namespace's default service account appears a moment after it.
     as = if opts[:as], do: ["--as", opts[:as]], else: []
 
+    # A new namespace's default service account appears a moment after it.
     await("the probe could not be created in #{ns}", 20, fn ->
       match?({_output, 0}, kubectl(as ++ ["-n", ns, "create", "-f", path]))
     end)

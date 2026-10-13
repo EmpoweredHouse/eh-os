@@ -77,7 +77,6 @@ processors:
       metadata: [k8s.namespace.name, k8s.pod.name, k8s.pod.uid]
       labels:
         - {tag_name: ehos.application, key: ehos.empowered.house/application, from: pod}
-        # The deployment that made the pod, by the governance plane's id (#454).
         # The image the pod runs, by the first 32 hex digits of its digest (#454).
         - {tag_name: ehos.image, key: ehos.empowered.house/image, from: pod}
         - {tag_name: ehos.pod_managed_by, key: app.kubernetes.io/managed-by, from: pod}
@@ -116,7 +115,8 @@ processors:
   # text. Keys nested under the names the collector sets are flattened first, so a line cannot show
   # itself as another application's whatever its shape. Flattening stops ten levels down, and an
   # empty key adds no dot, so a chain of empty keys is dropped before and after it; otherwise it
-  # would end in a bare `ehos.application` (#454).
+  # would end in a bare `ehos.application` (#454). Every empty key: a request may hold several, and
+  # deleting one by its name removes only the first (#454).
   # A line that only looks like JSON fails here, as it should; that is no news to log. Alone, so
   # that a failure anywhere else is logged.
   transform/parse:
@@ -135,9 +135,9 @@ processors:
           - delete_key(attributes, "ehos.json")
           - merge_maps(attributes, cache["json"], "insert") where IsMap(cache["json"])
           - merge_maps(attributes, body, "insert") where IsMap(body)
-          - delete_key(attributes, "")
+          - delete_matching_keys(attributes, "^$")
           - flatten(attributes, depth=10)
-          - delete_key(attributes, "")
+          - delete_matching_keys(attributes, "^$")
           - &reserved delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)(\\.|$)")
           - set(attributes["message"], attributes["msg"]) where attributes["message"] == nil and attributes["msg"] != nil
           - set(body, attributes["message"]) where attributes["message"] != nil
@@ -152,18 +152,18 @@ processors:
     log_statements:
       - context: log
         statements: &record
-          - delete_key(attributes, "")
+          - delete_matching_keys(attributes, "^$")
           - flatten(attributes, depth=10)
-          - delete_key(attributes, "")
+          - delete_matching_keys(attributes, "^$")
           - *reserved
           - &credentials delete_matching_keys(attributes, "(?i)(^|\\.)[^.]*(authorization|cookie|passw(or)?d|secret|token|api[_-]?key|bearer|jwt|credential|private[_-]?key|session[_-]?id)[^.]*(\\.[0-9]+)*$")
       # The collector's own names are on the resource, where a claim was deleted before the pod was
       # looked up; only credentials are dropped here.
       - context: resource
         statements: &redact
-          - delete_key(attributes, "")
+          - delete_matching_keys(attributes, "^$")
           - flatten(attributes, depth=10)
-          - delete_key(attributes, "")
+          - delete_matching_keys(attributes, "^$")
           - *credentials
     # A span's events are redacted as the span is. Its links are not: OTTL has no context for them
     # (#433), and EHOS sends none of its own.

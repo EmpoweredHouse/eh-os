@@ -196,3 +196,18 @@ tests:
             apiVersions: ["v1"]
             resources: ["deployments", "replicasets", "statefulsets", "daemonsets"]
             operations: ["CREATE", "UPDATE"]
+      - equal:
+          path: spec.matchConstraints.namespaceSelector
+          value:
+            matchLabels:
+              app.kubernetes.io/managed-by: ehos-operator
+      - matchRegex:
+          path: spec.variables[?(@.name == "touched")].expression
+          pattern: "(?s)k != 'app\\.kubernetes\\.io/managed-by' \\|\\| variables\\.labels\\[k\\] == 'ehos-operator'.*\\(variables\\.oldLabels\\[\\?k\\]\\.orValue\\(''\\) == 'ehos-operator'\\)"
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: [""]
+            apiVersions: ["v1"]
+            resources: ["pods", "pods/status", "replicationcontrollers"]
+            operations: ["CREATE", "UPDATE"]
