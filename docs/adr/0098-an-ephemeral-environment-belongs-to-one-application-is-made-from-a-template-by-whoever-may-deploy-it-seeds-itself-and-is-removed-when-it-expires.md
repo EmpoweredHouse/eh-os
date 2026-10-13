@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-13
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -64,6 +64,7 @@ rest of the design.
 1. The governance plane removes it when its expiry passes, through the same removal a person makes.
 2. The operator removes the namespace when an expiry on the `EhosEnvironment` passes, and the
    governance plane catches up.
+3. A job scheduled for the expiry in a job queue (Oban), moved at each extension.
 
 **What it starts with**
 
@@ -86,8 +87,8 @@ Chosen: an ephemeral environment **belongs to one application and is made by who
 (1), **from a template the installation keeps**. It **seeds itself with a command its application
 declares** (1). It is **removed by the governance plane when it expires** (1), and it is kept from
 production **by credentials, with a test** (1). The user chose ownership, expiry, the limits and
-isolation; the assistant chose the template's place, the seed and the remover, for the user to
-accept.
+isolation. The assistant proposed the template's place, the seed and the remover. The user accepted
+them on 13 October 2026, adding a quota per template within a ceiling the chart sets.
 
 **Ownership.** An ephemeral environment names its application.
 
@@ -107,13 +108,15 @@ accept.
 - An ephemeral environment expires 24 hours after it is made unless the request asks for less.
 - An extension sets a new expiry, at most 7 days from the extension.
 - Both values are the installation's settings.
-- A process in the governance plane, like `Ehos.Deployments.Poller`, finds environments past their
-  expiry. It takes each one down in a single decision, recorded as `environment.expire`:
+- A process in the governance plane, like `Ehos.Deployments.Poller` and `Ehos.SignIn.Pruner`,
+  passes every minute and finds environments past their expiry. It takes each one down in a single decision, recorded as `environment.expire`:
   1. its deployment is withdrawn;
   2. the role bindings and resource bindings scoped to it are removed;
   3. it is removed as D-58 says, so its row stays and its name is freed once the cluster has removed
      its namespace.
 - A person's removal of an ephemeral environment takes the same path.
+- One runs on each governance node. Every move is a conditional update, so two nodes take an
+  environment down once, and a pass interrupted halfway is finished by the next one.
 - While no governance node runs, nothing expires; an environment then lives longer.
 
 **Limits.**
@@ -121,15 +124,25 @@ accept.
 - At most 3 ephemeral environments per application and 6 per installation, by default. Both are
   the installation's.
 - A creation past either cap is refused, and the refusal is recorded like any other.
-- The operator gives an ephemeral environment's namespace a `ResourceQuota` and `LimitRange` from
-  values of their own in the chart (`environments.ephemeral.quota`, `environments.ephemeral.limits`),
-  smaller than production's. It reads the type it already has in `spec.type`.
+- The chart has values of its own for an ephemeral environment's `ResourceQuota` and `LimitRange`
+  (`environments.ephemeral.quota`, `environments.ephemeral.limits`). The defaults are smaller than
+  production's: `requests.cpu` 500m, `requests.memory` 1 GiB, `limits.memory` 2 GiB and 6 pods.
+  That fits one copy of an application, its migration and seed, and a second copy during a
+  rollout.
+- The chart also sets the most any ephemeral environment may get (`environments.ephemeral.ceiling`),
+  by default the production quota.
+- A template may name a quota of its own, within that ceiling (see *Templates*). The governance
+  plane writes the quota an environment gets into its `EhosEnvironment`'s spec. The operator
+  applies it, and refuses one above the ceiling as a second check.
 
 **Templates.**
 
 - A template is a row the installation keeps, managed with `ehos.environment.manage` through the
   console, the API and `ehosctl`.
-- It has a name, a default resource binding for each kind of need, and a seed profile.
+- It has a name, a default resource binding for each kind of need, a seed profile, and optionally
+  a quota and limits of its own. Without them the chart's ephemeral defaults apply. A quota above
+  the chart's ceiling is refused when the template is set.
+- A template's quota is copied to the environment when it is made, as its bindings are.
 - A template's binding on a production resource is refused when it is set (D-57).
 - An ephemeral environment is always made from one, named in the request or the installation's
   default. Its default bindings ([D-54](0054-resources-bindings-and-a-schema-with-two-roles.md))
@@ -208,7 +221,7 @@ accept.
   - A template's binding on a production resource is refused (D-57).
 - A deployment's spec carries `seed` in an ephemeral environment and never in production.
   - A cluster test shows the seed's rows in the ephemeral schema.
-- An ephemeral namespace has the ephemeral quota.
+- An ephemeral namespace has the chart's ephemeral quota, or its template's; a template above the ceiling is refused, and the operator refuses a spec above it.
 - A cluster test: a page's credential from the ephemeral environment is refused by the same
   application in production (P-6 across environments).
 
@@ -239,6 +252,12 @@ accept.
   - Bad: the operator would delete what the governance plane still believes exists. The rows,
     bindings and record would be put right afterwards, and the operator would hold a decision D-55
     gives it no part in.
+- **A job in Oban.**
+  - Good: a standard library for scheduled work, with retries and a record of each run.
+  - Bad: a new dependency and its tables, for work the state already describes. Every extension
+    would have to move or cancel the job, and a lost job would leave an environment forever. A pass
+    over `expires_at` cannot lose one, and EHOS already runs two such passes. Oban is worth it when
+    EHOS needs a real queue: retries with backoff, or work triggered by events.
 
 ### What it starts with
 
