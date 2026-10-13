@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-13
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-93, D-94, the reviews of #430 and #431]
 ---
 
@@ -47,7 +47,7 @@ capability dropped. Something has to hand the directory to that user, and only r
 ## Decision outcome
 
 Chosen option: **"A writable `hostPath`, handed over by an init step that runs as root with only
-`CAP_CHOWN`"**, proposed. It is the only option that keeps offsets across an upgrade (driver 1) on
+`CAP_CHOWN`"** (accepted by the user, 13 October 2026). It is the only option that keeps offsets across an upgrade (driver 1) on
 any cluster, and it confines root to one command that can do one thing (driver 2).
 
 - **The directory** is `/var/lib/ehos/<release>-telemetry-collector` on each node (`DirectoryOrCreate`),
