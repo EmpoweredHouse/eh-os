@@ -34,16 +34,26 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
       "metadata" => %{
         "name" => Cluster.name(application, environment),
         "namespace" => Ehos.Cluster.namespace(),
-        # D-100: what an environment's namespace waits for, found by the environment's label.
-        "labels" => %{
-          "ehos.empowered.house/application" => application,
-          "ehos.empowered.house/environment" => environment
-        }
+        # D-100: what an environment's namespace waits for, found by the environment's label, and
+        # what names a schema, which the operator drops only when no other deployment does.
+        "labels" => labels(spec)
       },
       "spec" => spec
     }
     |> K8s.Client.apply(field_manager: @field_manager, force: true)
     |> run()
+  end
+
+  defp labels(%{"application" => application, "environment" => environment} = spec) do
+    labels = %{
+      "ehos.empowered.house/application" => application,
+      "ehos.empowered.house/environment" => environment
+    }
+
+    case spec do
+      %{"data" => %{"schema" => schema}} -> Map.put(labels, "ehos.empowered.house/schema", schema)
+      _no_database -> labels
+    end
   end
 
   @impl true

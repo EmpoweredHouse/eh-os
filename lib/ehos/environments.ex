@@ -29,6 +29,8 @@ defmodule Ehos.Environments do
 
   import Ecto.Query, warn: false
 
+  require Logger
+
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.VersionInForce
   alias Ehos.Audit
@@ -319,10 +321,13 @@ defmodule Ehos.Environments do
   end
 
   # D-100: in the removal's transaction, under the environment's row: every deployment that may be
-  # in force there withdrawn, what names the environment and means nothing without it deleted, and
-  # each deployment's object deleted, whose finalizer drops its data (reclaim: delete); the
-  # deployments, the workloads' principals and the record are kept. Deployments wait for the row
-  # (they share it), and find the environment removed.
+  # in force there withdrawn, and what names the environment and means nothing without it deleted.
+  # Its resource bindings stay, the environment removed, so no other binding takes their schemas'
+  # names while the operator drops them; `settle_teardowns/1` deletes them once no deployment
+  # object names their schemas. Nothing here touches a deployment's object: those are deleted once
+  # this commits (`deployment_objects_deleted/1`), as a deployment's are written once it commits,
+  # so data is never dropped for a decision that rolled back. Deployments wait for the row (they
+  # share it), and find the environment removed.
   defp taken_down(%Environment{id: id}) do
     now = DateTime.utc_now()
 
@@ -330,14 +335,9 @@ defmodule Ehos.Environments do
       Repo.update_all(
         from(d in Deployment,
           where: d.environment_id == ^id and d.state in ^Deployment.in_force(),
-          select: %{id: d.id, object: d.object}
+          select: d.id
         ),
         set: [state: :withdrawn, updated_at: now]
-      )
-
-    objects =
-      Repo.all(
-        from d in Deployment, where: d.environment_id == ^id, distinct: true, select: d.object
       )
 
     schemas =
@@ -351,7 +351,6 @@ defmodule Ehos.Environments do
       for {what, schema} <- [
             versions_in_force: VersionInForce,
             role_bindings: RoleBinding,
-            resource_bindings: Ehos.Resources.Binding,
             sign_in_agreements: Ehos.SignIn.Agreement,
             people_agreements: Ehos.People.Agreement
           ],
@@ -360,23 +359,79 @@ defmodule Ehos.Environments do
           into: %{},
           do: {Atom.to_string(what), count}
 
-    with :ok <- each_deployment_deleted(objects) do
-      {:ok,
-       %{
-         "withdrawn" => Enum.map(withdrawn, & &1.id),
-         "deleted" => deleted_rows,
-         "schemas" => schemas
-       }}
-    end
+    {:ok, %{"withdrawn" => withdrawn, "deleted" => deleted_rows, "schemas" => schemas}}
   end
 
-  defp each_deployment_deleted(objects) do
-    Enum.reduce_while(objects, :ok, fn object, :ok ->
+  # D-100: once the teardown has committed, each of its deployments' objects is deleted, whose
+  # finalizer drops its data. One the cluster refuses now is deleted by the poller's next pass
+  # (`settle_teardowns/1`); either way the decision stands.
+  defp deployment_objects_deleted(%Environment{id: id}) do
+    objects =
+      Repo.all(
+        from d in Deployment,
+          where: d.environment_id == ^id and d.state == :withdrawn,
+          distinct: true,
+          select: d.object
+      )
+
+    for object <- objects do
       case Ehos.Deployments.Cluster.impl().delete_deployment(object) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, cluster(error)}
+        :ok ->
+          :ok
+
+        {:error, reason} ->
+          Logger.warning(
+            "The deployment object #{object} was not deleted, and is on the next pass: " <>
+              Ehos.Cluster.describe(reason)
+          )
       end
-    end)
+    end
+
+    :ok
+  end
+
+  @doc """
+  Finishes the teardowns the cluster has not caught up with (D-100), from the `EhosDeployment`
+  objects the poller listed: deletes each object of a deployment withdrawn with its environment
+  that is still there and not being deleted, as one the writer wrote after the teardown, or one
+  whose deletion was refused; and deletes the resource bindings of removed environments whose
+  schema no object names any more, which kept those names reserved while the operator dropped
+  them. Returns what it deleted.
+  """
+  @spec settle_teardowns(%{String.t() => map()}) :: %{
+          objects: [String.t()],
+          bindings: non_neg_integer()
+        }
+  def settle_teardowns(objects) when is_map(objects) do
+    withdrawn =
+      Repo.all(
+        from d in Deployment,
+          join: e in assoc(d, :environment),
+          where: d.state == :withdrawn and not is_nil(e.removed_at),
+          distinct: true,
+          select: d.object
+      )
+
+    left =
+      for name <- withdrawn,
+          object = objects[name],
+          object != nil and not is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
+          Ehos.Deployments.Cluster.impl().delete_deployment(name) == :ok,
+          do: name
+
+    named =
+      for {_name, object} <- objects,
+          schema = get_in(object, ["spec", "data", "schema"]),
+          do: schema
+
+    {released, _} =
+      Repo.delete_all(
+        from b in Ehos.Resources.Binding,
+          join: e in assoc(b, :environment),
+          where: not is_nil(e.removed_at) and (is_nil(b.schema) or b.schema not in ^named)
+      )
+
+    %{objects: left, bindings: released}
   end
 
   @doc """
@@ -409,7 +464,8 @@ defmodule Ehos.Environments do
       details: Map.put(details(environment), "expires_at", iso8601(environment.expires_at))
     ]
 
-    Audit.decide(Scope.governance(), "environment.expire", entry, fn ->
+    Scope.governance()
+    |> Audit.decide("environment.expire", entry, fn ->
       with %Environment{} = locked <- lock_current(environment.id, :update),
            :ok <- due(locked, now),
            {:ok, gone} <- taken_down(locked),
@@ -425,7 +481,15 @@ defmodule Ehos.Environments do
         refused -> refused
       end
     end)
+    |> after_teardown()
   end
+
+  defp after_teardown({:ok, %Environment{} = removed} = result) do
+    :ok = deployment_objects_deleted(removed)
+    result
+  end
+
+  defp after_teardown(refused), do: refused
 
   defp due(%Environment{expires_at: %DateTime{} = expires_at}, now) do
     if DateTime.compare(expires_at, now) == :gt, do: {:error, :extended}, else: :ok
@@ -463,7 +527,8 @@ defmodule Ehos.Environments do
       details: details(environment)
     ]
 
-    Audit.decide(scope, "environment.remove", entry, fn ->
+    scope
+    |> Audit.decide("environment.remove", entry, fn ->
       # Serialised with every binding and activation there, which lock the row to share it in the
       # transaction that makes something name the environment: nothing can come to name it between
       # the check and the mark. Only this row is held while the cluster is asked. A binding here
@@ -485,6 +550,7 @@ defmodule Ehos.Environments do
         refused -> refused
       end
     end)
+    |> after_teardown()
   end
 
   defp removal_capability(%Environment{type: :production}), do: @remove_production

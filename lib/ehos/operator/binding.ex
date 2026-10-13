@@ -26,14 +26,16 @@ defmodule Ehos.Operator.Binding do
   alias Ehos.Operator.Environment
 
   @enforce_keys [:application, :environment, :resource, :schema]
-  defstruct @enforce_keys
+  # D-100: whether its data is dropped with its deployment, as the spec asks.
+  defstruct @enforce_keys ++ [reclaim: false]
 
   @typedoc "A deployment's data binding."
   @type t :: %__MODULE__{
           application: String.t(),
           environment: String.t(),
           resource: String.t(),
-          schema: String.t()
+          schema: String.t(),
+          reclaim: boolean()
         }
 
   @typedoc """
@@ -84,7 +86,8 @@ defmodule Ehos.Operator.Binding do
          application: application,
          environment: environment,
          resource: resource,
-         schema: schema
+         schema: schema,
+         reclaim: data["reclaim"] == "delete"
        }}
     else
       _invalid ->
@@ -185,8 +188,10 @@ defmodule Ehos.Operator.Binding do
       "kind" => "DatabaseRole",
       "metadata" => %{
         "name" => role_object_name(binding, role),
+        # D-100: a role made to be dropped with its deployment says so from the start, which the
+        # admission policy holds unchanged, so only such a role may ever be made dropped.
         "namespace" => @data,
-        "labels" => labels(binding)
+        "labels" => role_labels(binding)
       },
       "spec" => %{
         "cluster" => %{"name" => binding.resource},
@@ -441,6 +446,17 @@ defmodule Ehos.Operator.Binding do
 
     Map.merge(pod, Environment.image_pull_secrets(settings))
   end
+
+  @doc "The label a role carries when it is made to be dropped with its deployment (D-100)."
+  @spec reclaim_label() :: {String.t(), String.t()}
+  def reclaim_label, do: {"ehos.empowered.house/reclaim", "delete"}
+
+  defp role_labels(%__MODULE__{reclaim: true} = binding) do
+    {key, value} = reclaim_label()
+    Map.put(labels(binding), key, value)
+  end
+
+  defp role_labels(binding), do: labels(binding)
 
   @doc """
   The labels every object made for an application in an environment carries, for its binding or
