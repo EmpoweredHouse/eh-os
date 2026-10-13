@@ -26,7 +26,8 @@ GitHub (`docs/releases.md`).
 ### Changed
 
 - The console reads more easily. A row of the audit record, and of My activity, opens on a click
-  to its details, as indented JSON coloured by kind, in place of a narrow column of raw JSON. A
+  to its details, as indented JSON coloured by kind, in place of a narrow column of raw JSON, and
+  its time reads `2026-10-13 09:01:01 UTC`, the full timestamp in its title. A
   role lists its capabilities with their labels, kinds and names each in a column; what the
   platform's and the applications' roles grant opens in a panel with a chevron. The Installation
   page holds its tables' places with placeholder rows until the cluster is read, a table with no

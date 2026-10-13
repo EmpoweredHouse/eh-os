@@ -11,7 +11,8 @@ defmodule EhosWeb.AuditComponents do
 
   use Phoenix.Component
 
-  import EhosWeb.CoreComponents, only: [badge: 1, icon: 1]
+  import EhosWeb.CoreComponents,
+    only: [badge: 1, icon: 1, table_head_class: 0, table_cell_class: 0]
 
   alias Phoenix.LiveView.JS
 
@@ -22,16 +23,14 @@ defmodule EhosWeb.AuditComponents do
 
   def audit_table(assigns) do
     assigns =
-      assign(assigns,
-        th_class:
-          "border-b border-line-soft px-4 py-3 text-left align-bottom font-mono text-[10px] " <>
-            "font-normal uppercase tracking-[0.07em] whitespace-nowrap text-fg-tertiary",
-        td_class: "px-4 py-3 align-top text-fg-secondary"
-      )
+      assign(assigns, th_class: table_head_class(), td_class: [table_cell_class(), "align-top"])
 
     ~H"""
     <%!-- The table is the stream's container, each row a tbody of its own: the row, and its
-         details under it. Its head is not an item of the stream, so rows are only appended. --%>
+         details under it. Once connected, LiveView keeps what is not an item of the stream, its
+         head and the empty row, after the rows, so nothing here relies on the order of children:
+         the head is drawn on top whatever its place, and the empty row asks whether a row is
+         there. --%>
     <div class="relative overflow-x-auto rounded-lg border border-line-faint bg-surface-1">
       <table id={@id} phx-update="stream" class="w-full border-collapse text-[13px]">
         <thead id={"#{@id}-head"}>
@@ -45,8 +44,10 @@ defmodule EhosWeb.AuditComponents do
             <th class={[@th_class, "w-0"]}><span class="sr-only">Details</span></th>
           </tr>
         </thead>
-        <%!-- Rows are appended after it, so it is the last child only while there are none. --%>
-        <tbody id={"#{@id}-empty"} class="hidden last:table-row-group">
+        <tbody
+          id={"#{@id}-empty"}
+          class="hidden [table:not(:has(>tbody.audit-row))_&]:table-row-group"
+        >
           <tr>
             <td colspan="7" class="px-4 py-5 text-center text-[13px] text-fg-tertiary">
               {render_slot(@empty)}
@@ -56,7 +57,7 @@ defmodule EhosWeb.AuditComponents do
         <tbody
           :for={{id, listed} <- @rows}
           id={id}
-          class="border-b border-line-faint last:border-b-0"
+          class="audit-row"
         >
           <tr
             phx-click={details?(listed) && toggle(id)}
@@ -71,7 +72,7 @@ defmodule EhosWeb.AuditComponents do
                 datetime={DateTime.to_iso8601(listed.event.occurred_at)}
                 title={DateTime.to_iso8601(listed.event.occurred_at)}
               >
-                {Calendar.strftime(listed.event.occurred_at, "%Y-%m-%d %H:%M:%S")}
+                {Calendar.strftime(listed.event.occurred_at, "%Y-%m-%d %H:%M:%S UTC")}
               </time>
             </td>
             <td class={@td_class}>{who(listed)}</td>
@@ -101,7 +102,10 @@ defmodule EhosWeb.AuditComponents do
                 id={"#{id}-toggle"}
                 aria-expanded="false"
                 aria-controls={"#{id}-details"}
-                class="group -m-1 rounded-sm p-1 text-fg-tertiary hover:text-fg"
+                class={[
+                  "group -m-1 rounded-sm p-1 text-fg-tertiary hover:text-fg focus-visible:outline-none",
+                  "focus-visible:shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--accent-ink)]"
+                ]}
               >
                 <span class="sr-only">Details</span>
                 <.icon
@@ -113,9 +117,10 @@ defmodule EhosWeb.AuditComponents do
           </tr>
           <tr :if={details?(listed)} id={"#{id}-details"} hidden>
             <td colspan="7" class="px-4 pb-4">
-              <pre class="details overflow-x-auto rounded-md border border-line-faint bg-surface-2 px-4 py-3 font-mono text-[12px] leading-relaxed"><span
+              <%!-- Wrapped, so a long string does not widen every column of the table. --%>
+              <pre class="details whitespace-pre-wrap break-all rounded-md border border-line-faint bg-surface-2 px-4 py-3 font-mono text-[12px] leading-relaxed"><span
                 :for={{kind, text} <- json(listed.event.details)}
-                class={kind && "json-#{kind} #{colour(kind)}"}
+                class={kind && ["json-#{kind}", colour(kind)]}
               >{text}</span></pre>
             </td>
           </tr>
@@ -143,15 +148,22 @@ defmodule EhosWeb.AuditComponents do
   defp where(%{application: application, environment: environment}),
     do: "#{application.name} in #{environment.name}"
 
-  defp colour(:key), do: "text-fg-tertiary"
+  # Lime only for numbers, booleans and null: few, and only in details a reader opened.
+  defp colour(:key), do: "text-fg-secondary"
   defp colour(:string), do: "text-fg"
   defp colour(:literal), do: "text-accent-ink"
-  defp colour(:punctuation), do: "text-fg-muted"
+  defp colour(:punctuation), do: "text-fg-tertiary"
+
+  # Below this many levels a value is shown on one line, so a deep one costs no more than its size.
+  @max_depth 8
 
   @doc false
   # A decoded JSON value as pieces of its indented text, each with its kind, or nil for space.
   @spec json(term()) :: [{atom() | nil, String.t()}]
   def json(value), do: json(value, 0)
+
+  defp json(value, depth) when depth >= @max_depth and (is_map(value) or is_list(value)),
+    do: [{:string, Jason.encode!(value)}]
 
   defp json(map, _depth) when map == %{}, do: [{:punctuation, "{}"}]
   defp json([], _depth), do: [{:punctuation, "[]"}]

@@ -116,7 +116,11 @@ defmodule EhosWeb.EnvironmentLive do
               <span :if={@default} id="default-resource" class="font-mono text-[13.5px] text-fg">
                 {@default.resource.name}
               </span>
-              <span :if={is_nil(@default)} id="default-resource" class="text-[13.5px] text-fg-secondary">
+              <span
+                :if={is_nil(@default)}
+                id="default-resource"
+                class="text-[13.5px] text-fg-secondary"
+              >
                 None: a deployment that needs a database is refused here
               </span>
               <span

@@ -34,6 +34,15 @@ defmodule EhosWeb.AuditComponentsTest do
     assert {:punctuation, "{}"} in pieces
   end
 
+  test "a value nested deeper than a reader follows is shown on one line" do
+    deep = Enum.reduce(1..20, "x", fn _level, inner -> %{"a" => inner} end)
+    pieces = AuditComponents.json(deep)
+
+    assert Jason.decode!(text(pieces)) == deep
+    assert Enum.count(pieces, &match?({:key, _}, &1)) == 8
+    assert byte_size(text(pieces)) < 400
+  end
+
   test "a string is escaped as JSON escapes it" do
     assert AuditComponents.json(~s(say "hi"\n)) == [{:string, ~s("say \\"hi\\"\\n")}]
   end

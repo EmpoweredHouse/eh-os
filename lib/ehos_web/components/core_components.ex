@@ -360,14 +360,11 @@ defmodule EhosWeb.CoreComponents do
         assign(assigns, row_id: assigns.row_id || fn {id, _item} -> id end)
       end
 
-    # Column heads are mono eyebrows; cells are secondary text on hairlines, as in Shugyo's tables.
     assigns =
       assign(assigns,
-        th_class:
-          "border-b border-line-soft px-4 py-3 text-left align-bottom font-mono text-[10px] " <>
-            "font-normal uppercase tracking-[0.07em] whitespace-nowrap text-fg-tertiary",
+        th_class: table_head_class(),
         td_class: [
-          "border-b border-line-faint px-4 py-3 text-fg-secondary",
+          table_cell_class(),
           if(assigns.align == "middle", do: "align-middle", else: "align-top")
         ],
         span: length(assigns.col) + if(assigns.action == [], do: 0, else: 1)
@@ -387,8 +384,8 @@ defmodule EhosWeb.CoreComponents do
         </thead>
         <tbody id={@id} phx-update={is_struct(@rows, Phoenix.LiveView.LiveStream) && "stream"}>
           <%!-- A stream's container keeps what is not one of its items, so the row is always
-               rendered, and shown only while it is the container's only child. It comes first,
-               so the last row is still the last child, without a hairline under it. --%>
+               rendered, and shown only while it is the container's only child: once connected,
+               LiveView puts it after the rows, so nothing here may rely on which is last. --%>
           <tr
             :if={@empty != []}
             id={"#{@id}-empty"}
@@ -401,7 +398,7 @@ defmodule EhosWeb.CoreComponents do
           <tr
             :for={row <- @rows}
             id={@row_id && @row_id.(row)}
-            class="transition-colors duration-200 hover:bg-surface-2 [&:last-child>td]:border-b-0"
+            class="transition-colors duration-200 hover:bg-surface-2"
           >
             <td
               :for={col <- @col}
@@ -421,7 +418,7 @@ defmodule EhosWeb.CoreComponents do
         </tbody>
         <%!-- Apart from the rows, which a stream would keep: it goes when the rows come. --%>
         <tbody :if={@loading} id={"#{@id}-loading"} aria-busy="true">
-          <tr :for={width <- ~w(w-3/4 w-1/2)} class="[&:last-child>td]:border-b-0">
+          <tr :for={width <- ~w(w-3/4 w-1/2)}>
             <td :for={_col <- @col} class={@td_class}>
               <span class={[
                 "block h-3.5 rounded-sm bg-surface-3 motion-safe:animate-pulse",
@@ -435,6 +432,22 @@ defmodule EhosWeb.CoreComponents do
     </div>
     """
   end
+
+  @doc """
+  The classes of a table's column head and of its cell, for a table `table/1` cannot draw, such as
+  the audit record's. Column heads are mono eyebrows; cells are secondary text, each row parted
+  from the one above it by a hairline, which the head's own line covers on the first row, so no
+  rule depends on which row is last.
+  """
+  @spec table_head_class() :: String.t()
+  def table_head_class,
+    do:
+      "border-b border-line-soft px-4 py-3 text-left align-bottom font-mono text-[10px] " <>
+        "font-normal uppercase tracking-[0.07em] whitespace-nowrap text-fg-tertiary"
+
+  @doc "See `table_head_class/0`."
+  @spec table_cell_class() :: String.t()
+  def table_cell_class, do: "border-t border-line-faint px-4 py-3 text-fg-secondary"
 
   @doc """
   Renders a data list.
@@ -553,7 +566,9 @@ defmodule EhosWeb.CoreComponents do
       <summary class={[
         "flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-3 select-none",
         "text-[13.5px] font-medium text-fg transition-colors duration-200 ease-eh",
-        "hover:bg-surface-2 group-open:rounded-b-none [&::-webkit-details-marker]:hidden"
+        "hover:bg-surface-2 group-open:rounded-b-none [&::-webkit-details-marker]:hidden",
+        "focus-visible:outline-none",
+        "focus-visible:shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--accent-ink)]"
       ]}>
         <.icon
           name="hero-chevron-right"

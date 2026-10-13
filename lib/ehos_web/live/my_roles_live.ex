@@ -83,7 +83,6 @@ defmodule EhosWeb.MyRolesLive do
 
     {:ok,
      socket
-     |> assign(:bindings_empty?, bindings == [])
      |> assign(:openable, openable(scope.person, bindings))
      |> assign(:pages, pages(bindings))
      |> assign(:agent_form, to_form(Agents.change_agent()))

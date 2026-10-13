@@ -76,11 +76,7 @@ defmodule EhosWeb.InstallationLive do
           <:col :let={{_id, node}} label="Capacity">
             {cpu(node.capacity.cpu_millicores)}, {memory(node.capacity.memory_bytes)}
           </:col>
-          <:empty>
-            {if @nodes == :unavailable,
-              do: "Not shown: the nodes could not be listed.",
-              else: "The cluster lists no nodes."}
-          </:empty>
+          <:empty>{unread(@reading) || nodes_empty(@nodes)}</:empty>
         </.table>
       </section>
 
@@ -115,7 +111,7 @@ defmodule EhosWeb.InstallationLive do
             </span>
           </:col>
           <:col :let={{_id, environment}} label="Pods">{against(environment, :pods, @quotas)}</:col>
-          <:empty>There are no environments yet.</:empty>
+          <:empty>{unread(@reading) || "There are no environments yet."}</:empty>
         </.table>
       </section>
 
@@ -135,7 +131,7 @@ defmodule EhosWeb.InstallationLive do
           <:col :let={{_id, row}} label="Memory used">{memory(row.used.memory_bytes)}</:col>
           <:empty>
             <span id="no-applications">
-              No application's pods are running, or their use is not known.
+              {unread(@reading) || "No application's pods are running, or their use is not known."}
             </span>
           </:empty>
         </.table>
@@ -208,8 +204,7 @@ defmodule EhosWeb.InstallationLive do
       stale?: false,
       nodes: :available,
       quotas: :available,
-      usage: :available,
-      applications: 0
+      usage: :available
     )
     |> stream(:nodes, [], reset: true)
     |> stream(:environments, [], reset: true)
@@ -229,13 +224,21 @@ defmodule EhosWeb.InstallationLive do
       description: reading.description,
       nodes: if(reading.nodes, do: :available, else: :unavailable),
       quotas: reading.quotas,
-      usage: reading.usage,
-      applications: length(applications)
+      usage: reading.usage
     )
     |> stream(:nodes, reading.nodes || [], reset: true)
     |> stream(:environments, reading.environments, reset: true)
     |> stream(:applications, applications, reset: true)
   end
+
+  # What an empty table says when the cluster was not read: not that it holds nothing.
+  defp unread(reading) when reading in [:failed, :refused],
+    do: "Not shown: the cluster was not read."
+
+  defp unread(_reading), do: nil
+
+  defp nodes_empty(:unavailable), do: "Not shown: the nodes could not be listed."
+  defp nodes_empty(:available), do: "The cluster lists no nodes."
 
   defp used(nil, _key, _of), do: "not known"
 

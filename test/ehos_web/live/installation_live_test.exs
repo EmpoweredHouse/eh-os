@@ -40,6 +40,7 @@ defmodule EhosWeb.InstallationLiveTest do
     render_async(view)
 
     refute has_element?(view, "#nodes-loading")
+    refute has_element?(view, "#installation-applications-empty:only-child")
     assert has_element?(view, "#installation-console", "https://ehos.test")
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
     assert has_element?(view, "#node_k3d-ehos-server-0_memory", "4.5 GiB of 7.7 GiB")
@@ -87,7 +88,7 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu_quota", "0m CPU of 2 CPU")
-    assert has_element?(view, "#no-applications")
+    assert has_element?(view, "#installation-applications-empty:only-child #no-applications")
   end
 
   test "says which lists could not be read, and shows the description", %{conn: conn} do
@@ -179,6 +180,30 @@ defmodule EhosWeb.InstallationLiveTest do
     render_async(view)
 
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "1.50 CPU of 14 CPU")
+  end
+
+  test "says what it did not read is not shown, not that there is none", %{conn: conn} do
+    viewer = platform_viewer_fixture()
+    environment_named("production")
+    stub!(%{nodes: [node_object()]})
+    {:ok, view, _html} = conn |> log_in_person(viewer) |> live(~p"/installation")
+    render_async(view)
+
+    # The capability goes while the page is open: the next reading is refused, and none is shown.
+    Ehos.Repo.delete_all(
+      from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^viewer.id
+    )
+
+    send(view.pid, :refresh)
+    render_async(view)
+
+    for table <- ~w(nodes installation-environments installation-applications) do
+      assert has_element?(
+               view,
+               "##{table}-empty:only-child",
+               "Not shown: the cluster was not read"
+             )
+    end
   end
 
   test "is refused, and recorded, without a platform capability", %{conn: conn} do
