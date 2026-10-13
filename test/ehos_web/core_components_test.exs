@@ -26,7 +26,7 @@ defmodule EhosWeb.CoreComponentsTest do
     document = table(true)
 
     assert shown?(document, "#things_loading")
-    refute shown?(document, "#things")
+    assert document |> LazyHTML.query("#things.hidden") |> Enum.any?()
   end
 
   test "once loaded, shows its rows and no placeholder" do

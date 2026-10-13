@@ -340,7 +340,11 @@ defmodule EhosWeb.CoreComponents do
   attr :rows, :list, required: true
   attr :row_id, :any, default: nil, doc: "the function for generating the row id"
   attr :row_click, :any, default: nil, doc: "the function for handling phx-click on each row"
-  attr :loading, :boolean, default: false, doc: "shows placeholder rows in place of the rows"
+
+  attr :loading, :boolean,
+    default: false,
+    doc: "shows placeholder rows in place of the rows, hiding any already shown"
+
   attr :align, :string, values: ~w(top middle), default: "top"
 
   attr :row_item, :any,
@@ -392,11 +396,7 @@ defmodule EhosWeb.CoreComponents do
                rendered, and shown only while it is the container's only child: once connected,
                LiveView puts it after the rows, so nothing here may rely on which is last. Its id
                parts from the table's with `_`, which no row's id built from a name holds. --%>
-          <tr
-            :if={@empty != []}
-            id={"#{@id}_empty"}
-            class={if(@loading, do: "hidden", else: "hidden only:table-row")}
-          >
+          <tr :if={@empty != []} id={"#{@id}_empty"} class="hidden only:table-row">
             <td colspan={@span} class="px-4 py-5 text-center text-[13px] text-fg-tertiary">
               {render_slot(@empty)}
             </td>

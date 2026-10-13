@@ -40,6 +40,7 @@ defmodule EhosWeb.InstallationLiveTest do
     render_async(view)
 
     refute has_element?(view, "#nodes_loading")
+    refute has_element?(view, "#nodes.hidden")
     refute has_element?(view, "#installation-applications_empty:only-child")
     assert has_element?(view, "#installation-console", "https://ehos.test")
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
