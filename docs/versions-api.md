@@ -86,4 +86,5 @@ they activate, as `ehosctl apps activate` does, and the record keeps the differe
 | 403 | `forbidden` | `ehos.application.register` is not held where the call needs it |
 | 404 | `not_found` | No application of that name, to someone who could see every application; no version of that digest, or no environment of that name, to someone allowed there |
 | 409 | `changed` | The version in force there is not the one `replacing` names: review again |
+| 409 | `not_its_environment` | The environment is an ephemeral one that belongs to another application, which alone is put in force there ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)) |
 | 422 | `invalid` | `environment` missing or not text; `replacing` missing, or neither null nor the digest of one of the application's versions |

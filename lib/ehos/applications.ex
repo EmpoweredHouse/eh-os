@@ -624,7 +624,13 @@ defmodule Ehos.Applications do
   """
   @spec activate_named(Scope.t() | nil, String.t(), String.t(), String.t(), String.t() | nil) ::
           {:ok, VersionInForce.t()}
-          | {:error, :forbidden | :changed | :not_found | :no_application | :unknown_replacing}
+          | {:error,
+             :forbidden
+             | :changed
+             | :not_found
+             | :no_application
+             | :unknown_replacing
+             | :not_its_environment}
   def activate_named(scope, name, digest, environment_name, replacing)
       when is_binary(name) and is_binary(digest) and is_binary(environment_name) and
              (is_binary(replacing) or is_nil(replacing)) do

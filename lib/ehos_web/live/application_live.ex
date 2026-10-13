@@ -737,7 +737,12 @@ defmodule EhosWeb.ApplicationLive do
   The sentence for a refused review or activation: the page's, and EHOS's API's for the same
   reason (`docs/refusals.md`). `action` is what was refused, "review" or "activate in ENVIRONMENT".
   """
-  @spec refusal(:not_found | {:forbidden, String.t()} | {:changed, String.t()}) :: String.t()
+  @spec refusal(
+          :not_found
+          | :not_its_environment
+          | {:forbidden, String.t()}
+          | {:changed, String.t()}
+        ) :: String.t()
   def refusal(:not_found), do: "That version or environment does not exist."
 
   def refusal(:not_its_environment),
