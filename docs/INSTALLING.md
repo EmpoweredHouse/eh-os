@@ -23,7 +23,7 @@ its databases only on the server's disk, and sends no mail; see [What it does no
 
 | What | Why | How |
 | --- | --- | --- |
-| `ehosctl` 0.6.0 or later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools`, with a token that reads ehos-tools while it is private ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
+| `ehosctl` 0.8.0 or later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools`, with a token that reads ehos-tools while it is private ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
 | mise, and the tools `ehosctl` runs | OpenTofu, Helm and kubectl, at the versions EHOS is tested with | [mise](https://mise.jdx.dev/installing-mise.html); `ehosctl doctor` says which tool is missing and the `mise install` that adds it |
 | A GitHub token that reads eh-os | EHOS's releases, which `ehosctl` reads what to install from, are private | `GITHUB_TOKEN` or `MISE_GITHUB_TOKEN`, as for installing `ehosctl` |
 | **On Oracle:** an account | The server | Sign up at cloud.oracle.com; an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
@@ -169,27 +169,27 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
 ## 4 · Invite the first person
 
 ```bash
-KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial -n ehos-system exec deployment/ehos-governance -c governance -- bin/ehos eval 'Ehos.Release.invite("you@example.com")'
+ehosctl server invite you@example.com --installation trial
 ```
 
-`ehosctl install` prints this command for its installation; `kubectl` is the one mise installed,
-`mise exec kubectl@<the pin> -- kubectl` when it is not on your `PATH`, or when the directory you
-are in has a `.tool-versions` and asdf's shims come first, which answer "No version is set for
-command kubectl" (ehos-tools#197 is to make it an `ehosctl` command). It prints a link that signs
-that person in once, for 15 minutes. The link is a password: open it
-yourself, do not paste it anywhere. The first person invited is the platform's administrator.
+`ehosctl install` ends by naming this command for its installation. Through the tunnel, it runs
+EHOS's own release command in the governance pod, `Ehos.Release.invite`, and prints a link that
+signs that person in once, within 15 minutes. The link is a password: open it yourself, do not
+paste it anywhere. The first person invited is the platform's administrator. With an `ehosctl`
+older than 0.8.0, `install` printed the `kubectl exec` line this replaces.
 
-Everyone after is invited by the administrator in the console's **People**, which shows the same
-kind of link, since the installation sends no mail yet (#250). It is a password too: send it to
-that person alone, in a direct message, never in a channel, a ticket or a thread others read; if
-anyone else may have seen it, or it expired, invite them again. `ehosctl people invite <email>`
-makes the account too, but never shows a link: EHOS's API gives none, since it would sign in
-whoever reads it ([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).
+Everyone after is invited the same way, or by the administrator in the console's **People**,
+which shows the same kind of link, since the installation sends no mail yet (#250). It is a
+password too: send it to that person alone, in a direct message to an account you know is theirs,
+never in a channel, a ticket or a thread others read. A new link does not end an earlier one
+(#446): if anyone else may have seen it, disable the person, enable them, and invite them again.
+`ehosctl people invite <email>` makes the account too, but never shows a link: EHOS's API gives
+none, since it would sign in whoever reads it
+([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).
 
-A person who has joined cannot be invited again. One who forgot their password gets a new link
-from the release command above, with their email, and only from it (#441). Run it only once you
-know the request comes from them, and send the link to them alone, in a direct message to an
-account you know is theirs, as for an invitation.
+A person who has joined cannot be invited again from the console. One who forgot their password
+gets a new link from `ehosctl server invite`, with their email, and only from it (#441). Run it
+only once you know the request comes from them, and send the link as for an invitation.
 
 From here on, every step is also an `ehosctl` command, signed in with `ehosctl login
 --installation trial`. A developer who deploys an application to this installation follows
