@@ -1,0 +1,117 @@
+defmodule EhosWeb.LogsLive do
+  @moduledoc """
+  An application's logs in one of its environments (D-93, #464), at
+  `/applications/:name/logs?environment=<name>`, for whoever holds `ehos.telemetry.read` within
+  the application: they choose among the environments where they hold it. The page is
+  `EhosWeb.LogsPage`'s, which reads as the API does.
+  """
+
+  use EhosWeb, :live_view
+  use EhosWeb.Authorize, capability: "ehos.telemetry.read", scope: :within_application
+
+  import EhosWeb.LogsPage, only: [logs: 1]
+
+  alias Ehos.Telemetry
+  alias EhosWeb.LogsPage
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        {@application.name}'s logs
+        <:subtitle>
+          What its workloads wrote, newest first, as EHOS keeps them for seven days.
+          <.link navigate={~p"/applications/#{@application.name}"} class="underline">
+            Back to {@application.name}
+          </.link>
+        </:subtitle>
+      </.header>
+
+      <nav id="log-environments" class="flex flex-wrap gap-1 border-b border-line-faint">
+        <.link
+          :for={environment <- @environments}
+          id={"logs-#{environment.name}"}
+          patch={~p"/applications/#{@application.name}/logs?#{[environment: environment.name]}"}
+          class={[
+            "-mb-px border-b-2 px-3 py-2 text-sm",
+            if(@environment && @environment.id == environment.id,
+              do: "border-accent text-fg",
+              else: "border-transparent text-fg-secondary"
+            )
+          ]}
+        >
+          {environment.name}
+        </.link>
+      </nav>
+
+      <.logs
+        :if={@environment}
+        form={@form}
+        lines={@streams.lines}
+        next={@next}
+        following={@follower != nil}
+        refusal={@refusal}
+        deployments={@deployments}
+      />
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    {:ok,
+     socket
+     |> assign(:environments, Telemetry.readable_environments(scope, application))
+     |> assign(environment: nil, deployments: [])
+     |> LogsPage.mount(nil)}
+  end
+
+  @impl true
+  def handle_params(params, _uri, socket) do
+    %{application: application, environments: environments} = socket.assigns
+
+    case {params["environment"], environments} do
+      {nil, [first | _]} ->
+        {:noreply, push_patch(socket, to: logs_path(application, first, %{}))}
+
+      {name, _environments} ->
+        case Enum.find(environments, &(&1.name == name)) do
+          nil -> {:noreply, assign(socket, :environment, nil)}
+          environment -> {:noreply, open(socket, environment, LogsPage.filters(params))}
+        end
+    end
+  end
+
+  defp open(socket, environment, filters) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    socket
+    |> assign(:environment, environment)
+    |> assign(:deployments, Telemetry.deployments(scope, application, environment))
+    |> LogsPage.read({application.name, environment.name}, filters)
+  end
+
+  defp logs_path(application, environment, filters) do
+    query = filters |> Map.reject(fn {_key, value} -> value in [nil, ""] end)
+    ~p"/applications/#{application.name}/logs?#{Map.put(query, "environment", environment.name)}"
+  end
+
+  @impl true
+  def handle_event("filter", %{"filters" => filters}, socket) do
+    %{application: application, environment: environment} = socket.assigns
+
+    {:noreply,
+     push_patch(socket, to: logs_path(application, environment, LogsPage.filters(filters)))}
+  end
+
+  def handle_event("older", _params, socket), do: {:noreply, LogsPage.older(socket)}
+  def handle_event("follow", _params, socket), do: {:noreply, LogsPage.follow(socket)}
+  def handle_event("stop", _params, socket), do: {:noreply, LogsPage.stop_following(socket)}
+
+  @impl true
+  def handle_info({Telemetry, follower, message}, socket),
+    do: {:noreply, LogsPage.handle_tail(socket, follower, message)}
+end

@@ -84,7 +84,12 @@ defmodule Ehos.TelemetryTest do
   end
 
   defp latest(action) do
-    Repo.one(from e in Event, where: e.action == ^action, order_by: [desc: e.id], limit: 1)
+    Repo.one(
+      from e in Event,
+        where: e.action == ^action,
+        order_by: [desc: e.occurred_at, desc: e.id],
+        limit: 1
+    )
   end
 
   describe "an application's logs in an environment" do

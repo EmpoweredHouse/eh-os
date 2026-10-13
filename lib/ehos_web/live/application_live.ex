@@ -38,6 +38,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Deployments
   alias Ehos.People.Agreements, as: PeopleAgreements
   alias Ehos.SignIn.Agreements
+  alias Ehos.Telemetry
 
   @impl true
   def render(assigns) do
@@ -69,6 +70,15 @@ defmodule EhosWeb.ApplicationLive do
           {environment.name}
         </.tab>
       </nav>
+
+      <.link
+        :if={@logs?}
+        id="environment-logs"
+        navigate={~p"/applications/#{@application.name}/logs?#{[environment: @environment.name]}"}
+        class="inline-flex items-center gap-1 text-sm underline"
+      >
+        <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
+      </.link>
 
       <p :if={not @register? and @tabs == []} id="no-tabs" class="text-sm">
         You may deploy this application, but in no environment there is yet.
@@ -463,6 +473,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:deploy?, false)
      |> assign(:sign_in, [])
      |> assign(:people, nil)
+     |> assign(:logs?, false)
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      |> load()}
@@ -509,9 +520,14 @@ defmodule EhosWeb.ApplicationLive do
   # else their first environment.
   def handle_params(_params, _uri, socket) do
     case socket.assigns do
-      %{register?: true} -> {:noreply, assign(socket, tab: :versions, environment: nil)}
-      %{tabs: [environment | _]} -> {:noreply, open_tab(socket, environment)}
-      %{tabs: []} -> {:noreply, assign(socket, tab: nil, environment: nil)}
+      %{register?: true} ->
+        {:noreply, assign(socket, tab: :versions, environment: nil, logs?: false)}
+
+      %{tabs: [environment | _]} ->
+        {:noreply, open_tab(socket, environment)}
+
+      %{tabs: []} ->
+        {:noreply, assign(socket, tab: nil, environment: nil, logs?: false)}
     end
   end
 
@@ -526,6 +542,8 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:people, people)
       |> assign(:tab, environment.id)
       |> assign(:environment, environment)
+      # D-93: its logs, for whoever may read them there.
+      |> assign(:logs?, Telemetry.readable?(scope, application, environment))
       # The list is streamed, and only the rest is kept.
       |> assign(:history, Map.delete(history, :before))
       |> assign(

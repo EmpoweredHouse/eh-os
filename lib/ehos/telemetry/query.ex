@@ -162,17 +162,35 @@ defmodule Ehos.Telemetry.Query do
     filters =
       Enum.reject(
         [
-          query.image && "ehos.image:=#{quote_text(query.image)}",
+          image_filter(query.image),
           "_time:>=#{DateTime.to_iso8601(query.since)}",
           after_filter(query.after),
-          # A substring anywhere in the line, as grep finds it; `~` would read it as a regexp.
-          query.text && "*#{quote_text(query.text)}*"
+          text_filter(query.text)
         ],
         &is_nil/1
       )
 
     "#{Enum.join(filters, " ")} | sort by (_time desc) | limit #{query.limit + 1}"
   end
+
+  @doc """
+  The LogsQL for a tail of `query`: its deployment and its text alone. A tail reads from now, in no
+  order but the store's, with no end (D-97).
+  """
+  @spec tail_logsql(t()) :: String.t()
+  def tail_logsql(%__MODULE__{} = query) do
+    case Enum.reject([image_filter(query.image), text_filter(query.text)], &is_nil/1) do
+      [] -> "*"
+      filters -> Enum.join(filters, " ")
+    end
+  end
+
+  defp image_filter(nil), do: nil
+  defp image_filter(image), do: "ehos.image:=#{quote_text(image)}"
+
+  # A substring anywhere in the line, as grep finds it; `~` would read it as a regexp.
+  defp text_filter(nil), do: nil
+  defp text_filter(text), do: "*#{quote_text(text)}*"
 
   defp after_filter(nil), do: nil
   defp after_filter({time, :at_or_before}), do: "_time:<=#{nanoseconds(time)}"
