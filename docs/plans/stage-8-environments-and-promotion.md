@@ -13,7 +13,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
 | 1 · Ephemeral environments: who makes them, their expiry, their templates | ◐ started on 13 October 2026 | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468) |
-| 2 · OpenBao in the chart | ☐ | |
+| 2 · OpenBao in the chart | ◐ started on 13 October 2026 | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469) |
 | 3 · Secrets held by name and scope | ☐ | |
 | 4 · A candidate, its approval and its promotion | ☐ | |
 | 5 · A deployment identity for CI | ☐ | |
@@ -22,7 +22,8 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · Close the stage | ☐ | |
 
 **Current:** step 1 (#468) has started on the branch `stage-8/01-ephemeral-environments`: its
-record is being written. Step 2 is offered to a session of its own.
+record is being written. Step 2 (#469) has started on the branch `stage-8/02-openbao`: its record
+is being written.
 
 **Next:** the user decides on step 1's record; then its code. Stage 15 is in progress beside this
 stage (see *Beside Stage 15*).
@@ -173,11 +174,12 @@ test, with the network path through the ingress controller named in the record.
 - Only the governance plane writes values and only the operator reads them, each with a policy
   limited to EHOS's path, authenticated with its Kubernetes service account; no person reaches
   OpenBao through EHOS.
-- Memory measured on the local cluster and on a 6 GB server, beside Stage 15's collector and store;
-  the chart's limit set from it.
+- Memory measured on the local cluster, beside Stage 15's collector and store, against a 6 GB
+  server; the chart's limit set from it. A run on a real server waits for the user.
 - Backup and restore of OpenBao's storage in `docs/INSTALLING.md`, with the database's.
 - Tests: the chart's (the policies, the keep policy, the values); a cluster test in which OpenBao
-  restarts and comes back unsealed; FM-10 with OpenBao stopped (running workloads keep serving).
+  restarts and comes back unsealed; a cluster test in which OpenBao is stopped and running workloads
+  keep serving.
 - Depends on nothing in this stage. Ends with OpenBao running on the Cluster job and on a server.
 
 ### 3 · Secrets held by name and scope
