@@ -12,10 +12,14 @@ and writes nothing to the cluster.
 {{- $image := include "ehos.pinnedImage" (dict "name" "telemetry.collector.imageName" "image" $telemetry.collector.imageName) -}}
 {{- with $telemetry.destination.endpoint }}
 {{- /* Logs leave the cluster only encrypted, and a credential never sits in a ConfigMap (#428). */ -}}
-{{- $inCluster := `^http://[a-z0-9]([-a-z0-9.]*[a-z0-9])?\.svc(\.cluster\.local)?(:[0-9]+)?(/[^\s"'$@?#]*)?$` -}}
-{{- $external := `^https://[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?(:[0-9]+)?(/[^\s"'$@?#]*)?$` -}}
+{{- $inCluster := `^https?://[a-z0-9]([-a-z0-9]*[a-z0-9])?\.[a-z0-9]([-a-z0-9]*[a-z0-9])?\.svc(\.cluster\.local)?(:[1-9][0-9]{0,4})?(/[^\s"'$@?#]*)?$` -}}
+{{- $external := `^https://[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?(:[1-9][0-9]{0,4})?(/[^\s"'$@?#]*)?$` -}}
 {{- if not (or (regexMatch $external .) (regexMatch $inCluster .)) -}}
 {{- fail (printf "telemetry.destination.endpoint must be an https URL, or http to a Service in the cluster (<name>.<namespace>.svc), with no credential or query in it, not %q" .) -}}
+{{- end -}}
+{{- $port := regexFind ":[0-9]+$" (regexReplaceAll "/.*$" (regexReplaceAll "^https?://" . "") "") | trimPrefix ":" -}}
+{{- if and $port (gt (atoi $port) 65535) -}}
+{{- fail (printf "telemetry.destination.endpoint's port must be at most 65535, not %s" $port) -}}
 {{- end -}}
 {{- end }}
 {{- $config := tpl (.Files.Get "files/telemetry/collector.yaml") (dict
@@ -97,6 +101,11 @@ spec:
         checksum/config: {{ $config | sha256sum }}
     spec:
       serviceAccountName: {{ $name }}
+      {{- with .Values.imagePullSecrets }}
+      # A mirror that needs a credential serves these images too.
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       # Every node's pods write logs, a tainted one's too.
       tolerations:
         - operator: Exists
@@ -110,10 +119,12 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       # The kubelet makes the node's directory for the read offsets root's; this hands it to the
-      # collector's user, with no capability but CHOWN and nothing else run as root (#430).
+      # collector's user, with no capability but CHOWN and nothing else run as root (#430, D-95).
+      # A small public image, so the collector neither needs EHOS's pull credential nor restarts
+      # with every EHOS release.
       initContainers:
         - name: state-owner
-          image: {{ include "ehos.image" . }}
+          image: {{ include "ehos.pinnedImage" (dict "name" "telemetry.collector.stateOwnerImageName" "image" $telemetry.collector.stateOwnerImageName) }}
           imagePullPolicy: IfNotPresent
           command: ["chown", "10001:10001", "/var/lib/otelcol"]
           securityContext:
@@ -237,10 +248,27 @@ spec:
 ---
 {{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns }}
 {{- $api := required "dataResources.apiServer is required" (.Values.dataResources | default dict).apiServer }}
+{{- /*
+The API server's own addresses and port, from the cluster's `kubernetes` EndpointSlice, after
+kube-router's translation; a render without the cluster falls back to dataResources.apiServer,
+whose default admits any address on 6443 (#431).
+*/ -}}
+{{- $apiTo := list }}
+{{- $apiPorts := list }}
+{{- with lookup "discovery.k8s.io/v1" "EndpointSlice" "default" "kubernetes" }}
+{{- range .endpoints }}{{- range .addresses }}
+{{- $apiTo = append $apiTo (dict "ipBlock" (dict "cidr" (ternary (printf "%s/128" .) (printf "%s/32" .) (contains ":" .)))) }}
+{{- end }}{{- end }}
+{{- range .ports }}{{- $apiPorts = append $apiPorts (dict "port" (int .port) "protocol" (.protocol | default "TCP")) }}{{- end }}
+{{- end }}
+{{- if or (not $apiTo) (not $apiPorts) }}
+{{- $apiTo = list }}
+{{- range $api.cidrs }}{{- $apiTo = append $apiTo (dict "ipBlock" (dict "cidr" .)) }}{{- end }}
+{{- $apiPorts = $api.ports }}
+{{- end }}
 # No pod reaches the collector yet: the environments are let in when the operator gives their
-# workloads its address (Stage 15, step 3). The collector reaches only what it needs: DNS, the
-# Kubernetes API (dataResources.apiServer, after kube-router's translation), the store and the
-# destination; never another address on another port (#431).
+# workloads its address (Stage 15, step 3). The collector reaches DNS, the Kubernetes API, the
+# store and its destination, and nothing else (#431).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -266,12 +294,9 @@ spec:
       ports:
         {{- toYaml $dns.ports | nindent 8 }}
     - to:
-        {{- range $api.cidrs }}
-        - ipBlock:
-            cidr: {{ . }}
-        {{- end }}
+        {{- toYaml $apiTo | nindent 8 }}
       ports:
-        {{- toYaml $api.ports | nindent 8 }}
+        {{- toYaml $apiPorts | nindent 8 }}
     {{- if $telemetry.store.enabled }}
     - to:
         - podSelector:
@@ -282,21 +307,24 @@ spec:
           protocol: TCP
     {{- end }}
     {{- with $telemetry.destination.endpoint }}
-    {{- if hasPrefix "https://" . }}
-    {{- $hostPort := regexReplaceAll "/.*$" (trimPrefix "https://" .) "" }}
+    {{- $hostPort := regexReplaceAll "/.*$" (regexReplaceAll "^https?://" . "") "" }}
+    {{- $host := regexReplaceAll ":[0-9]+$" $hostPort "" }}
+    {{- if regexMatch "\\.svc(\\.cluster\\.local)?$" $host }}
+    # A Service in the cluster: kube-router sees its pods' own port, which the URL does not name, so
+    # any pod in the namespace the URL names, and no other.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ index (splitList "." $host) 1 }}
+    {{- else }}
     {{- $port := regexFind ":[0-9]+$" $hostPort | trimPrefix ":" | default "443" }}
     # An external destination: any address, on its port only.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
       ports:
-        - port: {{ $port }}
+        - port: {{ atoi $port }}
           protocol: TCP
-    {{- else }}
-    # A Service in the cluster: kube-router sees its pods' own port, which the URL does not name, so
-    # any pod in the cluster.
-    - to:
-        - namespaceSelector: {}
     {{- end }}
     {{- end }}
 {{- end }}

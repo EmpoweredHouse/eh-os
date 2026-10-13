@@ -252,8 +252,9 @@ dataResources:
     # -- How long the data CA's certificate lasts. cert-manager renews it with the same key, so
     # certificates it signed still verify; a new key is a rotation the chart's README describes.
     duration: 87600h
-  # -- Where the instances reach the Kubernetes API, whose Service each instance's manager uses, and
-  # where the log collector does, to look pods up.
+  # -- Where the instances reach the Kubernetes API, whose Service each instance's manager uses. The
+  # log collector reads the API server's own addresses from the cluster, and uses these only when
+  # the chart is rendered without one.
   # The API server's own addresses and port, not the Service's: kube-router evaluates a rule after
   # the Service's translation. `0.0.0.0/0` admits any address on that port; name the API server's
   # addresses to narrow it.
@@ -350,6 +351,9 @@ telemetry:
   collector:
     # -- The OpenTelemetry Collector, contrib distribution, pinned by digest: 0.162.0.
     imageName: docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6
+    # -- The image of the step that hands the node's directory for read offsets to the collector's
+    # user (D-95), pinned by digest: busybox 1.38.0 (musl).
+    stateOwnerImageName: docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8
     # -- Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works
     # before the container is killed.
     goMemLimit: 200MiB

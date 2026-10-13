@@ -24,7 +24,9 @@ GitHub (`docs/releases.md`).
   [D-94](docs/adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), #428).
   A restarted collector carries on where it stopped, with its offsets on the node under
   `/var/lib/ehos`; it reaches only DNS, the Kubernetes API (`dataResources.apiServer`), the store
-  and its destination (#430, #431).
+  and its destination; the API server's own address is read from the cluster (#430, #431,
+  [D-95](docs/adr/0095-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md)).
+  A span's events are redacted as the span is before traces reach a destination (#433).
 
 ### Changed
 

@@ -174,14 +174,18 @@ defmodule Ehos.Cluster.TelemetryTest do
     end)
   end
 
-  # FM-10: losing telemetry loses nothing else.
   @tag :tmp_dir
-  # FM-10, and #430: what was written while the collector was down is collected when it is back.
+  # FM-10: losing telemetry loses nothing else. #430: the collector carries on where it stopped, so
+  # what was written while it was down is collected once it is back, and what it had read before
+  # is not read again.
   test "with the collector and the store stopped, EHOS answers, and what was written meanwhile is collected after",
        %{
          tmp_dir: dir
        } do
     store = ["-n", namespace(), "deployment/#{@store}"]
+    before = marker()
+    writer!(namespace(), ~s(echo "#{before}"), %{}, dir)
+    assert [_line] = await_lines(@platform, before)
     meanwhile = marker()
     kubectl!(["scale", "--replicas=0" | store])
     # A DaemonSet has no replicas: a node selector no node matches stops its pods.
@@ -231,6 +235,8 @@ defmodule Ehos.Cluster.TelemetryTest do
     end
 
     assert [_line] = await_lines(@platform, meanwhile)
+    # Read before the stop, from a file still on the node: once, not again from its start.
+    assert [_line] = lines(@platform, before)
 
     marker = marker()
     writer!(namespace(), ~s(echo "#{marker}"), %{}, dir)
