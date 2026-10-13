@@ -11,7 +11,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md, the milestone | ◐ in review | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
+| 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
 | 1 · Ephemeral environments: who makes them, their expiry, their templates | ☐ | |
 | 2 · OpenBao in the chart | ☐ | |
 | 3 · Secrets held by name and scope | ☐ | |
@@ -21,11 +21,11 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 0. The user agreed the plan on 13 October 2026; the milestone exists, and the
-plan with the roadmap's status line is in review.
+**Current:** step 0 is merged; no step is started.
 
-**Next:** step 0 merged; then step 1 (its record first) and step 2, which depend on nothing in this
-stage. Stage 15 is in progress beside this stage (see *Beside Stage 15*).
+**Next:** step 1 (ephemeral environments, its record first) or step 2 (OpenBao in the chart, its
+record first), which depend on nothing in this stage and may run side by side. Stage 15 is in
+progress beside this stage (see *Beside Stage 15*).
 
 ## Context
 
