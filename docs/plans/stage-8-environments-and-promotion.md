@@ -12,7 +12,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
-| 1 · Ephemeral environments: who makes them, their expiry, their templates | ◐ started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) and D-100 accepted, D-101 proposed; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown in review, waiting for D-101 | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484 |
+| 1 · Ephemeral environments: who makes them, their expiry, their templates | ◐ started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) D-100 and D-101 accepted; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown in review | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484 |
 | 2 · OpenBao in the chart | ◐ chart merged on 14 October 2026 (`086a4e55`); the run on a server waits for the user | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469); PR #475 |
 | 3 · Secrets held by name and scope | ☐ | |
 | 4 · A candidate, its approval and its promotion | ☐ | |
@@ -24,14 +24,14 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 **Current:** step 1 (#468) runs in the pull requests its issue lists:
 
 - **PR #472** (templates) and **PR #477** (ephemeral environments owned, capped and extendable; removal by name; D-100's record) are merged.
-- **PR #484** (D-100's teardown, `stage-8/01c-teardown`) is open. Both review rounds are settled, `mix precommit` passes, and its cluster tests passed on the local k3d cluster; what each review found and what was done is on #468. The order D-100 describes changed, so D-101, which amends it, is proposed: #484 is merged once the user accepts D-101 and CI is green.
+- **PR #484** (D-100's teardown, `stage-8/01c-teardown`) is open. Both review rounds are settled, `mix precommit` passes, and its cluster tests passed on the local k3d cluster; what each review found and what was done is on #468. D-101, which amends D-100's order, is accepted; CodeRabbit's two findings are fixed. #484 is merged once CI is green, Cluster included.
 
 Step 2 (#469): OpenBao is in the chart (PR #475 merged, D-99). The step closes once OpenBao has run
 on a 6 GB server, or the user decides it need not; until then #469 stays open.
 
 **Next:**
 
-1. The user accepts D-101 (or asks for changes); then merge #484 once CI is green.
+1. Merge #484 once CI is green, Cluster included.
 2. Then the quota per template, the seed, and the isolation test.
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
