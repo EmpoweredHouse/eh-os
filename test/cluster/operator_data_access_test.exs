@@ -121,23 +121,16 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
         manifest
       end
 
-    dropped = &put_in(&1, ["spec", "databaseRoleReclaimPolicy"], "delete")
+    # As the operator changes a role: a merge patch, the only write its Role gives it but create.
+    dropped = %{"spec" => %{"databaseRoleReclaimPolicy" => "delete"}}
+    labelled = %{"metadata" => %{"labels" => %{key => value}}}
+    unlabelled = %{"metadata" => %{"labels" => %{key => nil}}}
 
-    assert :allowed = put_as(operator, dropped.(reclaimed), dir)
-    assert {:denied, @writes} = put_as(operator, dropped.(kept), dir)
-
-    assert {:denied, @writes} =
-             put_as(operator, dropped.(put_in(kept, ["metadata", "labels", key], value)), dir)
-
-    assert {:denied, @writes} =
-             put_as(operator, put_in(kept, ["metadata", "labels", key], value), dir)
-
-    assert {:denied, @writes} =
-             put_as(
-               operator,
-               update_in(reclaimed, ["metadata", "labels"], &Map.delete(&1, key)),
-               dir
-             )
+    assert :allowed = patch_as(operator, reclaimed, dropped)
+    assert {:denied, @writes} = patch_as(operator, kept, dropped)
+    assert {:denied, @writes} = patch_as(operator, kept, Map.merge(dropped, labelled))
+    assert {:denied, @writes} = patch_as(operator, kept, labelled)
+    assert {:denied, @writes} = patch_as(operator, reclaimed, unlabelled)
 
     # A kept role's object is never deleted, so it cannot be made again, labelled, for the same
     # role; a labelled one's is, once it is made dropped with it.
@@ -146,15 +139,10 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     end
 
     assert {_output, 0} =
-             kubectl([
-               "--as",
-               operator,
-               "-n",
-               @data,
-               "replace",
-               "-f",
-               write!(dropped.(reclaimed), dir)
-             ])
+             kubectl(
+               ["--as", operator, "-n", @data, "patch", "databaserole"] ++
+                 [reclaimed["metadata"]["name"], "--type=merge", "-p", Jason.encode!(dropped)]
+             )
 
     assert :allowed = delete_as(operator, reclaimed)
   end
@@ -242,9 +230,19 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
         write!(manifest, dir)
       ])
 
-  # A whole object put in place of the one there, so a label left out is removed, whoever set it.
-  defp put_as(user, manifest, dir),
-    do: as(user, ["-n", @data, "replace", "--dry-run=server", "-f", write!(manifest, dir)])
+  defp patch_as(user, %{"metadata" => %{"name" => name}}, patch),
+    do:
+      as(user, [
+        "-n",
+        @data,
+        "patch",
+        "databaserole",
+        name,
+        "--type=merge",
+        "-p",
+        Jason.encode!(patch),
+        "--dry-run=server"
+      ])
 
   defp delete_as(user, %{"metadata" => %{"name" => name}}),
     do: as(user, ["-n", @data, "delete", "databaserole", name, "--dry-run=server"])

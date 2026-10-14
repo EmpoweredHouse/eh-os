@@ -196,7 +196,7 @@ spec:
          (request.operation == 'CREATE' ||
           (object.spec.name == oldObject.spec.name && object.spec.cluster == oldObject.spec.cluster &&
            object.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') ==
-             oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('')))))
+             oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue(''))))
       message: >-
         A database role the operator writes is an application's owner or runtime role, logs in
         with a connection limit, and has no other attribute, membership or client certificate. It
