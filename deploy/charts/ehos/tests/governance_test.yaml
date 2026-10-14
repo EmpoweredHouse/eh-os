@@ -234,6 +234,79 @@ tests:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
           pattern: '"requests.cpu":0.5,"requests.memory":1073741824'
 
+  - it: holds a zero in limits to the order, as the processes do
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          defaultRequest:
+            cpu: 100m
+            memory: 256Mi
+          default:
+            memory: 512Mi
+          max:
+            cpu: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's defaultRequest.cpu is more than its max"
+
+  - it: holds a default with no default request to the quota's requests, as Kubernetes copies it
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          default:
+            cpu: "1"
+            memory: 512Mi
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's defaultRequest.cpu is more than the quota's requests.cpu"
+
+  - it: takes a max alone, which defaults the default and the default request, as Kubernetes does
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          max:
+            cpu: 100m
+            memory: 256Mi
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
+          pattern: '"limits":\[\{"max"'
+
+  - it: holds a container's min to the quota's requests, as every container asks for at least it
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          min:
+            memory: 2Gi
+          defaultRequest:
+            cpu: 100m
+            memory: 512Mi
+          default:
+            memory: 2Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's min.memory is more than the quota's requests.memory"
+
+  - it: refuses limits that are not a list
+    set:
+      environments.ephemeral.limits:
+        a:
+          type: Container
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.limits is not a list"
+
+  - it: refuses a quantity larger than EHOS holds
+    set:
+      environments.ephemeral.ceiling:
+        limits.memory: 9Pi
+    asserts:
+      - failedTemplate:
+          errorPattern: 'environments.ephemeral.ceiling.limits.memory: "9Pi" is more than EHOS holds'
+
   - it: takes a ceiling of its own, which a quota may reach and production's does not bound
     set:
       environments:

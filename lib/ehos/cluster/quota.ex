@@ -8,10 +8,17 @@ defmodule Ehos.Cluster.Quota do
   template's quota is merged over the chart's ephemeral quota, key by key, and the result is held
   to the ceiling.
 
+  A key the ceiling names that a quota leaves out takes the ceiling's value (`filled/2`), so every
+  bound the ceiling sets reaches every ephemeral namespace.
+
   Limits are a `LimitRange`'s `limits`, held to the shape the chart uses: items of type
   `Container`, with `defaultRequest`, `default`, `max` or `min`, each naming `cpu` or `memory`, each
-  a quantity. A container's `max.memory` is at most the quota's `limits.memory`, so none may ask for
-  more than its namespace allows.
+  a quantity. They are what the API server takes, `min` ≤ `defaultRequest` ≤ `default` ≤ `max` of
+  each resource; what a container is given or may ask for is within the quota, `default` and `max`
+  within its `limits.*`, `defaultRequest` and `min` within its `requests.*` (or `cpu`, `memory`),
+  each as Kubernetes defaults it, a missing default from `max` and a missing default request from
+  the default or `min`; and they give a default for each key of those the quota bounds, since the
+  quota refuses a container naming none.
 
   The governance plane refuses a template, and its own settings at start, with these; the operator
   refuses an `EhosEnvironment`'s spec with them again, as a second check.
@@ -77,18 +84,6 @@ defmodule Ehos.Cluster.Quota do
   """
   @spec filled(quota(), quota()) :: quota()
   def filled(quota, ceiling), do: Map.merge(ceiling, quota)
-
-  @doc """
-  `:ok` when `quota` names every key `ceiling` does; otherwise `{:error, sentence}` naming the first
-  left out. A quota an `EhosEnvironment`'s spec names is held to this, so none drops a bound.
-  """
-  @spec complete(quota(), quota()) :: :ok | {:error, String.t()}
-  def complete(quota, ceiling) when is_map(quota) do
-    case ceiling |> Map.keys() |> Enum.sort() |> Enum.reject(&is_map_key(quota, &1)) do
-      [] -> :ok
-      [key | _rest] -> {:error, "names no #{key}, which the ceiling bounds"}
-    end
-  end
 
   @doc """
   `:ok` when `quota` names only keys `ceiling` names, each a quantity at most the ceiling's;
@@ -181,20 +176,50 @@ defmodule Ehos.Cluster.Quota do
     end)
   end
 
-  # What a container may be given or ask for is at most what its namespace allows: its default and
-  # max at most the quota's limits, its default request at most the quota's requests.
+  # What a container may be given or ask for is at most what its namespace allows, as Kubernetes
+  # defaults it: its default and max within the quota's limits, its default request and min within
+  # its requests. A quota's `cpu` and `memory` bound requests as `requests.cpu` and `requests.memory`
+  # do.
   @bounded_by [
     {"max", "limits"},
     {"default", "limits"},
-    {"defaultRequest", "requests"}
+    {"defaultRequest", "requests"},
+    {"min", "requests"}
   ]
 
   defp above_quota(item, quota) do
+    item = effective(item)
+
     Enum.find_value(
       for({kind, scope} <- @bounded_by, resource <- @resources, do: {kind, scope, resource}),
-      fn {kind, scope, resource} -> above(item, quota, kind, "#{scope}.#{resource}", resource) end
+      fn {kind, scope, resource} ->
+        Enum.find_value(keys(scope, resource), &above(item, quota, kind, &1, resource))
+      end
     )
   end
+
+  defp keys("requests", resource), do: ["requests.#{resource}", resource]
+  defp keys("limits", resource), do: ["limits.#{resource}"]
+
+  # A container item as the API server takes it (`SetDefaults_LimitRangeItem`): a default it does
+  # not give is its max, and a default request it does not give is its default, or else its min.
+  defp effective(item) do
+    Enum.reduce(@resources, item, fn resource, item ->
+      default = get_in(item, ["default", resource]) || get_in(item, ["max", resource])
+
+      request =
+        get_in(item, ["defaultRequest", resource]) || default || get_in(item, ["min", resource])
+
+      item
+      |> given("default", resource, default)
+      |> given("defaultRequest", resource, request)
+    end)
+  end
+
+  defp given(item, _kind, _resource, nil), do: item
+
+  defp given(item, kind, resource, value),
+    do: Map.update(item, kind, %{resource => value}, &Map.put(&1, resource, value))
 
   defp above(item, quota, kind, key, resource) do
     with %{^resource => asked} <- item[kind],
@@ -229,23 +254,26 @@ defmodule Ehos.Cluster.Quota do
   end
 
   # A quota on requests or limits refuses a container that names none, so the limits give each a
-  # default: `requests.X` by `defaultRequest.X` or `default.X`, `limits.X` by `default.X`.
+  # default, as Kubernetes defaults them: `requests.X` (or `X`) a default request, `limits.X` a
+  # default.
   defp uncovered(limits, quota) do
     covered =
       for %{} = item <- limits,
-          {kind, resources} <- item,
-          kind in ["defaultRequest", "default"],
-          is_map(resources),
-          resource <- Map.keys(resources),
-          scope <- if(kind == "default", do: ["requests", "limits"], else: ["requests"]),
+          item = effective(item),
+          {kind, keys} <- [
+            {"defaultRequest", &keys("requests", &1)},
+            {"default", &keys("limits", &1)}
+          ],
+          resource <- Map.keys(item[kind] || %{}),
+          key <- keys.(resource),
           into: MapSet.new(),
-          do: "#{scope}.#{resource}"
+          do: key
+
+    bounded = for scope <- ~w(requests limits), r <- @resources, key <- keys(scope, r), do: key
 
     quota
     |> Map.keys()
-    |> Enum.filter(
-      &(&1 in for(scope <- ~w(requests limits), r <- @resources, do: "#{scope}.#{r}"))
-    )
+    |> Enum.filter(&(&1 in bounded))
     |> Enum.sort()
     |> Enum.find_value(fn key ->
       if not MapSet.member?(covered, key),

@@ -57,13 +57,8 @@ defmodule Ehos.Cluster.QuotaTest do
                [%{"type" => "Container", "default" => %{"cpu" => "1"}}]
     end
 
-    test "leaving out a key the ceiling bounds gets the ceiling's, and is incomplete" do
+    test "leaving out a key the ceiling bounds gets the ceiling's" do
       assert Quota.filled(%{"pods" => "6"}, @ceiling) == Map.put(@ceiling, "pods", "6")
-
-      assert {:error, "names no limits.memory, which the ceiling bounds"} =
-               Quota.complete(%{"pods" => "6"}, @ceiling)
-
-      assert :ok = Quota.complete(@ceiling, @ceiling)
     end
   end
 
@@ -124,6 +119,39 @@ defmodule Ehos.Cluster.QuotaTest do
           ] do
         assert {:error, ^message} = Quota.check_limits(limits, quota)
       end
+
+      # ... so a default with no default request is held to the quota's requests as well.
+      assert {:error,
+              "a container's defaultRequest.cpu is more than the quota's requests.cpu, 500m"} =
+               Quota.check_limits(
+                 [%{"type" => "Container", "default" => %{"cpu" => "1", "memory" => "256Mi"}}],
+                 quota
+               )
+
+      # Every container requests at least min, so min is held to the quota's requests.
+      assert {:error, "a container's min.memory is more than the quota's requests.memory, 1Gi"} =
+               Quota.check_limits(
+                 [
+                   %{
+                     "type" => "Container",
+                     "min" => %{"memory" => "2Gi"},
+                     "defaultRequest" => %{"memory" => "512Mi"},
+                     "default" => %{"cpu" => "100m", "memory" => "2Gi"}
+                   }
+                 ],
+                 quota
+               )
+
+      # A max alone defaults the default, and so the default request, as Kubernetes takes it.
+      assert :ok =
+               Quota.check_limits(
+                 [%{"type" => "Container", "max" => %{"cpu" => "100m", "memory" => "256Mi"}}],
+                 quota
+               )
+
+      # A quota's cpu bounds requests as requests.cpu does.
+      assert {:error, "give no default for cpu, which the quota bounds" <> _} =
+               Quota.check_limits([], %{"cpu" => "1"})
 
       # A default limit is a default request too, as Kubernetes takes it.
       assert :ok =
