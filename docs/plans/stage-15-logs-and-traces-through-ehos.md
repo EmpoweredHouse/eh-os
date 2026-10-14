@@ -24,8 +24,8 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 **Current:** step 5 (#478) started: `ehosctl logs` in ehos-tools (EmpoweredHouse/ehos-tools#223).
 Step 4's Cluster on `main` passed (run 38464072292).
 
-**Next:** finish step 5 and release `ehosctl` with it. Open follow-ups: #450, #451, #452,
-#458, #463, #466.
+**Next:** finish step 5 and release `ehosctl` with it.
+Open follow-ups: #450, #451, #452, #458, #463, #466.
 
 ## Context
 
