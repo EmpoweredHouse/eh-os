@@ -76,7 +76,14 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
       respond(conn, 200, conn.assigns.body)
     end)
 
-    limits = [%{"type" => "Container", "max" => %{"memory" => "1Gi"}}]
+    limits = [
+      %{
+        "type" => "Container",
+        "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+        "default" => %{"memory" => "256Mi"},
+        "max" => %{"memory" => "1Gi"}
+      }
+    ]
 
     assert :ok =
              Kubernetes.apply_environment(%Environment{

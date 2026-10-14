@@ -198,7 +198,14 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
   @tag evidence: "D-98"
   test "takes a quota and limits, shows them, gives them back with null, and refuses one above the ceiling",
        c do
-    limits = [%{"type" => "Container", "max" => %{"memory" => "2Gi"}}]
+    limits = [
+      %{
+        "type" => "Container",
+        "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+        "default" => %{"memory" => "256Mi"},
+        "max" => %{"memory" => "2Gi"}
+      }
+    ]
 
     assert %{"template" => %{"quota" => %{"pods" => "10"}, "limits" => ^limits}} =
              c.conn

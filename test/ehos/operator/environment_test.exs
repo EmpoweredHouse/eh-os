@@ -31,7 +31,14 @@ defmodule Ehos.Operator.EnvironmentTest do
                    "ehosCa" => true,
                    "ephemeral" => %{
                      "quota" => %{"pods" => "6", "requests.cpu" => "500m"},
-                     "limits" => [%{"type" => "Container", "max" => %{"memory" => "1Gi"}}],
+                     "limits" => [
+                       %{
+                         "type" => "Container",
+                         "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+                         "default" => %{"memory" => "256Mi"},
+                         "max" => %{"memory" => "1Gi"}
+                       }
+                     ],
                      "ceiling" => %{"pods" => "20", "requests.cpu" => "2"}
                    }
                  })

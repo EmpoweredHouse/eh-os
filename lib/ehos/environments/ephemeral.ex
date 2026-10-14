@@ -104,24 +104,17 @@ defmodule Ehos.Environments.Ephemeral do
     end)
   end
 
-  # D-98: the ceiling first, held to itself so each of its values is a quantity, then the quota
-  # to it and the limits to the quota.
+  # D-98: as the operator holds them (`Ehos.Cluster.Quota.settings/3`).
   defp resources(object, given) do
-    ceiling = Quota.normalized(Map.get(object, "ceiling", @defaults.ceiling))
-    quota = Quota.normalized(Map.get(object, "quota", @defaults.quota))
-    limits = Quota.normalized_limits(Map.get(object, "limits", @defaults.limits))
-
-    # The ceiling's keys the quota leaves out keep the ceiling's values, so none is unbounded.
-    with :ok <- refused_as("ceiling", Quota.check(ceiling, ceiling)),
-         :ok <- refused_as("quota", Quota.check(quota, ceiling)),
-         quota = Quota.filled(quota, ceiling),
-         :ok <- refused_as("limits", Quota.check_limits(limits, quota)) do
-      {:ok, Map.merge(given, %{quota: quota, limits: limits, ceiling: ceiling})}
+    case Quota.settings(
+           Map.get(object, "ceiling", @defaults.ceiling),
+           Map.get(object, "quota", @defaults.quota),
+           Map.get(object, "limits", @defaults.limits)
+         ) do
+      {:ok, resources} -> {:ok, Map.merge(given, resources)}
+      {:error, why} -> {:error, "the ephemeral #{why}"}
     end
   end
-
-  defp refused_as(_field, :ok), do: :ok
-  defp refused_as(field, {:error, why}), do: {:error, "the ephemeral #{field}: #{why}"}
 
   @doc """
   The quota an ephemeral environment made from a template gets: the template's, key by key, over

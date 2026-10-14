@@ -118,14 +118,23 @@ defmodule EhosWeb.TemplatesLiveTest do
       template: %{
         name: "large",
         quota: %{"pods" => "10", "requests.cpu" => ""},
-        limits: ~s([{"type": "Container", "max": {"memory": "2Gi"}}])
+        limits:
+          ~s([{"type": "Container", "defaultRequest": {"cpu": "100m", "memory": "128Mi"}, "default": {"memory": "256Mi"}, "max": {"memory": "2Gi"}}])
       }
     )
     |> render_submit()
 
     template = Templates.get_template_by_name("large")
     assert template.quota == %{"pods" => "10"}
-    assert template.limits == [%{"type" => "Container", "max" => %{"memory" => "2Gi"}}]
+
+    assert template.limits == [
+             %{
+               "type" => "Container",
+               "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+               "default" => %{"memory" => "256Mi"},
+               "max" => %{"memory" => "2Gi"}
+             }
+           ]
 
     row = "#templates-#{template.id}"
     assert has_element?(view, "#{row}-quota", "pods 10")

@@ -79,12 +79,58 @@ defmodule Ehos.Cluster.QuotaTest do
 
     test "in the chart's shape, within the quota, are taken" do
       assert :ok = Quota.check_limits(@limits, %{"limits.memory" => "2Gi"})
-      assert :ok = Quota.check_limits([], %{})
+      assert :ok = Quota.check_limits([], %{"pods" => "6"})
     end
 
     test "with a container's max.memory above the quota's limits.memory are refused" do
       assert {:error, "a container's max.memory is more than the quota's limits.memory, 512Mi"} =
                Quota.check_limits(@limits, %{"limits.memory" => "512Mi"})
+    end
+
+    test "the API server would refuse, or that would leave a container refused, are refused" do
+      quota = %{"requests.cpu" => "500m", "requests.memory" => "1Gi", "limits.memory" => "2Gi"}
+
+      for {limits, message} <- [
+            # A LimitRange holds min ≤ defaultRequest ≤ default ≤ max, of each resource.
+            {[
+               %{
+                 "type" => "Container",
+                 "defaultRequest" => %{"cpu" => "100m", "memory" => "1Gi"},
+                 "default" => %{"memory" => "1Gi"},
+                 "max" => %{"memory" => "512Mi"}
+               }
+             ], "a container's default.memory is more than its max"},
+            {[
+               %{
+                 "type" => "Container",
+                 "min" => %{"cpu" => "200m"},
+                 "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+                 "default" => %{"memory" => "256Mi"}
+               }
+             ], "a container's min.cpu is more than its defaultRequest"},
+            # What a container is given by default is within its namespace's quota.
+            {[
+               %{
+                 "type" => "Container",
+                 "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+                 "default" => %{"memory" => "3Gi"}
+               }
+             ], "a container's default.memory is more than the quota's limits.memory, 2Gi"},
+            # A quota on requests refuses a container naming none, unless the limits give one.
+            {[],
+             "give no default for limits.memory, which the quota bounds, so a container naming none would be refused"},
+            {[%{"type" => "Container", "default" => %{"memory" => "256Mi"}}],
+             "give no default for requests.cpu, which the quota bounds, so a container naming none would be refused"}
+          ] do
+        assert {:error, ^message} = Quota.check_limits(limits, quota)
+      end
+
+      # A default limit is a default request too, as Kubernetes takes it.
+      assert :ok =
+               Quota.check_limits(
+                 [%{"type" => "Container", "default" => %{"cpu" => "100m", "memory" => "256Mi"}}],
+                 quota
+               )
     end
 
     test "of another shape are refused" do

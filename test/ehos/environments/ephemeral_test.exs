@@ -97,7 +97,7 @@ defmodule Ehos.Environments.EphemeralTest do
             {~s({"ceiling": {"pods": "lots"}}), "the ephemeral ceiling: pods is not a quantity"},
             {~s({"limits": [{"type": "Pod"}]}),
              "the ephemeral limits: holds items of type Container only"},
-            {~s({"limits": [{"type": "Container", "max": {"memory": "3Gi"}}]}),
+            {~s({"limits": [{"type": "Container", "defaultRequest": {"cpu": "100m", "memory": "128Mi"}, "default": {"memory": "256Mi"}, "max": {"memory": "3Gi"}}]}),
              "the ephemeral limits: a container's max.memory is more than the quota's limits.memory"}
           ] do
         assert {:error, message} = Ephemeral.settings(json)
@@ -108,10 +108,14 @@ defmodule Ehos.Environments.EphemeralTest do
     @tag evidence: "D-98"
     test "take a quota, limits and a ceiling, each value a string as a quota writes it" do
       json =
-        ~s({"ceiling": {"pods": 40, "limits.memory": "8Gi"}, "quota": {"pods": 40}, "limits": []})
+        ~s({"ceiling": {"pods": 40, "limits.memory": "8Gi"}, "quota": {"pods": 40}, "limits": [{"type": "Container", "default": {"memory": 1073741824}}]})
 
-      assert {:ok, %{ceiling: %{"pods" => "40"}, quota: %{"pods" => "40"}, limits: []}} =
-               Ephemeral.settings(json)
+      assert {:ok,
+              %{
+                ceiling: %{"pods" => "40"},
+                quota: %{"pods" => "40", "limits.memory" => "8Gi"},
+                limits: [%{"default" => %{"memory" => "1073741824"}}]
+              }} = Ephemeral.settings(json)
     end
 
     @tag evidence: "D-98"
@@ -145,11 +149,28 @@ defmodule Ehos.Environments.EphemeralTest do
       assert {:ok, [%{"type" => "Container", "max" => %{"memory" => "1Gi"}}]} =
                Ephemeral.limits(nil, quota)
 
-      mine = [%{"type" => "Container", "default" => %{"cpu" => "200m"}}]
+      mine = [
+        %{
+          "type" => "Container",
+          "defaultRequest" => %{"cpu" => "200m", "memory" => "128Mi"},
+          "default" => %{"memory" => "256Mi"}
+        }
+      ]
+
       assert {:ok, ^mine} = Ephemeral.limits(mine, quota)
 
       assert {:error, _} =
-               Ephemeral.limits([%{"type" => "Container", "max" => %{"memory" => "4Gi"}}], quota)
+               Ephemeral.limits(
+                 [
+                   %{
+                     "type" => "Container",
+                     "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+                     "default" => %{"memory" => "256Mi"},
+                     "max" => %{"memory" => "4Gi"}
+                   }
+                 ],
+                 quota
+               )
     end
 
     test "an expiry is the default without one, and refused past the maximum or below a minute" do
@@ -323,7 +344,14 @@ defmodule Ehos.Environments.EphemeralTest do
         Templates.create(c.admin, %{
           "name" => "large",
           "quota" => %{"pods" => "10"},
-          "limits" => [%{"type" => "Container", "max" => %{"memory" => "512Mi"}}]
+          "limits" => [
+            %{
+              "type" => "Container",
+              "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+              "default" => %{"memory" => "256Mi"},
+              "max" => %{"memory" => "512Mi"}
+            }
+          ]
         })
 
       {:ok, _} = Templates.bind(c.admin, large, c.resource)
@@ -336,7 +364,14 @@ defmodule Ehos.Environments.EphemeralTest do
                "pods" => "10"
              }
 
-      assert environment.limits == [%{"type" => "Container", "max" => %{"memory" => "512Mi"}}]
+      assert environment.limits == [
+               %{
+                 "type" => "Container",
+                 "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+                 "default" => %{"memory" => "256Mi"},
+                 "max" => %{"memory" => "512Mi"}
+               }
+             ]
 
       # A later change to the template moves no environment made from it.
       {:ok, _} = Templates.update(c.admin, large, %{"quota" => %{"pods" => "12"}})

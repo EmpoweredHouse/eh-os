@@ -169,20 +169,13 @@ defmodule Ehos.Operator.Environment do
     with {:ok, given} <- fetch(map, "ephemeral", &is_map/1, "an object"),
          {:ok, ceiling} <- fetch(given, "ceiling", &is_map/1, "an object"),
          {:ok, quota} <- fetch(given, "quota", &is_map/1, "an object"),
-         {:ok, limits} <- fetch(given, "limits", &is_list/1, "a list"),
-         ceiling = Quota.normalized(ceiling),
-         quota = Quota.normalized(quota),
-         limits = Quota.normalized_limits(limits),
-         :ok <- ephemeral_held(Quota.check(ceiling, ceiling), "ceiling"),
-         :ok <- ephemeral_held(Quota.check(quota, ceiling), "quota"),
-         quota = Quota.filled(quota, ceiling),
-         :ok <- ephemeral_held(Quota.check_limits(limits, quota), "limits") do
-      {:ok, %{quota: quota, limits: limits, ceiling: ceiling}}
+         {:ok, limits} <- fetch(given, "limits", &is_list/1, "a list") do
+      case Quota.settings(ceiling, quota, limits) do
+        {:ok, ephemeral} -> {:ok, ephemeral}
+        {:error, why} -> {:error, "ephemeral.#{why}"}
+      end
     end
   end
-
-  defp ephemeral_held(:ok, _field), do: :ok
-  defp ephemeral_held({:error, why}, field), do: {:error, "ephemeral.#{field}: #{why}"}
 
   @doc """
   The quota and limits an environment's namespace gets, from its `EhosEnvironment`'s spec: an
@@ -211,6 +204,9 @@ defmodule Ehos.Operator.Environment do
       {:error, why} -> {:error, "QuotaRefused", "The environment's quota or limits: #{why}."}
     end
   end
+
+  def resources(%{"limits" => _limits}, %__MODULE__{}),
+    do: {:error, "QuotaRefused", "The environment's limits name no quota to hold them to."}
 
   def resources(_ephemeral_spec, %__MODULE__{ephemeral: ephemeral}),
     do: {:ok, ephemeral.quota, ephemeral.limits}

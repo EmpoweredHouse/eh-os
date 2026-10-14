@@ -86,7 +86,15 @@ defmodule Ehos.Cluster.EnvironmentTest do
        %{tmp_dir: dir} do
     within = "cluster-test-#{System.unique_integer([:positive])}"
     above = "cluster-test-#{System.unique_integer([:positive])}"
-    limits = [%{"type" => "Container", "max" => %{"memory" => "512Mi"}}]
+
+    limits = [
+      %{
+        "type" => "Container",
+        "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+        "default" => %{"memory" => "256Mi"},
+        "max" => %{"memory" => "512Mi"}
+      }
+    ]
 
     for {name, quota} <- [
           {within, @within},

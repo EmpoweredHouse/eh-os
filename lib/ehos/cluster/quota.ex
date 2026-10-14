@@ -131,7 +131,8 @@ defmodule Ehos.Cluster.Quota do
   """
   @spec check_limits(term(), quota()) :: :ok | {:error, String.t()}
   def check_limits(limits, quota) when is_list(limits) and length(limits) <= @max_keys do
-    Enum.find_value(limits, :ok, &item_refused(&1, quota))
+    Enum.find_value(limits, fn item -> item_refused(item, quota) || item_inconsistent(item) end) ||
+      uncovered(limits, quota) || :ok
   end
 
   def check_limits(limits, _quota) when is_list(limits),
@@ -180,15 +181,99 @@ defmodule Ehos.Cluster.Quota do
     end)
   end
 
-  defp above_quota(%{"max" => %{"memory" => max}}, %{"limits.memory" => bound}) do
-    with {:ok, asked} <- amount(max),
-         {:ok, most} <- amount(bound),
-         true <- asked > most do
-      {:error, "a container's max.memory is more than the quota's limits.memory, #{bound}"}
-    else
-      _within -> nil
+  # What a container may be given or ask for is at most what its namespace allows: its default and
+  # max at most the quota's limits, its default request at most the quota's requests.
+  @bounded_by [
+    {"max", "limits"},
+    {"default", "limits"},
+    {"defaultRequest", "requests"}
+  ]
+
+  defp above_quota(item, quota) do
+    Enum.find_value(@bounded_by, fn {kind, scope} ->
+      Enum.find_value(@resources, fn resource ->
+        key = "#{scope}.#{resource}"
+
+        with %{^resource => asked} <- item[kind],
+             %{^key => bound} <- quota,
+             {:ok, asked} <- amount(asked),
+             {:ok, most} <- amount(bound),
+             true <- asked > most do
+          {:error, "a container's #{kind}.#{resource} is more than the quota's #{key}, #{bound}"}
+        else
+          _within -> nil
+        end
+      end)
+    end)
+  end
+
+  # As the API server holds a LimitRange: min ≤ defaultRequest ≤ default ≤ max, of each resource.
+  @order ~w(min defaultRequest default max)
+
+  defp item_inconsistent(item) do
+    Enum.find_value(@resources, fn resource ->
+      @order
+      |> Enum.flat_map(fn kind ->
+        case amount(get_in(item, [kind, resource])) do
+          {:ok, amount} -> [{kind, amount}]
+          nil -> []
+        end
+      end)
+      |> Enum.chunk_every(2, 1, :discard)
+      |> Enum.find_value(fn [{lower, a}, {higher, b}] ->
+        if a > b, do: {:error, "a container's #{lower}.#{resource} is more than its #{higher}"}
+      end)
+    end)
+  end
+
+  # A quota on requests or limits refuses a container that names none, so the limits give each a
+  # default: `requests.X` by `defaultRequest.X` or `default.X`, `limits.X` by `default.X`.
+  defp uncovered(limits, quota) do
+    covered =
+      for %{} = item <- limits,
+          {kind, resources} <- item,
+          kind in ["defaultRequest", "default"],
+          is_map(resources),
+          resource <- Map.keys(resources),
+          scope <- if(kind == "default", do: ["requests", "limits"], else: ["requests"]),
+          into: MapSet.new(),
+          do: "#{scope}.#{resource}"
+
+    quota
+    |> Map.keys()
+    |> Enum.filter(
+      &(&1 in for(scope <- ~w(requests limits), r <- @resources, do: "#{scope}.#{r}"))
+    )
+    |> Enum.sort()
+    |> Enum.find_value(fn key ->
+      if not MapSet.member?(covered, key),
+        do:
+          {:error,
+           "give no default for #{key}, which the quota bounds, so a container naming none would be refused"}
+    end)
+  end
+
+  @doc """
+  The ephemeral settings, from the chart's ceiling, quota and limits, held as the governance plane
+  and the operator both hold them at start: the ceiling an object of quantities, the quota within
+  it and filled with the keys it leaves out, the limits a container's within that quota.
+  `{:error, sentence}` names the field that is not.
+  """
+  @spec settings(term(), term(), term()) ::
+          {:ok, %{quota: quota(), limits: limits(), ceiling: quota()}} | {:error, String.t()}
+  def settings(ceiling, quota, limits) do
+    ceiling = normalized(ceiling)
+    quota = normalized(quota)
+    limits = normalized_limits(limits)
+
+    with :ok <- held(check(ceiling, ceiling), "ceiling"),
+         :ok <- held(check(quota, ceiling), "quota"),
+         quota = filled(quota, ceiling),
+         :ok <- held(check_limits(limits, quota), "limits") do
+      {:ok, %{quota: quota, limits: limits, ceiling: ceiling}}
     end
   end
 
-  defp above_quota(_item, _quota), do: nil
+  defp held(:ok, _field), do: :ok
+  defp held({:error, why}, field), do: {:error, "#{field}: #{why}"}
 end
