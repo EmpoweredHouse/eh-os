@@ -244,6 +244,13 @@ defmodule Ehos.Environments.TemplatesTest do
       assert {:ok, %Template{default: true}} =
                Templates.update(operator, template, %{"default" => true})
 
+      # Its stored quota sent again, as a number, is no change to it.
+      assert {:ok, %Template{quota: %{"pods" => "10"}}} =
+               Templates.update(operator, Repo.get!(Template, template.id), %{
+                 "seed_profile" => "demo",
+                 "quota" => %{"pods" => 10}
+               })
+
       assert {:error, %Ecto.Changeset{errors: [quota: {"pods is more than the ceiling's 8", _}]}} =
                Templates.update(operator, Repo.get!(Template, template.id), %{
                  "quota" => %{"pods" => "9"}

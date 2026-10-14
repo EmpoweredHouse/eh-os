@@ -94,15 +94,16 @@ defmodule Ehos.Environments.Template do
 
   # Held to the ceiling only when the change gives them: a ceiling the chart lowered since never
   # stops a change to anything else. An empty quota or limits is the installation's, as nil.
+  # Normalized first, so the stored quota sent again in another form, `10` for `"10"`, is no change.
   defp resources(changeset) do
-    if changed?(changeset, :quota) or changed?(changeset, :limits) do
+    changeset =
       changeset
       |> update_change(:quota, &empty_as_nil(Quota.normalized(&1)))
       |> update_change(:limits, &empty_as_nil(Quota.normalized_limits(&1)))
-      |> held_to_ceiling()
-    else
-      changeset
-    end
+
+    if changed?(changeset, :quota) or changed?(changeset, :limits),
+      do: held_to_ceiling(changeset),
+      else: changeset
   end
 
   defp held_to_ceiling(changeset) do
