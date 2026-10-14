@@ -182,10 +182,15 @@ processors:
           - flatten(attributes, depth=10)
           - delete_matching_keys(attributes, "^$")
           - *credentials
-      # An instrumentation scope's attributes, which a workload sets as it likes: credentials, as
-      # on the resource (#463).
+      # An instrumentation scope's attributes, which a workload sets as it likes: the collector's own
+      # names and credentials, as on a record (#463).
       - context: scope
-        statements: *redact
+        statements: &scope
+          - delete_matching_keys(attributes, "^$")
+          - flatten(attributes, depth=10)
+          - delete_matching_keys(attributes, "^$")
+          - *reserved
+          - *credentials
     # A span's events are redacted as the span is. Its links are not: OTTL has no context for them
     # (#433), and EHOS sends none of its own.
     trace_statements:
@@ -196,7 +201,7 @@ processors:
       - context: resource
         statements: *redact
       - context: scope
-        statements: *redact
+        statements: *scope
   batch:
     send_batch_size: 1024
     send_batch_max_size: 2048

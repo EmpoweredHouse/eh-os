@@ -253,9 +253,10 @@ dataResources:
     # certificates it signed still verify; a new key is a rotation the chart's README describes.
     duration: 87600h
   # -- Where the instances reach the Kubernetes API, whose Service each instance's manager uses. The
-  # log collector reads the API server's own addresses from the cluster when the chart is installed
-  # or upgraded, so a control plane whose address changes needs it applied again; a render without
-  # the cluster (`helm template`, Argo CD) gives the collector these instead.
+  # instances, the log collector and OpenBao read the API server's own addresses from the cluster
+  # when the chart is installed or upgraded, so a control plane whose address changes needs it
+  # applied again: until then an instance that restarts cannot read its Cluster and does not come
+  # back. A render without the cluster (`helm template`, Argo CD) gives them these instead.
   # The API server's own addresses and port, not the Service's: kube-router evaluates a rule after
   # the Service's translation. `0.0.0.0/0` admits any address on that port; name the API server's
   # addresses to narrow it.

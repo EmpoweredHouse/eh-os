@@ -15,7 +15,6 @@ the cluster's network. Deleting one is a deliberate `kubectl delete`.
 {{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
 {{- if $instances }}
 {{- $data := include "ehos.dataNamespace" . -}}
-{{- $settings := .Values.dataResources | default dict -}}
 apiVersion: v1
 kind: Namespace
 metadata:

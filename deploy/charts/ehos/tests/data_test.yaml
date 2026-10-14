@@ -298,3 +298,22 @@ tests:
             ports:
               - port: 6443
                 protocol: TCP
+
+  # #451: without a cluster to read, as in `helm template`, the addresses dataResources.apiServer
+  # names.
+  - it: lets ehos-data reach the addresses dataResources.apiServer names when there is no cluster
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-to-dns-and-api
+    set:
+      dataResources.apiServer.cidrs: ["10.0.0.1/32"]
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 10.0.0.1/32
+            ports:
+              - port: 6443
+                protocol: TCP

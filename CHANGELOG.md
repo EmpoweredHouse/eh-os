@@ -92,6 +92,11 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- The data instances in `ehos-data` reach the Kubernetes API server's own addresses alone, read
+  from the cluster at install or upgrade, as the log collector and OpenBao do; any address on 6443
+  before. `dataResources.apiServer` applies only to a render without the cluster (#451).
+- EHOS's log collector drops credentials and the names it sets itself from an instrumentation
+  scope's attributes, as it does from a line's, a span's and a resource's (#463).
 - EHOS's log collector drops a request's query string, `url.query`, `url.full`, `http.target` and
   `http.url` in any case, nested or in a list, from every span and line before keeping or sending it
   on, as it drops attributes named like a credential. A sign-in callback's `code` and `state`, a
