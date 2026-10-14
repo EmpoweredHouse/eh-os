@@ -1017,16 +1017,16 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # D-100: an ephemeral environment's data, dropped before what reaches it goes. First its entry in
-  # the apps Database, so CloudNativePG does not make the schema again; then the schema, by the
-  # reclaim Job as its owner, in the environment's namespace, which waits for this deployment to go
-  # (`Ehos.Operator.EnvironmentController`); then both roles, which CloudNativePG drops once their
-  # objects go with `delete`; then their passwords in ehos-data. Each step is skipped once done, so
-  # a pass that stopped is finished by the next, and the finalizer is held until all are. The Job
-  # is skipped once both roles' objects are gone: they go only after it succeeded, and it could not
-  # log in without their passwords. Only in an environment that says it is ephemeral, and only a
-  # schema no other deployment names: `ehos_<app>_<env>` writes `-` as `_`, so two bindings can
-  # name one schema.
+  # D-100, D-101: an ephemeral environment's data, dropped before what reaches it goes. First its
+  # entry in the apps Database, so CloudNativePG does not make the schema again; then the schema,
+  # by the reclaim Job as its owner, in the environment's namespace, which waits for this
+  # deployment to go (`Ehos.Operator.EnvironmentController`); then both roles, which CloudNativePG
+  # drops once their objects go with `delete`; then their passwords in ehos-data. Each step is
+  # skipped once done, so a pass that stopped is finished by the next, and the finalizer is held
+  # until all are. The Job is skipped once both roles' objects are gone: they go only after it
+  # succeeded, and it could not log in without their passwords. Only in an environment that says
+  # it is ephemeral, and only a schema no other deployment names: `ehos_<app>_<env>` writes `-` as
+  # `_`, so two bindings can name one schema.
   defp reclaimed(conn, resource) do
     with %Binding{reclaim: true} = binding <- valid_binding(resource),
          :reclaim <- production_kept(conn, binding),
