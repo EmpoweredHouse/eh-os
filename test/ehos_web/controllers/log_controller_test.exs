@@ -156,6 +156,6 @@ defmodule EhosWeb.LogControllerTest do
     assert %{"message" => message} =
              c.conn |> as(c.reader) |> get(~p"/api/v1/platform/logs") |> json_response(403)
 
-    assert message =~ "at the whole platform"
+    assert message =~ "ehos.platform_telemetry.read at the whole platform"
   end
 end

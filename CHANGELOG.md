@@ -11,6 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- `ehos.log_reader`, a role that reads an application's logs and nothing else, bound for the
+  whole platform, one application or one application in one environment. `ehos.telemetry.read`
+  says what an application's logs may hold: its users' data and a crashed process's state (D-102,
+  #489).
 - Ephemeral environments belong to an application (D-98). Whoever holds `ehos.application.deploy`
   on it makes one from a template, which gives it its default bindings, and extends it, in the
   console, through `POST /api/v1/environments` with `type: ephemeral` and `application`, and
@@ -46,8 +50,9 @@ GitHub (`docs/releases.md`).
   `GET /api/v1/applications/:name/environments/:environment/logs`, and EHOS's own through
   `GET /api/v1/platform/logs`, newest first and a page at a time, narrowed to a deployment, a time
   or a text; without a time, the last hour. Reading needs the new capability
-  `ehos.telemetry.read` there, or at the whole platform for EHOS's own;
-  `ehos.application_administrator` and `ehos.platform_operator` hold it. Every reading is in the
+  `ehos.telemetry.read` there, held by `ehos.application_administrator` and `ehos.log_reader`;
+  EHOS's own need `ehos.platform_telemetry.read` at the whole platform, held by
+  `ehos.platform_operator`, which reads no application's (D-102, #489). Every reading is in the
   audit record as `telemetry.read`, without its lines; a store that does not answer is
   `503 logs_unavailable` (#464).
 - The console reads the same logs: an application's in each environment where one may read them,

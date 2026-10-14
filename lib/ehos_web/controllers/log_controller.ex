@@ -5,7 +5,8 @@ defmodule EhosWeb.LogController do
 
   - `GET /api/v1/applications/:name/environments/:environment/logs`, an application's in one
     environment, for whoever holds `ehos.telemetry.read` there;
-  - `GET /api/v1/platform/logs`, EHOS's own, for whoever holds it at the whole platform.
+  - `GET /api/v1/platform/logs`, EHOS's own, for whoever holds `ehos.platform_telemetry.read` at
+    the whole platform (D-102).
 
   Both take `deployment` (an application's only), `since`, `grep`, `limit` and `after`, and answer
   the newest lines first, a page at a time, the next one named in a `Link` header.
@@ -197,7 +198,7 @@ defmodule EhosWeb.LogController do
       conn,
       :forbidden,
       :forbidden,
-      "Reading #{whose(about)} needs ehos.telemetry.read#{where(about)}."
+      "Reading #{whose(about)} needs #{Telemetry.capability(target(about))}#{where(about)}."
     )
   end
 
@@ -237,6 +238,10 @@ defmodule EhosWeb.LogController do
     do: "#{about.application}'s logs in #{environment}"
 
   defp whose(_platform), do: "EHOS's own logs"
+
+  # Only whether the reading is an application's or EHOS's own, for the capability it needs.
+  defp target(%{environment: _environment}), do: {:application, nil, nil}
+  defp target(_platform), do: :platform
 
   defp where(%{environment: _environment}), do: " for it there"
   defp where(_platform), do: " at the whole platform"

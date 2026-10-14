@@ -112,6 +112,30 @@ defmodule Ehos.TelemetryFollowTest do
              latest()
   end
 
+  @tag evidence: "D-102"
+  test "of EHOS's own logs, by the platform operator, ends once that binding is removed", _c do
+    operator = person_fixture()
+    binding = bind_role(operator, "ehos.platform_operator")
+    operator = Scope.for_person(operator)
+
+    store!([])
+    {:ok, follower} = Telemetry.follow(operator, :platform, %{})
+    assert_receive {:tail, _path, headers, _form}, 2_000
+    assert {"accountid", "2"} in headers
+
+    Repo.delete!(%RoleBinding{id: binding.id})
+
+    assert_receive {Telemetry, ^follower, {:end, :refused}}, 1_000
+    assert %{outcome: :refused, capability: "ehos.platform_telemetry.read"} = latest()
+
+    assert Repo.exists?(
+             from e in Event,
+               where:
+                 e.action == "telemetry.read" and e.outcome == :allowed and
+                   e.capability == "ehos.platform_telemetry.read"
+           )
+  end
+
   test "ends sooner when what opened it ends sooner", c do
     store!([])
 

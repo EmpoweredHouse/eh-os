@@ -436,6 +436,76 @@ defmodule Ehos.TelemetryTest do
     end
   end
 
+  describe "who reads which logs (D-102)" do
+    @describetag evidence: "D-102"
+
+    test "the platform operator reads EHOS's own, and no application's", c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      operator = Scope.for_person(operator)
+
+      store_answers([line("2026-10-13T10:00:00Z", "operator up")])
+      assert {:ok, %{lines: [_line]}} = Telemetry.read(operator, :platform, %{})
+      assert latest("telemetry.read").capability == "ehos.platform_telemetry.read"
+      assert Telemetry.platform_readable?(operator)
+
+      store_untouched()
+
+      assert Telemetry.read(operator, {c.application.name, c.staging.name}, %{}) ==
+               {:error, :forbidden}
+
+      # FM-21: the refusal is recorded, with the capability it lacked.
+      assert %{outcome: :refused, capability: "ehos.telemetry.read"} = latest("telemetry.read")
+      refute Telemetry.readable?(operator, c.application, c.staging)
+    end
+
+    test "the log reader at the whole platform reads every application's, and not EHOS's own",
+         c do
+      reader = person_fixture()
+      bind_role(reader, "ehos.log_reader")
+      reader = Scope.for_person(reader)
+
+      store_answers([line("2026-10-13T10:00:00Z", "up")])
+
+      assert {:ok, %{lines: [_line]}} =
+               Telemetry.read(reader, {c.application.name, c.production.name}, %{})
+
+      store_untouched()
+      assert Telemetry.read(reader, :platform, %{}) == {:error, :forbidden}
+
+      assert %{outcome: :refused, capability: "ehos.platform_telemetry.read"} =
+               latest("telemetry.read")
+
+      refute Telemetry.platform_readable?(reader)
+    end
+
+    test "a refusal of an application that is none is recorded as the application's capability",
+         c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      store_untouched()
+
+      assert Telemetry.read(Scope.for_person(operator), {"nothing-here", c.staging.name}, %{}) ==
+               {:error, :forbidden}
+
+      assert %{outcome: :refused, capability: "ehos.telemetry.read"} = latest("telemetry.read")
+    end
+
+    test "the log reader bound on one environment reads that one alone", c do
+      reader = person_fixture()
+      bind_role(reader, "ehos.log_reader", {:application, c.application.id, c.staging.id})
+      reader = Scope.for_person(reader)
+
+      store_answers([line("2026-10-13T10:00:00Z", "up")])
+      assert {:ok, _} = Telemetry.read(reader, {c.application.name, c.staging.name}, %{})
+
+      store_untouched()
+
+      assert Telemetry.read(reader, {c.application.name, c.production.name}, %{}) ==
+               {:error, :forbidden}
+    end
+  end
+
   describe "the store" do
     # D-94: only Ehos.Telemetry.Store knows where the store is and how it is asked.
     test "is named by no other module" do

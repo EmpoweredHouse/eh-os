@@ -408,7 +408,9 @@ piece of work across applications, as EHOS decides from their roles and without 
 - `ehos.telemetry.read`, bindable for the whole platform, per application or per application ×
   environment, and one function behind the console's log page, `/api/v1` and `ehosctl logs <app>
   --env <env>`, which reads the store, with `--deployment`, `--since`, `--grep` and `--follow`
-  within the one application × environment; EHOS's own logs (`ehosctl logs --platform`) need it at platform scope. Where the installation turns the store off, these say that logs are read at
+  within the one application × environment; EHOS's own logs (`ehosctl logs --platform`) need
+  `ehos.platform_telemetry.read` at platform scope, which reads no application's
+  ([D-102](adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)). Where the installation turns the store off, these say that logs are read at
   its external destination, which EHOS does not query.
 - Traces are collected and kept if the chosen store holds them, sent on if a destination is bound,
   and dropped otherwise; reading them through EHOS is a later decision.

@@ -36,7 +36,7 @@ defmodule Ehos.AuthorityTest do
       # infrastructure.
       does_not =
         ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read
-           ehos.telemetry.read)
+           ehos.telemetry.read ehos.platform_telemetry.read)
 
       assert Enum.sort(opens ++ does_not) == Enum.sort(Enum.map(Authority.catalogue(), & &1.name))
     end
@@ -68,7 +68,7 @@ defmodule Ehos.AuthorityTest do
       refute Authority.allowed?(reader, "ehos.people.manage", :platform)
     end
 
-    test "the administrator holds every capability, and the other roles hold D-31's, D-54's and D-93's" do
+    test "the administrator holds every capability, and the other roles hold D-31's, D-54's, D-93's and D-102's" do
       roles = Authority.roles()
 
       assert Enum.sort(roles["ehos.administrator"]) ==
@@ -86,9 +86,12 @@ defmodule Ehos.AuthorityTest do
                "ehos.application.deploy",
                "ehos.audit.read",
                "ehos.environment.manage",
-               "ehos.resource.manage",
-               "ehos.telemetry.read"
+               "ehos.platform_telemetry.read",
+               "ehos.resource.manage"
              ]
+
+      # D-102: an application's logs are read through a role bound for that alone.
+      assert roles["ehos.log_reader"] == ["ehos.telemetry.read"]
     end
 
     test "a capability that is not in the catalogue is refused" do

@@ -4,10 +4,11 @@ defmodule Ehos.Telemetry do
   own. The console's Logs view and `/api/v1`'s logs call the same functions, so both read the same
   lines and are refused alike (P-4).
 
-  A reading needs `ehos.telemetry.read` at the application × environment it reads, or at the whole
-  platform for EHOS's own. The store is asked only for the tenant and the stream fields of the
-  scope just checked (`Ehos.Telemetry.Store`); what a person sends goes into the query alone,
-  which those bound.
+  A reading needs `ehos.telemetry.read` at the application × environment it reads, or
+  `ehos.platform_telemetry.read` at the whole platform for EHOS's own (D-102): reading an
+  application's logs is never a side effect of running the platform. The store is asked only for
+  the tenant and the stream fields of the scope just checked (`Ehos.Telemetry.Store`); what a
+  person sends goes into the query alone, which those bound.
 
   Every reading is recorded as `telemetry.read`: a refusal, and an accepted reading with its scope
   and filters, never a line. A name that is none is told only to someone who could read whatever
@@ -28,6 +29,7 @@ defmodule Ehos.Telemetry do
   alias Ehos.Telemetry.{Follower, Query, Store}
 
   @capability "ehos.telemetry.read"
+  @platform_capability "ehos.platform_telemetry.read"
 
   # D-93: EHOS's own lines are its application, as the collector names them.
   @platform_stream %{"ehos.application" => "ehos"}
@@ -139,12 +141,12 @@ defmodule Ehos.Telemetry do
       start_offset: opts |> Keyword.get(:start_offset, 0) |> min(@max_start_offset) |> max(0),
       ends_at: Keyword.get(opts, :ends_at),
       # FM-20 for a tail: asked again while it runs, and a refusal is recorded as one.
-      still_allowed?: fn -> Authority.allowed?(principal, @capability, reading.at) end,
+      still_allowed?: fn -> Authority.allowed?(principal, capability(reading.at), reading.at) end,
       # Once, when the store has answered or has not, or the binding has gone.
       record: fn
         :allowed ->
           Audit.allowed!(scope, "telemetry.read",
-            capability: @capability,
+            capability: capability(reading.at),
             scope: reading.at,
             details: details
           )
@@ -213,10 +215,19 @@ defmodule Ehos.Telemetry do
 
   @doc "Whether `scope` may read EHOS's own logs."
   @spec platform_readable?(Scope.t() | nil) :: boolean()
-  def platform_readable?(scope), do: Authority.allowed?(principal(scope), @capability, :platform)
+  def platform_readable?(scope),
+    do: Authority.allowed?(principal(scope), @platform_capability, :platform)
+
+  @doc """
+  The capability that reads the logs at `at` (D-102): EHOS's own at the whole platform are read
+  with one of their own, which reads no application's.
+  """
+  @spec capability(Authority.scope()) :: Authority.capability()
+  def capability(:platform), do: @platform_capability
+  def capability(_application), do: @capability
 
   defp may_read(scope, at, given) do
-    if Authority.allowed?(principal(scope), @capability, at) do
+    if Authority.allowed?(principal(scope), capability(at), at) do
       :ok
     else
       _ = refuse(scope, :missing_capability, at, given)
@@ -240,7 +251,8 @@ defmodule Ehos.Telemetry do
     if Enum.any?(Authority.scopes(principal(scope), @capability), &Authority.contains?(&1, at)) do
       {:error, :not_found}
     else
-      _ = refuse(scope, :missing_capability, at, given)
+      # An application's name, so the capability it lacked is the application's, wherever `at` is.
+      _ = refuse(scope, :missing_capability, at, given, @capability)
       {:error, :forbidden}
     end
   end
@@ -298,7 +310,7 @@ defmodule Ehos.Telemetry do
 
         _ =
           Audit.allowed!(scope, "telemetry.read",
-            capability: @capability,
+            capability: capability(at),
             scope: at,
             details: Map.put(details, "lines", length(lines))
           )
@@ -351,10 +363,10 @@ defmodule Ehos.Telemetry do
     |> Map.reject(fn {_key, value} -> is_nil(value) end)
   end
 
-  defp refuse(scope, reason, at, details),
+  defp refuse(scope, reason, at, details, capability \\ nil),
     do:
       Audit.refused(scope, "telemetry.read", reason,
-        capability: @capability,
+        capability: capability || capability(at),
         scope: at,
         details: details
       )
