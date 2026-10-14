@@ -67,13 +67,19 @@ It deletes no `EhosDeployment`.
 
 **After it commits.**
 
-- `Ehos.Environments` deletes each withdrawn deployment's object. A refusal is logged; the decision
-  stands.
-- Each pass of the deployment poller calls `Ehos.Environments.settle_teardowns/1` with the objects
-  it listed. It deletes any object of a deployment withdrawn with a removed environment that is
-  still there and not being deleted: one whose deletion was refused, or one the writer wrote after
-  the teardown. It deletes a removed environment's resource bindings once no listed object names
-  their schema. Until then the binding keeps the name, and no other binding can claim it.
+- `Ehos.Environments` deletes the object of each of the environment's deployments, whatever its
+  state: one that failed wrote an object too, and nothing else would delete it. A refusal is
+  logged; the decision stands.
+- Each pass of the deployment poller calls `Ehos.Environments.settle_teardowns/2` with the
+  objects it listed and when it listed them. It deletes any object, not being deleted, whose spec
+  names a deployment of a removed environment: one whose deletion was refused, or one the writer
+  wrote after the teardown. An object is matched by the deployment its spec names, never by its
+  name: an environment's name comes back once it is removed, and the same application deployed in
+  a new environment of that name writes an object of the same name.
+- The same pass deletes a removed environment's resource bindings once no listed object names their
+  schema, and only for an environment removed a minute or more before the listing. A write that
+  passed its check before the teardown committed has landed by then, so its object is in the
+  listing. Until then the binding keeps the name, and no other binding can claim it.
 - Every `EhosDeployment` carries the label `ehos.empowered.house/schema`, naming its schema.
 
 **The operator**, when a deployment whose spec asks `reclaim: delete` is deleted:
@@ -82,20 +88,25 @@ It deletes no `EhosDeployment`.
    that is production, has no type, or is not found keeps its data, and the finalizer is released;
 2. drops nothing while another `EhosDeployment` that is not being deleted carries the same schema
    label. It holds the finalizer (`SchemaShared`) and tries again;
-3. removes the schema's entry from the `apps` `Database` first, so CloudNativePG does not make the
+3. changes nothing while a role object still there is not this binding's, by its labels, or was
+   not made labelled to be dropped (`RoleKept`);
+4. removes the schema's entry from the `apps` `Database`, so CloudNativePG does not make the
    schema again;
-4. runs the reclaim Job, unless both roles' objects are already gone. They go only after the Job
+5. runs the reclaim Job, unless both roles' objects are already gone. They go only after the Job
    succeeded, and without their passwords it could not log in;
-5. sets each role's reclaim policy to `delete`, deletes its object, and waits until CloudNativePG
+6. sets each role's reclaim policy to `delete`, deletes its object, and waits until CloudNativePG
    has dropped the role and let the object go;
-6. deletes the roles' passwords in `ehos-data`.
+7. deletes the roles' passwords in `ehos-data`.
 
 **The role says it may be dropped.** A `DatabaseRole` made for a binding whose spec asks
 `reclaim: delete` carries the label `ehos.empowered.house/reclaim: delete` from its creation. The
 admission policy lets the operator set `databaseRoleReclaimPolicy: delete` only on a role that
 carries that label, and carried it before the update. The label never changes on an update, so a
-production role cannot be given it later. The governance plane writes `reclaim: delete` only in an
-ephemeral environment that belongs to an application.
+production role cannot be given it later. The operator may delete a role's object only once it
+carries the label and is set to `delete`, so a kept role's object cannot be deleted and made
+again, labelled, for the same PostgreSQL role, which CloudNativePG would adopt by name. The
+governance plane writes `reclaim: delete` only in an ephemeral environment that belongs to an
+application.
 
 ### Consequences
 
@@ -103,19 +114,31 @@ ephemeral environment that belongs to an application.
   commits always finishes, by the next passes if not at once.
 - Good, because a schema's name stays reserved until its data is gone, so production cannot adopt
   a schema that is being dropped.
-- Good, because production's data is now protected three times: the governance plane never asks to
-  drop it, the operator needs an environment that says it is ephemeral, and the admission policy
-  refuses `delete` on a role not made for it.
+- Good, because production's data is now protected in three places: the governance plane never
+  asks to drop it, the operator needs an environment that says it is ephemeral and roles made to
+  be dropped, and the admission policy refuses `delete` on a role that was not made labelled. The
+  last guards roles that already exist. It cannot tell a new production role from an ephemeral
+  one, since a role's object does not say its environment's type, so it does not stop an
+  operator that labels a new production role.
 - Bad, because a removed environment's resource bindings outlive it. Until no object names the
   schema, a list of bindings shows them. They name a removed environment and nothing can use them.
 - Bad, because an environment deleted by hand before its deployments (no `EhosEnvironment` left)
   keeps its data, which then needs a person. D-100 dropped it. Losing production data by mistake is
   worse than keeping test data by mistake.
-- Bad, because two deployments whose schemas collide wait for each other. The data of the one
-  removed first is dropped only when the other goes. The collision is itself refused at binding by
-  D-63's `schema_taken`, so this needs a binding made before that check.
+- Neutral: two deployments whose schemas collide share the role objects, which carry the labels
+  of the binding that made them. The other's reclaim finds a role that is not its own, or not
+  made to be dropped, and keeps the data. So a production schema is never dropped by an ephemeral
+  deployment that collides with it, even after production's deployment goes. The collision is
+  itself refused at binding by D-63's `schema_taken`, and by the unique index on
+  `resource_bindings.schema`, so this needs a binding made before those checks.
+- Bad, because the labels the operator relies on (`ehos.empowered.house/schema` on an
+  `EhosDeployment`, `ehos.empowered.house/reclaim` on a role) are written only from this version
+  on. An object written earlier has neither until it is written again. That is harmless: such a
+  deployment never asks `reclaim: delete`, and the guard against a shared schema is a second one
+  behind the unique index on `resource_bindings.schema`.
 - Neutral: a reclaim Job that keeps failing is still run again on each pass, with no backoff
-  (#480).
+  (#480). An environment's type can still be changed on its object (#482), which drops nothing
+  alone, since a deployment's `reclaim` cannot change.
 
 ### Confirmation
 
@@ -123,19 +146,24 @@ ephemeral environment that belongs to an application.
   - the decision deletes no object;
   - the object is deleted outside the transaction;
   - a refused object deletion leaves the decision standing;
-  - `settle_teardowns/1` deletes a leftover object but not one being deleted, keeps a binding while
-    an object names its schema, and never touches a binding of an environment that is not removed.
+  - the object a failed deployment wrote is deleted;
+  - `settle_teardowns/2` deletes a leftover object but not one being deleted, never the object of
+    a deployment in a new environment of the same name, keeps a binding while an object names its
+    schema or within a minute of the teardown, and never touches a binding of an environment that
+    is not removed.
 - `test/ehos/operator/deployment_controller_test.exs`, "a deleted deployment that asks its data
   dropped (D-100)":
   - the entry is removed before the Job;
   - the roles are deleted and waited on;
   - the Job is skipped once both roles' objects are gone;
+  - nothing changes while a role is another binding's or was not made to be dropped;
   - the data is kept in an environment that is production, has no type, or is not found;
   - a schema another deployment names is kept;
   - a listing that fails holds the finalizer.
 - `test/cluster/operator_data_access_test.exs`, "drops with its object only a role made labelled
   to be reclaimed": on the cluster, the admission policy admits `delete` on a labelled role only,
-  and refuses adding or removing the label.
+  refuses adding or removing the label, and admits deleting a role's object only once it is
+  labelled and set to `delete`.
 - `test/cluster/teardown_test.exs`: the schema, both roles and their passwords are gone after the
   teardown, and a production environment's are kept.
 
@@ -153,7 +181,7 @@ ephemeral environment that belongs to an application.
 
 - Good, because each failure the review found is closed by the order itself, not by a check.
 - Bad, because the teardown is finished by passes after the decision, which a reader must know to
-  look for: `settle_teardowns/1`, the operator's finalizer.
+  look for: `settle_teardowns/2`, the operator's finalizer.
 
 ## More information
 
@@ -162,7 +190,8 @@ Decided under #468. It amends
 The two reviews and what each found are on #468.
 
 Follow-ups left by the same reviews: #479 (the Expirer's refused rows on extra nodes), #480 (a
-failed reclaim Job's backoff), #481 (`name_free` listing every object).
+failed reclaim Job's backoff), #481 (`name_free` listing every object), #482 (an environment's
+type unchangeable).
 
 Revisit when a non-production environment that is not ephemeral is introduced. Its data should be
 kept like production's, which this record already gives it.

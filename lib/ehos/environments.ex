@@ -328,7 +328,7 @@ defmodule Ehos.Environments do
   # D-100, D-101: in the removal's transaction, under the environment's row: every deployment that
   # may be in force there withdrawn, and what names the environment and means nothing without it
   # deleted. Its resource bindings stay, the environment removed, so no other binding takes their
-  # schemas' names while the operator drops them; `settle_teardowns/1` deletes them once no
+  # schemas' names while the operator drops them; `settle_teardowns/2` deletes them once no
   # deployment object names their schemas. Nothing here touches a deployment's object: those are
   # deleted once this commits (`deployment_objects_deleted/1`), as a deployment's are written once
   # it commits, so data is never dropped for a decision that rolled back. Deployments wait for the

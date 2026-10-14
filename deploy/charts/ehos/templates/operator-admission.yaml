@@ -206,8 +206,10 @@ spec:
     # A database is apps, owned by apps_owner, kept when its object goes, with no extension,
     # foreign data wrapper or server; the operator changes only its schemas, each named ehos_…
     # (D-63) and owned by its owner role, and never asks one dropped (ensure: absent), which would
-    # drop an application's data. D-100: it removes an ephemeral environment's entry before the
-    # reclaim Job drops the schema, and changes no entry it keeps.
+    # drop an application's data. D-100: it may remove an entry, which the reclaim does before its
+    # Job drops an ephemeral environment's schema. The rule sees only this object, so it cannot
+    # tell an ephemeral entry from production's: removing one stops CloudNativePG managing the
+    # schema and drops nothing, as no entry may ask its schema absent. It changes no entry it keeps.
     - expression: >-
         request.resource.resource != 'databases' ||
         request.operation == 'DELETE' ||
