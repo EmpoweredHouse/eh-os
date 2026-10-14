@@ -157,6 +157,11 @@ processors:
           - delete_matching_keys(attributes, "^$")
           - *reserved
           - &credentials delete_matching_keys(attributes, "(?i)(^|\\.)[^.]*(authorization|cookie|passw(or)?d|secret|token|api[_-]?key|bearer|jwt|credential|private[_-]?key|session[_-]?id)[^.]*(\\.[0-9]+)*$")
+          # A request's query string, whose values no key names: a sign-in callback's `code` and
+          # `state`, a CSRF token, a link's token. `opentelemetry_bandit` puts it on every span, with
+          # no option to leave it out, and older conventions in the target or the whole URL; matched
+          # as the credentials are, nested in a line or in a list (eh-os#485).
+          - delete_matching_keys(attributes, "(?i)(^|\\.)(url\\.query|url\\.full|http\\.target|http\\.url)(\\.[0-9]+)*$")
       # The collector's own names are on the resource, where a claim was deleted before the pod was
       # looked up; only credentials are dropped here.
       - context: resource
