@@ -121,7 +121,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       render_async(view)
 
       view
-      |> form("#environment-form", environment: %{name: "review-11", type: "ephemeral"})
+      |> form("#environment-form", environment: %{name: "review-11", type: "production"})
       |> render_submit()
 
       render_async(view)
@@ -157,7 +157,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} = live(conn, ~p"/environments")
 
       view
-      |> form("#environment-form", environment: %{name: "uat", type: "ephemeral"})
+      |> form("#environment-form", environment: %{name: "uat", type: "production"})
       |> render_submit()
 
       assert has_element?(view, "#flash-error", "could not be reached, so nothing was changed")
@@ -183,7 +183,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       view
       |> form("#environment-form",
-        environment: %{name: String.duplicate("e", 12), type: "ephemeral"}
+        environment: %{name: String.duplicate("e", 12), type: "production"}
       )
       |> render_submit()
 
@@ -199,11 +199,20 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
     test "shows no form to someone who may not create environments", %{conn: conn} do
       statuses({:ok, %{}})
-      person = platform_viewer_fixture()
+      # An application's administrator in one environment only: they see the environments, may
+      # make no production one, and no ephemeral one, which belongs to an application (D-98).
+      environment = environment_fixture(%{type: "production"})
+      version = submit_manifest!(admin())
+      person = person_fixture()
+
+      bind_role(
+        person,
+        "ehos.application_administrator",
+        {:application, version.application_id, environment.id}
+      )
 
       {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
 
-      assert has_element?(view, "#environments_empty:only-child #no-environments")
       refute has_element?(view, "#environment-form")
     end
   end
@@ -260,7 +269,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       expect(ClusterMock, :delete_environment, fn "review-6" -> :ok end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-6")
-      view |> element("#remove-environment") |> render_click()
+
+      # D-100: not without its name.
+      view |> form("#remove-environment", remove: %{confirm: "review-7"}) |> render_submit()
+      assert has_element?(view, "#flash-error", "Type the environment's name to remove it.")
+
+      view |> form("#remove-environment", remove: %{confirm: "review-6"}) |> render_submit()
 
       assert assert_redirect(view, "/environments")["info"] =~ "Removed review-6"
       assert Environments.get_environment_by_name("review-6") == nil
@@ -280,8 +294,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-9")
 
-      view |> element("#remove-environment") |> render_click()
-      assert has_element?(view, "#flash-error", "Remove its role bindings, versions and resource")
+      view |> form("#remove-environment", remove: %{confirm: "review-9"}) |> render_submit()
+      assert has_element?(view, "#flash-error", "role bindings, versions and resource")
 
       assert Environments.get_environment_by_name("review-9")
     end

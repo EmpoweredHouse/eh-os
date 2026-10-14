@@ -162,6 +162,15 @@ defmodule EhosWeb.VersionController do
 
   defp refused(conn, :no_application, name, _action), do: no_application(conn, name)
 
+  defp refused(conn, :not_its_environment, _name, _action) do
+    refuse(
+      conn,
+      :conflict,
+      :not_its_environment,
+      ApplicationLive.refusal(:not_its_environment)
+    )
+  end
+
   defp refused(conn, :not_found, _name, _action),
     do: refuse(conn, :not_found, :not_found, ApplicationLive.refusal(:not_found))
 end

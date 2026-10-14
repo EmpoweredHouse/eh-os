@@ -684,6 +684,13 @@ defmodule EhosWeb.ApplicationLive do
       # D-58: the environment was removed after the review.
       {:error, :not_found} ->
         {:noreply, socket |> not_found() |> load()}
+
+      {:error, :not_its_environment} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, refusal(:not_its_environment))
+         |> assign(:pending, nil)
+         |> load()}
     end
   end
 
@@ -730,8 +737,18 @@ defmodule EhosWeb.ApplicationLive do
   The sentence for a refused review or activation: the page's, and EHOS's API's for the same
   reason (`docs/refusals.md`). `action` is what was refused, "review" or "activate in ENVIRONMENT".
   """
-  @spec refusal(:not_found | {:forbidden, String.t()} | {:changed, String.t()}) :: String.t()
+  @spec refusal(
+          :not_found
+          | :not_its_environment
+          | {:forbidden, String.t()}
+          | {:changed, String.t()}
+        ) :: String.t()
   def refusal(:not_found), do: "That version or environment does not exist."
+
+  def refusal(:not_its_environment),
+    do:
+      "That environment is an ephemeral one of another application, which alone is put in force there."
+
   def refusal({:forbidden, action}), do: "To #{action} needs ehos.application.register there."
 
   def refusal({:changed, environment}),

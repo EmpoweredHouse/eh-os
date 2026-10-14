@@ -130,19 +130,23 @@ defmodule EhosWeb.ResourcesLiveTest do
 
     # D-58: a default binding names the environment, so it must be removable where it is shown.
     test "removes the default, after which the environment can be removed", %{conn: conn} do
-      stub(ClusterMock, :delete_environment, fn "production" -> :ok end)
-      environment = environment_fixture(%{name: "production", type: "production"})
-      default_binding_fixture(environment, resource_fixture(name: "prod-db"))
+      stub(ClusterMock, :delete_environment, fn "review-p" -> :ok end)
+      environment = environment_fixture(%{name: "review-p"})
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      default_binding_fixture(
+        environment,
+        resource_fixture(name: "test-db", serves: :non_production)
+      )
+
+      {:ok, view, _html} = live(conn, ~p"/environments/review-p")
 
       view |> element("#unbind-default") |> render_click()
 
       assert has_element?(view, "#default-resource", "None")
       assert Resources.bindings(environment) == []
 
-      view |> element("#remove-environment") |> render_click()
-      assert Environments.get_environment_by_name("production") == nil
+      view |> form("#remove-environment", remove: %{confirm: "review-p"}) |> render_submit()
+      assert Environments.get_environment_by_name("review-p") == nil
     end
 
     test "gives an application its own resource, and removes it", %{conn: conn} do
@@ -237,26 +241,21 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/environments")
 
-      # The resources offered follow the type chosen (D-57).
+      # Only what serves production is offered to a production environment (D-57); an ephemeral
+      # one takes its defaults from its template (D-98).
       assert has_element?(view, "#environment-resource option[value='#{production.id}']")
-
-      view
-      |> form("#environment-form", environment: %{name: "review-1", type: "ephemeral"})
-      |> render_change()
-
-      assert has_element?(view, "#environment-resource option[value='#{other.id}']")
-      refute has_element?(view, "#environment-resource option[value='#{production.id}']")
+      refute has_element?(view, "#environment-resource option[value='#{other.id}']")
 
       view
       |> form("#environment-form",
-        environment: %{name: "review-1", type: "ephemeral", resource: other.id}
+        environment: %{name: "eu", type: "production", resource: production.id}
       )
       |> render_submit()
 
-      environment = Environments.get_environment_by_name("review-1")
+      environment = Environments.get_environment_by_name("eu")
       assert [%{resource_id: resource_id}] = Resources.bindings(environment)
-      assert resource_id == other.id
-      assert has_element?(view, "#flash-info", "Its default resource is test-db.")
+      assert resource_id == production.id
+      assert has_element?(view, "#flash-info", "Its default resource is prod-db.")
     end
   end
 
@@ -346,13 +345,17 @@ defmodule EhosWeb.ResourcesLiveTest do
       {:ok, view, _html} = live(conn, ~p"/environments")
 
       render_change(view, "validate", %{
-        "environment" => %{"name" => "review-2", "type" => "ephemeral", "resource" => %{"x" => 1}}
+        "environment" => %{
+          "name" => "review-2",
+          "type" => "production",
+          "resource" => %{"x" => 1}
+        }
       })
 
       assert has_element?(view, "#environment-form")
 
       render_submit(view, "create", %{
-        "environment" => %{"name" => "review-2", "type" => "ephemeral", "resource" => false}
+        "environment" => %{"name" => "review-2", "type" => "production", "resource" => false}
       })
 
       assert Environments.get_environment_by_name("review-2")

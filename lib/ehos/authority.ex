@@ -55,7 +55,17 @@ defmodule Ehos.Authority do
       description: "Deploy a release to an environment",
       stage: 5
     },
-    %{name: "ehos.environment.manage", description: "Create and remove environments", stage: 5},
+    %{
+      name: "ehos.environment.manage",
+      description: "Create environments, and remove those that are not production",
+      stage: 5
+    },
+    # D-100: removing production is harder than making it.
+    %{
+      name: "ehos.environment.remove_production",
+      description: "Remove a production environment",
+      stage: 8
+    },
     %{
       name: "ehos.resource.manage",
       description: "Set a data resource's class, and bind resources to environments",
@@ -119,6 +129,7 @@ defmodule Ehos.Authority do
     "ehos.application.deploy",
     "ehos.release.approve",
     "ehos.environment.manage",
+    "ehos.environment.remove_production",
     "ehos.resource.manage"
   ]
 

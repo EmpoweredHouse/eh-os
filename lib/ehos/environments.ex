@@ -3,10 +3,24 @@ defmodule Ehos.Environments do
   The environments EHOS knows about, and their objects in the cluster (D-55, D-58).
 
   An environment is a row that bindings and credentials name, and an `EhosEnvironment` object in
-  `ehos-system`, which the operator realises as the namespace `ehos-env-<name>`. Creating one and
-  removing one are decisions that need `ehos.environment.manage` on the whole platform, and each is
-  recorded, allowed or refused. The object is written inside the decision's transaction, so an API
-  server that refuses it or cannot be reached refuses the decision and changes nothing here.
+  `ehos-system`, which the operator realises as the namespace `ehos-env-<name>`. Creating one,
+  extending one and removing one are decisions, each recorded, allowed or refused. The object is
+  written inside the decision's transaction, so an API server that refuses it or cannot be reached
+  refuses the decision and changes nothing here.
+
+  Who decides (D-98, D-100):
+
+    * a production environment is created by whoever holds `ehos.environment.manage` on the whole
+      platform, and removed only by whoever holds `ehos.environment.remove_production` there;
+    * an ephemeral environment belongs to one application, and whoever holds
+      `ehos.application.deploy` on it creates it from a template (`create_ephemeral/2`), extends
+      it (`extend/3`) and removes it; the installation caps how many there are
+      (`Ehos.Environments.Ephemeral`);
+    * an ephemeral environment made before D-98, which belongs to no application, is removed by
+      whoever holds `ehos.environment.manage`, and the release command may still make one.
+
+  A person removing an environment confirms it by its name, so none is removed by a stray click
+  (D-100).
 
   A removed environment keeps its row, which the audit record references, with `removed_at` set.
   Every function here that finds or lists environments leaves it out, and its name is free again
@@ -20,12 +34,19 @@ defmodule Ehos.Environments do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
-  alias Ehos.Environments.{Cluster, Environment}
+  alias Ehos.Deployments.Deployment
+  alias Ehos.Environments.{Cluster, Environment, Ephemeral, Templates}
   alias Ehos.Repo
   alias Ehos.Resources
 
   # Checked against the catalogue when this module compiles, so a misspelt name does not compile.
   @manage Authority.capability!("ehos.environment.manage")
+  @remove_production Authority.capability!("ehos.environment.remove_production")
+  @deploy Authority.capability!("ehos.application.deploy")
+
+  # An arbitrary key for PostgreSQL's advisory lock, "EHEP" in ASCII, under which the caps on
+  # ephemeral environments are counted and a new one inserted, so two creations never both pass.
+  @ephemeral_lock 0x45484550
 
   @typedoc "Why creating or removing an environment was refused."
   @type refusal ::
@@ -35,6 +56,15 @@ defmodule Ehos.Environments do
           | :in_use
           | :cluster_refused
           | :schema_too_long
+          | :application_required
+          | :no_application
+          | :no_template
+          | :not_ephemeral
+          | :expiry_too_long
+          | :invalid_expiry
+          | :too_many_for_application
+          | :too_many_ephemeral
+          | :confirmation_required
           | Ecto.Changeset.t()
 
   @doc "The environments that are not removed, as a query to build on."
@@ -55,6 +85,10 @@ defmodule Ehos.Environments do
   is taken or invalid, when an application with a binding of its own would get a schema too long
   for PostgreSQL in it (D-63), when an object of that name is still being removed from the
   cluster, or when the API server refuses the object or cannot be reached.
+
+  An ephemeral environment belongs to an application and is made by `create_ephemeral/2` (D-98):
+  asked for here, it is refused as `:application_required`, but to the release command, which may
+  still make one that belongs to no application.
   """
   @spec create(Scope.t() | nil, map()) :: {:ok, Environment.t()} | {:error, refusal()}
   def create(scope, attrs) do
@@ -71,6 +105,7 @@ defmodule Ehos.Environments do
 
     Audit.decide(scope, "environment.create", entry, fn ->
       with :ok <- permitted(scope),
+           :ok <- not_ephemeral(scope, changeset),
            {:ok, environment} <- Repo.insert(changeset),
            :ok <- fits_beside_applications(environment),
            :ok <- not_being_removed(environment.name),
@@ -81,16 +116,241 @@ defmodule Ehos.Environments do
   end
 
   @doc """
-  Removes `environment`, as a decision of `scope` (D-58): marks its row removed and deletes its
-  `EhosEnvironment`, whose finalizer holds it until the operator has deleted the namespace.
+  Creates an ephemeral environment for an application, from a template, as a decision of `scope`,
+  who needs `ehos.application.deploy` on that application (D-98).
 
-  Refused while anything names the environment: a role binding, a version in force or a resource
-  binding. Each is removed first, by its own decision. Refused too when it is already removed, and when the API
-  server refuses the deletion or cannot be reached.
+  `attrs` holds the environment's `name`, the `application`'s name, the `template`'s name (the
+  installation's default when it names none) and `expires_in`, the seconds it lives for (the
+  installation's default when nil). The template's resources become the environment's default
+  bindings, copied as they are now (D-54), and its row records the application, the template, the
+  person and the expiry.
+
+  Refused, and recorded, for an application or a template that is not there, an expiry past the
+  installation's maximum, past either cap on how many there are (`Ehos.Environments.Ephemeral`),
+  and as `create/2` refuses.
   """
-  @spec remove(Scope.t() | nil, Environment.t()) :: {:ok, Environment.t()} | {:error, refusal()}
-  def remove(scope, %Environment{} = environment) do
-    entry = [capability: @manage, details: details(environment)]
+  @spec create_ephemeral(Scope.t() | nil, map()) :: {:ok, Environment.t()} | {:error, refusal()}
+  def create_ephemeral(scope, attrs) do
+    attrs = Map.new(attrs, fn {key, value} -> {to_string(key), value} end)
+    application = application_named(attrs["application"])
+    changeset = Environment.create_changeset(%Environment{}, Map.put(attrs, "type", "ephemeral"))
+
+    entry = [
+      capability: @deploy,
+      scope: if(application, do: {:application, application.id}, else: :platform),
+      details:
+        given(%{
+          "name" => attrs["name"],
+          "type" => "ephemeral",
+          "application" => attrs["application"],
+          "template" => attrs["template"],
+          "expires_in" => attrs["expires_in"]
+        })
+    ]
+
+    Audit.decide(scope, "environment.create", entry, fn ->
+      now = DateTime.utc_now(:second)
+
+      with {:ok, application} <- application_given(scope, attrs["application"], application),
+           :ok <- deploys(scope, application),
+           {:ok, template} <- template_named(attrs["template"]),
+           {:ok, expires_at} <- Ephemeral.expires_at(now, attrs["expires_in"]),
+           :ok <- lock_ephemeral(),
+           :ok <- under_caps(application),
+           {:ok, environment} <-
+             changeset
+             |> Ecto.Changeset.put_change(:application_id, application.id)
+             |> Ecto.Changeset.put_change(:template_id, template.id)
+             |> Ecto.Changeset.put_change(:created_by_id, scope.person.id)
+             |> Ecto.Changeset.put_change(:expires_at, expires_at)
+             |> Repo.insert(),
+           :ok <- fits_beside_applications(environment),
+           :ok <- not_being_removed(environment.name),
+           bound = bind_from(environment, template),
+           :ok <- written(environment) do
+        {:ok, environment,
+         details:
+           Map.merge(details(environment), %{
+             "application" => application.name,
+             "template" => template.name,
+             "expires_at" => DateTime.to_iso8601(expires_at),
+             "bindings" => bound
+           })}
+      end
+    end)
+  end
+
+  # A missing application is the request's fault; an unknown one is said so only to whoever may
+  # deploy at the whole platform, and is `:forbidden` to anyone else, so a name's existence is not
+  # learnt by asking (as `Ehos.Applications` keeps it for submissions).
+  defp application_given(_scope, name, _application) when name in [nil, ""],
+    do: {:error, :application_required}
+
+  defp application_given(scope, _name, nil) do
+    if deploys_everywhere?(scope), do: {:error, :no_application}, else: {:error, :forbidden}
+  end
+
+  defp application_given(_scope, _name, application), do: {:ok, application}
+
+  defp deploys_everywhere?(%Scope{person: %{} = person}),
+    do: Authority.allowed?(person, @deploy, :platform)
+
+  defp deploys_everywhere?(_scope), do: false
+
+  defp application_named(name) when is_binary(name),
+    do: Ehos.Applications.get_application_by_name(name)
+
+  defp application_named(_name), do: nil
+
+  defp deploys(%Scope{person: %{} = person}, application) do
+    if Authority.allowed?(person, @deploy, {:application, application.id}),
+      do: :ok,
+      else: {:error, :forbidden}
+  end
+
+  defp deploys(_scope, _application), do: {:error, :forbidden}
+
+  # Held to share until the environment is made, so a template removed or changed meanwhile is
+  # waited for or seen, and what is copied is what the template holds when it commits.
+  defp template_named(name) do
+    query =
+      if is_binary(name) and name != "",
+        do: where(Templates.current(), [t], t.name == ^name),
+        else: where(Templates.current(), [t], t.default)
+
+    case Repo.one(from t in query, lock: "FOR SHARE") do
+      nil -> {:error, :no_template}
+      template -> {:ok, Repo.preload(template, bindings: :resource)}
+    end
+  end
+
+  defp lock_ephemeral do
+    _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@ephemeral_lock])
+    :ok
+  end
+
+  # D-98: counted under the lock, so two creations at once never both pass a cap.
+  defp under_caps(application) do
+    caps = Ephemeral.settings()
+    ephemeral = from e in current(), where: e.type == :ephemeral
+
+    cond do
+      Repo.aggregate(where(ephemeral, [e], e.application_id == ^application.id), :count) >=
+          caps.per_application ->
+        {:error, :too_many_for_application, details: %{"cap" => caps.per_application}}
+
+      Repo.aggregate(ephemeral, :count) >= caps.per_installation ->
+        {:error, :too_many_ephemeral, details: %{"cap" => caps.per_installation}}
+
+      true ->
+        :ok
+    end
+  end
+
+  # D-98: the template's resources, as they are now, become the environment's defaults (D-54).
+  defp bind_from(environment, template) do
+    for binding <- template.bindings do
+      Repo.insert!(%Ehos.Resources.Binding{
+        environment_id: environment.id,
+        kind: binding.kind,
+        resource_id: binding.resource_id
+      })
+
+      %{"kind" => binding.kind, "resource" => binding.resource.name}
+    end
+  end
+
+  @doc """
+  Extends an ephemeral environment's life to `expires_in` seconds from now, at most the
+  installation's maximum, or its default when nil, as a decision of `scope`, who needs
+  `ehos.application.deploy` on its application (D-98). It may be extended again and again; each
+  time its life is counted from then. Refused for a production environment and one that belongs to
+  no application (`:not_ephemeral`).
+  """
+  @spec extend(Scope.t() | nil, Environment.t(), term()) ::
+          {:ok, Environment.t()} | {:error, refusal()}
+  def extend(scope, %Environment{} = environment, expires_in) do
+    entry = [
+      capability: @deploy,
+      scope:
+        if(environment.application_id,
+          do: {:application, environment.application_id},
+          else: :platform
+        ),
+      details: Map.put(details(environment), "expires_in", Audit.given(expires_in))
+    ]
+
+    Audit.decide(scope, "environment.extend", entry, fn ->
+      with %Environment{} = locked <- lock_current(environment.id, :update),
+           {:ok, application} <- owner(locked),
+           :ok <- deploys(scope, application),
+           {:ok, expires_at} <- Ephemeral.expires_at(DateTime.utc_now(:second), expires_in) do
+        extended = locked |> Ecto.Changeset.change(expires_at: expires_at) |> Repo.update!()
+
+        {:ok, extended,
+         details: %{
+           "expires_at" => DateTime.to_iso8601(expires_at),
+           "was" => DateTime.to_iso8601(locked.expires_at)
+         }}
+      else
+        nil -> {:error, :not_found}
+        refused -> refused
+      end
+    end)
+  end
+
+  defp owner(%Environment{application_id: nil}), do: {:error, :not_ephemeral}
+
+  defp owner(%Environment{application: %Ehos.Applications.Application{} = application}),
+    do: {:ok, application}
+
+  defp owner(%Environment{application_id: id}),
+    do: {:ok, Repo.get!(Ehos.Applications.Application, id)}
+
+  # D-98: an ephemeral environment's default bindings, which came with it from its template, go
+  # with it, and the decision names them; an application's own binding still names it until
+  # D-100's teardown.
+  defp defaults_removed(%Environment{application_id: nil}), do: {:ok, []}
+
+  defp defaults_removed(%Environment{id: id}) do
+    {_count, removed} =
+      Repo.delete_all(
+        from(b in Ehos.Resources.Binding,
+          where: b.environment_id == ^id and is_nil(b.application_id),
+          join: r in assoc(b, :resource),
+          select: %{"kind" => b.kind, "resource" => r.name}
+        )
+      )
+
+    {:ok, removed}
+  end
+
+  @doc """
+  Removes `environment`, as a decision of `scope` (D-58), once `confirm` is its name (D-100): marks
+  its row removed and deletes its `EhosEnvironment`, whose finalizer holds it until the operator has
+  deleted the namespace.
+
+  Who may: for a production environment, whoever holds `ehos.environment.remove_production`; for
+  an ephemeral one, whoever holds `ehos.application.deploy` on its application, or
+  `ehos.environment.manage` for one that belongs to none. The release command confirms nothing.
+
+  Refused while anything names the environment: a role binding, a version in force, a resource
+  binding or a deployment that may be in force. Each is removed first, by its own decision. Refused
+  too when it is already removed, without the confirmation, and when the API server refuses the
+  deletion or cannot be reached.
+  """
+  @spec remove(Scope.t() | nil, Environment.t(), term()) ::
+          {:ok, Environment.t()} | {:error, refusal()}
+  def remove(scope, %Environment{} = environment, confirm) do
+    entry = [
+      capability: removal_capability(environment),
+      scope:
+        if(environment.application_id,
+          do: {:application, environment.application_id},
+          else: :platform
+        ),
+      details: details(environment)
+    ]
 
     Audit.decide(scope, "environment.remove", entry, fn ->
       # Serialised with every binding and activation there, which lock the row to share it in the
@@ -98,8 +358,10 @@ defmodule Ehos.Environments do
       # the check and the mark. Only this row is held while the cluster is asked. A binding here
       # waits for it while holding the lock every binding takes (D-47), so other bindings wait
       # too, for as long as the cluster takes to answer: at most two of its timeouts.
-      with :ok <- permitted(scope),
+      with :ok <- may_remove(scope, environment),
+           :ok <- name_confirmed(scope, environment, confirm),
            %Environment{} = locked <- lock_current(environment.id, :update),
+           {:ok, defaults} <- defaults_removed(locked),
            :ok <- unused(locked),
            :ok <- deleted(locked.name) do
         removed =
@@ -107,13 +369,78 @@ defmodule Ehos.Environments do
           |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second))
           |> Repo.update!()
 
-        {:ok, removed, []}
+        {:ok, removed, details: if(defaults == [], do: %{}, else: %{"defaults" => defaults})}
       else
         nil -> {:error, :not_found}
         refused -> refused
       end
     end)
   end
+
+  defp removal_capability(%Environment{type: :production}), do: @remove_production
+  defp removal_capability(%Environment{application_id: nil}), do: @manage
+  defp removal_capability(%Environment{}), do: @deploy
+
+  @doc """
+  The applications `scope`'s person may make ephemeral environments for, in the order of their
+  names: every application for one holding `ehos.application.deploy` on the whole platform, else
+  those they hold it on (D-98). A binding to one application in one environment makes none.
+  """
+  @spec ephemeral_applications(Scope.t() | nil) :: [Ehos.Applications.Application.t()]
+  def ephemeral_applications(%Scope{person: %{} = person}) do
+    held = Authority.scopes(person, @deploy)
+
+    query =
+      if :platform in held do
+        from(a in Ehos.Applications.Application)
+      else
+        ids = for {:application, id} <- held, do: id
+        from(a in Ehos.Applications.Application, where: a.id in ^ids)
+      end
+
+    Repo.all(from a in query, order_by: a.name)
+  end
+
+  def ephemeral_applications(_scope), do: []
+
+  @doc "Whether `scope` may extend `environment`: an ephemeral one, by a deployer of its application."
+  @spec extend?(Scope.t() | nil, Environment.t()) :: boolean()
+  def extend?(scope, %Environment{application_id: id} = environment) when not is_nil(id) do
+    {:ok, application} = owner(environment)
+    deploys(scope, application) == :ok
+  end
+
+  def extend?(_scope, _environment), do: false
+
+  @doc """
+  Whether `scope` may remove `environment` (D-100), as `remove/3` asks before anything else: the
+  console offers removal only to those who may.
+  """
+  @spec remove?(Scope.t() | nil, Environment.t()) :: boolean()
+  def remove?(scope, environment), do: may_remove(scope, environment) == :ok
+
+  defp may_remove(%Scope{via: :release}, _environment), do: :ok
+
+  defp may_remove(%Scope{person: %{} = person}, %Environment{type: :production}) do
+    if Authority.allowed?(person, @remove_production, :platform),
+      do: :ok,
+      else: {:error, :forbidden}
+  end
+
+  defp may_remove(scope, %Environment{type: :ephemeral, application_id: nil}),
+    do: permitted(scope)
+
+  defp may_remove(scope, %Environment{type: :ephemeral} = environment) do
+    {:ok, application} = owner(environment)
+    deploys(scope, application)
+  end
+
+  defp may_remove(_scope, _environment), do: {:error, :forbidden}
+
+  # D-100: a person types the name; the release command is a person at a server already.
+  defp name_confirmed(%Scope{via: :release}, _environment, _confirm), do: :ok
+  defp name_confirmed(_scope, %Environment{name: name}, name), do: :ok
+  defp name_confirmed(_scope, _environment, _confirm), do: {:error, :confirmation_required}
 
   @doc """
   Locks the environment with this id for the rest of the transaction, `:share` for a decision
@@ -133,6 +460,15 @@ defmodule Ehos.Environments do
 
   defp permitted(scope) do
     if manage?(scope), do: :ok, else: {:error, :forbidden}
+  end
+
+  # D-98: an ephemeral environment belongs to an application, but one the release command makes.
+  defp not_ephemeral(%Scope{via: :release}, _changeset), do: :ok
+
+  defp not_ephemeral(_scope, changeset) do
+    if Ecto.Changeset.get_field(changeset, :type) == :ephemeral,
+      do: {:error, :application_required},
+      else: :ok
   end
 
   # D-63: refused while an application with a binding of its own would get a schema here that
@@ -196,12 +532,14 @@ defmodule Ehos.Environments do
 
   defp unused(%Environment{id: id}) do
     named_by =
-      for {what, schema} <- [
+      for {what, query} <- [
             role_bindings: RoleBinding,
             versions_in_force: VersionInForce,
-            resource_bindings: Ehos.Resources.Binding
+            resource_bindings: Ehos.Resources.Binding,
+            # D-58 says it, and D-100 checks it: a deployment that may be in force.
+            deployments: from(d in Deployment, where: d.state in ^Deployment.in_force())
           ],
-          Repo.exists?(from r in schema, where: r.environment_id == ^id),
+          Repo.exists?(from r in query, where: r.environment_id == ^id),
           do: Atom.to_string(what)
 
     if named_by == [],

@@ -34,7 +34,8 @@ words, starting with "None:".
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
 | POST | /api/v1/environments | `ehosctl env create` |
-| DELETE | /api/v1/environments/:name | `ehosctl env remove` |
+| DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends the name typed as `confirm` from EmpoweredHouse/ehos-tools#224 (D-100) |
+| POST | /api/v1/environments/:name/extend | EmpoweredHouse/ehos-tools#224 |
 | GET | /api/v1/environments/:name | `ehosctl env show` |
 | GET | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
 | POST | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
@@ -94,6 +95,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, the only one that records it: the console never refuses it, since an application's page offers only the environments where the person may read its deployments (`Deployments.visible_environments/2`) |
 | environment.create | `POST /api/v1/environments` |
 | environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
+| environment.extend | `POST /api/v1/environments/:name/extend` |
 | environment.remove | `DELETE /api/v1/environments/:name` |
 | environment_template.bind | `POST /api/v1/environment-templates/:name/bindings` |
 | environment_template.create | `POST /api/v1/environment-templates` |

@@ -18,6 +18,7 @@ defmodule EhosWeb.EnvironmentController do
 
   alias Ehos.Environments
   alias Ehos.Environments.Environment
+  alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.Resources.Binding
   alias EhosWeb.EnvironmentsLive
@@ -26,8 +27,12 @@ defmodule EhosWeb.EnvironmentController do
   @doc false
   def index(conn, _params) do
     case Environments.list(conn.assigns.current_scope) do
-      {:ok, environments} -> json(conn, %{environments: Enum.map(environments, &environment/1)})
-      {:error, :forbidden} -> unreadable(conn)
+      {:ok, environments} ->
+        environments = Repo.preload(environments, [:application, :template])
+        json(conn, %{environments: Enum.map(environments, &environment/1)})
+
+      {:error, :forbidden} ->
+        unreadable(conn)
     end
   end
 
@@ -46,7 +51,19 @@ defmodule EhosWeb.EnvironmentController do
     end
   end
 
-  @doc false
+  @doc """
+  Creates an environment: a production one from its `name`, or, for `type` `ephemeral`, one that
+  belongs to `application`, made from `template` and living `expires_in` seconds (D-98).
+  """
+  def create(conn, %{"type" => "ephemeral"} = params) do
+    attrs = Map.take(params, ["name", "application", "template", "expires_in"])
+
+    case Environments.create_ephemeral(conn.assigns.current_scope, attrs) do
+      {:ok, env} -> conn |> put_status(:created) |> json(%{environment: environment(env)})
+      {:error, reason} -> environment_refused(conn, reason, attrs["name"])
+    end
+  end
+
   def create(conn, params) do
     attrs = Map.take(params, ["name", "type"])
 
@@ -56,14 +73,32 @@ defmodule EhosWeb.EnvironmentController do
     end
   end
 
-  @doc false
-  def delete(conn, %{"name" => name}) do
+  @doc """
+  Removes an environment, once `confirm` is its name (D-100). Who may depends on the environment,
+  so the caller is first asked for one of the capabilities that read the environments (D-82),
+  before any name is looked up.
+  """
+  def delete(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
 
-    with :ok <- Environments.may_manage(scope, "environment.remove", %{"name" => name}),
+    with :ok <- Environments.may_read(scope, "environment.remove"),
          %Environment{} = env <- Environments.get_environment_by_name(name),
-         {:ok, removed} <- Environments.remove(scope, env) do
+         {:ok, removed} <- Environments.remove(scope, env, params["confirm"]) do
       json(conn, %{environment: environment(removed)})
+    else
+      nil -> no_environment(conn)
+      {:error, reason} -> environment_refused(conn, reason, name)
+    end
+  end
+
+  @doc "Extends an ephemeral environment's life to `expires_in` seconds from now (D-98)."
+  def extend(conn, %{"name" => name} = params) do
+    scope = conn.assigns.current_scope
+
+    with :ok <- Environments.may_read(scope, "environment.extend"),
+         %Environment{} = env <- Environments.get_environment_by_name(name),
+         {:ok, extended} <- Environments.extend(scope, env, params["expires_in"]) do
+      json(conn, %{environment: environment(extended)})
     else
       nil -> no_environment(conn)
       {:error, reason} -> environment_refused(conn, reason, name)
@@ -146,7 +181,17 @@ defmodule EhosWeb.EnvironmentController do
 
   defp resource(_params), do: {:error, :resource_required}
 
-  defp environment(%Environment{} = env), do: %{name: env.name, type: env.type}
+  defp environment(%Environment{} = env) do
+    env = Repo.preload(env, [:application, :template])
+
+    %{
+      name: env.name,
+      type: env.type,
+      application: env.application && env.application.name,
+      template: env.template && env.template.name,
+      expires_at: env.expires_at
+    }
+  end
 
   defp listed_binding(%Binding{} = binding) do
     %{
@@ -216,10 +261,22 @@ defmodule EhosWeb.EnvironmentController do
   # alone: an environment still being removed is a 409 whose code says to try again.
   defp status(:forbidden), do: :forbidden
   defp status(:not_found), do: :not_found
+  defp status(:no_application), do: :not_found
+  defp status(:no_template), do: :not_found
   defp status(:cluster_refused), do: :bad_gateway
 
   defp status(reason)
-       when reason in [:across_the_line, :schema_too_long, :schema_reserved, :invalid],
+       when reason in [
+              :across_the_line,
+              :schema_too_long,
+              :schema_reserved,
+              :invalid,
+              :application_required,
+              :expiry_too_long,
+              :invalid_expiry,
+              :confirmation_required,
+              :not_ephemeral
+            ],
        do: :unprocessable_entity
 
   defp status(_reason), do: :conflict

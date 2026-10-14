@@ -51,7 +51,13 @@ defmodule EhosWeb.EnvironmentControllerTest do
       names =
         c.conn |> as(c.operator) |> get(~p"/api/v1/environments") |> json_response(200)
 
-      assert %{"name" => env.name, "type" => "production"} in names["environments"]
+      assert %{
+               "name" => env.name,
+               "type" => "production",
+               "application" => nil,
+               "template" => nil,
+               "expires_at" => nil
+             } in names["environments"]
 
       assert %{"environment" => shown} =
                c.conn
@@ -111,16 +117,23 @@ defmodule EhosWeb.EnvironmentControllerTest do
       expect(ClusterMock, :delete_environment, fn _name -> :ok end)
       name = "e#{System.unique_integer([:positive])}"
 
-      assert %{"environment" => %{"name" => ^name, "type" => "ephemeral"}} =
+      assert %{"environment" => %{"name" => ^name, "type" => "production"}} =
                c.conn
                |> as(c.operator)
-               |> post(~p"/api/v1/environments", %{name: name, type: "ephemeral"})
+               |> post(~p"/api/v1/environments", %{name: name, type: "production"})
                |> json_response(201)
+
+      # D-100: a removal names what it removes.
+      assert %{"error" => "confirmation_required"} =
+               c.conn
+               |> as(c.operator)
+               |> delete(~p"/api/v1/environments/#{name}", %{confirm: "another"})
+               |> json_response(422)
 
       assert %{"environment" => %{"name" => ^name}} =
                c.conn
                |> as(c.operator)
-               |> delete(~p"/api/v1/environments/#{name}")
+               |> delete(~p"/api/v1/environments/#{name}", %{confirm: name})
                |> json_response(200)
 
       assert c.conn
@@ -133,19 +146,16 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"error" => "invalid", "fields" => %{"name" => [_ | _]}} =
                c.conn
                |> as(c.operator)
-               |> post(~p"/api/v1/environments", %{name: "Not A Name", type: "ephemeral"})
+               |> post(~p"/api/v1/environments", %{name: "Not A Name", type: "production"})
                |> json_response(422)
 
       reader = person_fixture()
       bind_role(reader, "ehos.application_administrator")
 
-      assert %{
-               "error" => "forbidden",
-               "message" => "Creating and removing environments needs ehos.environment.manage."
-             } =
+      assert %{"error" => "forbidden", "message" => "That needs ehos.environment.manage" <> _} =
                c.conn
                |> as(reader)
-               |> post(~p"/api/v1/environments", %{name: "anything", type: "ephemeral"})
+               |> post(~p"/api/v1/environments", %{name: "anything", type: "production"})
                |> json_response(403)
 
       # Both are decisions, recorded as the console records them.
@@ -160,7 +170,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"error" => "in_use", "message" => "Something still names this environment." <> _} =
                c.conn
                |> as(c.operator)
-               |> delete(~p"/api/v1/environments/#{env.name}")
+               |> delete(~p"/api/v1/environments/#{env.name}", %{confirm: env.name})
                |> json_response(409)
     end
   end
@@ -264,10 +274,17 @@ defmodule EhosWeb.EnvironmentControllerTest do
                |> delete(~p"/api/v1/environments/nowhere/bindings/#{Ecto.UUID.generate()}")
                |> json_response(403)
 
-      assert %{"error" => "forbidden", "message" => "Creating and removing environments" <> _} =
+      # D-82: whoever may read the environments learns nothing new from a name they do not find.
+      assert %{"error" => "not_found"} =
                c.conn
                |> as(deployer)
-               |> delete(~p"/api/v1/environments/nowhere")
+               |> delete(~p"/api/v1/environments/nowhere", %{confirm: "nowhere"})
+               |> json_response(404)
+
+      assert %{"error" => "forbidden"} =
+               c.conn
+               |> as(c.nobody)
+               |> delete(~p"/api/v1/environments/nowhere", %{confirm: "nowhere"})
                |> json_response(403)
 
       assert [_, _] = refused("resource.bind")
@@ -280,7 +297,8 @@ defmodule EhosWeb.EnvironmentControllerTest do
                  from e in Event, where: e.action == "resource.classify", select: e.details
                )
 
-      assert [%{reason: "forbidden"}] = refused("environment.remove")
+      # Recorded as a read the caller could not make: no platform capability at all.
+      assert [%{reason: "missing_capability"}] = refused("environment.remove")
     end
 
     test "does not unbind a binding of another environment through this one", c do

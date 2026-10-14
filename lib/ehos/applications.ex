@@ -230,7 +230,8 @@ defmodule Ehos.Applications do
   authority is unchanged.
   """
   @spec activate(Scope.t() | nil, ManifestVersion.t(), Environment.t(), keyword()) ::
-          {:ok, VersionInForce.t()} | {:error, :forbidden | :changed | :not_found}
+          {:ok, VersionInForce.t()}
+          | {:error, :forbidden | :changed | :not_found | :not_its_environment}
   def activate(scope, %ManifestVersion{} = version, %Environment{} = environment, opts \\ []) do
     entry = [
       capability: @register,
@@ -252,8 +253,15 @@ defmodule Ehos.Applications do
 
     # D-58: and none passes a removal of the environment, which it would come to be named by.
     case Ehos.Environments.lock_current(environment.id) do
-      %Environment{} -> activate_in(person, version, environment, opts)
-      nil -> {:error, :not_found}
+      # D-98: only an ephemeral environment's own application is put in force there.
+      %Environment{application_id: owner} when owner not in [nil, version.application_id] ->
+        {:error, :not_its_environment}
+
+      %Environment{} ->
+        activate_in(person, version, environment, opts)
+
+      nil ->
+        {:error, :not_found}
     end
   end
 
@@ -616,7 +624,13 @@ defmodule Ehos.Applications do
   """
   @spec activate_named(Scope.t() | nil, String.t(), String.t(), String.t(), String.t() | nil) ::
           {:ok, VersionInForce.t()}
-          | {:error, :forbidden | :changed | :not_found | :no_application | :unknown_replacing}
+          | {:error,
+             :forbidden
+             | :changed
+             | :not_found
+             | :no_application
+             | :unknown_replacing
+             | :not_its_environment}
   def activate_named(scope, name, digest, environment_name, replacing)
       when is_binary(name) and is_binary(digest) and is_binary(environment_name) and
              (is_binary(replacing) or is_nil(replacing)) do

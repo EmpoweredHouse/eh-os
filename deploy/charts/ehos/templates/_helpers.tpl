@@ -541,6 +541,33 @@ true
 {{- $image -}}
 {{- end -}}
 
+{{- /*
+D-98: the ephemeral environments' settings, as EHOS_EPHEMERAL. A number from values is a float64 in a
+values file and an int64 with --set: both are accepted, and what the governance plane would refuse
+at start is refused here.
+*/ -}}
+{{- define "ehos.ephemeralSettings" -}}
+{{- $given := (.Values.environments.ephemeral | default dict) -}}
+{{- $fields := dict -}}
+{{- range $key := list "defaultHours" "maxHours" "perApplication" "perInstallation" -}}
+{{- $value := index $given $key -}}
+{{- if not (kindIs "invalid" $value) -}}
+{{- if or (not (or (kindIs "float64" $value) (kindIs "int64" $value) (kindIs "int" $value))) (ne (float64 $value) (float64 (int64 $value))) (lt (int64 $value) 1) -}}
+{{- fail (printf "environments.ephemeral.%s must be a whole number from 1 (D-98)" $key) -}}
+{{- end -}}
+{{- $_ := set $fields $key (int64 $value) -}}
+{{- end -}}
+{{- end -}}
+{{- $max := (get $fields "maxHours") | default 168 -}}
+{{- if gt (int64 $max) 8784 -}}
+{{- fail "environments.ephemeral.maxHours must be at most 8784 (D-98)" -}}
+{{- end -}}
+{{- if gt (int64 ((get $fields "defaultHours") | default 24)) (int64 $max) -}}
+{{- fail "environments.ephemeral.defaultHours must be at most maxHours (D-98)" -}}
+{{- end -}}
+{{- toJson $fields -}}
+{{- end -}}
+
 {{/*
 The API server's own addresses and port, as a NetworkPolicy's egress rule, from the cluster's
 `kubernetes` EndpointSlice, after kube-router's translation, as they are when the chart is

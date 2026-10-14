@@ -11,6 +11,14 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- Ephemeral environments belong to an application (D-98). Whoever holds `ehos.application.deploy`
+  on it makes one from a template, which gives it its default bindings, and extends it, in the
+  console, through `POST /api/v1/environments` with `type: ephemeral` and `application`, and
+  `POST /api/v1/environments/:name/extend` (`environment.extend`). One lives 24 hours unless asked
+  otherwise and at most 7 days at once, and an installation has at most 3 for one application and 6
+  in all; the chart's `environments.ephemeral` sets each. Only its application is deployed or put
+  in force there (`not_its_environment`). Removing one removes its default bindings and names them
+  in its record; nothing removes one when it expires, or one that something was deployed to, yet (#468).
 - Templates for ephemeral environments: the Templates page, `/api/v1/environment-templates` and
   their audit actions (`environment_template.*`). Whoever holds `ehos.environment.manage` names, for
   each kind of need, the resource an environment made from a template binds by default, which must
@@ -52,6 +60,13 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** removing an environment needs its name typed: a field in the console, `confirm` in
+  `DELETE /api/v1/environments/:name` (`confirmation_required` otherwise), and a production
+  environment is removed only by whoever holds the new `ehos.environment.remove_production`, which
+  only `ehos.administrator` holds; `ehos.environment.manage` no longer removes one. An environment
+  with a deployment that may be in force is refused removal (`in_use`), as D-58 says (D-100, #468).
+- **Breaking:** `POST /api/v1/environments` with `type: ephemeral` needs the `application` it
+  belongs to (D-98, #468).
 - Inviting a person again ends every sign-in link they were given before, so a link someone else
   may have seen, and nobody has used, is taken away (#446). The console and `ehosctl server invite`
   give a new link in its place; `ehosctl people invite` gives none, and the person then needs one

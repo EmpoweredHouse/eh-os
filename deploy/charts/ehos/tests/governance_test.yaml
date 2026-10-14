@@ -106,6 +106,48 @@ tests:
       - failedTemplate:
           errorPattern: "installation.region must be one line of text of at most 100 characters"
 
+  - it: gives the governance plane the ephemeral environments' settings, whole numbers as given (D-98)
+    set:
+      environments.ephemeral.defaultHours: 12
+      environments.ephemeral.maxHours: 48.0
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_EPHEMERAL
+            value: '{"defaultHours":12,"maxHours":48,"perApplication":3,"perInstallation":6}'
+
+  - it: refuses an ephemeral setting that is not a whole number from 1
+    set:
+      environments.ephemeral.perApplication: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.perApplication must be a whole number from 1"
+
+  - it: refuses a fraction of an hour
+    set:
+      environments.ephemeral.maxHours: 2.5
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.maxHours must be a whole number from 1"
+
+  - it: refuses a default longer than the maximum, as the governance plane would at start
+    set:
+      environments.ephemeral.maxHours: 10
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.defaultHours must be at most maxHours"
+
+  - it: refuses a maximum over a year
+    set:
+      environments.ephemeral.maxHours: 9000
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.maxHours must be at most 8784"
+
   - it: cannot write the status the operator owns
     documentSelector:
       path: kind
@@ -589,6 +631,8 @@ tests:
               value: "10"
             - name: EHOS_INSTALLATION
               value: "{}"
+            - name: EHOS_EPHEMERAL
+              value: '{"defaultHours":24,"maxHours":168,"perApplication":3,"perInstallation":6}'
             - name: EHOS_DATA_RESOURCES
               value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18}]'
             - name: DATABASE_URL
@@ -618,10 +662,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 12
+          count: 13
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 20
+          count: 21
 
   - it: verifies the database with CloudNativePG's CA, mounting only its certificate
     documentSelector:
