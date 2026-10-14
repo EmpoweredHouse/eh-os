@@ -21,13 +21,16 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 5 (#478) done: `ehosctl logs` released in `ehosctl` 0.10.0. Step 6 (#485): the
-engine puts the correlation in the Logger's metadata (EmpoweredHouse/eh-os-contract#300, in
-review); the template's change is in review in ehos-tools.
+**Current:** step 6 (#485) in progress. The engine's part is merged
+(EmpoweredHouse/eh-os-contract#300) but not released: the template stays on eh-os-contract 0.3.0,
+and its pin moves with the DD programme's release (EmpoweredHouse/ehos-tools#231). Two branches
+wait for their reviews and pull requests: eh-os `stage-15/06-url-query` (the collector drops a
+request's query string) and ehos-tools `stage-15/06-telemetry` (the template's JSON logs and
+traces).
 
-**Next:** merge EmpoweredHouse/eh-os-contract#300 and release the engine; open the template's pull
-request, move its engine pin, and release `ehos_app` and `ehosctl` with it.
-Open follow-ups: #450, #451, #452, #458, #463, #466.
+**Next:** finish both branches' reviews and open their pull requests; then release `ehos_app`,
+move `ehosctl`'s pin and release it, and deploy an application generated from it on the local
+cluster. Open follow-ups: #450, #451, #452, #458, #463, #466.
 
 ## Context
 
