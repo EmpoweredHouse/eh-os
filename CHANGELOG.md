@@ -86,8 +86,9 @@ GitHub (`docs/releases.md`).
 - EHOS's log collector drops a request's query string, `url.query`, `url.full`, `http.target` and
   `http.url` in any case, nested or in a list, from every span and line before keeping or sending it
   on, as it drops attributes named like a credential. A sign-in callback's `code` and `state`, a
-  CSRF token or a link's token carried there would otherwise reach a trace's external destination
-  (#485).
+  CSRF token or a link's token carried there would otherwise reach a trace's external destination.
+  Only these names are caught: a URL under another key, or in a line's text or a stack trace, is
+  not (#485).
 
 ## [0.7.1] - 2026-10-13
 

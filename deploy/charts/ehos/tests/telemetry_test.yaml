@@ -411,7 +411,7 @@ tests:
       # a list: after the credentials, so after nested keys are flattened.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "&credentials delete_matching_keys[^\\n]*\\n(\\s*#[^\\n]*\\n)*\\s*- delete_matching_keys\\(attributes, \"\\(\\?i\\)\\(\\^\\|.{1,3}\\)\\(url.{1,3}query\\|url.{1,3}full\\|http.{1,3}target\\|http.{1,3}url\\)\\(.{1,3}\\[0-9\\]\\+\\)\\*\\$\"\\)"
+          pattern: "&credentials delete_matching_keys[^\\n]*\\n(\\s*#[^\\n]*\\n)*\\s*- delete_matching_keys\\(attributes, \"\\(\\?i\\)\\(\\^\\|\\\\\\\\\\.\\)\\(url\\\\\\\\\\.query\\|url\\\\\\\\\\.full\\|http\\\\\\\\\\.target\\|http\\\\\\\\\\.url\\)\\(\\\\\\\\\\.\\[0-9\\]\\+\\)\\*\\$\"\\)"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-collector-\\*/\\*/\\*, /var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"
