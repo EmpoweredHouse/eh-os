@@ -572,15 +572,25 @@ at start is refused here.
 {{- /*
 D-98: an ephemeral environment's quota and limits, unless its template names its own, and the
 ceiling a template's quota is held to, by default production's quota. Refused here as the
-governance plane and the operator would refuse them at start: a quota key the ceiling does not
-name, a value above the ceiling's, a limits item that is not a container's, and a container's
-max.memory above the quota's limits.memory.
+governance plane and the operator refuse them at start (Ehos.Cluster.Quota): a ceiling or quota of
+more than 16 keys or with a value that is not a quantity, a quota key the ceiling does not name or
+a value above the ceiling's, and limits that are not up to 16 container items of defaultRequest,
+default, max and min, each naming cpu or memory, with a container's max.memory above the quota's
+limits.memory, or the ceiling's where the quota names none.
 */ -}}
 {{- define "ehos.ephemeralQuota" -}}
 {{- $environments := .Values.environments | default dict -}}
 {{- $given := $environments.ephemeral | default dict -}}
 {{- $ceiling := $given.ceiling | default $environments.quota | default dict -}}
 {{- $quota := $given.quota | default dict -}}
+{{- range $name, $map := dict "ceiling" $ceiling "quota" $quota -}}
+{{- if gt (len $map) 16 -}}
+{{- fail (printf "environments.ephemeral.%s names more than 16 keys (D-98)" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- range $key, $value := $ceiling -}}
+{{- $_ := include "ehos.quantity" (dict "name" (printf "environments.ephemeral.ceiling.%s" $key) "value" $value) -}}
+{{- end -}}
 {{- range $key, $value := $quota -}}
 {{- if not (hasKey $ceiling $key) -}}
 {{- fail (printf "environments.ephemeral.quota.%s is not a key environments.ephemeral.ceiling names (D-98)" $key) -}}
@@ -592,17 +602,58 @@ max.memory above the quota's limits.memory.
 {{- end -}}
 {{- end -}}
 {{- $limits := $given.limits | default list -}}
+{{- if gt (len $limits) 16 -}}
+{{- fail "environments.ephemeral.limits has more than 16 items (D-98)" -}}
+{{- end -}}
+{{- $filled := merge (deepCopy $quota) $ceiling -}}
+{{- $covered := dict -}}
 {{- range $item := $limits -}}
-{{- if ne (get $item "type") "Container" -}}
-{{- fail "environments.ephemeral.limits holds items of type Container only (D-98)" -}}
+{{- if or (ne (get $item "type") "Container") (gt (len $item) 5) -}}
+{{- fail "environments.ephemeral.limits holds items of type Container only, with defaultRequest, default, max and min (D-98)" -}}
 {{- end -}}
-{{- $max := get (get $item "max" | default dict) "memory" -}}
-{{- if and $max (hasKey $quota "limits.memory") -}}
-{{- $asked := include "ehos.quantity" (dict "name" "environments.ephemeral.limits[].max.memory" "value" $max) | float64 -}}
-{{- $bound := include "ehos.quantity" (dict "name" "environments.ephemeral.quota.limits.memory" "value" (index $quota "limits.memory")) | float64 -}}
-{{- if gt $asked $bound -}}
-{{- fail "environments.ephemeral.limits: a container's max.memory must be at most quota's limits.memory (D-98)" -}}
+{{- range $kind, $resources := omit $item "type" -}}
+{{- if not (has $kind (list "defaultRequest" "default" "max" "min")) -}}
+{{- fail (printf "environments.ephemeral.limits: a container's %s is not one of defaultRequest, default, max, min (D-98)" $kind) -}}
 {{- end -}}
+{{- if not (kindIs "map" $resources) -}}
+{{- fail (printf "environments.ephemeral.limits: a container's %s is not an object (D-98)" $kind) -}}
+{{- end -}}
+{{- range $resource, $value := $resources -}}
+{{- if not (has $resource (list "cpu" "memory")) -}}
+{{- fail (printf "environments.ephemeral.limits: a container's %s.%s is not cpu or memory (D-98)" $kind $resource) -}}
+{{- end -}}
+{{- $asked := include "ehos.quantity" (dict "name" (printf "environments.ephemeral.limits[].%s.%s" $kind $resource) "value" $value) | float64 -}}
+{{- $scope := ternary "requests" "limits" (eq $kind "defaultRequest") -}}
+{{- $key := printf "%s.%s" $scope $resource -}}
+{{- if and (ne $kind "min") (hasKey $filled $key) -}}
+{{- $most := include "ehos.quantity" (dict "name" (printf "environments.ephemeral.quota.%s" $key) "value" (index $filled $key)) | float64 -}}
+{{- if gt $asked $most -}}
+{{- fail (printf "environments.ephemeral.limits: a container's %s.%s is more than the quota's %s (D-98)" $kind $resource $key) -}}
+{{- end -}}
+{{- end -}}
+{{- if eq $kind "defaultRequest" -}}{{- $_ := set $covered (printf "requests.%s" $resource) true -}}{{- end -}}
+{{- if eq $kind "default" -}}{{- $_ := set $covered (printf "requests.%s" $resource) true -}}{{- $_ := set $covered (printf "limits.%s" $resource) true -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range $resource := list "cpu" "memory" -}}
+{{- $previous := "" -}}
+{{- $previousAmount := 0.0 -}}
+{{- range $kind := list "min" "defaultRequest" "default" "max" -}}
+{{- $value := get (get $item $kind | default dict) $resource -}}
+{{- if $value -}}
+{{- $amount := include "ehos.quantity" (dict "name" "environments.ephemeral.limits[]" "value" $value) | float64 -}}
+{{- if and $previous (gt $previousAmount $amount) -}}
+{{- fail (printf "environments.ephemeral.limits: a container's %s.%s is more than its %s (D-98)" $previous $resource $kind) -}}
+{{- end -}}
+{{- $previous = $kind -}}
+{{- $previousAmount = $amount -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range $key := list "limits.cpu" "limits.memory" "requests.cpu" "requests.memory" -}}
+{{- if and (hasKey $filled $key) (not (hasKey $covered $key)) -}}
+{{- fail (printf "environments.ephemeral.limits give no default for %s, which the quota bounds (D-98)" $key) -}}
 {{- end -}}
 {{- end -}}
 {{- toJson (dict "quota" $quota "limits" $limits "ceiling" $ceiling) -}}
@@ -610,13 +661,14 @@ max.memory above the quota's limits.memory.
 
 {{- /*
 A Kubernetes quantity (`500m`, `2`, `1.5Gi`, `512Mi`) in thousandths of its unit, as a number to
-compare, from `.value`; refused, naming `.name`, when it is not one. Exponents (`1e3`) are not
-taken: values written by hand use suffixes.
+compare, from `.value`; refused, naming `.name`, when it is not one. A number from a values file is
+a float64, written out whole rather than as an exponent. Exponents written by hand (`1e3`) are
+not taken: values use suffixes.
 */ -}}
 {{- define "ehos.quantity" -}}
-{{- $text := toString .value -}}
+{{- $text := ternary (printf "%f" .value) (toString .value) (kindIs "float64" .value) -}}
 {{- $number := regexFind "^[0-9]+(\\.[0-9]+)?" $text -}}
-{{- $factors := dict "m" "1" "" "1000" "k" "1000000" "M" "1000000000" "G" "1000000000000" "T" "1000000000000000" "Ki" "1024000" "Mi" "1048576000" "Gi" "1073741824000" "Ti" "1099511627776000" -}}
+{{- $factors := dict "n" "0.000001" "u" "0.001" "m" "1" "" "1000" "k" "1000000" "M" "1000000000" "G" "1000000000000" "T" "1000000000000000" "P" "1000000000000000000" "E" "1000000000000000000000" "Ki" "1024000" "Mi" "1048576000" "Gi" "1073741824000" "Ti" "1099511627776000" "Pi" "1125899906842624000" "Ei" "1152921504606846976000" -}}
 {{- $suffix := trimPrefix $number $text -}}
 {{- if or (eq $number "") (not (hasKey $factors $suffix)) -}}
 {{- fail (printf "%s: %q is not a quantity, such as 500m, 2, 512Mi or 1Gi (D-98)" .name $text) -}}

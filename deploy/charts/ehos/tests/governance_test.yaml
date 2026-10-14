@@ -182,7 +182,57 @@ tests:
             memory: 3Gi
     asserts:
       - failedTemplate:
-          errorPattern: "a container's max.memory must be at most quota's limits.memory"
+          errorPattern: "a container's max.memory is more than the quota's limits.memory"
+
+  - it: refuses ephemeral limits the API server would refuse, a default above its max
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          defaultRequest:
+            cpu: 100m
+            memory: 256Mi
+          default:
+            memory: 1Gi
+          max:
+            memory: 512Mi
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's default.memory is more than its max"
+
+  - it: refuses ephemeral limits that give no default a quota's key needs
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          default:
+            memory: 512Mi
+    asserts:
+      - failedTemplate:
+          errorPattern: "give no default for requests.cpu, which the quota bounds"
+
+  - it: refuses a limits key of another kind, as the governance plane would at start
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          maxLimitRequestRatio:
+            cpu: "10"
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's maxLimitRequestRatio is not one of defaultRequest, default, max, min"
+
+  - it: takes a number from a values file, a fraction and a whole number of bytes alike
+    set:
+      environments:
+        ephemeral:
+          quota:
+            requests.cpu: 0.5
+            requests.memory: 1073741824
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
+          pattern: '"requests.cpu":0.5,"requests.memory":1073741824'
 
   - it: takes a ceiling of its own, which a quota may reach and production's does not bound
     set:

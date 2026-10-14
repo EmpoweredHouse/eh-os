@@ -316,8 +316,9 @@ environments:
       limits.memory: 2Gi
       pods: "6"
     # -- An ephemeral environment's `LimitRange` `limits`, unless its template names its own: items
-    # of type `Container` with `defaultRequest`, `default`, `max` or `min`, each `cpu` or `memory`.
-    # A container's `max.memory` must be at most the quota's `limits.memory`.
+    # of type `Container` with `defaultRequest`, `default`, `max` or `min`, each `cpu` or `memory`,
+    # `min` ≤ `defaultRequest` ≤ `default` ≤ `max`, a default for each `requests.*` and `limits.*`
+    # the quota bounds, and none more than the quota allows.
     limits:
       - type: Container
         defaultRequest:
@@ -328,7 +329,9 @@ environments:
         max:
           memory: 1Gi
     # -- The most any ephemeral environment may get, its template's quota included: the only keys a
-    # template may name, each at most this. Empty: `environments.quota`, production's.
+    # template may name, each at most this; a key the quota leaves out takes the ceiling's value.
+    # Empty: `environments.quota`, production's. Lowered below what an environment was given, the
+    # operator refuses that environment's object (`QuotaRefused`) and its namespace keeps what it had.
     ceiling: {}
   # -- The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running
   # copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`).
