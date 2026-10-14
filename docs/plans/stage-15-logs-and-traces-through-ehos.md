@@ -16,17 +16,16 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 2 · The collector and the store in the chart | ☑ merged on 13 October 2026 (`4841d8ab`); follow-ups #430–#433 merged the same day (`b7d63d72`, [D-96](../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md) accepted by the user) | [#428](https://github.com/EmpoweredHouse/eh-os/issues/428); PR #434, PR #453 |
 | 3 · The operator attributes and opens the way | ☑ merged on 13 October 2026 (`1e609637`) | [#454](https://github.com/EmpoweredHouse/eh-os/issues/454); PR #462; follow-up #463 |
 | 4 · Reading logs through EHOS | ☑ merged on 13 October 2026 (`a7e48add`): the API's reading (`4dabe541`), the console (`817d5c94`), the API's tail; [D-97](../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md) accepted by the user | [#464](https://github.com/EmpoweredHouse/eh-os/issues/464); PR #467, PR #470, PR #476; follow-up #466 |
-| 5 · `ehosctl logs` (ehos-tools) | ☐ | |
+| 5 · `ehosctl logs` (ehos-tools) | ◐ started on 14 October 2026 | [#478](https://github.com/EmpoweredHouse/eh-os/issues/478); EmpoweredHouse/ehos-tools#223 |
 | 6 · The template logs JSON and sends traces (ehos-tools) | ☐ | |
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 4 (#464) merged: people read and follow an application's logs, and EHOS's own,
-in the console and through the API. Cluster on `main` was started by hand after the last merge.
-Step 5, `ehosctl logs` in ehos-tools, is next; its issue is EmpoweredHouse/ehos-tools#223.
+**Current:** step 5 (#478) started: `ehosctl logs` in ehos-tools (EmpoweredHouse/ehos-tools#223).
+Step 4's Cluster on `main` passed (run 38464072292).
 
-**Next:** start step 5 (`ehos-dev:stage-issue`): tighten it in the plan, open its eh-os issue
-beside ehos-tools#223. Open follow-ups: #450, #451, #452, #458, #463, #466.
+**Next:** finish step 5 and release `ehosctl` with it. Open follow-ups: #450, #451, #452,
+#458, #463, #466.
 
 ## Context
 
@@ -184,11 +183,18 @@ A person bound on an application's environment reads its logs in the console and
 
 ### 5 · `ehosctl logs` (ehos-tools)
 
-- `ehosctl logs <app> --env <env>` and `ehosctl logs --platform`, governed, with `--deployment`,
-  `--since`, `--grep` and `--follow`; output as lines, or JSON with `--json` as other commands do.
-- A refusal printed the way `Ehosctl.Refusal` prints the others; a stopped follow says why.
-- Depends on step 4's routes. Ends with `ehosctl` released with `logs`, and its row in
-  `docs/ehosctl.md` naming the command.
+What a person reads in the console's Logs view, `ehosctl` prints, through step 4's routes. The code
+is in ehos-tools (EmpoweredHouse/ehos-tools#223).
+
+- `ehosctl logs <app> --env <env>` and `ehosctl logs --platform`, with `--deployment`, `--since`,
+  `--grep` and `--limit`: one page, oldest first, printed as lines, or as JSON with `--json`.
+- `--follow` reads `…/logs/tail` as server-sent events (D-97). When the credential that opened the
+  tail expires (`credential_expired`), it renews the credential and reconnects with `Last-Event-ID`;
+  on any other end (`expired`, `refused`, `unavailable`, `too_slow`) it says why and stops.
+- A refusal printed the way `Ehosctl.Refusal` prints the others, `too_many_tails` among them; an
+  EHOS without the routes is told apart from a missing application.
+- Depends on step 4's routes. Ends with `ehosctl` released with `logs`, and its rows in
+  `docs/ehosctl.md` already naming the command.
 
 ### 6 · The template logs JSON and sends traces (ehos-tools)
 
