@@ -46,6 +46,11 @@ defmodule Ehos.Environments do
   @remove_production Authority.capability!("ehos.environment.remove_production")
   @deploy Authority.capability!("ehos.application.deploy")
 
+  # D-101: how long after a teardown a write of its deployment's object that passed its check
+  # before the teardown committed has landed: a write is answered or abandoned within
+  # `Ehos.Deployments.Cluster.timeout/0`, five seconds, and a minute leaves room for a slow node.
+  @writes_landed_after 60
+
   # An arbitrary key for PostgreSQL's advisory lock, "EHEP" in ASCII, under which the caps on
   # ephemeral environments are counted and a new one inserted, so two creations never both pass.
   @ephemeral_lock 0x45484550
@@ -363,13 +368,14 @@ defmodule Ehos.Environments do
   end
 
   # D-100: once the teardown has committed, each of its deployments' objects is deleted, whose
-  # finalizer drops its data. One the cluster refuses now is deleted by the poller's next pass
-  # (`settle_teardowns/1`); either way the decision stands.
+  # finalizer drops its data: whatever the state of the deployment that wrote it last, a failed one
+  # included, which nothing else would delete. One the cluster refuses now is deleted by the
+  # poller's next pass (`settle_teardowns/2`); either way the decision stands.
   defp deployment_objects_deleted(%Environment{id: id}) do
     objects =
       Repo.all(
         from d in Deployment,
-          where: d.environment_id == ^id and d.state == :withdrawn,
+          where: d.environment_id == ^id,
           distinct: true,
           select: d.object
       )
@@ -401,12 +407,16 @@ defmodule Ehos.Environments do
   An object is matched by the deployment its spec names, never by its name alone: an environment's
   name comes back once it is removed, and the same application deployed in a new environment of
   that name writes an object of the same name.
+
+  `listed_at` is when the objects were listed. A binding is released only for an environment
+  removed a minute or more before then: a write that passed its check before the teardown committed
+  has landed by then, so an object it wrote is in the listing, and its schema stays reserved.
   """
-  @spec settle_teardowns(%{String.t() => map()}) :: %{
+  @spec settle_teardowns(%{String.t() => map()}, DateTime.t()) :: %{
           objects: [String.t()],
           bindings: non_neg_integer()
         }
-  def settle_teardowns(objects) when is_map(objects) do
+  def settle_teardowns(objects, listed_at \\ DateTime.utc_now()) when is_map(objects) do
     live =
       for {name, object} <- objects,
           not is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
@@ -438,7 +448,8 @@ defmodule Ehos.Environments do
       Repo.delete_all(
         from b in Ehos.Resources.Binding,
           join: e in assoc(b, :environment),
-          where: not is_nil(e.removed_at) and (is_nil(b.schema) or b.schema not in ^named)
+          where: e.removed_at <= ^DateTime.add(listed_at, -@writes_landed_after, :second),
+          where: is_nil(b.schema) or b.schema not in ^named
       )
 
     %{objects: left, bindings: released}

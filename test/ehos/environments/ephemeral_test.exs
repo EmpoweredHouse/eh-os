@@ -320,7 +320,7 @@ defmodule Ehos.Environments.EphemeralTest do
       assert allowed.details["deleted"] == %{}
       assert allowed.details["withdrawn"] == []
 
-      Environments.settle_teardowns(%{})
+      Environments.settle_teardowns(%{}, DateTime.add(DateTime.utc_now(), 120))
       assert Resources.bindings(environment) == []
     end
 
