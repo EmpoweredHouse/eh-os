@@ -1,8 +1,8 @@
-defmodule Ehos.Installation.QuantityTest do
+defmodule Ehos.Cluster.QuantityTest do
   # D-90: the metrics API, the nodes and the quotas give CPU and memory as Kubernetes quantities.
   use ExUnit.Case, async: true
 
-  alias Ehos.Installation.Quantity
+  alias Ehos.Cluster.Quantity
 
   doctest Quantity
 

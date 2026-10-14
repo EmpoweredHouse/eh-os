@@ -18,7 +18,8 @@ defmodule Ehos.Installation do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Environments
-  alias Ehos.Installation.{Cluster, Quantity}
+  alias Ehos.Cluster.Quantity
+  alias Ehos.Installation.Cluster
 
   @environment_label Ehos.Cluster.environment_label()
   @application_label Ehos.Cluster.application_label()

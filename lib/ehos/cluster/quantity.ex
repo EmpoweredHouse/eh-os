@@ -1,4 +1,4 @@
-defmodule Ehos.Installation.Quantity do
+defmodule Ehos.Cluster.Quantity do
   @moduledoc """
   A Kubernetes quantity, such as `299373016n` CPU or `4752292Ki` of memory, as a whole number of
   millicores or of bytes.
@@ -49,7 +49,7 @@ defmodule Ehos.Installation.Quantity do
   @doc """
   The quantity in CPU millicores, rounded half up: `"2"` is 2000, `"299373016n"` is 299.
 
-      iex> Ehos.Installation.Quantity.millicores("250m")
+      iex> Ehos.Cluster.Quantity.millicores("250m")
       {:ok, 250}
   """
   @spec millicores(term()) :: {:ok, integer()} | :error
@@ -58,7 +58,7 @@ defmodule Ehos.Installation.Quantity do
   @doc """
   The quantity in bytes, rounded half up: `"4Gi"` is 4294967296, `"1k"` is 1000.
 
-      iex> Ehos.Installation.Quantity.bytes("512Mi")
+      iex> Ehos.Cluster.Quantity.bytes("512Mi")
       {:ok, 536870912}
   """
   @spec bytes(term()) :: {:ok, integer()} | :error

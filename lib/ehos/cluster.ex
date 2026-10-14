@@ -17,7 +17,13 @@ defmodule Ehos.Cluster do
   use Boundary,
     top_level?: true,
     deps: [],
-    exports: [V1Alpha1.EhosApplication, V1Alpha1.EhosDeployment, V1Alpha1.EhosEnvironment]
+    exports: [
+      Quantity,
+      Quota,
+      V1Alpha1.EhosApplication,
+      V1Alpha1.EhosDeployment,
+      V1Alpha1.EhosEnvironment
+    ]
 
   alias Bonny.API.CRD
   alias Ehos.Cluster.V1Alpha1
