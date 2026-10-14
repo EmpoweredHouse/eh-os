@@ -83,6 +83,10 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- EHOS serves HTTP/1.1 alone, on its endpoint and on its probes' listener: Bandit's HTTP/2 stack,
+  which a pod inside the cluster could reach without TLS, is off. A trickle of WINDOW_UPDATE
+  frames could pin its stream processes (EEF-CVE-2026-105659), for which Bandit has no fixed
+  release yet.
 - EHOS's log collector drops a request's query string, `url.query`, `url.full`, `http.target` and
   `http.url` in any case, nested or in a list, from every span and line before keeping or sending it
   on, as it drops attributes named like a credential. A sign-in callback's `code` and `state`, a
