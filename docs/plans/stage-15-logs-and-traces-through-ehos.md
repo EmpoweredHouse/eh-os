@@ -21,10 +21,10 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 5 (#478): `ehosctl logs` is in review as EmpoweredHouse/ehos-tools#226. Its
-`--follow` is still to be run on a cluster with a `main` build of EHOS.
+**Current:** step 5 (#478): `ehosctl logs` is in review as EmpoweredHouse/ehos-tools#226, its
+`--follow` shown on the local cluster across a credential's renewal.
 
-**Next:** finish step 5 and release `ehosctl` with it.
+**Next:** merge EmpoweredHouse/ehos-tools#226, release `ehosctl` with `logs`, and close step 5.
 Open follow-ups: #450, #451, #452, #458, #463, #466.
 
 ## Context
