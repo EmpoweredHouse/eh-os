@@ -17,20 +17,21 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 3 · The operator attributes and opens the way | ☑ merged on 13 October 2026 (`1e609637`) | [#454](https://github.com/EmpoweredHouse/eh-os/issues/454); PR #462; follow-up #463 |
 | 4 · Reading logs through EHOS | ☑ merged on 13 October 2026 (`a7e48add`): the API's reading (`4dabe541`), the console (`817d5c94`), the API's tail; [D-97](../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md) accepted by the user | [#464](https://github.com/EmpoweredHouse/eh-os/issues/464); PR #467, PR #470, PR #476; follow-up #466 |
 | 5 · `ehosctl logs` (ehos-tools) | ☑ merged on 14 October 2026 (ehos-tools `6aa812b`), released in `ehosctl` 0.10.0 | [#478](https://github.com/EmpoweredHouse/eh-os/issues/478); EmpoweredHouse/ehos-tools#223, PR EmpoweredHouse/ehos-tools#226, EmpoweredHouse/ehos-tools#227 |
-| 6 · The template logs JSON and sends traces (ehos-tools) | ◐ started on 14 October 2026 | [#485](https://github.com/EmpoweredHouse/eh-os/issues/485); EmpoweredHouse/ehos-tools#228; engine EmpoweredHouse/eh-os-contract#298, PR EmpoweredHouse/eh-os-contract#300 |
+| 6 · The template logs JSON and sends traces (ehos-tools) | ◐ started on 14 October 2026 | [#485](https://github.com/EmpoweredHouse/eh-os/issues/485); EmpoweredHouse/ehos-tools#228; engine EmpoweredHouse/eh-os-contract#298, PR EmpoweredHouse/eh-os-contract#300; PR #487; PR EmpoweredHouse/ehos-tools#232; follow-up EmpoweredHouse/ehos-tools#233 |
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
 **Current:** step 6 (#485) in progress. The engine's part is merged
 (EmpoweredHouse/eh-os-contract#300) but not released: the template stays on eh-os-contract 0.3.0,
-and its pin moves with the DD programme's release (EmpoweredHouse/ehos-tools#231). Two branches
-wait for their reviews and pull requests: eh-os `stage-15/06-url-query` (the collector drops a
-request's query string) and ehos-tools `stage-15/06-telemetry` (the template's JSON logs and
-traces).
+and its pin moves with the DD programme's release (EmpoweredHouse/ehos-tools#231). Both branches
+are reviewed and wait for the user's merge: PR #487 (the collector drops a request's query string)
+and PR EmpoweredHouse/ehos-tools#232 (the template's JSON logs and traces).
 
-**Next:** finish both branches' reviews and open their pull requests; then release `ehos_app`,
-move `ehosctl`'s pin and release it, and deploy an application generated from it on the local
-cluster. Open follow-ups: #450, #451, #452, #458, #463, #466.
+**Next:** once both are merged, release `ehos_app`, move `ehosctl`'s pin and release it, and deploy
+an application generated from it on the local cluster.
+
+Open follow-ups in eh-os: #450, #451, #452, #458, #463, #466. In ehos-tools:
+EmpoweredHouse/ehos-tools#225, EmpoweredHouse/ehos-tools#231, EmpoweredHouse/ehos-tools#233.
 
 ## Context
 
