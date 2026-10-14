@@ -24,9 +24,9 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 **Current:** step 5 (#478): `ehosctl logs` merged (EmpoweredHouse/ehos-tools#226); `ehosctl` 0.10.0,
 which carries it, is being released. Step 6 (#485) started: the template logs JSON and sends traces.
 
-**Next:** tag `ehosctl` 0.10.0 once CI on ehos-tools' `main` passes, then close step 5; settle on
-#485 where the correlation identifier enters the logger's metadata. Open follow-ups: #450, #451,
-#452, #458, #463, #466.
+**Next:** tag `ehosctl` 0.10.0 once CI on ehos-tools' `main` passes, then close step 5; settle
+on #485 where the correlation identifier enters the logger's metadata.
+Open follow-ups: #450, #451, #452, #458, #463, #466.
 
 ## Context
 
