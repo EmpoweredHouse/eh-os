@@ -78,6 +78,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- An application's log lines, and EHOS's own, show their level in the console and in
+  `ehosctl logs`: EHOS's log collector takes a JSON line's `log.level`, or else its `level`, as its
+  severity, where it had none and every line read as unspecified (#485).
 - A rate limit's minute starts at a caller's first call rather than on the clock's minute, so calls
   made close together are always counted together (#418).
 

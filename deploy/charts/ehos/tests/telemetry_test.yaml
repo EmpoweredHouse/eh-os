@@ -407,6 +407,14 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "\\(authorization\\|cookie\\|passw\\(or\\)\\?d\\|secret\\|token\\|api\\[_-\\]\\?key\\|bearer\\|jwt\\|credential\\|private\\[_-\\]\\?key\\|session\\[_-\\]\\?id\\)"
+      # #485: a line's own level, read from its JSON, is its severity; one sent with a severity
+      # keeps it.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "set\\(severity_text, attributes\\[\"log\\.level\"\\]\\) where severity_number == SEVERITY_NUMBER_UNSPECIFIED"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "set\\(severity_number, SEVERITY_NUMBER_WARN\\) where severity_number == SEVERITY_NUMBER_UNSPECIFIED and IsMatch\\(severity_text, \"\\(\\?i\\)\\^warn\\(ing\\)\\?\\$\"\\)"
       # #485: a request's query string, on a span or a line, whatever its case, nesting or place in
       # a list: after the credentials, so after nested keys are flattened.
       - matchRegex:
