@@ -34,7 +34,10 @@ defmodule EhosWeb.Plugs.APIAuth do
     with {:ok, token} <- bearer(conn),
          {:ok, claims} <- Credentials.verify(token, "ehos"),
          {:ok, scope} <- principal(conn, claims, workloads?) do
-      assign(conn, :current_scope, scope)
+      # D-97: what is held open past the request, a tail of the logs, ends with the credential.
+      conn
+      |> assign(:current_scope, scope)
+      |> assign(:credential_expires_at, claims["exp"])
     else
       {:error, :workload} -> forbidden(conn)
       {:error, reason} -> refuse(conn, reason)

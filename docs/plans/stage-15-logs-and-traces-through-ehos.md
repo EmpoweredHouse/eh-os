@@ -15,18 +15,18 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 1 · The store, chosen by a spike | ☑ merged on 12 October 2026 (`3e46eaad`); VictoriaLogs chosen by the user ([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)), measured locally, the server half skipped by the user | [#425](https://github.com/EmpoweredHouse/eh-os/issues/425); PR #427 |
 | 2 · The collector and the store in the chart | ☑ merged on 13 October 2026 (`4841d8ab`); follow-ups #430–#433 merged the same day (`b7d63d72`, [D-96](../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md) accepted by the user) | [#428](https://github.com/EmpoweredHouse/eh-os/issues/428); PR #434, PR #453 |
 | 3 · The operator attributes and opens the way | ☑ merged on 13 October 2026 (`1e609637`) | [#454](https://github.com/EmpoweredHouse/eh-os/issues/454); PR #462; follow-up #463 |
-| 4 · Reading logs through EHOS | ◐ started on 13 October 2026; the API's reading merged (`4dabe541`), the console (`817d5c94`); the API's tail in review | [#464](https://github.com/EmpoweredHouse/eh-os/issues/464); PR #467, PR #470, PR #476; follow-up #466 |
+| 4 · Reading logs through EHOS | ☑ merged on 13 October 2026 (`a7e48add`): the API's reading (`4dabe541`), the console (`817d5c94`), the API's tail; [D-97](../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md) accepted by the user | [#464](https://github.com/EmpoweredHouse/eh-os/issues/464); PR #467, PR #470, PR #476; follow-up #466 |
 | 5 · `ehosctl logs` (ehos-tools) | ☐ | |
 | 6 · The template logs JSON and sends traces (ehos-tools) | ☐ | |
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 4 (#464). The API's reading (#467) and the console's pages with their live
-tail (#470) merged; the API's tail as server-sent events is PR #476, which closes the step, waiting
-for its checks and the user's merge.
+**Current:** step 4 (#464) merged: people read and follow an application's logs, and EHOS's own,
+in the console and through the API. Cluster on `main` was started by hand after the last merge.
+Step 5, `ehosctl logs` in ehos-tools, is next; its issue is EmpoweredHouse/ehos-tools#223.
 
-**Next:** step 4's closing comment and ☑; then step 5, `ehosctl logs` in ehos-tools
-(EmpoweredHouse/ehos-tools#223). Open follow-ups: #450, #451, #452, #458, #463, #466.
+**Next:** start step 5 (`ehos-dev:stage-issue`): tighten it in the plan, open its eh-os issue
+beside ehos-tools#223. Open follow-ups: #450, #451, #452, #458, #463, #466.
 
 ## Context
 

@@ -24,6 +24,12 @@ GitHub (`docs/releases.md`).
   each kind of need, the resource an environment made from a template binds by default, which must
   serve non-production, and the seed profile its applications are seeded with; one template may be
   the installation's default. Environments are not made from them yet (D-98, #468).
+- The chart runs OpenBao 2.7.1 in `ehos-system` (`ehos-openbao`), which will keep the values of the
+  secrets people supply: one node, its data on a 1 GiB volume and its seal key in the Secret
+  `ehos-openbao-seal`, both kept on uninstall. It unseals and configures itself, and no person holds
+  a token for it. Only the governance plane, which may write values and never read them, and the
+  operator, which may only read them, reach it. `secrets.enabled: false` turns it off. Back up its
+  snapshots and its key apart, as `docs/INSTALLING.md` says (#469).
 - Every workload EHOS deploys is given the log collector's address
   (`OTEL_EXPORTER_OTLP_ENDPOINT`, OTLP/HTTP), and its environment's network rules let it reach the
   collector and nothing else in `ehos-system`; metrics, and traces unless a destination is bound,
@@ -46,6 +52,11 @@ GitHub (`docs/releases.md`).
   the page before; "Follow" adds new lines at the top as they come, for at most an hour, and stops
   within fifteen seconds of the reader losing the binding. One person follows at most three logs
   at once (D-97, #464).
+- The API follows the same logs as they come: `…/logs/tail` and `/api/v1/platform/logs/tail`
+  answer server-sent events, a line each with its time as the event's id, a heartbeat every
+  fifteen seconds, and an `end` event saying why the tail stopped. A tail ends with the
+  credential that opened it (`credential_expired`), and `Last-Event-ID` resumes after the last
+  line had, at most five minutes back; a fourth tail at once is `429 too_many_tails` (D-97, #464).
 
 ### Changed
 

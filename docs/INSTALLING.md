@@ -284,12 +284,95 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   80% of the disk, the oldest days go first
   ([D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).
   Reading them through EHOS is not built yet: until then, `kubectl logs` through the tunnel.
+- **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
+  installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
   every database on it, after asking. There are no backups yet (#249): this cannot be undone.
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
+
+### Backing up and restoring OpenBao
+
+OpenBao holds the values of the secrets people supply
+([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
+A backup is two things, kept in different places: snapshots of its data, unreadable without the
+key, and the key, which holds nothing without a snapshot. Nobody holds a token for OpenBao; a
+backup uses the account `ehos-openbao-admin`, which no pod runs as, through a token `kubectl`
+makes for it. That account may change OpenBao's policies, so it can give itself any right: never
+let anyone but the cluster's administrators make a token for it. With the tunnel open and
+`KUBECONFIG=~/.ehos/trial/kubeconfig`, forward OpenBao's port in one terminal:
+
+```bash
+kubectl -n ehos-system port-forward service/ehos-openbao 8200:8200
+```
+
+and in another, in a directory of your own, define how to reach it and log in as the admin
+account. The tokens go through a pipe and a file readable by you alone, never on a command line,
+where other users of the machine could see them. A refusal stops with OpenBao's reason and leaves
+the file as it was:
+
+```bash
+kubectl -n ehos-system get secret ehos-openbao-ca -o jsonpath='{.data.ca\.crt}' | base64 -d > openbao-ca.crt
+bao() { curl -sS --fail-with-body --cacert openbao-ca.crt --resolve ehos-openbao.ehos-system.svc:8200:127.0.0.1 "$@"; }
+(set -o pipefail; umask 077; kubectl -n ehos-system create token ehos-openbao-admin --audience ehos-openbao --duration 10m | sed 's/.*/{"role":"ehos-admin","jwt":"&"}/' | bao https://ehos-openbao.ehos-system.svc:8200/v1/auth/kubernetes/login -d @- | sed -E 's/.*"client_token":"([^"]+)".*/X-Vault-Token: \1/' > openbao-token.header.new && mv openbao-token.header.new openbao-token.header)
+```
+
+**Back up** a snapshot, named only once it is whole:
+
+```bash
+(umask 077; bao -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot -o "openbao-$(date +%F).snap.part" && mv "openbao-$(date +%F).snap.part" "openbao-$(date +%F).snap")
+```
+
+and, once and after every rotation of it, the key, with every key the Secret holds, straight to
+somewhere other than the snapshots, such as a password manager or another disk:
+
+```bash
+(umask 077; kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}' > /somewhere/else/openbao-seal.json)
+```
+
+**Restore** a snapshot into the same installation, which takes OpenBao back to that moment;
+`-w '%{http_code}\n'` prints 204 when it is done:
+
+```bash
+bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot
+```
+
+**Restore into a new installation**, made with `ehosctl install`, whose OpenBao has a key of its
+own: force the snapshot in, give OpenBao the keys the snapshot was sealed with, and restart it.
+An installation whose key was rotated through `secrets.seal` sets the same ids once the Secret
+holds those keys, never before: an id with no key keeps OpenBao from starting.
+
+```bash
+bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot-force
+```
+
+```bash
+kubectl -n ehos-system patch secret ehos-openbao-seal --type merge --patch-file <(printf '{"data":%s}' "$(cat /somewhere/else/openbao-seal.json)")
+```
+
+```bash
+kubectl -n ehos-system delete pod -l app.kubernetes.io/component=openbao
+```
+
+If the Secret itself was removed, the chart refuses to install or upgrade until it is back, since a
+new key would leave the data unreadable. Make it again from the saved keys, marked as the
+release's, instead of patching it:
+
+```bash
+printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":%s}' "$(cat /somewhere/else/openbao-seal.json)" | kubectl create -f -
+```
+
+`kubectl -n ehos-system exec deployment/ehos-openbao -- bao status` then says `Sealed false`. The
+chart keeps the keys it finds on every later upgrade.
+
+**When you are done**, end the session and remove its token. After a forced restore OpenBao no
+longer knows the token and answers 403, which is expected:
+
+```bash
+bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
+```
 
 ## The server check in CI
 
@@ -354,7 +437,8 @@ it was making, which the console then shows. If even that is lost, every resourc
 Each is an issue, and none of it is needed for a trial:
 
 - **A client's domain and public certificates** instead of sslip.io and the installation's CA (#248).
-- **Backups** of the databases to object storage (#249).
+- **Backups** of the databases to object storage (#249), and of OpenBao's snapshots, which are taken
+  by hand above.
 - **Mail**, so the console invites people itself (#250).
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
 - **`ehosctl` on Windows**: it has no Windows build.

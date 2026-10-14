@@ -209,6 +209,10 @@ spec:
               mountPath: /etc/ehos/telemetry-store
               readOnly: true
             {{- end }}
+            {{- if include "ehos.secretsEnabled" . }}
+            # D-99: OpenBao's address is in the environment; its CA and a token for it are here.
+            {{- include "ehos.secretsVolumeMount" . | nindent 12 }}
+            {{- end }}
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
         - name: tmp
@@ -255,6 +259,9 @@ spec:
             items:
               - key: password
                 path: password
+        {{- end }}
+        {{- if include "ehos.secretsEnabled" . }}
+        {{- include "ehos.secretsVolume" . | nindent 8 }}
         {{- end }}
 ---
 apiVersion: v1

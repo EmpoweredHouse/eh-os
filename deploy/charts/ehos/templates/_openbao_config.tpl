@@ -1,0 +1,160 @@
+{{/*
+D-99: OpenBao's configuration, which its ConfigMap holds and whose checksum restarts it when it
+changes. `$name`, `$namespace`, the seal settings and the accounts are computed here as in
+openbao.yaml.
+*/}}
+{{- define "ehos.openbaoConfig" -}}
+{{- $name := include "ehos.openbao" . -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $seal := .Values.secrets.seal -}}
+{{- $governance := include "ehos.name" (dict "context" . "component" "governance") -}}
+{{- $operator := include "ehos.name" (dict "context" . "component" "operator") -}}
+{{- $admin := printf "%s-admin" $name -}}
+ui            = false
+log_format    = "json"
+api_addr      = "{{ include "ehos.openbaoUrl" . }}"
+cluster_addr  = "https://127.0.0.1:8201"
+
+# OpenBao reads its certificate when it starts.
+listener "tcp" {
+  address         = "0.0.0.0:8200"
+  cluster_address = "127.0.0.1:8201"
+  tls_cert_file   = "/openbao/tls/tls.crt"
+  tls_key_file    = "/openbao/tls/tls.key"
+  tls_min_version = "tls12"
+}
+
+storage "raft" {
+  path    = "/openbao/data"
+  node_id = "{{ $name }}"
+}
+
+seal "static" {
+  current_key_id = "{{ $seal.currentKeyId }}"
+  current_key    = "file:///openbao/seal/current"
+  {{- if $seal.previousKeyId }}
+  previous_key_id = "{{ $seal.previousKeyId }}"
+  previous_key    = "file:///openbao/seal/previous"
+  {{- end }}
+}
+
+# Every request and response, values hashed, to standard output, where the collector takes it
+# into EHOS's own tenant (D-94). Since 2.3.2 a device can be made only here.
+audit "file" "stdout" {
+  options {
+    file_path = "stdout"
+  }
+}
+
+# Run once, on the first start, with a root token revoked afterwards.
+initialize "secrets" {
+  request "mount" {
+    operation = "update"
+    path      = "sys/mounts/ehos"
+    data = {
+      type    = "kv"
+      options = { version = "2" }
+    }
+  }
+}
+
+initialize "policies" {
+  request "governance" {
+    operation = "update"
+    path      = "sys/policies/acl/ehos-governance"
+    data = {
+      policy = <<-EOT
+        path "ehos/data/*" {
+          capabilities = ["create", "update"]
+        }
+        path "ehos/metadata/*" {
+          capabilities = ["delete"]
+        }
+      EOT
+    }
+  }
+  request "operator" {
+    operation = "update"
+    path      = "sys/policies/acl/ehos-operator"
+    data = {
+      policy = <<-EOT
+        path "ehos/data/*" {
+          capabilities = ["read"]
+        }
+      EOT
+    }
+  }
+  request "admin" {
+    operation = "update"
+    path      = "sys/policies/acl/ehos-admin"
+    data = {
+      policy = <<-EOT
+        path "sys/storage/raft/snapshot" {
+          capabilities = ["read", "update", "sudo"]
+        }
+        path "sys/storage/raft/snapshot-force" {
+          capabilities = ["update", "sudo"]
+        }
+        path "sys/policies/acl/*" {
+          capabilities = ["create", "read", "update", "delete", "list"]
+        }
+        path "sys/mounts/*" {
+          capabilities = ["create", "read", "update", "delete", "list"]
+        }
+        path "sys/auth/*" {
+          capabilities = ["create", "read", "update", "delete", "sudo"]
+        }
+        path "auth/kubernetes/*" {
+          capabilities = ["create", "read", "update", "delete", "list"]
+        }
+        # Ending its own session; its tokens carry no `default` policy, which would allow it.
+        path "auth/token/revoke-self" {
+          capabilities = ["update"]
+        }
+      EOT
+    }
+  }
+}
+
+initialize "auth" {
+  request "enable" {
+    operation = "update"
+    path      = "sys/auth/kubernetes"
+    data      = { type = "kubernetes" }
+  }
+  # OpenBao reviews a token with its own account's, read where the kubelet mounts it.
+  request "config" {
+    operation = "update"
+    path      = "auth/kubernetes/config"
+    data      = { kubernetes_host = "https://kubernetes.default.svc" }
+  }
+  {{- range $role := list (list "governance" $governance) (list "operator" $operator) (list "admin" $admin) }}
+  request "{{ index $role 0 }}" {
+    operation = "update"
+    path      = "auth/kubernetes/role/ehos-{{ index $role 0 }}"
+    data = {
+      bound_service_account_names      = ["{{ index $role 1 }}"]
+      bound_service_account_namespaces = ["{{ $namespace }}"]
+      audience                         = "{{ $name }}"
+      token_policies                   = ["ehos-{{ index $role 0 }}"]
+      # Its own policy alone, without OpenBao's `default` (cubbyhole, response wrapping, tools).
+      token_no_default_policy          = true
+      token_ttl                        = "15m"
+      token_max_ttl                    = "15m"
+    }
+  }
+  {{- end }}
+}
+
+# So many that OpenBao drops no version a deployment still pins. KV version 2 reads it here, not
+# from the mount's own settings, which drop it without a word. Last: a new mount readies itself in
+# the background, and this request made right after it was refused once in four starts, which
+# failed self-initialisation and kept OpenBao sealed for good (#469).
+initialize "versions" {
+  request "versions" {
+    operation = "update"
+    path      = "ehos/config"
+    data      = { max_versions = 1000 }
+  }
+}
+{{- end -}}

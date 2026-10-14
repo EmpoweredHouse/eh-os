@@ -99,8 +99,9 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
   end
 
   # D-55: the server writes EHOS objects, so its container carries the token; the migrations', which
-  # need no API, do not.
-  test "the governance plane's token is mounted in the server's container only" do
+  # need no API, do not. D-99: the same holds for its token for OpenBao, whose audience the API
+  # server refuses.
+  test "the governance plane's tokens are mounted in the server's container only" do
     pods =
       kubectl!([
         "-n",
@@ -118,23 +119,28 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
     assert pods != []
 
     for pod <- pods do
-      # The token reaches a container only through a projected volume, whoever mounts it.
+      # A token reaches a container only through a projected volume, whoever mounts it: its
+      # audience, none for the API server's, by volume.
       token_volumes =
         for volume <- pod["spec"]["volumes"] || [],
             source <- get_in(volume, ["projected", "sources"]) || [],
-            Map.has_key?(source, "serviceAccountToken"),
-            do: volume["name"]
+            token = source["serviceAccountToken"],
+            into: %{},
+            do: {volume["name"], token["audience"]}
 
-      assert [token_volume] = token_volumes
+      assert Enum.sort(Map.values(token_volumes)) == [nil, "ehos-openbao"]
 
-      mounting =
-        for container <- pod["spec"]["containers"] ++ (pod["spec"]["initContainers"] || []),
-            mount <- container["volumeMounts"] || [],
-            mount["name"] == token_volume or
-              mount["mountPath"] == "/var/run/secrets/kubernetes.io/serviceaccount",
-            do: container["name"]
+      for {token_volume, _audience} <- token_volumes do
+        mounting =
+          for container <- pod["spec"]["containers"] ++ (pod["spec"]["initContainers"] || []),
+              mount <- container["volumeMounts"] || [],
+              mount["name"] == token_volume or
+                mount["mountPath"] == "/var/run/secrets/kubernetes.io/serviceaccount",
+              uniq: true,
+              do: container["name"]
 
-      assert mounting == ["governance"]
+        assert mounting == ["governance"], "#{token_volume} is mounted in #{inspect(mounting)}"
+      end
     end
   end
 end

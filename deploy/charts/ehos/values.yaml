@@ -417,3 +417,39 @@ telemetry:
     # -- A Secret in ehos-system whose key `authorization` is sent as the destination's
     # `Authorization` header. Empty sends none.
     secretName: ""
+
+# -- The values of the secrets people supply (D-99): OpenBao in the installation keeps them, one
+# node with its data on a volume. The governance plane may only write them and the operator only
+# read them, each with its service account; no person reaches OpenBao through EHOS.
+secrets:
+  # -- Run OpenBao.
+  enabled: true
+  # -- OpenBao's distroless image, pinned by digest: 2.7.1.
+  imageName: quay.io/openbao/openbao-distroless:2.7.1@sha256:b74a13a51a083a7284b5b732eaf88d022438db6bf9ecab0492367d80896be34f
+  # -- Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works
+  # before the container is killed.
+  goMemLimit: 200MiB
+  # -- Requests and limits of OpenBao's container. It held 22 MiB idle and at most 45 MiB under
+  # load and after a restart (#469).
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: "1"
+      memory: 256Mi
+  # -- The size of OpenBao's volume, and its storage class; empty uses the cluster's default. The
+  # volume is kept when the release is uninstalled.
+  storageSize: 1Gi
+  storageClass: ""
+  seal:
+    # -- A Secret in ehos-system whose key `current` holds the 32 bytes that unseal OpenBao
+    # (`openssl rand -out current 32`), and during a rotation `previous` the key before it. Empty
+    # generates one on install, kept on uninstall and read back on upgrade, which a render without
+    # the cluster (`helm template`, Argo CD) cannot do. Keep a copy apart from OpenBao's backups:
+    # neither is any use without the other.
+    existingSecret: ""
+    # -- The id of the key in `current`, which must change whenever the key does.
+    currentKeyId: ehos-1
+    # -- The id of the key in `previous`, while a rotation is under way; empty when there is none.
+    previousKeyId: ""

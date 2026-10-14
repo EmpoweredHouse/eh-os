@@ -7,6 +7,13 @@ consulted: [test/apps/ledger/deploy/ledger.yaml; ehos-tools docs/spike.md]
 
 # D-56 · A workload is given, at start, its environment variables, a mounted CA and the database role for its purpose, and nothing that needs the governance plane afterwards
 
+*Amended by [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md) (accepted, 13 October
+2026):* a workload is also given each secret its `ehos.yaml` declares, as an environment variable
+named after the secret in upper case (`smtp_password` becomes `SMTP_PASSWORD`), from a Secret the
+operator writes in its namespace with the versions the deployment resolved, read from OpenBao
+(Stage 8's step 3, #469). The governance plane passes a value through once, to OpenBao, and never
+holds it.
+
 *Amended by [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md) (accepted, 12 October
 2026):* when the installation collects logs, every container of a workload is also given
 `OTEL_EXPORTER_OTLP_ENDPOINT`, the log collector's address, which its environment's rules let it

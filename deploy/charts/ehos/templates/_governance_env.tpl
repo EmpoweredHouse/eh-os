@@ -56,6 +56,10 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 - name: EHOS_TELEMETRY_STORE_PASSWORD_FILE
   value: /etc/ehos/telemetry-store/password
 {{- end }}
+{{- /* D-99: the server writes secrets' values; the migrations never talk to OpenBao. */}}
+{{- if include "ehos.secretsEnabled" . }}
+{{ include "ehos.secretsEnv" (dict "context" . "role" "governance") }}
+{{- end }}
 {{- end }}
 - name: SECRET_KEY_BASE
   valueFrom:
