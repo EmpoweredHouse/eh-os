@@ -72,7 +72,12 @@ defmodule Ehos.DeploymentHistoryTest do
           unquote(Macro.escape(written))
         end)
 
+        :ok = Deployments.subscribe({:environment, c.production.id})
+
         assert {:ok, %Deployment{state: :withdrawn}} = deploy(c.admin, c.production, v2())
+
+        # The teardown moved it, not this call: nothing is broadcast as this call's move.
+        refute_received {Deployments, :moved, %Deployment{state: :withdrawn}}
       end
     end
   end

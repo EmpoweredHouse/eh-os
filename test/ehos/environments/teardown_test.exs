@@ -125,7 +125,7 @@ defmodule Ehos.Environments.TeardownTest do
       Repo.one!(
         from d in Deployment,
           where: d.environment_id == ^environment.id,
-          order_by: [desc: d.inserted_at],
+          order_by: [desc: d.inserted_at, desc: d.id],
           limit: 1,
           select: d.id
       )

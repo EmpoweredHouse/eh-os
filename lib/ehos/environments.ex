@@ -378,9 +378,12 @@ defmodule Ehos.Environments do
     ids = MapSet.new(Repo.all(from d in Deployment, where: d.environment_id == ^id, select: d.id))
 
     _deleted =
-      case Ehos.Deployments.Cluster.impl().deployment_objects() do
+      case MapSet.size(ids) > 0 && Ehos.Deployments.Cluster.impl().deployment_objects() do
+        false ->
+          []
+
         {:ok, listed} ->
-          for {object, %{"spec" => %{"deployment" => deployment}}} <- listed,
+          for {object, deployment} <- by_deployment(listed),
               MapSet.member?(ids, deployment),
               do: deployment_object_deleted(object)
 
@@ -428,12 +431,7 @@ defmodule Ehos.Environments do
           bindings: non_neg_integer()
         }
   def settle_teardowns(objects, listed_at \\ DateTime.utc_now()) when is_map(objects) do
-    live =
-      for {name, object} <- objects,
-          not is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
-          {:ok, id} <- [Ecto.UUID.cast(get_in(object, ["spec", "deployment"]))],
-          into: %{},
-          do: {name, id}
+    live = by_deployment(objects)
 
     torn_down =
       Repo.all(
@@ -464,6 +462,16 @@ defmodule Ehos.Environments do
       )
 
     %{objects: left, bindings: released}
+  end
+
+  # The objects not being deleted, each with the deployment its spec names: what a teardown's
+  # objects are found by (D-101), never their names.
+  defp by_deployment(objects) do
+    for {name, object} <- objects,
+        not is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
+        {:ok, id} <- [Ecto.UUID.cast(get_in(object, ["spec", "deployment"]))],
+        into: %{},
+        do: {name, id}
   end
 
   @doc """

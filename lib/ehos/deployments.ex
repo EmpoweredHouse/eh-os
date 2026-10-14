@@ -749,6 +749,7 @@ defmodule Ehos.Deployments do
           {:ok, {:already, Repo.reload!(deployment)}}
         else
           %Deployment{} = moved -> {:ok, {:already, moved}}
+          {:withdrawn, withdrawn} -> {:ok, {:already, withdrawn}}
           result -> {:ok, {:moved, result}}
         end
       end)
@@ -797,14 +798,15 @@ defmodule Ehos.Deployments do
 
   # D-100: an environment's teardown withdraws a pending deployment without its object's lock, which
   # it could not take after the environment's row without deadlocking a deployment there. So the
-  # move after the write may find it withdrawn, and answers the withdrawn deployment, as a call that
-  # finds it moved before it answers. Its object is deleted by `Ehos.Environments` after the
-  # teardown, or by the poller's next pass.
+  # move after the write may find it withdrawn: `{:withdrawn, deployment}`, which
+  # `realised_once/1` answers as one another call moved, neither broadcast nor reported as this
+  # call's move. Its object is deleted by `Ehos.Environments` after the teardown, or by the
+  # poller's next pass.
   defp moved_unless_withdrawn(deployment, to, failure, answer) do
     case moved(deployment, :pending, to, failure) do
       nil ->
         case Repo.reload!(deployment) do
-          %Deployment{state: :withdrawn} = withdrawn -> {:ok, withdrawn}
+          %Deployment{state: :withdrawn} = withdrawn -> {:withdrawn, withdrawn}
           _other -> raise("#{deployment.id} was moved under its lock")
         end
 
