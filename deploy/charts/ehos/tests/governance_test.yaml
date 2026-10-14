@@ -118,7 +118,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_EPHEMERAL
-            value: '{"defaultHours":12,"maxHours":48,"perApplication":3,"perInstallation":6}'
+            value: '{"ceiling":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"},"defaultHours":12,"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"1Gi"},"type":"Container"}],"maxHours":48,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
 
   - it: refuses an ephemeral setting that is not a whole number from 1
     set:
@@ -126,6 +126,82 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "environments.ephemeral.perApplication must be a whole number from 1"
+
+  # D-98: an ephemeral environment's quota is held to the ceiling, by default production's quota,
+  # in the chart as the governance plane and the operator hold it at start.
+  - it: refuses an ephemeral quota above the ceiling
+    set:
+      environments.ephemeral.quota.pods: 30
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.quota.pods must be at most the ceiling's 20"
+
+  - it: compares quantities as Kubernetes does, across units
+    set:
+      environments:
+        ephemeral:
+          quota:
+            requests.memory: 4097Mi
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.quota.requests.memory must be at most the ceiling's 4Gi"
+
+  - it: refuses an ephemeral quota key the ceiling does not name
+    set:
+      environments:
+        ephemeral:
+          quota:
+            requests.storage: 1Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.quota.requests.storage is not a key environments.ephemeral.ceiling names"
+
+  - it: refuses an ephemeral quota that is not a quantity
+    set:
+      environments:
+        ephemeral:
+          quota:
+            requests.cpu: half
+    asserts:
+      - failedTemplate:
+          errorPattern: 'environments.ephemeral.quota.requests.cpu: "half" is not a quantity'
+
+  - it: refuses ephemeral limits that are not a container's
+    set:
+      environments.ephemeral.limits:
+        - type: Pod
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.limits holds items of type Container only"
+
+  - it: refuses a container's max.memory above the ephemeral quota's limits.memory
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          max:
+            memory: 3Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's max.memory must be at most quota's limits.memory"
+
+  - it: takes a ceiling of its own, which a quota may reach and production's does not bound
+    set:
+      environments:
+        ephemeral:
+          ceiling:
+            requests.cpu: "1"
+            requests.memory: 2Gi
+            limits.memory: 4Gi
+            pods: "40"
+          quota:
+            pods: "40"
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
+          pattern: '"ceiling":\{"limits.memory":"4Gi","pods":"40","requests.cpu":"1","requests.memory":"2Gi"\}.*"quota":\{"limits.memory":"2Gi","pods":"40"'
 
   - it: refuses a fraction of an hour
     set:
@@ -632,7 +708,7 @@ tests:
             - name: EHOS_INSTALLATION
               value: "{}"
             - name: EHOS_EPHEMERAL
-              value: '{"defaultHours":24,"maxHours":168,"perApplication":3,"perInstallation":6}'
+              value: '{"ceiling":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"},"defaultHours":24,"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"1Gi"},"type":"Container"}],"maxHours":168,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
             - name: EHOS_DATA_RESOURCES
               value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18}]'
             - name: DATABASE_URL

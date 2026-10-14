@@ -235,6 +235,7 @@ refuses rather than start an operator with no quota or network rules to apply.
       "ingressController" (required (printf "environments.ingressController %s" $reuse) $environments.ingressController)
       "dns" (required (printf "environments.dns %s" $reuse) $environments.dns)
       "databaseRoles" (required (printf "environments.databaseRoles %s" $reuse) $environments.databaseRoles)
+      "ephemeral" (include "ehos.ephemeralQuota" . | fromJson)
       "domain" (include "ehos.host" .)
       "issuer" (include "ehos.issuer" .)
       "ingress" (include "ehos.applicationIngress" . | fromJson)
@@ -565,7 +566,62 @@ at start is refused here.
 {{- if gt (int64 ((get $fields "defaultHours") | default 24)) (int64 $max) -}}
 {{- fail "environments.ephemeral.defaultHours must be at most maxHours (D-98)" -}}
 {{- end -}}
-{{- toJson $fields -}}
+{{- toJson (merge $fields (include "ehos.ephemeralQuota" . | fromJson)) -}}
+{{- end -}}
+
+{{- /*
+D-98: an ephemeral environment's quota and limits, unless its template names its own, and the
+ceiling a template's quota is held to, by default production's quota. Refused here as the
+governance plane and the operator would refuse them at start: a quota key the ceiling does not
+name, a value above the ceiling's, a limits item that is not a container's, and a container's
+max.memory above the quota's limits.memory.
+*/ -}}
+{{- define "ehos.ephemeralQuota" -}}
+{{- $environments := .Values.environments | default dict -}}
+{{- $given := $environments.ephemeral | default dict -}}
+{{- $ceiling := $given.ceiling | default $environments.quota | default dict -}}
+{{- $quota := $given.quota | default dict -}}
+{{- range $key, $value := $quota -}}
+{{- if not (hasKey $ceiling $key) -}}
+{{- fail (printf "environments.ephemeral.quota.%s is not a key environments.ephemeral.ceiling names (D-98)" $key) -}}
+{{- end -}}
+{{- $amount := include "ehos.quantity" (dict "name" (printf "environments.ephemeral.quota.%s" $key) "value" $value) | float64 -}}
+{{- $most := include "ehos.quantity" (dict "name" (printf "environments.ephemeral.ceiling.%s" $key) "value" (index $ceiling $key)) | float64 -}}
+{{- if gt $amount $most -}}
+{{- fail (printf "environments.ephemeral.quota.%s must be at most the ceiling's %v (D-98)" $key (index $ceiling $key)) -}}
+{{- end -}}
+{{- end -}}
+{{- $limits := $given.limits | default list -}}
+{{- range $item := $limits -}}
+{{- if ne (get $item "type") "Container" -}}
+{{- fail "environments.ephemeral.limits holds items of type Container only (D-98)" -}}
+{{- end -}}
+{{- $max := get (get $item "max" | default dict) "memory" -}}
+{{- if and $max (hasKey $quota "limits.memory") -}}
+{{- $asked := include "ehos.quantity" (dict "name" "environments.ephemeral.limits[].max.memory" "value" $max) | float64 -}}
+{{- $bound := include "ehos.quantity" (dict "name" "environments.ephemeral.quota.limits.memory" "value" (index $quota "limits.memory")) | float64 -}}
+{{- if gt $asked $bound -}}
+{{- fail "environments.ephemeral.limits: a container's max.memory must be at most quota's limits.memory (D-98)" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson (dict "quota" $quota "limits" $limits "ceiling" $ceiling) -}}
+{{- end -}}
+
+{{- /*
+A Kubernetes quantity (`500m`, `2`, `1.5Gi`, `512Mi`) in thousandths of its unit, as a number to
+compare, from `.value`; refused, naming `.name`, when it is not one. Exponents (`1e3`) are not
+taken: values written by hand use suffixes.
+*/ -}}
+{{- define "ehos.quantity" -}}
+{{- $text := toString .value -}}
+{{- $number := regexFind "^[0-9]+(\\.[0-9]+)?" $text -}}
+{{- $factors := dict "m" "1" "" "1000" "k" "1000000" "M" "1000000000" "G" "1000000000000" "T" "1000000000000000" "Ki" "1024000" "Mi" "1048576000" "Gi" "1073741824000" "Ti" "1099511627776000" -}}
+{{- $suffix := trimPrefix $number $text -}}
+{{- if or (eq $number "") (not (hasKey $factors $suffix)) -}}
+{{- fail (printf "%s: %q is not a quantity, such as 500m, 2, 512Mi or 1Gi (D-98)" .name $text) -}}
+{{- end -}}
+{{- mulf (float64 $number) (float64 (index $factors $suffix)) -}}
 {{- end -}}
 
 {{/*
