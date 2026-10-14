@@ -308,6 +308,77 @@ defmodule Ehos.Environments.EphemeralTest do
     end
   end
 
+  describe "an ephemeral environment's quota and limits" do
+    test "are its template's over the installation's, copied when it is made, and recorded", c do
+      {:ok, large} =
+        Templates.create(c.admin, %{
+          "name" => "large",
+          "quota" => %{"pods" => "10"},
+          "limits" => [%{"type" => "Container", "max" => %{"memory" => "512Mi"}}]
+        })
+
+      {:ok, _} = Templates.bind(c.admin, large, c.resource)
+      environment = ephemeral!(c.deployer, "ledger-pr-9", %{"template" => "large"})
+
+      assert environment.quota == %{
+               "requests.cpu" => "500m",
+               "requests.memory" => "1Gi",
+               "limits.memory" => "2Gi",
+               "pods" => "10"
+             }
+
+      assert environment.limits == [%{"type" => "Container", "max" => %{"memory" => "512Mi"}}]
+
+      # A later change to the template moves no environment made from it.
+      {:ok, _} = Templates.update(c.admin, large, %{"quota" => %{"pods" => "12"}})
+      assert Repo.reload!(environment).quota["pods"] == "10"
+
+      assert [%{details: %{"quota" => %{"pods" => "10"}}} | _] =
+               Enum.reverse(events("environment.create"))
+
+      # One made from a template that names none gets the installation's.
+      plain = ephemeral!(c.deployer, "ledger-pr-10")
+      assert plain.quota["pods"] == "6"
+      assert [%{"type" => "Container"}] = plain.limits
+    end
+
+    test "are refused, and recorded, from a template above a ceiling lowered since", c do
+      {:ok, large} = Templates.create(c.admin, %{"name" => "large", "quota" => %{"pods" => "10"}})
+      {:ok, _} = Templates.bind(c.admin, large, c.resource)
+
+      caps(%{
+        ceiling: %{
+          "pods" => "8",
+          "requests.cpu" => "2",
+          "requests.memory" => "4Gi",
+          "limits.memory" => "8Gi"
+        }
+      })
+
+      assert {:error, :template_above_ceiling} =
+               Environments.create_ephemeral(c.deployer, %{
+                 "name" => "ledger-pr-11",
+                 "application" => "ledger",
+                 "template" => "large"
+               })
+
+      assert [%{outcome: :refused, reason: "template_above_ceiling", details: details}] =
+               events("environment.create")
+
+      assert details["why"] == "pods is more than the ceiling's 8"
+      refute Environments.get_environment_by_name("ledger-pr-11")
+    end
+
+    test "are none of a production environment's", _c do
+      production = environment_fixture(%{type: "production", name: "eu"})
+      assert production.quota == nil and production.limits == nil
+
+      assert_raise Ecto.ConstraintError, ~r/production_has_no_quota_of_its_own/, fn ->
+        production |> Ecto.Changeset.change(quota: %{"pods" => "1"}) |> Repo.update!()
+      end
+    end
+  end
+
   describe "extending an ephemeral environment" do
     test "sets its expiry again from now, as often as asked", c do
       environment = ephemeral!(c.deployer, "ledger-pr-1", %{"expires_in" => 3600})

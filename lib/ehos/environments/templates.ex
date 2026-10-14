@@ -88,9 +88,10 @@ defmodule Ehos.Environments.Templates do
   def change_template(attrs \\ %{}), do: Template.create_changeset(%Template{}, attrs)
 
   @doc """
-  Creates a template from its `name`, `seed_profile` and `default`, as a decision of `scope`, who
-  needs `ehos.environment.manage` on the whole platform. A template made the default takes that
-  place from the one that had it.
+  Creates a template from its `name`, `seed_profile`, `default`, `quota` and `limits` (D-98, each
+  held to the installation's ceiling, `:invalid` otherwise), as a decision of `scope`, who needs
+  `ehos.environment.manage` on the whole platform. A template made the default takes that place
+  from the one that had it.
   """
   @spec create(Scope.t() | nil, map()) :: {:ok, Template.t()} | {:error, refusal()}
   def create(scope, attrs) do
@@ -99,7 +100,7 @@ defmodule Ehos.Environments.Templates do
     entry = [
       capability: @manage,
       # What was typed, as the record keeps it (D-46); a name accepted is shorter.
-      details: given(attrs, ["name", "seed_profile", "default"])
+      details: given(attrs, ["name", "seed_profile", "default", "quota", "limits"])
     ]
 
     Audit.decide(scope, "environment_template.create", entry, fn ->
@@ -112,9 +113,9 @@ defmodule Ehos.Environments.Templates do
   end
 
   @doc """
-  Changes `template`'s seed profile, and whether it is the installation's default, as a decision
-  of `scope`, who needs `ehos.environment.manage`. An environment made from it before keeps what it
-  was made with (D-98).
+  Changes `template`'s seed profile, whether it is the installation's default, and its quota and
+  limits, as a decision of `scope`, who needs `ehos.environment.manage`. An environment made from
+  it before keeps what it was made with (D-98).
   """
   @spec update(Scope.t() | nil, Template.t(), map()) :: {:ok, Template.t()} | {:error, refusal()}
   def update(scope, %Template{} = template, attrs) do
@@ -123,7 +124,7 @@ defmodule Ehos.Environments.Templates do
       details:
         Map.merge(
           details(template),
-          given(attrs, ["seed_profile", "default"])
+          given(attrs, ["seed_profile", "default", "quota", "limits"])
         )
     ]
 
@@ -303,12 +304,17 @@ defmodule Ehos.Environments.Templates do
   defp details(%Template{} = template),
     do: %{"template_id" => template.id, "name" => template.name}
 
-  # What a creation or a change left: the profile, whether it is the default, and which template the
-  # default was taken from.
+  # What a creation or a change left: the profile, whether it is the default, the quota and limits
+  # (D-98), held to the ceiling and so bounded, and which template the default was taken from.
   defp details(%Template{} = template, taken_from) do
     template
     |> details()
-    |> Map.merge(%{"seed_profile" => template.seed_profile, "default" => template.default})
+    |> Map.merge(%{
+      "seed_profile" => template.seed_profile,
+      "default" => template.default,
+      "quota" => template.quota,
+      "limits" => template.limits
+    })
     |> then(&if(taken_from == [], do: &1, else: Map.put(&1, "default_taken_from", taken_from)))
   end
 

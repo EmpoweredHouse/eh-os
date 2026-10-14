@@ -36,6 +36,10 @@ defmodule Ehos.Environments.Environment do
     belongs_to :template, Ehos.Environments.Template
     belongs_to :created_by, Ehos.Accounts.Principal
     field :expires_at, :utc_datetime
+    # D-98: the quota and limits an ephemeral environment got when it was made, from its template
+    # over the chart's; nil for production, which has the chart's production quota.
+    field :quota, :map
+    field :limits, {:array, :map}
 
     timestamps(type: :utc_datetime)
   end

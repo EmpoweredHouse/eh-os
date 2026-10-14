@@ -103,6 +103,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 404 | `not_found`, `no_application`, `no_template` | No environment, resource, application, template or binding of that name or id; `no_template` also when none is named and the installation has no default |
 | 409 | `in_use` | Removing an environment something still names: deployments, role bindings, versions, resource bindings |
 | 409 | `too_many_for_application`, `too_many_ephemeral` | The application, or the installation, has as many ephemeral environments as the installation allows |
+| 409 | `template_above_ceiling` | The template's quota or limits are more than the installation's ceiling now allows (the chart lowered it after the template was set); `details` name the template and why. Change the template first |
 | 409 | `being_removed` | An environment of that name is still being removed from the cluster; try again shortly |
 | 409 | `already_set`, `not_classified`, `used`, `schema_taken`, `conflict` | A resource's class is set already, or not yet; a binding a deployment used; a schema's name another binding's; a binding that changed meanwhile |
 | 409 | `default_taken` | Another decision made a different template the default meanwhile; trying again takes the place from it |

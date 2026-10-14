@@ -361,6 +361,11 @@ defmodule EhosWeb.EnvironmentsLive do
       "The installation has as many ephemeral environments as it allows " <>
         "(#{Ephemeral.settings().per_installation}). Remove one first."
 
+  def refusal(:template_above_ceiling),
+    do:
+      "The template's quota or limits are more than the installation now allows. " <>
+        "Change the template first."
+
   def refusal(:confirmation_required), do: "Type the environment's name to remove it."
 
   def refusal(:being_removed),
