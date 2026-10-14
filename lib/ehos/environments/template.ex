@@ -92,20 +92,21 @@ defmodule Ehos.Environments.Template do
 
   defp resources(%Ecto.Changeset{valid?: false} = changeset), do: changeset
 
+  # Held to the ceiling only when the change gives them: a ceiling the chart lowered since never
+  # stops a change to anything else. An empty quota or limits is the installation's, as nil.
   defp resources(changeset) do
-    quota = get_field(changeset, :quota)
+    if changed?(changeset, :quota) or changed?(changeset, :limits) do
+      changeset
+      |> update_change(:quota, &empty_as_nil(Quota.normalized(&1)))
+      |> update_change(:limits, &empty_as_nil(Quota.normalized_limits(&1)))
+      |> held_to_ceiling()
+    else
+      changeset
+    end
+  end
 
-    limits = get_field(changeset, :limits)
-
-    changeset =
-      if quota, do: put_change(changeset, :quota, Quota.normalized(quota)), else: changeset
-
-    changeset =
-      if limits,
-        do: put_change(changeset, :limits, Quota.normalized_limits(limits)),
-        else: changeset
-
-    with {:quota, {:ok, merged}} <- {:quota, Ephemeral.quota(quota)},
+  defp held_to_ceiling(changeset) do
+    with {:quota, {:ok, merged}} <- {:quota, Ephemeral.quota(get_field(changeset, :quota))},
          {:limits, {:ok, _limits}} <-
            {:limits, Ephemeral.limits(get_field(changeset, :limits), merged)} do
       changeset
@@ -113,4 +114,7 @@ defmodule Ehos.Environments.Template do
       {field, {:error, why}} -> add_error(changeset, field, why)
     end
   end
+
+  defp empty_as_nil(empty) when empty in [%{}, []], do: nil
+  defp empty_as_nil(given), do: given
 end
