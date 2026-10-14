@@ -226,7 +226,6 @@ spec:
 # manager watches its Cluster through. kube-router evaluates after the Service's translation, so
 # the rule names the API server's own address and port, not the Service's 443.
 {{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns }}
-{{- $api := required "dataResources.apiServer is required" $settings.apiServer }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -250,11 +249,8 @@ spec:
               {{- toYaml $dns.podLabels | nindent 14 }}
       ports:
         {{- toYaml $dns.ports | nindent 8 }}
-    - to:
-        {{- range $api.cidrs }}
-        - ipBlock:
-            cidr: {{ . }}
-        {{- end }}
-      ports:
-        {{- toYaml $api.ports | nindent 8 }}
+    # The API server's own addresses and port, read from the cluster's `kubernetes` EndpointSlice,
+    # as the log collector's rule is (#431, #451); `dataResources.apiServer` when there is no
+    # cluster to read, as in `helm template`.
+    {{- include "ehos.apiServerEgress" . | nindent 4 }}
 {{- end }}

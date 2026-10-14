@@ -250,3 +250,51 @@ tests:
             - apiGroups: [""]
               resources: ["secrets"]
               verbs: ["create", "delete"]
+
+  # #451: on a cluster, the API server's own address, not every address on its port, as the
+  # collector's rule is (#431).
+  - it: lets ehos-data reach the API server's own address, read from the cluster
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-to-dns-and-api
+    kubernetesProvider:
+      scheme:
+        "discovery.k8s.io/v1/EndpointSlice":
+          gvr:
+            group: "discovery.k8s.io"
+            version: "v1"
+            resource: "endpointslices"
+          namespaced: true
+      objects:
+        - kind: EndpointSlice
+          apiVersion: discovery.k8s.io/v1
+          metadata:
+            name: kubernetes
+            namespace: default
+          addressType: IPv4
+          endpoints:
+            - addresses: ["192.168.32.3"]
+          ports:
+            # A string: helm-unittest's fake cluster cannot copy an integer; the chart reads either.
+            - name: https
+              port: "6443"
+              protocol: TCP
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 192.168.32.3/32
+            ports:
+              - port: 6443
+                protocol: TCP
+      - notContains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+            ports:
+              - port: 6443
+                protocol: TCP
