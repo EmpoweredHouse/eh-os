@@ -138,6 +138,25 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
                update_in(reclaimed, ["metadata", "labels"], &Map.delete(&1, key)),
                dir
              )
+
+    # A kept role's object is never deleted, so it cannot be made again, labelled, for the same
+    # role; a labelled one's is, once it is made dropped with it.
+    for manifest <- [kept, reclaimed] do
+      assert {:denied, @writes} = delete_as(operator, manifest)
+    end
+
+    assert {_output, 0} =
+             kubectl([
+               "--as",
+               operator,
+               "-n",
+               @data,
+               "replace",
+               "-f",
+               write!(dropped.(reclaimed), dir)
+             ])
+
+    assert :allowed = delete_as(operator, reclaimed)
   end
 
   test "writes only apps, never asks a schema dropped, and changes none it keeps",
@@ -226,6 +245,9 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
   # A whole object put in place of the one there, so a label left out is removed, whoever set it.
   defp put_as(user, manifest, dir),
     do: as(user, ["-n", @data, "replace", "--dry-run=server", "-f", write!(manifest, dir)])
+
+  defp delete_as(user, %{"metadata" => %{"name" => name}}),
+    do: as(user, ["-n", @data, "delete", "databaserole", name, "--dry-run=server"])
 
   defp password(name) do
     %{
