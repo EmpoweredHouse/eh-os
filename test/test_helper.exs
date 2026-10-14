@@ -7,16 +7,26 @@ Mox.defmock(Ehos.Deployments.ClusterMock, for: Ehos.Deployments.Cluster)
 
 # What the operator makes for every environment, from the chart's defaults, as the chart hands them
 # to the operator's pod (EHOS_ENVIRONMENT_SETTINGS).
+environments =
+  "deploy/charts/ehos/values.yaml" |> YamlElixir.read_from_file!() |> Map.fetch!("environments")
+
+ephemeral = environments["ephemeral"]
+
 {:ok, environment_settings} =
-  "deploy/charts/ehos/values.yaml"
-  |> YamlElixir.read_from_file!()
-  |> Map.fetch!("environments")
+  environments
   |> Map.take(["quota", "limits", "ingressController", "dns", "databaseRoles", "ingress"])
-  # What the chart derives from governance.host, governance.url and environments.caCertificate.
+  # What the chart derives from governance.host, governance.url and environments.caCertificate,
+  # and the ephemeral settings, whose empty ceiling is production's quota (D-98).
   |> Map.merge(%{
     "domain" => "ehos.localhost",
     "issuer" => "https://ehos.localhost",
-    "ehosCa" => true
+    "ehosCa" => true,
+    "ephemeral" => %{
+      "quota" => ephemeral["quota"],
+      "limits" => ephemeral["limits"],
+      "ceiling" =>
+        if(ephemeral["ceiling"] == %{}, do: environments["quota"], else: ephemeral["ceiling"])
+    }
   })
   |> Jason.encode!()
   |> Ehos.Operator.Environment.settings(

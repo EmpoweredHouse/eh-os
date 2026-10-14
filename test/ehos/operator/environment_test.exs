@@ -28,7 +28,12 @@ defmodule Ehos.Operator.EnvironmentTest do
                    "domain" => "ehos.localhost",
                    "issuer" => "https://ehos.localhost",
                    "ingress" => %{"className" => "", "annotations" => %{}, "tls" => false},
-                   "ehosCa" => true
+                   "ehosCa" => true,
+                   "ephemeral" => %{
+                     "quota" => %{"pods" => "6", "requests.cpu" => "500m"},
+                     "limits" => [%{"type" => "Container", "max" => %{"memory" => "1Gi"}}],
+                     "ceiling" => %{"pods" => "20", "requests.cpu" => "2"}
+                   }
                  })
 
   @image "ghcr.io/empoweredhouse/ehos@sha256:" <> String.duplicate("e", 64)
@@ -105,7 +110,8 @@ defmodule Ehos.Operator.EnvironmentTest do
 
   describe "the contents" do
     setup do
-      contents = Environment.contents("production", settings())
+      settings = settings()
+      contents = Environment.contents("production", settings, settings.quota, settings.limits)
 
       %{
         contents: contents,
@@ -183,7 +189,8 @@ defmodule Ehos.Operator.EnvironmentTest do
         "endpoint" => "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318"
       }
 
-      contents = Environment.contents("production", %{settings() | telemetry: collector})
+      settings = %{settings() | telemetry: collector}
+      contents = Environment.contents("production", settings, settings.quota, settings.limits)
 
       assert [policy] =
                for(
@@ -270,6 +277,13 @@ defmodule Ehos.Operator.EnvironmentTest do
 
       for {change, message} <- [
             {&Map.delete(&1, "quota"), "have no quota"},
+            {&Map.delete(&1, "ephemeral"), "have no ephemeral"},
+            {&put_in(&1, ["ephemeral", "quota", "pods"], "30"),
+             "ephemeral.quota: pods is more than the ceiling's 20"},
+            {&put_in(&1, ["ephemeral", "ceiling", "pods"], "many"),
+             "ephemeral.ceiling: pods is not a quantity"},
+            {&put_in(&1, ["ephemeral", "limits"], [%{"type" => "Pod"}]),
+             "ephemeral.limits: holds items of type Container only"},
             {&Map.put(&1, "limits", %{}), "limits is not a list"},
             {&Map.delete(&1, "dns"), "have no dns"},
             {&put_in(&1, ["ingressController", "ports"], 8443),

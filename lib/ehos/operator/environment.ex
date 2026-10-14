@@ -19,6 +19,8 @@ defmodule Ehos.Operator.Environment do
   for its data resources (step 5) are the deployment's and the binding's, not the environment's.
   """
 
+  alias Ehos.Cluster.Quota
+
   @pull_secret "ehos-pull"
 
   @enforce_keys [
@@ -37,7 +39,7 @@ defmodule Ehos.Operator.Environment do
     :ehos_ca,
     :pull_credential
   ]
-  defstruct @enforce_keys ++ [telemetry: nil]
+  defstruct @enforce_keys ++ [telemetry: nil, ephemeral: nil]
 
   @typedoc """
   The installation's settings for every environment, from the chart:
@@ -46,6 +48,8 @@ defmodule Ehos.Operator.Environment do
     * `namespace_role` — the `ClusterRole` that `RoleBinding` binds;
     * `quota` — the `ResourceQuota`'s `hard`;
     * `limits` — the `LimitRange`'s `limits`;
+    * `ephemeral` — an ephemeral environment's, unless its spec names its own, and the ceiling its
+      spec is held to: `%{quota: …, limits: …, ceiling: …}` (D-98);
     * `ingress_controller` and `dns` — where they run: `%{"namespace" => …, "podLabels" => …,
       "ports" => [%{"port" => …, "protocol" => …}]}`;
     * `image` — EHOS's own image, by digest, which a binding's grants Job runs
@@ -136,7 +140,8 @@ defmodule Ehos.Operator.Environment do
          {:ok, issuer} <- fetch(map, "issuer", &issuer?/1, "an https or http URL"),
          {:ok, ingress} <- ingress(map),
          {:ok, ehos_ca} <- fetch(map, "ehosCa", &is_boolean/1, "true or false"),
-         {:ok, telemetry} <- telemetry(map) do
+         {:ok, telemetry} <- telemetry(map),
+         {:ok, ephemeral} <- ephemeral(map) do
       {:ok,
        %__MODULE__{
          service_account: service_account,
@@ -153,10 +158,57 @@ defmodule Ehos.Operator.Environment do
          ingress: ingress,
          ehos_ca: ehos_ca,
          pull_credential: opts[:pull_credential],
-         telemetry: telemetry
+         telemetry: telemetry,
+         ephemeral: ephemeral
        }}
     end
   end
+
+  # D-98: held to the ceiling as the chart and the governance plane hold them.
+  defp ephemeral(map) do
+    with {:ok, given} <- fetch(map, "ephemeral", &is_map/1, "an object"),
+         {:ok, ceiling} <- fetch(given, "ceiling", &is_map/1, "an object"),
+         {:ok, quota} <- fetch(given, "quota", &is_map/1, "an object"),
+         {:ok, limits} <- fetch(given, "limits", &is_list/1, "a list"),
+         ceiling = Quota.normalized(ceiling),
+         quota = Quota.normalized(quota),
+         :ok <- ephemeral_held(Quota.check(ceiling, ceiling), "ceiling"),
+         :ok <- ephemeral_held(Quota.check(quota, ceiling), "quota"),
+         :ok <- ephemeral_held(Quota.check_limits(limits, quota), "limits") do
+      {:ok, %{quota: quota, limits: limits, ceiling: ceiling}}
+    end
+  end
+
+  defp ephemeral_held(:ok, _field), do: :ok
+  defp ephemeral_held({:error, why}, field), do: {:error, "ephemeral.#{field}: #{why}"}
+
+  @doc """
+  The quota and limits an environment's namespace gets, from its `EhosEnvironment`'s spec: an
+  ephemeral one's own, held to the chart's ceiling again (D-98), or the chart's ephemeral ones when
+  it names none; production's are the chart's, and a production spec naming any is refused.
+  """
+  @spec resources(map(), t()) :: {:ok, map(), [map()]} | {:error, String.t(), String.t()}
+  def resources(%{"type" => "production"} = spec, %__MODULE__{} = settings) do
+    if Map.has_key?(spec, "quota") or Map.has_key?(spec, "limits"),
+      do:
+        {:error, "QuotaRefused", "A production environment names no quota or limits of its own."},
+      else: {:ok, settings.quota, settings.limits}
+  end
+
+  def resources(%{"quota" => quota} = spec, %__MODULE__{ephemeral: ephemeral}) do
+    quota = Quota.normalized(quota)
+    limits = Map.get(spec, "limits", [])
+
+    with :ok <- Quota.check(quota, ephemeral.ceiling),
+         :ok <- Quota.check_limits(limits, quota) do
+      {:ok, quota, limits}
+    else
+      {:error, why} -> {:error, "QuotaRefused", "The environment's quota or limits: #{why}."}
+    end
+  end
+
+  def resources(_ephemeral_spec, %__MODULE__{ephemeral: ephemeral}),
+    do: {:ok, ephemeral.quota, ephemeral.limits}
 
   # D-93: absent or null when the installation collects no logs, a chart from before Stage 15's
   # step 3 among them.
@@ -312,21 +364,24 @@ defmodule Ehos.Operator.Environment do
     }
   end
 
-  @doc "Everything else, applied once the `RoleBinding` has taken effect."
-  @spec contents(String.t(), t()) :: [map()]
-  def contents(name, %__MODULE__{} = settings) do
+  @doc """
+  Everything else, applied once the `RoleBinding` has taken effect, with the quota and limits
+  `resources/2` gave.
+  """
+  @spec contents(String.t(), t(), map(), [map()]) :: [map()]
+  def contents(name, %__MODULE__{} = settings, quota, limits) do
     [
       %{
         "apiVersion" => "v1",
         "kind" => "ResourceQuota",
         "metadata" => metadata("ehos-environment", name),
-        "spec" => %{"hard" => settings.quota}
+        "spec" => %{"hard" => quota}
       },
       %{
         "apiVersion" => "v1",
         "kind" => "LimitRange",
         "metadata" => metadata("ehos-environment", name),
-        "spec" => %{"limits" => settings.limits}
+        "spec" => %{"limits" => limits}
       },
       network_policy(name, "ehos-default-deny", %{
         "policyTypes" => ["Ingress", "Egress"]
