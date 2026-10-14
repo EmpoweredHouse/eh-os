@@ -58,6 +58,8 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
              "name" => "standard",
              "seed_profile" => "demo",
              "default" => true,
+             "quota" => nil,
+             "limits" => nil,
              "bindings" => []
            }
 
@@ -191,5 +193,35 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
              |> as(c.operator)
              |> post(~p"/api/v1/environment-templates", %{"name" => "Not A Label"})
              |> json_response(422)
+  end
+
+  @tag evidence: "D-98"
+  test "takes a quota and limits, shows them, gives them back with null, and refuses one above the ceiling",
+       c do
+    limits = [%{"type" => "Container", "max" => %{"memory" => "2Gi"}}]
+
+    assert %{"template" => %{"quota" => %{"pods" => "10"}, "limits" => ^limits}} =
+             c.conn
+             |> as(c.operator)
+             |> post(~p"/api/v1/environment-templates", %{
+               "name" => "large",
+               "quota" => %{"pods" => 10},
+               "limits" => limits
+             })
+             |> json_response(201)
+
+    assert %{"template" => %{"quota" => nil, "limits" => ^limits}} =
+             c.conn
+             |> as(c.operator)
+             |> patch(~p"/api/v1/environment-templates/large", %{"quota" => nil})
+             |> json_response(200)
+
+    assert %{"error" => "invalid", "fields" => %{"quota" => [why]}} =
+             c.conn
+             |> as(c.operator)
+             |> patch(~p"/api/v1/environment-templates/large", %{"quota" => %{"pods" => "21"}})
+             |> json_response(422)
+
+    assert why =~ "pods is more than the ceiling's 20"
   end
 end

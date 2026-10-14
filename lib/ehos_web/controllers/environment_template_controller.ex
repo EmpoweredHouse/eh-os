@@ -38,7 +38,7 @@ defmodule EhosWeb.EnvironmentTemplateController do
 
   @doc false
   def create(conn, params) do
-    attrs = Map.take(params, ["name", "seed_profile", "default"])
+    attrs = Map.take(params, ["name", "seed_profile", "default", "quota", "limits"])
 
     case Templates.create(conn.assigns.current_scope, attrs) do
       {:ok, created} -> conn |> put_status(:created) |> json(%{template: template(created)})
@@ -49,7 +49,7 @@ defmodule EhosWeb.EnvironmentTemplateController do
   @doc false
   def update(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
-    attrs = Map.take(params, ["seed_profile", "default"])
+    attrs = Map.take(params, ["seed_profile", "default", "quota", "limits"])
 
     with :ok <- Templates.may_manage(scope, "environment_template.update", %{"name" => name}),
          {:ok, found} <- template_named(name),
@@ -124,6 +124,9 @@ defmodule EhosWeb.EnvironmentTemplateController do
       name: found.name,
       seed_profile: found.seed_profile,
       default: found.default,
+      # D-98: its own, or null for the chart's.
+      quota: found.quota,
+      limits: found.limits,
       bindings: Enum.map(found.bindings, &listed_binding/1)
     }
   end
