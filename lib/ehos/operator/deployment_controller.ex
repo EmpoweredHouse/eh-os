@@ -1031,6 +1031,7 @@ defmodule Ehos.Operator.DeploymentController do
     with %Binding{reclaim: true} = binding <- valid_binding(resource),
          :reclaim <- production_kept(conn, binding),
          :ok <- schema_not_shared(conn, binding, resource),
+         :ok <- each([:owner, :app], &role_made_to_reclaim(conn, binding, &1)),
          {:ok, settings} <- settings(),
          :ok <- schema_entry_removed(conn, binding),
          :ok <- schema_dropped_unless_roles_gone(conn, binding, settings),
@@ -1102,6 +1103,33 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp holds_schema?(%{"metadata" => metadata}, _own),
     do: !Map.has_key?(metadata, "deletionTimestamp")
+
+  # Before anything is changed, each role still there is this binding's, made to be dropped with
+  # it: one made without the label is kept, as the admission policy would keep it anyway.
+  defp role_made_to_reclaim(conn, binding, role) do
+    {key, value} = Binding.reclaim_label()
+
+    case role_found(conn, binding, role) do
+      {:ok, nil} ->
+        :ok
+
+      {:ok, %{"metadata" => %{"labels" => %{^key => ^value} = labels}}} ->
+        if Map.take(labels, Map.keys(Binding.labels(binding))) == Binding.labels(binding),
+          do: :ok,
+          else: role_kept(binding, role, "is another binding's")
+
+      {:ok, _unlabelled} ->
+        role_kept(binding, role, "was not made to be dropped")
+
+      error ->
+        error
+    end
+  end
+
+  defp role_kept(binding, role, why),
+    do:
+      {:error, "RoleKept",
+       "DatabaseRole #{Binding.role_object_name(binding, role)} #{why}: its data is kept."}
 
   defp schema_dropped_unless_roles_gone(conn, binding, settings) do
     with {:ok, owner} <- role_found(conn, binding, :owner),

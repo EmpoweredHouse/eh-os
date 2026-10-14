@@ -558,12 +558,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp ready(result), do: Enum.find(status(result)["conditions"], &(&1["type"] == "Ready"))
 
-  defp granted(cluster) do
-    run(:add, deployment())
+  defp granted(cluster, opts \\ []) do
+    resource = if opts[:reclaiming], do: reclaiming(deployment()), else: deployment()
+    run(:add, resource)
     applied_by_cloudnativepg(cluster)
-    run(:reconcile, deployment())
+    run(:reconcile, resource)
     job_succeeded(cluster)
-    run(:reconcile, deployment())
+    run(:reconcile, resource)
   end
 
   describe "the workload (D-55, D-56)" do
@@ -1202,7 +1203,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
     test "removes the schema's entry, drops the schema by the reclaim Job as its owner, then the roles and passwords, then goes",
          %{cluster: cluster} do
-      granted(cluster)
+      granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
 
       run(:modify, deployment(deleting: true) |> reclaiming())
@@ -1244,7 +1245,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "a role is made dropped with its object before the object goes", %{cluster: cluster} do
-      granted(cluster)
+      granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
       test = self()
 
@@ -1271,7 +1272,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "waits while CloudNativePG drops a role whose object is being deleted", %{
       cluster: cluster
     } do
-      granted(cluster)
+      granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
       reclaim_job_status_or_create(cluster)
 
@@ -1291,7 +1292,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "skips the reclaim Job once both roles' objects are gone", %{cluster: cluster} do
-      granted(cluster)
+      granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
 
       for role <- [:owner, :app],
@@ -1307,7 +1308,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
     for {why, type} <- [{"that is production", "production"}, {"with no type", nil}] do
       test "keeps the data in an environment #{why}, whatever the spec says", %{cluster: cluster} do
-        granted(cluster)
+        granted(cluster, reclaiming: true)
         environment_object(cluster, unquote(type))
 
         log =
@@ -1321,7 +1322,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "keeps the data when its environment is not found", %{cluster: cluster} do
-      granted(cluster)
+      granted(cluster, reclaiming: true)
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
@@ -1341,7 +1342,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "keeps a schema another deployment names, and holds the finalizer", %{cluster: cluster} do
-      granted(cluster)
+      granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
 
       # `ehos_<app>_<env>` writes `-` as `_`: app ledger in production-x and app ledger-production
@@ -1376,7 +1377,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "keeps the data, and holds the finalizer, when the deployments cannot be listed", %{
       cluster: cluster
     } do
-      granted(cluster)
+      granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
       stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> {:error, :timeout} end)
 
@@ -1390,8 +1391,59 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute reclaim_job(cluster)
     end
 
+    test "makes each role labelled to be dropped with it", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      {key, value} = Binding.reclaim_label()
+
+      for role <- [:owner, :app] do
+        role =
+          fetch(cluster, "DatabaseRole", "ehos-data", Binding.role_object_name(@binding, role))
+
+        assert role["metadata"]["labels"][key] == value
+        assert role["spec"]["databaseRoleReclaimPolicy"] == "retain"
+      end
+    end
+
+    for {why, change} <- [
+          {"was not made to be dropped",
+           quote(
+             do:
+               &update_in(&1, ["metadata", "labels"], fn l ->
+                 Map.delete(l, "ehos.empowered.house/reclaim")
+               end)
+           )},
+          {"is another binding's",
+           quote(
+             do:
+               &put_in(&1, ["metadata", "labels", "ehos.empowered.house/application"], "ledger-x")
+           )}
+        ] do
+      test "keeps the data, changing nothing, when a role #{why}", %{cluster: cluster} do
+        granted(cluster, reclaiming: true)
+        environment_object(cluster, "ephemeral")
+
+        update(
+          cluster,
+          "DatabaseRole",
+          "ehos-data",
+          "ehos-ledger-production-app",
+          unquote(change)
+        )
+
+        log =
+          ExUnit.CaptureLog.capture_log(fn ->
+            run(:modify, deployment(deleting: true) |> reclaiming())
+          end)
+
+        assert log =~ "DatabaseRole ehos-ledger-production-app #{unquote(why)}: its data is kept"
+        refute_received {:finalizers, _}
+        refute reclaim_job(cluster)
+        assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
+      end
+    end
+
     test "a reclaim Job that failed is run again, and the finalizer held", %{cluster: cluster} do
-      granted(cluster)
+      granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
       run(:modify, deployment(deleting: true) |> reclaiming())
 
