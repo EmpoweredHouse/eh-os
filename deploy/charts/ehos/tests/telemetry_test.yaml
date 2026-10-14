@@ -407,6 +407,11 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "\\(authorization\\|cookie\\|passw\\(or\\)\\?d\\|secret\\|token\\|api\\[_-\\]\\?key\\|bearer\\|jwt\\|credential\\|private\\[_-\\]\\?key\\|session\\[_-\\]\\?id\\)"
+      # #485: a request's query string, on a span or a line, whatever its case, nesting or place in
+      # a list: after the credentials, so after nested keys are flattened.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "&credentials delete_matching_keys[^\\n]*\\n(\\s*#[^\\n]*\\n)*\\s*- delete_matching_keys\\(attributes, \"\\(\\?i\\)\\(\\^\\|\\\\\\\\\\.\\)\\(url\\\\\\\\\\.query\\|url\\\\\\\\\\.full\\|http\\\\\\\\\\.target\\|http\\\\\\\\\\.url\\)\\(\\\\\\\\\\.\\[0-9\\]\\+\\)\\*\\$\"\\)"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-collector-\\*/\\*/\\*, /var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"

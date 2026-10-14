@@ -81,6 +81,15 @@ GitHub (`docs/releases.md`).
 - A rate limit's minute starts at a caller's first call rather than on the clock's minute, so calls
   made close together are always counted together (#418).
 
+### Security
+
+- EHOS's log collector drops a request's query string, `url.query`, `url.full`, `http.target` and
+  `http.url` in any case, nested or in a list, from every span and line before keeping or sending it
+  on, as it drops attributes named like a credential. A sign-in callback's `code` and `state`, a
+  CSRF token or a link's token carried there would otherwise reach a trace's external destination.
+  Only these names are caught: a URL under another key, or in a line's text or a stack trace, is
+  not (#485).
+
 ## [0.7.1] - 2026-10-13
 
 The first release of 0.7: the tag `v0.7.0` was pushed on a commit that was not its release, and

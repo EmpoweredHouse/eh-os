@@ -77,7 +77,8 @@ defmodule Ehos.Cluster.TelemetryTest do
     marker = marker()
 
     # A JSON line, as a library writes one: its message under `msg`, a claim to be another
-    # application at the top level and nested, and credentials in several shapes (#428).
+    # application at the top level and nested, credentials in several shapes (#428), and a
+    # request's query string under the names that carry one, in any case and in a list (#485).
     json =
       Jason.encode!(%{
         "msg" => marker,
@@ -89,6 +90,9 @@ defmodule Ehos.Cluster.TelemetryTest do
         "token" => "telemetry-test-token",
         "accessToken" => "camel-token",
         "clientSecret" => "camel-secret",
+        "url" => %{"query" => "code=query-test-code", "path" => "/callback"},
+        "request" => %{"url" => %{"full" => "https://shop.test/callback?state=full-test-state"}},
+        "HTTP" => %{"Target" => ["/callback?code=target-test-code"]},
         "level" => "info"
       })
 
@@ -107,6 +111,11 @@ defmodule Ehos.Cluster.TelemetryTest do
     refute encoded =~ "camel-"
     refute encoded =~ "someone-else"
     refute encoded =~ "production"
+    refute encoded =~ "query-test-code"
+    refute encoded =~ "full-test-state"
+    refute encoded =~ "target-test-code"
+    # The net drops a request's query string, not the rest of its URL.
+    assert line["url.path"] == "/callback"
     assert lines(@platform, marker) == []
   end
 
