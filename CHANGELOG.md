@@ -27,6 +27,14 @@ GitHub (`docs/releases.md`).
   names it is deleted, and the operator drops its schema, its roles and their passwords. A
   production environment's data is never dropped. Its name comes back once every deployment that
   named it is gone (D-100, #468).
+- An ephemeral environment gets a quota of its own, smaller than production's: by default
+  `requests.cpu` 500m, `requests.memory` 1Gi, `limits.memory` 2Gi and 6 pods, with container
+  limits to match (the chart's `environments.ephemeral.quota` and `.limits`). A template may name
+  its own quota, merged over that key by key, and its own limits, in the console and as `quota` and
+  `limits` in `/api/v1/environment-templates`; each is held to `environments.ephemeral.ceiling`, by
+  default production's quota, and refused above it. An environment keeps what it got when it was
+  made, shown as `quota` and `limits` in `/api/v1/environments`; one from a template above a
+  ceiling lowered since is refused `template_above_ceiling` (D-98, #468).
 - Templates for ephemeral environments: the Templates page, `/api/v1/environment-templates` and
   their audit actions (`environment_template.*`). Whoever holds `ehos.environment.manage` names, for
   each kind of need, the resource an environment made from a template binds by default, which must
