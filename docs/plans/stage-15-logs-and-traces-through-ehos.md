@@ -166,7 +166,10 @@ A person bound on an application's environment reads its logs in the console and
 
 - `ehos.telemetry.read` in `Ehos.Authority`'s catalogue, in `ehos.administrator`,
   `ehos.application_administrator` and `ehos.platform_operator`; `telemetry.read` in
-  `Ehos.Audit.actions/0`.
+  `Ehos.Audit.actions/0`. Changed after the step by
+  [D-102](../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md):
+  the platform operator reads EHOS's own logs alone, with `ehos.platform_telemetry.read`, and
+  `ehos.log_reader` reads an application's.
 - The chart gives the governance plane the store's address and its password (from the store's
   Secret, as a file), when the installation keeps logs; the store's rule already admits it.
 - `Ehos.Telemetry`, the only module that talks to the store: checks the capability for one

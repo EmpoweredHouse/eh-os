@@ -81,10 +81,18 @@ defmodule Ehos.Authority do
       description: "See the people of the installation, at the whole platform",
       stage: 11
     },
-    # D-93: an application's logs within scope; EHOS's own at the whole platform.
+    # D-93, D-102: an application's logs within scope, and nothing of EHOS's own.
     %{
       name: "ehos.telemetry.read",
-      description: "Read the logs within scope",
+      description:
+        "Read an application's logs within scope: whatever the application writes, which may " <>
+          "hold its users' data and a crashed process's state",
+      stage: 15
+    },
+    # D-102: EHOS's own logs, which hold no application's data, at the whole platform.
+    %{
+      name: "ehos.platform_telemetry.read",
+      description: "Read EHOS's own logs, at the whole platform",
       stage: 15
     }
   ]
@@ -103,13 +111,16 @@ defmodule Ehos.Authority do
       "ehos.audit.read",
       "ehos.telemetry.read"
     ],
+    # D-102: running the platform reads EHOS's own logs, never an application's.
     "ehos.platform_operator" => [
       "ehos.environment.manage",
       "ehos.resource.manage",
       "ehos.application.deploy",
       "ehos.audit.read",
-      "ehos.telemetry.read"
+      "ehos.platform_telemetry.read"
     ],
+    # D-102: reading an application's logs, bound on purpose, per application or environment.
+    "ehos.log_reader" => ["ehos.telemetry.read"],
     # D-80: reading the directory without managing it. It holds only at the whole platform.
     "ehos.people_reader" => ["ehos.people.read"]
   }

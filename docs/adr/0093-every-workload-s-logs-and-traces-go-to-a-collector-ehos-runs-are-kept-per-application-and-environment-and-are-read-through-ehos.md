@@ -7,6 +7,11 @@ consulted: []
 
 # D-93 · Every workload's logs and traces go to an OpenTelemetry Collector EHOS runs, and logs are kept in the installation per application and environment and read through EHOS by a capability scoped like a role binding
 
+*Amended by [D-102](0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md) (accepted, 14 October 2026):* an
+application's logs are read with `ehos.telemetry.read` through `ehos.application_administrator` or
+a role of its own, `ehos.log_reader`; `ehos.platform_operator` no longer holds it, and reads EHOS's
+own logs with `ehos.platform_telemetry.read`, which reads no application's.
+
 *Amended by [D-96](0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md) (accepted, 13 October 2026):* the collector
 keeps its read offsets in a writable directory on the node, which an init step running as root
 with `CAP_CHOWN` alone hands to it, so it is not wholly read-only as this record says.
