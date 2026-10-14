@@ -115,6 +115,15 @@ defmodule Ehos.Environments.EphemeralTest do
     end
 
     @tag evidence: "D-98"
+    test "keep every bound the ceiling sets, a key the quota leaves out at the ceiling's value" do
+      json =
+        ~s({"ceiling": {"pods": "20", "services.loadbalancers": "0"}, "quota": {"pods": "6"}})
+
+      assert {:ok, %{quota: %{"pods" => "6", "services.loadbalancers" => "0"}}} =
+               Ephemeral.settings(json)
+    end
+
+    @tag evidence: "D-98"
     test "give a template's quota merged over the installation's, held to the ceiling" do
       assert {:ok, quota} = Ephemeral.quota(%{"pods" => 10})
 

@@ -31,18 +31,64 @@ defmodule Ehos.Cluster.Quota do
   # More keys than any quota or ceiling has reasons for, and a bound on what is checked.
   @max_keys 16
 
+  # A limits item's `type` and its four kinds.
+  @max_item_keys 5
+
   @doc """
-  `quota` with each value as a string, as a `ResourceQuota` writes it: a whole number from JSON or
-  a values file, such as `pods: 6`, becomes `"6"`. Anything else is left for `check/2` to refuse.
+  `quota` with each value as a string, as a `ResourceQuota` writes it: a number from JSON or a
+  values file, such as `pods: 6` or `cpu: 0.5`, becomes `"6"` or `"0.5"`. Anything else is left
+  for `check/2` to refuse.
   """
   @spec normalized(term()) :: term()
-  def normalized(quota) when is_map(quota),
-    do:
-      Map.new(quota, fn {key, value} ->
-        {key, if(is_integer(value), do: "#{value}", else: value)}
-      end)
+  def normalized(quota) when is_map(quota) and map_size(quota) <= @max_keys,
+    do: Map.new(quota, fn {key, value} -> {key, quantity_text(value)} end)
 
   def normalized(other), do: other
+
+  @doc "`limits` with each quantity as a string, as `normalized/1` writes a quota's."
+  @spec normalized_limits(term()) :: term()
+  def normalized_limits(limits) when is_list(limits) and length(limits) <= @max_keys,
+    do: Enum.map(limits, &normalized_item/1)
+
+  def normalized_limits(other), do: other
+
+  defp normalized_item(item) when is_map(item) and map_size(item) <= @max_item_keys do
+    Map.new(item, fn
+      {"type", type} -> {"type", type}
+      {kind, resources} -> {kind, normalized_resources(resources)}
+    end)
+  end
+
+  defp normalized_item(item), do: item
+
+  defp normalized_resources(resources) when is_map(resources) and map_size(resources) <= 2,
+    do: normalized(resources)
+
+  defp normalized_resources(resources), do: resources
+
+  defp quantity_text(value) when is_integer(value), do: Integer.to_string(value)
+  defp quantity_text(value) when is_float(value), do: Float.to_string(value)
+  defp quantity_text(value), do: value
+
+  @doc """
+  `ceiling`'s keys a quota leaves out, given the ceiling's values, under `quota`'s own: what a
+  namespace gets is bounded on every key the ceiling bounds, so a key production's quota holds at
+  `"0"`, such as `services.loadbalancers`, stays so in an ephemeral environment.
+  """
+  @spec filled(quota(), quota()) :: quota()
+  def filled(quota, ceiling), do: Map.merge(ceiling, quota)
+
+  @doc """
+  `:ok` when `quota` names every key `ceiling` does; otherwise `{:error, sentence}` naming the first
+  left out. A quota an `EhosEnvironment`'s spec names is held to this, so none drops a bound.
+  """
+  @spec complete(quota(), quota()) :: :ok | {:error, String.t()}
+  def complete(quota, ceiling) when is_map(quota) do
+    case ceiling |> Map.keys() |> Enum.sort() |> Enum.reject(&is_map_key(quota, &1)) do
+      [] -> :ok
+      [key | _rest] -> {:error, "names no #{key}, which the ceiling bounds"}
+    end
+  end
 
   @doc """
   `:ok` when `quota` names only keys `ceiling` names, each a quantity at most the ceiling's;
@@ -93,6 +139,10 @@ defmodule Ehos.Cluster.Quota do
 
   def check_limits(_limits, _quota), do: {:error, "is not a list"}
 
+  # Bounded before anything is sorted or read, so a crafted item costs nothing to refuse.
+  defp item_refused(%{"type" => "Container"} = item, _quota) when map_size(item) > @max_item_keys,
+    do: {:error, "a container names more than #{Enum.join(@kinds, ", ")}"}
+
   defp item_refused(%{"type" => "Container"} = item, quota) do
     kinds = Map.delete(item, "type")
 
@@ -103,6 +153,9 @@ defmodule Ehos.Cluster.Quota do
 
         not is_map(resources) ->
           {:error, "a container's #{kind} is not an object"}
+
+        map_size(resources) > length(@resources) ->
+          {:error, "a container's #{kind} names more than cpu and memory"}
 
         true ->
           resources_refused(kind, resources)

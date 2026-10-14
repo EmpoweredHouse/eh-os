@@ -109,10 +109,12 @@ defmodule Ehos.Environments.Ephemeral do
   defp resources(object, given) do
     ceiling = Quota.normalized(Map.get(object, "ceiling", @defaults.ceiling))
     quota = Quota.normalized(Map.get(object, "quota", @defaults.quota))
-    limits = Map.get(object, "limits", @defaults.limits)
+    limits = Quota.normalized_limits(Map.get(object, "limits", @defaults.limits))
 
+    # The ceiling's keys the quota leaves out keep the ceiling's values, so none is unbounded.
     with :ok <- refused_as("ceiling", Quota.check(ceiling, ceiling)),
          :ok <- refused_as("quota", Quota.check(quota, ceiling)),
+         quota = Quota.filled(quota, ceiling),
          :ok <- refused_as("limits", Quota.check_limits(limits, quota)) do
       {:ok, Map.merge(given, %{quota: quota, limits: limits, ceiling: ceiling})}
     end
@@ -143,7 +145,7 @@ defmodule Ehos.Environments.Ephemeral do
   @spec limits(Quota.limits() | nil, Quota.quota()) ::
           {:ok, Quota.limits()} | {:error, String.t()}
   def limits(template_limits, quota) do
-    limits = template_limits || settings().limits
+    limits = Quota.normalized_limits(template_limits || settings().limits)
 
     case Quota.check_limits(limits, quota) do
       :ok -> {:ok, limits}

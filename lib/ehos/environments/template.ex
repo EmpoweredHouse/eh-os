@@ -95,8 +95,15 @@ defmodule Ehos.Environments.Template do
   defp resources(changeset) do
     quota = get_field(changeset, :quota)
 
+    limits = get_field(changeset, :limits)
+
     changeset =
       if quota, do: put_change(changeset, :quota, Quota.normalized(quota)), else: changeset
+
+    changeset =
+      if limits,
+        do: put_change(changeset, :limits, Quota.normalized_limits(limits)),
+        else: changeset
 
     with {:quota, {:ok, merged}} <- {:quota, Ephemeral.quota(quota)},
          {:limits, {:ok, _limits}} <-

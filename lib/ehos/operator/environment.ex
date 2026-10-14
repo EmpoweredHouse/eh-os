@@ -172,8 +172,10 @@ defmodule Ehos.Operator.Environment do
          {:ok, limits} <- fetch(given, "limits", &is_list/1, "a list"),
          ceiling = Quota.normalized(ceiling),
          quota = Quota.normalized(quota),
+         limits = Quota.normalized_limits(limits),
          :ok <- ephemeral_held(Quota.check(ceiling, ceiling), "ceiling"),
          :ok <- ephemeral_held(Quota.check(quota, ceiling), "quota"),
+         quota = Quota.filled(quota, ceiling),
          :ok <- ephemeral_held(Quota.check_limits(limits, quota), "limits") do
       {:ok, %{quota: quota, limits: limits, ceiling: ceiling}}
     end
@@ -195,11 +197,14 @@ defmodule Ehos.Operator.Environment do
       else: {:ok, settings.quota, settings.limits}
   end
 
+  # The spec's quota names every key the ceiling bounds, as the governance plane writes it, so none
+  # an EhosEnvironment names drops a bound the chart sets.
   def resources(%{"quota" => quota} = spec, %__MODULE__{ephemeral: ephemeral}) do
     quota = Quota.normalized(quota)
-    limits = Map.get(spec, "limits", [])
+    limits = Quota.normalized_limits(Map.get(spec, "limits", []))
 
     with :ok <- Quota.check(quota, ephemeral.ceiling),
+         :ok <- Quota.complete(quota, ephemeral.ceiling),
          :ok <- Quota.check_limits(limits, quota) do
       {:ok, quota, limits}
     else

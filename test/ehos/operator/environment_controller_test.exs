@@ -136,7 +136,13 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "its own, within the chart's ceiling, are applied" do
       expect_resources(self())
       limits = [%{"type" => "Container", "max" => %{"memory" => "512Mi"}}]
-      quota = %{"pods" => "10", "limits.memory" => "1Gi"}
+      # Every key the chart's ceiling, production's quota, bounds.
+      quota = %{
+        "pods" => "10",
+        "limits.memory" => "1Gi",
+        "requests.cpu" => "1",
+        "requests.memory" => "512Mi"
+      }
 
       result =
         run(:add, ephemeral(%{"type" => "ephemeral", "quota" => quota, "limits" => limits}))
@@ -162,7 +168,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
               "quota" => %{"limits.memory" => "1Gi"},
               "limits" => [%{"type" => "Container", "max" => %{"memory" => "2Gi"}}]
             },
-            %{"type" => "production", "quota" => %{"pods" => "1"}}
+            %{"type" => "production", "quota" => %{"pods" => "1"}},
+            # One that leaves out a key the ceiling bounds would leave it unbounded.
+            %{"type" => "ephemeral", "quota" => %{}}
           ] do
         result = run(:add, ephemeral(spec))
 

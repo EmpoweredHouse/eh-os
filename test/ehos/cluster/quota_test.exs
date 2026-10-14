@@ -39,18 +39,31 @@ defmodule Ehos.Cluster.QuotaTest do
     test "that is not an object of quantities is refused" do
       assert {:error, "pods is not a quantity"} = Quota.check(%{"pods" => "many"}, @ceiling)
       assert {:error, "pods is not a quantity"} = Quota.check(%{"pods" => "-1"}, @ceiling)
-      assert {:error, "pods is not a quantity"} = Quota.check(%{"pods" => 1.5}, @ceiling)
+      assert {:error, "pods is not a quantity"} = Quota.check(%{"pods" => [1]}, @ceiling)
       assert {:error, "is not an object of quantities"} = Quota.check(["pods"], @ceiling)
 
       many = Map.new(1..17, &{"k#{&1}", "1"})
       assert {:error, "names more than 16 keys"} = Quota.check(many, @ceiling)
     end
 
-    test "is written with each value a string" do
-      assert Quota.normalized(%{"pods" => 6, "requests.cpu" => "500m"}) ==
-               %{"pods" => "6", "requests.cpu" => "500m"}
+    test "is written with each value a string, a number from a values file included" do
+      assert Quota.normalized(%{"pods" => 6, "requests.cpu" => 0.5, "limits.memory" => "1Gi"}) ==
+               %{"pods" => "6", "requests.cpu" => "0.5", "limits.memory" => "1Gi"}
 
+      assert :ok = Quota.check(%{"requests.cpu" => 1.5}, @ceiling)
       assert Quota.normalized(nil) == nil
+
+      assert Quota.normalized_limits([%{"type" => "Container", "default" => %{"cpu" => 1}}]) ==
+               [%{"type" => "Container", "default" => %{"cpu" => "1"}}]
+    end
+
+    test "leaving out a key the ceiling bounds gets the ceiling's, and is incomplete" do
+      assert Quota.filled(%{"pods" => "6"}, @ceiling) == Map.put(@ceiling, "pods", "6")
+
+      assert {:error, "names no limits.memory, which the ceiling bounds"} =
+               Quota.complete(%{"pods" => "6"}, @ceiling)
+
+      assert :ok = Quota.complete(@ceiling, @ceiling)
     end
   end
 
@@ -85,6 +98,10 @@ defmodule Ehos.Cluster.QuotaTest do
             {[%{"type" => "Container", "max" => %{"memory" => "lots"}}],
              "a container's max.memory is not a quantity"},
             {%{"type" => "Container"}, "is not a list"},
+            {[Map.new(1..5, &{"k#{&1}", %{}}) |> Map.put("type", "Container")],
+             "a container names more than defaultRequest, default, max, min"},
+            {[%{"type" => "Container", "max" => %{"cpu" => "1", "memory" => "1Gi", "x" => "1"}}],
+             "a container's max names more than cpu and memory"},
             {List.duplicate(%{"type" => "Container"}, 17), "has more than 16 items"}
           ] do
         assert {:error, ^message} = Quota.check_limits(limits, %{})

@@ -72,6 +72,14 @@ defmodule Ehos.Cluster.EnvironmentTest do
   # D-98: the quota and limits the governance plane writes into an ephemeral environment's spec
   # are applied; one above the chart's ceiling is refused by the operator, and nothing is made; a
   # production one naming any is refused by the API server.
+  # Every key the chart's ceiling, production's quota, bounds: the governance plane writes them all.
+  @within %{
+    "pods" => "9",
+    "limits.memory" => "1Gi",
+    "requests.cpu" => "1",
+    "requests.memory" => "512Mi"
+  }
+
   @tag :own_environment
   @tag evidence: "D-98"
   test "applies an ephemeral environment's own quota, and refuses one above the ceiling",
@@ -81,7 +89,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
     limits = [%{"type" => "Container", "max" => %{"memory" => "512Mi"}}]
 
     for {name, quota} <- [
-          {within, %{"pods" => "9", "limits.memory" => "1Gi"}},
+          {within, @within},
           {above, %{"pods" => "99"}}
         ] do
       manifest =
@@ -107,7 +115,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
 
     await_ready(within)
     hard = get!(["-n", "ehos-env-#{within}", "resourcequota", "ehos-environment"])["spec"]["hard"]
-    assert hard == %{"pods" => "9", "limits.memory" => "1Gi"}
+    assert hard == @within
 
     assert get!(["-n", "ehos-env-#{within}", "limitrange", "ehos-environment"])["spec"]["limits"]
            |> hd()
