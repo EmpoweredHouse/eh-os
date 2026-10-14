@@ -30,7 +30,10 @@ config :ehos, EhosWeb.Endpoint,
     ip: {0, 0, 0, 0},
     port: 4443,
     keyfile: Path.join(dir, "ehos_key.pem"),
-    certfile: Path.join(dir, "ehos.pem")
+    certfile: Path.join(dir, "ehos.pem"),
+    # HTTP/1.1 alone, as the release serves (config/config.exs): a listener's Bandit options are
+    # its own, so the `http:` one's do not reach this one (EEF-CVE-2026-105659).
+    http_2_options: [enabled: false]
   ],
   check_origin: false,
   # A run's sessions are its own: a new key each time the build is started.

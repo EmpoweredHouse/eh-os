@@ -12,7 +12,7 @@ defmodule EhosWeb.EndpointTest do
   describe "HTTP/2" do
     # EEF-CVE-2026-105659: Bandit's HTTP/2 stack is not served, so an h2c client inside the cluster
     # reaches HTTP/1.1 alone, on the endpoint and on the probes' listener.
-    @tag evidence: "EEF-CVE-2026-105659"
+    @tag evidence: "#492"
     test "is not served, by the endpoint's settings nor by the probes' listener" do
       assert get_in(Application.fetch_env!(:ehos, Endpoint), [:http, :http_2_options]) == [
                enabled: false
@@ -26,14 +26,8 @@ defmodule EhosWeb.EndpointTest do
       :ok =
         :gen_tcp.send(socket, ["PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n", <<0::24, 4, 0, 0::32>>])
 
-      # A server that speaks HTTP/2 answers with its own SETTINGS frame (type 4); this one does not.
-      case :gen_tcp.recv(socket, 0, 2_000) do
-        {:ok, <<_length::24, type, _rest::binary>> = reply} ->
-          refute type == 4 and not String.starts_with?(reply, "HTTP/1.1")
-
-        {:error, reason} ->
-          assert reason in [:closed, :timeout]
-      end
+      # A server that speaks HTTP/2 answers with its own SETTINGS frame; this one closes.
+      assert {:error, :closed} = :gen_tcp.recv(socket, 0, 2_000)
     end
   end
 

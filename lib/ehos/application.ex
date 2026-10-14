@@ -85,8 +85,8 @@ defmodule Ehos.Application do
   @doc false
   # HTTP/1.1 only, as the endpoint is (config/config.exs): the kubelet's probes need no more.
   def health_server_options(port) do
-    http_2 = :ehos |> Application.fetch_env!(EhosWeb.Endpoint) |> get_in([:http, :http_2_options])
-    [plug: EhosWeb.Health, port: port, http_2_options: http_2]
+    http_2 = get_in(Application.fetch_env!(:ehos, EhosWeb.Endpoint), [:http, :http_2_options])
+    [plug: EhosWeb.Health, port: port, http_2_options: http_2 || [enabled: false]]
   end
 
   # D-65: one on each governance node, unless configured off, as tests and development are.

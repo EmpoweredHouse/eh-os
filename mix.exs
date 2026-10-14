@@ -27,7 +27,7 @@ defmodule Ehos.MixProject do
         # Bandit's HTTP/2 stack, where a trickle of WINDOW_UPDATE frames pins a stream's process.
         # EHOS serves HTTP/1.1 alone, on the endpoint and the probes' listener
         # (`http_2_options: [enabled: false]`, config/config.exs), so the stack never runs.
-        # Remove once a Bandit release after 1.12.5 fixes it.
+        # Remove once a Bandit release after 1.12.5 fixes it (#492).
         ignore_advisories: ["EEF-CVE-2026-105659"]
       ]
     ]
