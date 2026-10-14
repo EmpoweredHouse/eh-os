@@ -190,39 +190,41 @@ defmodule Ehos.Cluster.Quota do
   ]
 
   defp above_quota(item, quota) do
-    Enum.find_value(@bounded_by, fn {kind, scope} ->
-      Enum.find_value(@resources, fn resource ->
-        key = "#{scope}.#{resource}"
+    Enum.find_value(
+      for({kind, scope} <- @bounded_by, resource <- @resources, do: {kind, scope, resource}),
+      fn {kind, scope, resource} -> above(item, quota, kind, "#{scope}.#{resource}", resource) end
+    )
+  end
 
-        with %{^resource => asked} <- item[kind],
-             %{^key => bound} <- quota,
-             {:ok, asked} <- amount(asked),
-             {:ok, most} <- amount(bound),
-             true <- asked > most do
-          {:error, "a container's #{kind}.#{resource} is more than the quota's #{key}, #{bound}"}
-        else
-          _within -> nil
-        end
-      end)
-    end)
+  defp above(item, quota, kind, key, resource) do
+    with %{^resource => asked} <- item[kind],
+         %{^key => bound} <- quota,
+         {:ok, asked} <- amount(asked),
+         {:ok, most} <- amount(bound),
+         true <- asked > most do
+      {:error, "a container's #{kind}.#{resource} is more than the quota's #{key}, #{bound}"}
+    else
+      _within -> nil
+    end
   end
 
   # As the API server holds a LimitRange: min ≤ defaultRequest ≤ default ≤ max, of each resource.
   @order ~w(min defaultRequest default max)
 
-  defp item_inconsistent(item) do
-    Enum.find_value(@resources, fn resource ->
-      @order
-      |> Enum.flat_map(fn kind ->
-        case amount(get_in(item, [kind, resource])) do
-          {:ok, amount} -> [{kind, amount}]
-          nil -> []
-        end
-      end)
-      |> Enum.chunk_every(2, 1, :discard)
-      |> Enum.find_value(fn [{lower, a}, {higher, b}] ->
-        if a > b, do: {:error, "a container's #{lower}.#{resource} is more than its #{higher}"}
-      end)
+  defp item_inconsistent(item),
+    do: Enum.find_value(@resources, &out_of_order(given_in_order(item, &1), &1))
+
+  defp given_in_order(item, resource) do
+    for kind <- @order,
+        {:ok, amount} <- [amount(get_in(item, [kind, resource]))],
+        do: {kind, amount}
+  end
+
+  defp out_of_order(given, resource) do
+    given
+    |> Enum.chunk_every(2, 1, :discard)
+    |> Enum.find_value(fn [{lower, a}, {higher, b}] ->
+      if a > b, do: {:error, "a container's #{lower}.#{resource} is more than its #{higher}"}
     end)
   end
 
