@@ -108,4 +108,49 @@ defmodule EhosWeb.TemplatesLiveTest do
   test "someone with no platform capability cannot open it", %{conn: conn} do
     assert {:error, {:redirect, _}} = live(log_in_person(conn, person_fixture()), ~p"/templates")
   end
+
+  test "gives a template a quota and limits, changes them, and says why one above the ceiling is refused",
+       %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/templates")
+
+    view
+    |> form("#template-form",
+      template: %{
+        name: "large",
+        quota: %{"pods" => "10", "requests.cpu" => ""},
+        limits: ~s([{"type": "Container", "max": {"memory": "2Gi"}}])
+      }
+    )
+    |> render_submit()
+
+    template = Templates.get_template_by_name("large")
+    assert template.quota == %{"pods" => "10"}
+    assert template.limits == [%{"type" => "Container", "max" => %{"memory" => "2Gi"}}]
+
+    row = "#templates-#{template.id}"
+    assert has_element?(view, "#{row}-quota", "pods 10")
+    assert has_element?(view, "#{row}-limits")
+
+    # Every field emptied gives the quota and limits back to the installation.
+    view
+    |> form("#{row}-resources-form", resources: %{quota: %{"pods" => ""}, limits: ""})
+    |> render_submit()
+
+    assert has_element?(view, "#{row}-quota", "The installation's")
+    assert %{quota: nil, limits: nil} = Templates.get_template_by_name("large")
+
+    view
+    |> form("#{row}-resources-form", resources: %{quota: %{"pods" => "21"}})
+    |> render_submit()
+
+    assert render(view) =~ "Its quota: pods is more than the ceiling&#39;s 20."
+    assert Templates.get_template_by_name("large").quota == nil
+
+    # In the creation form, the same reason is shown at the quota.
+    view
+    |> form("#template-form", template: %{name: "huge", quota: %{"pods" => "21"}})
+    |> render_change()
+
+    assert has_element?(view, "#template-quota-error", "pods is more than the ceiling")
+  end
 end
