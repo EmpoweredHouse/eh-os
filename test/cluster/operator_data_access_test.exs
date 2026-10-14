@@ -86,6 +86,58 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     end
   end
 
+  # D-100: only a role made labelled to be reclaimed may be changed to be dropped with its object,
+  # and the label never changes, so a production role cannot be given it. The objects are made for
+  # the test, for a cluster that does not exist, so CloudNativePG touches no real role.
+  test "drops with its object only a role made labelled to be reclaimed", %{
+    operator: operator,
+    tmp_dir: dir
+  } do
+    {key, value} = Ehos.Operator.Binding.reclaim_label()
+    suffix = System.unique_integer([:positive])
+
+    [kept, reclaimed] =
+      for {name, labels} <- [
+            {"ehos_k#{suffix}_x_app", labels()},
+            {"ehos_r#{suffix}_x_app", Map.put(labels(), key, value)}
+          ] do
+        manifest =
+          name
+          |> role()
+          |> put_in(["metadata", "labels"], labels)
+          |> put_in(["spec", "cluster", "name"], "cluster-test-#{suffix}")
+
+        assert {_output, 0} =
+                 kubectl(["--as", operator, "-n", @data, "create", "-f", write!(manifest, dir)])
+
+        object = manifest["metadata"]["name"]
+
+        on_exit(fn ->
+          kubectl(["-n", @data, "delete", "databaserole", object, "--wait=false"])
+        end)
+
+        manifest
+      end
+
+    dropped = &put_in(&1, ["spec", "databaseRoleReclaimPolicy"], "delete")
+
+    assert :allowed = put_as(operator, dropped.(reclaimed), dir)
+    assert {:denied, @writes} = put_as(operator, dropped.(kept), dir)
+
+    assert {:denied, @writes} =
+             put_as(operator, dropped.(put_in(kept, ["metadata", "labels", key], value)), dir)
+
+    assert {:denied, @writes} =
+             put_as(operator, put_in(kept, ["metadata", "labels", key], value), dir)
+
+    assert {:denied, @writes} =
+             put_as(
+               operator,
+               update_in(reclaimed, ["metadata", "labels"], &Map.delete(&1, key)),
+               dir
+             )
+  end
+
   test "writes only apps, never asks a schema dropped, and changes none it keeps",
        %{operator: operator, tmp_dir: dir} do
     assert :allowed = create_as(operator, @data, database(["ehos_billing_production"]), dir)
@@ -124,8 +176,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
              "a database with #{why} was admitted"
     end
 
-    # An update may add a schema, and keeps every one there was unchanged or, once the reclaim Job
-    # dropped it, removes its entry (D-100). The object is made for the test, for a cluster that
+    # An update may add a schema, and keeps every one there was unchanged or removes its entry, as
+    # the reclaim does before it drops the schema (D-100). The object is made for the test, for a cluster that
     # does not exist, so CloudNativePG touches no real database.
     name = "cluster-test-#{System.unique_integer([:positive])}"
     existing = put_in(database(["ehos_a_x"]), ["metadata", "name"], name)
@@ -139,10 +191,10 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     added = put_in(existing, ["spec", "schemas"], schemas(["ehos_a_x", "ehos_b_x"]))
     removed = put_in(existing, ["spec", "schemas"], schemas(["ehos_b_x"]))
 
+    # A kept entry given to another role, which would hand its data over (D-55).
     changed =
-      put_in(added, ["spec", "schemas"], [
-        %{"name" => "ehos_a_x", "owner" => "ehos_a_x_owner"},
-        %{"name" => "ehos_b_x", "owner" => "ehos_b_x_owner", "ensure" => "absent"}
+      put_in(existing, ["spec", "schemas"], [
+        %{"name" => "ehos_a_x", "owner" => "ehos_b_x_owner"}
       ])
 
     assert :allowed = replace_as(operator, added, dir)
@@ -168,6 +220,10 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
         "-f",
         write!(manifest, dir)
       ])
+
+  # A whole object put in place of the one there, so a label left out is removed, whoever set it.
+  defp put_as(user, manifest, dir),
+    do: as(user, ["-n", @data, "replace", "--dry-run=server", "-f", write!(manifest, dir)])
 
   defp password(name) do
     %{
