@@ -16,16 +16,17 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 2 · The collector and the store in the chart | ☑ merged on 13 October 2026 (`4841d8ab`); follow-ups #430–#433 merged the same day (`b7d63d72`, [D-96](../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md) accepted by the user) | [#428](https://github.com/EmpoweredHouse/eh-os/issues/428); PR #434, PR #453 |
 | 3 · The operator attributes and opens the way | ☑ merged on 13 October 2026 (`1e609637`) | [#454](https://github.com/EmpoweredHouse/eh-os/issues/454); PR #462; follow-up #463 |
 | 4 · Reading logs through EHOS | ☑ merged on 13 October 2026 (`a7e48add`): the API's reading (`4dabe541`), the console (`817d5c94`), the API's tail; [D-97](../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md) accepted by the user | [#464](https://github.com/EmpoweredHouse/eh-os/issues/464); PR #467, PR #470, PR #476; follow-up #466 |
-| 5 · `ehosctl logs` (ehos-tools) | ◐ started on 14 October 2026 | [#478](https://github.com/EmpoweredHouse/eh-os/issues/478); EmpoweredHouse/ehos-tools#223, PR EmpoweredHouse/ehos-tools#226 |
-| 6 · The template logs JSON and sends traces (ehos-tools) | ◐ started on 14 October 2026 | [#485](https://github.com/EmpoweredHouse/eh-os/issues/485); EmpoweredHouse/ehos-tools#228 |
+| 5 · `ehosctl logs` (ehos-tools) | ☑ merged on 14 October 2026 (ehos-tools `6aa812b`), released in `ehosctl` 0.10.0 | [#478](https://github.com/EmpoweredHouse/eh-os/issues/478); EmpoweredHouse/ehos-tools#223, PR EmpoweredHouse/ehos-tools#226, EmpoweredHouse/ehos-tools#227 |
+| 6 · The template logs JSON and sends traces (ehos-tools) | ◐ started on 14 October 2026 | [#485](https://github.com/EmpoweredHouse/eh-os/issues/485); EmpoweredHouse/ehos-tools#228; engine EmpoweredHouse/eh-os-contract#298, PR EmpoweredHouse/eh-os-contract#300 |
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 5 (#478): `ehosctl logs` merged (EmpoweredHouse/ehos-tools#226); `ehosctl` 0.10.0,
-which carries it, is being released. Step 6 (#485) started: the template logs JSON and sends traces.
+**Current:** step 5 (#478) done: `ehosctl logs` released in `ehosctl` 0.10.0. Step 6 (#485): the
+engine puts the correlation in the Logger's metadata (EmpoweredHouse/eh-os-contract#300, in
+review); the template's change is in review in ehos-tools.
 
-**Next:** tag `ehosctl` 0.10.0 once CI on ehos-tools' `main` passes, then close step 5; settle
-on #485 where the correlation identifier enters the logger's metadata.
+**Next:** merge EmpoweredHouse/eh-os-contract#300 and release the engine; open the template's pull
+request, move its engine pin, and release `ehos_app` and `ehosctl` with it.
 Open follow-ups: #450, #451, #452, #458, #463, #466.
 
 ## Context
