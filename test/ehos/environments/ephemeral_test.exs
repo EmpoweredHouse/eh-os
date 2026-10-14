@@ -88,11 +88,59 @@ defmodule Ehos.Environments.EphemeralTest do
             {~s({"maxHours": 2.5}), "maxHours must be a whole number from 1"},
             {~s({"perInstallation": "6"}), "perInstallation must be a whole number from 1"},
             {~s({"maxHours": 10}), "defaultHours must be at most maxHours"},
-            {~s({"maxHours": 9000}), "maxHours must be at most 8784"}
+            {~s({"maxHours": 9000}), "maxHours must be at most 8784"},
+            # D-98: the quota held to the ceiling, the limits to the quota, as the chart holds them.
+            {~s({"quota": {"pods": "30"}}),
+             "the ephemeral quota: pods is more than the ceiling's 20"},
+            {~s({"quota": {"requests.storage": "1Gi"}}),
+             "the ephemeral quota: requests.storage is not a key the ceiling names"},
+            {~s({"ceiling": {"pods": "lots"}}), "the ephemeral ceiling: pods is not a quantity"},
+            {~s({"limits": [{"type": "Pod"}]}),
+             "the ephemeral limits: holds items of type Container only"},
+            {~s({"limits": [{"type": "Container", "max": {"memory": "3Gi"}}]}),
+             "the ephemeral limits: a container's max.memory is more than the quota's limits.memory"}
           ] do
         assert {:error, message} = Ephemeral.settings(json)
         assert message =~ said
       end
+    end
+
+    @tag evidence: "D-98"
+    test "take a quota, limits and a ceiling, each value a string as a quota writes it" do
+      json =
+        ~s({"ceiling": {"pods": 40, "limits.memory": "8Gi"}, "quota": {"pods": 40}, "limits": []})
+
+      assert {:ok, %{ceiling: %{"pods" => "40"}, quota: %{"pods" => "40"}, limits: []}} =
+               Ephemeral.settings(json)
+    end
+
+    @tag evidence: "D-98"
+    test "give a template's quota merged over the installation's, held to the ceiling" do
+      assert {:ok, quota} = Ephemeral.quota(%{"pods" => 10})
+
+      assert quota == %{
+               "requests.cpu" => "500m",
+               "requests.memory" => "1Gi",
+               "limits.memory" => "2Gi",
+               "pods" => "10"
+             }
+
+      assert {:ok, %{"pods" => "6"}} = Ephemeral.quota(nil)
+      assert {:error, "pods is more than the ceiling's 20"} = Ephemeral.quota(%{"pods" => "21"})
+    end
+
+    @tag evidence: "D-98"
+    test "give a template's limits whole, or the installation's, held to the quota" do
+      {:ok, quota} = Ephemeral.quota(nil)
+
+      assert {:ok, [%{"type" => "Container", "max" => %{"memory" => "1Gi"}}]} =
+               Ephemeral.limits(nil, quota)
+
+      mine = [%{"type" => "Container", "default" => %{"cpu" => "200m"}}]
+      assert {:ok, ^mine} = Ephemeral.limits(mine, quota)
+
+      assert {:error, _} =
+               Ephemeral.limits([%{"type" => "Container", "max" => %{"memory" => "4Gi"}}], quota)
     end
 
     test "an expiry is the default without one, and refused past the maximum or below a minute" do

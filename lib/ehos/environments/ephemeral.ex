@@ -6,11 +6,41 @@ defmodule Ehos.Environments.Ephemeral do
 
   The chart gives them as `EHOS_EPHEMERAL`, a JSON object of positive whole numbers:
   `defaultHours` (24), `maxHours` (168, seven days), `perApplication` (3) and `perInstallation` (6),
-  any of which may be missing. Read when the governance plane starts, which refuses to start on
-  anything else, as it does on a list of data resources it cannot read.
+  any of which may be missing; and an ephemeral environment's `quota` and `limits`, unless its
+  template names its own, with the `ceiling` a template's quota is held to (`Ehos.Cluster.Quota`).
+  Read when the governance plane starts, which refuses to start on anything else, as it does on a
+  list of data resources it cannot read.
   """
 
-  @defaults %{default_hours: 24, max_hours: 168, per_application: 3, per_installation: 6}
+  alias Ehos.Cluster.Quota
+
+  # The chart's defaults, which a test's settings and an older chart's lack.
+  @defaults %{
+    default_hours: 24,
+    max_hours: 168,
+    per_application: 3,
+    per_installation: 6,
+    quota: %{
+      "requests.cpu" => "500m",
+      "requests.memory" => "1Gi",
+      "limits.memory" => "2Gi",
+      "pods" => "6"
+    },
+    limits: [
+      %{
+        "type" => "Container",
+        "defaultRequest" => %{"cpu" => "100m", "memory" => "256Mi"},
+        "default" => %{"memory" => "512Mi"},
+        "max" => %{"memory" => "1Gi"}
+      }
+    ],
+    ceiling: %{
+      "requests.cpu" => "2",
+      "requests.memory" => "4Gi",
+      "limits.memory" => "8Gi",
+      "pods" => "20"
+    }
+  }
 
   @fields %{
     "defaultHours" => :default_hours,
@@ -22,12 +52,15 @@ defmodule Ehos.Environments.Ephemeral do
   # Nobody needs an environment for longer than a year at once, and a bound keeps a date in range.
   @longest_hours 24 * 366
 
-  @typedoc "The settings, each a positive whole number."
+  @typedoc "The settings: whole numbers from 1, and the quota, limits and ceiling."
   @type t :: %{
           default_hours: pos_integer(),
           max_hours: pos_integer(),
           per_application: pos_integer(),
-          per_installation: pos_integer()
+          per_installation: pos_integer(),
+          quota: Quota.quota(),
+          limits: Quota.limits(),
+          ceiling: Quota.quota()
         }
 
   @doc "The installation's settings: what the chart gave, over the defaults."
@@ -40,12 +73,14 @@ defmodule Ehos.Environments.Ephemeral do
   @doc """
   Reads `EHOS_EPHEMERAL`. Refused, with a sentence for the log, unless it is a JSON object whose
   known fields are whole numbers from 1, the hours at most #{@longest_hours}, and the default at
-  most the maximum.
+  most the maximum; whose ceiling is an object of quantities, whose quota is held to it and whose
+  limits are a container's, within the quota.
   """
   @spec settings(String.t()) :: {:ok, map()} | {:error, String.t()}
   def settings(json) when is_binary(json) do
     with {:ok, object} when is_map(object) <- Jason.decode(json),
          {:ok, given} <- fields(object),
+         {:ok, given} <- resources(object, given),
          :ok <- in_order(Map.merge(@defaults, given)) do
       {:ok, given}
     else
@@ -67,6 +102,53 @@ defmodule Ehos.Environments.Ephemeral do
           {:halt, {:error, "#{field} must be a whole number from 1"}}
       end
     end)
+  end
+
+  # D-98: the ceiling first, held to itself so each of its values is a quantity, then the quota
+  # to it and the limits to the quota.
+  defp resources(object, given) do
+    ceiling = Quota.normalized(Map.get(object, "ceiling", @defaults.ceiling))
+    quota = Quota.normalized(Map.get(object, "quota", @defaults.quota))
+    limits = Map.get(object, "limits", @defaults.limits)
+
+    with :ok <- refused_as("ceiling", Quota.check(ceiling, ceiling)),
+         :ok <- refused_as("quota", Quota.check(quota, ceiling)),
+         :ok <- refused_as("limits", Quota.check_limits(limits, quota)) do
+      {:ok, Map.merge(given, %{quota: quota, limits: limits, ceiling: ceiling})}
+    end
+  end
+
+  defp refused_as(_field, :ok), do: :ok
+  defp refused_as(field, {:error, why}), do: {:error, "the ephemeral #{field}: #{why}"}
+
+  @doc """
+  The quota an ephemeral environment made from a template gets: the template's, key by key, over
+  the installation's; `{:error, sentence}` when the result is above the ceiling.
+  """
+  @spec quota(Quota.quota() | nil) :: {:ok, Quota.quota()} | {:error, String.t()}
+  def quota(template_quota) do
+    %{quota: default, ceiling: ceiling} = settings()
+    merged = Map.merge(default, Quota.normalized(template_quota || %{}))
+
+    case Quota.check(merged, ceiling) do
+      :ok -> {:ok, merged}
+      error -> error
+    end
+  end
+
+  @doc """
+  The limits an ephemeral environment made from a template gets: the template's whole, or the
+  installation's; `{:error, sentence}` when they are not a container's, within `quota`.
+  """
+  @spec limits(Quota.limits() | nil, Quota.quota()) ::
+          {:ok, Quota.limits()} | {:error, String.t()}
+  def limits(template_limits, quota) do
+    limits = template_limits || settings().limits
+
+    case Quota.check_limits(limits, quota) do
+      :ok -> {:ok, limits}
+      error -> error
+    end
   end
 
   defp in_order(%{default_hours: default, max_hours: max}) do
