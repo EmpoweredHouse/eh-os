@@ -367,33 +367,44 @@ defmodule Ehos.Environments do
     {:ok, %{"withdrawn" => withdrawn, "deleted" => deleted_rows, "schemas" => schemas}}
   end
 
-  # D-100: once the teardown has committed, each of its deployments' objects is deleted, whose
-  # finalizer drops its data: whatever the state of the deployment that wrote it last, a failed one
-  # included, which nothing else would delete. One the cluster refuses now is deleted by the
-  # poller's next pass (`settle_teardowns/2`); either way the decision stands.
+  # D-100, D-101: once the teardown has committed, each object one of its deployments wrote is
+  # deleted, whose finalizer drops its data: whatever that deployment's state, a failed one
+  # included, which nothing else would delete. An object is found by the deployment its spec names,
+  # never by its name: `<application>-<environment>` is another pair's too (app `a-b` in `c`, app
+  # `a` in `b-c`), and that one's live object may hold the name now. One the cluster refuses, or a
+  # listing that fails, is left to the poller's next pass (`settle_teardowns/2`); either way the
+  # decision stands.
   defp deployment_objects_deleted(%Environment{id: id}) do
-    objects =
-      Repo.all(
-        from d in Deployment,
-          where: d.environment_id == ^id,
-          distinct: true,
-          select: d.object
-      )
+    ids = MapSet.new(Repo.all(from d in Deployment, where: d.environment_id == ^id, select: d.id))
 
-    for object <- objects do
-      case Ehos.Deployments.Cluster.impl().delete_deployment(object) do
-        :ok ->
-          :ok
+    _deleted =
+      case Ehos.Deployments.Cluster.impl().deployment_objects() do
+        {:ok, listed} ->
+          for {object, %{"spec" => %{"deployment" => deployment}}} <- listed,
+              MapSet.member?(ids, deployment),
+              do: deployment_object_deleted(object)
 
         {:error, reason} ->
           Logger.warning(
-            "The deployment object #{object} was not deleted, and is on the next pass: " <>
+            "The deployment objects were not listed, and are on the next pass: " <>
               Ehos.Cluster.describe(reason)
           )
       end
-    end
 
     :ok
+  end
+
+  defp deployment_object_deleted(object) do
+    case Ehos.Deployments.Cluster.impl().delete_deployment(object) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "The deployment object #{object} was not deleted, and is on the next pass: " <>
+            Ehos.Cluster.describe(reason)
+        )
+    end
   end
 
   @doc """

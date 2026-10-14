@@ -118,10 +118,28 @@ defmodule Ehos.Environments.TeardownTest do
         do: schema
   end
 
+  # The cluster's objects as the teardown lists them: `object`, written by the newest of
+  # `environment`'s deployments.
+  defp listing(environment, object) do
+    newest =
+      Repo.one!(
+        from d in Deployment,
+          where: d.environment_id == ^environment.id,
+          order_by: [desc: d.inserted_at],
+          limit: 1,
+          select: d.id
+      )
+
+    stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn ->
+      {:ok, %{object => %{"metadata" => %{}, "spec" => %{"deployment" => newest}}}}
+    end)
+  end
+
   describe "removing an ephemeral environment" do
     test "withdraws its deployments, deletes what names it and then its objects, and keeps the record",
          c do
       {environment, object} = populated!(c, "pr-1")
+      listing(environment, object)
       test = self()
 
       expect(ClusterMock, :delete_environment, fn "pr-1" ->
@@ -174,6 +192,8 @@ defmodule Ehos.Environments.TeardownTest do
         set: [state: :failed]
       )
 
+      listing(environment, object)
+
       expect(ClusterMock, :delete_environment, fn "pr-12" -> :ok end)
 
       expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
@@ -183,6 +203,40 @@ defmodule Ehos.Environments.TeardownTest do
 
       assert {:ok, %Environment{}} = Environments.remove(c.deployer, environment, "pr-12")
       assert_received {:deleted_deployment, ^object}
+    end
+
+    # `<application>-<environment>` is another pair's too: the object of that name may be held by
+    # a live deployment elsewhere now, which is never deleted for this teardown.
+    test "never deletes an object of its name that another environment's deployment wrote", c do
+      {environment, object} = populated!(c, "pr-13")
+      {elsewhere, _object} = populated!(c, "pr-14")
+      listing(elsewhere, object)
+
+      expect(ClusterMock, :delete_environment, fn "pr-13" -> :ok end)
+
+      stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
+        flunk("deleted #{name}")
+      end)
+
+      assert {:ok, %Environment{}} = Environments.remove(c.deployer, environment, "pr-13")
+    end
+
+    test "leaves its objects to the next pass when they cannot be listed", c do
+      {environment, _object} = populated!(c, "pr-15")
+      stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:error, :timeout} end)
+
+      stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
+        flunk("deleted #{name}")
+      end)
+
+      expect(ClusterMock, :delete_environment, fn "pr-15" -> :ok end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:ok, %Environment{}} = Environments.remove(c.deployer, environment, "pr-15")
+        end)
+
+      assert log =~ "The deployment objects were not listed"
     end
 
     test "changes nothing when the cluster refuses the environment's deletion", c do
@@ -200,6 +254,7 @@ defmodule Ehos.Environments.TeardownTest do
     test "stands when the cluster refuses a deployment's deletion after it, which a pass retries",
          c do
       {environment, object} = populated!(c, "pr-9")
+      listing(environment, object)
 
       expect(ClusterMock, :delete_environment, fn "pr-9" -> :ok end)
 
