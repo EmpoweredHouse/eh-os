@@ -292,8 +292,28 @@ defmodule Ehos.Environments.TeardownTest do
         {:ok, _} = Environments.remove(c.deployer, environment, "pr-10")
       end)
 
-      %{environment: environment, object: object, schema: "ehos_#{c.application.name}_pr_10"}
+      withdrawn =
+        Repo.one!(
+          from d in Deployment,
+            where: d.environment_id == ^environment.id and d.state == :withdrawn,
+            select: d.id
+        )
+
+      %{
+        environment: environment,
+        object: object,
+        withdrawn: withdrawn,
+        schema: "ehos_#{c.application.name}_pr_10"
+      }
     end
+
+    defp listed(c, metadata \\ %{}),
+      do: %{
+        c.object => %{
+          "metadata" => metadata,
+          "spec" => %{"deployment" => c.withdrawn, "data" => %{"schema" => c.schema}}
+        }
+      }
 
     test "deletes a withdrawn deployment's object still there, but not one being deleted", c do
       test = self()
@@ -303,25 +323,45 @@ defmodule Ehos.Environments.TeardownTest do
         :ok
       end)
 
-      left = %{c.object => %{"metadata" => %{}, "spec" => %{"data" => %{"schema" => c.schema}}}}
-      assert %{objects: [object], bindings: 0} = Environments.settle_teardowns(left)
+      assert %{objects: [object], bindings: 0} = Environments.settle_teardowns(listed(c))
       assert object == c.object
       assert_received {:deleted_deployment, ^object}
 
-      deleting =
-        put_in(left, [c.object, "metadata"], %{"deletionTimestamp" => "2026-10-14T10:00:00Z"})
-
+      deleting = listed(c, %{"deletionTimestamp" => "2026-10-14T10:00:00Z"})
       assert %{objects: [], bindings: 0} = Environments.settle_teardowns(deleting)
       refute_received {:deleted_deployment, _}
     end
 
+    # The removed environment's name comes back: the same application deployed in a new one of
+    # that name writes an object of the same name, which is never taken for the old one's.
+    test "never deletes the object of a deployment in a new environment of the same name", c do
+      # Once the old object is gone its binding is released, and the name and schema are free.
+      assert %{bindings: 1} = Environments.settle_teardowns(%{})
+      stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+      {_again, _object} = populated!(c, "pr-10")
+
+      active =
+        Repo.one!(
+          from d in Deployment,
+            join: e in assoc(d, :environment),
+            where: e.name == "pr-10" and is_nil(e.removed_at) and d.state == :active,
+            select: d.id
+        )
+
+      test = self()
+
+      stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
+        send(test, {:deleted_deployment, name})
+        :ok
+      end)
+
+      objects = put_in(listed(c), [c.object, "spec", "deployment"], active)
+      assert %{objects: []} = Environments.settle_teardowns(objects)
+      refute_received {:deleted_deployment, _}
+    end
+
     test "keeps the resource binding while an object names its schema, and then deletes it", c do
-      deleting = %{
-        c.object => %{
-          "metadata" => %{"deletionTimestamp" => "2026-10-14T10:00:00Z"},
-          "spec" => %{"data" => %{"schema" => c.schema}}
-        }
-      }
+      deleting = listed(c, %{"deletionTimestamp" => "2026-10-14T10:00:00Z"})
 
       assert %{bindings: 0} = Environments.settle_teardowns(deleting)
       assert named(c.environment) == [Binding]
@@ -333,10 +373,7 @@ defmodule Ehos.Environments.TeardownTest do
     test "never deletes a binding of an environment that is not removed", c do
       {kept, _object} = populated!(c, "pr-11")
 
-      assert %{bindings: 0} =
-               Environments.settle_teardowns(%{
-                 c.object => %{"metadata" => %{}, "spec" => %{"data" => %{"schema" => c.schema}}}
-               })
+      assert %{bindings: 0} = Environments.settle_teardowns(listed(c))
 
       Environments.settle_teardowns(%{})
       assert Binding in named(kept)

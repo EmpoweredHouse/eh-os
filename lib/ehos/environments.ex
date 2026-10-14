@@ -391,31 +391,41 @@ defmodule Ehos.Environments do
   end
 
   @doc """
-  Finishes the teardowns the cluster has not caught up with (D-100), from the `EhosDeployment`
-  objects the poller listed: deletes each object of a deployment withdrawn with its environment
-  that is still there and not being deleted, as one the writer wrote after the teardown, or one
+  Finishes the teardowns the cluster has not caught up with (D-100, D-101), from the
+  `EhosDeployment` objects the poller listed: deletes each object, not being deleted, whose spec
+  names a deployment of a removed environment, as one the writer wrote after the teardown, or one
   whose deletion was refused; and deletes the resource bindings of removed environments whose
   schema no object names any more, which kept those names reserved while the operator dropped
   them. Returns what it deleted.
+
+  An object is matched by the deployment its spec names, never by its name alone: an environment's
+  name comes back once it is removed, and the same application deployed in a new environment of
+  that name writes an object of the same name.
   """
   @spec settle_teardowns(%{String.t() => map()}) :: %{
           objects: [String.t()],
           bindings: non_neg_integer()
         }
   def settle_teardowns(objects) when is_map(objects) do
-    withdrawn =
+    live =
+      for {name, object} <- objects,
+          not is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
+          {:ok, id} <- [Ecto.UUID.cast(get_in(object, ["spec", "deployment"]))],
+          into: %{},
+          do: {name, id}
+
+    torn_down =
       Repo.all(
         from d in Deployment,
           join: e in assoc(d, :environment),
-          where: d.state == :withdrawn and not is_nil(e.removed_at),
-          distinct: true,
-          select: d.object
+          where: d.id in ^Map.values(live) and not is_nil(e.removed_at),
+          select: d.id
       )
+      |> MapSet.new()
 
     left =
-      for name <- withdrawn,
-          object = objects[name],
-          object != nil and not is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
+      for {name, id} <- live,
+          MapSet.member?(torn_down, id),
           Ehos.Deployments.Cluster.impl().delete_deployment(name) == :ok,
           do: name
 
