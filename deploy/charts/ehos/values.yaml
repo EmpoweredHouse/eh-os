@@ -330,8 +330,10 @@ environments:
           memory: 1Gi
     # -- The most any ephemeral environment may get, its template's quota included: the only keys a
     # template may name, each at most this; a key the quota leaves out takes the ceiling's value.
-    # Empty: `environments.quota`, production's. Lowered below what an environment was given, the
-    # operator refuses that environment's object (`QuotaRefused`) and its namespace keeps what it had.
+    # Empty: `environments.quota`, production's. A key added here reaches every ephemeral namespace.
+    # A value lowered below what an environment was given makes the operator refuse that
+    # environment's object (`QuotaRefused`): its namespace keeps what it had, its network rules
+    # included, until the environment is removed.
     ceiling: {}
   # -- The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running
   # copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`).

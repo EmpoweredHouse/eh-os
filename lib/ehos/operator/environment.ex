@@ -190,14 +190,18 @@ defmodule Ehos.Operator.Environment do
       else: {:ok, settings.quota, settings.limits}
   end
 
-  # The spec's quota names every key the ceiling bounds, as the governance plane writes it, so none
-  # an EhosEnvironment names drops a bound the chart sets.
+  # Each key the ceiling bounds is held to it, and one the spec leaves out gets the ceiling's
+  # value, so no EhosEnvironment drops a bound the chart sets, and a key the chart adds to the
+  # ceiling later reaches environments made before it. A key the ceiling no longer names only
+  # narrows the namespace, and is kept.
   def resources(%{"quota" => quota} = spec, %__MODULE__{ephemeral: ephemeral}) do
+    ceiling = ephemeral.ceiling
     quota = Quota.normalized(quota)
     limits = Quota.normalized_limits(Map.get(spec, "limits", []))
 
-    with :ok <- Quota.check(quota, ephemeral.ceiling),
-         :ok <- Quota.complete(quota, ephemeral.ceiling),
+    with true <- is_map(quota) || {:error, "is not an object of quantities"},
+         :ok <- Quota.check(Map.take(quota, Map.keys(ceiling)), ceiling),
+         quota = Quota.filled(quota, ceiling),
          :ok <- Quota.check_limits(limits, quota) do
       {:ok, quota, limits}
     else

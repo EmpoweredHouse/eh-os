@@ -161,6 +161,37 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert_received {"LimitRange", %{"limits" => ^limits}}
     end
 
+    test "a key the ceiling bounds that its quota leaves out gets the ceiling's, and one it no longer names is kept" do
+      expect_resources(self())
+
+      limits = [
+        %{
+          "type" => "Container",
+          "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+          "default" => %{"memory" => "256Mi"}
+        }
+      ]
+
+      spec = %{
+        "type" => "ephemeral",
+        "quota" => %{"pods" => "5", "count/jobs.batch" => "2"},
+        "limits" => limits
+      }
+
+      assert %{"status" => "True"} = ready(run(:add, ephemeral(spec)))
+
+      assert_received {"ResourceQuota",
+                       %{
+                         "hard" => %{
+                           "pods" => "5",
+                           "count/jobs.batch" => "2",
+                           "requests.cpu" => "2",
+                           "requests.memory" => "4Gi",
+                           "limits.memory" => "8Gi"
+                         }
+                       }}
+    end
+
     test "without any of its own, the chart's ephemeral ones are applied" do
       expect_resources(self())
 
@@ -185,8 +216,6 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
               ]
             },
             %{"type" => "production", "quota" => %{"pods" => "1"}},
-            # One that leaves out a key the ceiling bounds would leave it unbounded.
-            %{"type" => "ephemeral", "quota" => %{}},
             # Limits with no quota to hold them to are not taken for the chart's.
             %{"type" => "ephemeral", "limits" => []}
           ] do

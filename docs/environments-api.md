@@ -53,9 +53,12 @@ An environment is `{"name", "type", "application", "template", "expires_at", "qu
 all but the first two are null for a production environment, and `expires_at` is when an ephemeral
 one is removed unless it is extended. `quota` and `limits` are the `ResourceQuota` and `LimitRange`
 its namespace got when it was made: its template's over the installation's (D-98); null for an
-ephemeral environment made before D-98, which gets the installation's ephemeral ones. If the chart
-lowers the ceiling below what an environment was given, the operator refuses its object
-(`QuotaRefused`, in its status) and its namespace keeps what it had, until it is removed. The installation sets how long one lives by default (24 hours), the longest it may be
+ephemeral environment made before D-98, which gets the installation's ephemeral ones. A key the
+chart adds to the ceiling later reaches every ephemeral namespace at the ceiling's value, and one it
+drops stays in the namespaces that have it. If the chart lowers a ceiling's value below what an
+environment was given, the operator refuses its object (`QuotaRefused`, in its status) and
+realises nothing more of it: its namespace keeps what it had, its quota and its network rules
+included, until it is removed. The installation sets how long one lives by default (24 hours), the longest it may be
 given at once (7 days), and how many ephemeral environments there may be for one application (3)
 and in all (6). An application that is not there is `no_application` only to whoever holds
 `ehos.application.deploy` at the whole platform, and `forbidden` to anyone else, so asking tells
