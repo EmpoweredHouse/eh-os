@@ -787,11 +787,29 @@ defmodule Ehos.Deployments do
   defp written_and_moved(deployment) do
     case written(deployment.spec) do
       :ok ->
-        {:ok, moved!(deployment, :pending, :activating, nil)}
+        moved_unless_withdrawn(deployment, :activating, nil, &{:ok, &1})
 
       {:error, reason} ->
         failure = Ehos.Cluster.describe(reason)
-        {:error, {:cluster_refused, moved!(deployment, :pending, :failed, failure)}}
+        moved_unless_withdrawn(deployment, :failed, failure, &{:error, {:cluster_refused, &1}})
+    end
+  end
+
+  # D-100: an environment's teardown withdraws a pending deployment without its object's lock, which
+  # it could not take after the environment's row without deadlocking a deployment there. So the
+  # move after the write may find it withdrawn, and answers the withdrawn deployment, as a call that
+  # finds it moved before it answers. Its object is deleted by `Ehos.Environments` after the
+  # teardown, or by the poller's next pass.
+  defp moved_unless_withdrawn(deployment, to, failure, answer) do
+    case moved(deployment, :pending, to, failure) do
+      nil ->
+        case Repo.reload!(deployment) do
+          %Deployment{state: :withdrawn} = withdrawn -> {:ok, withdrawn}
+          _other -> raise("#{deployment.id} was moved under its lock")
+        end
+
+      moved ->
+        answer.(moved)
     end
   end
 
@@ -813,10 +831,6 @@ defmodule Ehos.Deployments do
       {0, []} -> nil
     end
   end
-
-  # Under the object's lock, with no later deployment there, it is still pending.
-  defp moved!(deployment, from, to, failure),
-    do: moved(deployment, from, to, failure) || raise("#{deployment.id} was moved under its lock")
 
   defp storable(text) do
     text = if String.valid?(text), do: text, else: inspect(text)
