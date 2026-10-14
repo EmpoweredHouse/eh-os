@@ -314,11 +314,14 @@ defmodule Ehos.Environments.EphemeralTest do
       # Recorded in its application's scope, as its creation was.
       assert allowed.application_id == c.ledger.id
 
-      # Taken down whole (D-100): the default its template gave it went with it, and the decision
-      # names what went.
-      assert Resources.bindings(environment) == []
-      assert allowed.details["deleted"] == %{"resource_bindings" => 1}
+      # Taken down whole (D-100): the default its template gave it stays until no deployment
+      # object names its schema, and the decision names what went.
+      assert [_binding] = Resources.bindings(environment)
+      assert allowed.details["deleted"] == %{}
       assert allowed.details["withdrawn"] == []
+
+      Environments.settle_teardowns(%{})
+      assert Resources.bindings(environment) == []
     end
 
     @tag evidence: "D-100"

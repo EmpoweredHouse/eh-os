@@ -1,7 +1,8 @@
 defmodule Ehos.Environments.TeardownTest do
   # D-100: an ephemeral environment that belongs to an application is taken down whole, whether a
   # person removes it or it expires: its deployments withdrawn, what names it deleted, its objects
-  # deleted, and its record, deployments and workloads kept.
+  # deleted once that commits, its resource bindings once no object names their schemas, and its
+  # record, deployments and workloads kept.
   #
   # Not async: it makes the installation's default template, which is unique (see
   # Ehos.Environments.TemplatesTest).
@@ -118,23 +119,32 @@ defmodule Ehos.Environments.TeardownTest do
   end
 
   describe "removing an ephemeral environment" do
-    test "withdraws its deployments, deletes what names it and its objects, and keeps the record",
+    test "withdraws its deployments, deletes what names it and then its objects, and keeps the record",
          c do
       {environment, object} = populated!(c, "pr-1")
       test = self()
 
+      expect(ClusterMock, :delete_environment, fn "pr-1" ->
+        send(test, :deleted_environment)
+        :ok
+      end)
+
+      # After the decision's commit: a rollback cannot leave data dropped for nothing.
       expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
+        refute Repo.in_transaction?()
         send(test, {:deleted_deployment, name})
         :ok
       end)
 
-      expect(ClusterMock, :delete_environment, fn "pr-1" -> :ok end)
-
       assert {:ok, %Environment{removed_at: %DateTime{}}} =
                Environments.remove(c.deployer, environment, "pr-1")
 
+      assert_received :deleted_environment
       assert_received {:deleted_deployment, ^object}
-      assert named(environment) == []
+
+      # The resource binding stays, so no other binding takes the schema's name while the
+      # operator drops it.
+      assert named(environment) == [Binding]
 
       assert [:superseded, :withdrawn] =
                Repo.all(
@@ -149,7 +159,6 @@ defmodule Ehos.Environments.TeardownTest do
       assert details["deleted"] == %{
                "versions_in_force" => 1,
                "role_bindings" => 1,
-               "resource_bindings" => 1,
                "people_agreements" => 1
              }
 
@@ -157,16 +166,35 @@ defmodule Ehos.Environments.TeardownTest do
       assert details["schemas"] == ["ehos_#{c.application.name}_pr_1"]
     end
 
-    test "changes nothing when the cluster refuses a deployment's deletion", c do
+    test "changes nothing when the cluster refuses the environment's deletion", c do
       {environment, _object} = populated!(c, "pr-2")
 
-      expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> {:error, :timeout} end)
+      expect(ClusterMock, :delete_environment, fn "pr-2" -> {:error, :forbidden} end)
 
       assert {:error, :cluster_refused} = Environments.remove(c.deployer, environment, "pr-2")
 
       assert Environments.get_environment_by_name("pr-2")
       assert length(named(environment)) == 4
       refute Repo.exists?(from d in Deployment, where: d.state == :withdrawn)
+    end
+
+    test "stands when the cluster refuses a deployment's deletion after it, which a pass retries",
+         c do
+      {environment, object} = populated!(c, "pr-9")
+
+      expect(ClusterMock, :delete_environment, fn "pr-9" -> :ok end)
+
+      expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn ^object ->
+        {:error, :timeout}
+      end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:ok, %Environment{}} = Environments.remove(c.deployer, environment, "pr-9")
+        end)
+
+      assert log =~ "The deployment object #{object} was not deleted"
+      refute Environments.get_environment_by_name("pr-9")
     end
 
     test "a production one is still refused while a deployment may be in force", c do
@@ -221,7 +249,7 @@ defmodule Ehos.Environments.TeardownTest do
         set: [expires_at: DateTime.add(DateTime.utc_now(:second), -60)]
       )
 
-      expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> {:error, :timeout} end)
+      expect(ClusterMock, :delete_environment, fn "pr-6" -> {:error, :forbidden} end)
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
@@ -251,6 +279,67 @@ defmodule Ehos.Environments.TeardownTest do
                Process.sleep(20)
                Environments.get_environment_by_name("pr-8") == nil
              end)
+    end
+  end
+
+  describe "settling teardowns the cluster has not caught up with" do
+    setup c do
+      expect(ClusterMock, :delete_environment, fn _name -> :ok end)
+      stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> {:error, :timeout} end)
+      {environment, object} = populated!(c, "pr-10")
+
+      ExUnit.CaptureLog.capture_log(fn ->
+        {:ok, _} = Environments.remove(c.deployer, environment, "pr-10")
+      end)
+
+      %{environment: environment, object: object, schema: "ehos_#{c.application.name}_pr_10"}
+    end
+
+    test "deletes a withdrawn deployment's object still there, but not one being deleted", c do
+      test = self()
+
+      expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
+        send(test, {:deleted_deployment, name})
+        :ok
+      end)
+
+      left = %{c.object => %{"metadata" => %{}, "spec" => %{"data" => %{"schema" => c.schema}}}}
+      assert %{objects: [object], bindings: 0} = Environments.settle_teardowns(left)
+      assert object == c.object
+      assert_received {:deleted_deployment, ^object}
+
+      deleting =
+        put_in(left, [c.object, "metadata"], %{"deletionTimestamp" => "2026-10-14T10:00:00Z"})
+
+      assert %{objects: [], bindings: 0} = Environments.settle_teardowns(deleting)
+      refute_received {:deleted_deployment, _}
+    end
+
+    test "keeps the resource binding while an object names its schema, and then deletes it", c do
+      deleting = %{
+        c.object => %{
+          "metadata" => %{"deletionTimestamp" => "2026-10-14T10:00:00Z"},
+          "spec" => %{"data" => %{"schema" => c.schema}}
+        }
+      }
+
+      assert %{bindings: 0} = Environments.settle_teardowns(deleting)
+      assert named(c.environment) == [Binding]
+
+      assert %{objects: [], bindings: 1} = Environments.settle_teardowns(%{})
+      assert named(c.environment) == []
+    end
+
+    test "never deletes a binding of an environment that is not removed", c do
+      {kept, _object} = populated!(c, "pr-11")
+
+      assert %{bindings: 0} =
+               Environments.settle_teardowns(%{
+                 c.object => %{"metadata" => %{}, "spec" => %{"data" => %{"schema" => c.schema}}}
+               })
+
+      Environments.settle_teardowns(%{})
+      assert Binding in named(kept)
     end
   end
 

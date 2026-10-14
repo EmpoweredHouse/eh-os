@@ -5,6 +5,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
   # should be written, and each refusal names the layer that refuses it.
   use Ehos.ClusterCase, async: true
 
+  alias Ehos.Operator.Binding
+
   @moduletag :tmp_dir
   @moduletag evidence: "D-55"
 
@@ -93,7 +95,7 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     operator: operator,
     tmp_dir: dir
   } do
-    {key, value} = Ehos.Operator.Binding.reclaim_label()
+    {key, value} = Binding.reclaim_label()
     suffix = System.unique_integer([:positive])
 
     [kept, reclaimed] =

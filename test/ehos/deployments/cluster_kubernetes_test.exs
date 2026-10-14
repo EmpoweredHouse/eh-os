@@ -90,18 +90,33 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
     assert_received {"PATCH", path, _query, body, _type}
     assert path == @group <> "/ehosdeployments/ledger-production"
     # D-100: labelled with its application and environment, which an environment's namespace
-    # waits for by.
+    # waits for by, and with its schema, which the operator drops only when no other deployment
+    # names it.
     assert body["metadata"] == %{
              "name" => "ledger-production",
              "namespace" => "ehos-system",
              "labels" => %{
                "ehos.empowered.house/application" => "ledger",
-               "ehos.empowered.house/environment" => "production"
+               "ehos.empowered.house/environment" => "production",
+               "ehos.empowered.house/schema" => "ehos_ledger_production"
              }
            }
 
     assert body["spec"] == spec
     assert body["spec"]["deployment"] == @id
+  end
+
+  test "labels the object of a deployment without a database with no schema", context do
+    recording(context)
+
+    spec =
+      %{deployment() | data: nil, runtime: %{deployment().runtime | database: nil}}
+      |> Cluster.spec(@id)
+
+    assert Kubernetes.apply_deployment(spec) == :ok
+
+    assert_received {"PATCH", _path, _query, body, _type}
+    refute Map.has_key?(body["metadata"]["labels"], "ehos.empowered.house/schema")
   end
 
   @tag evidence: "D-81"
