@@ -140,6 +140,10 @@ Look for these on purpose; each one has already happened here.
 - CloudNativePG's `<cluster>-ca` is the server CA and the client CA: its key signs a
   `streaming_replica` certificate, which its own `pg_hba` admits. Nothing but CloudNativePG reads
   it.
+- An admission policy's CEL is compiled only by the API server: `mix ehos.chart.check` (helm lint,
+  helm-unittest, kubeconform) passes an expression with a stray parenthesis, and `helm upgrade`
+  then fails on the cluster (#468). Deploy a changed policy (`mix ehos.cluster deploy`) before the
+  review is recorded.
 - A label another policy or network rule trusts (`managed-by: ehos-operator`) is set, changed and
   removed by one principal only, and the admission policy that says so matches the subresources:
   a namespace's labels written through `namespaces/status` are kept. A common key such as
