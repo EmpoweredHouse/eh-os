@@ -177,7 +177,7 @@ defmodule Ehos.Environments.TemplatesTest do
         assert {:error, %Ecto.Changeset{} = changeset} =
                  Templates.create(operator, Map.put(attrs, "name", "big"))
 
-        assert {why, _} = changeset.errors[field], "#{inspect(attrs)}"
+        assert {^why, _} = changeset.errors[field], "#{inspect(attrs)}"
       end
 
       assert length(events("environment_template.create")) == 5
