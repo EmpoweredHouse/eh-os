@@ -77,6 +77,7 @@ defmodule Ehos.Audit do
     "environment.create" => "Create an environment",
     "environment.remove" => "Remove an environment",
     "environment.extend" => "Extend an ephemeral environment's life",
+    "environment.expire" => "Take down an ephemeral environment past its expiry",
     "environment_template.create" => "Create a template ephemeral environments are made from",
     "environment_template.update" =>
       "Change a template's seed profile, or whether it is the default",

@@ -26,14 +26,16 @@ defmodule Ehos.Operator.Binding do
   alias Ehos.Operator.Environment
 
   @enforce_keys [:application, :environment, :resource, :schema]
-  defstruct @enforce_keys
+  # D-100: whether its data is dropped with its deployment, as the spec asks.
+  defstruct @enforce_keys ++ [reclaim: false]
 
   @typedoc "A deployment's data binding."
   @type t :: %__MODULE__{
           application: String.t(),
           environment: String.t(),
           resource: String.t(),
-          schema: String.t()
+          schema: String.t(),
+          reclaim: boolean()
         }
 
   @typedoc """
@@ -46,7 +48,7 @@ defmodule Ehos.Operator.Binding do
   @type role :: :owner | :app
 
   @data "ehos-data"
-  @application_label "ehos.empowered.house/application"
+  @application_label Ehos.Cluster.application_label()
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
   @resource_pattern ~r/\A[a-z]([-a-z0-9]{0,48}[a-z0-9])?\z/
   @schema_pattern ~r/\A[a-z][a-z0-9_]{0,56}\z/
@@ -84,7 +86,8 @@ defmodule Ehos.Operator.Binding do
          application: application,
          environment: environment,
          resource: resource,
-         schema: schema
+         schema: schema,
+         reclaim: data["reclaim"] == "delete"
        }}
     else
       _invalid ->
@@ -185,8 +188,10 @@ defmodule Ehos.Operator.Binding do
       "kind" => "DatabaseRole",
       "metadata" => %{
         "name" => role_object_name(binding, role),
+        # D-100: a role made to be dropped with its deployment says so from the start, which the
+        # admission policy holds unchanged, so only such a role may ever be made dropped.
         "namespace" => @data,
-        "labels" => labels(binding)
+        "labels" => role_labels(binding)
       },
       "spec" => %{
         "cluster" => %{"name" => binding.resource},
@@ -332,13 +337,58 @@ defmodule Ehos.Operator.Binding do
         "ttlSecondsAfterFinished" => @job_ttl_seconds,
         "template" => %{
           "metadata" => %{"labels" => labels},
-          "spec" => grants_pod(binding, settings, owner)
+          "spec" => owner_pod(binding, settings, owner, "grants", "Ehos.Operator.Grants.run()")
         }
       }
     }
   end
 
-  defp grants_pod(binding, settings, owner) do
+  @doc """
+  The reclaim Job's name (D-100): one per binding, which goes with the deployment that made it.
+  """
+  @spec reclaim_job_name(t()) :: String.t()
+  def reclaim_job_name(binding) do
+    digest =
+      :crypto.hash(
+        :sha256,
+        Enum.join([binding.application, binding.resource, binding.schema], "\n")
+      )
+      |> Base.encode16(case: :lower)
+      |> binary_part(0, 10)
+
+    "ehos-reclaim-#{String.slice(binding.application, 0, 39)}-#{digest}"
+  end
+
+  @doc """
+  The reclaim Job (D-100): EHOS's own image, run as the owner role, which drops its own schema with
+  everything in it (`Ehos.Operator.Reclaim`), as the grants Job runs and reaches the instance.
+  """
+  @spec reclaim_job(t(), settings()) :: map()
+  def reclaim_job(binding, settings) do
+    labels = Map.put(labels(binding), @application_label, binding.application)
+    owner = role_name(binding, :owner)
+
+    %{
+      "apiVersion" => "batch/v1",
+      "kind" => "Job",
+      "metadata" => %{
+        "name" => reclaim_job_name(binding),
+        "namespace" => namespace(binding),
+        "labels" => labels
+      },
+      "spec" => %{
+        "backoffLimit" => 6,
+        "activeDeadlineSeconds" => 600,
+        "template" => %{
+          "metadata" => %{"labels" => labels},
+          "spec" => owner_pod(binding, settings, owner, "reclaim", "Ehos.Operator.Reclaim.run()")
+        }
+      }
+    }
+  end
+
+  # A pod of EHOS's own image that runs `call` as the schema's owner role.
+  defp owner_pod(binding, settings, owner, container, call) do
     pod = %{
       "restartPolicy" => "Never",
       "automountServiceAccountToken" => false,
@@ -350,9 +400,9 @@ defmodule Ehos.Operator.Binding do
       },
       "containers" => [
         %{
-          "name" => "grants",
+          "name" => container,
           "image" => settings.image,
-          "command" => ["/app/bin/ehos", "eval", "Ehos.Operator.Grants.run()"],
+          "command" => ["/app/bin/ehos", "eval", call],
           "env" => [
             # Any role but governance: the release reads no database settings then.
             %{"name" => "EHOS_ROLE", "value" => "operator"},
@@ -396,6 +446,17 @@ defmodule Ehos.Operator.Binding do
 
     Map.merge(pod, Environment.image_pull_secrets(settings))
   end
+
+  @doc "The label a role carries when it is made to be dropped with its deployment (D-100)."
+  @spec reclaim_label() :: {String.t(), String.t()}
+  def reclaim_label, do: {"ehos.empowered.house/reclaim", "delete"}
+
+  defp role_labels(%__MODULE__{reclaim: true} = binding) do
+    {key, value} = reclaim_label()
+    Map.put(labels(binding), key, value)
+  end
+
+  defp role_labels(binding), do: labels(binding)
 
   @doc """
   The labels every object made for an application in an environment carries, for its binding or

@@ -166,11 +166,18 @@ spec:
     # nothing more: named ehos_… (D-63), so never PostgreSQL's, CloudNativePG's, apps_owner or a
     # role of a server EHOS does not run, with no superuser, role or database creation,
     # replication, bypass of row security, membership, or client certificate, which the client CA
-    # would sign. It is kept when its object goes, and never dropped.
+    # would sign. It is made kept when its object goes; D-100: one made for an ephemeral environment
+    # carries ehos.empowered.house/reclaim: delete from its creation, and only such a role is
+    # changed to be dropped with its object, once its schema is. The label never changes, so a
+    # production role cannot be given it later; and only such an object is deleted, so a kept
+    # role's object cannot be deleted and made again, labelled, for the same role.
     - expression: >-
         request.resource.resource != 'databaseroles' ||
-        request.operation == 'DELETE' ||
-        (object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
+        (request.operation == 'DELETE' &&
+         oldObject.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete' &&
+         oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') == 'delete') ||
+        (request.operation != 'DELETE' &&
+         object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
          object.spec.name.matches('^ehos_[a-z0-9][a-z0-9_]{0,51}_(owner|app)$') &&
          !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
          !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
@@ -180,18 +187,29 @@ spec:
          object.spec.?login.orValue(false) &&
          object.spec.?connectionLimit.orValue(-1) > 0 &&
          object.spec.?ensure.orValue('present') == 'present' &&
-         object.spec.?databaseRoleReclaimPolicy.orValue('') == 'retain' &&
+         (object.spec.?databaseRoleReclaimPolicy.orValue('') == 'retain' ||
+          (request.operation == 'UPDATE' &&
+           object.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete' &&
+           object.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') == 'delete' &&
+           oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') == 'delete')) &&
          object.spec.?passwordSecret.name.orValue('').startsWith('ehos-role-') &&
          (request.operation == 'CREATE' ||
-          (object.spec.name == oldObject.spec.name && object.spec.cluster == oldObject.spec.cluster)))
+          (object.spec.name == oldObject.spec.name && object.spec.cluster == oldObject.spec.cluster &&
+           object.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') ==
+             oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue(''))))
       message: >-
         A database role the operator writes is an application's owner or runtime role, logs in
-        with a connection limit, and has no other attribute, membership or client certificate.
+        with a connection limit, and has no other attribute, membership or client certificate. It
+        is dropped with its object only when it was made labelled ehos.empowered.house/reclaim:
+        delete, a label that never changes, and its object is deleted only once it is.
       reason: Forbidden
     # A database is apps, owned by apps_owner, kept when its object goes, with no extension,
     # foreign data wrapper or server; the operator changes only its schemas, each named ehos_…
-    # (D-63) and owned by its owner role, and never drops one, which would drop an application's
-    # data.
+    # (D-63) and owned by its owner role, and never asks one dropped (ensure: absent), which would
+    # drop an application's data. D-100: it may remove an entry, which the reclaim does before its
+    # Job drops an ephemeral environment's schema. The rule sees only this object, so it cannot
+    # tell an ephemeral entry from production's: removing one stops CloudNativePG managing the
+    # schema and drops nothing, as no entry may ask its schema absent. It changes no entry it keeps.
     - expression: >-
         request.resource.resource != 'databases' ||
         request.operation == 'DELETE' ||
@@ -212,10 +230,12 @@ spec:
          (request.operation == 'CREATE' ||
           (object.spec.cluster == oldObject.spec.cluster &&
            oldObject.spec.?schemas.orValue([]).all(old,
-             object.spec.?schemas.orValue([]).exists(new, new == old)))))
+             object.spec.?schemas.orValue([]).exists(new, new == old) ||
+             !object.spec.?schemas.orValue([]).exists(new, new.name == old.name)))))
       message: >-
         The operator writes only the database apps, owned by apps_owner and kept, with no
-        extension, wrapper or server, and changes only its schemas, never dropping one.
+        extension, wrapper or server, and changes only its schemas, never asking one dropped or
+        changing one it keeps.
       reason: Forbidden
     # D-55: a password's Secret there is the operator's, under its prefix, so CloudNativePG's own
     # Secrets, the client CA's key among them, are out of its reach.

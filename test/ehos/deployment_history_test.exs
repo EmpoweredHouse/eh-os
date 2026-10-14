@@ -54,6 +54,34 @@ defmodule Ehos.DeploymentHistoryTest do
 
   defp domain, do: URI.parse(Ehos.Credentials.issuer()).host
 
+  # D-100: a teardown withdraws a pending deployment without its object's lock, so it may do so
+  # while the deployment's writer is writing the object.
+  describe "a deployment withdrawn while its object is written" do
+    @describetag evidence: "D-100"
+
+    for {why, written} <- [{"taken", :ok}, {"refused", {:error, {:invalid, "no"}}}] do
+      test "answers the withdrawn deployment when the cluster has #{why} it", c do
+        ClusterMock
+        |> stub(:apply_application, fn _name -> :ok end)
+        |> stub(:apply_deployment, fn %{"deployment" => id} ->
+          {1, _} =
+            Repo.update_all(from(d in Deployment, where: d.id == ^id),
+              set: [state: :withdrawn]
+            )
+
+          unquote(Macro.escape(written))
+        end)
+
+        :ok = Deployments.subscribe({:environment, c.production.id})
+
+        assert {:ok, %Deployment{state: :withdrawn}} = deploy(c.admin, c.production, v2())
+
+        # The teardown moved it, not this call: nothing is broadcast as this call's move.
+        refute_received {Deployments, :moved, %Deployment{state: :withdrawn}}
+      end
+    end
+  end
+
   describe "an application's deployments in an environment" do
     test "show the one in force, its address, and those before it with why, newest first", c do
       cluster_takes_it()

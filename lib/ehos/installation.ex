@@ -20,8 +20,8 @@ defmodule Ehos.Installation do
   alias Ehos.Environments
   alias Ehos.Installation.{Cluster, Quantity}
 
-  @environment_label "ehos.empowered.house/environment"
-  @application_label "ehos.empowered.house/application"
+  @environment_label Ehos.Cluster.environment_label()
+  @application_label Ehos.Cluster.application_label()
 
   # The quota the operator makes in each environment's namespace (D-55), as the reading names it.
   @quota %{

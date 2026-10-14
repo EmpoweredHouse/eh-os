@@ -52,8 +52,10 @@ gave.
   of each: a whole number from 1 to 50, and 50 when it is not given. A terminal that waits for one
   deployment asks for few. A refusal is listed once the decision knew the application, which is once the manifest named
   it.
-- A deployment's `state` is `pending`, `activating`, `active`, `failed` or `superseded`, and
-  `failure`, null otherwise, says why one failed; `ehosctl deploy` waits for one of the last three.
+- A deployment's `state` is `pending`, `activating`, `active`, `failed`, `superseded` or
+  `withdrawn`, when its ephemeral environment was taken down ([D-100](adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)),
+  and `failure`, null otherwise, says why one failed; `ehosctl deploy` waits for one of the last
+  four.
 - A refusal's `id` is its row in the audit record, `digest` the manifest's, and `why` the sentence
   the page says.
 - `by` is whoever decided the deployment or asked for it, as the page names them, or null when EHOS

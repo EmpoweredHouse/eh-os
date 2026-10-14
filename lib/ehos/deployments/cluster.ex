@@ -23,7 +23,7 @@ defmodule Ehos.Deployments.Cluster do
           environment: String.t(),
           image: String.t(),
           runtime: EhosYaml.t(),
-          data: %{resource: String.t(), schema: String.t()} | nil
+          data: %{resource: String.t(), schema: String.t(), reclaim: boolean()} | nil
         }
 
   @doc "Writes the application's object, creating it or making it equal to what EHOS knows."
@@ -46,6 +46,13 @@ defmodule Ehos.Deployments.Cluster do
   compares the deployments' rows with (D-65). One request.
   """
   @callback deployment_objects() :: {:ok, %{String.t() => map()}} | {:error, Ehos.Cluster.error()}
+
+  @doc """
+  Deletes the deployment's object, `<application>-<environment>`, whose finalizer holds it until the
+  operator has removed what it made, and dropped its data where its spec asks (D-100). `:ok` when
+  it is already gone.
+  """
+  @callback delete_deployment(name :: String.t()) :: :ok | {:error, Ehos.Cluster.error()}
 
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()
@@ -104,7 +111,15 @@ defmodule Ehos.Deployments.Cluster do
   defp put_data(spec, nil, _database), do: spec
 
   defp put_data(spec, data, database) do
-    spec = Map.put(spec, "data", %{"resource" => data.resource, "schema" => data.schema})
+    # D-100: an ephemeral environment's data goes with its deployment; production's never does.
+    reclaim = if Map.get(data, :reclaim), do: %{"reclaim" => "delete"}, else: %{}
+
+    spec =
+      Map.put(
+        spec,
+        "data",
+        Map.merge(%{"resource" => data.resource, "schema" => data.schema}, reclaim)
+      )
 
     case database do
       %EhosYaml.Database{migrate: [_command | _args] = migrate} ->

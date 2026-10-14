@@ -5,6 +5,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
   # should be written, and each refusal names the layer that refuses it.
   use Ehos.ClusterCase, async: true
 
+  alias Ehos.Operator.Binding
+
   @moduletag :tmp_dir
   @moduletag evidence: "D-55"
 
@@ -86,7 +88,67 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     end
   end
 
-  test "writes only apps, and never drops a schema", %{operator: operator, tmp_dir: dir} do
+  # D-100: only a role made labelled to be reclaimed may be changed to be dropped with its object,
+  # and the label never changes, so a production role cannot be given it. The objects are made for
+  # the test, for a cluster that does not exist, so CloudNativePG touches no real role.
+  test "drops with its object only a role made labelled to be reclaimed", %{
+    operator: operator,
+    tmp_dir: dir
+  } do
+    {key, value} = Binding.reclaim_label()
+    suffix = System.unique_integer([:positive])
+
+    [kept, reclaimed] =
+      for {name, labels} <- [
+            {"ehos_k#{suffix}_x_app", labels()},
+            {"ehos_r#{suffix}_x_app", Map.put(labels(), key, value)}
+          ] do
+        manifest =
+          name
+          |> role()
+          |> put_in(["metadata", "labels"], labels)
+          |> put_in(["spec", "cluster", "name"], "cluster-test-#{suffix}")
+
+        assert {_output, 0} =
+                 kubectl(["--as", operator, "-n", @data, "create", "-f", write!(manifest, dir)])
+
+        object = manifest["metadata"]["name"]
+
+        on_exit(fn ->
+          kubectl(["-n", @data, "delete", "databaserole", object, "--wait=false"])
+        end)
+
+        manifest
+      end
+
+    # As the operator changes a role: a merge patch, the only write its Role gives it but create.
+    dropped = %{"spec" => %{"databaseRoleReclaimPolicy" => "delete"}}
+    labelled = %{"metadata" => %{"labels" => %{key => value}}}
+    unlabelled = %{"metadata" => %{"labels" => %{key => nil}}}
+
+    assert :allowed = patch_as(operator, reclaimed, dropped)
+    assert {:denied, @writes} = patch_as(operator, kept, dropped)
+    assert {:denied, @writes} = patch_as(operator, kept, Map.merge(dropped, labelled))
+    assert {:denied, @writes} = patch_as(operator, kept, labelled)
+    assert {:denied, @writes} = patch_as(operator, reclaimed, unlabelled)
+
+    # A kept role's object is never deleted, so it cannot be made again, labelled, for the same
+    # role; a labelled one's is, once it is made dropped with it.
+    for manifest <- [kept, reclaimed] do
+      assert {:denied, @writes} = delete_as(operator, manifest)
+    end
+
+    assert {_output, 0} =
+             kubectl(
+               ["--as", operator, "-n", @data, "patch", "databaserole"] ++
+                 [reclaimed["metadata"]["name"], "--type=merge", "-p", Jason.encode!(dropped)]
+             )
+
+    assert :allowed = delete_as(operator, reclaimed)
+  end
+
+  test "writes only apps, never asks a schema dropped, and changes none it keeps",
+       %{operator: operator, tmp_dir: dir} do
     assert :allowed = create_as(operator, @data, database(["ehos_billing_production"]), dir)
 
     for {why, manifest} <- [
@@ -123,8 +185,9 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
              "a database with #{why} was admitted"
     end
 
-    # An update may add a schema and must keep every one there was. The object is made for the
-    # test, for a cluster that does not exist, so CloudNativePG touches no real database.
+    # An update may add a schema, and keeps every one there was unchanged or removes its entry, as
+    # the reclaim does before it drops the schema (D-100). The object is made for the test, for a cluster that
+    # does not exist, so CloudNativePG touches no real database.
     name = "cluster-test-#{System.unique_integer([:positive])}"
     existing = put_in(database(["ehos_a_x"]), ["metadata", "name"], name)
     existing = put_in(existing, ["spec", "cluster", "name"], name)
@@ -137,13 +200,19 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     added = put_in(existing, ["spec", "schemas"], schemas(["ehos_a_x", "ehos_b_x"]))
     removed = put_in(existing, ["spec", "schemas"], schemas(["ehos_b_x"]))
 
-    assert :allowed = replace_as(operator, added, dir)
-    assert {:denied, @writes} = replace_as(operator, removed, dir)
+    # A kept entry given to another role, which would hand its data over (D-55).
+    changed =
+      put_in(existing, ["spec", "schemas"], [
+        %{"name" => "ehos_a_x", "owner" => "ehos_b_x_owner"}
+      ])
 
-    # A role and a schema are kept with their data: the operator deletes neither.
-    for kind <- ["database", "databaserole"] do
-      refute can_i?(operator, "delete", "#{kind}s.postgresql.cnpg.io", @data)
-    end
+    assert :allowed = replace_as(operator, added, dir)
+    assert {:denied, @writes} = replace_as(operator, changed, dir)
+    assert :allowed = replace_as(operator, removed, dir)
+
+    # A database is never deleted; a role is, once its schema is dropped (D-100).
+    refute can_i?(operator, "delete", "databases.postgresql.cnpg.io", @data)
+    assert can_i?(operator, "delete", "databaseroles.postgresql.cnpg.io", @data)
   end
 
   defp replace_as(user, manifest, dir),
@@ -160,6 +229,23 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
         "-f",
         write!(manifest, dir)
       ])
+
+  defp patch_as(user, %{"metadata" => %{"name" => name}}, patch),
+    do:
+      as(user, [
+        "-n",
+        @data,
+        "patch",
+        "databaserole",
+        name,
+        "--type=merge",
+        "-p",
+        Jason.encode!(patch),
+        "--dry-run=server"
+      ])
+
+  defp delete_as(user, %{"metadata" => %{"name" => name}}),
+    do: as(user, ["-n", @data, "delete", "databaserole", name, "--dry-run=server"])
 
   defp password(name) do
     %{

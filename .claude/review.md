@@ -110,6 +110,15 @@ Look for these on purpose; each one has already happened here.
 
 - Status writes survive an object deleted mid-reconcile (`ApplyStatus` with `safe_mode: true`).
 - Conditions keep their place in the list: unchanged input gives an unchanged status.
+- A cluster object is matched to a row by something only that row has (a deployment's id in the
+  spec), never by a name that comes back: an environment's name is free again once it is removed,
+  and #468's first `settle_teardowns` deleted a new environment's live object on every pass.
+- A rule that a label or field "never changes" on UPDATE holds only for one object: deleting it
+  and making it again changes it. Where the object stands for something that outlives it (a
+  PostgreSQL role CloudNativePG adopts by name), the DELETE must be limited too (#468).
+- A listing and a database read made one after the other are not one view: a write that passed
+  its check before a decision can land between them. Release what reserves a name only past a
+  window in which such a write has landed (#468, D-101).
 
 **Image and chart**
 
@@ -131,6 +140,10 @@ Look for these on purpose; each one has already happened here.
 - CloudNativePG's `<cluster>-ca` is the server CA and the client CA: its key signs a
   `streaming_replica` certificate, which its own `pg_hba` admits. Nothing but CloudNativePG reads
   it.
+- An admission policy's CEL is compiled only by the API server: `mix ehos.chart.check` (helm lint,
+  helm-unittest, kubeconform) passes an expression with a stray parenthesis, and `helm upgrade`
+  then fails on the cluster (#468). Deploy a changed policy (`mix ehos.cluster deploy`) before the
+  review is recorded.
 - A label another policy or network rule trusts (`managed-by: ehos-operator`) is set, changed and
   removed by one principal only, and the admission policy that says so matches the subresources:
   a namespace's labels written through `namespaces/status` are kept. A common key such as

@@ -230,7 +230,7 @@ tests:
           errorPattern: "from 1 to 999"
 
   # D-54: a role and a schema are kept with their data; the operator never deletes them.
-  - it: lets the operator write roles and databases in ehos-data, never delete them, nor read a Secret
+  - it: lets the operator write roles and databases in ehos-data, delete only a role, never a database, nor read a Secret (D-100)
     documentSelector:
       path: kind
       value: Role
@@ -241,6 +241,9 @@ tests:
             - apiGroups: ["postgresql.cnpg.io"]
               resources: ["databaseroles", "databases"]
               verbs: ["get", "list", "watch", "create", "patch"]
+            - apiGroups: ["postgresql.cnpg.io"]
+              resources: ["databaseroles"]
+              verbs: ["delete"]
             - apiGroups: ["postgresql.cnpg.io"]
               resources: ["clusters"]
               verbs: ["get", "list", "watch"]

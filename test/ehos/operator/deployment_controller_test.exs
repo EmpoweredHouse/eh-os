@@ -558,12 +558,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp ready(result), do: Enum.find(status(result)["conditions"], &(&1["type"] == "Ready"))
 
-  defp granted(cluster) do
-    run(:add, deployment())
+  defp granted(cluster, opts \\ []) do
+    resource = if opts[:reclaiming], do: reclaiming(deployment()), else: deployment()
+    run(:add, resource)
     applied_by_cloudnativepg(cluster)
-    run(:reconcile, deployment())
+    run(:reconcile, resource)
     job_succeeded(cluster)
-    run(:reconcile, deployment())
+    run(:reconcile, resource)
   end
 
   describe "the workload (D-55, D-56)" do
@@ -1170,6 +1171,305 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
       assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
     end
+  end
+
+  # D-100: a deployment whose spec asks its data dropped.
+  defp reclaiming(resource), do: put_in(resource, ["spec", "data", "reclaim"], "delete")
+
+  defp environment_object(cluster, type) do
+    put(cluster, %{
+      "apiVersion" => "ehos.empowered.house/v1alpha1",
+      "kind" => "EhosEnvironment",
+      "metadata" => %{"name" => "production", "namespace" => "ehos-system"},
+      "spec" => if(type, do: %{"type" => type}, else: %{})
+    })
+  end
+
+  defp reclaim_job(cluster),
+    do: fetch(cluster, "Job", "ehos-env-production", Binding.reclaim_job_name(@binding))
+
+  defp reclaim_job_status(cluster, status) do
+    update(
+      cluster,
+      "Job",
+      "ehos-env-production",
+      Binding.reclaim_job_name(@binding),
+      &Map.put(&1, "status", status)
+    )
+  end
+
+  describe "a deleted deployment that asks its data dropped (D-100)" do
+    @describetag evidence: "D-100"
+
+    test "removes the schema's entry, drops the schema by the reclaim Job as its owner, then the roles and passwords, then goes",
+         %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+
+      run(:modify, deployment(deleting: true) |> reclaiming())
+
+      # The entry first, so CloudNativePG does not make the schema again; then the Job; the
+      # finalizer held and the roles kept.
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] == []
+      job = reclaim_job(cluster)
+      [container] = job["spec"]["template"]["spec"]["containers"]
+      assert container["command"] == ["/app/bin/ehos", "eval", "Ehos.Operator.Reclaim.run()"]
+      assert %{"name" => "PGUSER", "value" => "ehos_ledger_production_owner"} in container["env"]
+      refute_received {:finalizers, _}
+      assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
+
+      # Still running: held.
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+      refute_received {:finalizers, _}
+
+      # Each role's object is deleted, and the pass waits until it is gone, as CloudNativePG
+      # lets it go once it dropped the role.
+      reclaim_job_status(cluster, %{"succeeded" => 1})
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
+      assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-app")
+      refute_received {:finalizers, _}
+
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+      refute_received {:finalizers, _}
+
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+      assert_received {:finalizers, []}
+
+      for role <- ["owner", "app"] do
+        refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{role}")
+        refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-#{role}")
+      end
+
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+
+    test "a role is made dropped with its object before the object goes", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      test = self()
+
+      stub(KubeMock, :merge, fn _conn, object, changes ->
+        send(test, {:merged, object["kind"], changes})
+        :ok
+      end)
+
+      stub(KubeMock, :delete, fn _conn, _api, kind, _namespace, name ->
+        send(test, {:deleted, kind, name})
+        :ok
+      end)
+
+      reclaim_job_status_or_create(cluster)
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      assert_received {:merged, "DatabaseRole",
+                       %{"spec" => %{"databaseRoleReclaimPolicy" => "delete"}}}
+
+      assert_received {:deleted, "DatabaseRole", "ehos-ledger-production-owner"}
+      refute_received {:finalizers, _}
+    end
+
+    test "waits while CloudNativePG drops a role whose object is being deleted", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      reclaim_job_status_or_create(cluster)
+
+      update(
+        cluster,
+        "DatabaseRole",
+        "ehos-data",
+        "ehos-ledger-production-owner",
+        &put_in(&1, ["metadata", "deletionTimestamp"], "2026-10-14T10:00:00Z")
+      )
+
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      refute_received {:finalizers, _}
+      refute_received {:wrote, :delete, {"DatabaseRole", _, _}}
+      assert fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")
+    end
+
+    test "skips the reclaim Job once both roles' objects are gone", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+
+      for role <- [:owner, :app],
+          do:
+            remove(cluster, "DatabaseRole", "ehos-data", Binding.role_object_name(@binding, role))
+
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      refute reclaim_job(cluster)
+      assert_received {:finalizers, []}
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")
+    end
+
+    for {why, type} <- [{"that is production", "production"}, {"with no type", nil}] do
+      test "keeps the data in an environment #{why}, whatever the spec says", %{cluster: cluster} do
+        granted(cluster, reclaiming: true)
+        environment_object(cluster, unquote(type))
+
+        log =
+          ExUnit.CaptureLog.capture_log(fn ->
+            run(:modify, deployment(deleting: true) |> reclaiming())
+          end)
+
+        assert log =~ "asks its data dropped in an environment that is not ephemeral: it is kept"
+        assert_kept(cluster)
+      end
+    end
+
+    test "keeps the data when its environment is not found", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          run(:modify, deployment(deleting: true) |> reclaiming())
+        end)
+
+      assert log =~ "asks its data dropped in an environment that is not found: it is kept"
+      assert_kept(cluster)
+    end
+
+    test "keeps the data when the spec does not ask it dropped", %{cluster: cluster} do
+      granted(cluster)
+      environment_object(cluster, "ephemeral")
+
+      run(:modify, deployment(deleting: true))
+      assert_kept(cluster)
+    end
+
+    test "keeps a schema another deployment names, and holds the finalizer", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+
+      # `ehos_<app>_<env>` writes `-` as `_`: app ledger in production-x and app ledger-production
+      # in x would both name this schema.
+      for {name, deleting?} <- [{"ledger-production-x", false}, {"gone-x", true}] do
+        other =
+          deployment(deleting: deleting?)
+          |> put_in(["metadata", "name"], name)
+          |> put_in(["metadata", "labels"], %{
+            "ehos.empowered.house/schema" => "ehos_ledger_production"
+          })
+
+        put(cluster, other)
+      end
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          run(:modify, deployment(deleting: true) |> reclaiming())
+        end)
+
+      assert log =~ "The schema ehos_ledger_production is named by another deployment"
+      refute_received {:finalizers, _}
+      refute reclaim_job(cluster)
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
+
+      # Once that one is removed too, this one's data goes.
+      remove(cluster, "EhosDeployment", "ehos-system", "ledger-production-x")
+      run(:modify, deployment(deleting: true) |> reclaiming())
+      assert reclaim_job(cluster)
+    end
+
+    test "keeps the data, and holds the finalizer, when the deployments cannot be listed", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> {:error, :timeout} end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          run(:modify, deployment(deleting: true) |> reclaiming())
+        end)
+
+      assert log =~ "Listing EhosDeployment"
+      refute_received {:finalizers, _}
+      refute reclaim_job(cluster)
+    end
+
+    test "makes each role labelled to be dropped with it", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      {key, value} = Binding.reclaim_label()
+
+      for role <- [:owner, :app] do
+        role =
+          fetch(cluster, "DatabaseRole", "ehos-data", Binding.role_object_name(@binding, role))
+
+        assert role["metadata"]["labels"][key] == value
+        assert role["spec"]["databaseRoleReclaimPolicy"] == "retain"
+      end
+    end
+
+    for {why, change} <- [
+          {"was not made to be dropped",
+           quote(
+             do:
+               &update_in(&1, ["metadata", "labels"], fn l ->
+                 Map.delete(l, "ehos.empowered.house/reclaim")
+               end)
+           )},
+          {"is another binding's",
+           quote(
+             do:
+               &put_in(&1, ["metadata", "labels", "ehos.empowered.house/application"], "ledger-x")
+           )}
+        ] do
+      test "keeps the data, changing nothing, when a role #{why}", %{cluster: cluster} do
+        granted(cluster, reclaiming: true)
+        environment_object(cluster, "ephemeral")
+
+        update(
+          cluster,
+          "DatabaseRole",
+          "ehos-data",
+          "ehos-ledger-production-app",
+          unquote(change)
+        )
+
+        log =
+          ExUnit.CaptureLog.capture_log(fn ->
+            run(:modify, deployment(deleting: true) |> reclaiming())
+          end)
+
+        assert log =~ "DatabaseRole ehos-ledger-production-app #{unquote(why)}: its data is kept"
+        refute_received {:finalizers, _}
+        refute reclaim_job(cluster)
+        assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
+      end
+    end
+
+    test "a reclaim Job that failed is run again, and the finalizer held", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      run(:modify, deployment(deleting: true) |> reclaiming())
+
+      reclaim_job_status(cluster, %{
+        "conditions" => [%{"type" => "Failed", "status" => "True"}]
+      })
+
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      refute_received {:finalizers, _}
+      refute reclaim_job(cluster)
+      assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
+    end
+  end
+
+  defp assert_kept(cluster) do
+    assert_received {:finalizers, []}
+    refute reclaim_job(cluster)
+    assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
+    assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
+  end
+
+  # The reclaim Job, made and succeeded, as a pass before this one left it.
+  defp reclaim_job_status_or_create(cluster) do
+    put(cluster, Binding.reclaim_job(@binding, settings()))
+    reclaim_job_status(cluster, %{"succeeded" => 1})
   end
 
   describe "when the API refuses or the cluster holds something else" do

@@ -89,7 +89,7 @@ defmodule Ehos.Operator.Environment do
 
   @managed_by "app.kubernetes.io/managed-by"
   @operator "ehos-operator"
-  @environment "ehos.empowered.house/environment"
+  @environment Ehos.Cluster.environment_label()
 
   @doc "The label every object the operator makes carries, with its value."
   @spec managed_by() :: {String.t(), String.t()}

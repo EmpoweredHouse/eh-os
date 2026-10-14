@@ -28,7 +28,7 @@ defmodule Ehos.Accounts.Scope do
   @type t :: %__MODULE__{
           person: Person.t() | nil,
           workload: Workload.t() | nil,
-          via: :console | :release | :api
+          via: :console | :release | :api | :governance
         }
 
   defstruct person: nil, workload: nil, via: :console
@@ -62,4 +62,11 @@ defmodule Ehos.Accounts.Scope do
   @doc "The scope of a release command run in the governance plane's container, where nobody signed in."
   @spec release() :: t()
   def release, do: %__MODULE__{via: :release}
+
+  @doc """
+  The scope of a decision the governance plane makes on its own, with nobody asking: an ephemeral
+  environment's expiry (D-98, D-100). It holds nothing a role gives; only what decides so allows it.
+  """
+  @spec governance() :: t()
+  def governance, do: %__MODULE__{via: :governance}
 end

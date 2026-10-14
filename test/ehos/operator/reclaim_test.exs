@@ -1,0 +1,73 @@
+defmodule Ehos.Operator.ReclaimTest do
+  # D-100: an ephemeral environment's schema dropped with everything in it, as its owner, by the
+  # reclaim Job. Run outside the sandbox, as the Job connects; the test database has no TLS, so
+  # the connection the Job would make is changed only in that.
+  use ExUnit.Case, async: true
+
+  alias Ehos.Operator.Reclaim
+
+  @moduletag evidence: "D-100"
+
+  doctest Reclaim
+
+  test "only the schema's own owner drops it" do
+    for {schema, owner} <- [
+          {"ehos_a_x", "ehos_b_x_owner"},
+          {"ehos_a_x", "postgres"},
+          {"ehos_a_x; drop", "ehos_a_x; drop_owner"}
+        ] do
+      assert_raise ArgumentError, fn -> Reclaim.statements(schema, owner) end
+    end
+  end
+
+  test "drops the schema and its tables, as its owner, and is safe to run again" do
+    schema = "reclaim_run_#{System.unique_integer([:positive])}"
+    owner = "#{schema}_owner"
+
+    config =
+      Ehos.Repo.config()
+      |> Keyword.take([:hostname, :port, :database, :username, :password])
+
+    {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+
+    on_exit(fn ->
+      {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+
+      for sql <- ["DROP SCHEMA IF EXISTS #{schema} CASCADE", "DROP ROLE IF EXISTS #{owner}"],
+          do: Postgrex.query!(admin, sql, [])
+    end)
+
+    password = Base.url_encode64(:crypto.strong_rand_bytes(18))
+
+    for sql <- [
+          "CREATE ROLE #{owner} LOGIN PASSWORD '#{password}'",
+          "CREATE SCHEMA #{schema} AUTHORIZATION #{owner}",
+          "SET ROLE #{owner}",
+          "CREATE TABLE #{schema}.entries (id int)",
+          "RESET ROLE"
+        ],
+        do: Postgrex.query!(admin, sql, [])
+
+    env = %{
+      "PGHOST" => config[:hostname],
+      "PGPORT" => Integer.to_string(config[:port] || 5432),
+      "PGDATABASE" => config[:database],
+      "PGUSER" => owner,
+      "PGPASSWORD" => password,
+      "PGSSLROOTCERT" => "/nonexistent/ca.crt",
+      "EHOS_SCHEMA" => schema
+    }
+
+    connect = fn options -> Postgrex.start_link(Keyword.put(options, :ssl, false)) end
+
+    for _again <- 1..2 do
+      output = ExUnit.CaptureIO.capture_io(fn -> assert Reclaim.run(env, connect) == :ok end)
+      assert output =~ "Dropped the schema #{schema}"
+    end
+
+    assert %{rows: [[0]]} =
+             Postgrex.query!(admin, "SELECT count(*) FROM pg_namespace WHERE nspname = $1", [
+               schema
+             ])
+  end
+end

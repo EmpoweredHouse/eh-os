@@ -669,10 +669,24 @@ defmodule Ehos.Deployments do
 
   defp claimed(environment, application, [{kind, resource, schema}]) do
     case Resources.claim(environment, application, kind, resource, schema) do
-      {:ok, _binding} -> {:ok, %{resource: resource.name, schema: schema}}
-      {:error, {:schema_taken, schema}} -> {:error, :schema_taken, details: %{"schema" => schema}}
-      {:error, :moved} -> {:error, :binding_moved}
-      {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
+      {:ok, _binding} ->
+        # D-100: an ephemeral environment's data is dropped when its deployment goes; one made
+        # before D-98, which nothing takes down, keeps its own.
+        {:ok,
+         %{
+           resource: resource.name,
+           schema: schema,
+           reclaim: environment.type == :ephemeral and not is_nil(environment.application_id)
+         }}
+
+      {:error, {:schema_taken, schema}} ->
+        {:error, :schema_taken, details: %{"schema" => schema}}
+
+      {:error, :moved} ->
+        {:error, :binding_moved}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, changeset}
     end
   end
 
@@ -735,6 +749,7 @@ defmodule Ehos.Deployments do
           {:ok, {:already, Repo.reload!(deployment)}}
         else
           %Deployment{} = moved -> {:ok, {:already, moved}}
+          {:withdrawn, withdrawn} -> {:ok, {:already, withdrawn}}
           result -> {:ok, {:moved, result}}
         end
       end)
@@ -773,11 +788,30 @@ defmodule Ehos.Deployments do
   defp written_and_moved(deployment) do
     case written(deployment.spec) do
       :ok ->
-        {:ok, moved!(deployment, :pending, :activating, nil)}
+        moved_unless_withdrawn(deployment, :activating, nil, &{:ok, &1})
 
       {:error, reason} ->
         failure = Ehos.Cluster.describe(reason)
-        {:error, {:cluster_refused, moved!(deployment, :pending, :failed, failure)}}
+        moved_unless_withdrawn(deployment, :failed, failure, &{:error, {:cluster_refused, &1}})
+    end
+  end
+
+  # D-100: an environment's teardown withdraws a pending deployment without its object's lock, which
+  # it could not take after the environment's row without deadlocking a deployment there. So the
+  # move after the write may find it withdrawn: `{:withdrawn, deployment}`, which
+  # `realised_once/1` answers as one another call moved, neither broadcast nor reported as this
+  # call's move. Its object is deleted by `Ehos.Environments` after the teardown, or by the
+  # poller's next pass.
+  defp moved_unless_withdrawn(deployment, to, failure, answer) do
+    case moved(deployment, :pending, to, failure) do
+      nil ->
+        case Repo.reload!(deployment) do
+          %Deployment{state: :withdrawn} = withdrawn -> {:withdrawn, withdrawn}
+          _other -> raise("#{deployment.id} was moved under its lock")
+        end
+
+      moved ->
+        answer.(moved)
     end
   end
 
@@ -799,10 +833,6 @@ defmodule Ehos.Deployments do
       {0, []} -> nil
     end
   end
-
-  # Under the object's lock, with no later deployment there, it is still pending.
-  defp moved!(deployment, from, to, failure),
-    do: moved(deployment, from, to, failure) || raise("#{deployment.id} was moved under its lock")
 
   defp storable(text) do
     text = if String.valid?(text), do: text, else: inspect(text)

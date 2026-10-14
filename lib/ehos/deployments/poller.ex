@@ -43,8 +43,13 @@ defmodule Ehos.Deployments.Poller do
   def pass(opts \\ []) do
     opts = Keyword.merge(config(), opts)
 
+    listed_at = DateTime.utc_now()
+
     with {:ok, objects} <- Cluster.impl().deployment_objects() do
-      {:ok, Deployments.reconcile(objects, pending_after: Keyword.fetch!(opts, :pending_after))}
+      moved = Deployments.reconcile(objects, pending_after: Keyword.fetch!(opts, :pending_after))
+      # D-100, D-101: and the teardowns the cluster has not caught up with.
+      _settled = Ehos.Environments.settle_teardowns(objects, listed_at)
+      {:ok, moved}
     end
   end
 

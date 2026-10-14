@@ -33,12 +33,27 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
       "kind" => "EhosDeployment",
       "metadata" => %{
         "name" => Cluster.name(application, environment),
-        "namespace" => Ehos.Cluster.namespace()
+        "namespace" => Ehos.Cluster.namespace(),
+        # D-100: what an environment's namespace waits for, found by the environment's label, and
+        # what names a schema, which the operator drops only when no other deployment does.
+        "labels" => labels(spec)
       },
       "spec" => spec
     }
     |> K8s.Client.apply(field_manager: @field_manager, force: true)
     |> run()
+  end
+
+  defp labels(%{"application" => application, "environment" => environment} = spec) do
+    labels = %{
+      Ehos.Cluster.application_label() => application,
+      Ehos.Cluster.environment_label() => environment
+    }
+
+    case spec do
+      %{"data" => %{"schema" => schema}} -> Map.put(labels, Ehos.Cluster.schema_label(), schema)
+      _no_database -> labels
+    end
   end
 
   @impl true
@@ -60,6 +75,21 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
     # An empty list may come back as `"items": null`.
     with {:ok, %{} = list} <- run(operation) do
       {:ok, Map.new(List.wrap(list["items"]), &{get_in(&1, ["metadata", "name"]), &1})}
+    end
+  end
+
+  @impl true
+  def delete_deployment(name) do
+    operation =
+      K8s.Client.delete(@api_version, "EhosDeployment",
+        namespace: Ehos.Cluster.namespace(),
+        name: name
+      )
+
+    case run(operation) do
+      {:ok, _object} -> :ok
+      {:error, :not_found} -> :ok
+      error -> error
     end
   end
 

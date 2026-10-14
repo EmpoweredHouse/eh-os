@@ -107,6 +107,9 @@ config :ehos, Ehos.Environments.Cluster,
 # one's, would write back what this database decided over what the cluster's did.
 config :ehos, Ehos.Deployments.Poller, enabled: false
 
+# D-98: not expired from source either, for the same reason: the cluster's governance plane does.
+config :ehos, Ehos.Environments.Expirer, enabled: false
+
 # D-54: the data resource the chart installs by default in the local cluster, which
 # `mix ehos.resources.register` registers in the console running from source.
 config :ehos, Ehos.Resources,

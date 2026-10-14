@@ -269,12 +269,42 @@ defmodule Ehos.Operator.EnvironmentController do
         cond do
           not Environment.ours?(existing, name) -> release(axn)
           is_map_key(existing["metadata"], "deletionTimestamp") -> axn
+          deployments_left?(conn, name) -> axn
           true -> delete_namespace(axn, namespace)
         end
 
       {:error, reason} ->
         Logger.warning("Environment #{name}: cannot read #{namespace}: #{describe(reason)}")
         axn
+    end
+  end
+
+  # D-100: a deployment there still being removed may run its reclaim Job in the namespace, so the
+  # namespace waits for every deployment that names the environment, which the governance plane
+  # labels with it; the next reconciliation looks again. One that cannot be listed is waited for too.
+  defp deployments_left?(conn, name) do
+    case Kube.impl().list(
+           conn,
+           "#{Ehos.Cluster.group()}/v1alpha1",
+           "EhosDeployment",
+           Ehos.Cluster.namespace(),
+           %{Environment.environment_label() => name}
+         ) do
+      {:ok, deployments} ->
+        left = Enum.filter(deployments, &(get_in(&1, ["spec", "environment"]) == name))
+
+        if left != [] do
+          Logger.info(
+            "Environment #{name}: waiting for #{length(left)} deployment(s) to be removed " <>
+              "before its namespace."
+          )
+        end
+
+        left != []
+
+      {:error, reason} ->
+        Logger.warning("Environment #{name}: cannot list its deployments: #{describe(reason)}")
+        true
     end
   end
 
