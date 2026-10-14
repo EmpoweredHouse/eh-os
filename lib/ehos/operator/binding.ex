@@ -48,7 +48,7 @@ defmodule Ehos.Operator.Binding do
   @type role :: :owner | :app
 
   @data "ehos-data"
-  @application_label "ehos.empowered.house/application"
+  @application_label Ehos.Cluster.application_label()
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
   @resource_pattern ~r/\A[a-z]([-a-z0-9]{0,48}[a-z0-9])?\z/
   @schema_pattern ~r/\A[a-z][a-z0-9_]{0,56}\z/

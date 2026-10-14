@@ -1085,7 +1085,7 @@ defmodule Ehos.Operator.DeploymentController do
            "#{Ehos.Cluster.group()}/v1alpha1",
            "EhosDeployment",
            Ehos.Cluster.namespace(),
-           %{"ehos.empowered.house/schema" => binding.schema}
+           %{Ehos.Cluster.schema_label() => binding.schema}
          ) do
       {:ok, deployments} ->
         if Enum.any?(deployments, &holds_schema?(&1, own)),

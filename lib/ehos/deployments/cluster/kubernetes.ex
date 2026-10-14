@@ -46,12 +46,12 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
 
   defp labels(%{"application" => application, "environment" => environment} = spec) do
     labels = %{
-      "ehos.empowered.house/application" => application,
-      "ehos.empowered.house/environment" => environment
+      Ehos.Cluster.application_label() => application,
+      Ehos.Cluster.environment_label() => environment
     }
 
     case spec do
-      %{"data" => %{"schema" => schema}} -> Map.put(labels, "ehos.empowered.house/schema", schema)
+      %{"data" => %{"schema" => schema}} -> Map.put(labels, Ehos.Cluster.schema_label(), schema)
       _no_database -> labels
     end
   end

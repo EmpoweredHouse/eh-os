@@ -143,6 +143,27 @@ defmodule Ehos.Cluster do
   @spec group() :: String.t()
   def group, do: @group
 
+  @doc """
+  The label naming the application an object belongs to: on an `EhosDeployment`, which the
+  governance plane writes, and on what the operator makes for it.
+  """
+  @spec application_label() :: String.t()
+  def application_label, do: "ehos.empowered.house/application"
+
+  @doc """
+  The label naming the environment an object belongs to, by which an environment's namespace
+  waits for its `EhosDeployment`s (D-100).
+  """
+  @spec environment_label() :: String.t()
+  def environment_label, do: "ehos.empowered.house/environment"
+
+  @doc """
+  The label naming the schema an `EhosDeployment` binds, by which the operator drops a schema only
+  when no other deployment names it (D-101).
+  """
+  @spec schema_label() :: String.t()
+  def schema_label, do: "ehos.empowered.house/schema"
+
   @doc "The namespace every EHOS object lives in (D-28)."
   @spec namespace() :: String.t()
   def namespace, do: "ehos-system"
