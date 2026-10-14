@@ -10,11 +10,22 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
         namespace: ehos-system
       spec:
         type: production
+
+  An ephemeral environment's spec also carries the quota and limits it got from its template over
+  the chart's (D-98), which the operator applies, holding them to the chart's ceiling again; one
+  without them gets the chart's ephemeral ones, and production never names any.
   """
 
   use Bonny.API.Version, hub: true
 
   alias Ehos.Cluster.Schema
+
+  # D-98: as `Ehos.Cluster.Quota` holds them; the bounds keep what the API server stores small.
+  @quantity %{type: :string, maxLength: 64}
+  @resources %{
+    type: :object,
+    properties: %{cpu: @quantity, memory: @quantity}
+  }
 
   @impl true
   def manifest do
@@ -29,8 +40,36 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                 type: :string,
                 enum: ["production", "ephemeral"],
                 description: "Production never expires; an ephemeral environment does."
+              },
+              quota: %{
+                type: :object,
+                maxProperties: 16,
+                additionalProperties: @quantity,
+                description: "An ephemeral environment's ResourceQuota hard limits (D-98)."
+              },
+              limits: %{
+                type: :array,
+                maxItems: 16,
+                description: "An ephemeral environment's LimitRange limits (D-98).",
+                items: %{
+                  type: :object,
+                  required: ["type"],
+                  properties: %{
+                    type: %{type: :string, enum: ["Container"]},
+                    defaultRequest: @resources,
+                    default: @resources,
+                    max: @resources,
+                    min: @resources
+                  }
+                }
               }
-            }
+            },
+            "x-kubernetes-validations": [
+              %{
+                rule: "self.type == 'ephemeral' || (!has(self.quota) && !has(self.limits))",
+                message: "A production environment names no quota or limits of its own."
+              }
+            ]
           })
       },
       subresources: %{status: %{}},

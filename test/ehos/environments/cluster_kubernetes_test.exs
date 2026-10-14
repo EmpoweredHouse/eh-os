@@ -66,6 +66,35 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
            }
   end
 
+  @tag evidence: "D-98"
+  test "writes an ephemeral environment's quota and limits, which production never names",
+       context do
+    test = self()
+
+    serve(context, fn conn ->
+      send(test, {:body, conn.assigns.body})
+      respond(conn, 200, conn.assigns.body)
+    end)
+
+    limits = [%{"type" => "Container", "max" => %{"memory" => "1Gi"}}]
+
+    assert :ok =
+             Kubernetes.apply_environment(%Environment{
+               name: "ledger-pr-1",
+               type: :ephemeral,
+               quota: %{"pods" => "6"},
+               limits: limits
+             })
+
+    assert_received {:body, %{"spec" => spec}}
+    assert spec == %{"type" => "ephemeral", "quota" => %{"pods" => "6"}, "limits" => limits}
+
+    # One made before D-98 has neither, and gets the chart's ephemeral ones.
+    assert :ok = Kubernetes.apply_environment(%Environment{name: "old", type: :ephemeral})
+    assert_received {:body, %{"spec" => %{"type" => "ephemeral"} = spec}}
+    refute Map.has_key?(spec, "quota")
+  end
+
   test "deletes the object, and one that is gone already is no error", context do
     serve(context, fn
       %{path_info: [_, _, _, _, _, _, "gone"]} = conn -> status(conn, 404, "NotFound", "gone")

@@ -38,6 +38,62 @@ spec:
           properties:
             spec:
               properties:
+                limits:
+                  description: An ephemeral environment's LimitRange limits (D-98).
+                  items:
+                    properties:
+                      default:
+                        properties:
+                          cpu:
+                            maxLength: 64
+                            type: string
+                          memory:
+                            maxLength: 64
+                            type: string
+                        type: object
+                      defaultRequest:
+                        properties:
+                          cpu:
+                            maxLength: 64
+                            type: string
+                          memory:
+                            maxLength: 64
+                            type: string
+                        type: object
+                      max:
+                        properties:
+                          cpu:
+                            maxLength: 64
+                            type: string
+                          memory:
+                            maxLength: 64
+                            type: string
+                        type: object
+                      min:
+                        properties:
+                          cpu:
+                            maxLength: 64
+                            type: string
+                          memory:
+                            maxLength: 64
+                            type: string
+                        type: object
+                      type:
+                        enum:
+                          - Container
+                        type: string
+                    required:
+                      - type
+                    type: object
+                  maxItems: 16
+                  type: array
+                quota:
+                  additionalProperties:
+                    maxLength: 64
+                    type: string
+                  description: An ephemeral environment's ResourceQuota hard limits (D-98).
+                  maxProperties: 16
+                  type: object
                 type:
                   description: Production never expires; an ephemeral environment does.
                   enum:
@@ -47,6 +103,9 @@ spec:
               required:
                 - type
               type: object
+              x-kubernetes-validations:
+                - message: A production environment names no quota or limits of its own.
+                  rule: "self.type == 'ephemeral' || (!has(self.quota) && !has(self.limits))"
             status:
               description: Written by the operator only.
               properties:
