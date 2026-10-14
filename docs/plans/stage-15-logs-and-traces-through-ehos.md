@@ -16,13 +16,13 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 2 · The collector and the store in the chart | ☑ merged on 13 October 2026 (`4841d8ab`); follow-ups #430–#433 merged the same day (`b7d63d72`, [D-96](../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md) accepted by the user) | [#428](https://github.com/EmpoweredHouse/eh-os/issues/428); PR #434, PR #453 |
 | 3 · The operator attributes and opens the way | ☑ merged on 13 October 2026 (`1e609637`) | [#454](https://github.com/EmpoweredHouse/eh-os/issues/454); PR #462; follow-up #463 |
 | 4 · Reading logs through EHOS | ☑ merged on 13 October 2026 (`a7e48add`): the API's reading (`4dabe541`), the console (`817d5c94`), the API's tail; [D-97](../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md) accepted by the user | [#464](https://github.com/EmpoweredHouse/eh-os/issues/464); PR #467, PR #470, PR #476; follow-up #466 |
-| 5 · `ehosctl logs` (ehos-tools) | ◐ started on 14 October 2026 | [#478](https://github.com/EmpoweredHouse/eh-os/issues/478); EmpoweredHouse/ehos-tools#223 |
+| 5 · `ehosctl logs` (ehos-tools) | ◐ started on 14 October 2026 | [#478](https://github.com/EmpoweredHouse/eh-os/issues/478); EmpoweredHouse/ehos-tools#223, PR EmpoweredHouse/ehos-tools#226 |
 | 6 · The template logs JSON and sends traces (ehos-tools) | ☐ | |
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 5 (#478) started: `ehosctl logs` in ehos-tools (EmpoweredHouse/ehos-tools#223).
-Step 4's Cluster on `main` passed (run 38464072292).
+**Current:** step 5 (#478): `ehosctl logs` is in review as EmpoweredHouse/ehos-tools#226. Its
+`--follow` is still to be run on a cluster with a `main` build of EHOS.
 
 **Next:** finish step 5 and release `ehosctl` with it.
 Open follow-ups: #450, #451, #452, #458, #463, #466.
