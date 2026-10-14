@@ -139,6 +139,18 @@ processors:
           - flatten(attributes, depth=10)
           - delete_matching_keys(attributes, "^$")
           - &reserved delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)(\\.|$)")
+          # A line's own level, which a file gives the collector none of: ECS's `log.level`, as
+          # EHOS and the template write it, else the `level` most libraries do. A record sent with a
+          # severity keeps it (#485). Here and not in a receiver's `severity_parser`, which would
+          # miss a record sent over OTLP and JSON parsed above.
+          - set(severity_text, attributes["log.level"]) where severity_number == SEVERITY_NUMBER_UNSPECIFIED and severity_text == "" and IsString(attributes["log.level"])
+          - set(severity_text, attributes["level"]) where severity_number == SEVERITY_NUMBER_UNSPECIFIED and severity_text == "" and IsString(attributes["level"])
+          - set(severity_number, SEVERITY_NUMBER_TRACE) where severity_number == SEVERITY_NUMBER_UNSPECIFIED and IsMatch(severity_text, "(?i)^trace$")
+          - set(severity_number, SEVERITY_NUMBER_DEBUG) where severity_number == SEVERITY_NUMBER_UNSPECIFIED and IsMatch(severity_text, "(?i)^debug$")
+          - set(severity_number, SEVERITY_NUMBER_INFO) where severity_number == SEVERITY_NUMBER_UNSPECIFIED and IsMatch(severity_text, "(?i)^(info|information|notice)$")
+          - set(severity_number, SEVERITY_NUMBER_WARN) where severity_number == SEVERITY_NUMBER_UNSPECIFIED and IsMatch(severity_text, "(?i)^warn(ing)?$")
+          - set(severity_number, SEVERITY_NUMBER_ERROR) where severity_number == SEVERITY_NUMBER_UNSPECIFIED and IsMatch(severity_text, "(?i)^(err|error|severe)$")
+          - set(severity_number, SEVERITY_NUMBER_FATAL) where severity_number == SEVERITY_NUMBER_UNSPECIFIED and IsMatch(severity_text, "(?i)^(crit|critical|alert|emerg|emergency|fatal|panic)$")
           - set(attributes["message"], attributes["msg"]) where attributes["message"] == nil and attributes["msg"] != nil
           - set(body, attributes["message"]) where attributes["message"] != nil
           - set(body, "") where attributes["message"] == nil and IsMap(cache["json"])

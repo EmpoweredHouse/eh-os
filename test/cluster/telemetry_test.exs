@@ -104,6 +104,9 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert line["service.name"] == "telemetry-test"
     assert line["_msg"] == marker
     assert line["level"] == "info"
+    # Its own level is its severity, which the console and `ehosctl logs` show (#485).
+    assert line["severity_text"] == "info"
+    assert line["severity_number"] == "9"
     encoded = Jason.encode!(line)
     refute encoded =~ "Bearer"
     refute encoded =~ "c=1"
