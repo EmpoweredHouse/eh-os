@@ -4,7 +4,8 @@ The record that closes Stage 15, per [TESTING.md](../TESTING.md#evidence). Every
 build.
 
 **Status: closed** on the merge of this record, without a release of EHOS. Every part of the stage
-that EHOS runs is on `main`, and the next release of EHOS carries it. The template's part is
+that EHOS runs is on `main`, and EHOS 0.8.0, tag `v0.8.0` on `d3a30e57` (PR #498), released after
+the record, carries it. The template's part is
 released in `ehos_app` 0.13.0 and 0.14.0, and `ehosctl logs` in `ehosctl` 0.10.0. `ehosctl` 0.12.0
 creates applications from `ehos_app` 0.14.0. Each step's record of decisions and proof is its issue
 under the [Stage 15 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/8), from step 1's
