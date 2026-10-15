@@ -1093,9 +1093,15 @@ environment at a time, for a person bound `ehos.telemetry.read` there, never thr
 platform ([D-102](adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)), and each read is recorded; a
 compromised console could read them for the store's retention ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). The operator opens no port. Admission is the last line and holds even
 against a faulty operator: only images from the allowed registry, nothing privileged, nothing
-mounted from the host. A compromised console can at worst write a wrong desired state, read the
-application logs the store keeps (D-93) and overwrite or delete a secret's value it cannot read
-(D-99), each of which is recorded; it cannot reach the machine.
+mounted from the host. A compromised console can write a wrong desired state, read the application
+logs the store keeps (D-93), and overwrite or delete a secret's value (D-99). No interface returns a
+value, but it reaches one by deploying a workload that is given it, as it reaches a workload's
+database, and it holds the keys that sign every credential
+([D-104](adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
+EHOS's own record is written by the governance plane, so it shows nothing of what a compromised
+one did; the cluster's audit log and OpenBao's, which it cannot write, do
+([D-55](adr/0055-operator-realises-environments-and-deployments.md), D-104). It cannot reach the
+machine.
 
 **Kubernetes stays a detail of the runtime provider.** A developer writes `ehos.yaml` and never a
 Kubernetes manifest. `kubectl` is break-glass access, and a manual change inside a namespace EHOS

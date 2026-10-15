@@ -1,0 +1,230 @@
+# Architecture documentation, rewritten top-down
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
+and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). A step's issue is
+opened when the step starts.
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 0 · This plan, and the records that decide the method | ◐ D-106 and D-107 proposed, in review | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519); PR #521 |
+| 1 · The diagram pipeline | ☐ | — |
+| 2 · The top page, the glossary, the maturity file, the area skeleton | ☐ | — |
+| 3 · Platform and ecosystem | ☐ | — |
+| 4 · Authority | ☐ | — |
+| 5 · Operation | ☐ | — |
+| 6 · Agreement and Evidence | ☐ | — |
+| 7 · Application and System of applications | ☐ | — |
+| 8 · Cross-cutting | ☐ | — |
+| 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☐ | — |
+| 10 · A reading test with people who were not in the room | ☐ | — |
+| 11 · A skill that keeps the architecture current | ☐ | — |
+
+**Current:** step 0. The audits' findings, the pilot and the open questions are on
+[#519](https://github.com/EmpoweredHouse/eh-os/issues/519).
+
+**Next, the user's:** review [D-106](../adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)
+and [D-107](../adr/0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md),
+and answer the five questions on #519.
+
+## Context
+
+`docs/ARCHITECTURE.md` does five jobs in one file: mechanism, reference, status, reasons and
+how-to. Nobody can absorb it, and it has fallen behind what was decided and built. The audits on
+[#519](https://github.com/EmpoweredHouse/eh-os/issues/519) say where.
+
+Two records decide the method. Read them for what this plan builds:
+
+- **[D-106](../adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)**:
+  - what the architecture is and is not;
+  - the three levels;
+  - the areas;
+  - maturity as a badge;
+  - the glossary;
+  - the ecosystem.
+- **[D-107](../adr/0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md)**:
+  - how diagrams are made, skinned and checked;
+  - the twelve types;
+  - what CI runs.
+
+## The pages
+
+Level 2 and 3, from the audits' concept inventory. Small concepts are merged, which leaves eight
+area pages and about 35 concept pages:
+
+- **Platform and ecosystem** (`platform.md`):
+  - components and interfaces;
+  - releases and compatibility;
+  - installation and upgrade;
+  - `ehosctl`'s two planes;
+  - the application template.
+- **Agreement** (`agreement.md`):
+  - where a contract comes from;
+  - what a contract declares;
+  - what is generated from it;
+  - the application manifest;
+  - the contract version and its lifecycle.
+- **Application** (`application.md`):
+  - kinds of workload;
+  - what a workload owns, and its schema;
+  - how a command runs;
+  - what a workload is given at start;
+  - reachability and exposure.
+- **System of applications** (`system.md`):
+  - command, fact, query;
+  - how a fact crosses a boundary;
+  - the stream;
+  - dependencies and collisions.
+- **Authority** (`authority.md`):
+  - principals;
+  - roles, capabilities and role bindings;
+  - credentials and keys;
+  - signing in to applications;
+  - the people directory;
+  - where a permission stops something.
+- **Operation** (`operation.md`):
+  - `ehos.yaml` as intent;
+  - environments, templates and teardown;
+  - ephemeral environments;
+  - resources, resource bindings and schemas;
+  - secrets;
+  - promotion to production;
+  - the deployment identity;
+  - deployment and its lifecycle;
+  - the operator and the cluster objects;
+  - logs and telemetry;
+  - certificates inside an installation.
+- **Evidence** (`evidence.md`):
+  - what is recorded;
+  - conformance;
+  - who gets told;
+  - when something breaks.
+- **Cross-cutting** (`cross-cutting.md`):
+  - where state lives;
+  - the four lifecycles;
+  - the properties and where each is enforced;
+  - what must stay replaceable;
+  - the governance plane's trust boundary.
+- **Glossary** (`glossary.md`).
+
+## Steps
+
+### 0 · This plan and the two records
+
+D-106 and D-107, proposed, reviewed in their pull request. The five questions are answered on #519.
+
+If the answer to question 5 is a track of its own, the step also opens its milestone, and ROADMAP's
+status line names the track; each step's issue is opened when the step starts.
+
+**Done when:** the user has accepted D-106 and D-107, and the track or the stage it joins is
+recorded.
+
+### 1 · The diagram pipeline
+
+What D-107 says is built:
+
+- `Ehos.Dev.Diagrams` and `mix ehos.gen.diagrams [--check]`;
+- the checks;
+- the Docs job;
+- the sources' line in `.claude/review.md`.
+
+The pilot from #519 becomes the first source.
+
+**Done when:**
+
+- the context diagram is generated;
+- it renders in both themes on GitHub through `<img>`;
+- a hand edit to its output, or a refused construct in its source, fails the check.
+
+### 2 · The top page, the glossary, the maturity file, the skeleton
+
+- Write the new top page from scratch, not by cutting the old one, with its three diagrams.
+- Move the glossary to `glossary.md` and reconcile it, by the answers to questions 3 and 4 on #519.
+- Write `maturity.yml` and its test, and add it to what `.claude/review.md` reviews.
+- Create the area pages, each concept a stub that links its records and the old document's
+  section.
+- The old `ARCHITECTURE.md` moves to `docs/architecture/ARCHITECTURE-legacy.md`. Its banner lists
+  the claims the audits found wrong that are still in it, so no reader relies on them while the
+  areas are rewritten.
+
+**Done when:** a reader can get from the top page to every concept, and every concept is written
+or says where its material still is.
+
+### 3 – 8 · One area per pull request
+
+The order follows what is most wrong or missing today:
+
+1. Platform and ecosystem, which is missing entirely.
+2. Authority.
+3. Operation.
+4. Agreement and Evidence.
+5. Application and System.
+6. Cross-cutting, which summarises the others.
+
+Each page is written from the records, the plans and the code, not from the old text:
+
+- Its badge is set by checking the code.
+- It describes the target first, then what runs today where that differs.
+- It draws its diagram, with words from the glossary.
+- It links the reference and how-to it hands off to.
+- A contradiction with a record goes on the step's issue. One that needs a decision goes to the
+  user.
+
+The governance plane's trust boundary states both halves of D-104: what no interface returns, and
+what a compromised governance plane reaches. Containing that plane (#513) gets its own badge.
+
+**Done when:** each area's concepts are written, their diagrams generated, and the audits' findings
+for it are fixed or filed.
+
+### 9 · Retire and clean up
+
+In eh-os:
+
+- Delete the legacy file, and turn the no-Mermaid check on for all of `docs/`.
+- Keep one "where things are" table, in the top page, and keep status only in ROADMAP's status
+  line.
+- Make `adr/README.md` the only index of records, with an area column. Archive `DECISIONS.md`.
+- Correct what the audits found stale in `BUILDING.md`, `INSTALLING.md` and `releases.md`.
+
+In the other repositories, as their own issues:
+
+- the text `ehos_app` writes into every application links the architecture instead of copying it;
+- `ehos_design`'s README;
+- eh-os-contract's premise documents, linked from the records they implement.
+
+### 10 · A reading test
+
+Two readers who were not in the room, one of them not technical, read the top page and one area.
+They say back what EHOS is and how a change reaches production, and what they get wrong is fixed.
+
+### 11 · A skill that keeps the architecture current
+
+An `ehos-dev:architecture` skill, shared by the three repositories.
+
+**When it runs:**
+
+- `ehos-dev:write-adr` calls it when a record is written or its status changes;
+- `ehos-dev:stage-issue` calls it when a step or a stage closes;
+- `ehos-dev:pre-pr-review` asks for it on a pull request that touches what the architecture names.
+
+**What it does:**
+
+1. Finds the pages, concepts and diagrams the change touches.
+2. Applies D-106's definition, so only architecture goes in.
+3. Changes the pages, generates the diagrams again, and moves the badges.
+4. Adds a glossary word before a page uses it.
+5. Says what it left unchanged and why.
+
+The tests from steps 1 and 2 refuse a page that drifted.
+
+**Done when:** a record written with `ehos-dev:write-adr` ends with the pages it touches updated in
+the same pull request, shown on one real record.
+
+## Not in this plan
+
+- Rewriting VISION.md, REQUIREMENTS.md and TESTING.md beyond their links.
+- The reference pages themselves.
+- The documentation of ehos-tools and eh-os-contract beyond the links in step 9.
