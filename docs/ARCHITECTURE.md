@@ -126,35 +126,7 @@ with their own repositories, releases and data, and EHOS never reads their datab
 about data and traffic, not about who starts them: EHOS decides what runs, and the cluster it runs
 on starts it (§5.8).
 
-```mermaid
-flowchart TB
-    subgraph proj["The client's project — their code, their data"]
-        OTP["One process per business process<br/>contract · own tables · own event log"]
-        PNS["ehos-contract, a library inside it:<br/>compiles the contract, writes the log,<br/>compares them, verifies callers"]
-        OTP --- PNS
-    end
-
-    subgraph ehos["EHOS — one image, two roles, in ehos-system"]
-        GOV["Governance plane<br/>console · API · agents · identity ·<br/>registry · grants · desired state"]
-        OP["Operator<br/>turns desired state into<br/>cluster objects, reports status"]
-        GOV -->|"EhosEnvironment · EhosApplication ·<br/>EhosDeployment"| OP
-    end
-
-    subgraph shared["Shared services, bound per environment"]
-        ST["Stream"]
-        DS["Data services"]
-        SEC["Secret backend"]
-        TEL["Telemetry collector"]
-    end
-
-    K["Kubernetes: runs everything and keeps it running"]
-
-    proj -->|"artifact + contracts + ehos.yaml + evidence"| GOV
-    GOV -->|"identity · bindings · grants"| proj
-    OP --> K
-    proj --- shared
-    ehos --- shared
-```
+![EHOS runs beside the client's applications: the client's application, with the eh_os_contract library inside it, beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath](architecture/img/context.svg)
 
 Six blocks. The first two are the client's, the next two are EHOS proper and never share a process
 ([D-26](adr/0026-one-image-two-roles.md)), and the last two are what both stand on.

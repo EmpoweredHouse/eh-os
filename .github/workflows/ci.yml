@@ -32,7 +32,9 @@ jobs:
   # the root, .claude/, the files directly in .github, its assets/ and ISSUE_TEMPLATE/, and the Docs
   # job's own configuration. A path listed nowhere counts as code, so a new directory is checked
   # until it is listed. Other events skip this job, and the jobs gated on it then run, as they do
-  # when it fails: a filter that cannot answer skips nothing.
+  # when it fails: a filter that cannot answer skips nothing. D-107: the architecture's pages, its
+  # diagrams and the records, which `mix ehos.gen.diagrams --check` reads, start the Check job alone,
+  # not the Cluster job.
   changes:
     name: Changes
     if: github.event_name == 'pull_request'
@@ -42,6 +44,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code == 'true' || steps.filter.outputs.read_by_tests == 'true' }}
+      architecture: ${{ steps.filter.outputs.architecture == 'true' }}
     steps:
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -61,11 +64,13 @@ jobs:
               - '!.markdownlint-cli2.jsonc'
             read_by_tests:
               - 'docs/{ehos-yaml,manifest,ehosctl}.md'
+            architecture:
+              - 'docs/{ARCHITECTURE.md,architecture/**,adr/**}'
 
   check:
     name: Check
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true' || needs.changes.outputs.architecture == 'true') }}
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test

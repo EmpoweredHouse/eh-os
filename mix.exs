@@ -52,7 +52,7 @@ defmodule Ehos.MixProject do
   def application do
     [
       mod: {Ehos.Application, []},
-      extra_applications: [:logger, :runtime_tools]
+      extra_applications: [:logger, :runtime_tools, xmerl: :optional]
     ]
   end
 
@@ -65,7 +65,7 @@ defmodule Ehos.MixProject do
   defp dialyzer do
     [
       plt_local_path: "priv/plts",
-      plt_add_apps: [:mix, :ex_unit],
+      plt_add_apps: [:mix, :ex_unit, :xmerl],
       flags: [:error_handling, :extra_return, :missing_return, :unmatched_returns]
     ]
   end
@@ -218,6 +218,7 @@ defmodule Ehos.MixProject do
         "compile --force --warnings-as-errors",
         "ehos.gen.crds --check",
         "ehos.gen.ehos_yaml_doc --check",
+        "ehos.gen.diagrams --check",
         "ehos.chart.check",
         "ehos.tofu.check",
         "ehos.docs.check",
