@@ -35,8 +35,8 @@ defmodule Ehos.DeploymentHostTest do
   test "a public entry whose host would pass 253 characters is refused, and recorded" do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    environment = environment_fixture(%{name: String.duplicate("e", 40), type: "production"})
-    default_binding_fixture(environment, resource_fixture(serves: :production))
+    environment = environment_fixture(%{name: String.duplicate("e", 40)})
+    default_binding_fixture(environment, resource_fixture(serves: :non_production))
 
     document = @v2 |> File.read!()
 

@@ -52,7 +52,7 @@ defmodule Ehos.DeploymentLockTest do
         administrator = committed_person(people, person_fixture())
         bind_role(administrator, "ehos.administrator")
         admin = Scope.for_person(administrator)
-        environment = environment_fixture(%{name: environment_name, type: "production"})
+        environment = environment_fixture(%{name: environment_name})
 
         {:ok, version, :created} = Applications.submit_manifest(admin, first)
         {:ok, _} = Applications.activate(admin, version, environment)

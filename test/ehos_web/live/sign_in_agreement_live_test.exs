@@ -30,24 +30,24 @@ defmodule EhosWeb.SignInAgreementLiveTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
     |> stub(:apply_deployment, fn _spec -> :ok end)
 
-    {:ok, _} = Deployments.deploy(admin, production, @image, manifest("tax", nil))
+    {:ok, _} = Deployments.deploy(admin, target, @image, manifest("tax", nil))
     tax = Applications.get_application_by_name("tax")
 
     tax_side = person_fixture()
-    bind_role(tax_side, "ehos.application_administrator", {:application, tax.id, production.id})
+    bind_role(tax_side, "ehos.application_administrator", {:application, tax.id, target.id})
 
     %{
       conn: conn,
       admin: admin,
       administrator: administrator,
-      production: production,
+      target: target,
       tax: tax,
       tax_side: tax_side
     }
@@ -65,7 +65,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
 
   defp tab(c, person) do
     {:ok, view, _html} =
-      live(log_in_person(c.conn, person), ~p"/applications/tax?environment=#{c.production.name}")
+      live(log_in_person(c.conn, person), ~p"/applications/tax?environment=#{c.target.name}")
 
     view
   end
@@ -76,7 +76,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
 
       view
       |> form("#deploy-form",
-        deployment: %{environment: c.production.name, image: @image, manifest: document}
+        deployment: %{environment: c.target.name, image: @image, manifest: document}
       )
       |> render_submit()
 
@@ -110,7 +110,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
         |> put_in(["needs", "people"], "read")
         |> Jason.encode!()
 
-      {:ok, _} = Deployments.deploy(c.admin, c.production, @image, reading)
+      {:ok, _} = Deployments.deploy(c.admin, c.target, @image, reading)
 
       view = preview(c, manifest("tax", nil))
       assert has_element?(view, "#deploy-people", "stops reading the company's people")
@@ -135,13 +135,13 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       {:ok, _} =
         Deployments.deploy(
           c.admin,
-          c.production,
+          c.target,
           @image,
           manifest("ledger", %{"applications" => ["tax"]})
         )
 
       {:ok, _} =
-        Agreements.agree(Scope.for_person(c.tax_side), "ledger", c.tax, c.production)
+        Agreements.agree(Scope.for_person(c.tax_side), "ledger", c.tax, c.target)
 
       view = preview(c, manifest("ledger", %{"applications" => ["tax", "pages"]}))
 
@@ -160,7 +160,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
     {:ok, _} =
       Deployments.deploy(
         c.admin,
-        c.production,
+        c.target,
         @image,
         manifest("ledger", %{"applications" => ["tax"]})
       )
@@ -178,7 +178,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
     {:ok, _} =
       Deployments.deploy(
         c.admin,
-        c.production,
+        c.target,
         @image,
         manifest("ledger", %{"applications" => ["tax"]})
       )
@@ -192,7 +192,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       {:ok, _} =
         Deployments.deploy(
           c.admin,
-          c.production,
+          c.target,
           @image,
           manifest("ledger", %{"applications" => ["tax"]})
         )
@@ -211,11 +211,11 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       assert has_element?(view, "#sign-in-client-ledger", c.tax_side.email)
 
       ledger = Applications.get_application_by_name("ledger")
-      assert Agreements.agreed(ledger.id, c.production.id) == ["tax"]
+      assert Agreements.agreed(ledger.id, c.target.id) == ["tax"]
 
       view |> element("#withdraw-ledger") |> render_click()
       assert has_element?(view, "#flash-info", "expires within ten minutes")
-      assert Agreements.agreed(ledger.id, c.production.id) == []
+      assert Agreements.agreed(ledger.id, c.target.id) == []
       # Still asked, so still listed.
       assert has_element?(view, "#agree-ledger")
 

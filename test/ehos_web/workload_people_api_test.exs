@@ -37,8 +37,8 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
@@ -47,18 +47,18 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     stub(ClientsMock, :fetch, &FromDeployments.fetch/1)
 
     {private, public} = key()
-    deployment = deploy(admin, production, people: true, sign_in: false)
+    deployment = deploy(admin, target, people: true, sign_in: false)
     reconcile(deployment, public)
     ledger = Repo.preload(deployment, :application).application
 
     %{
       conn: conn,
       admin: admin,
-      production: production,
+      target: target,
       ledger: ledger,
       private: private,
       public: public,
-      client_id: "ledger/#{production.name}"
+      client_id: "ledger/#{target.name}"
     }
   end
 
@@ -170,7 +170,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     end
   end
 
-  defp agree(c), do: Agreements.agree(c.admin, c.ledger.id, c.production.id)
+  defp agree(c), do: Agreements.agree(c.admin, c.ledger.id, c.target.id)
 
   defp events(action, outcome),
     do:
@@ -188,12 +188,12 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       assert {body["token_type"], body["expires_in"]} == {"Bearer", 600}
 
       {:ok, claims} = Credentials.verify(body["access_token"], "ehos")
-      workload = Workloads.get(c.ledger.id, c.production.id)
+      workload = Workloads.get(c.ledger.id, c.target.id)
       assert {claims["sub"], claims["cap"], claims["client_id"]} == {workload.id, [], c.client_id}
 
       assert [event] = events("credential.issue", :allowed)
       assert {event.actor_id, event.subject_id} == {workload.id, workload.id}
-      assert {event.application_id, event.environment_id} == {c.ledger.id, c.production.id}
+      assert {event.application_id, event.environment_id} == {c.ledger.id, c.target.id}
     end
 
     test "takes EHOS's issuer as its resource, and refuses any other and any scope", c do
@@ -217,7 +217,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
 
     test "refuses a client whose active deployment no longer asks for the people", c do
       later = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
-      deployment = deploy(c.admin, c.production, people: false, sign_in: true, image: later)
+      deployment = deploy(c.admin, c.target, people: false, sign_in: true, image: later)
       reconcile(deployment, c.public)
 
       assert %{"error" => "unauthorized_client"} = c |> token_request() |> json_response(400)
@@ -231,7 +231,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       end
 
       # Its own address, as it would be if it signed people in: still no client of sign-in.
-      callback = Deployments.web_address("ledger", c.production.name) <> "/auth/ehos/callback"
+      callback = Deployments.web_address("ledger", c.target.name) <> "/auth/ehos/callback"
 
       conn =
         get(c.conn, ~p"/oauth/authorize", %{
@@ -301,11 +301,11 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       assert id == person.id
 
       # The credential already issued is refused at its next call.
-      {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.production.id)
+      {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.target.id)
       assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
       assert c |> api(token, :get, ~p"/api/v1/people/#{person.id}") |> json_response(403)
 
-      workload = Workloads.get(c.ledger.id, c.production.id)
+      workload = Workloads.get(c.ledger.id, c.target.id)
       assert Enum.all?(events("person.read", :refused), &(&1.actor_id == workload.id))
     end
 
@@ -341,7 +341,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       {:ok, _} = agree(c)
       token = credential(c)
 
-      Repo.update_all(from(e in Environment, where: e.id == ^c.production.id),
+      Repo.update_all(from(e in Environment, where: e.id == ^c.target.id),
         set: [removed_at: DateTime.utc_now()]
       )
 
@@ -351,8 +351,8 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     test "is refused to the workload of another environment", c do
       {:ok, _} = agree(c)
 
-      staging = environment_fixture(%{type: "production"})
-      default_binding_fixture(staging, resource_fixture(serves: :production))
+      staging = environment_fixture()
+      default_binding_fixture(staging, resource_fixture(serves: :non_production))
       deployment = deploy(c.admin, staging, people: true)
       reconcile(deployment, c.public)
       other = %{c | client_id: "ledger/#{staging.name}"}

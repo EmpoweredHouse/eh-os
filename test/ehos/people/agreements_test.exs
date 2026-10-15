@@ -33,8 +33,8 @@ defmodule Ehos.People.AgreementsTest do
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
@@ -50,7 +50,7 @@ defmodule Ehos.People.AgreementsTest do
       admin: Scope.for_person(administrator),
       operator: Scope.for_person(operator),
       reader: Scope.for_person(reader),
-      production: production
+      target: target
     }
   end
 
@@ -65,7 +65,7 @@ defmodule Ehos.People.AgreementsTest do
   end
 
   defp deploy(c, people?, image \\ @image) do
-    {:ok, deployment} = Deployments.deploy(c.admin, c.production, image, manifest(people?))
+    {:ok, deployment} = Deployments.deploy(c.admin, c.target, image, manifest(people?))
     deployment
   end
 
@@ -99,27 +99,27 @@ defmodule Ehos.People.AgreementsTest do
   describe "the workload" do
     test "is made by the first deployment that asks, once, and labelled in the record", c do
       deploy(c, false)
-      assert Workloads.get(ledger().id, c.production.id) == nil
+      assert Workloads.get(ledger().id, c.target.id) == nil
 
       deploy(c, true)
-      assert %Workload{id: id} = Workloads.get(ledger().id, c.production.id)
+      assert %Workload{id: id} = Workloads.get(ledger().id, c.target.id)
       assert %Principal{kind: :workload} = Repo.get!(Principal, id)
 
       deploy(c, true, @later)
       assert Repo.aggregate(Workload, :count) == 1
 
       assert Accounts.principal_labels([id]) == %{
-               id => %{kind: :workload, label: "ledger in #{c.production.name}"}
+               id => %{kind: :workload, label: "ledger in #{c.target.name}"}
              }
     end
 
     test "can be bound no role, platform or application", c do
       deploy(c, true)
-      workload = Workloads.get(ledger().id, c.production.id)
+      workload = Workloads.get(ledger().id, c.target.id)
 
       for {role, at} <- [
             {"ehos.people_reader", :platform},
-            {"ehos.application_administrator", {:application, ledger().id, c.production.id}}
+            {"ehos.application_administrator", {:application, ledger().id, c.target.id}}
           ] do
         assert RoleBindings.bind(c.admin, workload.id, role, at) == {:error, :unknown_principal}
       end
@@ -133,10 +133,10 @@ defmodule Ehos.People.AgreementsTest do
     assert {:ok, [%{asks: true, agreement: nil, by: nil} = request]} =
              Agreements.requests(c.admin)
 
-    assert {request.application.name, request.environment.id} == {"ledger", c.production.id}
+    assert {request.application.name, request.environment.id} == {"ledger", c.target.id}
 
     assert {:ok, %Agreement{} = agreement} =
-             Agreements.agree(c.admin, application.id, c.production.id)
+             Agreements.agree(c.admin, application.id, c.target.id)
 
     assert agreement.agreed_by_id == c.admin.person.id
 
@@ -145,13 +145,13 @@ defmodule Ehos.People.AgreementsTest do
 
     assert [event] = events("people.agree")
     assert {event.outcome, event.capability} == {:allowed, "ehos.people.manage"}
-    assert {event.application_id, event.environment_id} == {application.id, c.production.id}
-    assert event.subject_id == Workloads.get(application.id, c.production.id).id
+    assert {event.application_id, event.environment_id} == {application.id, c.target.id}
+    assert event.subject_id == Workloads.get(application.id, c.target.id).id
     assert event.details["application"] == "ledger"
-    assert event.details["environment"] == c.production.name
+    assert event.details["environment"] == c.target.name
 
     # Agreed again: the same agreement, recorded again.
-    assert {:ok, %Agreement{id: id}} = Agreements.agree(c.admin, application.id, c.production.id)
+    assert {:ok, %Agreement{id: id}} = Agreements.agree(c.admin, application.id, c.target.id)
     assert id == agreement.id
     assert length(events("people.agree")) == 2
   end
@@ -161,7 +161,7 @@ defmodule Ehos.People.AgreementsTest do
 
     for scope <- [c.operator, c.reader, nil] do
       assert Agreements.requests(scope) == {:error, :forbidden}
-      assert Agreements.agree(scope, ledger().id, c.production.id) == {:error, :forbidden}
+      assert Agreements.agree(scope, ledger().id, c.target.id) == {:error, :forbidden}
     end
 
     assert Repo.aggregate(Agreement, :count) == 0
@@ -172,7 +172,7 @@ defmodule Ehos.People.AgreementsTest do
   test "only a request a deployment in force makes is agreed to", c do
     deploy(c, false)
 
-    assert Agreements.agree(c.admin, ledger().id, c.production.id) ==
+    assert Agreements.agree(c.admin, ledger().id, c.target.id) ==
              {:error, :not_requested}
 
     assert {:ok, []} = Agreements.requests(c.admin)
@@ -186,20 +186,20 @@ defmodule Ehos.People.AgreementsTest do
 
     # Sixteen raw bytes are an id to Ecto.UUID.cast/1, never to an event.
     {:ok, raw} = Ecto.UUID.dump(ledger().id)
-    assert Agreements.agree(c.admin, raw, c.production.id) == {:error, :not_found}
-    refute Agreements.reading?(raw, c.production.id)
+    assert Agreements.agree(c.admin, raw, c.target.id) == {:error, :not_found}
+    refute Agreements.reading?(raw, c.target.id)
     refute Agreements.reading?("not an id", nil)
 
-    assert Agreements.agree(c.admin, Ecto.UUID.generate(), c.production.id) ==
+    assert Agreements.agree(c.admin, Ecto.UUID.generate(), c.target.id) ==
              {:error, :not_found}
 
-    assert Agreements.withdraw(c.admin, ledger().id, c.production.id) == {:error, :not_found}
+    assert Agreements.withdraw(c.admin, ledger().id, c.target.id) == {:error, :not_found}
 
-    Repo.update_all(from(e in Environment, where: e.id == ^c.production.id),
+    Repo.update_all(from(e in Environment, where: e.id == ^c.target.id),
       set: [removed_at: DateTime.utc_now()]
     )
 
-    assert Agreements.agree(c.admin, ledger().id, c.production.id) == {:error, :not_found}
+    assert Agreements.agree(c.admin, ledger().id, c.target.id) == {:error, :not_found}
     assert {:ok, []} = Agreements.requests(c.admin)
 
     assert Enum.all?(events("people.agree"), &(&1.reason == "not_found"))
@@ -210,20 +210,20 @@ defmodule Ehos.People.AgreementsTest do
     test "holds only while agreed and the active deployment asks", c do
       asking = deploy(c, true)
       application = ledger()
-      refute Agreements.reading?(application.id, c.production.id)
+      refute Agreements.reading?(application.id, c.target.id)
 
-      {:ok, _} = Agreements.agree(c.admin, application.id, c.production.id)
+      {:ok, _} = Agreements.agree(c.admin, application.id, c.target.id)
       # Agreed while the deployment is on its way: it reads once it is active.
-      refute Agreements.reading?(application.id, c.production.id)
+      refute Agreements.reading?(application.id, c.target.id)
 
       activate(asking)
-      assert Agreements.reading?(application.id, c.production.id)
+      assert Agreements.reading?(application.id, c.target.id)
 
       # A later deployment that no longer asks: asked while it rolls out, not once it is active.
       dropping = deploy(c, false, @later)
-      assert Agreements.reading?(application.id, c.production.id)
+      assert Agreements.reading?(application.id, c.target.id)
       activate(dropping)
-      refute Agreements.reading?(application.id, c.production.id)
+      refute Agreements.reading?(application.id, c.target.id)
 
       assert {:ok, [%{asks: false, agreement: %Agreement{}}]} = Agreements.requests(c.admin)
     end
@@ -231,14 +231,14 @@ defmodule Ehos.People.AgreementsTest do
     test "stops at the withdrawal, which is recorded", c do
       c |> deploy(true) |> activate()
       application = ledger()
-      {:ok, _} = Agreements.agree(c.admin, application.id, c.production.id)
-      assert Agreements.reading?(application.id, c.production.id)
+      {:ok, _} = Agreements.agree(c.admin, application.id, c.target.id)
+      assert Agreements.reading?(application.id, c.target.id)
 
-      assert Agreements.withdraw(c.operator, application.id, c.production.id) ==
+      assert Agreements.withdraw(c.operator, application.id, c.target.id) ==
                {:error, :forbidden}
 
-      assert {:ok, %Agreement{}} = Agreements.withdraw(c.admin, application.id, c.production.id)
-      refute Agreements.reading?(application.id, c.production.id)
+      assert {:ok, %Agreement{}} = Agreements.withdraw(c.admin, application.id, c.target.id)
+      refute Agreements.reading?(application.id, c.target.id)
 
       assert [%{reason: "forbidden"}, %{outcome: :allowed}] = events("people.withdraw")
     end
@@ -246,15 +246,15 @@ defmodule Ehos.People.AgreementsTest do
     test "stops when the environment is removed, and is not inherited by its successor", c do
       c |> deploy(true) |> activate()
       application = ledger()
-      {:ok, _} = Agreements.agree(c.admin, application.id, c.production.id)
+      {:ok, _} = Agreements.agree(c.admin, application.id, c.target.id)
 
-      Repo.update_all(from(e in Environment, where: e.id == ^c.production.id),
+      Repo.update_all(from(e in Environment, where: e.id == ^c.target.id),
         set: [removed_at: DateTime.utc_now()]
       )
 
-      refute Agreements.reading?(application.id, c.production.id)
+      refute Agreements.reading?(application.id, c.target.id)
 
-      successor = environment_fixture(%{name: c.production.name, type: "production"})
+      successor = environment_fixture(%{name: c.target.name})
       refute Agreements.reading?(application.id, successor.id)
     end
   end
@@ -265,14 +265,14 @@ defmodule Ehos.People.AgreementsTest do
       application = ledger()
 
       assert {:ok, %{asks: true, agreement: nil}} =
-               Agreements.status(c.operator, application, c.production)
+               Agreements.status(c.operator, application, c.target)
 
-      {:ok, _} = Agreements.agree(c.admin, application.id, c.production.id)
+      {:ok, _} = Agreements.agree(c.admin, application.id, c.target.id)
 
       assert {:ok, %{asks: true, agreement: %Agreement{}}} =
-               Agreements.status(c.operator, application, c.production)
+               Agreements.status(c.operator, application, c.target)
 
-      assert Agreements.status(c.reader, application, c.production) == {:error, :forbidden}
+      assert Agreements.status(c.reader, application, c.target) == {:error, :forbidden}
 
       elsewhere = environment_fixture()
       assert Agreements.status(c.admin, application, elsewhere) == {:ok, nil}

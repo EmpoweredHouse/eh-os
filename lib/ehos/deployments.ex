@@ -359,6 +359,7 @@ defmodule Ehos.Deployments do
           :forbidden
           | :not_found
           | :invalid_image
+          | :promotion_required
           | [String.t()]
           | :unbound
           | :name_taken
@@ -387,6 +388,8 @@ defmodule Ehos.Deployments do
     forbidden: "the deployment needs a capability the deployer does not hold there",
     not_found: "the environment was removed",
     invalid_image: "the image is not named by digest",
+    promotion_required:
+      "production is reached only by promoting a candidate tried in an ephemeral environment",
     not_its_environment:
       "the environment is an ephemeral one that belongs to another application",
     secret_unresolved:
@@ -449,6 +452,7 @@ defmodule Ehos.Deployments do
     about = %{"environment" => environment.name}
 
     with :ok <- deploys_there(scope, environment, "deployment.deploy"),
+         :ok <- not_production(scope, environment, about),
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
          :ok <- secrets_available(scope, parsed, about) do
@@ -467,6 +471,20 @@ defmodule Ehos.Deployments do
       with {:ok, deployment} <- decided, do: realised(deployment)
     end
   end
+
+  # D-105: production is reached only by promoting a candidate, the first time included. The
+  # decision `decide_promoted/6` makes from an approved promotion is the only one made there.
+  defp not_production(scope, %Environment{type: :production}, about) do
+    _ =
+      Audit.refused(scope, "deployment.deploy", :promotion_required,
+        capability: @deploy,
+        details: about
+      )
+
+    {:error, :promotion_required}
+  end
+
+  defp not_production(_scope, _environment, _about), do: :ok
 
   defp pinned(scope, image, about) do
     if Ehos.Cluster.pinned?(image) do

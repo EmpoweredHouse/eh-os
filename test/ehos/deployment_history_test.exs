@@ -26,8 +26,8 @@ defmodule Ehos.DeploymentHistoryTest do
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
@@ -35,7 +35,7 @@ defmodule Ehos.DeploymentHistoryTest do
     %{
       admin: Scope.for_person(administrator),
       operator: Scope.for_person(operator),
-      production: production
+      target: target
     }
   end
 
@@ -72,9 +72,9 @@ defmodule Ehos.DeploymentHistoryTest do
           unquote(Macro.escape(written))
         end)
 
-        :ok = Deployments.subscribe({:environment, c.production.id})
+        :ok = Deployments.subscribe({:environment, c.target.id})
 
-        assert {:ok, %Deployment{state: :withdrawn}} = deploy(c.admin, c.production, v2())
+        assert {:ok, %Deployment{state: :withdrawn}} = deploy(c.admin, c.target, v2())
 
         # The teardown moved it, not this call: nothing is broadcast as this call's move.
         refute_received {Deployments, :moved, %Deployment{state: :withdrawn}}
@@ -86,22 +86,22 @@ defmodule Ehos.DeploymentHistoryTest do
     test "show the one in force, its address, and those before it with why, newest first", c do
       cluster_takes_it()
       # The first needs ehos.application.register too, since it puts an authority in force.
-      {:ok, first} = deploy(c.admin, c.production, v2())
+      {:ok, first} = deploy(c.admin, c.target, v2())
 
       ClusterMock |> stub(:apply_deployment, fn _ -> {:error, {:invalid, "spec.image: no"}} end)
-      {:error, {:cluster_refused, failed}} = deploy(c.operator, c.production, v2(), @other_image)
+      {:error, {:cluster_refused, failed}} = deploy(c.operator, c.target, v2(), @other_image)
 
       # A manifest that needs no database, where ledger used one, is refused (D-54).
-      assert deploy(c.operator, c.production, Map.delete(v2(), "needs")) ==
+      assert deploy(c.operator, c.target, Map.delete(v2(), "needs")) ==
                {:error, :database_kept}
 
-      assert {:ok, history} = Deployments.history(c.operator, ledger(), c.production)
+      assert {:ok, history} = Deployments.history(c.operator, ledger(), c.target)
 
       assert %{kind: :deployment, deployment: %Deployment{id: id}, by: by} = history.in_force
       assert by == c.admin.person.email
 
       assert id == first.id
-      assert history.addresses == ["https://ledger.#{c.production.name}.#{domain()}"]
+      assert history.addresses == ["https://ledger.#{c.target.name}.#{domain()}"]
 
       assert [refused, %{kind: :deployment, deployment: %Deployment{} = listed}] = history.before
       assert listed.id == failed.id
@@ -109,7 +109,7 @@ defmodule Ehos.DeploymentHistoryTest do
 
       assert %{kind: :refused, by: by, image: @image} = refused
       assert by == c.operator.person.email
-      assert refused.why == "ledger used a database in #{c.production.name}, which stays bound"
+      assert refused.why == "ledger used a database in #{c.target.name}, which stays bound"
       assert refused.digest =~ "sha256:"
     end
 
@@ -128,45 +128,45 @@ defmodule Ehos.DeploymentHistoryTest do
 
     test "say whose a name is that refused one", c do
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, v2())
-      {:ok, _} = deploy(c.admin, c.production, rename_manifest_v2(v2(), "ledger-api"))
+      {:ok, _} = deploy(c.admin, c.target, v2())
+      {:ok, _} = deploy(c.admin, c.target, rename_manifest_v2(v2(), "ledger-api"))
 
       with_api = update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
-      assert deploy(c.admin, c.production, with_api) == {:error, :name_taken}
+      assert deploy(c.admin, c.target, with_api) == {:error, :name_taken}
 
       # Recorded as ledger's refusal, not ledger-api's, whose name it is.
       assert {:ok, %{in_force: %{}, before: [refused]}} =
-               Deployments.history(c.admin, ledger(), c.production)
+               Deployments.history(c.admin, ledger(), c.target)
 
-      assert refused.why == "ledger-api is ledger-api's in #{c.production.name}"
+      assert refused.why == "ledger-api is ledger-api's in #{c.target.name}"
 
       assert {:ok, %{before: []}} =
                Deployments.history(
                  c.admin,
                  Applications.get_application_by_name("ledger-api"),
-                 c.production
+                 c.target
                )
     end
 
     test "leave out the refusals of an environment of that name removed before", c do
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, v2())
+      {:ok, _} = deploy(c.admin, c.target, v2())
 
       Repo.insert!(%Event{
-        occurred_at: %{DateTime.add(c.production.inserted_at, -60) | microsecond: {0, 6}},
+        occurred_at: %{DateTime.add(c.target.inserted_at, -60) | microsecond: {0, 6}},
         via: :console,
         action: "deployment.deploy",
         outcome: :refused,
         reason: "unbound",
-        details: %{"application" => "ledger", "environment" => c.production.name, "needs" => []}
+        details: %{"application" => "ledger", "environment" => c.target.name, "needs" => []}
       })
 
-      assert {:ok, %{before: []}} = Deployments.history(c.admin, ledger(), c.production)
+      assert {:ok, %{before: []}} = Deployments.history(c.admin, ledger(), c.target)
     end
 
     test "are for those who may deploy it or register it there, and no one else", c do
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, v2())
+      {:ok, _} = deploy(c.admin, c.target, v2())
       application = ledger()
       staging = environment_fixture()
 
@@ -182,11 +182,10 @@ defmodule Ehos.DeploymentHistoryTest do
       )
 
       for scope <- [c.operator, Scope.for_person(registrar)],
-          do: assert({:ok, _} = Deployments.history(scope, application, c.production))
+          do: assert({:ok, _} = Deployments.history(scope, application, c.target))
 
       for scope <- [Scope.for_person(elsewhere), Scope.for_person(person_fixture()), nil],
-          do:
-            assert(Deployments.history(scope, application, c.production) == {:error, :forbidden})
+          do: assert(Deployments.history(scope, application, c.target) == {:error, :forbidden})
 
       assert Deployments.visible_environments(Scope.for_person(elsewhere), application) == [
                staging
@@ -203,13 +202,13 @@ defmodule Ehos.DeploymentHistoryTest do
       assert application == nil
 
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, v2())
+      {:ok, _} = deploy(c.admin, c.target, v2())
 
       one = person_fixture()
       bind_role(one, "ehos.application_administrator", {:application, ledger().id, staging.id})
 
       assert Enum.map(Deployments.environments(c.operator), & &1.id) ==
-               Enum.map(Enum.sort_by([c.production, staging], & &1.name), & &1.id)
+               Enum.map(Enum.sort_by([c.target, staging], & &1.name), & &1.id)
 
       assert Deployments.environments(Scope.for_person(one)) == [staging]
       assert Deployments.environments(Scope.for_person(person_fixture())) == []
@@ -219,46 +218,46 @@ defmodule Ehos.DeploymentHistoryTest do
   describe "what is deployed in an environment" do
     test "shows each application's deployment in force to those who may see it", c do
       cluster_takes_it()
-      {:ok, ledger_deployment} = deploy(c.admin, c.production, v2())
+      {:ok, ledger_deployment} = deploy(c.admin, c.target, v2())
 
       {:ok, _} =
-        deploy(c.admin, c.production, v2() |> Map.delete("needs") |> rename_manifest_v2("other"))
+        deploy(c.admin, c.target, v2() |> Map.delete("needs") |> rename_manifest_v2("other"))
 
       ClusterMock |> stub(:apply_deployment, fn _ -> {:error, {:invalid, "no"}} end)
-      {:error, {:cluster_refused, _}} = deploy(c.admin, c.production, v2(), @other_image)
+      {:error, {:cluster_refused, _}} = deploy(c.admin, c.target, v2(), @other_image)
 
       only_ledger = person_fixture()
 
       bind_role(
         only_ledger,
         "ehos.application_administrator",
-        {:application, ledger().id, c.production.id}
+        {:application, ledger().id, c.target.id}
       )
 
       assert [%{application: %{name: "ledger"}, deployment: %{id: id}}, %{application: other}] =
-               Deployments.deployed(c.operator, c.production)
+               Deployments.deployed(c.operator, c.target)
 
       # The deployment that failed left the one before it in force.
       assert id == ledger_deployment.id
       assert other.name == "other"
 
       assert [%{application: %{name: "ledger"}}] =
-               Deployments.deployed(Scope.for_person(only_ledger), c.production)
+               Deployments.deployed(Scope.for_person(only_ledger), c.target)
 
-      assert Deployments.deployed(Scope.for_person(person_fixture()), c.production) == []
+      assert Deployments.deployed(Scope.for_person(person_fixture()), c.target) == []
     end
   end
 
   describe "a deployment confirmed from a preview" do
     test "is refused, and recorded, when the version in force changed after it", c do
       cluster_takes_it()
-      {:ok, preview} = Deployments.preview(c.admin, c.production, Jason.encode!(v2()))
+      {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(v2()))
       assert preview.in_force == nil
 
-      {:ok, _} = deploy(c.admin, c.production, v2())
+      {:ok, _} = deploy(c.admin, c.target, v2())
       changed = put_in(v2(), ["health", "ready"], "/ready")
 
-      assert deploy(c.admin, c.production, changed, @image, in_force: preview.in_force) ==
+      assert deploy(c.admin, c.target, changed, @image, in_force: preview.in_force) ==
                {:error, :changed}
 
       assert [%Event{reason: "changed"} = event] =
@@ -268,24 +267,24 @@ defmodule Ehos.DeploymentHistoryTest do
       assert event.details["in_force"] =~ "sha256:"
 
       assert {:ok, %{before: [%{kind: :refused, why: why} | _]}} =
-               Deployments.history(c.admin, ledger(), c.production)
+               Deployments.history(c.admin, ledger(), c.target)
 
-      assert why == "the version in force in #{c.production.name} changed after the preview"
+      assert why == "the version in force in #{c.target.name} changed after the preview"
 
       # As shown, it is deployed.
-      {:ok, again} = Deployments.preview(c.admin, c.production, Jason.encode!(changed))
+      {:ok, again} = Deployments.preview(c.admin, c.target, Jason.encode!(changed))
 
       assert {:ok, %Deployment{}} =
-               deploy(c.admin, c.production, changed, @image, in_force: again.in_force)
+               deploy(c.admin, c.target, changed, @image, in_force: again.in_force)
     end
   end
 
   describe "a deployment confirmed from a preview, by someone who may only deploy" do
     test "is refused as changed, not as forbidden, when another authority came into force", c do
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, v2())
+      {:ok, _} = deploy(c.admin, c.target, v2())
 
-      {:ok, preview} = Deployments.preview(c.operator, c.production, Jason.encode!(v2()))
+      {:ok, preview} = Deployments.preview(c.operator, c.target, Jason.encode!(v2()))
       assert preview.authority == "unchanged" and preview.refusals == []
 
       grown =
@@ -294,9 +293,9 @@ defmodule Ehos.DeploymentHistoryTest do
           "ledger.record_entry"
         ])
 
-      {:ok, _} = deploy(c.admin, c.production, grown)
+      {:ok, _} = deploy(c.admin, c.target, grown)
 
-      assert deploy(c.operator, c.production, v2(), @other_image, in_force: preview.in_force) ==
+      assert deploy(c.operator, c.target, v2(), @other_image, in_force: preview.in_force) ==
                {:error, :changed}
     end
   end
@@ -305,11 +304,11 @@ defmodule Ehos.DeploymentHistoryTest do
     # An agent acts with its own bindings, never its owner's, however wide those are (D-47).
     test "judge an agent by its own bindings, and record its refusal as its own", c do
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, v2())
+      {:ok, _} = deploy(c.admin, c.target, v2())
       {:ok, agent} = Ehos.Agents.create_agent(c.admin, "watcher")
       as_agent = %Scope{person: agent, via: :api}
 
-      assert Deployments.history_named(as_agent, "ledger", c.production.name) ==
+      assert Deployments.history_named(as_agent, "ledger", c.target.name) ==
                {:error, :forbidden}
 
       assert [%Event{actor_id: actor_id, reason: "missing_capability"}] =
@@ -317,10 +316,10 @@ defmodule Ehos.DeploymentHistoryTest do
 
       assert actor_id == agent.id
 
-      bind_role(agent, "ehos.platform_operator", {:application, ledger().id, c.production.id})
+      bind_role(agent, "ehos.platform_operator", {:application, ledger().id, c.target.id})
 
       assert {:ok, %{in_force: %{deployment: %Deployment{}}}} =
-               Deployments.history_named(as_agent, "ledger", c.production.name)
+               Deployments.history_named(as_agent, "ledger", c.target.name)
     end
   end
 end
