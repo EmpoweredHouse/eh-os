@@ -9,6 +9,19 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- `ehos.yaml/v4` and `ehos.manifest/v4`: an application may name `needs.database.seed`, a command
+  that fills its schema with data to try it on. EHOS runs it in an ephemeral environment only, never
+  in production, whatever the manifest says: after the migration, from the application's image, as
+  the schema's owner, with `EHOS_SEED_PROFILE` set to the seed profile of the environment's
+  template. It runs at every start, so it must be idempotent. An `ehos.manifest/v2` or `v3` naming
+  `ehos.yaml/v4` is refused. The operator refuses a deployment that asks to be seeded where its
+  environment is not ephemeral (`SeedRefused`) (D-98, #468).
+- An ephemeral environment keeps the seed profile its template named when it was made, shown as
+  `seed_profile` in `/api/v1/environments`; a later change to the template seeds it no differently
+  (D-98, #468).
+
 ## [0.8.0] - 2026-10-15
 
 ### Added
