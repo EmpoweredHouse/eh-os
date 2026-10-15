@@ -12,7 +12,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
-| 1 · Ephemeral environments: who makes them, their expiry, their templates | ◐ started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) D-100 and D-101 accepted; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown merged on 14 October 2026 (`29a30b51`); the quota per template merged on 15 October 2026 (`7e96ff02`); the seed and the isolation test to do | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484, PR #488 |
+| 1 · Ephemeral environments: who makes them, their expiry, their templates | ◐ started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) D-100 and D-101 accepted; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown merged on 14 October 2026 (`29a30b51`); the quota per template merged on 15 October 2026 (`7e96ff02`); the isolation test on `stage-8/01e-isolation`, not yet a pull request; the seed to do | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484, PR #488 |
 | 2 · OpenBao in the chart | ◐ chart merged on 14 October 2026 (`086a4e55`); the run on a server waits for the user | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469); PR #475 |
 | 3 · Secrets held by name and scope | ☐ | |
 | 4 · A candidate, its approval and its promotion | ☐ | |
@@ -28,8 +28,8 @@ on a 6 GB server, or the user decides it need not; until then #469 stays open.
 
 **Next:**
 
-1. The seed (`ehos.yaml/v4`, `needs.database.seed`).
-2. The isolation test: an ephemeral environment's credential refused by production.
+1. The isolation test (`test/cluster/isolation_test.exs`, branch `stage-8/01e-isolation`): passes on the local cluster and its security review is settled; run its correctness review again, then open its pull request, `Part of #468`.
+2. The seed (`ehos.yaml/v4`, `needs.database.seed`).
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
