@@ -1098,8 +1098,10 @@ logs the store keeps (D-93), and overwrite or delete a secret's value (D-99). No
 value, but it reaches one by deploying a workload that is given it, as it reaches a workload's
 database, and it holds the keys that sign every credential
 ([D-104](adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
-What it writes straight to the cluster bypasses EHOS's own record
-([D-55](adr/0055-operator-realises-environments-and-deployments.md)). It cannot reach the machine.
+EHOS's own record is written by the governance plane, so it shows nothing of what a compromised
+one did; the cluster's audit log and OpenBao's, which it cannot write, do
+([D-55](adr/0055-operator-realises-environments-and-deployments.md), D-104). It cannot reach the
+machine.
 
 **Kubernetes stays a detail of the runtime provider.** A developer writes `ehos.yaml` and never a
 Kubernetes manifest. `kubectl` is break-glass access, and a manual change inside a namespace EHOS

@@ -52,8 +52,8 @@ Two records decide the method. Read them for what this plan builds:
 
 ## The pages
 
-Level 2 and 3, from the audits' concept inventory. Small concepts are merged, which leaves about 35
-pages:
+Level 2 and 3, from the audits' concept inventory. Small concepts are merged, which leaves eight
+area pages and about 35 concept pages:
 
 - **Platform and ecosystem** (`platform.md`):
   - components and interfaces;
@@ -114,11 +114,10 @@ pages:
 
 ### 0 · This plan and the two records
 
-D-106 and D-107, proposed, reviewed in their pull request. The five questions on #519 are answered
-there.
+D-106 and D-107, proposed, reviewed in their pull request. The five questions are answered on #519.
 
-If the answer to question 5 is a track of its own, the step also opens the milestone and the
-steps' issues by the `ehos-dev:stage-issue` skill, and ROADMAP's status line names the track.
+If the answer to question 5 is a track of its own, the step also opens its milestone, and ROADMAP's
+status line names the track; each step's issue is opened when the step starts.
 
 **Done when:** the user has accepted D-106 and D-107, and the track or the stage it joins is
 recorded.
@@ -130,7 +129,7 @@ What D-107 says is built:
 - `Ehos.Dev.Diagrams` and `mix ehos.gen.diagrams [--check]`;
 - the checks;
 - the Docs job;
-- the lines in `.claude/review.md`.
+- the sources' line in `.claude/review.md`.
 
 The pilot from #519 becomes the first source.
 
@@ -144,11 +143,11 @@ The pilot from #519 becomes the first source.
 
 - Write the new top page from scratch, not by cutting the old one, with its three diagrams.
 - Move the glossary to `glossary.md` and reconcile it, by the answers to questions 3 and 4 on #519.
-- Write `maturity.yml` and its test.
+- Write `maturity.yml` and its test, and add it to what `.claude/review.md` reviews.
 - Create the area pages, each concept a stub that links its records and the old document's
   section.
 - The old `ARCHITECTURE.md` moves to `docs/architecture/ARCHITECTURE-legacy.md`. Its banner lists
-  the claims the audits found wrong, the security ones first, so no reader relies on them while the
+  the claims the audits found wrong that are still in it, so no reader relies on them while the
   areas are rewritten.
 
 **Done when:** a reader can get from the top page to every concept, and every concept is written

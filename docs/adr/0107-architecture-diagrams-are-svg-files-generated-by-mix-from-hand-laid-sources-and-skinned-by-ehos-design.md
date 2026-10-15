@@ -75,20 +75,24 @@ that lays a diagram out for its meaning (driver 1), in EHOS's own look (driver 2
 | Licences | `docs/architecture/img/` | The fonts' OFL licence files, copied from `ehos_design` by the same task |
 | Page | `docs/architecture/**.md` | Links the output as `![alt](…svg)`, with alt text |
 
-A source is plain SVG and is never evaluated (driver 4). It is parsed by a parser that reads no DTD.
-A source holding `<!DOCTYPE` or `<!ENTITY` is refused before it is parsed, so it cannot pull a file
-from the generating machine into the output. The task accepts only a list of known elements and
-attributes:
+A source is plain SVG and is never evaluated (driver 4). How it is read:
 
-- shapes, paths, text, groups, markers;
-- `class`, geometry, and `id`;
-- `href` only to a local `#id`.
-
-It refuses anything else and names it, including:
-
-- `<script>`, `<foreignObject>`, `<a>`, `<image>`, `<style>`;
-- `on*` and `style` attributes;
-- any colour or font.
+- **Encoding.** It must be UTF-8, with no byte-order mark and no other declared encoding.
+- **No DTD.** A source holding `<!DOCTYPE`, `<!ENTITY` or a processing instruction other than the
+  XML declaration is refused before it is parsed, so it cannot pull a file from the generating
+  machine into the output.
+- **The parser** expands no entity. Step 1 names it.
+- **Allowed elements:** `svg`, `g`, `defs`, `marker`, `path`, `line`, `polyline`, `polygon`,
+  `rect`, `circle`, `ellipse`, `text`, `tspan`, and `use` pointing inside the file.
+- **Allowed attributes:** `class`, `id`, geometry, `transform`, `viewBox`, `text-anchor`, and the
+  marker attributes.
+- **Class values** are the skin's own: a part's treatment comes from its class alone.
+- **References** (`href`, `xlink:href`, `marker-*`) are only a local `#id` or `url(#id)`.
+- **Anything else is refused by name.** That includes `<script>`, `<foreignObject>`, `<a>`,
+  `<image>`, `<style>`, `<animate>`, `<set>`, `on*` and `style` attributes, `xml:base`, and any
+  colour or font.
+- **The task writes** `role`, `<title>` and `<desc>` itself, from the header, through an XML
+  serializer that escapes every text and attribute value.
 
 **`mix ehos.gen.diagrams [--check]`** writes every output from its source, as `mix ehos.gen.crds`
 and `mix ehos.gen.ehos_yaml_doc` do. It runs in `mix check`. It:
@@ -152,7 +156,8 @@ The checks are written in ExUnit:
 
 - every output is current with its source;
 - the elements and attributes a source may hold, as above;
-- an output holds no URL but the SVG namespace and its `data:font/woff2` faces;
+- an output holds no URL but the SVG namespace, local `#id` references and its `data:font/woff2`
+  faces;
 - the accessible-SVG contract;
 - the connector rules that can be checked mechanically: orthogonal paths except Loop's ring, a mask
   under every label, no mask under a part drawn later;
@@ -162,14 +167,25 @@ The checks are written in ExUnit:
 - no Mermaid block under `docs/architecture/`, except the old document kept there while it is
   rewritten. Once it is retired, the check covers all of `docs/`.
 
-**In CI**, these checks read the sources, the pages, the glossary, `maturity.yml` and the records'
-statuses, all under `docs/`. CI's Changes job ([D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md))
-starts no code job for `docs/`. Listing them in `read_by_tests` would start every code job,
-the hour-long Cluster job included, for each page. So they run in the Docs job instead. It gains
-Erlang, Elixir and the project's dependencies, and still needs no database or cluster.
+The checks live in `Ehos.Dev.Diagrams`, which `mix ehos.gen.diagrams --check` runs and an ExUnit
+test exercises, so they need neither a database nor the application started.
 
-The sources and `maturity.yml` are reviewed like code, not as documentation alone: step 1 adds them
-to `.claude/review.md`.
+**In CI.** The checks read files under `docs/`:
+
+- the sources, the pages, the glossary and `maturity.yml`;
+- the records' statuses, for D-106's badges.
+
+CI's Changes job ([D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md))
+starts no code job for `docs/`. Listing these files in `read_by_tests` would start every code job,
+Cluster included, for each ready pull request that touches a page.
+
+This record therefore **amends D-74**. `docs/architecture/**` and `docs/adr/**` get a filter
+output of their own, `architecture`, which starts the Check job alone. Check already has a database
+and the token for ehos-tools, which holds the private `ehos_design`. `test/ci_test.exs` accepts a
+page the code reads in either list. The Docs job stays as it is: no Elixir, no token.
+
+The sources are reviewed like code, not as documentation alone: step 1 adds them to
+`.claude/review.md`, and step 2 adds `maturity.yml`.
 
 ### Consequences
 
@@ -194,7 +210,9 @@ to `.claude/review.md`.
 - Bad, because the embedded faces add up to about 85 KB to an SVG, and a page with three diagrams
   loads them three times. Accepted for some 45 files; subsetting to the glyphs used would cut it,
   at the cost of a font tool outside Mix.
-- Bad, because the Docs job grows from a lint into a short Elixir build.
+- Bad, because a pull request that touches a page or a record runs the Check job, some minutes,
+  where prose alone ran about two (D-74). A pull request from a fork fails it, as it fails any code
+  change, since a fork is given no token.
 - Neutral: whether an SVG in `<img>` follows GitHub's own theme or the reader's system is up to the
   browser. Step 1 checks it, and falls back to GitHub's `#gh-dark-mode-only` and
   `#gh-light-mode-only` pair of files if needed.
@@ -205,11 +223,13 @@ to `.claude/review.md`.
 
 What must be written in step 1 of the plan:
 
-- `mix ehos.gen.diagrams --check` in `mix check` and in the Docs job. Its test has the shape of
+- `mix ehos.gen.diagrams --check` in `mix check`, and the `architecture` filter output starting
+  Check, held by `test/ci_test.exs`. The task's test has the shape of
   `test/mix/tasks/ehos.gen.ehos_yaml_doc_test.exs`: the committed outputs are current, a tampered
   output fails, and regenerating restores it.
-- The checks above, as one test module, with one refused fixture per refused construct, a DOCTYPE
-  with an entity among them.
+- The checks above, as one test module. Each refused construct has a fixture: a DOCTYPE with an
+  entity, a UTF-16 source, a processing instruction, an external `xlink:href`, and a label holding
+  `"`, `<` and `]]>`.
 - The pilot context diagram generated, and shown rendering in both themes on GitHub through
   `<img>`.
 
@@ -256,7 +276,9 @@ What must be written in step 1 of the plan:
 
 ## More information
 
-Decided under #519, which records the pilot. The steps are in
+Decided under #519, which records the pilot. Once accepted, it amends
+[D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)'s filter as
+above. The steps are in
 [the plan](../plans/architecture-documentation.md).
 
 Revisit if:

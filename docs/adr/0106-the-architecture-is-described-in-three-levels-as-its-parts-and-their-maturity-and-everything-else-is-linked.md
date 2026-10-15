@@ -9,7 +9,8 @@ consulted: [six read-only audits of docs/ARCHITECTURE.md, D-01–D-104, the rest
 
 ## Context and problem statement
 
-[ARCHITECTURE.md](../ARCHITECTURE.md) is 1510 lines in one file and does five jobs at once:
+[ARCHITECTURE.md](../ARCHITECTURE.md), as audited at `04d7e78a`, was 1510 lines in one file doing
+five jobs at once:
 
 - **Mechanism**, about 45%.
 - **Reference** that other documents already own, about 22%. Examples are the `ehos.yaml` example,
@@ -22,16 +23,16 @@ consulted: [six read-only audits of docs/ARCHITECTURE.md, D-01–D-104, the rest
 A reader meets P-x, FM-xx, G-xx, relay, inbox and admission long before any of them is defined.
 
 Each job changes at a different pace, so the file is never current as a whole, and the audits
-recorded on #519 found that it now misleads:
+recorded on #519 found that it misled:
 
-- It says a compromised console cannot reach a secret's value, where
+- It said a compromised console cannot reach a secret's value, where
   [D-104](0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
-  says it can.
-- It calls open what [D-55](0055-operator-realises-environments-and-deployments.md),
+  says it can. The pull request that proposed this record corrected that sentence.
+- It called open what [D-55](0055-operator-realises-environments-and-deployments.md),
   [D-56](0056-what-a-workload-is-given-at-start.md) and
   [D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)
   decided.
-- It describes `ehos.yaml/v1` and an install by `mix ehos.cluster up`.
+- It described `ehos.yaml/v1`, and installing EHOS only as `mix ehos.cluster up` does it locally.
 - 27 of the 41 records from D-64 to D-104 are never cited.
 - It never names `ehos-tools`, `ehos_platform` or `ehos_design`, although EHOS is delivered,
   installed and styled through them.
@@ -120,8 +121,8 @@ touches and never restates it.
 
 | Badge | Means | Made true by |
 | --- | --- | --- |
-| Built | Runs today | Its step's pull request merged, a closed stage's evidence, or another repository's release |
-| Building | Under way, nothing of it merged yet | A plan's step in progress |
+| Built | Runs today | All of its work merged, shown by its pull requests, a closed stage's evidence, or another repository's release |
+| Building | Under way, some of it possibly merged | A plan's step in progress |
 | Decided | Not built yet | An accepted record |
 | Planned | Not decided yet | A plan or ROADMAP, with no record |
 | Idea | Only mentioned | ROADMAP's "After that", or a plan's open questions |
@@ -147,7 +148,8 @@ documentation for its internals. ehos-tools and eh-os-contract keep theirs.
   links them (driver 2).
 - Good, because planned work and ideas can be described as architecture, marked as such, without
   a stage number to go stale (driver 3).
-- Bad, because about 45 pages replace one file, and a reader who wants everything in one place no
+- Bad, because about 45 pages (the top page, eight area pages, some 35 concept pages and the
+  glossary) replace one file, and a reader who wants everything in one place no
   longer has it. Mitigated by the top page linking every area and every area linking every concept,
   and by the old file staying in git history.
 - Bad, because a fact now needs a decision about its home before it is written, which is slower
