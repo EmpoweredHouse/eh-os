@@ -20,7 +20,16 @@ defmodule Ehos.MixProject do
       # test/apps holds applications of their own, which the cluster tests build into images; their
       # dependencies' tests are not ours.
       test_load_filters: [&test_file?/1],
-      test_ignore_filters: [&String.starts_with?(&1, "test/apps/")]
+      test_ignore_filters: [&String.starts_with?(&1, "test/apps/")],
+      # Advisories `mix hex.audit` lets pass, each with why it does not reach EHOS; remove one as
+      # soon as its package has a release that fixes it.
+      hex: [
+        # Bandit's HTTP/2 stack, where a trickle of WINDOW_UPDATE frames pins a stream's process.
+        # EHOS serves HTTP/1.1 alone, on the endpoint and the probes' listener
+        # (`http_2_options: [enabled: false]`, config/config.exs), so the stack never runs.
+        # Remove once a Bandit release after 1.12.5 fixes it (#492).
+        ignore_advisories: ["EEF-CVE-2026-105659"]
+      ]
     ]
   end
 
