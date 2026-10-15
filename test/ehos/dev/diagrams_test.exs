@@ -274,7 +274,7 @@ defmodule Ehos.Dev.DiagramsTest do
       File.write!(Path.join(out, "linked.svg"), "")
       File.write!(Path.join(out, "unlinked.svg"), "")
 
-      page = Path.join(dir, "page.md")
+      page = Path.join(dir, "page.txt")
 
       File.write!(
         page,

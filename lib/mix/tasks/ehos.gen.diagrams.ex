@@ -32,6 +32,25 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
     sources = Keyword.get(opts, :sources, Diagrams.sources())
     out = Keyword.get(opts, :out, Diagrams.outputs())
     design = Diagrams.design()
+
+    rendered = render(sources, out, design)
+
+    licences =
+      Map.new(Diagrams.licences(), &{Path.join(out, &1), File.read!(Path.join(design.fonts, &1))})
+
+    wanted = Map.merge(rendered, licences)
+    if opts[:check], do: check(wanted), else: write(wanted, out)
+
+    pages = if opts[:skip_pages], do: [], else: Diagrams.page_problems(Diagrams.pages(), out)
+
+    case orphans(rendered, out) ++ pages do
+      [] -> Mix.shell().info("#{map_size(rendered)} diagrams in #{out} are up to date")
+      problems -> Mix.raise(Enum.join(problems, "\n"))
+    end
+  end
+
+  # Each source's output by its path, or a failure naming everything a source holds that is refused.
+  defp render(sources, out, design) do
     glossary = Diagrams.glossary()
 
     results =
@@ -40,47 +59,37 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
         {id, Diagrams.render(File.read!(source), id, design, glossary)}
       end
 
-    refused =
-      for {id, {:error, reasons}} <- results,
-          reason <- reasons,
-          do: "#{sources}/#{id}.svg holds #{reason}"
+    case for {id, {:error, reasons}} <- results,
+             reason <- reasons,
+             do: "#{sources}/#{id}.svg holds #{reason}" do
+      [] -> for {id, {:ok, svg}} <- results, into: %{}, do: {Path.join(out, id <> ".svg"), svg}
+      refused -> Mix.raise(Enum.join(refused, "\n"))
+    end
+  end
 
-    rendered = for {id, {:ok, svg}} <- results, into: %{}, do: {Path.join(out, id <> ".svg"), svg}
+  defp check(wanted) do
+    stale = for {path, content} <- Enum.sort(wanted), File.read(path) != {:ok, content}, do: path
 
-    licences =
-      Map.new(Diagrams.licences(), &{Path.join(out, &1), File.read!(Path.join(design.fonts, &1))})
-
-    wanted = Map.merge(rendered, licences)
-
-    orphans =
-      for output <- out |> Path.join("*.svg") |> Path.wildcard() |> Enum.sort(),
-          not Map.has_key?(rendered, output),
-          do: "#{output} has no source"
-
-    if refused != [], do: Mix.raise(Enum.join(refused, "\n"))
-
-    if opts[:check] do
-      stale =
-        for {path, content} <- Enum.sort(wanted), File.read(path) != {:ok, content}, do: path
-
-      if stale != [] do
-        Mix.raise(
-          "#{Enum.join(stale, ", ")} differ from their sources. Run `mix ehos.gen.diagrams` and commit them."
-        )
-      end
-    else
-      File.mkdir_p!(out)
-
-      for {path, content} <- wanted,
-          File.read(path) != {:ok, content},
-          do: File.write!(path, content)
+    if stale != [] do
+      Mix.raise(
+        "#{Enum.join(stale, ", ")} differ from their sources. Run `mix ehos.gen.diagrams` and commit them."
+      )
     end
 
-    pages = if opts[:skip_pages], do: [], else: Diagrams.page_problems(Diagrams.pages(), out)
+    :ok
+  end
 
-    case orphans ++ pages do
-      [] -> Mix.shell().info("#{map_size(rendered)} diagrams in #{out} are up to date")
-      problems -> Mix.raise(Enum.join(problems, "\n"))
-    end
+  defp write(wanted, out) do
+    File.mkdir_p!(out)
+
+    Enum.each(wanted, fn {path, content} ->
+      if File.read(path) != {:ok, content}, do: File.write!(path, content)
+    end)
+  end
+
+  defp orphans(rendered, out) do
+    for output <- out |> Path.join("*.svg") |> Path.wildcard() |> Enum.sort(),
+        not Map.has_key?(rendered, output),
+        do: "#{output} has no source"
   end
 end

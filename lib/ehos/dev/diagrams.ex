@@ -130,6 +130,8 @@ defmodule Ehos.Dev.Diagrams do
   directory of its fonts and their licences (D-72).
   """
   @spec design() :: design()
+  # The files read are ehos_design's own, in its priv directory, never a path from a request.
+  # sobelow_skip ["Traversal.FileModule"]
   def design do
     priv = :ehos_design |> :code.priv_dir() |> to_string()
     css = File.read!(Path.join(priv, "css/colors_and_type.css"))
@@ -183,6 +185,8 @@ defmodule Ehos.Dev.Diagrams do
 
   @doc "The glossary's words, from the table of ARCHITECTURE.md's \"The words it uses\"."
   @spec glossary(Path.t()) :: [String.t()]
+  # This repository's top page, or a test's copy, never a path from a request.
+  # sobelow_skip ["Traversal.FileModule"]
   def glossary(page \\ @glossary) do
     ~r/^\| \*\*([^*]+)\*\*/m
     |> Regex.scan(File.read!(page), capture: :all_but_first)
@@ -543,6 +547,8 @@ defmodule Ehos.Dev.Diagrams do
   defp variables(tokens),
     do: tokens |> Enum.sort() |> Enum.map_join(";", fn {name, value} -> "--#{name}:#{value}" end)
 
+  # A font named in this module, from ehos_design's priv directory.
+  # sobelow_skip ["Traversal.FileModule"]
   defp font_face({family, weight}, fonts) do
     {name, file} = @faces[{family, weight}]
     data = fonts |> Path.join(file) |> File.read!() |> Base.encode64()
@@ -632,6 +638,8 @@ defmodule Ehos.Dev.Diagrams do
   it is rewritten.
   """
   @spec page_problems([Path.t()], Path.t()) :: [String.t()]
+  # This repository's pages and outputs, or a test's, never a path from a request.
+  # sobelow_skip ["Traversal.FileModule"]
   def page_problems(pages, outputs) do
     linked =
       for page <- pages,
