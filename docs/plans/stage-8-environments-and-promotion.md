@@ -13,7 +13,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
 | 1 · Ephemeral environments: who makes them, their expiry, their templates | ☑ merged on 15 October 2026 (`9becfb88`), started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) D-100 and D-101 accepted; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown merged on 14 October 2026 (`29a30b51`); the quota per template merged on 15 October 2026 (`7e96ff02`); the isolation test merged on 15 October 2026 (`e8f75586`); the seed merged on 15 October 2026 (`9becfb88`) | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484, PR #488, PR #497, PR #500 |
-| 2 · OpenBao in the chart | ◐ chart merged on 14 October 2026 (`086a4e55`); the run on a server waits for the user | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469); PR #475 |
+| 2 · OpenBao in the chart | ☑ chart merged on 14 October 2026 (`086a4e55`); run on a 6 GB server on 15 October 2026 (`taxvision`, upgraded to 0.8.0) | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469); PR #475 |
 | 3 · Secrets held by name and scope | ☐ | |
 | 4 · A candidate, its approval and its promotion | ☐ | |
 | 5 · A deployment identity for CI | ☐ | |
@@ -23,12 +23,12 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 
 **Current:** step 1 (#468) is merged: PR #472 (templates), PR #477 (ephemeral environments), PR #484 (D-100's teardown, in D-101's order), PR #488 (the quota per template), PR #497 (the isolation test) and PR #500 (the seed, `ehos.yaml/v4` and `ehos.manifest/v4`). An application sends a seed once eh-os-contract's generator writes `ehos.manifest/v4` (EmpoweredHouse/eh-os-contract#306); the template's own seed is step 6's (EmpoweredHouse/ehos-tools#244). The reviews' follow-ups are #479–#483, #486, #499, #501 and #502.
 
-Step 2 (#469): OpenBao is in the chart (PR #475 merged, D-99). The step closes once OpenBao has run
-on a 6 GB server, or the user decides it need not; until then #469 stays open.
+Step 2 (#469) is done: OpenBao is in the chart (PR #475, D-99) and ran on a 6 GB server, where it
+came back unsealed after a restart and the application kept serving while it was stopped.
 
 **Next:**
 
-1. Step 3, secrets held by name and scope: tighten it in this plan, then open its issue (`ehos-dev:stage-issue`). Step 2 waits for the user.
+1. Step 3, secrets held by name and scope: tighten it in this plan, then open its issue (`ehos-dev:stage-issue`).
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
