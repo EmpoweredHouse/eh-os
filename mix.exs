@@ -30,9 +30,11 @@ defmodule Ehos.MixProject do
         # Remove once a Bandit release after 1.12.5 fixes it (#492).
         #
         # Bandit's HTTP/1 request target, whose authority a client may set to choose `conn.host`
-        # and `conn.port`. EHOS reads neither: redirects go to the configured host
+        # and `conn.port`. EHOS acts on neither: redirects go to the configured host
         # (EhosWeb.Plugs.ForceSSL), sockets' origins are checked against it, and URLs are built
-        # from the endpoint's configuration. Bandit 1.13.0 fixes it, and both, but answers every
+        # from the endpoint's configuration; Plug.SSL's own exclusion of localhost, which a plain
+        # `Host` header reaches as well, is the one place it looks. Bandit 1.13.0 fixes both
+        # advisories, but answers every
         # refusal of Plug.Parsers with 500, since Plug raises it without the conn the body was
         # read into and 1.13 refuses a stale conn. Remove once Plug or Phoenix answers a parser's
         # refusal on the conn Bandit last returned, and Bandit is bumped (#510).
