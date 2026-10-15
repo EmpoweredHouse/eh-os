@@ -78,10 +78,12 @@ GitHub (`docs/releases.md`).
 ### Changed
 
 - **Breaking:** an ephemeral environment made before this release gets the chart's smaller
-  ephemeral quota, 6 pods and 2Gi of memory limits rather than production's, when the operator next
-  passes over it: one that runs more than it allows keeps what runs, and a new pod beyond it, a
-  rollout's second copy included, is refused until it is removed or `environments.ephemeral.quota`
-  is raised (D-98, #468).
+  ephemeral quota and limits, rather than production's, when the operator next passes over it:
+  `requests.cpu` 500m rather than 2, `requests.memory` 1Gi rather than 4Gi, `limits.memory` 2Gi
+  rather than 8Gi, 6 pods rather than 20, and at most 1Gi of memory for a container rather than
+  2Gi. What runs keeps running; a new pod beyond them, a rollout's second copy included, is refused
+  until the environment is removed or `environments.ephemeral.quota` and `.limits` are raised
+  (D-98, #468).
 - **Breaking:** removing an environment needs its name typed: a field in the console, `confirm` in
   `DELETE /api/v1/environments/:name` (`confirmation_required` otherwise), and a production
   environment is removed only by whoever holds the new `ehos.environment.remove_production`, which
