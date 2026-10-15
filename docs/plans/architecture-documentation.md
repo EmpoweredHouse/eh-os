@@ -10,7 +10,7 @@ opened when the step starts.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, and the records that decide the method | ◐ D-106 and D-107 proposed, in review | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519) |
+| 0 · This plan, and the records that decide the method | ◐ D-106 and D-107 proposed, in review | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519); PR #521 |
 | 1 · The diagram pipeline | ☐ | — |
 | 2 · The top page, the glossary, the maturity file, the area skeleton | ☐ | — |
 | 3 · Platform and ecosystem | ☐ | — |
