@@ -21,15 +21,14 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 4. Steps 1 (#468), 2 (#469) and 3 (#503) are done. Step 3 is merged: PR #507 (setting secrets, D-103) and PR #512 (giving them to workloads, D-99), with D-104 correcting what D-99 said a compromised console can reach (#508); its follow-ups are #504–#506, #509, #510 (Bandit 1.13, waiting for elixir-plug/plug#1331) and #513 (secrets only for signed images). Step 1 is merged: PR #472 (templates), PR #477 (ephemeral environments), PR #484 (D-100's teardown, in D-101's order), PR #488 (the quota per template), PR #497 (the isolation test) and PR #500 (the seed, `ehos.yaml/v4` and `ehos.manifest/v4`). An application sends a seed once eh-os-contract's generator writes `ehos.manifest/v4` (EmpoweredHouse/eh-os-contract#306); the template's own seed is step 6's (EmpoweredHouse/ehos-tools#244). The reviews' follow-ups are #479–#483, #486, #499, #501 and #502.
+**Current:** step 4. Steps 1 (#468), 2 (#469) and 3 (#503) are done. Step 3 is merged: PR #507 (setting secrets, D-103) and PR #512 (giving them to workloads, D-99), with D-104 correcting what D-99 said a compromised console can reach (#508, PR #514, merged `a7204943`); its follow-ups are #504–#506, #509, #510 (Bandit 1.13, waiting for elixir-plug/plug#1331) and #513 (secrets only for signed images). Step 1 is merged: PR #472 (templates), PR #477 (ephemeral environments), PR #484 (D-100's teardown, in D-101's order), PR #488 (the quota per template), PR #497 (the isolation test) and PR #500 (the seed, `ehos.yaml/v4` and `ehos.manifest/v4`). An application sends a seed once eh-os-contract's generator writes `ehos.manifest/v4` (EmpoweredHouse/eh-os-contract#306); the template's own seed is step 6's (EmpoweredHouse/ehos-tools#244). The reviews' follow-ups are #479–#483, #486, #499, #501 and #502.
 
 Step 2 (#469) is done: OpenBao is in the chart (PR #475, D-99) and ran on a 6 GB server, where it
 came back unsealed after a restart and the application kept serving while it was stopped.
 
 **Next:**
 
-1. D-104's pull request (#508), once its checks pass.
-2. Step 4, a candidate, its approval and its promotion: tighten it in this plan and open its issue (`ehos-dev:stage-issue`).
+1. Step 4, a candidate, its approval and its promotion: tighten it in this plan and open its issue (`ehos-dev:stage-issue`).
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
