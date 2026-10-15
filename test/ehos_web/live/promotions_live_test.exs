@@ -155,6 +155,20 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute has_element?(view, "#approve")
   end
 
+  test "Approve is not offered while production would refuse it", c do
+    promotion = promoted(c, c.conn)
+    Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.owner)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    refute has_element?(view, "#in-force-changed")
+    assert has_element?(view, "#production-refusals")
+    refute has_element?(view, "#approve")
+  end
+
   test "an approval refused meanwhile says why", c do
     promotion = promoted(c, c.conn)
 
@@ -215,6 +229,11 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute Repo.exists?(Promotion)
   end
 
+  test "a process owner finds Promotions in the navigation", c do
+    {:ok, view, _html} = c.conn |> log_in_person(c.owner) |> live(~p"/me")
+    assert has_element?(view, "#nav-promotions")
+  end
+
   test "the owner, who may not deploy, is offered no promotion of a candidate", c do
     {:ok, view, _html} =
       c.conn |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
@@ -225,6 +244,8 @@ defmodule EhosWeb.PromotionsLiveTest do
 
   test "someone with nothing in the application is sent away, and sees no promotions link", c do
     stranger = person_fixture()
+    {:ok, view, _html} = c.conn |> log_in_person(stranger) |> live(~p"/me")
+    refute has_element?(view, "#nav-promotions")
 
     assert {:error, {:redirect, _}} =
              c.conn |> log_in_person(stranger) |> live(~p"/applications/ledger/promotions")

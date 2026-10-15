@@ -70,6 +70,7 @@ defmodule EhosWeb.PromotionsLive do
               :for={address <- candidate.addresses}
               href={address}
               target="_blank"
+              rel="noopener noreferrer"
               class="underline"
             >
               {address}
@@ -137,7 +138,7 @@ defmodule EhosWeb.PromotionsLive do
         Promote {short(@review.promotion.image_digest)} from {@review.promotion.candidate.environment.name} to {@review.promotion.environment.name}
       </h2>
 
-      <.notice id="not-verified">
+      <.notice :if={@review.promotion.state == :requested} id="not-verified">
         What was tried is not verified: the candidate ran in {@review.promotion.candidate.environment.name}, and EHOS has not checked that its image
         serves the specifications its manifest names (D-105). Approving says it does what was agreed.
       </.notice>
@@ -152,7 +153,25 @@ defmodule EhosWeb.PromotionsLive do
         <span :for={refusal <- @review.refusals} class="block">{refusal}</span>
       </.notice>
 
-      <.notice :if={@review.self and @review.four_eyes} id="self-approval">
+      <.notice
+        :if={@review.promotion.state == :requested and not @review.candidate_active}
+        id="candidate-gone"
+      >
+        The candidate no longer runs, so the promotion is withdrawn when it is next approved.
+      </.notice>
+
+      <.notice
+        :if={@review.promotion.state == :requested and not @review.requester_can_deploy}
+        id="requester-cannot-deploy"
+      >
+        Whoever asked for it no longer may deploy in {@review.promotion.environment.name}, and the
+        deployment would be theirs. Ask for the promotion again.
+      </.notice>
+
+      <.notice
+        :if={@review.promotion.state == :requested and @review.self and @review.four_eyes}
+        id="self-approval"
+      >
         You deployed this candidate or asked for its promotion, so with four eyes someone else
         approves it.
       </.notice>
@@ -169,6 +188,15 @@ defmodule EhosWeb.PromotionsLive do
         in {@review.promotion.environment.name}.
       </.notice>
 
+      <.notice
+        :if={@review.described && @review.described.grants_changed != []}
+        id="grants-changed"
+      >
+        These capabilities change kind or who may use them, so what everyone bound to a role that
+        holds them in {@review.promotion.environment.name} may do changes:
+        <.redescribed changes={@review.described.grants_changed} />
+      </.notice>
+
       <.list>
         <:item title="State">{@review.promotion.state}</:item>
         <:item title="Image">
@@ -181,6 +209,9 @@ defmodule EhosWeb.PromotionsLive do
             {@review.promotion.manifest_digest}
           </span>
         </:item>
+      </.list>
+
+      <.list :if={@review.there?}>
         <:item title="In force now">{@review.in_force || "none"}</:item>
         <:item title="Capabilities added">
           <.capability_list
@@ -193,6 +224,14 @@ defmodule EhosWeb.PromotionsLive do
             names={@review.diff.capabilities_removed}
             capabilities={@review.described.capabilities}
           />
+        </:item>
+        <:item title="Roles added">
+          <.role_list roles={@review.described.roles_added} />
+        </:item>
+        <:item title="Roles removed">
+          {if @review.diff.roles_removed == [],
+            do: "none",
+            else: Enum.join(@review.diff.roles_removed, ", ")}
         </:item>
         <:item title="Roles that grow">
           <.role_changes
@@ -208,11 +247,18 @@ defmodule EhosWeb.PromotionsLive do
             capabilities={@review.described.capabilities}
           />
         </:item>
+        <:item title="Labels, kinds and principals that change">
+          <.redescribed changes={@review.described.redescribed} />
+        </:item>
       </.list>
+
+      <p :if={not @review.there?} id="production-unseen" class="text-sm text-fg-tertiary">
+        What it changes in {@review.promotion.environment.name} is shown to those who act there.
+      </p>
 
       <div :if={@review.promotion.state == :requested} class="flex flex-wrap items-start gap-2 pt-2">
         <.button
-          :if={@review.approve? and not (@review.self and @review.four_eyes) and not @review.changed}
+          :if={@review.approvable?}
           variant="primary"
           id="approve"
           phx-click="approve"
@@ -262,10 +308,24 @@ defmodule EhosWeb.PromotionsLive do
 
   defp reason_form, do: to_form(%{"reason" => ""}, as: :refusal)
 
-  # EhosWeb.Authorize let in someone who may read the application's promotions.
+  # EhosWeb.Authorize let in someone who may read the application's promotions; one whose binding
+  # went while the page was open is sent away.
   defp load(socket) do
     %{current_scope: scope, application: application} = socket.assigns
-    {:ok, overview} = Promotions.overview(scope, application.name)
+
+    case Promotions.overview(scope, application.name) do
+      {:ok, overview} ->
+        loaded(socket, overview)
+
+      {:error, _reason} ->
+        socket
+        |> put_flash(:error, "You may no longer read its promotions.")
+        |> push_navigate(to: ~p"/")
+    end
+  end
+
+  defp loaded(socket, overview) do
+    %{current_scope: scope, application: application} = socket.assigns
 
     promotable =
       Enum.filter(
@@ -282,9 +342,10 @@ defmodule EhosWeb.PromotionsLive do
 
   @impl true
   def handle_params(%{"promotion" => id}, _uri, socket) do
-    case Promotions.review(socket.assigns.current_scope, id) do
-      {:ok, %{promotion: %{application_id: application_id}} = review}
-      when application_id == socket.assigns.application.id ->
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case Promotions.review(scope, id, application.id) do
+      {:ok, review} ->
         {:noreply, assign(socket, review: review, reason_form: reason_form())}
 
       _other ->
@@ -317,7 +378,7 @@ defmodule EhosWeb.PromotionsLive do
     end
   end
 
-  def handle_event("approve", %{"id" => id}, socket) do
+  def handle_event("approve", %{"id" => id}, socket) when is_binary(id) do
     case Promotions.approve(socket.assigns.current_scope, id) do
       {:ok, promotion} ->
         {:noreply,
@@ -333,23 +394,34 @@ defmodule EhosWeb.PromotionsLive do
     end
   end
 
-  def handle_event("refuse", %{"promotion" => id, "refusal" => %{"reason" => reason}}, socket) do
+  def handle_event("refuse", %{"promotion" => id} = params, socket) when is_binary(id) do
+    reason =
+      case params do
+        %{"refusal" => %{"reason" => reason}} -> reason
+        _none -> nil
+      end
+
     case Promotions.refuse(socket.assigns.current_scope, id, reason) do
       {:ok, _refused} -> {:noreply, socket |> put_flash(:info, "Refused.") |> reviewed(id)}
       {:error, reason} -> {:noreply, socket |> put_flash(:error, said(reason)) |> reviewed(id)}
     end
   end
 
-  def handle_event("withdraw", %{"id" => id}, socket) do
+  def handle_event("withdraw", %{"id" => id}, socket) when is_binary(id) do
     case Promotions.withdraw(socket.assigns.current_scope, id) do
       {:ok, _withdrawn} -> {:noreply, socket |> put_flash(:info, "Withdrawn.") |> reviewed(id)}
       {:error, reason} -> {:noreply, socket |> put_flash(:error, said(reason)) |> reviewed(id)}
     end
   end
 
+  # Anything else a client sends names nothing.
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   defp reviewed(socket, id) do
+    %{current_scope: scope, application: application} = socket.assigns
+
     review =
-      case Promotions.review(socket.assigns.current_scope, id) do
+      case Promotions.review(scope, id, application.id) do
         {:ok, review} -> review
         {:error, _reason} -> nil
       end
@@ -359,6 +431,9 @@ defmodule EhosWeb.PromotionsLive do
 
   defp review_path(application, id),
     do: ~p"/applications/#{application.name}/promotions?#{[promotion: id]}"
+
+  defp said(:would_be_refused),
+    do: "Production's deployment would be refused; ask again to see why."
 
   defp said({:would_be_refused, refusals}),
     do: "Production's deployment would be refused: #{Enum.join(refusals, "; ")}."

@@ -19,6 +19,8 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
 | POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote` |
+| GET | /api/v1/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions --waiting` |
+| GET | /api/v1/promotions/:id | EmpoweredHouse/ehos-tools#246, `ehosctl promotions show`, and `ehosctl approve` before it asks |
 | POST | /api/v1/promotions/:id/approve | EmpoweredHouse/ehos-tools#246, `ehosctl approve` |
 | POST | /api/v1/promotions/:id/refuse | EmpoweredHouse/ehos-tools#246, `ehosctl refuse` |
 | POST | /api/v1/promotions/:id/withdraw | EmpoweredHouse/ehos-tools#246, `ehosctl promote --withdraw` |
@@ -132,7 +134,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | person.read | `GET /api/v1/people`, `GET /api/v1/people/:id` |
 | person.rename | `PATCH /api/v1/people/:id` |
 | promotion.approve | `POST /api/v1/promotions/:id/approve` |
-| promotion.read | `GET /api/v1/applications/:name/promotions` |
+| promotion.read | `GET /api/v1/applications/:name/promotions` and `GET /api/v1/promotions/:id` |
 | promotion.refuse | `POST /api/v1/promotions/:id/refuse` |
 | promotion.request | `POST /api/v1/applications/:name/promotions` |
 | promotion.withdraw | `POST /api/v1/promotions/:id/withdraw`; a withdrawal by a newer request, or with a candidate no longer active, is the consequence of another decision ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)) |

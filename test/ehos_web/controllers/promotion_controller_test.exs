@@ -202,6 +202,26 @@ defmodule EhosWeb.PromotionControllerTest do
     assert %{"error" => "not_found"} = json_response(not_found, 404)
   end
 
+  test "what waits for an approver, and its review, are read as the console reads them", c do
+    %{"promotion" => %{"id" => id}} = json_response(request(build_conn(), c), 201)
+
+    waiting = build_conn() |> as(c.owner) |> get(~p"/api/v1/promotions")
+
+    assert %{"promotions" => [%{"id" => ^id, "application" => "ledger"}]} =
+             json_response(waiting, 200)
+
+    mine = build_conn() |> as(c.developer) |> get(~p"/api/v1/promotions")
+    assert %{"promotions" => []} = json_response(mine, 200)
+
+    review = build_conn() |> as(c.owner) |> get(~p"/api/v1/promotions/#{id}")
+
+    assert %{"there" => true, "approvable" => true, "authority" => "unchanged", "refusals" => []} =
+             json_response(review, 200)
+
+    stranger = build_conn() |> as(person_fixture()) |> get(~p"/api/v1/promotions/#{id}")
+    assert %{"error" => "forbidden"} = json_response(stranger, 403)
+  end
+
   test "an unknown promotion is not found", c do
     unknown =
       build_conn()

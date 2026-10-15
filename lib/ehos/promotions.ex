@@ -25,7 +25,7 @@ defmodule Ehos.Promotions do
   Every decision, refused as well as allowed, is in the audit record (D-39), as `promotion.*`.
   """
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, dynamic: 2]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
@@ -564,12 +564,18 @@ defmodule Ehos.Promotions do
 
   @doc """
   What deciding the promotion `id` would bind to, for someone who may read the application's
-  promotions, as `overview/3` says. Decides nothing and records nothing but a refusal
-  (`promotion.read`).
+  promotions, as `overview/3` says; with `application_id`, only a promotion of that application.
+  Production's side (its version, the authority against it, its refusals) is told only to someone
+  who holds `ehos.release.approve`, `ehos.application.deploy` or `ehos.application.register`
+  there. Decides nothing and records nothing but a refusal (`promotion.read`).
   """
-  @spec review(Scope.t() | nil, String.t()) :: {:ok, review()} | {:error, :forbidden | :not_found}
-  def review(scope, id) when is_binary(id) do
-    with {:ok, promotion} <- promotion(id) do
+  @spec review(Scope.t() | nil, term(), Ecto.UUID.t() | nil) ::
+          {:ok, review()} | {:error, :forbidden | :not_found}
+  def review(scope, id, application_id \\ nil)
+
+  def review(scope, id, application_id) when is_binary(id) do
+    with {:ok, promotion} <- promotion(id),
+         :ok <- of(promotion, application_id) do
       if reads?(scope, promotion.application) do
         {:ok, reviewed(scope, promotion)}
       else
@@ -585,22 +591,76 @@ defmodule Ehos.Promotions do
     end
   end
 
+  def review(_scope, _id, _application_id), do: {:error, :not_found}
+
+  # A page about one application reviews only its promotions.
+  defp of(_promotion, nil), do: :ok
+  defp of(%Promotion{application_id: id}, id), do: :ok
+  defp of(_promotion, _application_id), do: {:error, :not_found}
+
   defp reviewed(scope, promotion) do
-    application = promotion.application
-    environment = promotion.environment
     at = at(promotion)
     person = scope && scope.person
+    approve? = Authority.allowed?(person, @approve, at)
+
+    # Production's version, its authority against the candidate's and why it would refuse: told
+    # only to someone who acts there, as a request and a preview tell them (D-105).
+    there? =
+      approve? or Authority.allowed?(person, @deploy, at) or
+        Authority.allowed?(person, @register, at)
+
+    self =
+      person != nil and
+        person.id in [promotion.candidate.deployed_by_id, promotion.requested_by_id]
+
+    %{
+      promotion: promotion,
+      there?: there?,
+      four_eyes: four_eyes?(),
+      self: self,
+      approve?: approve?,
+      withdraw?:
+        person != nil and
+          (person.id == promotion.requested_by_id or Authority.allowed?(person, @deploy, at))
+    }
+    |> Map.merge(if there?, do: production_side(person, promotion, at), else: unseen())
+    |> approvable()
+  end
+
+  defp unseen do
+    %{
+      in_force: nil,
+      changed: false,
+      authority: nil,
+      diff: nil,
+      described: nil,
+      register: %{needed: false, held: false},
+      refusals: [],
+      requester_can_deploy: true,
+      candidate_active: true
+    }
+  end
+
+  defp production_side(person, promotion, at) do
+    application = promotion.application
+    environment = promotion.environment
     in_force = Applications.version_in_force(application, environment)
     from = in_force && ManifestVersion.authority(in_force)
     to = ManifestVersion.authority(promotion.manifest_version)
     authority = Applications.authority_change(in_force, promotion.authority_digest)
-    candidate = Repo.get!(Deployment, promotion.candidate_id)
-    {:ok, parsed} = parsed(promotion.manifest_version)
+    requested? = promotion.state == :requested
+
+    refusals =
+      if requested? do
+        {:ok, parsed} = parsed(promotion.manifest_version)
+        Deployments.refusals(environment, application, parsed)
+      else
+        []
+      end
 
     %{
-      promotion: promotion,
       in_force: in_force && in_force.digest,
-      changed: (in_force && in_force.digest) != promotion.in_force_digest,
+      changed: requested? and (in_force && in_force.digest) != promotion.in_force_digest,
       authority: authority,
       diff: Applications.diff(from, to),
       described: Applications.described_diff(from, to),
@@ -608,51 +668,76 @@ defmodule Ehos.Promotions do
         needed: authority == "changed",
         held: Authority.allowed?(person, @register, at)
       },
-      refusals:
-        if(promotion.state == :requested,
-          do: Deployments.refusals(environment, application, parsed),
-          else: []
-        ),
-      four_eyes: four_eyes?(),
-      self: person != nil and person.id in [candidate.deployed_by_id, promotion.requested_by_id],
-      approve?: Authority.allowed?(person, @approve, at),
-      withdraw?:
-        person != nil and
-          (person.id == promotion.requested_by_id or Authority.allowed?(person, @deploy, at))
+      refusals: refusals,
+      requester_can_deploy: requested? and match?({:ok, _}, requester(promotion, at)),
+      candidate_active: promotion.candidate.state == :active
     }
+  end
+
+  # Whether an approval by the reader would be taken today, as `approved/4` decides it: the
+  # button is offered only then.
+  defp approvable(review) do
+    checks = [
+      review.there? and review.approve?,
+      review.promotion.state == :requested,
+      not (review.self and review.four_eyes),
+      not review.changed and review.refusals == [],
+      review.requester_can_deploy and review.candidate_active,
+      not review.register.needed or review.register.held
+    ]
+
+    Map.put(review, :approvable?, Enum.all?(checks))
   end
 
   @doc """
   The promotions waiting for an approval `scope` may give: requested, to a production environment
-  where it holds `ehos.release.approve` for the application, oldest first.
+  where it holds `ehos.release.approve` for the application, oldest first. With four eyes, not
+  those it asked for or whose candidate it deployed.
   """
   @spec waiting(Scope.t() | nil) :: [Promotion.t()]
   def waiting(%Scope{person: %Person{} = person}) do
-    held = Authority.scopes(person, @approve)
+    case Authority.scopes(person, @approve) do
+      [] ->
+        []
 
-    Repo.all(
-      from p in Promotion,
-        where: p.state == :requested,
-        order_by: [asc: p.inserted_at],
-        preload: [:application, :environment, candidate: :environment]
-    )
-    |> Enum.filter(fn promotion ->
-      Enum.any?(held, &reaches?(&1, promotion))
-    end)
+      held ->
+        query =
+          from p in Promotion,
+            join: d in assoc(p, :candidate),
+            as: :candidate,
+            where: p.state == :requested,
+            where: ^Enum.reduce(held, false, &reached/2),
+            order_by: [asc: p.inserted_at],
+            preload: [:application, :environment, candidate: :environment]
+
+        query
+        |> without_own(person, four_eyes?())
+        |> Repo.all()
+    end
   end
 
   def waiting(_scope), do: []
 
-  defp reaches?(:platform, _promotion), do: true
-  defp reaches?({:application, id}, %Promotion{application_id: id}), do: true
+  # Each scope the approval is held at, as a condition on a promotion.
+  defp reached(:platform, _conditions), do: true
 
-  defp reaches?({:application, id, environment_id}, %Promotion{
-         application_id: id,
-         environment_id: environment_id
-       }),
-       do: true
+  defp reached({:application, id}, conditions),
+    do: dynamic([p], ^conditions or p.application_id == ^id)
 
-  defp reaches?(_scope, _promotion), do: false
+  defp reached({:application, id, environment_id}, conditions),
+    do:
+      dynamic(
+        [p],
+        ^conditions or (p.application_id == ^id and p.environment_id == ^environment_id)
+      )
+
+  defp without_own(query, person, true),
+    do:
+      from([p, candidate: d] in query,
+        where: p.requested_by_id != ^person.id and d.deployed_by_id != ^person.id
+      )
+
+  defp without_own(query, _person, false), do: query
 
   defp reads?(scope, application) do
     principal = scope && scope.person

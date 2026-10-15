@@ -515,6 +515,47 @@ defmodule Ehos.PromotionsTest do
       assert [_refused] = events("promotion.read", :refused)
     end
 
+    test "tells production's side only to someone who acts there", c do
+      Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
+      elsewhere = person_fixture()
+      bind_role(elsewhere, "ehos.process_owner", {:application, c.application.id, c.ephemeral.id})
+
+      assert {:ok, review} = Promotions.review(Scope.for_person(elsewhere), c.promotion.id)
+      refute review.there?
+      assert review.refusals == [] and review.diff == nil and review.in_force == nil
+      refute review.approvable?
+
+      assert {:ok, %{there?: true, refusals: [_refusal]}} =
+               Promotions.review(c.owner, c.promotion.id)
+    end
+
+    test "is approvable only when the approval would be taken", c do
+      # The authority changes, and the owner does not hold ehos.application.register.
+      assert {:ok, %{approvable?: false, register: %{needed: true, held: false}}} =
+               Promotions.review(c.owner, c.promotion.id)
+
+      bind_role(
+        c.owner_person,
+        "ehos.application_administrator",
+        {:application, c.application.id}
+      )
+
+      assert {:ok, %{approvable?: true}} = Promotions.review(c.owner, c.promotion.id)
+
+      Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
+
+      assert {:ok, %{approvable?: false, changed: false}} =
+               Promotions.review(c.owner, c.promotion.id)
+    end
+
+    test "is only of the application named, when one is", c do
+      assert Promotions.review(c.owner, c.promotion.id, Ecto.UUID.generate()) ==
+               {:error, :not_found}
+
+      assert {:ok, _review} = Promotions.review(c.owner, c.promotion.id, c.application.id)
+      assert Promotions.review(c.owner, %{"not" => "an id"}) == {:error, :not_found}
+    end
+
     test "says nothing production would refuse of a decided one", c do
       {:ok, _} = Promotions.refuse(c.owner, c.promotion.id, "no")
       Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
@@ -545,9 +586,23 @@ defmodule Ehos.PromotionsTest do
       assert Promotions.waiting(Scope.governance()) == []
     end
 
+    test "does not wait for its own requester or deployer, with four eyes", c do
+      bind_role(c.developer.person, "ehos.process_owner", {:application, c.application.id})
+      assert Promotions.waiting(c.developer) == []
+      assert [%Promotion{}] = Promotions.waiting(c.owner)
+    end
+
     test "is withdrawn by someone else who may deploy there, saying in which capacity", c do
+      deployer = person_fixture()
+
+      bind_role(
+        deployer,
+        "ehos.application_administrator",
+        {:application, c.application.id, c.production.id}
+      )
+
       assert {:ok, %Promotion{reason: "withdrawn by someone who may deploy there"}} =
-               Promotions.withdraw(c.admin, c.promotion.id)
+               Promotions.withdraw(Scope.for_person(deployer), c.promotion.id)
     end
 
     test "approved, decides a deployment the cluster may still refuse", c do

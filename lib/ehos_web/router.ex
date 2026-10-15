@@ -184,6 +184,8 @@ defmodule EhosWeb.Router do
       # D-105 (#515): an application's candidates, and their promotions to production.
       get "/applications/:name/promotions", PromotionController, :index
       post "/applications/:name/promotions", PromotionController, :create
+      get "/promotions", PromotionController, :waiting
+      get "/promotions/:id", PromotionController, :show
       post "/promotions/:id/approve", PromotionController, :approve
       post "/promotions/:id/refuse", PromotionController, :refuse
       post "/promotions/:id/withdraw", PromotionController, :withdraw
