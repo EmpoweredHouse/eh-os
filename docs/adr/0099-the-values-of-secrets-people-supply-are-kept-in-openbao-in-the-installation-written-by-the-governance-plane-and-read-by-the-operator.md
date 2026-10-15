@@ -9,9 +9,10 @@ consulted: [OpenBao 2.7.1's changelog and documentation; openbao-helm 0.30.3; th
 
 *Amended by [D-104](0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md) (accepted, 15 October
 2026):* driver 4 reads "The part facing the world reads no value, and no interface returns one; the
-part that reads opens no port", and a compromised governance plane can deploy a workload that is
-given a value, so it reaches values as it reaches a workload's database; it is not contained for
-them (#508).
+part that reads opens no port"; the first consequence says the governance plane has no role that
+reads a value and no interface that returns one; and a compromised governance plane can deploy a
+workload that is given a value, so it reaches values as it reaches a workload's database, and EHOS's
+own record does not show it: it is not contained for them (#508).
 
 Amends [D-56](0056-what-a-workload-is-given-at-start.md): a workload is also given the secrets it
 declares ("How a value reaches a workload").
