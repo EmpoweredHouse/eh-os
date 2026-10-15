@@ -19,8 +19,8 @@ defmodule EhosWeb.PromotionController do
   | --- | --- |
   | 403 | The caller does not hold what the decision needs there (`needs` says which), or is not a person |
   | 404 | No such application, environment, candidate or promotion |
-  | 409 | `not_a_candidate`, `not_production`, `would_be_refused` (with `refusals`), `not_requested`, `candidate_gone`, `self_approval`, `changed`, or a refusal of production's deployment as `POST /api/v1/deployments` names it |
-  | 422 | A parameter is missing, or the reason is not text of at most 1024 characters |
+  | 409 | `not_a_candidate`, `not_production`, `would_be_refused` (with `refusals`), `not_requested`, `candidate_gone`, `self_approval`, `requester_cannot_deploy`, `changed`, or a refusal of production's deployment as `POST /api/v1/deployments` names it (`conflict` for one it does not name) |
+  | 422 | `invalid`: a parameter is missing, a refusal's reason is not text of 1 to 1024 characters, or the candidate's manifest is refused, with its reasons |
   | 503 | `secrets_unavailable`: the secret store did not answer, and the manifest declares secrets |
 
   A refusal answers `{"error", "message"}`, `docs/refusals.md`'s code and its sentence; every

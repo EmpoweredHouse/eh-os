@@ -171,9 +171,12 @@ defmodule Ehos.Promotions do
       end)
 
     case decided do
-      # Production changed between the two checks: said with its reasons as now.
+      # Production changed between the two checks; when it changed back, the record has the reasons.
       {:error, :would_be_refused} ->
-        {:error, {:would_be_refused, Deployments.refusals(environment, application, parsed)}}
+        case Deployments.refusals(environment, application, parsed) do
+          [] -> {:error, :would_be_refused}
+          refusals -> {:error, {:would_be_refused, refusals}}
+        end
 
       decided ->
         decided
@@ -198,6 +201,9 @@ defmodule Ehos.Promotions do
     with :ok <- person(scope),
          :ok <- allowed(scope, @deploy, at),
          :ok <- production(environment),
+         # As a deployment does: the environment's row shared first, so a removal waits for the
+         # request or is seen by it (D-58), then the application's.
+         {:ok, environment} <- current(environment),
          _application = Applications.lock_application(application.id),
          {:ok, candidate} <- candidate(application, candidate.id, :locked),
          :ok <- would_be_allowed(environment, application, parsed) do
@@ -668,6 +674,13 @@ defmodule Ehos.Promotions do
     case Repo.one(query) do
       %Deployment{} = candidate -> {:ok, candidate}
       nil -> {:error, :not_a_candidate}
+    end
+  end
+
+  defp current(environment) do
+    case Environments.lock_current(environment.id, :share) do
+      %Environment{} = current -> {:ok, current}
+      nil -> {:error, :not_found}
     end
   end
 
