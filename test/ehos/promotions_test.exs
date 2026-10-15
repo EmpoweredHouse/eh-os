@@ -523,7 +523,16 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, review} = Promotions.review(Scope.for_person(elsewhere), c.promotion.id)
       refute review.there?
       assert review.refusals == [] and review.diff == nil and review.in_force == nil
+      assert review.requester_can_deploy == nil
+      assert review.candidate_active
       refute review.approvable?
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id),
+        set: [state: :superseded]
+      )
+
+      assert {:ok, %{candidate_active: false}} =
+               Promotions.review(Scope.for_person(elsewhere), c.promotion.id)
 
       assert {:ok, %{there?: true, refusals: [_refusal]}} =
                Promotions.review(c.owner, c.promotion.id)

@@ -161,7 +161,7 @@ defmodule EhosWeb.PromotionsLive do
       </.notice>
 
       <.notice
-        :if={@review.promotion.state == :requested and not @review.requester_can_deploy}
+        :if={@review.promotion.state == :requested and @review.requester_can_deploy == false}
         id="requester-cannot-deploy"
       >
         Whoever asked for it no longer may deploy in {@review.promotion.environment.name}, and the
@@ -359,7 +359,8 @@ defmodule EhosWeb.PromotionsLive do
   def handle_params(_params, _uri, socket), do: {:noreply, assign(socket, :review, nil)}
 
   @impl true
-  def handle_event("request", %{"candidate" => candidate, "environment" => environment}, socket) do
+  def handle_event("request", %{"candidate" => candidate, "environment" => environment}, socket)
+      when is_binary(candidate) and is_binary(environment) do
     %{current_scope: scope, application: application} = socket.assigns
 
     case Promotions.request(scope, application.name, candidate, environment) do

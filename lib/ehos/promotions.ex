@@ -619,6 +619,8 @@ defmodule Ehos.Promotions do
       four_eyes: four_eyes?(),
       self: self,
       approve?: approve?,
+      # Whether the candidate runs is the application's, which its overview lists to every reader.
+      candidate_active: promotion.candidate.state == :active,
       withdraw?:
         person != nil and
           (person.id == promotion.requested_by_id or Authority.allowed?(person, @deploy, at))
@@ -636,8 +638,7 @@ defmodule Ehos.Promotions do
       described: nil,
       register: %{needed: false, held: false},
       refusals: [],
-      requester_can_deploy: true,
-      candidate_active: true
+      requester_can_deploy: nil
     }
   end
 
@@ -669,8 +670,8 @@ defmodule Ehos.Promotions do
         held: Authority.allowed?(person, @register, at)
       },
       refusals: refusals,
-      requester_can_deploy: requested? and match?({:ok, _}, requester(promotion, at)),
-      candidate_active: promotion.candidate.state == :active
+      # Asked only of a promotion that waits: nil once it is decided.
+      requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at))
     }
   end
 
@@ -682,7 +683,7 @@ defmodule Ehos.Promotions do
       review.promotion.state == :requested,
       not (review.self and review.four_eyes),
       not review.changed and review.refusals == [],
-      review.requester_can_deploy and review.candidate_active,
+      review.requester_can_deploy == true and review.candidate_active,
       not review.register.needed or review.register.held
     ]
 
