@@ -164,6 +164,9 @@ defmodule EhosWeb.EhosYamlLive do
       <:item :if={EhosYaml.needs_people?(@model.version)} title="needs.people">
         <span id="check-people">{people(@model.people)}</span>
       </:item>
+      <:item :if={EhosYaml.needs_secrets?(@model.version)} title="needs.secrets">
+        <span id="check-secrets">{secrets(@model.secrets)}</span>
+      </:item>
       <:item title="sign_in">
         <span id="check-sign-in">{sign_in(@model.sign_in)}</span>
       </:item>
@@ -285,6 +288,19 @@ defmodule EhosWeb.EhosYamlLive do
     do:
       "Its pages sign people in, with credentials for its own application and, once each " <>
         "agrees, for #{Enum.join(applications, ", ")}."
+
+  # D-99: each secret as the variable the workload is given, and its version when it is pinned.
+  defp secrets([]), do: "None: the workload is given no secret."
+
+  defp secrets(secrets) do
+    given =
+      Enum.map_join(secrets, ", ", fn secret ->
+        variable = String.upcase(secret.name)
+        if secret.version, do: "#{variable} (version #{secret.version})", else: variable
+      end)
+
+    "Given as #{given}, from each environment's value or its template's default."
+  end
 
   defp database(nil), do: "None: the workload needs no database."
 

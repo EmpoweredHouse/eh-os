@@ -492,7 +492,7 @@ defmodule Ehos.Applications.EhosYamlTest do
       for version <- EhosYaml.versions() do
         {:ok, schema} = EhosYaml.schema(version)
         keys = schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
-        assert keys -- ~w(database people) == [], version
+        assert keys -- ~w(database people secrets) == [], version
       end
     end
 
@@ -575,6 +575,78 @@ defmodule Ehos.Applications.EhosYamlTest do
       v3 = put_in(v3, ["needs", "database"], database)
       assert {:ok, model} = EhosYaml.read(v3)
       refute Map.has_key?(EhosYaml.to_map(model)["needs"]["database"], "seed")
+    end
+
+    @tag evidence: "D-99"
+    test "a v4 file's secrets are read with their pins, shown, and v3 has no such key" do
+      base = %{"health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}}
+
+      v4 =
+        Map.merge(base, %{
+          "schema" => "ehos.yaml/v4",
+          "needs" => %{
+            "secrets" => [%{"name" => "smtp_password"}, %{"name" => "api_key", "version" => 3}]
+          }
+        })
+
+      assert {:ok, %EhosYaml{secrets: secrets} = model} = EhosYaml.read(v4)
+
+      assert secrets == [
+               %EhosYaml.Secret{name: "smtp_password", version: nil},
+               %EhosYaml.Secret{name: "api_key", version: 3}
+             ]
+
+      assert EhosYaml.to_map(model)["needs"]["secrets"] == [
+               %{"name" => "smtp_password", "version" => nil},
+               %{"name" => "api_key", "version" => 3}
+             ]
+
+      assert {:ok, %EhosYaml{secrets: []}} =
+               EhosYaml.read(Map.put(base, "schema", "ehos.yaml/v4"))
+
+      v3 = Map.put(v4, "schema", "ehos.yaml/v3")
+      assert {:error, [%{path: "needs.secrets"}]} = EhosYaml.read(v3)
+    end
+
+    @tag evidence: "D-99"
+    test "a secret's name is a word no variable EHOS gives has, each once, and its pin a version" do
+      base = %{
+        "schema" => "ehos.yaml/v4",
+        "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+      }
+
+      for secret <- [
+            %{"name" => "SMTP"},
+            %{"name" => "1key"},
+            %{"name" => String.duplicate("a", 64)},
+            %{"name" => "database_url"},
+            %{"name" => "ehos_issuer"},
+            %{"name" => "phx_host"},
+            %{"name" => "otel_endpoint"},
+            %{"name" => "pgpassword"},
+            %{"name" => "secret_key_base"},
+            %{"name" => "key", "version" => 0},
+            %{"name" => "key", "version" => "1"},
+            %{"name" => "key", "value" => "inline"},
+            %{"version" => 1}
+          ] do
+        document = Map.put(base, "needs", %{"secrets" => [secret]})
+
+        assert {:error, [%{path: "needs.secrets[0]" <> _} | _]} = EhosYaml.read(document),
+               inspect(secret)
+      end
+
+      twice =
+        Map.put(base, "needs", %{
+          "secrets" => [%{"name" => "key"}, %{"name" => "key", "version" => 2}]
+        })
+
+      assert {:error,
+              [%{path: "needs.secrets[1].name", message: "is also the name of needs.secrets[0]"}]} =
+               EhosYaml.read(twice)
+
+      many = Map.put(base, "needs", %{"secrets" => for(i <- 1..33, do: %{"name" => "key#{i}"})})
+      assert {:error, [%{path: "needs.secrets"}]} = EhosYaml.read(many)
     end
 
     test "the generator adds the application only when the file names none", %{model: model} do

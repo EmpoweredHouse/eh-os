@@ -76,6 +76,14 @@
           "enum": [
             "read"
           ]
+        },
+        "secrets": {
+          "description": "The secrets the workload is given, each as an environment variable named after it in upper case: `smtp_password` becomes `SMTP_PASSWORD` (D-99). People set each value per environment, or as a template's default for its ephemeral environments; a deployment is refused while a secret it names has none there. Each name once.",
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/secret"
+          }
         }
       }
     },
@@ -129,6 +137,35 @@
     }
   },
   "$defs": {
+    "secret": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "description": "The secret's name: a lowercase word of at most 63 letters, digits and underscores, starting with a letter, and not one EHOS gives every workload or PostgreSQL's client reads (`ehos_*`, `database_*`, `phx_*`, `otel_*`, `pg*`, `secret_key_base`).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,62}$",
+          "not": {
+            "anyOf": [
+              {
+                "pattern": "^(ehos_|database_|phx_|otel_|pg)"
+              },
+              {
+                "const": "secret_key_base"
+              }
+            ]
+          }
+        },
+        "version": {
+          "description": "The version the workload is given, kept through every rotation (FM-25). Without it, the newest, and a rotation gives the workload the new one.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
     "serve": {
       "type": "object",
       "additionalProperties": false,
