@@ -22,7 +22,9 @@ defmodule EhosWeb.DeploymentController do
   would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
   the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the
   environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`,
-  and 404 for a name no environment has, neither of them a decision recorded (P-4, #373).
+  and 404 for a name no environment has, neither of them a decision recorded (P-4, #373); 409
+  `promotion_required`, recorded as `deployment.preview`, for a production environment, which only
+  a promotion reaches (D-105).
 
   `GET /api/v1/applications/:name/environments/:environment/deployments` answers 200 with what the
   application's page shows of the environment (`Ehos.Deployments.history_named/4`, #413): the

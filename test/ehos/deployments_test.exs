@@ -247,7 +247,22 @@ defmodule Ehos.DeploymentsTest do
 
       assert preview.refusals == [
                "needs.database: #{resource.name}, bound in #{c.target.name}, does not " <>
-                 "serve non_production environments"
+                 "serve non-production environments"
+             ]
+    end
+
+    # D-57 from production's side: what a promotion's request checks (D-105).
+    @tag evidence: "D-57"
+    test "production bound to a non-production database is refused, as a promotion is told", c do
+      production = environment_fixture(%{type: "production"})
+      resource = resource_fixture(serves: :non_production)
+      default_binding_fixture(production, resource)
+      {:ok, parsed} = Applications.Manifest.parse(Jason.encode!(v2()))
+      application = Repo.get!(Applications.Application, c.in_force.application_id)
+
+      assert Deployments.refusals(production, application, parsed) == [
+               "needs.database: #{resource.name}, bound in #{production.name}, does not " <>
+                 "serve production environments"
              ]
     end
 

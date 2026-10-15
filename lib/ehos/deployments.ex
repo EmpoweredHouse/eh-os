@@ -338,8 +338,8 @@ defmodule Ehos.Deployments do
 
       {:error, {:across_the_line, resource}} ->
         {:refused,
-         "#{resource.name}, bound in #{name}, does not serve #{Resources.serves(environment)} " <>
-           "environments"}
+         "#{resource.name}, bound in #{name}, does not serve " <>
+           "#{String.replace(to_string(Resources.serves(environment)), "_", "-")} environments"}
 
       {:error, {:schema_taken, schema}} ->
         {:refused, "the schema #{schema} is another binding's"}
