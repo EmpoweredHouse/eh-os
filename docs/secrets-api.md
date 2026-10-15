@@ -77,9 +77,12 @@ OpenBao is down, and restarts with it. Once a rollout is done, the Secrets it no
 Setting a secret moves each deployment in force whose secrets now resolve otherwise: one given it
 without a pin, or one given its template's default when the environment's own value is first set.
 Each is a deployment of its own, with the same image and manifest and its secrets resolved again,
-recorded as `deployment.rotate`, and its workload rolls; `rotated` names them. A deployment that
-pinned a version keeps it. What a setting did not move, because its process stopped first, the
-governance plane moves on its next pass, as its own decision.
+recorded as `deployment.rotate`, and its workload rolls; `rotated` names them. A setting moves
+the deployments where it was made: the environment's, or those of the ephemeral environments made
+from the template. A deployment that pinned a version keeps it. What a setting did not move,
+because its process stopped first, the governance plane moves on its next pass, as its own
+decision. A rotation that failed, such as one whose workload cannot start with the new value, is
+not rolled out again until the secret is set again or the application is deployed.
 
 ## Refusals
 

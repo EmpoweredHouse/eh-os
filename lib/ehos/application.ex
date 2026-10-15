@@ -65,7 +65,8 @@ defmodule Ehos.Application do
       {DynamicSupervisor,
        name: Ehos.Telemetry.FollowerSupervisor, strategy: :one_for_one, max_children: 200},
       # D-99: the writes of the deployments a secret's setting moved, after the decisions.
-      {Task.Supervisor, name: Ehos.Deployments.Rotations},
+      # At most so many at once; past it, the poller writes what they would have.
+      {Task.Supervisor, name: Ehos.Deployments.Rotations, max_children: 8},
       EhosWeb.Endpoint
     ] ++ health_server() ++ poller() ++ expirer() ++ pruner()
   end

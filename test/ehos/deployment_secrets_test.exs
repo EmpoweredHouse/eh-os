@@ -434,5 +434,104 @@ defmodule Ehos.DeploymentSecretsTest do
       assert event.details["replaces"] == first.id
       assert Deployments.rotate_lagging() == []
     end
+
+    test "that failed is not decided again until the secret is set again", c do
+      :ok = set(c, {:environment, c.production.name}, "smtp_password")
+      {:ok, _running} = deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+      assert_received {:deployment, _running}
+
+      # The cluster refuses the rotation's write.
+      ClusterMock
+      |> stub(:apply_deployment, fn _spec -> {:error, :timeout} end)
+      |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.production.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert Enum.find_value(1..100, fn _ ->
+               Process.sleep(10)
+               Repo.reload!(rotated).state == :failed
+             end)
+
+      assert Deployments.rotate_lagging() == []
+      assert length(rotations(:allowed)) == 1
+    end
+
+    test "of one environment's secret moves none in another, which the governance plane's pass does",
+         c do
+      staging = environment_fixture(%{type: "production"})
+      default_binding_fixture(staging, resource_fixture(serves: :production))
+      :ok = set(c, {:environment, c.production.name}, "smtp_password")
+      :ok = set(c, {:environment, staging.name}, "smtp_password")
+      {:ok, production} = deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+      assert_received {:deployment, _production}
+
+      # Production lags, as a setting whose rotation was cut short leaves it.
+      secret = Repo.one!(from s in Secrets.Secret, where: s.environment_id == ^c.production.id)
+
+      Repo.insert!(%Secrets.Version{
+        secret_id: secret.id,
+        version: 2,
+        set_by_id: c.admin.person.id
+      })
+
+      secret |> Ecto.Changeset.change(current_version: 2) |> Repo.update!()
+
+      assert {:ok, %{rotated: []}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, staging.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert [rotated] = Deployments.rotate_lagging()
+      assert rotated.environment_id == production.environment_id
+      written_by_rotation(rotated)
+    end
+
+    test "keeps a pinned secret as it is given, though its version is no longer kept", c do
+      :ok = set(c, {:environment, c.production.name}, "api_key")
+      :ok = set(c, {:environment, c.production.name}, "smtp_password")
+
+      {:ok, first} =
+        deploy(
+          c.admin,
+          c.production,
+          declaring([%{"name" => "api_key", "version" => 1}, %{"name" => "smtp_password"}])
+        )
+
+      assert_received {:deployment, _first}
+
+      Repo.delete_all(
+        from v in Secrets.Version,
+          where:
+            v.version == 1 and
+              v.secret_id in subquery(
+                from s in Secrets.Secret, where: s.name == "api_key", select: s.id
+              )
+      )
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.production.name},
+                 "smtp_password",
+                 @value
+               )
+
+      [api_key, smtp] = rotated.spec["secrets"]
+      assert api_key == hd(first.spec["secrets"])
+      assert smtp["version"] == 2
+      written_by_rotation(rotated)
+    end
   end
 end

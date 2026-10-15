@@ -548,26 +548,31 @@ defmodule Ehos.Deployments do
   end
 
   @doc """
-  Moves each deployment of `application_id` in force whose secrets resolve otherwise now than when
-  it was decided to what they resolve to (D-99): a secret it is given unpinned set again, or the
-  environment's own value set where it was given its template's default. A pinned version is kept
-  (FM-25). Each is a deployment of its own, recorded as `deployment.rotate` by `scope`: the latest
-  in force there, with the same image and manifest and the secrets resolved again, decided under
-  the locks a deployment takes. Nothing is recorded for one that has nothing to move.
+  Moves each deployment of `application_id` in force in `environment_ids` whose unpinned secrets
+  resolve otherwise now than when it was decided (D-99): a secret it is given unpinned set again,
+  or the environment's own value set where it was given its template's default. A pinned version
+  is kept as it is (FM-25). Each is a deployment of its own, recorded as `deployment.rotate` by
+  `scope`: the latest in force there, with the same image and manifest and those secrets resolved
+  again, decided under the locks a deployment takes. Nothing is recorded for one that has nothing
+  to move, nor for one whose latest deployment was already given the same and did not stay in
+  force: a value its workload cannot start with is not rolled out again until it is set again.
 
-  The decisions are made here; their objects are written by a task, and by the poller when that
-  task did not (D-65). Returns the deployments made.
+  A setting moves the deployments where it was made, which its setter may manage: the
+  environment's, or its template's ephemeral environments'. The decisions are made here; their
+  objects are written by a task, and by the poller when that task did not (D-65). Returns the
+  deployments made.
   """
-  @spec rotate(Scope.t(), Ecto.UUID.t()) :: [Deployment.t()]
-  def rotate(%Scope{} = scope, application_id) when is_binary(application_id),
-    do: scope |> rotated_all(lagging(application_id)) |> realised_later()
+  @spec rotate(Scope.t(), Ecto.UUID.t(), [Ecto.UUID.t()]) :: [Deployment.t()]
+  def rotate(%Scope{} = scope, application_id, environment_ids)
+      when is_binary(application_id) and is_list(environment_ids),
+      do: scope |> rotated_all(lagging(application_id, environment_ids)) |> realised_later()
 
   @doc """
   `rotate/2` for every application, as the governance plane's own decision (`Scope.governance/0`):
   the poller's pass finishes what a setting's rotation did not (D-65, D-99).
   """
   @spec rotate_lagging() :: [Deployment.t()]
-  def rotate_lagging, do: Scope.governance() |> rotated_all(lagging(nil)) |> realised_later()
+  def rotate_lagging, do: Scope.governance() |> rotated_all(lagging(nil, nil)) |> realised_later()
 
   defp rotated_all(scope, pairs) do
     for {application_id, environment_id} <- pairs,
@@ -580,17 +585,20 @@ defmodule Ehos.Deployments do
   defp realised_later([]), do: []
 
   defp realised_later(deployments) do
-    {:ok, _task} =
-      Task.Supervisor.start_child(Ehos.Deployments.Rotations, fn ->
-        Enum.each(deployments, &realised/1)
-      end)
+    case Task.Supervisor.start_child(Ehos.Deployments.Rotations, fn ->
+           Enum.each(deployments, &realised/1)
+         end) do
+      {:ok, _task} -> :ok
+      # At its bound: the poller writes them once they are pending_after old.
+      {:error, :max_children} -> :ok
+    end
 
     deployments
   end
 
   # Each application and environment with a deployment in force given a secret unpinned at an older
   # version than the secret's, or a template's default where the environment now has its own.
-  defp lagging(application_id) do
+  defp lagging(application_id, environment_ids) do
     %{rows: rows} =
       Repo.query!(
         """
@@ -598,6 +606,7 @@ defmodule Ehos.Deployments do
         FROM deployments d
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.spec->'secrets', '[]'::jsonb)) r
         WHERE d.state = ANY($1) AND ($2::uuid IS NULL OR d.application_id = $2)
+          AND ($3::uuid[] IS NULL OR d.environment_id = ANY($3))
           AND r->>'pinned' = 'false'
           AND (
             EXISTS (SELECT 1 FROM secrets s
@@ -610,7 +619,8 @@ defmodule Ehos.Deployments do
         """,
         [
           Enum.map(@in_force, &Atom.to_string/1),
-          application_id && Ecto.UUID.dump!(application_id)
+          application_id && Ecto.UUID.dump!(application_id),
+          environment_ids && Enum.map(environment_ids, &Ecto.UUID.dump!/1)
         ]
       )
 
@@ -618,23 +628,67 @@ defmodule Ehos.Deployments do
         do: {Ecto.UUID.load!(application_id), Ecto.UUID.load!(environment_id)}
   end
 
-  # Under a deployment's locks: the latest deployment in force there, and its secrets resolved
-  # again; recorded only when they resolve otherwise.
+  # Asked first without a lock, so a pair with nothing to move takes none; then decided under a
+  # deployment's locks, asked again.
   defp rotated(scope, application_id, environment_id) do
-    Repo.transact(fn ->
-      with %Deployment{object: object} <- latest_in_force(application_id, environment_id),
-           {:ok, environment} <- held(%Environment{id: environment_id}, object),
-           %Deployment{} = latest <- latest_in_force(application_id, environment_id),
-           application = Repo.get!(Application, application_id),
-           declared = declared_secrets(latest.spec),
-           {:ok, secrets} <- Secrets.resolve(application, environment, declared, lock: true),
-           spec = Cluster.put_secrets(latest.spec, secrets),
-           true <- spec != latest.spec do
-        rotation_decided(scope, latest, spec)
-      else
-        _nothing -> {:ok, nil}
-      end
-    end)
+    with %Deployment{} = latest <- latest_in_force(application_id, environment_id),
+         %Environment{} = environment <- Repo.get(Environment, environment_id),
+         {:ok, _spec} <- rotated_spec(latest, environment, lock: false) do
+      Repo.transact(fn ->
+        with {:ok, environment} <- held(environment, latest.object),
+             %Deployment{} = latest <- latest_in_force(application_id, environment_id),
+             {:ok, spec} <- rotated_spec(latest, environment, lock: true) do
+          rotation_decided(scope, latest, spec)
+        else
+          _nothing -> {:ok, nil}
+        end
+      end)
+    else
+      _nothing -> {:ok, nil}
+    end
+  end
+
+  # The spec of `latest` with its unpinned secrets resolved again, its pinned ones as they are, when
+  # that moves anything and its pair's latest deployment, in force or not, was not given it already.
+  defp rotated_spec(latest, environment, opts) do
+    application = %Application{id: latest.application_id}
+    {pinned, unpinned} = Enum.split_with(latest.spec["secrets"] || [], & &1["pinned"])
+    declared = for secret <- unpinned, do: %EhosYaml.Secret{name: secret["name"]}
+
+    with {:ok, resolved} <- Secrets.resolve(application, environment, declared, opts),
+         spec = Cluster.put_secrets(latest.spec, Enum.map(pinned, &kept_secret/1) ++ resolved),
+         true <- spec != latest.spec,
+         false <- tried?(latest, spec) do
+      {:ok, spec}
+    else
+      _nothing -> :unchanged
+    end
+  end
+
+  defp kept_secret(secret),
+    do: %{
+      name: secret["name"],
+      path: secret["path"],
+      version: secret["version"],
+      version_id: secret["versionId"],
+      pinned: true
+    }
+
+  # A rotation already decided with this spec that failed, or one superseded meanwhile, is not
+  # decided again: only a later setting, or a deployment, moves the pair on.
+  defp tried?(latest, spec) do
+    newest =
+      Repo.one(
+        from d in Deployment,
+          where:
+            d.application_id == ^latest.application_id and
+              d.environment_id == ^latest.environment_id,
+          order_by: [desc: d.inserted_at, desc: d.id],
+          limit: 1
+      )
+
+    newest.id != latest.id and
+      Map.delete(newest.spec || %{}, "deployment") == Map.delete(spec, "deployment")
   end
 
   defp rotation_decided(scope, latest, spec) do
@@ -658,17 +712,6 @@ defmodule Ehos.Deployments do
         order_by: [desc: d.inserted_at, desc: d.id],
         limit: 1
     )
-  end
-
-  # What the deployment's manifest declared, as its spec keeps it: each name, and its version when
-  # pinned.
-  defp declared_secrets(spec) do
-    for secret <- spec["secrets"] || [] do
-      %EhosYaml.Secret{
-        name: secret["name"],
-        version: if(secret["pinned"], do: secret["version"])
-      }
-    end
   end
 
   defp rotation(scope, latest, spec) do

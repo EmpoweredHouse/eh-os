@@ -110,7 +110,8 @@ defmodule Ehos.Secrets do
   # After the setting has committed: what goes wrong moving the deployments leaves the setting as
   # it is, told, and the poller's pass moves them (Ehos.Deployments.rotate_lagging/0).
   defp rotated({:ok, %{secret: secret} = set}, scope) do
-    {:ok, Map.put(set, :rotated, Ehos.Deployments.rotate(scope, secret.application_id))}
+    rotated = Ehos.Deployments.rotate(scope, secret.application_id, where_set(secret))
+    {:ok, Map.put(set, :rotated, rotated)}
   rescue
     exception ->
       Logger.error(
@@ -118,9 +119,25 @@ defmodule Ehos.Secrets do
       )
 
       {:ok, Map.put(set, :rotated, [])}
+  catch
+    kind, _reason ->
+      Logger.error("Moving deployments to a secret's new version: #{kind}")
+      {:ok, Map.put(set, :rotated, [])}
   end
 
   defp rotated(refused, _scope), do: refused
+
+  # The environments a setting moves deployments in, which its setter may manage there: the
+  # environment's, or the ephemeral environments made from its template.
+  defp where_set(%Secret{environment_id: id}) when not is_nil(id), do: [id]
+
+  defp where_set(%Secret{template_id: id}) do
+    Repo.all(
+      from e in Environment,
+        where: e.template_id == ^id and e.type == :ephemeral and is_nil(e.removed_at),
+        select: e.id
+    )
+  end
 
   # Logged in to OpenBao first, once, so the locks wait on no login. Then under the place's row,
   # shared, so it is not removed meanwhile, and the path's lock, so a deletion of the same path
