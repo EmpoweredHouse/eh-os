@@ -214,6 +214,18 @@ defmodule EhosWeb.DeploymentControllerTest do
       |> post("/api/v1/deployments/preview?" <> URI.encode_query(query), document)
     end
 
+    # D-105: the preview says what the deployment would, which a production environment refuses.
+    @tag evidence: "D-105"
+    test "is 409 promotion_required for a production environment, as the deployment is", c do
+      production = environment_fixture(%{type: "production"})
+      conn = preview(c.conn, c.administrator, %{environment: production.name})
+
+      assert %{"error" => "promotion_required"} = json_response(conn, 409)
+
+      assert [%Event{reason: "promotion_required"}] =
+               Repo.all(from e in Event, where: e.action == "deployment.preview")
+    end
+
     defp preview_refusals do
       Repo.all(from e in Event, where: e.action == "deployment.preview" and e.outcome == :refused)
     end

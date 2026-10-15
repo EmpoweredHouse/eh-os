@@ -7,6 +7,10 @@
 #   there to another instance. `shared` is classified to serve production (D-57) unless it is
 #   already; an instance classified otherwise stops the script, since a class is set once. What a
 #   cluster has already, from an earlier run, is used again.
+# The ephemeral environments these make count against the installation's six (D-98): `unbound`
+# and `staging` (deployments.exs, ledger_credentials.exs), `moves` (served_by_trial), and one
+# candidate environment per application (ledger, journal), leaving room for isolation's.
+#
 # - `served_by_trial.(admin, name)` is the environment `name`, ephemeral and of no application, as
 #   only the release command makes one (D-98), with `trial` as its default database: where the
 #   tests of how a deployment moves deploy, since only a promotion deploys to production (D-105).
@@ -19,15 +23,15 @@
 # - `candidate_environment.(admin, manifest)` is that environment and the manifest's version, made
 #   as `candidate` makes them, for a candidate deployed by other means (ehosctl_test.exs); and
 #   `active.(deployment)` that deployment once it is active.
-# - `approved.(admin, candidate, production, before_approval)` is a promotion of `candidate`, as
-#   `promoted` asks for and approves it.
-# - `promoted.(admin, production, image, manifest, before_approval)` is what
-#   `Ehos.Deployments.deploy/5` returned before D-105, by the only path left: a candidate, a
+# - `approved.(admin, candidate, production)` is a promotion of `candidate`, as `promoted` asks for
+#   and approves it.
+# - `promoted.(admin, production, image, manifest)` is a deployment to production by the only path
+#   D-105 leaves: a candidate, a
 #   promotion `admin` asks for, and its approval by a process owner, `process-owner@ehos.test`,
 #   bound `ehos.process_owner` and `ehos.application_administrator` (which holds
 #   `ehos.application.register`, for an authority that changes) on the application, invited on
-#   the first run. `before_approval` runs just before the approval, so a test can change how the
-#   cluster is written to. `{:ok, deployment}`, the production deployment, or `{:error, reason}`.
+#   the first run. `{:ok, deployment}`, the production deployment whatever the cluster did with it
+#   (its state says), or `{:error, reason}` when the request or the approval was refused.
 
 served_by_shared = fn admin, name ->
   alias Ehos.Environments
@@ -120,7 +124,9 @@ served_by_trial = fn admin, name ->
                 "remove it: these tests now deploy only to an ephemeral one of no application"
     end
 
-  case Enum.find(Resources.bindings(environment), &is_nil(&1.application_id)) do
+  bindings = for b <- Resources.bindings(environment), b.kind == trial.kind, do: b
+
+  case Enum.find(bindings, &is_nil(&1.application_id)) do
     nil -> {:ok, _bound} = Resources.bind_default(admin, environment, trial)
     %{resource_id: id} when id == trial.id -> :ok
     other -> raise "#{name}'s default #{other.kind} is #{other.resource.name}, not trial"
@@ -213,12 +219,17 @@ candidate = fn admin, manifest, image ->
     end
 end
 
-approved = fn admin, candidate, production, before_approval ->
+approved = fn admin, candidate, production ->
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Promotions
   alias Ehos.RoleBindings
 
+  # The process owner approves, with ehos.application.register too, which an approval of a version
+  # that changes the authority in force needs (D-52, P-6) and no role grants alone; four eyes holds,
+  # since `admin` deployed the candidate and asked. A `.test` address, which no mail reaches, so
+  # nobody signs in as them; `mix ehos.server.check` leaves them on its server, as it leaves the
+  # clerk and the auditor.
   email = "process-owner@ehos.test"
   owner = Accounts.get_person_by_email(email) || invite.(email)
 
@@ -233,8 +244,6 @@ approved = fn admin, candidate, production, before_approval ->
 
   case Promotions.request(admin, application.name, candidate.id, production.name) do
     {:ok, promotion} ->
-      :ok = before_approval.()
-
       case Promotions.approve(Scope.for_person(owner), promotion.id) do
         {:ok, approved} -> {:ok, approved.deployment}
         {:error, reason} -> {:error, reason}
@@ -245,6 +254,6 @@ approved = fn admin, candidate, production, before_approval ->
   end
 end
 
-promoted = fn admin, production, image, manifest, before_approval ->
-  approved.(admin, candidate.(admin, manifest, image), production, before_approval)
+promoted = fn admin, production, image, manifest ->
+  approved.(admin, candidate.(admin, manifest, image), production)
 end

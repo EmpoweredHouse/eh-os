@@ -673,7 +673,7 @@ defmodule Ehos.Cluster.TelemetryTest do
     tmp_dir: _dir
   } do
     _deployed = Ehos.FirstDeployment.deploy!()
-    environment = "failing-start"
+    environment = "moves"
     marker = marker()
 
     manifest =

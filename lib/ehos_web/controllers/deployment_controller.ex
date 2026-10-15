@@ -80,6 +80,8 @@ defmodule EhosWeb.DeploymentController do
         {:ok, preview} -> json(conn, previewed(preview))
         {:error, reasons} when is_list(reasons) -> refuse_manifest(conn, reasons)
         {:error, :forbidden} -> respond({:error, :forbidden}, conn, environment)
+        # D-105: production is reached only by promotion, which its preview says first.
+        {:error, :promotion_required} -> respond({:error, :promotion_required}, conn, environment)
       end
     else
       {:error, status, code, message} -> refuse(conn, status, code, message)

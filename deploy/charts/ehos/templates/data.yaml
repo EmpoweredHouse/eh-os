@@ -141,8 +141,9 @@ spec:
   podSelector: {}
   policyTypes: ["Ingress", "Egress"]
 ---
-# An instance's pods reach each other (replication, and the join of a new replica) and nothing
-# else in ehos-data.
+# An instance's pods reach each other (replication, and the join of a new replica). The rule is the
+# namespace's, so with two instances (D-108) each reaches the other's pods too; neither holds a
+# credential for the other, which keeps D-57's line. Narrowing it per instance is #523's.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

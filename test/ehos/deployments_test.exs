@@ -19,10 +19,10 @@ defmodule Ehos.DeploymentsTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
-    production = environment_fixture(%{type: "production"})
+    target = environment_fixture()
 
     {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = Applications.activate(admin, version, target)
 
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
@@ -30,7 +30,7 @@ defmodule Ehos.DeploymentsTest do
     %{
       admin: admin,
       operator: Scope.for_person(operator),
-      production: production,
+      target: target,
       in_force: version
     }
   end
@@ -57,7 +57,7 @@ defmodule Ehos.DeploymentsTest do
       )
 
       for scope <- [Scope.for_person(person_fixture()), Scope.for_person(stranger), nil] do
-        assert Deployments.preview(scope, c.production, "not a manifest") == {:error, :forbidden}
+        assert Deployments.preview(scope, c.target, "not a manifest") == {:error, :forbidden}
       end
 
       assert [_, _, _] = events = refusals()
@@ -65,7 +65,7 @@ defmodule Ehos.DeploymentsTest do
       for event <- events do
         assert %Event{outcome: :refused, reason: "forbidden"} = event
         assert event.capability == "ehos.application.deploy"
-        assert event.details == %{"environment" => c.production.name}
+        assert event.details == %{"environment" => c.target.name}
       end
     end
 
@@ -80,21 +80,21 @@ defmodule Ehos.DeploymentsTest do
       )
 
       other = rename_v2(v2(), "payroll")
-      assert preview(Scope.for_person(owner), c.production, other) == {:error, :forbidden}
+      assert preview(Scope.for_person(owner), c.target, other) == {:error, :forbidden}
 
       assert [event] = refusals()
       assert event.application_id == nil
       assert event.details["application"] == "payroll"
       assert event.details["digest"] =~ "sha256:"
 
-      assert {:ok, _preview} = preview(Scope.for_person(owner), c.production, v2())
+      assert {:ok, _preview} = preview(Scope.for_person(owner), c.target, v2())
     end
 
     test "a refused document gives its reasons, and only a v2 can be deployed", c do
       assert {:error, ["health: is required"]} =
-               preview(c.admin, c.production, Map.delete(v2(), "health"))
+               preview(c.admin, c.target, Map.delete(v2(), "health"))
 
-      assert {:error, [reason]} = Deployments.preview(c.admin, c.production, File.read!(@v1))
+      assert {:error, [reason]} = Deployments.preview(c.admin, c.target, File.read!(@v1))
       assert reason =~ "a deployment needs an ehos.manifest/v2"
       assert refusals() == []
     end
@@ -103,7 +103,7 @@ defmodule Ehos.DeploymentsTest do
   describe "what the authority adds or loses" do
     test "nothing, for a manifest whose authority digest is the one in force, which needs deploy alone",
          c do
-      assert {:ok, preview} = preview(c.operator, c.production, v2())
+      assert {:ok, preview} = preview(c.operator, c.target, v2())
 
       assert preview.application == "ledger"
       assert preview.known
@@ -126,7 +126,7 @@ defmodule Ehos.DeploymentsTest do
           %{"name" => "ledger.entries", "version" => "3a084adae5da", "digest" => "sha256:0"}
         ])
 
-      assert {:ok, preview} = preview(c.operator, c.production, changed)
+      assert {:ok, preview} = preview(c.operator, c.target, changed)
 
       refute preview.digest == c.in_force.digest
       assert preview.authority == "unchanged"
@@ -144,7 +144,7 @@ defmodule Ehos.DeploymentsTest do
         set: [authority_digest: "sha256:written-under-d52"]
       )
 
-      assert {:ok, preview} = preview(c.operator, c.production, v2())
+      assert {:ok, preview} = preview(c.operator, c.target, v2())
 
       assert preview.authority == "unchanged"
       assert preview.register == %{needed: false, held: false}
@@ -159,23 +159,23 @@ defmodule Ehos.DeploymentsTest do
           "ledger.record_entry"
         ])
 
-      assert {:ok, preview} = preview(c.operator, c.production, grown)
+      assert {:ok, preview} = preview(c.operator, c.target, grown)
 
       assert preview.authority == "changed"
       assert preview.diff.roles_grown == [{"ledger.clerk", ["ledger.flag_entry"]}]
       assert preview.register == %{needed: true, held: false}
 
-      assert ("it puts another authority in force in #{c.production.name}, which also needs " <>
+      assert ("it puts another authority in force in #{c.target.name}, which also needs " <>
                 "ehos.application.register there") in preview.refusals
 
       assert {:ok, %{register: %{needed: true, held: true}} = allowed} =
-               preview(c.admin, c.production, grown)
+               preview(c.admin, c.target, grown)
 
       refute Enum.any?(allowed.refusals, &(&1 =~ "ehos.application.register"))
     end
 
     test "everything, for an application EHOS does not know yet", c do
-      assert {:ok, preview} = preview(c.admin, c.production, rename_v2(v2(), "payroll"))
+      assert {:ok, preview} = preview(c.admin, c.target, rename_v2(v2(), "payroll"))
 
       refute preview.known
       assert preview.in_force == nil
@@ -190,7 +190,7 @@ defmodule Ehos.DeploymentsTest do
     @tag evidence: "FM-28"
     test "a database no resource of the environment's binds is refused, before anything is decided",
          c do
-      assert {:ok, preview} = preview(c.admin, c.production, v2())
+      assert {:ok, preview} = preview(c.admin, c.target, v2())
 
       assert [
                %{
@@ -202,22 +202,22 @@ defmodule Ehos.DeploymentsTest do
                preview.needs
 
       assert binding ==
-               {:refused, "#{c.production.name} has no resource bound for a postgres database"}
+               {:refused, "#{c.target.name} has no resource bound for a postgres database"}
 
       assert preview.refusals == [
-               "needs.database: #{c.production.name} has no resource bound for a postgres database"
+               "needs.database: #{c.target.name} has no resource bound for a postgres database"
              ]
     end
 
     @tag evidence: "D-54"
     test "a database is bound to the environment's default, with the schema a deployment would get",
          c do
-      resource = resource_fixture(version: 18)
-      default_binding_fixture(c.production, resource)
+      resource = resource_fixture(version: 18, serves: :non_production)
+      default_binding_fixture(c.target, resource)
 
-      assert {:ok, preview} = preview(c.admin, c.production, v2())
+      assert {:ok, preview} = preview(c.admin, c.target, v2())
 
-      schema = Ehos.Resources.schema_name("ledger", c.production.name)
+      schema = Ehos.Resources.schema_name("ledger", c.target.name)
 
       assert [%{binding: {:bound, bound}}] = preview.needs
       assert bound == "#{resource.name}, PostgreSQL 18, schema #{schema}"
@@ -226,49 +226,49 @@ defmodule Ehos.DeploymentsTest do
 
     @tag evidence: "FM-28"
     test "a database the bound resource does not run the version of is refused", c do
-      resource = resource_fixture(version: 18)
-      default_binding_fixture(c.production, resource)
+      resource = resource_fixture(version: 18, serves: :non_production)
+      default_binding_fixture(c.target, resource)
       document = put_in(v2(), ["needs", "database", "version"], ">= 99")
 
-      assert {:ok, preview} = preview(c.admin, c.production, document)
+      assert {:ok, preview} = preview(c.admin, c.target, document)
 
       assert preview.refusals == [
-               "needs.database: #{resource.name}, bound in #{c.production.name}, runs " <>
+               "needs.database: #{resource.name}, bound in #{c.target.name}, runs " <>
                  "PostgreSQL 18, and the manifest asks for >= 99"
              ]
     end
 
     @tag evidence: "D-57"
     test "a database bound across the line is refused, whatever put the binding there", c do
-      resource = resource_fixture(serves: :non_production)
-      default_binding_fixture(c.production, resource)
+      resource = resource_fixture(serves: :production)
+      default_binding_fixture(c.target, resource)
 
-      assert {:ok, preview} = preview(c.admin, c.production, v2())
+      assert {:ok, preview} = preview(c.admin, c.target, v2())
 
       assert preview.refusals == [
-               "needs.database: #{resource.name}, bound in #{c.production.name}, does not " <>
-                 "serve production environments"
+               "needs.database: #{resource.name}, bound in #{c.target.name}, does not " <>
+                 "serve non_production environments"
              ]
     end
 
     test "a database whose schema's name would be another binding's, or too long, is refused",
          c do
-      default_binding_fixture(c.production, resource_fixture())
-      schema = Ehos.Resources.schema_name("ledger", c.production.name)
+      default_binding_fixture(c.target, resource_fixture(serves: :non_production))
+      schema = Ehos.Resources.schema_name("ledger", c.target.name)
 
       Repo.insert!(%Ehos.Resources.Binding{
-        environment_id: environment_fixture(%{type: "production"}).id,
+        environment_id: environment_fixture().id,
         kind: "postgres",
-        resource_id: resource_fixture().id,
+        resource_id: resource_fixture(serves: :non_production).id,
         application_id: Repo.insert!(%Ehos.Applications.Application{name: "other"}).id,
         schema: schema
       })
 
-      assert {:ok, preview} = preview(c.admin, c.production, v2())
+      assert {:ok, preview} = preview(c.admin, c.target, v2())
       assert preview.refusals == ["needs.database: the schema #{schema} is another binding's"]
 
-      long = environment_fixture(%{type: "production", name: String.duplicate("p", 54)})
-      default_binding_fixture(long, resource_fixture())
+      long = environment_fixture(%{name: String.duplicate("p", 54)})
+      default_binding_fixture(long, resource_fixture(serves: :non_production))
 
       assert {:ok, preview} = preview(c.admin, long, v2())
       assert [refusal] = preview.refusals
@@ -276,10 +276,10 @@ defmodule Ehos.DeploymentsTest do
     end
 
     test "a database is refused when its schema would be too long in another environment", c do
-      default_binding_fixture(c.production, resource_fixture(version: 18))
+      default_binding_fixture(c.target, resource_fixture(version: 18, serves: :non_production))
       long = environment_fixture(%{type: "ephemeral", name: String.duplicate("e", 51)})
 
-      assert {:ok, preview} = preview(c.admin, c.production, v2())
+      assert {:ok, preview} = preview(c.admin, c.target, v2())
 
       assert preview.refusals == [
                "needs.database: its schema would be longer than 57 characters in #{long.name}"
@@ -288,8 +288,8 @@ defmodule Ehos.DeploymentsTest do
 
     # Under D-54 `pg` in `database` was `pg_database`, a name PostgreSQL reserves (D-63).
     test "a database never gets a schema's name PostgreSQL reserves", c do
-      database = environment_fixture(%{type: "production", name: "database"})
-      default_binding_fixture(database, resource_fixture())
+      database = environment_fixture(%{name: "database"})
+      default_binding_fixture(database, resource_fixture(serves: :non_production))
 
       assert {:ok, preview} = preview(c.admin, database, rename_v2(v2(), "pg"))
       assert preview.refusals == []
@@ -298,7 +298,7 @@ defmodule Ehos.DeploymentsTest do
     end
 
     test "a workload that needs nothing has nothing to bind, and nothing refuses it", c do
-      assert {:ok, preview} = preview(c.admin, c.production, Map.delete(v2(), "needs"))
+      assert {:ok, preview} = preview(c.admin, c.target, Map.delete(v2(), "needs"))
 
       assert preview.needs == []
       assert preview.refusals == []

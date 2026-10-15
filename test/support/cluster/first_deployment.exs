@@ -44,7 +44,7 @@ alias Ehos.RoleBindings
     environment = served_by_shared.(admin, "production")
 
     deployment =
-      case promoted.(admin, environment, image, manifest, fn -> :ok end) do
+      case promoted.(admin, environment, image, manifest) do
         {:ok, deployment} -> deployment
         {:error, reason} -> raise "the deployment was refused: #{inspect(reason)}"
       end

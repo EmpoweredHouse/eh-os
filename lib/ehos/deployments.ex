@@ -115,9 +115,14 @@ defmodule Ehos.Deployments do
   would. Only an `ehos.manifest/v2` or later can be deployed: a v1 says nothing about the workload.
   """
   @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
-          {:ok, preview()} | {:error, :forbidden} | {:error, [String.t()]}
+          {:ok, preview()}
+          | {:error, :forbidden | :promotion_required}
+          | {:error, [String.t()]}
   def preview(scope, %Environment{} = environment, document) when is_binary(document) do
+    about = %{"environment" => environment.name}
+
     with :ok <- deploys_there(scope, environment, "deployment.preview"),
+         :ok <- not_production(scope, environment, about, "deployment.preview"),
          {:ok, parsed} <- deployable(Manifest.parse(document)) do
       application = Applications.get_application_by_name(parsed.manifest.application)
       at = authority_scope(application, environment)
@@ -452,7 +457,7 @@ defmodule Ehos.Deployments do
     about = %{"environment" => environment.name}
 
     with :ok <- deploys_there(scope, environment, "deployment.deploy"),
-         :ok <- not_production(scope, environment, about),
+         :ok <- not_production(scope, environment, about, "deployment.deploy"),
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
          :ok <- secrets_available(scope, parsed, about) do
@@ -474,9 +479,9 @@ defmodule Ehos.Deployments do
 
   # D-105: production is reached only by promoting a candidate, the first time included. The
   # decision `decide_promoted/6` makes from an approved promotion is the only one made there.
-  defp not_production(scope, %Environment{type: :production}, about) do
+  defp not_production(scope, %Environment{type: :production}, about, action) do
     _ =
-      Audit.refused(scope, "deployment.deploy", :promotion_required,
+      Audit.refused(scope, action, :promotion_required,
         capability: @deploy,
         details: about
       )
@@ -484,7 +489,7 @@ defmodule Ehos.Deployments do
     {:error, :promotion_required}
   end
 
-  defp not_production(_scope, _environment, _about), do: :ok
+  defp not_production(_scope, _environment, _about, _action), do: :ok
 
   defp pinned(scope, image, about) do
     if Ehos.Cluster.pinned?(image) do

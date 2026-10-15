@@ -86,6 +86,18 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
            )
   end
 
+  # D-105: production's tab offers a promotion, never a deployment.
+  @tag evidence: "D-105"
+  test "offers production's tab a promotion of a candidate, not Deploy", c do
+    production = environment_fixture(%{type: "production"})
+
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{production.name}")
+
+    refute has_element?(view, "#deploy")
+    assert has_element?(view, "#promote[href='/applications/ledger/promotions']")
+  end
+
   # D-65: the deployment in force moved, by the poller, while its tab was open.
   test "reads the open tab again when one of the application's deployments there moves", c do
     {:ok, view, _html} =

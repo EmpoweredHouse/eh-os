@@ -128,7 +128,7 @@ given = Map.new(binding())
           candidate = active.(Repo.get!(Ehos.Deployments.Deployment, given.candidate_id))
           production = served_by_shared.(admin, "production")
 
-          case approved.(admin, candidate, production, fn -> :ok end) do
+          case approved.(admin, candidate, production) do
             {:ok, deployment} -> %{deployment: deployment.id}
             {:error, reason} -> raise "the promotion was refused: #{inspect(reason)}"
           end
