@@ -110,16 +110,18 @@ defmodule Ehos.Cluster.SecretStore do
     end
   end
 
+  # `req_options` are a test's: Req.Test's plug, or a server name to verify through a port forward.
   defp base(config) do
     tls = if config[:ca_file], do: [transport_opts: [cacertfile: config[:ca_file]]], else: []
+    {connect, options} = Keyword.pop(Keyword.get(config, :req_options, []), :connect_options, [])
 
     Req.new(
       [
         base_url: config[:url] <> "/v1",
-        connect_options: [timeout: @connect_timeout] ++ tls,
+        connect_options: [timeout: @connect_timeout] ++ tls ++ connect,
         receive_timeout: @receive_timeout,
         retry: false
-      ] ++ Keyword.get(config, :req_options, [])
+      ] ++ options
     )
   end
 
