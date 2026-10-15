@@ -51,6 +51,8 @@ defmodule Ehos.Deployments.Poller do
       _settled = Ehos.Environments.settle_teardowns(objects, listed_at)
       # #503: and the secrets' values OpenBao did not take the deletion of.
       _purged = Ehos.Secrets.purge_pending()
+      # D-99: and the deployments a secret's setting did not move to it.
+      _rotated = Deployments.rotate_lagging()
       {:ok, moved}
     end
   end

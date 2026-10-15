@@ -30,8 +30,8 @@ defmodule Ehos.Operator.DeploymentController do
   key's `kid`; before the `Deployment`, for a deployment whose spec has `secrets` (D-99), their
   Secret, read from OpenBao with the operator's own role and written once, immutable
   (`SecretsUnavailable` while OpenBao does not answer, `SecretNotFound` for a version it does not
-  hold), and after it, the removal of the application's secrets' Secrets that neither the spec
-  nor the one last available names. A `Service` or an `Ingress` carrying the workload's labels
+  hold), and, once the spec is the one last available, the removal of the application's secrets'
+  Secrets it no longer names. A `Service` or an `Ingress` carrying the workload's labels
   that the spec no longer names is removed. It reports the condition `Ready`: `True` once all of it is applied, `False`
   with the step it stopped at otherwise. Periodic reconciliation, every 30 seconds, tries again.
 
@@ -379,33 +379,29 @@ defmodule Ehos.Operator.DeploymentController do
       {:error, "SecretsUnavailable",
        "OpenBao did not answer; the workload keeps the secrets it runs with."}
 
-  # D-99: once the workload is applied, the Secrets of its secrets that neither it nor the spec
-  # last available names, which pods of a rollout under way may still start with.
-  defp secrets_pruned(conn, resource, workload) do
+  # D-99: once the workload has rolled, its spec the one last available, the Secrets of its secrets
+  # it no longer names; until then, pods of the rollout under way, or of the one before it, may
+  # still start with them.
+  defp secrets_pruned(conn, %{"spec" => spec} = resource, workload) do
+    if get_in(resource, ["status", "lastAvailable"]) == spec,
+      do: secrets_pruned(conn, workload, Workload.secrets_name(workload)),
+      else: :ok
+  end
+
+  defp secrets_pruned(conn, workload, keep) do
     namespace = Workload.namespace(workload)
-    keep = [Workload.secrets_name(workload), last_available_secrets(resource)]
 
     case Kube.impl().list(conn, "v1", "Secret", namespace, Workload.secrets_selector(workload)) do
       {:ok, secrets} ->
         secrets
         |> Enum.map(& &1["metadata"]["name"])
-        |> Enum.reject(&(&1 in keep))
+        |> Enum.reject(&(&1 == keep))
         |> each(&deleted(conn, "v1", "Secret", namespace, &1, "SecretsNotPruned"))
 
       {:error, reason} ->
         {:error, "SecretsNotPruned", describe(reason)}
     end
   end
-
-  defp last_available_secrets(%{"status" => %{"lastAvailable" => spec}} = resource)
-       when is_map(spec) do
-    case Workload.from_deployment(Map.put(resource, "spec", spec)) do
-      {:ok, workload} -> Workload.secrets_name(workload)
-      {:error, _reason, _message} -> nil
-    end
-  end
-
-  defp last_available_secrets(_resource), do: nil
 
   defp object_names(manifests), do: Enum.map(manifests, & &1["metadata"]["name"])
 

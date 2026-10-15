@@ -332,7 +332,14 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 "Where the value is, under OpenBao's ehos mount: an environment's value, or a " <>
                   "template's default."
             },
-            version: %{type: :integer, minimum: 1},
+            version: %{type: :integer, minimum: 1, maximum: 2_147_483_647},
+            versionId: %{
+              type: :string,
+              pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              description:
+                "EHOS's id of the version, which no value set after a deletion shares, though " <>
+                  "OpenBao numbers it the same: the operator's Secret is named by it too."
+            },
             pinned: %{
               type: :boolean,
               description:

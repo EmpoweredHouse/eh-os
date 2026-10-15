@@ -22,9 +22,12 @@ defmodule Ehos.Applications.EhosYaml.V4 do
              "must be a lowercase word of at most 63 letters, digits and underscores, " <>
                "starting with a letter",
            "#/$defs/secret/properties/name/not" =>
-             "is a name EHOS gives every workload or PostgreSQL's client reads " <>
-               "(ehos_*, database_*, phx_*, otel_*, pg*, secret_key_base)",
-           "#/$defs/secret/properties/version" => "must be a version, an integer from 1",
+             "is a name EHOS gives every workload or the runtime reads or sets in every " <>
+               "container (ehos_*, database_*, phx_*, otel_*, pg*, release_*, erl_*, elixir_*, " <>
+               "ld_*, lc_*, kubernetes_*, secret_key_base, path, home, hostname, lang, shell, " <>
+               "user, tmpdir)",
+           "#/$defs/secret/properties/version" =>
+             "must be a version, an integer from 1 to 2147483647",
            "#/properties/needs/properties/secrets" => "must list at most 32 secrets"
          })
 

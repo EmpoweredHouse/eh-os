@@ -29,7 +29,8 @@ GitHub (`docs/releases.md`).
   value, then, in an ephemeral environment, its template's default, and is refused,
   `secret_unresolved`, while one has none, or `secrets_unavailable` while OpenBao does not answer.
   The operator reads the versions from OpenBao into one immutable Secret in the environment. Setting
-  a secret again rolls every deployment given it without a pin to the new version, recorded as
+  a secret rolls each deployment whose secrets now resolve otherwise, one given it without a pin or
+  given its template's default where the environment's own value is first set, recorded as
   `deployment.rotate`. An application's page shows each template's defaults to whoever manages
   its secrets (D-99, #503).
 

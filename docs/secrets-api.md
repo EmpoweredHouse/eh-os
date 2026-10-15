@@ -18,9 +18,11 @@ from one principal. A refusal is `{"error": "<code>", "message": "<sentence>"}`,
 [refusals.md](refusals.md) and the page's own sentence.
 
 A secret is an application's, named by a lowercase word of at most 63 letters, digits and
-underscores, starting with a letter. A name EHOS gives every workload is refused: `ehos_*`,
-`database_*`, `phx_*`, `otel_*`, `pg*` (libpq's) and `secret_key_base`. It applies in one of two
-places:
+underscores, starting with a letter. A name that, in upper case, is a variable EHOS gives every
+workload, or one the runtime reads or sets in every container, is refused: `ehos_*`, `database_*`,
+`phx_*`, `otel_*`, `secret_key_base`; `pg*` (libpq's); `release_*`, `erl_*`, `elixir_*` (the
+release's and the BEAM's); `ld_*`, `lc_*`, `path`, `home`, `hostname`, `lang`, `shell`, `user`,
+`tmpdir` (the C library's and the shell's); and `kubernetes_*`. It applies in one of two places:
 
 - `/api/v1/applications/:name/environments/:environment/secrets`, in that environment;
 - `/api/v1/applications/:name/templates/:template/secrets`, as the template's default for the
@@ -67,13 +69,17 @@ It is also refused, `secrets_unavailable`, while OpenBao does not answer
 version, never its value.
 
 The operator reads those versions from OpenBao with a role of its own, writes them into one
-immutable Secret in the environment's namespace, and gives the workload each as an environment
-variable named after it in upper case: `smtp_password` becomes `SMTP_PASSWORD`. A running workload
-keeps the Secret it started with while OpenBao is down, and restarts with it.
+immutable Secret in the environment's namespace, and gives every container of the workload, its
+migration and seed included, each as an environment variable named after it in upper case:
+`smtp_password` becomes `SMTP_PASSWORD`. A running workload keeps the Secret it started with while
+OpenBao is down, and restarts with it. Once a rollout is done, the Secrets it no longer names go.
 
-Setting a secret again moves every deployment in force that is given it without a pin to the new
-version: each is a deployment of its own, with the same image and manifest, recorded as
-`deployment.rotate`, and its workload rolls. A deployment that pinned a version keeps it.
+Setting a secret moves each deployment in force whose secrets now resolve otherwise: one given it
+without a pin, or one given its template's default when the environment's own value is first set.
+Each is a deployment of its own, with the same image and manifest and its secrets resolved again,
+recorded as `deployment.rotate`, and its workload rolls; `rotated` names them. A deployment that
+pinned a version keeps it. What a setting did not move, because its process stopped first, the
+governance plane moves on its next pass, as its own decision.
 
 ## Refusals
 

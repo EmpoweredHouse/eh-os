@@ -145,16 +145,25 @@
       ],
       "properties": {
         "name": {
-          "description": "The secret's name: a lowercase word of at most 63 letters, digits and underscores, starting with a letter, and not one EHOS gives every workload or PostgreSQL's client reads (`ehos_*`, `database_*`, `phx_*`, `otel_*`, `pg*`, `secret_key_base`).",
+          "description": "The secret's name: a lowercase word of at most 63 letters, digits and underscores, starting with a letter, and not one EHOS gives every workload or the runtime reads or sets in every container (`ehos_*`, `database_*`, `phx_*`, `otel_*`, `pg*`, `release_*`, `erl_*`, `elixir_*`, `ld_*`, `lc_*`, `kubernetes_*`, `secret_key_base`, `path`, `home`, `hostname`, `lang`, `shell`, `user`, `tmpdir`).",
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]{0,62}$",
           "not": {
             "anyOf": [
               {
-                "pattern": "^(ehos_|database_|phx_|otel_|pg)"
+                "pattern": "^(ehos_|database_|phx_|otel_|pg|release_|erl_|elixir_|ld_|lc_|kubernetes_)"
               },
               {
-                "const": "secret_key_base"
+                "enum": [
+                  "secret_key_base",
+                  "path",
+                  "home",
+                  "hostname",
+                  "lang",
+                  "shell",
+                  "user",
+                  "tmpdir"
+                ]
               }
             ]
           }
@@ -162,7 +171,8 @@
         "version": {
           "description": "The version the workload is given, kept through every rotation (FM-25). Without it, the newest, and a rotation gives the workload the new one.",
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 2147483647
         }
       }
     },

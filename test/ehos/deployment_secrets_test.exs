@@ -40,11 +40,12 @@ defmodule Ehos.DeploymentSecretsTest do
     {:ok, _} = Applications.activate(admin, version, production)
 
     openbao()
+    test = self()
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
     |> stub(:apply_deployment, fn spec ->
-      send(self(), {:deployment, spec})
+      send(test, {:deployment, spec})
       :ok
     end)
 
@@ -133,7 +134,10 @@ defmodule Ehos.DeploymentSecretsTest do
 
       assert_received {:deployment, written}
 
-      assert written["secrets"] == [
+      for secret <- written["secrets"],
+          do: assert({:ok, _id} = Ecto.UUID.cast(secret["versionId"]))
+
+      assert Enum.map(written["secrets"], &Map.delete(&1, "versionId")) == [
                %{
                  "name" => "api_key",
                  "path" => "environments/#{c.production.name}/ledger/api_key",
@@ -268,6 +272,21 @@ defmodule Ehos.DeploymentSecretsTest do
     end
   end
 
+  # A rotation's objects are written by a task once it is decided: the test waits for its write,
+  # and for the deployment it moved.
+  defp written_by_rotation(deployment) do
+    assert_receive {:deployment, %{"deployment" => id} = written} when id == deployment.id, 5_000
+
+    Enum.find_value(1..50, fn _ ->
+      moved = Repo.reload!(deployment)
+      if moved.state == :pending, do: Process.sleep(20) && nil, else: {written, moved}
+    end)
+  end
+
+  defp rotations(outcome) do
+    Repo.all(from e in Event, where: e.action == "deployment.rotate" and e.outcome == ^outcome)
+  end
+
   describe "a rotation (D-99, FM-25)" do
     test "moves a deployment given the secret unpinned to the new version, recorded", c do
       :ok = set(c, {:environment, c.production.name}, "smtp_password")
@@ -283,23 +302,22 @@ defmodule Ehos.DeploymentSecretsTest do
                  @value
                )
 
-      assert rotated.state == :activating
+      assert rotated.state == :pending
       assert rotated.image == first.image
       assert rotated.manifest_version_id == first.manifest_version_id
       assert [%{"version" => 2, "pinned" => false}] = rotated.spec["secrets"]
       assert rotated.spec["deployment"] == rotated.id
 
-      assert_received {:deployment, written}
+      {written, moved} = written_by_rotation(rotated)
       assert written == rotated.spec
+      assert moved.state == :activating
 
-      assert [event] =
-               Repo.all(from e in Event, where: e.action == "deployment.rotate")
-
-      assert event.outcome == :allowed
+      assert [event] = rotations(:allowed)
       assert event.details["replaces"] == first.id
     end
 
-    test "leaves a deployment given the secret pinned in the version it pinned", c do
+    test "leaves a deployment given the secret pinned in the version it pinned, recording nothing",
+         c do
       :ok = set(c, {:environment, c.production.name}, "smtp_password")
 
       {:ok, pinned} =
@@ -314,14 +332,8 @@ defmodule Ehos.DeploymentSecretsTest do
                  @value
                )
 
-      assert Repo.reload!(pinned).spec["secrets"] == [
-               %{
-                 "name" => "smtp_password",
-                 "path" => "environments/#{c.production.name}/ledger/smtp_password",
-                 "version" => 1,
-                 "pinned" => true
-               }
-             ]
+      assert [%{"version" => 1, "pinned" => true}] = Repo.reload!(pinned).spec["secrets"]
+      assert rotations(:allowed) == [] and rotations(:refused) == []
     end
 
     test "of a template's default moves the ephemeral environments' deployments given it", c do
@@ -337,6 +349,90 @@ defmodule Ehos.DeploymentSecretsTest do
 
       assert [%{"path" => "templates/sandbox/ledger/smtp_password", "version" => 2}] =
                rotated.spec["secrets"]
+
+      written_by_rotation(rotated)
+    end
+
+    test "moves a deployment given a template's default to the environment's own value, once set",
+         c do
+      {:ok, template} = Templates.create(c.admin, %{"name" => "sandbox"})
+      environment = ephemeral(c, template, "ledger-pr-3")
+      :ok = set(c, {:template, "sandbox"}, "smtp_password")
+      {:ok, _first} = deploy(c.admin, environment, declaring([%{"name" => "smtp_password"}]))
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, "ledger-pr-3"},
+                 "smtp_password",
+                 @value
+               )
+
+      assert [%{"path" => "environments/ledger-pr-3/ledger/smtp_password", "version" => 1}] =
+               rotated.spec["secrets"]
+
+      written_by_rotation(rotated)
+    end
+
+    test "moves the deployment in force though a later one failed", c do
+      :ok = set(c, {:environment, c.production.name}, "smtp_password")
+      {:ok, running} = deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+      assert_received {:deployment, _running}
+
+      # A later deployment the cluster refused leaves the running one's objects.
+      ClusterMock
+      |> stub(:apply_deployment, fn _spec -> {:error, :timeout} end)
+      |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
+
+      {:error, {:cluster_refused, _failed}} =
+        deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+
+      test = self()
+
+      stub(ClusterMock, :apply_deployment, fn spec ->
+        send(test, {:deployment, spec})
+        :ok
+      end)
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.production.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert rotated.spec["image"] == running.spec["image"]
+      written_by_rotation(rotated)
+    end
+
+    test "that a setting did not finish is finished by the poller's pass, as EHOS's own decision",
+         c do
+      :ok = set(c, {:environment, c.production.name}, "smtp_password")
+      {:ok, first} = deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+      assert_received {:deployment, _first}
+
+      # The new version, as a setting whose process died before it moved anything leaves it.
+      secret = Repo.one!(from s in Secrets.Secret, where: s.name == "smtp_password")
+
+      Repo.insert!(%Secrets.Version{
+        secret_id: secret.id,
+        version: 2,
+        set_by_id: c.admin.person.id
+      })
+
+      secret |> Ecto.Changeset.change(current_version: 2) |> Repo.update!()
+
+      assert [rotated] = Deployments.rotate_lagging()
+      assert [%{"version" => 2}] = rotated.spec["secrets"]
+      assert rotated.deployed_by_id == c.admin.person.id
+      written_by_rotation(rotated)
+
+      assert [event] = rotations(:allowed)
+      assert event.details["replaces"] == first.id
+      assert Deployments.rotate_lagging() == []
     end
   end
 end

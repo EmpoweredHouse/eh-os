@@ -36,13 +36,15 @@ defmodule Ehos.Cluster.SecretStore do
   def environment_path(environment, application, name),
     do: Enum.join(["environments", environment, application, name], "/")
 
-  # D-56's variables, and libpq's, which a secret given as `NAME` in upper case would collide with.
-  @reserved_prefixes ~w(ehos_ database_ phx_ otel_ pg)
-  @reserved_names ~w(secret_key_base)
+  # D-56's variables, libpq's, and those the release, the BEAM, the C library and Kubernetes read
+  # or set in every container, which a secret given as `NAME` in upper case would collide with.
+  @reserved_prefixes ~w(ehos_ database_ phx_ otel_ pg release_ erl_ elixir_ ld_ lc_ kubernetes_)
+  @reserved_names ~w(secret_key_base path home hostname lang shell user tmpdir)
 
   @doc """
-  Whether `name` is one a secret may have (D-99): a lowercase word that is not one of the
-  variables D-56 gives every workload, nor one PostgreSQL's client reads, once in upper case.
+  Whether `name` is one a secret may have (D-99): a lowercase word that is not, once in upper case,
+  one of the variables D-56 gives every workload, nor one PostgreSQL's client, the release, the
+  BEAM, the C library or Kubernetes reads or sets in every container.
   """
   @spec name?(term()) :: boolean()
   def name?(name) when is_binary(name) do
@@ -56,7 +58,9 @@ defmodule Ehos.Cluster.SecretStore do
   @spec name_rule() :: String.t()
   def name_rule do
     "a lowercase word of at most 63 letters, digits and underscores, starting with a letter, " <>
-      "and not one EHOS gives every workload (ehos_*, database_*, phx_*, otel_*, pg*, secret_key_base)"
+      "and not one EHOS or the runtime gives every workload (ehos_*, database_*, phx_*, otel_*, " <>
+      "pg*, release_*, erl_*, elixir_*, ld_*, lc_*, kubernetes_*, secret_key_base, path, home, " <>
+      "hostname, lang, shell, user, tmpdir)"
   end
 
   @doc """

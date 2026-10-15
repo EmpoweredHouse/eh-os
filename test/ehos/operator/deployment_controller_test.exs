@@ -1362,7 +1362,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert [_secret] = secrets_secrets(cluster)
     end
 
-    test "of an earlier version are kept while the spec last available names them, then removed",
+    test "of an earlier version are kept until the spec is the one last available, then removed",
          %{cluster: cluster} do
       openbao_values()
       first = with_secrets(deployment(data: false), [smtp(1)])
@@ -1379,8 +1379,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       names = Enum.map(secrets_secrets(cluster), & &1["metadata"]["name"])
       assert old in names and length(names) == 2
 
-      # Once the second is available, the first's go.
-      run(:reconcile, Map.put(second, "status", %{"lastAvailable" => second["spec"]}))
+      # A third, while the second's pods serve but the status has not said so yet: none goes.
+      third =
+        second
+        |> with_secrets([smtp(3)])
+        |> Map.put("status", %{"lastAvailable" => first["spec"]})
+
+      run(:modify, third)
+      assert length(secrets_secrets(cluster)) == 3
+
+      # Once the third is the one last available, the others go.
+      run(:reconcile, Map.put(third, "status", %{"lastAvailable" => third["spec"]}))
       assert [new] = Enum.map(secrets_secrets(cluster), & &1["metadata"]["name"])
       refute new == old
     end

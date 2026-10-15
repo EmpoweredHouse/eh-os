@@ -64,6 +64,8 @@ defmodule Ehos.Application do
       # At most so many on a node, whoever follows: each holds a connection to the store.
       {DynamicSupervisor,
        name: Ehos.Telemetry.FollowerSupervisor, strategy: :one_for_one, max_children: 200},
+      # D-99: the writes of the deployments a secret's setting moved, after the decisions.
+      {Task.Supervisor, name: Ehos.Deployments.Rotations},
       EhosWeb.Endpoint
     ] ++ health_server() ++ poller() ++ expirer() ++ pruner()
   end

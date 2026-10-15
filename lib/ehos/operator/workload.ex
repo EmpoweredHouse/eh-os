@@ -65,7 +65,12 @@ defmodule Ehos.Operator.Workload do
   A secret the workload is given (D-99): its name, and the version of the value at `path` in
   OpenBao the governance plane resolved it to.
   """
-  @type secret :: %{name: String.t(), path: String.t(), version: pos_integer()}
+  @type secret :: %{
+          name: String.t(),
+          path: String.t(),
+          version: pos_integer(),
+          version_id: String.t() | nil
+        }
 
   @typedoc """
   A deployment's workload: its application and environment, the image by digest, what it serves,
@@ -94,6 +99,7 @@ defmodule Ehos.Operator.Workload do
   @serve_pattern ~r/\A[a-z](-?[a-z0-9])*\z/
   @path_pattern ~r/\A\/[!-~]{0,255}\z/
   @profile_pattern ~r/\A[a-z0-9_]{1,63}\z/
+  @uuid_pattern ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
 
   # D-55: a release built by `mix phx.gen.release` runs as `nobody`, and Pod Security `restricted`
   # needs its number.
@@ -168,11 +174,18 @@ defmodule Ehos.Operator.Workload do
   defp secrets(_secrets, _application, _environment),
     do: invalid("The deployment's secrets are not a list of at most 32.")
 
-  defp declared(%{"name" => name, "path" => path, "version" => version}, application, environment)
+  defp declared(
+         %{"name" => name, "path" => path, "version" => version} = secret,
+         application,
+         environment
+       )
        when is_integer(version) and version > 0 do
-    if SecretStore.name?(name) and SecretStore.own_path?(path, application, environment, name),
-      do: %{name: name, path: path, version: version},
-      else: :error
+    version_id = secret["versionId"]
+
+    if SecretStore.name?(name) and SecretStore.own_path?(path, application, environment, name) and
+         (is_nil(version_id) or matches?(version_id, @uuid_pattern)),
+       do: %{name: name, path: path, version: version, version_id: version_id},
+       else: :error
   end
 
   defp declared(_secret, _application, _environment), do: :error
@@ -422,23 +435,28 @@ defmodule Ehos.Operator.Workload do
 
   @doc """
   The name of the Secret holding the workload's secrets (D-99), or nil when it is given none:
-  `ehos-secrets-<application>-<hash>`, the hash of each name, path and version, so a deployment
-  that resolves another version names another Secret, and the one it replaces is left for the pods
-  still running until the rollout is done.
+  `ehos-secrets-<application>-<hash>`, the hash of each name, path, version and EHOS's id of the
+  version, so a deployment that resolves another version, or a value set again after a deletion
+  that OpenBao numbers the same, names another Secret, and the one it replaces is left for the
+  pods still running until the rollout is done.
   """
   @spec secrets_name(t()) :: String.t() | nil
   def secrets_name(%__MODULE__{secrets: []}), do: nil
 
   def secrets_name(%__MODULE__{application: application, secrets: secrets}) do
-    references = Enum.map_join(secrets, "\n", &"#{&1.name} #{&1.path} #{&1.version}")
+    references =
+      Enum.map_join(secrets, "\n", &"#{&1.name} #{&1.path} #{&1.version} #{&1.version_id}")
+
     hash = :sha256 |> :crypto.hash(references) |> Base.encode16(case: :lower)
     "ehos-secrets-#{application}-#{binary_part(hash, 0, 16)}"
   end
 
   @doc "The labels by which the operator finds a workload's secrets' Secrets again."
   @spec secrets_selector(names()) :: %{String.t() => String.t()}
-  def secrets_selector(%{application: application}),
-    do: %{Binding.application_label() => application, @component => "secrets"}
+  def secrets_selector(%{application: application}) do
+    {managed_by, operator} = Environment.managed_by()
+    %{managed_by => operator, Binding.application_label() => application, @component => "secrets"}
+  end
 
   @doc """
   The Secret holding the workload's secrets (D-99), with `values`, each secret's value by its

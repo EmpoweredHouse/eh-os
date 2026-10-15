@@ -108,9 +108,14 @@ defmodule Ehos.Deployments.Cluster do
     |> put_secrets(Map.get(deployment, :secrets, []))
   end
 
-  defp put_secrets(spec, []), do: spec
+  @doc """
+  `spec` with `secrets`, each resolved (D-99), sorted by name, in place of those it had; without
+  the key when there are none.
+  """
+  @spec put_secrets(map(), [Ehos.Secrets.resolved()]) :: map()
+  def put_secrets(spec, []), do: Map.delete(spec, "secrets")
 
-  defp put_secrets(spec, secrets) do
+  def put_secrets(spec, secrets) do
     Map.put(
       spec,
       "secrets",
@@ -119,6 +124,7 @@ defmodule Ehos.Deployments.Cluster do
           "name" => secret.name,
           "path" => secret.path,
           "version" => secret.version,
+          "versionId" => secret.version_id,
           "pinned" => secret.pinned
         }
       end

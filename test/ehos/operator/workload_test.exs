@@ -338,6 +338,19 @@ defmodule Ehos.Operator.WorkloadTest do
       two = workload!(%{"secrets" => [secret("smtp_password", 2)]})
 
       refute Workload.secrets_name(one) == Workload.secrets_name(two)
+
+      # The same version of a value set again after a deletion: another Secret, never the old one.
+      before =
+        workload!(%{
+          "secrets" => [Map.put(secret("smtp_password", 1), "versionId", Ecto.UUID.generate())]
+        })
+
+      again =
+        workload!(%{
+          "secrets" => [Map.put(secret("smtp_password", 1), "versionId", Ecto.UUID.generate())]
+        })
+
+      refute Workload.secrets_name(before) == Workload.secrets_name(again)
       assert Workload.secrets_name(workload!()) == nil
       refute Map.has_key?(variables(container(deployment())), "SMTP_PASSWORD")
     end
@@ -347,6 +360,10 @@ defmodule Ehos.Operator.WorkloadTest do
             [secret("database_url", 1)],
             [secret("pgpassword", 1)],
             [secret("secret_key_base", 1)],
+            [secret("release_cookie", 1)],
+            [secret("path", 1)],
+            [secret("ld_preload", 1)],
+            [Map.put(secret("key", 1), "versionId", "not-an-id")],
             [secret("key", 1), secret("key", 2)],
             [secret("key", 0)],
             [%{"name" => "key", "path" => "environments/production/ledger/key"}],
