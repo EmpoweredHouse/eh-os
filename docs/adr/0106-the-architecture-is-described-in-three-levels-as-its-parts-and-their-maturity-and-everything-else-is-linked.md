@@ -2,27 +2,27 @@
 status: proposed
 date: 2026-10-16
 decision-makers: []
-consulted: [six read-only audits of docs/ARCHITECTURE.md, D-01–D-105, the rest of docs/, the plans and ROADMAP, ehos-tools and eh-os-contract, recorded in docs/plans/architecture-documentation.md]
+consulted: [six read-only audits of docs/ARCHITECTURE.md, D-01–D-104, the rest of docs/, the plans and ROADMAP, ehos-tools and eh-os-contract, recorded on #519]
 ---
 
 # D-106 · The architecture is described in three levels, as its parts and how real each one is, and everything else it touches is linked, not repeated
 
 ## Context and problem statement
 
-[ARCHITECTURE.md](../ARCHITECTURE.md) is 1505 lines in one file and does five jobs at once:
+[ARCHITECTURE.md](../ARCHITECTURE.md) is 1510 lines in one file and does five jobs at once:
 
 - **Mechanism**, about 45%.
 - **Reference** that other documents already own, about 22%. Examples are the `ehos.yaml` example,
   the cluster objects' fields and the chart's contents.
 - **Status**, about 11%. Its opening lists stage closures and releases before it says what EHOS is
-  for, and 15 "Stage N" mentions follow in the body.
+  for, and names stages twelve more times in its body.
 - **Reasons** the records already hold, about 10%.
 - **How-to**, the rest.
 
 A reader meets P-x, FM-xx, G-xx, relay, inbox and admission long before any of them is defined.
 
 Each job changes at a different pace, so the file is never current as a whole, and the audits
-behind [the plan](../plans/architecture-documentation.md) found that it now misleads:
+recorded on #519 found that it now misleads:
 
 - It says a compromised console cannot reach a secret's value, where
   [D-104](0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
@@ -32,7 +32,7 @@ behind [the plan](../plans/architecture-documentation.md) found that it now misl
   [D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)
   decided.
 - It describes `ehos.yaml/v1` and an install by `mix ehos.cluster up`.
-- 24 of the 41 records from D-64 to D-104 are never cited.
+- 27 of the 41 records from D-64 to D-104 are never cited.
 - It never names `ehos-tools`, `ehos_platform` or `ehos_design`, although EHOS is delivered,
   installed and styled through them.
 
@@ -120,8 +120,8 @@ touches and never restates it.
 
 | Badge | Means | Made true by |
 | --- | --- | --- |
-| Built | Runs today | A closed stage's evidence |
-| Building | Under way | A plan's step in progress |
+| Built | Runs today | Its step's pull request merged, a closed stage's evidence, or another repository's release |
+| Building | Under way, nothing of it merged yet | A plan's step in progress |
 | Decided | Not built yet | An accepted record |
 | Planned | Not decided yet | A plan or ROADMAP, with no record |
 | Idea | Only mentioned | ROADMAP's "After that", or a plan's open questions |
@@ -161,10 +161,14 @@ documentation for its internals. ehos-tools and eh-os-contract keep theirs.
 
 What must be written: a test (step 2 of the plan) that fails when any of these holds:
 
-- a concept marked Built names a stage with no `docs/evidence/` record;
+- a concept marked Built links neither a merged pull request, a stage's `docs/evidence/` record nor
+  a release;
 - a concept marked Decided cites a record that is not accepted;
+- a concept marked Open cites a gap `ADR.md` does not hold, or one marked Planned or Idea links no
+  plan or ROADMAP section, or one marked Interim cites no record;
 - a page shows a badge `maturity.yml` does not hold;
-- a page under `docs/architecture/` names a stage outside a link;
+- a page under `docs/architecture/` names a stage outside a link, the old document kept during the
+  rewrite excepted;
 - a page links an image or page that does not exist.
 
 `lychee` in CI's Docs job already checks the links. The reading test in step 10 checks driver 1: two
@@ -203,25 +207,11 @@ reaches production.
 
 ## More information
 
-No issue yet: the issue is opened with the plan's milestone, step 0 of
-[the plan](../plans/architecture-documentation.md), which holds the audits' findings.
+Decided under #519, which holds the audits' findings, the pilot behind
+[D-107](0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md),
+and the questions raised with this record for its review. The steps are in
+[the plan](../plans/architecture-documentation.md).
 
-Raised with this record, to be answered in its review:
-
-1. Is the definition of architecture above the one to bind?
-2. [D-23](../ADR.md#d-23), [D-40](0040-queries-in-the-contract-with-scope.md) and
-   [D-41](0041-integration-events-publish-consumes-and-inbox.md) are `proposed`, but the
-   architecture rests on them, and D-23 is built. Is D-23 accepted, and are D-40's scope field and
-   D-41's integration events the target or ideas?
-3. "Operator" for the person who runs an installation: [D-79](0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)
-   and [D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
-   use it; the glossary bans it.
-4. Is a contract generated from workshop material, as ARCHITECTURE.md §1 says, or written by
-   developers and approved, as eh-os-contract's README says, or both, in which order?
-5. Is this a track of its own with a milestone, or steps folded into the current stage?
-
-Related: [D-107](0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md)
-decides how the pages' diagrams are made. C4 model: <https://c4model.com>. Diátaxis:
-<https://diataxis.fr>. arc42: <https://arc42.org>.
+C4 model: <https://c4model.com>. Diátaxis: <https://diataxis.fr>. arc42: <https://arc42.org>.
 
 Revisit if the top page stops fitting in one sitting, or a level-3 page needs a level below it.
