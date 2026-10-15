@@ -14,7 +14,6 @@ defmodule Ehos.Cluster.SeedTest do
 
   alias Ehos.Dev.ServerCheck
 
-  @moduletag :tmp_dir
   @moduletag evidence: "D-98"
   @moduletag timeout: :timer.minutes(10)
 
@@ -68,9 +67,11 @@ defmodule Ehos.Cluster.SeedTest do
       kubectl!(["-n", namespace(), "apply", "-f", write!(manifest, dir)])
     end
 
+    # The deployment first, waited for, so that its pod's connections go and the operator drops the
+    # ephemeral one's data itself (D-100); what is left of either is dropped after.
     on_exit(fn ->
       for c <- cases do
-        kubectl(["-n", namespace(), "delete", "ehosdeployment", c.deployment, "--wait=false"])
+        kubectl(["-n", namespace(), "delete", "ehosdeployment", c.deployment, "--timeout=120s"])
         kubectl(["-n", namespace(), "delete", "ehosenvironment", c.environment, "--wait=false"])
         drop_binding_data(c.schema)
       end
@@ -139,7 +140,7 @@ defmodule Ehos.Cluster.SeedTest do
   end
 
   # The seed's rows, asked as the instance's superuser inside its pod; nil while its table is not
-  # there.
+  # there, or the instance cannot be asked, as it is awaited.
   defp seeded(c) do
     query =
       "SELECT CASE WHEN to_regclass('#{c.schema}.seeded') IS NULL THEN 'none' " <>
@@ -162,6 +163,36 @@ defmodule Ehos.Cluster.SeedTest do
       {output, 0} -> if last_line(output) == "none", do: nil, else: last_line(output)
       {_output, _status} -> nil
     end
+  end
+
+  defp schemas(c), do: psql!("SELECT count(*) FROM pg_namespace WHERE nspname = '#{c.schema}'")
+
+  defp pods(c) do
+    kubectl!([
+      "-n",
+      "ehos-env-#{c.environment}",
+      "get",
+      "pods",
+      "-l",
+      "ehos.empowered.house/application=ledger,app.kubernetes.io/component=workload",
+      "-o",
+      "jsonpath={.items[*].metadata.name}"
+    ])
+    |> last_line()
+    |> String.split()
+  end
+
+  defp seed_exit(c, pod) do
+    kubectl!([
+      "-n",
+      "ehos-env-#{c.environment}",
+      "get",
+      "pod",
+      pod,
+      "-o",
+      ~s|jsonpath={.status.initContainerStatuses[?(@.name=="seed")].state.terminated.exitCode}|
+    ])
+    |> last_line()
   end
 
   defp tables(c), do: psql!("SELECT count(*) FROM pg_tables WHERE schemaname = '#{c.schema}'")
@@ -189,13 +220,26 @@ defmodule Ehos.Cluster.SeedTest do
     # Its migration ran first: ledger's own tables are in the same schema, beside the seed's.
     assert String.to_integer(tables(c)) > 1
     await("#{c.deployment} was not applied", 120, fn -> condition(c, "Ready") == "Applied" end)
+
+    # It runs at every start, and adds its row once: a new pod seeds again, and nothing more.
+    [pod] = pods(c)
+    kubectl!(["-n", "ehos-env-#{c.environment}", "delete", "pod", pod])
+
+    await("#{c.deployment} did not start again", 180, fn ->
+      case pods(c) do
+        [again] when again != pod -> seed_exit(c, again) == "0"
+        _none_or_more -> false
+      end
+    end)
+
+    assert seeded(c) == @profile
   end
 
   test "a production environment's deployment that asks to be seeded is refused, and nothing is made",
        %{production: c} do
     await("#{c.deployment} was not refused", 60, fn -> condition(c, "Ready") == "SeedRefused" end)
 
-    assert seeded(c) == nil
+    assert schemas(c) == "0"
 
     assert {_output, status} =
              kubectl(["-n", "ehos-env-#{c.environment}", "get", "deployment", "ledger"])

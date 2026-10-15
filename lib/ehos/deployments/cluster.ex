@@ -98,7 +98,7 @@ defmodule Ehos.Deployments.Cluster do
         "live" => runtime.health.live
       }
     }
-    |> put_data(deployment.data, runtime.database, Map.get(deployment, :seed))
+    |> put_data(deployment.data, runtime.database, deployment.seed)
     |> put_sign_in(runtime.sign_in)
     |> put_people(runtime.people)
   end

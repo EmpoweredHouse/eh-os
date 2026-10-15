@@ -1152,6 +1152,35 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert applied_image(cluster) == @new
     end
 
+    @tag evidence: "D-98"
+    test "whose kept spec asks to be seeded where the environment is not ephemeral is scaled to zero",
+         %{cluster: cluster} do
+      environment_object(cluster, "production")
+
+      # Bound, as the current spec is, so that it would be put back but for its seed.
+      bound = fn generation, image, status ->
+        generation(generation, image, status)
+        |> put_in(["spec", "data"], deployment()["spec"]["data"])
+      end
+
+      kept = bound.(1, @old, %{})["spec"] |> Map.put("seed", %{"command" => ["/app/bin/seed"]})
+      current = bound.(2, @new, %{"lastAvailable" => kept})
+
+      run(:add, current)
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, current)
+      job_succeeded(cluster)
+      run(:reconcile, current)
+      assert applied_image(cluster) == @new
+
+      rolled_out(cluster, "2", :stalled)
+      run(:reconcile, current)
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert deployment["spec"]["replicas"] == 0
+      assert applied_image(cluster) == @new
+    end
+
     test "whose pods cannot be listed keeps what the last pass reported", %{cluster: cluster} do
       first = run(:add, generation(1, @old))
       rolled_out(cluster, "1", :complete)

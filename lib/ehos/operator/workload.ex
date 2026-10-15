@@ -549,17 +549,20 @@ defmodule Ehos.Operator.Workload do
 
   defp migration(%__MODULE__{migrate: []}, _settings), do: []
 
-  defp migration(workload, settings) do
-    [
-      %{
-        "name" => "migrate",
-        "image" => workload.image,
-        "command" => workload.migrate,
-        "env" => env(workload, settings, :owner),
-        "securityContext" => container_security(),
-        "volumeMounts" => mounts(workload, settings)
-      }
-    ]
+  defp migration(workload, settings),
+    do: [as_owner(workload, settings, "migrate", workload.migrate, [])]
+
+  # A container that runs `command` from the workload's image before it starts, as the schema's
+  # owner: its migration, then its seed.
+  defp as_owner(workload, settings, name, command, variables) do
+    %{
+      "name" => name,
+      "image" => workload.image,
+      "command" => command,
+      "env" => env(workload, settings, :owner) ++ variables,
+      "securityContext" => container_security(),
+      "volumeMounts" => mounts(workload, settings)
+    }
   end
 
   # D-98: after the migration, as the schema's owner, with the profile its template named.
@@ -567,17 +570,7 @@ defmodule Ehos.Operator.Workload do
 
   defp seeding(%__MODULE__{seed: seed} = workload, settings) do
     profile = if seed.profile, do: [value("EHOS_SEED_PROFILE", seed.profile)], else: []
-
-    [
-      %{
-        "name" => "seed",
-        "image" => workload.image,
-        "command" => seed.command,
-        "env" => env(workload, settings, :owner) ++ profile,
-        "securityContext" => container_security(),
-        "volumeMounts" => mounts(workload, settings)
-      }
-    ]
+    [as_owner(workload, settings, "seed", seed.command, profile)]
   end
 
   defp serving(workload, settings) do

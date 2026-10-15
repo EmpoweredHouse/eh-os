@@ -106,6 +106,8 @@ spec:
               x-kubernetes-validations:
                 - message: A production environment names no quota or limits of its own.
                   rule: "self.type == 'ephemeral' || (!has(self.quota) && !has(self.limits))"
+                - message: An environment's type does not change.
+                  rule: self.type == oldSelf.type
             status:
               description: Written by the operator only.
               properties:
