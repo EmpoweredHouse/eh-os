@@ -582,8 +582,9 @@ a default request within requests.*), with a default for each requests.* and lim
 {{- define "ehos.ephemeralQuota" -}}
 {{- $environments := .Values.environments | default dict -}}
 {{- $given := $environments.ephemeral | default dict -}}
+{{- $reuse := "is required; `helm upgrade --reuse-values` from a release before it leaves it unset, so use --reset-then-reuse-values (D-98)" -}}
 {{- $ceiling := $given.ceiling | default $environments.quota | default dict -}}
-{{- $quota := $given.quota | default dict -}}
+{{- $quota := required (printf "environments.ephemeral.quota %s" $reuse) $given.quota -}}
 {{- range $name, $map := dict "ceiling" $ceiling "quota" $quota -}}
 {{- if not (kindIs "map" $map) -}}
 {{- fail (printf "environments.ephemeral.%s is not an object of quantities (D-98)" $name) -}}
@@ -605,7 +606,7 @@ a default request within requests.*), with a default for each requests.* and lim
 {{- fail (printf "environments.ephemeral.quota.%s must be at most the ceiling's %v (D-98)" $key (index $ceiling $key)) -}}
 {{- end -}}
 {{- end -}}
-{{- $limits := $given.limits | default list -}}
+{{- $limits := required (printf "environments.ephemeral.limits %s" $reuse) $given.limits -}}
 {{- if not (kindIs "slice" $limits) -}}
 {{- fail "environments.ephemeral.limits is not a list (D-98)" -}}
 {{- end -}}

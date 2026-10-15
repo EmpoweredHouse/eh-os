@@ -166,6 +166,14 @@ tests:
       - failedTemplate:
           errorPattern: 'environments.ephemeral.quota.requests.cpu: "half" is not a quantity'
 
+  # As `helm upgrade --reuse-values` from a release before D-98's quota leaves them.
+  - it: names --reuse-values when the ephemeral quota or limits are unset
+    set:
+      environments.ephemeral.quota: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.quota is required; `helm upgrade --reuse-values`"
+
   - it: refuses ephemeral limits that are not a container's
     set:
       environments.ephemeral.limits:
