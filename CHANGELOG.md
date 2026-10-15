@@ -34,10 +34,7 @@ GitHub (`docs/releases.md`).
   `limits` in `/api/v1/environment-templates`; each is held to `environments.ephemeral.ceiling`, by
   default production's quota, and refused above it. An environment keeps what it got when it was
   made, shown as `quota` and `limits` in `/api/v1/environments`; one from a template above a
-  ceiling lowered since is refused `template_above_ceiling` (D-98, #468). An ephemeral environment
-  made before this release gets the smaller quota when the operator next passes over it: one that
-  runs more than it allows keeps what runs, and a new pod beyond it is refused until it is removed
-  or the chart's ephemeral quota is raised.
+  ceiling lowered since is refused `template_above_ceiling` (D-98, #468).
 - Templates for ephemeral environments: the Templates page, `/api/v1/environment-templates` and
   their audit actions (`environment_template.*`). Whoever holds `ehos.environment.manage` names, for
   each kind of need, the resource an environment made from a template binds by default, which must
@@ -80,6 +77,11 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** an ephemeral environment made before this release gets the chart's smaller
+  ephemeral quota, 6 pods and 2Gi of memory limits rather than production's, when the operator next
+  passes over it: one that runs more than it allows keeps what runs, and a new pod beyond it, a
+  rollout's second copy included, is refused until it is removed or `environments.ephemeral.quota`
+  is raised (D-98, #468).
 - **Breaking:** removing an environment needs its name typed: a field in the console, `confirm` in
   `DELETE /api/v1/environments/:name` (`confirmation_required` otherwise), and a production
   environment is removed only by whoever holds the new `ehos.environment.remove_production`, which
