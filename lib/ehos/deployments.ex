@@ -191,23 +191,8 @@ defmodule Ehos.Deployments do
     diff = Applications.diff(from, parsed.authority)
     register_needed = authority == "changed"
     register_held = Authority.allowed?(principal(scope), @register, at)
-    name = parsed.manifest.application
     runtime = parsed.manifest.runtime
-    needs = needs(environment, name, runtime)
-
-    # What the decision would refuse the names or the data for, said as its record says it.
-    about = %{"application" => name, "environment" => environment.name}
-
-    # D-98: an ephemeral environment of another application refuses it, as the deployment would.
-    owned =
-      if its_own(environment, application) == :ok, do: [], else: [{:not_its_environment, %{}}]
-
-    naming =
-      for {reason, details} <-
-            owned ++ naming(environment, name, runtime) ++ kept(environment, application, runtime),
-          do: sentence(reason, details, about)
-
-    unresolved = unresolved_secrets(application, environment, runtime)
+    needs = needs(environment, parsed.manifest.application, runtime)
 
     %{
       application: parsed.manifest.application,
@@ -224,9 +209,7 @@ defmodule Ehos.Deployments do
       sign_in: sign_in(environment, application, runtime),
       people: people(environment, application, runtime),
       refusals:
-        for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
-          naming ++
-          unresolved ++
+        refusals(environment, application, parsed, needs) ++
           if(register_needed and not register_held,
             do: [
               "it puts another authority in force in #{environment.name}, which also needs " <>
@@ -235,6 +218,39 @@ defmodule Ehos.Deployments do
             else: []
           )
     }
+  end
+
+  # Why the deployment would be refused, but for the authority it needs: its needs, its names, what
+  # the environment keeps of the application, and its secrets.
+  defp refusals(environment, application, parsed, needs) do
+    name = parsed.manifest.application
+    runtime = parsed.manifest.runtime
+
+    # What the decision would refuse the names or the data for, said as its record says it.
+    about = %{"application" => name, "environment" => environment.name}
+
+    # D-98: an ephemeral environment of another application refuses it, as the deployment would.
+    owned =
+      if its_own(environment, application) == :ok, do: [], else: [{:not_its_environment, %{}}]
+
+    naming =
+      for {reason, details} <-
+            owned ++ naming(environment, name, runtime) ++ kept(environment, application, runtime),
+          do: sentence(reason, details, about)
+
+    for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
+      naming ++ unresolved_secrets(application, environment, runtime)
+  end
+
+  @doc """
+  Why deploying `parsed`, an application's manifest, to `environment` would be refused today, for
+  anything but the authority the deployment needs: what a promotion's request checks of production
+  before anyone approves it (D-105). Decides nothing and records nothing.
+  """
+  @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]
+  def refusals(%Environment{} = environment, %Application{} = application, parsed) do
+    needs = needs(environment, parsed.manifest.application, parsed.manifest.runtime)
+    refusals(environment, application, parsed, needs)
   end
 
   defp unresolved_secrets(application, environment, runtime) do
@@ -512,7 +528,8 @@ defmodule Ehos.Deployments do
          :ok <- allowed(scope, @deploy, at),
          :ok <- its_own(environment, known),
          :ok <- as_previewed(known, environment, opts),
-         :ok <- authority_allowed(scope, known, environment, parsed, at),
+         :ok <-
+           authority_allowed(Keyword.get(opts, :approver, scope), known, environment, parsed, at),
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(naming(environment, name, runtime)),
          :ok <- first_refusal(kept(environment, known, runtime)),
@@ -546,6 +563,37 @@ defmodule Ehos.Deployments do
       end
     end
   end
+
+  @doc """
+  Decides a production deployment from an approved promotion (D-105), inside the approval's
+  transaction: the decision `deploy/5` makes, under the same locks, of `image` with `parsed`, the
+  candidate's manifest, for `requester`, who must still hold `ehos.application.deploy` there and is
+  its deployer. `approver` is the one who must also hold `ehos.application.register` there when
+  the manifest's authority is not the one in force (D-52). `in_force` is the digest of the version
+  in force when the promotion was requested, or nil: another in force by now refuses it as
+  `:changed`.
+
+  Returns what `Ehos.Audit.decide/4`'s function returns; the caller records it, and once its
+  transaction has committed, writes the deployment's objects with `realise_promoted/1`.
+  """
+  @spec decide_promoted(
+          Scope.t(),
+          Scope.t(),
+          Environment.t(),
+          String.t(),
+          Manifest.parsed(),
+          String.t() | nil
+        ) :: {:ok, Deployment.t(), keyword()} | {:error, term()} | {:error, term(), keyword()}
+  def decide_promoted(requester, approver, %Environment{} = environment, image, parsed, in_force),
+    do: decided(requester, environment, image, parsed, in_force: in_force, approver: approver)
+
+  @doc """
+  Writes the objects of a deployment `decide_promoted/6` decided, once its transaction has
+  committed, as `deploy/5` does after its own decision.
+  """
+  @spec realise_promoted(Deployment.t()) ::
+          {:ok, Deployment.t()} | {:error, {:cluster_refused | :superseded, Deployment.t()}}
+  def realise_promoted(%Deployment{} = deployment), do: realised(deployment)
 
   @doc """
   Moves each deployment of `application_id` in force in `environment_ids` whose unpinned secrets
@@ -1371,8 +1419,14 @@ defmodule Ehos.Deployments do
     {:ok, moved} =
       Repo.transact(fn ->
         case moved(deployment, :activating, :active, nil) do
-          nil -> {:ok, []}
-          active -> {:ok, [active | superseded_before(active)]}
+          nil ->
+            {:ok, []}
+
+          active ->
+            superseded = superseded_before(active)
+            # D-105: a candidate superseded no longer is one, and its promotion is withdrawn.
+            _withdrawn = Ehos.Promotions.withdraw_with_candidates(Enum.map(superseded, & &1.id))
+            {:ok, [active | superseded]}
         end
       end)
 
@@ -1692,6 +1746,14 @@ defmodule Ehos.Deployments do
       :error -> nil
     end
   end
+
+  @doc """
+  The addresses of `deployment`'s public entries in `environment`, its manifest version preloaded:
+  where a person opens a candidate (D-105).
+  """
+  @spec addresses_of(Deployment.t(), Application.t(), Environment.t()) :: [String.t()]
+  def addresses_of(%Deployment{} = deployment, application, environment),
+    do: addresses(deployment, application, environment)
 
   # D-55: a public entry is served at `<entry's name>.<environment>.<domain>`.
   defp addresses(nil, _application, _environment), do: []

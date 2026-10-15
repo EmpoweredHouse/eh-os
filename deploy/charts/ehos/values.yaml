@@ -168,6 +168,12 @@ governance:
     limits:
       cpu: "1"
       memory: 512Mi
+  promotion:
+    # -- Four eyes on promotions to production (D-105): neither the candidate's deployer nor the
+    # promotion's requester may approve it. `false` lets them, for an installation of one person,
+    # and every such approval is recorded as a self-approval. Nothing in the console or EHOS's API
+    # changes it.
+    fourEyes: true
 
 operator:
   # -- Number of operator replicas. Only the leader acts; the others wait on the lease.

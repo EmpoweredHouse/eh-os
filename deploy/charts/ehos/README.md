@@ -221,6 +221,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.mail.smtp.port | int | `587` | 587 for STARTTLS. 465 means TLS from the first byte. |
 | governance.mail.smtp.tls | bool | `true` | TLS, verified against the image's trust store and the server's name. `false` sends mail and passwords unencrypted, for a local test server only. A missing value means `true`. |
 | governance.mail.smtp.username | string | `""` | The user to authenticate as. Empty: no authentication. |
+| governance.promotion.fourEyes | bool | `true` | Four eyes on promotions to production (D-105): neither the candidate's deployer nor the promotion's requester may approve it. `false` lets them, for an installation of one person, and every such approval is recorded as a self-approval. Nothing in the console or EHOS's API changes it. |
 | governance.replicas | int | `1` | Number of governance plane replicas. |
 | governance.resources | object | `{"limits":{"cpu":"1","memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Requests and limits of the governance plane container. |
 | governance.secretKeyBase.existingSecret | string | `""` | An existing secret holding the key that signs sessions, under `secret-key-base`. When empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render: name a secret here when deploying with them. |

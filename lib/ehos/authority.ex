@@ -73,7 +73,8 @@ defmodule Ehos.Authority do
     },
     %{
       name: "ehos.release.approve",
-      description: "Approve a permission expansion or a promotion",
+      description:
+        "Approve or refuse a candidate's promotion to a production environment within scope",
       stage: 8
     },
     %{
@@ -129,6 +130,10 @@ defmodule Ehos.Authority do
     ],
     # D-102: reading an application's logs, bound on purpose, per application or environment.
     "ehos.log_reader" => ["ehos.telemetry.read"],
+    # D-105: approving a promotion to production, bound per application or per application in one
+    # production environment. No other role but the administrator's holds it, so an application's
+    # administrators cannot bind it (D-31's escalation rule): whoever deploys does not approve.
+    "ehos.process_owner" => ["ehos.release.approve"],
     # D-80: reading the directory without managing it. It holds only at the whole platform.
     "ehos.people_reader" => ["ehos.people.read"]
   }
