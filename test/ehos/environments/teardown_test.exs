@@ -340,6 +340,26 @@ defmodule Ehos.Environments.TeardownTest do
       assert Repo.all(Ehos.Secrets.Deletion) == []
     end
 
+    test "go with an ephemeral one without its request purging other environments' queue", c do
+      openbao(204)
+      {environment, object} = populated!(c, "pr-6")
+      listing(environment, object)
+      stub(ClusterMock, :delete_environment, fn "pr-6" -> :ok end)
+      stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
+      # Another's, queued while OpenBao did not answer: the poller's to purge.
+      :ok = Ehos.Secrets.queued(["environments/pr-60/#{c.application.name}/key"])
+
+      {:ok, _} =
+        Ehos.Secrets.set(c.admin, c.application.name, {:environment, "pr-6"}, "key", "value")
+
+      assert {:ok, _removed} = Environments.remove(c.deployer, environment, "pr-6")
+
+      path = "environments/pr-6/#{c.application.name}/key"
+      assert_received {:openbao_deleted, ^path}
+      refute_received {:openbao_deleted, _other}
+      assert [%{path: "environments/pr-60/" <> _}] = Repo.all(Ehos.Secrets.Deletion)
+    end
+
     test "refuse a production one's removal until they are deleted", c do
       openbao(204)
       production = environment_fixture(%{type: "production", name: "eu"})

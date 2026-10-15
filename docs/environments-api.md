@@ -96,7 +96,7 @@ template is named by its name, and the resource it names for a kind of need by t
 | `GET /api/v1/environment-templates/:name` | 200 `{"template": ...}`; 404 `not_found` |
 | `POST /api/v1/environment-templates` `{"name", "seed_profile"?, "default"?, "quota"?, "limits"?}` | 201 `{"template": ...}`; one made the default takes that place from the one that had it |
 | `PATCH /api/v1/environment-templates/:name` `{"seed_profile"?, "default"?, "quota"?, "limits"?}` | 200 `{"template": ...}` |
-| `DELETE /api/v1/environment-templates/:name` | 200 `{"template": {"name"}}`; its name is free again, and environments made from it keep what they were made with |
+| `DELETE /api/v1/environment-templates/:name` | 200 `{"template": {"name"}}`; its name is free again, and environments made from it keep what they were made with. 409 `in_use` while it holds an application's secret as a default ([secrets-api.md](secrets-api.md)): those are deleted first |
 | `POST /api/v1/environment-templates/:name/bindings` `{"resource"}` | 201 `{"binding": {"kind", "resource"}}`, in place of the one it named for that kind |
 | `DELETE /api/v1/environment-templates/:name/bindings/:kind` | 200 `{"binding": {"kind"}}`; 404 when it names no resource of that kind |
 

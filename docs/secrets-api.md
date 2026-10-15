@@ -65,4 +65,4 @@ OpenBao, so a deployment pinned to one keeps it
 | 409 | `not_its_environment` | An ephemeral environment of another application |
 | 409 | `in_use` | Deleting a secret a deployment that may be in force resolves to; `deployments` names them |
 | 422 | `invalid` | A name or a value that breaks the rules above; `fields` names which |
-| 503 | `secrets_unavailable` | OpenBao did not answer, so nothing was set or deleted ([FM-29](TESTING.md#environments-and-promotion)) |
+| 503 | `secrets_unavailable` | Setting a value while OpenBao does not answer: nothing was set ([FM-29](TESTING.md#environments-and-promotion)). A deletion is not refused for it: its values are deleted in OpenBao once it answers |

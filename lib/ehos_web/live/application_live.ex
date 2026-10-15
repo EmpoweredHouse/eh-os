@@ -633,13 +633,18 @@ defmodule EhosWeb.ApplicationLive do
     end
   end
 
-  # A crash here would put the event, value and all, in the process's crash report: one is told
-  # as the store's failure, and the exception's kind alone is logged.
+  # A crash here would put the event, value and all, in the process's crash report: an exception,
+  # an exit (a pool's checkout that timed out) or a throw is told as the store's failure, and its
+  # kind alone is logged.
   defp set_secret(scope, application, environment, name, value) do
     Secrets.set(scope, application.name, {:environment, environment.name}, name, value)
   rescue
     exception ->
       Logger.error("Setting a secret failed: #{inspect(exception.__struct__)}")
+      {:error, :secrets_unavailable}
+  catch
+    kind, _reason ->
+      Logger.error("Setting a secret failed: #{kind}")
       {:error, :secrets_unavailable}
   end
 
@@ -690,7 +695,7 @@ defmodule EhosWeb.ApplicationLive do
       "#{name} is what a deployment in #{environment.name} runs with; it is deleted once no deployment that may be in force resolves to it."
 
   defp secret_refusal(:secrets_unavailable, _name, _application, _environment),
-    do: "The secret store did not answer, so nothing was set or deleted. Try again."
+    do: "The secret store did not answer, so nothing was set. Try again."
 
   defp image(%{kind: :deployment, deployment: deployment}), do: deployment.image
   defp image(%{kind: :refused, image: image}), do: image

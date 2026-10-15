@@ -137,7 +137,7 @@ defmodule EhosWeb.SecretController do
       conn,
       :service_unavailable,
       :secrets_unavailable,
-      "The secret store did not answer, so nothing was set or deleted. Try again."
+      "The secret store did not answer, so nothing was set. Try again."
     )
   end
 

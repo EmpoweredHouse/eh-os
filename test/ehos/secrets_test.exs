@@ -492,4 +492,118 @@ defmodule Ehos.SecretsTest do
       end
     end
   end
+
+  describe "what the second review settled (#503)" do
+    test "a setting logs in to OpenBao once, though it clears a path still queued first", c do
+      openbao()
+      path = "environments/#{c.production.name}/#{c.application.name}/key"
+      :ok = Secrets.queued([path])
+
+      {:ok, _} =
+        Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
+
+      assert_received {:openbao, "DELETE", _, _}
+      assert_received {:openbao, "POST", "/v1/ehos/data/" <> ^path, _}
+      assert_received {:openbao, "POST", "/v1/auth/kubernetes/login", _}
+      refute_received {:openbao, "POST", "/v1/auth/kubernetes/login", _}
+    end
+
+    test "a deletion is not refused while OpenBao does not answer: its path stays queued", c do
+      openbao()
+
+      {:ok, _} =
+        Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
+
+      Req.Test.stub(SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+
+      assert {:ok, %Secret{path: path}} =
+               Secrets.delete(
+                 c.admin,
+                 c.application.name,
+                 {:environment, c.production.name},
+                 "key"
+               )
+
+      assert [%{path: ^path}] = Repo.all(Ehos.Secrets.Deletion)
+    end
+
+    test "a purge keeps the values of a path set again since it was queued", c do
+      openbao()
+
+      {:ok, %{secret: %{path: path}}} =
+        Secrets.set(c.admin, c.application.name, {:environment, c.production.name}, "key", @value)
+
+      :ok = Secrets.queued([path])
+
+      assert Secrets.purge_pending() == []
+      refute_received {:openbao, "DELETE", _, _}
+      assert Repo.all(Ehos.Secrets.Deletion) == []
+    end
+
+    test "a purge stops at OpenBao's first refusal, and keeps the rest queued" do
+      test = self()
+
+      Req.Test.stub(SecretStore, fn conn ->
+        case conn.method do
+          "POST" ->
+            Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+
+          "DELETE" ->
+            send(test, :deleting)
+            Plug.Conn.send_resp(conn, 500, "")
+        end
+      end)
+
+      :ok = Secrets.queued(["environments/a/app/one", "environments/a/app/two"])
+
+      assert Secrets.purge_pending() == []
+      assert_received :deleting
+      refute_received :deleting
+      assert length(Repo.all(Ehos.Secrets.Deletion)) == 2
+    end
+
+    test "a purge takes no more than a hundred paths at once, the oldest first" do
+      Req.Test.stub(SecretStore, fn conn ->
+        case conn.method do
+          "POST" -> Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+          "DELETE" -> Plug.Conn.send_resp(conn, 204, "")
+        end
+      end)
+
+      :ok = Secrets.queued(for i <- 1..101, do: "environments/a/app/key#{i}")
+
+      assert length(Secrets.purge_pending()) == 100
+      assert length(Repo.all(Ehos.Secrets.Deletion)) == 1
+      assert length(Secrets.purge_pending()) == 1
+    end
+
+    test "a list shows each secret's ten newest versions, and keeps no more rows than OpenBao's 1000",
+         c do
+      openbao()
+      where = {:environment, c.production.name}
+
+      for _ <- 1..12,
+          do: {:ok, _} = Secrets.set(c.admin, c.application.name, where, "key", @value)
+
+      assert {:ok, [%{version: 12, versions: versions}]} =
+               Secrets.list(c.admin, c.application.name, where)
+
+      assert Enum.map(versions, & &1.version) == Enum.to_list(12..3//-1)
+
+      # OpenBao numbers the next version 1012: the twelfth and those before it are gone there.
+      Req.Test.stub(SecretStore, fn conn ->
+        case conn.request_path do
+          "/v1/auth/kubernetes/login" ->
+            Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+
+          _path ->
+            Req.Test.json(conn, %{"data" => %{"version" => 1012}})
+        end
+      end)
+
+      {:ok, _} = Secrets.set(c.admin, c.application.name, where, "key", @value)
+
+      assert Repo.all(from v in Version, select: v.version, order_by: v.version) == [1012]
+    end
+  end
 end

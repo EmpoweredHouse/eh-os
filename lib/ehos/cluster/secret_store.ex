@@ -36,6 +36,10 @@ defmodule Ehos.Cluster.SecretStore do
   def environment_path(environment, application, name),
     do: Enum.join(["environments", environment, application, name], "/")
 
+  @doc "What every path of the environment named `environment` begins with."
+  @spec environment_prefix(String.t()) :: String.t()
+  def environment_prefix(environment), do: Enum.join(["environments", environment, ""], "/")
+
   @doc "A template's default value of `name` for `application` (D-99)."
   @spec template_path(String.t(), String.t(), String.t()) :: path()
   def template_path(template, application, name),
@@ -47,15 +51,19 @@ defmodule Ehos.Cluster.SecretStore do
   """
   @spec write(path(), String.t()) :: {:ok, pos_integer()} | error()
   def write(path, value) when is_binary(path) and is_binary(value) do
-    with {:ok, request} <- logged_in() do
-      case Req.post(request, url: "/#{@mount}/data/#{path}", json: %{data: %{value: value}}) do
-        {:ok, %Req.Response{status: 200, body: %{"data" => %{"version" => version}}}}
-        when is_integer(version) and version > 0 ->
-          {:ok, version}
+    with {:ok, session} <- session(), do: write(session, path, value)
+  end
 
-        other ->
-          failed("write", other)
-      end
+  @doc "Writes `value` at `path` as a new version, in a session `session/0` began."
+  @spec write(session(), path(), String.t()) :: {:ok, pos_integer()} | error()
+  def write(%Req.Request{} = session, path, value) when is_binary(path) and is_binary(value) do
+    case Req.post(session, url: "/#{@mount}/data/#{path}", json: %{data: %{value: value}}) do
+      {:ok, %Req.Response{status: 200, body: %{"data" => %{"version" => version}}}}
+      when is_integer(version) and version > 0 ->
+        {:ok, version}
+
+      other ->
+        failed("write", other)
     end
   end
 
@@ -92,7 +100,7 @@ defmodule Ehos.Cluster.SecretStore do
     end
   end
 
-  @doc "Logs in once, for several requests in a row: a batch of deletions."
+  @doc "Logs in once, for several requests in a row: a setting, or a batch of deletions."
   @spec session() :: {:ok, session()} | error()
   def session, do: logged_in()
 

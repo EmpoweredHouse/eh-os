@@ -555,7 +555,8 @@ defmodule Ehos.Environments do
 
   defp after_teardown({:ok, %Environment{} = removed} = result) do
     :ok = deployment_objects_deleted(removed)
-    _purged = Secrets.purge_pending()
+    # Its own paths: the rest of the queue is the poller's.
+    _purged = Secrets.purge_environment(removed.name)
     result
   end
 

@@ -107,4 +107,30 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert html =~ "A secret&#39;s name is a lowercase word"
     assert has_element?(view, "#no-secrets")
   end
+
+  # #503's second review: an exit, as a pool's checkout that timed out is, would have ended the
+  # process with the event, value and all, in its crash report.
+  test "a setting that exits is told as the store's failure, and the value is in no log", c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/taxvision?environment=staging"
+      )
+
+    Req.Test.stub(SecretStore, fn _conn -> exit(:timeout) end)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        html =
+          view
+          |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
+          |> render_submit()
+
+        assert html =~ "The secret store did not answer, so nothing was set."
+      end)
+
+    assert log =~ "Setting a secret failed: exit"
+    refute log =~ @value
+    assert has_element?(view, "#no-secrets")
+  end
 end
