@@ -225,11 +225,12 @@ sends its traces, with nothing for its developer to set up. The code is `ehos_ap
 
 On the local cluster, in `test/cluster/` (the user, 15 October 2026: locally, not on a server):
 
-1. a person bound `ehos.application_administrator` on one application deploys a version that fails
-   at start, and reads why through the API the console and `ehosctl logs` read through;
+1. a version of an application that fails at start is deployed, and a person bound
+   `ehos.application_administrator` on it reads why through the API the console and `ehosctl logs`
+   read through;
 2. `ehosctl logs` reads an application's lines and EHOS's own for whoever may, and refuses the
    rest, each reading recorded without its lines; a platform operator reads EHOS's own and no
-   application's ([D-102](../adr/README.md));
+   application's ([D-102](../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md));
 3. a workload that claims another application's name is attributed to its own (step 3's tests);
 4. with the collector and the store stopped, EHOS answers and an application serves and commits
    (FM-10);

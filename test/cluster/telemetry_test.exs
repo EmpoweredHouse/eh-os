@@ -541,13 +541,14 @@ defmodule Ehos.Cluster.TelemetryTest do
   # EHOS's API, and none of another application's there, whatever the text: #425's injections,
   # each of which read the other application's lines without the store's filter.
   @tag :tmp_dir
+  @tag evidence: "FM-21"
   test "a person reads their application's lines through the API, and no other's whatever they ask",
        %{tmp_dir: dir} do
     _deployed = Ehos.FirstDeployment.deploy!()
 
     %{"token" => token, "email" => email} =
       governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
-        run: System.unique_integer([:positive])
+        run: System.system_time(:microsecond)
       )
 
     # A line of billing's, in ledger's environment: the store keeps it in the same tenant.
@@ -641,7 +642,7 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     %{"token" => token} =
       governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
-        run: System.unique_integer([:positive]),
+        run: System.system_time(:microsecond),
         role: "ehos.platform_operator"
       )
 
@@ -660,14 +661,17 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert %{status: 403} = read.("/api/v1/applications/ledger/environments/production/logs")
   end
 
-  # #495, step 7's first point: a person bound on ledger in an environment deploys a version that
-  # fails at start, and reads why through the API, which the console's Logs view and `ehosctl logs`
-  # read through too (P-4). ledger's manifest with a migration that says why it fails and exits:
+  # #495, step 7's first point: a version of ledger that fails at start is deployed to an
+  # environment, by the administrator as the console deploys, and a person bound on ledger there
+  # reads why through the API, which the console's Logs view and `ehosctl logs` read through too
+  # (P-4). ledger's manifest with a migration that says why it fails and exits:
   # the init container's line is the pod's, so its application's. The deployment is left failing;
   # the next run deploys there again.
   @tag :tmp_dir
   @tag evidence: "#495"
-  test "a person reads why the version they deployed fails at start", %{tmp_dir: _dir} do
+  test "a person bound on ledger reads why a version deployed there fails at start", %{
+    tmp_dir: _dir
+  } do
     _deployed = Ehos.FirstDeployment.deploy!()
     environment = "logs-failing"
     marker = marker()
@@ -694,7 +698,7 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     %{"token" => token} =
       governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
-        run: System.unique_integer([:positive]),
+        run: System.system_time(:microsecond),
         environment: environment
       )
 
@@ -726,7 +730,7 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     %{"token" => token} =
       governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
-        run: System.unique_integer([:positive])
+        run: System.system_time(:microsecond)
       )
 
     marker = marker()

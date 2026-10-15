@@ -31,7 +31,11 @@ role = Map.get(given, :role, "ehos.application_administrator")
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
     ledger = Applications.get_application_by_name("ledger")
-    production = Environments.get_environment_by_name(Map.get(given, :environment, "production"))
+    name = Map.get(given, :environment, "production")
+
+    production =
+      Environments.get_environment_by_name(name) || raise "there is no environment #{name}"
+
     reader = invite.("reader-#{run}@ledger.test")
 
     scope =

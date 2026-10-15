@@ -263,30 +263,32 @@ defmodule Ehos.Cluster.EhosctlTest do
   # at the whole platform, reads ledger's lines and EHOS's own; the colleague, bound nothing in
   # EHOS, is refused both. Every reading is recorded as `telemetry.read`, without its lines
   # (FM-16, FM-21, D-102).
-  @tag evidence: "#495"
+  @tag evidence: "FM-21"
   test "logs prints ledger's lines and EHOS's own to the developer, and refuses the colleague both, every reading recorded",
        %{terminals: terminals, developer: developer, colleague: colleague} do
     read = fn terminal, args -> run(terminal, ["logs" | args] ++ ["--since", "1h", "--json"]) end
 
-    {status, output} =
-      Enum.find_value(1..60, fn attempt ->
-        if attempt > 1, do: Process.sleep(2_000)
-        last = read.(terminals.developer, ["ledger", "--env", @environment])
-        Process.put(:last_read, last)
+    # Until ledger's lines are in the store; a refusal or any other failure ends it at once.
+    lines_of = fn args ->
+      await("ehosctl logs #{Enum.join(args, " ")} printed no line", 120, fn ->
+        case read.(terminals.developer, args) do
+          {0, output} ->
+            case json(output)["lines"] do
+              [_ | _] = lines -> lines
+              [] -> nil
+            end
 
-        case last do
-          {0, output} -> if json(output)["lines"] != [], do: last
-          _other -> nil
+          {status, output} ->
+            flunk("ehosctl logs exited #{status}:\n#{shown(output)}")
         end
-      end) || Process.get(:last_read)
+      end)
+    end
 
-    assert status == 0, "ehosctl logs exited #{status}:\n#{shown(output)}"
-    %{"lines" => lines} = json(output)
+    lines = lines_of.(["ledger", "--env", @environment])
     assert Enum.all?(lines, &(&1["fields"]["ehos.application"] == "ledger"))
     assert Enum.all?(lines, &(&1["fields"]["ehos.environment"] == @environment))
 
-    assert {0, platform} = read.(terminals.developer, ["--platform"])
-    assert Enum.all?(json(platform)["lines"], &(&1["fields"]["ehos.application"] == "ehos"))
+    assert Enum.all?(lines_of.(["--platform"]), &(&1["fields"]["ehos.application"] == "ehos"))
 
     for args <- [["ledger", "--env", @environment], ["--platform"]] do
       {status, output} = read.(terminals.colleague, args)
@@ -299,7 +301,7 @@ defmodule Ehos.Cluster.EhosctlTest do
     assert Enum.any?(
              developers,
              &(&1["outcome"] == "allowed" and &1["application"] == "ledger" and
-                 &1["capability"] == "ehos.telemetry.read" and is_integer(&1["details"]["lines"]))
+                 &1["capability"] == "ehos.telemetry.read" and &1["details"]["lines"] > 0)
            )
 
     assert Enum.any?(
