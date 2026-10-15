@@ -178,6 +178,29 @@ defmodule EhosWeb.EhosYamlLiveTest do
            |> text("#check-people") =~ "once someone who manages people agrees"
   end
 
+  # D-98: a seed, run in an ephemeral environment only.
+  @tag evidence: "D-98"
+  test "a v4 file shows its seed, and that it runs in an ephemeral environment only", %{
+    conn: conn
+  } do
+    file = """
+    schema: ehos.yaml/v4
+    needs:
+      database:
+        engine: postgres
+        migrate: [/app/bin/migrate]
+        seed: [/app/bin/seed, demo]
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert conn |> open() |> paste(file) |> text("#check-database") ==
+             "postgres, any version; migrated first by /app/bin/migrate; " <>
+               "seeded by /app/bin/seed demo in an ephemeral environment only"
+  end
+
   test "an uploaded file is checked as a pasted one is", %{conn: conn} do
     view = open(conn)
 

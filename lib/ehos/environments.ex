@@ -175,6 +175,7 @@ defmodule Ehos.Environments do
              |> Ecto.Changeset.put_change(:expires_at, expires_at)
              |> Ecto.Changeset.put_change(:quota, quota)
              |> Ecto.Changeset.put_change(:limits, limits)
+             |> Ecto.Changeset.put_change(:seed_profile, template.seed_profile)
              |> Repo.insert(),
            :ok <- fits_beside_applications(environment),
            :ok <- name_free(environment.name),
@@ -187,7 +188,8 @@ defmodule Ehos.Environments do
              "template" => template.name,
              "expires_at" => DateTime.to_iso8601(expires_at),
              "bindings" => bound,
-             "quota" => quota
+             "quota" => quota,
+             "seed_profile" => template.seed_profile
            })}
       end
     end)

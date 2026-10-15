@@ -1,4 +1,4 @@
-# The application manifest, `ehos.manifest/v1`, `v2` and `v3`
+# The application manifest, `ehos.manifest/v1` to `v4`
 
 An application tells EHOS what it offers in an application manifest: its capabilities, which are
 its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
@@ -54,7 +54,7 @@ console does ([versions-api.md](versions-api.md)).
 
 ## Deploying with one
 
-From Stage 5 an `ehos.manifest/v2` or `v3` goes with an image to an environment in one decision, a
+From Stage 5 an `ehos.manifest/v2` or later goes with an image to an environment in one decision, a
 deployment ([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md),
 [D-53](adr/0053-stage-5-deploys-to-production-without-a-trial.md)). It needs
 `ehos.application.deploy` in the environment, and `ehos.application.register` there as well when
@@ -213,6 +213,19 @@ a file in `ehos.yaml/v3` and v2 for an older one, and EHOS deploys either.
 `needs.people` is in the manifest's digest, as every key it keeps, and not in its authority form:
 asking to read the people is decided by someone who manages them, not by a release's approval, so a
 release that adds it puts no other authority in force (D-76).
+
+## `ehos.manifest/v4`
+
+`ehos.manifest/v3` with one difference: `ehos_yaml` may also be `"ehos.yaml/v4"`, whose
+`needs.database` may hold `seed`, the command that seeds the schema in an ephemeral environment
+([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)).
+Every field, check and rule of v3 holds for v4 as written above, `schema` aside, which is
+`"ehos.manifest/v4"`. An `ehos.manifest/v2` or `v3` naming `ehos.yaml/v4` is refused, for the same
+reason as above: neither ever read a seed.
+
+`needs.database.seed` is in the manifest's digest and not in its authority form, as `migrate` is: it
+is what the workload runs with, and a deployment carries it only in an ephemeral environment,
+never in production, whatever the manifest says.
 
 ## The digests
 

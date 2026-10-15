@@ -16,14 +16,17 @@ defmodule Ehos.Deployments.Cluster do
   @typedoc """
   What an `EhosDeployment`'s spec says, as the governance plane decided it: the application and
   environment, the image by digest, what it serves and which of it EHOS exposes, where it is
-  probed, the migrate command, and the data binding, or nil when it needs no database.
+  probed, the migrate command, and the data binding, or nil when it needs no database; and, in an
+  ephemeral environment only, the seed profile its application's seed runs with (D-98), nil when
+  its template named none. Without `seed`, nothing is seeded, whatever the manifest says.
   """
   @type deployment :: %{
           application: String.t(),
           environment: String.t(),
           image: String.t(),
           runtime: EhosYaml.t(),
-          data: %{resource: String.t(), schema: String.t(), reclaim: boolean()} | nil
+          data: %{resource: String.t(), schema: String.t(), reclaim: boolean()} | nil,
+          seed: %{profile: String.t() | nil} | nil
         }
 
   @doc "Writes the application's object, creating it or making it equal to what EHOS knows."
@@ -71,7 +74,8 @@ defmodule Ehos.Deployments.Cluster do
   The `EhosDeployment` spec for `deployment` (D-55), decided as the deployment with the id `id`:
   every entry the manifest serves, exposed as the developer asked, since every environment in
   Stage 5 allows exposure; the health port and paths; the migrate command when there is a database
-  to migrate; the data binding; `signIn` when the manifest declares `sign_in` (D-69), with the
+  to migrate; the seed command, with its profile, when the manifest declares one and `deployment`
+  may be seeded, which only one in an ephemeral environment may (D-98); the data binding; `signIn` when the manifest declares `sign_in` (D-69), with the
   other applications it names, sorted; and `people: read` when its `needs` asks to read the people
   (D-81). The operator gives the workload a client key for either.
   `deployment` is the id, which the operator reports its status under and ignores when it builds
@@ -94,7 +98,7 @@ defmodule Ehos.Deployments.Cluster do
         "live" => runtime.health.live
       }
     }
-    |> put_data(deployment.data, runtime.database)
+    |> put_data(deployment.data, runtime.database, Map.get(deployment, :seed))
     |> put_sign_in(runtime.sign_in)
     |> put_people(runtime.people)
   end
@@ -108,9 +112,9 @@ defmodule Ehos.Deployments.Cluster do
   defp put_sign_in(spec, %EhosYaml.SignIn{applications: applications}),
     do: Map.put(spec, "signIn", %{"applications" => Enum.sort(applications)})
 
-  defp put_data(spec, nil, _database), do: spec
+  defp put_data(spec, nil, _database, _seed), do: spec
 
-  defp put_data(spec, data, database) do
+  defp put_data(spec, data, database, seed) do
     # D-100: an ephemeral environment's data goes with its deployment; production's never does.
     reclaim = if Map.get(data, :reclaim), do: %{"reclaim" => "delete"}, else: %{}
 
@@ -121,12 +125,23 @@ defmodule Ehos.Deployments.Cluster do
         Map.merge(%{"resource" => data.resource, "schema" => data.schema}, reclaim)
       )
 
-    case database do
-      %EhosYaml.Database{migrate: [_command | _args] = migrate} ->
-        Map.put(spec, "migrate", migrate)
-
-      _none ->
-        spec
-    end
+    spec
+    |> put_migrate(database)
+    |> put_seed(database, seed)
   end
+
+  defp put_migrate(spec, %EhosYaml.Database{migrate: [_command | _args] = migrate}),
+    do: Map.put(spec, "migrate", migrate)
+
+  defp put_migrate(spec, _none), do: spec
+
+  # D-98: only a deployment that may be seeded is, and a production one never may.
+  defp put_seed(spec, %EhosYaml.Database{seed: [_command | _args] = command}, %{profile: profile}) do
+    seed =
+      if profile, do: %{"command" => command, "profile" => profile}, else: %{"command" => command}
+
+    Map.put(spec, "seed", seed)
+  end
+
+  defp put_seed(spec, _database, _seed), do: spec
 end

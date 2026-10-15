@@ -1,0 +1,205 @@
+defmodule Ehos.Cluster.SeedTest do
+  # D-98's seed, on the local cluster: a deployment in an ephemeral environment whose spec carries
+  # a seed runs it after the migration, from the application's own image, as the schema's owner,
+  # with its template's profile, and its rows are in the environment's schema; the same spec in a
+  # production environment is refused by the operator, and nothing of it is made.
+  #
+  # The deployments are written as the governance plane writes them, as its service account: the
+  # cluster has one data resource, `shared`, which serves production, so the governance plane would
+  # not bind an ephemeral environment to it (D-57). Which spec carries a seed is the governance
+  # plane's decision, shown by test/ehos/deployment_decisions_test.exs; this shows what the
+  # operator does with one. The image is `ehos-ledger`'s, by digest; its seed is a command the
+  # release already runs, `eval`, as `/app/bin/migrate` does.
+  use Ehos.ClusterCase, async: false
+
+  alias Ehos.Dev.ServerCheck
+
+  @moduletag :tmp_dir
+  @moduletag evidence: "D-98"
+  @moduletag timeout: :timer.minutes(10)
+
+  @data "ehos-data"
+  @instance "shared"
+  @image ServerCheck.ledger_image()
+  @profile "demo"
+
+  # Idempotent, as a seed must be: run at every start, it adds its row once.
+  @seed [
+    "/app/bin/ledger",
+    "eval",
+    """
+    Application.ensure_all_started(:ssl)
+    Application.load(:ledger)
+
+    {:ok, _, _} =
+      Ecto.Migrator.with_repo(Ledger.Repo, fn repo ->
+        repo.query!("CREATE TABLE IF NOT EXISTS seeded (profile text PRIMARY KEY)")
+
+        repo.query!("INSERT INTO seeded (profile) VALUES ($1) ON CONFLICT DO NOTHING", [
+          System.fetch_env!("EHOS_SEED_PROFILE")
+        ])
+      end)
+    """
+  ]
+
+  setup_all do
+    require_pull_credential!(@image)
+    dir = Path.join(System.tmp_dir!(), "ehos-seed-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    suffix = System.unique_integer([:positive])
+
+    cases =
+      for {type, prefix} <- [
+            {"ephemeral", "cluster-test-seed"},
+            {"production", "cluster-test-unseeded"}
+          ] do
+        environment = "#{prefix}-#{suffix}"
+
+        %{
+          type: type,
+          environment: environment,
+          schema: "ehos_ledger_#{String.replace(environment, "-", "_")}",
+          deployment: "ledger-#{environment}"
+        }
+      end
+
+    for c <- cases do
+      manifest = put_in(environment(c.environment), ["spec", "type"], c.type)
+      kubectl!(["-n", namespace(), "apply", "-f", write!(manifest, dir)])
+    end
+
+    on_exit(fn ->
+      for c <- cases do
+        kubectl(["-n", namespace(), "delete", "ehosdeployment", c.deployment, "--wait=false"])
+        kubectl(["-n", namespace(), "delete", "ehosenvironment", c.environment, "--wait=false"])
+        drop_binding_data(c.schema)
+      end
+
+      File.rm_rf!(dir)
+    end)
+
+    for c <- cases do
+      await("ehos-env-#{c.environment} was not made", 90, fn ->
+        match?({_output, 0}, kubectl(["get", "namespace", "ehos-env-#{c.environment}"]))
+      end)
+
+      deploy!(c, dir)
+    end
+
+    [ephemeral, production] = cases
+    %{ephemeral: ephemeral, production: production}
+  end
+
+  # As the governance plane writes it for an ephemeral environment (D-98), here in both.
+  defp deploy!(c, dir) do
+    manifest = %{
+      "apiVersion" => "ehos.empowered.house/v1alpha1",
+      "kind" => "EhosDeployment",
+      "metadata" => %{
+        "name" => c.deployment,
+        "labels" => %{
+          "ehos.empowered.house/application" => "ledger",
+          "ehos.empowered.house/environment" => c.environment
+        }
+      },
+      "spec" => %{
+        "application" => "ledger",
+        "environment" => c.environment,
+        "image" => @image,
+        "serves" => [%{"name" => "web", "port" => 4000, "public" => false}],
+        "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
+        "migrate" => ["/app/bin/migrate"],
+        "seed" => %{"command" => @seed, "profile" => @profile},
+        "data" => %{"resource" => @instance, "schema" => c.schema, "reclaim" => "delete"}
+      }
+    }
+
+    kubectl!([
+      "--as",
+      service_account("governance"),
+      "-n",
+      namespace(),
+      "apply",
+      "-f",
+      write!(manifest, dir)
+    ])
+  end
+
+  defp condition(c, type) do
+    kubectl!([
+      "-n",
+      namespace(),
+      "get",
+      "ehosdeployment",
+      c.deployment,
+      "-o",
+      ~s|jsonpath={.status.conditions[?(@.type=="#{type}")].reason}|
+    ])
+    |> last_line()
+  end
+
+  # The seed's rows, asked as the instance's superuser inside its pod; nil while its table is not
+  # there.
+  defp seeded(c) do
+    query =
+      "SELECT CASE WHEN to_regclass('#{c.schema}.seeded') IS NULL THEN 'none' " <>
+        "ELSE (SELECT string_agg(profile, ',') FROM #{c.schema}.seeded) END"
+
+    case kubectl([
+           "-n",
+           @data,
+           "exec",
+           "#{@instance}-1",
+           "-c",
+           "postgres",
+           "--",
+           "psql",
+           "-d",
+           "apps",
+           "-tAc",
+           query
+         ]) do
+      {output, 0} -> if last_line(output) == "none", do: nil, else: last_line(output)
+      {_output, _status} -> nil
+    end
+  end
+
+  defp tables(c), do: psql!("SELECT count(*) FROM pg_tables WHERE schemaname = '#{c.schema}'")
+
+  defp owner(c),
+    do:
+      psql!(
+        "SELECT tableowner FROM pg_tables WHERE schemaname = '#{c.schema}' AND tablename = 'seeded'"
+      )
+
+  defp psql!(query) do
+    kubectl!(
+      ["-n", @data, "exec", "#{@instance}-1", "-c", "postgres", "--"] ++
+        ["psql", "-d", "apps", "-tAc", query]
+    )
+    |> last_line()
+  end
+
+  test "an ephemeral environment's deployment is seeded after its migration, as the schema's owner, with its profile",
+       %{ephemeral: c} do
+    await("#{c.deployment} was not seeded", 300, fn -> seeded(c) == @profile end)
+
+    assert owner(c) == "#{c.schema}_owner"
+
+    # Its migration ran first: ledger's own tables are in the same schema, beside the seed's.
+    assert String.to_integer(tables(c)) > 1
+    await("#{c.deployment} was not applied", 120, fn -> condition(c, "Ready") == "Applied" end)
+  end
+
+  test "a production environment's deployment that asks to be seeded is refused, and nothing is made",
+       %{production: c} do
+    await("#{c.deployment} was not refused", 60, fn -> condition(c, "Ready") == "SeedRefused" end)
+
+    assert seeded(c) == nil
+
+    assert {_output, status} =
+             kubectl(["-n", "ehos-env-#{c.environment}", "get", "deployment", "ledger"])
+
+    assert status != 0
+  end
+end

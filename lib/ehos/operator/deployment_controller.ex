@@ -106,6 +106,7 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, settings} <- settings(),
            {:ok, workload} <- Workload.from_deployment(axn.resource),
            :ok <- environment(axn.conn, workload.environment, settings),
+           :ok <- seeded_where_ephemeral(axn.conn, workload),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
            {:ok, applied, source} <- source_workload(axn, workload, source),
@@ -646,6 +647,36 @@ defmodule Ehos.Operator.DeploymentController do
 
       {:error, reason} ->
         {:error, "EnvironmentNotReady", describe(reason)}
+    end
+  end
+
+  # D-98's second check: the governance plane seeds in an ephemeral environment only, and the
+  # operator refuses a seed anywhere else, so that a spec written by hand never seeds production.
+  # One that says nothing, or is not found, is not ephemeral.
+  defp seeded_where_ephemeral(_conn, %Workload{seed: nil}), do: :ok
+
+  defp seeded_where_ephemeral(conn, %Workload{environment: environment}) do
+    case Kube.impl().get(
+           conn,
+           "#{Ehos.Cluster.group()}/v1alpha1",
+           "EhosEnvironment",
+           Ehos.Cluster.namespace(),
+           environment
+         ) do
+      {:ok, %{"spec" => %{"type" => "ephemeral"}}} ->
+        :ok
+
+      {:ok, _not_ephemeral} ->
+        {:error, "SeedRefused",
+         "The deployment asks to be seeded in #{environment}, which is not ephemeral: " <>
+           "only an ephemeral environment is seeded."}
+
+      {:error, :not_found} ->
+        {:error, "SeedRefused",
+         "The deployment asks to be seeded in #{environment}, whose EhosEnvironment is not found."}
+
+      {:error, reason} ->
+        {:error, "EnvironmentNotReady", "EhosEnvironment #{environment}: #{describe(reason)}"}
     end
   end
 

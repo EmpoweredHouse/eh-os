@@ -40,6 +40,9 @@ defmodule Ehos.Environments.Environment do
     # over the chart's; nil for production, which has the chart's production quota.
     field :quota, :map
     field :limits, {:array, :map}
+    # D-98: the seed profile an ephemeral environment's applications are seeded with, as its
+    # template named it when it was made; nil when it named none, and for production.
+    field :seed_profile, :string
 
     timestamps(type: :utc_datetime)
   end

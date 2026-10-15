@@ -32,7 +32,11 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
     bind_role(administrator, "ehos.administrator")
 
     {:ok, _} =
-      Templates.create(Scope.for_person(administrator), %{"name" => "standard", "default" => true})
+      Templates.create(Scope.for_person(administrator), %{
+        "name" => "standard",
+        "default" => true,
+        "seed_profile" => "demo"
+      })
 
     ledger = Repo.insert!(%Application{name: "ledger"})
     deployer = person_fixture()
@@ -57,7 +61,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
                  "type" => "ephemeral",
                  "application" => "ledger",
                  "template" => "standard",
-                 "expires_at" => expires_at
+                 "expires_at" => expires_at,
+                 # D-98: the profile its template names, copied when it was made.
+                 "seed_profile" => "demo"
                }
              } =
                c.conn

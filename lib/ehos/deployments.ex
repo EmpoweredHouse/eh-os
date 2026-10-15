@@ -111,7 +111,7 @@ defmodule Ehos.Deployments do
 
   Someone who holds it nowhere that could reach the environment is refused before the document is
   read, as a submission is (D-50). A document EHOS refuses gives its reasons, as a submission
-  would. Only an `ehos.manifest/v2` or `v3` can be deployed: a v1 says nothing about the workload.
+  would. Only an `ehos.manifest/v2` or later can be deployed: a v1 says nothing about the workload.
   """
   @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
           {:ok, preview()} | {:error, :forbidden} | {:error, [String.t()]}
@@ -154,7 +154,7 @@ defmodule Ehos.Deployments do
   defp deployable({:ok, %{manifest: %Manifest{}}}) do
     {:error,
      [
-       "a deployment needs an ehos.manifest/v2 or v3: an ehos.manifest/v1 says nothing about the " <>
+       "a deployment needs an ehos.manifest/v2 or later: an ehos.manifest/v1 says nothing about the " <>
          "workload, what it needs, serves or is probed on"
      ]}
   end
@@ -361,7 +361,7 @@ defmodule Ehos.Deployments do
   def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
 
   @doc """
-  Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2` or `v3`, to
+  Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2` or later, to
   `environment`, as a decision of `scope` (D-52, D-53).
 
   Refused, and recorded, without reading the document when the person holds
@@ -479,7 +479,8 @@ defmodule Ehos.Deployments do
           environment: environment.name,
           image: image,
           runtime: runtime,
-          data: data
+          data: data,
+          seed: seeded(environment)
         }
 
         deployment =
@@ -495,6 +496,11 @@ defmodule Ehos.Deployments do
       end
     end
   end
+
+  # D-98: an application is seeded in an ephemeral environment only, with the profile the
+  # environment got from its template; never in production, whatever its manifest says.
+  defp seeded(%Environment{type: :ephemeral, seed_profile: profile}), do: %{profile: profile}
+  defp seeded(%Environment{}), do: nil
 
   # D-98: an ephemeral environment belongs to one application, and only that one is deployed there.
   # An application EHOS does not know yet is not it.

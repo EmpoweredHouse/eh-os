@@ -1,11 +1,12 @@
 defmodule Ehos.Applications.Manifest.V2 do
   @moduledoc """
-  An application manifest `ehos.manifest/v2`, or `ehos.manifest/v3`: an `ehos.yaml` that
+  An application manifest `ehos.manifest/v2`, `v3` or `v4`: an `ehos.yaml` that
   `eh-os-contract` has extended with what the application's contracts offer (D-52). Every key of
   that `ehos.yaml` but `schema` is at the same path, and `ehos_yaml` names the version it was
-  written in. The two differ only there: v2's `ehos_yaml` is `ehos.yaml/v1` or `/v2`, and v3's may
-  also be `ehos.yaml/v3`, with `needs.people` (D-81), so that a manifest EHOS accepted keeps the
-  meaning it had when a later `ehos.yaml` arrives.
+  written in. They differ only there: v2's `ehos_yaml` is `ehos.yaml/v1` or `/v2`, v3's may also
+  be `ehos.yaml/v3`, with `needs.people` (D-81), and v4's `ehos.yaml/v4`, with
+  `needs.database.seed` (D-98), so that a manifest EHOS accepted keeps the meaning it had when a
+  later `ehos.yaml` arrives.
 
   `offers` is validated as v1's capabilities and roles are, except that a capability may be a query or a recording (D-73). `needs`, `serves`, `health` and, from
   `ehos.yaml/v2`, `sign_in` are validated as an `ehos.yaml` of the version `ehos_yaml` names, by
@@ -27,7 +28,8 @@ defmodule Ehos.Applications.Manifest.V2 do
   # D-81: the versions of ehos.yaml each manifest version takes.
   @ehos_yamls %{
     "ehos.manifest/v2" => ~w(ehos.yaml/v1 ehos.yaml/v2),
-    "ehos.manifest/v3" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3)
+    "ehos.manifest/v3" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3),
+    "ehos.manifest/v4" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4)
   }
   @ehos_yaml_keys ~w(needs serves health sign_in)
 

@@ -49,9 +49,11 @@ names exist, and the record keeps what they gave.
 | `GET /api/v1/resources` | 200 `{"resources": [{"name", "kind", "provider", "version", "serves"}]}`; `serves` is `production`, `non_production` or null |
 | `POST /api/v1/resources/:name/classify` `{"serves"}` | 200 `{"resource": ...}`; set once |
 
-An environment is `{"name", "type", "application", "template", "expires_at", "quota", "limits"}`:
+An environment is `{"name", "type", "application", "template", "expires_at", "quota", "limits",
+"seed_profile"}`:
 all but the first two are null for a production environment, and `expires_at` is when an ephemeral
-one is removed unless it is extended. `quota` and `limits` are the `ResourceQuota` and `LimitRange`
+one is removed unless it is extended. `seed_profile` is the seed profile its template named when it
+was made, which its application's seed is run with (D-98), null when it named none. `quota` and `limits` are the `ResourceQuota` and `LimitRange`
 its namespace got when it was made: its template's over the installation's (D-98); null for an
 ephemeral environment made before D-98, which gets the installation's ephemeral ones. A key the
 chart adds to the ceiling later reaches every ephemeral namespace at the ceiling's value, and one it

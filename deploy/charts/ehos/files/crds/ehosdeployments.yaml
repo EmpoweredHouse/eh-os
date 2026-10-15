@@ -112,6 +112,25 @@ spec:
                   enum:
                     - read
                   type: string
+                seed:
+                  description: "The application's seed, run after migrate as the schema's owner, in an ephemeral environment only (D-98)."
+                  properties:
+                    command:
+                      description: The command and its arguments that seed the schema.
+                      items:
+                        maxLength: 1024
+                        minLength: 1
+                        type: string
+                      maxItems: 32
+                      minItems: 1
+                      type: array
+                    profile:
+                      description: The seed profile its environment's template named, given to it as EHOS_SEED_PROFILE.
+                      pattern: ^[a-z0-9_]{1,63}$
+                      type: string
+                  required:
+                    - command
+                  type: object
                 serves:
                   description: Each endpoint the workload listens on, and whether EHOS exposes it.
                   items:
@@ -165,6 +184,8 @@ spec:
                   rule: self.application == oldSelf.application && self.environment == oldSelf.environment
                 - message: spec.migrate runs as the schema's owner, so it needs spec.data.
                   rule: '!has(self.migrate) || has(self.data)'
+                - message: spec.seed runs as the schema's owner, so it needs spec.data.
+                  rule: '!has(self.seed) || has(self.data)'
                 - message: Each entry of spec.serves has a port of its own.
                   rule: '!has(self.serves) || self.serves.all(s, self.serves.exists_one(t, t.port == s.port))'
                 - message: No entry of spec.serves uses the health port, which is never exposed.
@@ -327,6 +348,25 @@ spec:
                       enum:
                         - read
                       type: string
+                    seed:
+                      description: "The application's seed, run after migrate as the schema's owner, in an ephemeral environment only (D-98)."
+                      properties:
+                        command:
+                          description: The command and its arguments that seed the schema.
+                          items:
+                            maxLength: 1024
+                            minLength: 1
+                            type: string
+                          maxItems: 32
+                          minItems: 1
+                          type: array
+                        profile:
+                          description: The seed profile its environment's template named, given to it as EHOS_SEED_PROFILE.
+                          pattern: ^[a-z0-9_]{1,63}$
+                          type: string
+                      required:
+                        - command
+                      type: object
                     serves:
                       description: Each endpoint the workload listens on, and whether EHOS exposes it.
                       items:

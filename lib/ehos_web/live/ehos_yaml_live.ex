@@ -146,7 +146,7 @@ defmodule EhosWeb.EhosYamlLive do
   end
 
   # What EHOS reads from an ehos.yaml's needs, serves, health and sign_in, defaults applied: a
-  # file's, or the keys an ehos.manifest/v2 or v3 carries. Only one result is shown at a time, so the ids are
+  # file's, or the keys an ehos.manifest/v2 or later carries. Only one result is shown at a time, so the ids are
   # unique on the page.
   attr :model, EhosYaml, required: true
 
@@ -297,7 +297,14 @@ defmodule EhosWeb.EhosYamlLive do
         command -> "migrated first by #{Enum.join(command, " ")}"
       end
 
-    "#{database.engine}#{version}; #{migrate}"
+    # D-98: a seed runs in an ephemeral environment only, which the page says.
+    seed =
+      case database.seed do
+        [] -> ""
+        command -> "; seeded by #{Enum.join(command, " ")} in an ephemeral environment only"
+      end
+
+    "#{database.engine}#{version}; #{migrate}#{seed}"
   end
 
   defp upload_error(:too_large),
