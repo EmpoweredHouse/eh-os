@@ -18,6 +18,8 @@ defmodule Ehos.Secrets do
 
   import Ecto.Query
 
+  require Logger
+
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.Application
@@ -80,11 +82,18 @@ defmodule Ehos.Secrets do
 
   @doc """
   Sets `name` for `application` `where` to `value`: a new version in OpenBao, the first if there
-  was none, recorded without the value. A pinned deployment keeps the version it resolved
-  (FM-25).
+  was none, recorded without the value. Once it has committed, every deployment in force given the
+  secret unpinned is moved to the new version, each recorded as `deployment.rotate`, and `rotated`
+  lists them; a pinned deployment keeps the version it resolved (D-99, FM-25).
   """
   @spec set(Scope.t() | nil, String.t(), where(), String.t(), term()) ::
-          {:ok, %{secret: Secret.t(), version: pos_integer()}} | {:error, refusal()}
+          {:ok,
+           %{
+             secret: Secret.t(),
+             version: pos_integer(),
+             rotated: [Ehos.Deployments.Deployment.t()]
+           }}
+          | {:error, refusal()}
   def set(scope, application, where, name, value) do
     given = given(application, where) |> Map.put("name", Audit.given(name))
 
@@ -92,10 +101,42 @@ defmodule Ehos.Secrets do
          :ok <- may(scope, [@manage], at, "secret.set", given),
          entry = [capability: @manage, scope: at, details: given],
          :ok <- valid(scope, entry, name, value) do
-      Audit.decide(scope, "secret.set", entry, fn ->
-        set_decided(scope, app, place, name, value)
-      end)
+      scope
+      |> Audit.decide("secret.set", entry, fn -> set_decided(scope, app, place, name, value) end)
+      |> rotated(scope)
     end
+  end
+
+  # After the setting has committed: what goes wrong moving the deployments leaves the setting as
+  # it is, told, and the poller's pass moves them (Ehos.Deployments.rotate_lagging/0).
+  defp rotated({:ok, %{secret: secret} = set}, scope) do
+    rotated = Ehos.Deployments.rotate(scope, secret.application_id, where_set(secret))
+    {:ok, Map.put(set, :rotated, rotated)}
+  rescue
+    exception ->
+      Logger.error(
+        "Moving deployments to a secret's new version: #{inspect(exception.__struct__)}"
+      )
+
+      {:ok, Map.put(set, :rotated, [])}
+  catch
+    kind, _reason ->
+      Logger.error("Moving deployments to a secret's new version: #{kind}")
+      {:ok, Map.put(set, :rotated, [])}
+  end
+
+  defp rotated(refused, _scope), do: refused
+
+  # The environments a setting moves deployments in, which its setter may manage there: the
+  # environment's, or the ephemeral environments made from its template.
+  defp where_set(%Secret{environment_id: id}) when not is_nil(id), do: [id]
+
+  defp where_set(%Secret{template_id: id}) do
+    Repo.all(
+      from e in Environment,
+        where: e.template_id == ^id and e.type == :ephemeral and is_nil(e.removed_at),
+        select: e.id
+    )
   end
 
   # Logged in to OpenBao first, once, so the locks wait on no login. Then under the place's row,
@@ -295,6 +336,123 @@ defmodule Ehos.Secrets do
   # The record keeps the reason; the caller is told which deployments use the secret.
   defp in_use_told({:error, :in_use}, path), do: {:error, {:in_use, using(path)}}
   defp in_use_told(result, _path), do: result
+
+  @typedoc """
+  What a deployment is given of a secret its `ehos.yaml` declares (D-99): its name, the path of the
+  value it resolved to in OpenBao, the version, the id of EHOS's row for that version, which no
+  value set after a deletion shares though OpenBao numbers it the same, and whether `ehos.yaml`
+  pinned it (FM-25).
+  """
+  @type resolved :: %{
+          name: String.t(),
+          path: String.t(),
+          version: pos_integer(),
+          version_id: Ecto.UUID.t(),
+          pinned: boolean()
+        }
+
+  @doc """
+  Resolves each secret `application` declares, for a deployment to `environment` (D-99): the
+  environment's value, then, in an ephemeral environment, its template's default, in the version
+  pinned or else the newest. `{:error, names}` names those with neither, or whose pinned version is
+  not kept; `application` nil, one EHOS does not know yet, has none.
+
+  With `lock: true`, inside a transaction, the secrets resolved are held, shared, for it: a
+  deletion waits for it, and then finds the deployment that uses them (D-103). A preview resolves
+  without.
+  """
+  @spec resolve(
+          Application.t() | nil,
+          Environment.t(),
+          [Ehos.Applications.EhosYaml.Secret.t()],
+          keyword()
+        ) :: {:ok, [resolved()]} | {:error, [String.t()]}
+  def resolve(application, environment, declared, opts \\ [])
+
+  def resolve(_application, _environment, [], _opts), do: {:ok, []}
+
+  def resolve(nil, _environment, declared, _opts), do: {:error, Enum.map(declared, & &1.name)}
+
+  def resolve(%Application{} = application, %Environment{} = environment, declared, opts) do
+    lock = Keyword.get(opts, :lock, false)
+    names = Enum.map(declared, & &1.name)
+    own = held_secrets(application, [environment_id: environment.id], names, lock)
+    defaults = defaults(application, environment, names, lock)
+
+    wanted =
+      for secret <- declared,
+          found = Map.get(own, secret.name) || Map.get(defaults, secret.name),
+          do: {secret, found, secret.version || found.current_version}
+
+    kept =
+      kept_versions(Enum.map(wanted, fn {_secret, found, version} -> {found.id, version} end))
+
+    resolved =
+      for {secret, found, version} <- wanted,
+          id = Map.get(kept, {found.id, version}),
+          into: %{} do
+        {secret.name,
+         %{
+           name: secret.name,
+           path: found.path,
+           version: version,
+           version_id: id,
+           pinned: secret.version != nil
+         }}
+      end
+
+    case Enum.reject(names, &Map.has_key?(resolved, &1)) do
+      [] -> {:ok, Enum.map(names, &Map.fetch!(resolved, &1))}
+      unresolved -> {:error, unresolved}
+    end
+  end
+
+  # D-98: only an ephemeral environment resolves to its template's defaults; production has no
+  # template (FM-23).
+  defp defaults(application, %Environment{type: :ephemeral, template_id: id}, names, lock)
+       when not is_nil(id),
+       do: held_secrets(application, [template_id: id], names, lock)
+
+  defp defaults(_application, _environment, _names, _lock), do: %{}
+
+  defp held_secrets(application, [{field, id}], names, lock) do
+    query =
+      from s in Secret,
+        where: s.application_id == ^application.id and s.name in ^names,
+        where: field(s, ^field) == ^id
+
+    query
+    |> then(&if(lock, do: lock(&1, "FOR SHARE"), else: &1))
+    |> Repo.all()
+    |> Map.new(&{&1.name, &1})
+  end
+
+  # The id of each version EHOS keeps, by its secret and number, in one query: a version beyond
+  # what OpenBao keeps has no row, and is not resolved (D-99).
+  defp kept_versions([]), do: %{}
+
+  defp kept_versions(pairs) do
+    {ids, versions} = Enum.unzip(pairs)
+    ids = Enum.map(ids, &Ecto.UUID.dump!/1)
+
+    Repo.all(
+      from v in Version,
+        where:
+          fragment(
+            "(?, ?) IN (SELECT * FROM unnest(?::uuid[], ?::int[]))",
+            v.secret_id,
+            v.version,
+            ^ids,
+            ^versions
+          ),
+        select: {{v.secret_id, v.version}, v.id}
+    )
+    |> Map.new()
+  end
+
+  @doc "Whether OpenBao answers: a deployment that declares a secret waits for it (FM-29)."
+  @spec available?() :: boolean()
+  def available?, do: match?({:ok, _session}, SecretStore.session())
 
   @doc "Whether `scope` may set and delete `application`'s secrets in `environment`."
   @spec manageable?(Scope.t() | nil, Application.t(), Environment.t() | :application) :: boolean()

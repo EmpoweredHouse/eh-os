@@ -18,9 +18,11 @@ from one principal. A refusal is `{"error": "<code>", "message": "<sentence>"}`,
 [refusals.md](refusals.md) and the page's own sentence.
 
 A secret is an application's, named by a lowercase word of at most 63 letters, digits and
-underscores, starting with a letter. A name EHOS gives every workload is refused: `ehos_*`,
-`database_*`, `phx_*`, `otel_*`, `pg*` (libpq's) and `secret_key_base`. It applies in one of two
-places:
+underscores, starting with a letter. A name that, in upper case, is a variable EHOS gives every
+workload, or one the runtime reads or sets in every container, is refused: `ehos_*`, `database_*`,
+`phx_*`, `otel_*`, `secret_key_base`; `pg*` (libpq's); `release_*`, `erl_*`, `elixir_*` (the
+release's and the BEAM's); `ld_*`, `lc_*`, `path`, `home`, `hostname`, `lang`, `shell`, `user`,
+`tmpdir` (the C library's and the shell's); and `kubernetes_*`. It applies in one of two places:
 
 - `/api/v1/applications/:name/environments/:environment/secrets`, in that environment;
 - `/api/v1/applications/:name/templates/:template/secrets`, as the template's default for the
@@ -47,13 +49,40 @@ would contain it; anyone else is answered 403.
 | Call | Answer |
 | --- | --- |
 | `GET …/secrets` | 200 `{"application", "secrets": [{"name", "version", "updated_at", "versions": [{"version", "set_by", "set_at"}]}]}`, newest change first, each with its ten newest versions, `Cache-Control: no-store`. `set_by` is a person's email or an agent's name. Never a value |
-| `PUT …/secrets/:secret` with `{"value": "…"}` | 200 `{"secret": {"name", "version"}}`: a new version, the first if there was none. A value is UTF-8 text of 1 to 65 536 bytes. OpenBao keeps a secret's last 1000 versions |
+| `PUT …/secrets/:secret` with `{"value": "…"}` | 200 `{"secret": {"name", "version"}, "rotated": [deployment ids]}`: a new version, the first if there was none. A value is UTF-8 text of 1 to 65 536 bytes. OpenBao keeps a secret's last 1000 versions. `rotated` names the deployments the setting moved to the new version, below |
 | `DELETE …/secrets/:secret` | 200 `{"secret": {"name", "version"}}`: the secret is gone, and its versions are deleted in OpenBao once the decision has committed; one OpenBao did not take is deleted on a later pass |
 
 A value goes in the body alone. One in the address, which a proxy or a log may keep, is refused
 `value_in_query`, and nothing is set. Each setting is a new version, and the earlier ones stay in
 OpenBao, so a deployment pinned to one keeps it
 ([FM-25](TESTING.md#environments-and-promotion)).
+
+## How a workload is given them
+
+An application declares the secrets its workload needs, by name, in `ehos.yaml/v4`'s
+`needs.secrets` ([ehos-yaml.md](ehos-yaml.md)), each with a `version` to pin, or without one for
+the newest. A deployment resolves each name where it is deployed: the environment's value, then, in
+an ephemeral environment, its template's default. It is refused, `secret_unresolved`, naming the
+secrets, while one has neither, or its pinned version is no longer kept; its preview says so first.
+It is also refused, `secrets_unavailable`, while OpenBao does not answer
+([FM-29](TESTING.md#environments-and-promotion)). The deployment carries each secret's path and
+version, never its value.
+
+The operator reads those versions from OpenBao with a role of its own, writes them into one
+immutable Secret in the environment's namespace, and gives every container of the workload, its
+migration and seed included, each as an environment variable named after it in upper case:
+`smtp_password` becomes `SMTP_PASSWORD`. A running workload keeps the Secret it started with while
+OpenBao is down, and restarts with it. Once a rollout is done, the Secrets it no longer names go.
+
+Setting a secret moves each deployment in force whose secrets now resolve otherwise: one given it
+without a pin, or one given its template's default when the environment's own value is first set.
+Each is a deployment of its own, with the same image and manifest and its secrets resolved again,
+recorded as `deployment.rotate`, and its workload rolls; `rotated` names them. A setting moves
+the deployments where it was made: the environment's, or those of the ephemeral environments made
+from the template. A deployment that pinned a version keeps it. What a setting did not move,
+because its process stopped first, the governance plane moves on its next pass, as its own
+decision. A rotation that failed, such as one whose workload cannot start with the new value, is
+not rolled out again until the secret is set again or the application is deployed.
 
 ## Refusals
 

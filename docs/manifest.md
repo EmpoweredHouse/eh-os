@@ -218,14 +218,17 @@ release that adds it puts no other authority in force (D-76).
 
 `ehos.manifest/v3` with one difference: `ehos_yaml` may also be `"ehos.yaml/v4"`, whose
 `needs.database` may hold `seed`, the command that seeds the schema in an ephemeral environment
-([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)).
+([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)),
+and whose `needs` may hold `secrets`, the secrets the workload is given, by name
+([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
 Every field, check and rule of v3 holds for v4 as written above, `schema` aside, which is
 `"ehos.manifest/v4"`. An `ehos.manifest/v2` or `v3` naming `ehos.yaml/v4` is refused, for the same
-reason as above: neither ever read a seed.
+reason as above: neither ever read a seed or a secret.
 
 `needs.database.seed` is in the manifest's digest and not in its authority form, as `migrate` is: it
 is what the workload runs with, and a deployment carries it only in an ephemeral environment,
-never in production, whatever the manifest says.
+never in production, whatever the manifest says. `needs.secrets` is in the digest and not in the
+authority form for the same reason: it names what the workload runs with, and grants nothing.
 
 ## The digests
 

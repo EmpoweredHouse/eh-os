@@ -21,7 +21,18 @@ GitHub (`docs/releases.md`).
   the platform's operator does not; a deployer sees the list. A secret a deployment resolves to is
   not deleted (`in_use`), and an environment is removed only once its secrets are, an ephemeral
   one taking them with it. Recorded as `secret.set` and `secret.delete`, never with a value
-  (D-99, D-103, #503). Workloads are given them in a later release.
+  (D-99, D-103, #503).
+
+- `ehos.yaml/v4`'s `needs.secrets`: an application names the secrets its workload is given, each
+  as an environment variable named after it in upper case (`smtp_password` becomes
+  `SMTP_PASSWORD`), with a `version` to pin one. A deployment resolves each to the environment's
+  value, then, in an ephemeral environment, its template's default, and is refused,
+  `secret_unresolved`, while one has none, or `secrets_unavailable` while OpenBao does not answer.
+  The operator reads the versions from OpenBao into one immutable Secret in the environment. Setting
+  a secret rolls each deployment whose secrets now resolve otherwise, one given it without a pin or
+  given its template's default where the environment's own value is first set, recorded as
+  `deployment.rotate`. An application's page shows each template's defaults to whoever manages
+  its secrets (D-99, #503).
 
 - `ehos.yaml/v4` and `ehos.manifest/v4`: an application may name `needs.database.seed`, a command
   that fills its schema with data to try it on. EHOS runs it in an ephemeral environment only, never

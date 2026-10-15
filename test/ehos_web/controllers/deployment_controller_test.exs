@@ -129,6 +129,45 @@ defmodule EhosWeb.DeploymentControllerTest do
     assert [%Event{reason: "unbound"}] = refusals()
   end
 
+  # D-99, #503: ledger as an ehos.manifest/v4 that declares a secret.
+  defp declaring_a_secret do
+    @v2
+    |> File.read!()
+    |> Jason.decode!()
+    |> Map.merge(%{"schema" => "ehos.manifest/v4", "ehos_yaml" => "ehos.yaml/v4"})
+    |> put_in(["needs", "secrets"], [%{"name" => "smtp_password"}])
+    |> Jason.encode!()
+  end
+
+  @tag evidence: "D-99"
+  test "is 409 secret_unresolved while a secret the manifest declares has no value there", c do
+    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+      Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+    end)
+
+    query = %{environment: c.production.name, image: @image}
+    conn = deploy(c.conn, c.administrator, query, declaring_a_secret())
+
+    assert %{
+             "error" => "secret_unresolved",
+             "message" => "The deployment was refused: a secret" <> _
+           } =
+             json_response(conn, 409)
+
+    assert [%Event{reason: "secret_unresolved"}] = refusals()
+  end
+
+  @tag evidence: "FM-29"
+  test "is 503 secrets_unavailable while OpenBao does not answer and the manifest declares a secret",
+       c do
+    Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+
+    query = %{environment: c.production.name, image: @image}
+    conn = deploy(c.conn, c.administrator, query, declaring_a_secret())
+
+    assert %{"error" => "secrets_unavailable"} = json_response(conn, 503)
+  end
+
   test "is 413 too_large for a body larger than a manifest may be", c do
     too_large = String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)
 

@@ -99,6 +99,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | deployment.deploy | `POST /api/v1/deployments` |
 | deployment.preview | `POST /api/v1/deployments/preview` |
 | deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, the only one that records it: the console never refuses it, since an application's page offers only the environments where the person may read its deployments (`Deployments.visible_environments/2`) |
+| deployment.rotate | None: the consequence of `secret.set` for each deployment given the secret unpinned ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
 | environment.create | `POST /api/v1/environments` |
 | environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
 | environment.extend | `POST /api/v1/environments/:name/extend` |

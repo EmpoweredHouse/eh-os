@@ -27,8 +27,12 @@ defmodule Ehos.Operator.DeploymentController do
   public half it reports as `clientKey` (D-68), or `SignInKeyInvalid` when the Secret holds no
   such key; a `Service` per entry the deployment serves; an `Ingress` per public one; the rule
   admitting the ingress controller to them; and the `Deployment`, whose pods name the client
-  key's `kid`. A `Service` or an `Ingress` carrying the workload's labels that the spec no longer
-  names is removed. It reports the condition `Ready`: `True` once all of it is applied, `False`
+  key's `kid`; before the `Deployment`, for a deployment whose spec has `secrets` (D-99), their
+  Secret, read from OpenBao with the operator's own role and written once, immutable
+  (`SecretsUnavailable` while OpenBao does not answer, `SecretNotFound` for a version it does not
+  hold), and, once the spec is the one last available, the removal of the application's secrets'
+  Secrets it no longer names. A `Service` or an `Ingress` carrying the workload's labels
+  that the spec no longer names is removed. It reports the condition `Ready`: `True` once all of it is applied, `False`
   with the step it stopped at otherwise. Periodic reconciliation, every 30 seconds, tries again.
 
   How the rollout went is `Ehos.Operator.Rollout`'s to say (D-65): each pass reads the `Deployment`
@@ -59,6 +63,7 @@ defmodule Ehos.Operator.DeploymentController do
   require Logger
 
   alias Bonny.Axn
+  alias Ehos.Cluster.SecretStore
   alias Ehos.Operator.{Binding, Condition, Environment, Kube, Rollout, Workload}
 
   @finalizer "ehos.empowered.house/deployment"
@@ -300,6 +305,7 @@ defmodule Ehos.Operator.DeploymentController do
          :ok <- names_free(workload, "Service", found_services, object_names(services)),
          :ok <- names_free(workload, "Ingress", found_ingresses, object_names(ingresses)),
          :ok <- secret_key_base(conn, workload),
+         :ok <- secrets_written(conn, workload),
          {:ok, client_key} <- sign_in_key(conn, workload),
          :ok <- each(services, &applied(conn, &1, "ServiceNotApplied")),
          :ok <- each(ingresses, &applied(conn, &1, "IngressNotApplied")),
@@ -313,7 +319,88 @@ defmodule Ehos.Operator.DeploymentController do
              |> Rollout.mark(resource, source),
              "DeploymentNotApplied"
            ),
+         :ok <- secrets_pruned(conn, resource, workload),
          do: {:ok, client_key}
+  end
+
+  # D-99: the secrets the deployment resolved, read from OpenBao with the operator's own role and
+  # written once, immutable, under a name their versions make; a pass that finds it reads nothing.
+  # With OpenBao down, the workload keeps the Secret it runs with, and this pass waits (FM-29).
+  defp secrets_written(_conn, %Workload{secrets: []}), do: :ok
+
+  defp secrets_written(conn, workload) do
+    name = Workload.secrets_name(workload)
+
+    case Kube.impl().get(conn, "v1", "Secret", Workload.namespace(workload), name) do
+      {:ok, _secret} ->
+        :ok
+
+      {:error, :not_found} ->
+        with {:ok, values} <- secret_values(workload), do: secrets_created(conn, workload, values)
+
+      {:error, reason} ->
+        {:error, "SecretsNotWritten", describe(reason)}
+    end
+  end
+
+  defp secrets_created(conn, workload, values) do
+    case Kube.impl().create(conn, Workload.secrets(workload, values)) do
+      result when result in [:ok, {:error, :already_exists}] -> :ok
+      {:error, reason} -> {:error, "SecretsNotWritten", describe(reason)}
+    end
+  end
+
+  # Each value in one login; never in a message, which names the secret and its version alone.
+  defp secret_values(workload) do
+    case SecretStore.session() do
+      {:ok, session} ->
+        Enum.reduce_while(workload.secrets, {:ok, %{}}, &secret_read(session, &1, &2))
+
+      {:error, :unavailable} ->
+        secrets_unavailable()
+    end
+  end
+
+  defp secret_read(session, secret, {:ok, values}) do
+    case SecretStore.read(session, secret.path, secret.version) do
+      {:ok, value} -> {:cont, {:ok, Map.put(values, secret.name, value)}}
+      {:error, :not_found} -> {:halt, secret_not_found(secret)}
+      {:error, :unavailable} -> {:halt, secrets_unavailable()}
+    end
+  end
+
+  defp secret_not_found(secret),
+    do:
+      {:error, "SecretNotFound",
+       "Version #{secret.version} of the secret #{secret.name} is not in OpenBao."}
+
+  defp secrets_unavailable,
+    do:
+      {:error, "SecretsUnavailable",
+       "OpenBao did not answer; the workload keeps the secrets it runs with."}
+
+  # D-99: once the workload has rolled, its spec the one last available, the Secrets of its secrets
+  # it no longer names; until then, pods of the rollout under way, or of the one before it, may
+  # still start with them.
+  defp secrets_pruned(conn, %{"spec" => spec} = resource, workload) do
+    if get_in(resource, ["status", "lastAvailable"]) == spec,
+      do: secrets_pruned(conn, workload, Workload.secrets_name(workload)),
+      else: :ok
+  end
+
+  defp secrets_pruned(conn, workload, keep) do
+    namespace = Workload.namespace(workload)
+
+    case Kube.impl().list(conn, "v1", "Secret", namespace, Workload.secrets_selector(workload)) do
+      {:ok, secrets} ->
+        secrets
+        |> Enum.map(& &1["metadata"]["name"])
+        |> Enum.reject(&(&1 == keep))
+        |> each(&deleted(conn, "v1", "Secret", namespace, &1, "SecretsNotPruned"))
+
+      {:error, reason} ->
+        {:error, "SecretsNotPruned", describe(reason)}
+    end
   end
 
   defp object_names(manifests), do: Enum.map(manifests, & &1["metadata"]["name"])

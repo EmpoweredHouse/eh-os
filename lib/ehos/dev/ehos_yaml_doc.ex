@@ -125,6 +125,8 @@ defmodule Ehos.Dev.EhosYamlDoc do
   defp holds(_schema, %{"type" => "integer", "minimum" => min, "maximum" => max}),
     do: "an integer from #{min} to #{max}"
 
+  defp holds(_schema, %{"type" => "integer", "minimum" => min}), do: "an integer from #{min}"
+
   defp holds(_schema, %{"type" => "string"} = node), do: "a string" <> length_limit(node)
   defp holds(_schema, %{"type" => "boolean"}), do: "`true` or `false`"
   defp holds(_schema, %{"type" => "object"}), do: "a mapping"

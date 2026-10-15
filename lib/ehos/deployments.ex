@@ -27,6 +27,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.Resources
+  alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
   alias Ehos.Workloads
 
@@ -206,6 +207,8 @@ defmodule Ehos.Deployments do
             owned ++ naming(environment, name, runtime) ++ kept(environment, application, runtime),
           do: sentence(reason, details, about)
 
+    unresolved = unresolved_secrets(application, environment, runtime)
+
     %{
       application: parsed.manifest.application,
       known: application != nil,
@@ -223,6 +226,7 @@ defmodule Ehos.Deployments do
       refusals:
         for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
           naming ++
+          unresolved ++
           if(register_needed and not register_held,
             do: [
               "it puts another authority in force in #{environment.name}, which also needs " <>
@@ -231,6 +235,24 @@ defmodule Ehos.Deployments do
             else: []
           )
     }
+  end
+
+  defp unresolved_secrets(application, environment, runtime) do
+    case Secrets.resolve(application, environment, runtime.secrets) do
+      {:ok, _secrets} -> []
+      {:error, names} -> ["needs.secrets: #{unresolved(names, environment)}"]
+    end
+  end
+
+  # D-99: a pinned version not kept counts as no value: the deployment could not be given it.
+  defp unresolved(names, %Environment{name: name} = environment) do
+    where =
+      if environment.type == :ephemeral and environment.template_id,
+        do: "in #{name} or as its template's default",
+        else: "in #{name}"
+
+    "#{Enum.join(names, ", ")} #{if length(names) == 1, do: "has", else: "have"} no value #{where}, " <>
+      "or not the version pinned"
   end
 
   # D-70: what the deployment adds to sign-in, against the deployment in force there, which the
@@ -332,6 +354,8 @@ defmodule Ehos.Deployments do
           | :binding_moved
           | :changed
           | :not_its_environment
+          | :secret_unresolved
+          | :secrets_unavailable
           | Ecto.Changeset.t()
 
   @summaries %{
@@ -347,7 +371,11 @@ defmodule Ehos.Deployments do
     forbidden: "the deployment needs a capability the deployer does not hold there",
     not_found: "the environment was removed",
     invalid_image: "the image is not named by digest",
-    not_its_environment: "the environment is an ephemeral one that belongs to another application"
+    not_its_environment:
+      "the environment is an ephemeral one that belongs to another application",
+    secret_unresolved:
+      "a secret the manifest declares has no value in the environment; its preview says which",
+    secrets_unavailable: "the secret store did not answer, and the manifest declares secrets"
   }
 
   @doc """
@@ -406,7 +434,8 @@ defmodule Ehos.Deployments do
 
     with :ok <- deploys_there(scope, environment, "deployment.deploy"),
          :ok <- pinned(scope, image, about),
-         {:ok, parsed} <- deploying(scope, document, about) do
+         {:ok, parsed} <- deploying(scope, document, about),
+         :ok <- secrets_available(scope, parsed, about) do
       details =
         Map.merge(about, %{
           "application" => parsed.manifest.application,
@@ -439,6 +468,25 @@ defmodule Ehos.Deployments do
     end
   end
 
+  # FM-29: a workload that declares a secret is deployed only while OpenBao answers, so the operator
+  # can read what the deployment resolves. Asked before the decision's transaction opens, as the
+  # manifest is parsed, so no connection waits on OpenBao.
+  defp secrets_available(scope, %{manifest: %{runtime: %EhosYaml{secrets: [_ | _]}}}, about) do
+    if Secrets.available?() do
+      :ok
+    else
+      _ =
+        Audit.refused(scope, "deployment.deploy", :secrets_unavailable,
+          capability: @deploy,
+          details: about
+        )
+
+      {:error, :secrets_unavailable}
+    end
+  end
+
+  defp secrets_available(_scope, _parsed, _about), do: :ok
+
   # Parsed before the decision's transaction opens, as a submission is: a large document takes a
   # while to validate, and must not hold a connection meanwhile.
   defp deploying(scope, document, about) do
@@ -467,7 +515,8 @@ defmodule Ehos.Deployments do
          :ok <- authority_allowed(scope, known, environment, parsed, at),
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(naming(environment, name, runtime)),
-         :ok <- first_refusal(kept(environment, known, runtime)) do
+         :ok <- first_refusal(kept(environment, known, runtime)),
+         {:ok, secrets} <- resolved_secrets(known, environment, runtime) do
       version = Applications.record_version(scope, parsed)
       application = version.application
 
@@ -480,7 +529,8 @@ defmodule Ehos.Deployments do
           image: image,
           runtime: runtime,
           data: data,
-          seed: seeded(environment)
+          seed: seeded(environment),
+          secrets: secrets
         }
 
         deployment =
@@ -494,6 +544,221 @@ defmodule Ehos.Deployments do
            "data" => data && %{"resource" => data.resource, "schema" => data.schema}
          }}
       end
+    end
+  end
+
+  @doc """
+  Moves each deployment of `application_id` in force in `environment_ids` whose unpinned secrets
+  resolve otherwise now than when it was decided (D-99): a secret it is given unpinned set again,
+  or the environment's own value set where it was given its template's default. A pinned version
+  is kept as it is (FM-25). Each is a deployment of its own, recorded as `deployment.rotate` by
+  `scope`: the latest in force there, with the same image and manifest and those secrets resolved
+  again, decided under the locks a deployment takes. Nothing is recorded for one that has nothing
+  to move, nor for one whose latest deployment was already given the same and did not stay in
+  force: a value its workload cannot start with is not rolled out again until it is set again.
+
+  A setting moves the deployments where it was made, which its setter may manage: the
+  environment's, or its template's ephemeral environments'. The decisions are made here; their
+  objects are written by a task, and by the poller when that task did not (D-65). Returns the
+  deployments made.
+  """
+  @spec rotate(Scope.t(), Ecto.UUID.t(), [Ecto.UUID.t()]) :: [Deployment.t()]
+  def rotate(%Scope{} = scope, application_id, environment_ids)
+      when is_binary(application_id) and is_list(environment_ids),
+      do: scope |> rotated_all(lagging(application_id, environment_ids)) |> realised_later()
+
+  @doc """
+  `rotate/2` for every application, as the governance plane's own decision (`Scope.governance/0`):
+  the poller's pass finishes what a setting's rotation did not (D-65, D-99).
+  """
+  @spec rotate_lagging() :: [Deployment.t()]
+  def rotate_lagging, do: Scope.governance() |> rotated_all(lagging(nil, nil)) |> realised_later()
+
+  defp rotated_all(scope, pairs) do
+    for {application_id, environment_id} <- pairs,
+        {:ok, %Deployment{} = deployment} <- [rotated(scope, application_id, environment_id)],
+        do: deployment
+  end
+
+  # Written after the decisions, off the caller's process, so a setting does not wait for the
+  # cluster; a deployment whose task died is written by the poller once it is pending_after old.
+  defp realised_later([]), do: []
+
+  defp realised_later(deployments) do
+    case Task.Supervisor.start_child(Ehos.Deployments.Rotations, fn ->
+           Enum.each(deployments, &realised/1)
+         end) do
+      {:ok, _task} -> :ok
+      # At its bound: the poller writes them once they are pending_after old.
+      {:error, :max_children} -> :ok
+    end
+
+    deployments
+  end
+
+  # Each application and environment with a deployment in force given a secret unpinned at an older
+  # version than the secret's, or a template's default where the environment now has its own.
+  defp lagging(application_id, environment_ids) do
+    %{rows: rows} =
+      Repo.query!(
+        """
+        SELECT DISTINCT d.application_id, d.environment_id
+        FROM deployments d
+        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.spec->'secrets', '[]'::jsonb)) r
+        WHERE d.state = ANY($1) AND ($2::uuid IS NULL OR d.application_id = $2)
+          AND ($3::uuid[] IS NULL OR d.environment_id = ANY($3))
+          AND r->>'pinned' = 'false'
+          AND (
+            EXISTS (SELECT 1 FROM secrets s
+                    WHERE s.path = r->>'path' AND s.current_version > (r->>'version')::int)
+            OR (r->>'path' LIKE 'templates/%' AND EXISTS (
+                SELECT 1 FROM secrets s
+                WHERE s.application_id = d.application_id
+                  AND s.environment_id = d.environment_id AND s.name = r->>'name'))
+          )
+        """,
+        [
+          Enum.map(@in_force, &Atom.to_string/1),
+          application_id && Ecto.UUID.dump!(application_id),
+          environment_ids && Enum.map(environment_ids, &Ecto.UUID.dump!/1)
+        ]
+      )
+
+    for [application_id, environment_id] <- rows,
+        do: {Ecto.UUID.load!(application_id), Ecto.UUID.load!(environment_id)}
+  end
+
+  # Asked first without a lock, so a pair with nothing to move takes none; then decided under a
+  # deployment's locks, asked again.
+  defp rotated(scope, application_id, environment_id) do
+    with %Deployment{} = latest <- latest_in_force(application_id, environment_id),
+         %Environment{} = environment <- Repo.get(Environment, environment_id),
+         {:ok, _spec} <- rotated_spec(latest, environment, lock: false) do
+      Repo.transact(fn -> rotated_locked(scope, latest, environment) end)
+    else
+      _nothing -> {:ok, nil}
+    end
+  end
+
+  defp rotated_locked(scope, latest, environment) do
+    with {:ok, environment} <- held(environment, latest.object),
+         %Deployment{} = latest <- latest_in_force(latest.application_id, environment.id),
+         {:ok, spec} <- rotated_spec(latest, environment, lock: true) do
+      rotation_decided(scope, latest, spec)
+    else
+      _nothing -> {:ok, nil}
+    end
+  end
+
+  # The spec of `latest` with its unpinned secrets resolved again, its pinned ones as they are, when
+  # that moves anything and its pair's latest deployment, in force or not, was not given it already.
+  defp rotated_spec(latest, environment, opts) do
+    application = %Application{id: latest.application_id}
+    {pinned, unpinned} = Enum.split_with(latest.spec["secrets"] || [], & &1["pinned"])
+    declared = for secret <- unpinned, do: %EhosYaml.Secret{name: secret["name"]}
+
+    with {:ok, resolved} <- Secrets.resolve(application, environment, declared, opts),
+         spec = Cluster.put_secrets(latest.spec, Enum.map(pinned, &kept_secret/1) ++ resolved),
+         true <- spec != latest.spec,
+         false <- tried?(latest, spec) do
+      {:ok, spec}
+    else
+      _nothing -> :unchanged
+    end
+  end
+
+  defp kept_secret(secret),
+    do: %{
+      name: secret["name"],
+      path: secret["path"],
+      version: secret["version"],
+      version_id: secret["versionId"],
+      pinned: true
+    }
+
+  # A rotation already decided with this spec that failed, or one superseded meanwhile, is not
+  # decided again: only a later setting, or a deployment, moves the pair on.
+  defp tried?(latest, spec) do
+    newest =
+      Repo.one(
+        from d in Deployment,
+          where:
+            d.application_id == ^latest.application_id and
+              d.environment_id == ^latest.environment_id,
+          order_by: [desc: d.inserted_at, desc: d.id],
+          limit: 1
+      )
+
+    newest.id != latest.id and
+      Map.delete(newest.spec || %{}, "deployment") == Map.delete(spec, "deployment")
+  end
+
+  defp rotation_decided(scope, latest, spec) do
+    entry = [
+      capability: "ehos.secret.manage",
+      scope: {:application, latest.application_id, latest.environment_id},
+      details: %{"replaces" => latest.id}
+    ]
+
+    Audit.decide(scope, "deployment.rotate", entry, fn ->
+      deployment = rotation(scope, latest, spec)
+      {:ok, deployment, details: %{"deployment_id" => deployment.id}}
+    end)
+  end
+
+  defp latest_in_force(application_id, environment_id) do
+    Repo.one(
+      from d in Deployment,
+        where: d.application_id == ^application_id and d.environment_id == ^environment_id,
+        where: d.state in @in_force,
+        order_by: [desc: d.inserted_at, desc: d.id],
+        limit: 1
+    )
+  end
+
+  defp rotation(scope, latest, spec) do
+    id = Ecto.UUID.generate()
+
+    Repo.insert!(%Deployment{
+      id: id,
+      application_id: latest.application_id,
+      environment_id: latest.environment_id,
+      manifest_version_id: latest.manifest_version_id,
+      image: latest.image,
+      image_digest: latest.image_digest,
+      manifest_digest: latest.manifest_digest,
+      authority_digest: latest.authority_digest,
+      names: latest.names,
+      object: latest.object,
+      state: :pending,
+      spec: Map.put(spec, "deployment", id),
+      deployed_by_id: deployed_by(scope, latest, spec)
+    })
+  end
+
+  # Whoever set the secret the rotation moves to; the governance plane's own pass names the person
+  # who set the newest version it gives, or else the one who decided the deployment it replaces.
+  defp deployed_by(%Scope{person: %{id: id}}, _latest, _spec), do: id
+
+  defp deployed_by(_scope, latest, spec) do
+    given = for secret <- spec["secrets"] || [], do: secret["versionId"]
+    before = for secret <- latest.spec["secrets"] || [], do: secret["versionId"]
+
+    Repo.one(
+      from v in Ehos.Secrets.Version,
+        where: v.id in ^(given -- before),
+        order_by: [desc: v.inserted_at],
+        limit: 1,
+        select: v.set_by_id
+    ) || latest.deployed_by_id
+  end
+
+  # D-99: each secret the workload declares, resolved where it is deployed, or the deployment is
+  # refused, naming those that are not (as FM-28 refuses a need that cannot be bound).
+  defp resolved_secrets(application, environment, %EhosYaml{secrets: declared}) do
+    case Secrets.resolve(application, environment, declared, lock: true) do
+      {:ok, secrets} -> {:ok, secrets}
+      {:error, names} -> {:error, :secret_unresolved, details: %{"secrets" => names}}
     end
   end
 

@@ -21,21 +21,43 @@ defmodule Ehos.Applications.EhosYaml do
   A refusal lists every reason with the path of the value it is about and the line it is on.
 
   `ehos.yaml/v1` to `ehos.yaml/v4` exist; v2 adds `sign_in` (D-69), v3 `needs.people` (D-81),
-  v4 `needs.database.seed` (D-98). Each later version adds a
+  v4 `needs.database.seed` (D-98) and `needs.secrets` (D-99). Each later version adds a
   schema, a parser and a conversion from the one before it, which changes no meaning (D-51):
   `converted/1` gives a document of an older version in the newest.
   """
 
-  alias Ehos.Applications.EhosYaml.{Database, Health, Path, Serve, SignIn, V1, V2, V3, V4, Yaml}
+  alias Ehos.Applications.EhosYaml.{
+    Database,
+    Health,
+    Path,
+    Secret,
+    Serve,
+    SignIn,
+    V1,
+    V2,
+    V3,
+    V4,
+    Yaml
+  }
+
   alias Ehos.Applications.Manifest.V2, as: ManifestV2
 
   @enforce_keys [:version, :health]
-  defstruct [:version, :application, :database, :health, :sign_in, :people, serves: []]
+  defstruct [
+    :version,
+    :application,
+    :database,
+    :health,
+    :sign_in,
+    :people,
+    serves: [],
+    secrets: []
+  ]
 
   @typedoc """
   A file as EHOS reads it: the version it was written in, the application it names, if any, the
-  database it needs, if any, what it serves, where it is probed, whether it signs people in, and
-  whether it reads the people (`:read`, D-81).
+  database it needs, if any, what it serves, where it is probed, whether it signs people in,
+  whether it reads the people (`:read`, D-81), and the secrets it is given (D-99).
   """
   @type t :: %__MODULE__{
           version: String.t(),
@@ -44,7 +66,8 @@ defmodule Ehos.Applications.EhosYaml do
           serves: [Serve.t()],
           health: Health.t(),
           sign_in: SignIn.t() | nil,
-          people: :read | nil
+          people: :read | nil,
+          secrets: [Secret.t()]
         }
 
   @typedoc """
@@ -175,12 +198,13 @@ defmodule Ehos.Applications.EhosYaml do
   end
 
   # Every key the version's needs has, as the file gives it or nil: database as a mapping of the
-  # keys the version's database has, people as its one value.
+  # keys the version's database has, people as its one value, secrets as a list, empty for none.
   defp needs(model) do
     for key <- need_keys(model.version), into: %{} do
       case key do
         "database" -> {key, model.database && database(model.database, model.version)}
         "people" -> {key, model.people && Atom.to_string(model.people)}
+        "secrets" -> {key, Enum.map(model.secrets, &Map.from_struct/1)}
       end
     end
   end
@@ -189,6 +213,10 @@ defmodule Ehos.Applications.EhosYaml do
     keys = version |> database_keys() |> Enum.map(&String.to_existing_atom/1)
     database |> Map.from_struct() |> Map.take(keys)
   end
+
+  @doc "Whether `version` has `needs.secrets` (D-99)."
+  @spec needs_secrets?(String.t()) :: boolean()
+  def needs_secrets?(version), do: "secrets" in need_keys(version)
 
   @doc "Whether `version` has `needs.people` (D-81)."
   @spec needs_people?(String.t()) :: boolean()

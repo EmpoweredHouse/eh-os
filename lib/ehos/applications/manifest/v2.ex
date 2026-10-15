@@ -5,7 +5,7 @@ defmodule Ehos.Applications.Manifest.V2 do
   that `ehos.yaml` but `schema` is at the same path, and `ehos_yaml` names the version it was
   written in. They differ only there: v2's `ehos_yaml` is `ehos.yaml/v1` or `/v2`, v3's may also
   be `ehos.yaml/v3`, with `needs.people` (D-81), and v4's `ehos.yaml/v4`, with
-  `needs.database.seed` (D-98), so that a manifest EHOS accepted keeps the meaning it had when a
+  `needs.database.seed` (D-98) and `needs.secrets` (D-99), so that a manifest EHOS accepted keeps the meaning it had when a
   later `ehos.yaml` arrives.
 
   `offers` is validated as v1's capabilities and roles are, except that a capability may be a query or a recording (D-73). `needs`, `serves`, `health` and, from
@@ -40,7 +40,7 @@ defmodule Ehos.Applications.Manifest.V2 do
   # be the first `:authority` one, and the migration that gave stored versions their authority
   # digest, `20260929120000`, then needs the key too. A test fails while a key of any `ehos.yaml`
   # version's `needs` is not marked.
-  @needs %{"database" => :runtime, "people" => :runtime}
+  @needs %{"database" => :runtime, "people" => :runtime, "secrets" => :runtime}
 
   @primary_key false
   embedded_schema do

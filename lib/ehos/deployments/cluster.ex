@@ -18,7 +18,8 @@ defmodule Ehos.Deployments.Cluster do
   environment, the image by digest, what it serves and which of it EHOS exposes, where it is
   probed, the migrate command, and the data binding, or nil when it needs no database; and, in an
   ephemeral environment only, the seed profile its application's seed runs with (D-98), nil when
-  its template named none. Without `seed`, nothing is seeded, whatever the manifest says.
+  its template named none. Without `seed`, nothing is seeded, whatever the manifest says. `secrets`
+  are the secrets the manifest declares, each resolved to a path and a version (D-99).
   """
   @type deployment :: %{
           application: String.t(),
@@ -26,7 +27,8 @@ defmodule Ehos.Deployments.Cluster do
           image: String.t(),
           runtime: EhosYaml.t(),
           data: %{resource: String.t(), schema: String.t(), reclaim: boolean()} | nil,
-          seed: %{profile: String.t() | nil} | nil
+          seed: %{profile: String.t() | nil} | nil,
+          secrets: [Ehos.Secrets.resolved()]
         }
 
   @doc "Writes the application's object, creating it or making it equal to what EHOS knows."
@@ -76,8 +78,10 @@ defmodule Ehos.Deployments.Cluster do
   Stage 5 allows exposure; the health port and paths; the migrate command when there is a database
   to migrate; the seed command, with its profile, when the manifest declares one and `deployment`
   may be seeded, which only one in an ephemeral environment may (D-98); the data binding; `signIn` when the manifest declares `sign_in` (D-69), with the
-  other applications it names, sorted; and `people: read` when its `needs` asks to read the people
-  (D-81). The operator gives the workload a client key for either.
+  other applications it names, sorted; `people: read` when its `needs` asks to read the people
+  (D-81), and the operator gives the workload a client key for either; and `secrets`, each secret
+  the manifest declares with the path and version it resolved to and whether it is pinned, sorted
+  by name (D-99), which the operator reads and gives the workload. Never a value.
   `deployment` is the id, which the operator reports its status under and ignores when it builds
   the workload (D-65).
   """
@@ -101,6 +105,30 @@ defmodule Ehos.Deployments.Cluster do
     |> put_data(deployment.data, runtime.database, deployment.seed)
     |> put_sign_in(runtime.sign_in)
     |> put_people(runtime.people)
+    |> put_secrets(Map.get(deployment, :secrets, []))
+  end
+
+  @doc """
+  `spec` with `secrets`, each resolved (D-99), sorted by name, in place of those it had; without
+  the key when there are none.
+  """
+  @spec put_secrets(map(), [Ehos.Secrets.resolved()]) :: map()
+  def put_secrets(spec, []), do: Map.delete(spec, "secrets")
+
+  def put_secrets(spec, secrets) do
+    Map.put(
+      spec,
+      "secrets",
+      for secret <- Enum.sort_by(secrets, & &1.name) do
+        %{
+          "name" => secret.name,
+          "path" => secret.path,
+          "version" => secret.version,
+          "versionId" => secret.version_id,
+          "pinned" => secret.pinned
+        }
+      end
+    )
   end
 
   # D-81: the workload asks to read the people; the operator gives it a client key for it.

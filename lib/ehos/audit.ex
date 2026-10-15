@@ -74,6 +74,8 @@ defmodule Ehos.Audit do
       "Read an application's deployments in an environment (recorded only when refused)",
     "deployment.preview" => "Preview what deploying a manifest to an environment would change",
     "deployment.deploy" => "Deploy an application's image, with its manifest, to an environment",
+    "deployment.rotate" =>
+      "Roll a deployment in force to a secret's new version, as that secret's setting decided",
     "environment.create" => "Create an environment",
     "environment.remove" => "Remove an environment",
     "environment.extend" => "Extend an ephemeral environment's life",

@@ -24,7 +24,11 @@ defmodule Ehos.Operator.Workload do
       people (D-81), its client key: an Ed25519 key pair generated once and kept in the
       namespace, the private JWK mounted into the serving container, whose public half the
       operator reports in the deployment's status, and, with `signIn` only, the addresses of the
-      other applications its pages call, `EHOS_SIGN_IN_APPLICATIONS` (D-68).
+      other applications its pages call, `EHOS_SIGN_IN_APPLICATIONS` (D-68);
+    * when its spec has `secrets`, because its manifest declares them, one immutable Secret
+      `ehos-secrets-<application>-<hash>` holding each at the version the governance plane
+      resolved, read from OpenBao, and each given to every container as its name in upper case
+      (D-99).
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
   role's `DATABASE_URL` to the serving container, the owner's to the migration. The health port is
@@ -34,10 +38,11 @@ defmodule Ehos.Operator.Workload do
   environment's and application's labels, by which the operator finds them again.
   """
 
+  alias Ehos.Cluster.SecretStore
   alias Ehos.Operator.{Binding, Environment}
 
   @enforce_keys [:application, :environment, :image, :serves, :health, :migrate, :binding]
-  defstruct @enforce_keys ++ [sign_in: nil, people: nil, seed: nil]
+  defstruct @enforce_keys ++ [sign_in: nil, people: nil, seed: nil, secrets: []]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
   @type serve :: %{name: String.t(), port: 1024..65_535, public: boolean()}
@@ -57,10 +62,21 @@ defmodule Ehos.Operator.Workload do
   @type seed :: %{command: [String.t()], profile: String.t() | nil}
 
   @typedoc """
+  A secret the workload is given (D-99): its name, and the version of the value at `path` in
+  OpenBao the governance plane resolved it to.
+  """
+  @type secret :: %{
+          name: String.t(),
+          path: String.t(),
+          version: pos_integer(),
+          version_id: String.t() | nil
+        }
+
+  @typedoc """
   A deployment's workload: its application and environment, the image by digest, what it serves,
   where it is probed, the migrate command (empty when none runs), its data binding, if any,
-  whether it signs people in, whether it reads the people (D-81), and its seed, if it is seeded
-  (D-98).
+  whether it signs people in, whether it reads the people (D-81), its seed, if it is seeded
+  (D-98), and the secrets it is given, sorted by name (D-99).
   """
   @type t :: %__MODULE__{
           application: String.t(),
@@ -72,7 +88,8 @@ defmodule Ehos.Operator.Workload do
           binding: Binding.t() | nil,
           sign_in: sign_in() | nil,
           people: :read | nil,
-          seed: seed() | nil
+          seed: seed() | nil,
+          secrets: [secret()]
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -82,6 +99,7 @@ defmodule Ehos.Operator.Workload do
   @serve_pattern ~r/\A[a-z](-?[a-z0-9])*\z/
   @path_pattern ~r/\A\/[!-~]{0,255}\z/
   @profile_pattern ~r/\A[a-z0-9_]{1,63}\z/
+  @uuid_pattern ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
 
   # D-55: a release built by `mix phx.gen.release` runs as `nobody`, and Pod Security `restricted`
   # needs its number.
@@ -110,7 +128,8 @@ defmodule Ehos.Operator.Workload do
          {:ok, migrate} <- migrate(spec["migrate"], binding),
          {:ok, seed} <- seed(spec["seed"], binding),
          {:ok, sign_in} <- sign_in(spec["signIn"], application, serves),
-         {:ok, people} <- people(spec["people"]) do
+         {:ok, people} <- people(spec["people"]),
+         {:ok, secrets} <- secrets(spec["secrets"], application, environment) do
       {:ok,
        %__MODULE__{
          application: application,
@@ -122,12 +141,54 @@ defmodule Ehos.Operator.Workload do
          binding: binding,
          sign_in: sign_in,
          people: people,
-         seed: seed
+         seed: seed,
+         secrets: secrets
        }}
     end
   end
 
   def from_deployment(_deployment), do: invalid("The deployment has no spec.")
+
+  # D-99: at most 32, each name once and one a secret may have, each path the application's own
+  # value of that name, in this environment or as a template's default: the operator reads no other.
+  defp secrets(nil, _application, _environment), do: {:ok, []}
+
+  defp secrets(secrets, application, environment)
+       when is_list(secrets) and length(secrets) <= 32 do
+    parsed = Enum.map(secrets, &declared(&1, application, environment))
+
+    cond do
+      :error in parsed ->
+        invalid(
+          "A secret of the deployment is not its application's own value of a name it may have."
+        )
+
+      not unique?(parsed, & &1.name) ->
+        invalid("The deployment names a secret twice.")
+
+      true ->
+        {:ok, Enum.sort_by(parsed, & &1.name)}
+    end
+  end
+
+  defp secrets(_secrets, _application, _environment),
+    do: invalid("The deployment's secrets are not a list of at most 32.")
+
+  defp declared(
+         %{"name" => name, "path" => path, "version" => version} = secret,
+         application,
+         environment
+       )
+       when is_integer(version) and version > 0 do
+    version_id = secret["versionId"]
+
+    if SecretStore.name?(name) and SecretStore.own_path?(path, application, environment, name) and
+         (is_nil(version_id) or matches?(version_id, @uuid_pattern)),
+       do: %{name: name, path: path, version: version, version_id: version_id},
+       else: :error
+  end
+
+  defp declared(_secret, _application, _environment), do: :error
 
   # D-81: the one way to need the people.
   defp people(nil), do: {:ok, nil}
@@ -371,6 +432,54 @@ defmodule Ehos.Operator.Workload do
   @spec selector(t()) :: %{String.t() => String.t()}
   def selector(%__MODULE__{application: application}),
     do: %{Binding.application_label() => application, @component => "workload"}
+
+  @doc """
+  The name of the Secret holding the workload's secrets (D-99), or nil when it is given none:
+  `ehos-secrets-<application>-<hash>`, the hash of each name, path, version and EHOS's id of the
+  version, so a deployment that resolves another version, or a value set again after a deletion
+  that OpenBao numbers the same, names another Secret, and the one it replaces is left for the
+  pods still running until the rollout is done.
+  """
+  @spec secrets_name(t()) :: String.t() | nil
+  def secrets_name(%__MODULE__{secrets: []}), do: nil
+
+  def secrets_name(%__MODULE__{application: application, secrets: secrets}) do
+    references =
+      Enum.map_join(secrets, "\n", &"#{&1.name} #{&1.path} #{&1.version} #{&1.version_id}")
+
+    hash = :sha256 |> :crypto.hash(references) |> Base.encode16(case: :lower)
+    "ehos-secrets-#{application}-#{binary_part(hash, 0, 16)}"
+  end
+
+  @doc "The labels by which the operator finds a workload's secrets' Secrets again."
+  @spec secrets_selector(names()) :: %{String.t() => String.t()}
+  def secrets_selector(%{application: application}) do
+    {managed_by, operator} = Environment.managed_by()
+    %{managed_by => operator, Binding.application_label() => application, @component => "secrets"}
+  end
+
+  @doc """
+  The Secret holding the workload's secrets (D-99), with `values`, each secret's value by its
+  name: the variable it is given, the name in upper case, holds it. Immutable: another version is
+  another Secret (`secrets_name/1`).
+  """
+  @spec secrets(t(), %{String.t() => String.t()}) :: map()
+  def secrets(%__MODULE__{} = workload, values) do
+    metadata = metadata(secrets_name(workload), workload)
+
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Secret",
+      "type" => "Opaque",
+      "immutable" => true,
+      "metadata" => Map.update!(metadata, "labels", &Map.merge(&1, secrets_selector(workload))),
+      "stringData" => Map.new(workload.secrets, &{variable(&1.name), Map.fetch!(values, &1.name)})
+    }
+  end
+
+  @doc "The variable a secret named `name` is given as: its name in upper case (D-99)."
+  @spec variable(String.t()) :: String.t()
+  def variable(name), do: String.upcase(name)
 
   @doc "The name of the Secret holding the workload's `SECRET_KEY_BASE`."
   @spec secret_key_base_name(names()) :: String.t()
@@ -644,7 +753,16 @@ defmodule Ehos.Operator.Workload do
         value("PHX_SERVER", "true"),
         secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
       ] ++
-      database(workload.binding, role) ++ client(workload, settings, role) ++ telemetry(settings)
+      database(workload.binding, role) ++
+      client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload)
+  end
+
+  # D-99: each secret the workload declares, as its name in upper case, from its Secret.
+  defp given_secrets(%__MODULE__{secrets: []}), do: []
+
+  defp given_secrets(workload) do
+    name = secrets_name(workload)
+    for secret <- workload.secrets, do: secret(variable(secret.name), name, variable(secret.name))
   end
 
   # D-93: where a workload sends its logs, and its traces when the installation sends them on, over
