@@ -38,6 +38,7 @@ defmodule Ehos do
       People.Agreements,
       RateLimit,
       Repo,
+      Secrets,
       Resources,
       Resources.Binding,
       Resources.Resource,

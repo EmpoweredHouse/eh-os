@@ -40,6 +40,8 @@ defmodule Ehos.Environments do
   alias Ehos.Environments.{Cluster, Environment, Ephemeral, Templates}
   alias Ehos.Repo
   alias Ehos.Resources
+  alias Ehos.Secrets
+  alias Ehos.Secrets.Secret
 
   # Checked against the catalogue when this module compiles, so a misspelt name does not compile.
   @manage Authority.capability!("ehos.environment.manage")
@@ -353,7 +355,13 @@ defmodule Ehos.Environments do
   # deleted once this commits (`deployment_objects_deleted/1`), as a deployment's are written once
   # it commits, so data is never dropped for a decision that rolled back. Deployments wait for the
   # row (they share it), and find the environment removed.
+  #
+  # #503: its secrets go with it, their paths queued and their values deleted in OpenBao once this
+  # commits (`Ehos.Secrets.purge/1`), as its objects are.
   defp taken_down(%Environment{id: id}) do
+    :ok =
+      Secrets.queued(Repo.all(from s in Secret, where: s.environment_id == ^id, select: s.path))
+
     now = DateTime.utc_now()
 
     {_count, withdrawn} =
@@ -377,7 +385,8 @@ defmodule Ehos.Environments do
             versions_in_force: VersionInForce,
             role_bindings: RoleBinding,
             sign_in_agreements: Ehos.SignIn.Agreement,
-            people_agreements: Ehos.People.Agreement
+            people_agreements: Ehos.People.Agreement,
+            secrets: Secret
           ],
           {count, _} = Repo.delete_all(from r in schema, where: r.environment_id == ^id),
           count > 0,
@@ -546,6 +555,8 @@ defmodule Ehos.Environments do
 
   defp after_teardown({:ok, %Environment{} = removed} = result) do
     :ok = deployment_objects_deleted(removed)
+    # Its own paths: the rest of the queue is the poller's.
+    _purged = Secrets.purge_environment(removed.name)
     result
   end
 
@@ -570,7 +581,7 @@ defmodule Ehos.Environments do
   `ehos.environment.manage` for one that belongs to none. The release command confirms nothing.
 
   Refused while anything names the environment: a role binding, a version in force, a resource
-  binding or a deployment that may be in force. Each is removed first, by its own decision. Refused
+  binding, a secret or a deployment that may be in force. Each is removed first, by its own decision. Refused
   too when it is already removed, without the confirmation, and when the API server refuses the
   deletion or cannot be reached.
   """
@@ -789,6 +800,8 @@ defmodule Ehos.Environments do
             role_bindings: RoleBinding,
             versions_in_force: VersionInForce,
             resource_bindings: Ehos.Resources.Binding,
+            # #503: a secret is deleted first, by its own decision, as a binding is.
+            secrets: Secret,
             # D-58 says it, and D-100 checks it: a deployment that may be in force.
             deployments: from(d in Deployment, where: d.state in ^Deployment.in_force())
           ],

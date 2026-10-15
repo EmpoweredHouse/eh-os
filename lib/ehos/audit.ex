@@ -97,6 +97,11 @@ defmodule Ehos.Audit do
     "people.agree" => "Agree that an application may read the company's people in an environment",
     "people.withdraw" =>
       "Withdraw an agreement that an application may read the company's people",
+    "secret.set" =>
+      "Set or rotate an application's secret in an environment, or a template's default, " <>
+        "never with its value",
+    "secret.delete" => "Delete an application's secret with every version it has",
+    "secret.read" => "List an application's secrets, never a value (recorded only when refused)",
     "telemetry.read" =>
       "Read the logs of an application's environment, or EHOS's own, with the filters, never a line"
   }

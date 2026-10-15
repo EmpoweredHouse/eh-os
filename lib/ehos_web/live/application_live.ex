@@ -32,11 +32,14 @@ defmodule EhosWeb.ApplicationLive do
 
   import EhosWeb.CapabilityComponents
 
+  require Logger
+
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
   alias Ehos.Deployments
   alias Ehos.People.Agreements, as: PeopleAgreements
+  alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
 
@@ -99,6 +102,15 @@ defmodule EhosWeb.ApplicationLive do
         environment={@environment}
         requests={@sign_in}
         deploy?={@deploy?}
+      />
+
+      <.secrets
+        :if={@tab not in [:versions, nil] and @secrets}
+        application={@application}
+        environment={@environment}
+        secrets={@secrets}
+        manage?={@secrets_manage?}
+        form={@secret_form}
       />
 
       <.people_reading
@@ -397,6 +409,58 @@ defmodule EhosWeb.ApplicationLive do
 
   attr :application, :map, required: true
   attr :environment, :map, required: true
+  attr :secrets, :list, required: true
+  attr :manage?, :boolean, required: true
+  attr :form, :any, required: true
+
+  # D-99, D-103: what is set, and by whom, never a value; the form sends one once, and is emptied.
+  defp secrets(assigns) do
+    ~H"""
+    <section id="secrets" class="space-y-3">
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Secrets</h2>
+      <p class="text-sm">
+        The credentials {@application.name} gets in {@environment.name}. Nobody reads a value back here, or anywhere: you see that it is set, its version, and who set it when.
+      </p>
+
+      <p :if={@secrets == []} id="no-secrets" class="text-sm text-fg-tertiary">
+        No secret is set for {@application.name} in {@environment.name}.
+      </p>
+
+      <.table :if={@secrets != []} id="secrets-list" rows={@secrets} row_id={&"secret-#{&1.name}"}>
+        <:col :let={secret} label="Name"><span class="font-mono">{secret.name}</span></:col>
+        <:col :let={secret} label="Version">{secret.version}</:col>
+        <:col :let={secret} label="Set">
+          {set_when(secret)}
+        </:col>
+        <:col :let={secret} :if={@manage?} label="">
+          <.button
+            id={"delete-secret-#{secret.name}"}
+            phx-click="delete_secret"
+            phx-value-name={secret.name}
+            data-confirm={"Delete #{secret.name} in #{@environment.name}, with every version?"}
+          >
+            Delete
+          </.button>
+        </:col>
+      </.table>
+
+      <.form
+        :if={@manage?}
+        for={@form}
+        id="secret-form"
+        phx-submit="set_secret"
+        class="flex flex-wrap items-end gap-3"
+      >
+        <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
+        <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
+        <.button id="set-secret" type="submit">Set</.button>
+      </.form>
+    </section>
+    """
+  end
+
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
   attr :request, :map, required: true
 
   # D-81: the request and its state; a people manager agrees on the people page, not here.
@@ -473,6 +537,9 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:deploy?, false)
      |> assign(:sign_in, [])
      |> assign(:people, nil)
+     |> assign(:secrets, nil)
+     |> assign(:secrets_manage?, false)
+     |> assign(:secret_form, empty_secret_form())
      |> assign(:logs?, false)
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
@@ -540,6 +607,7 @@ defmodule EhosWeb.ApplicationLive do
       socket
       |> assign(:sign_in, sign_in)
       |> assign(:people, people)
+      |> assign_secrets(application, environment)
       |> assign(:tab, environment.id)
       |> assign(:environment, environment)
       # D-93: its logs, for whoever may read them there.
@@ -565,8 +633,69 @@ defmodule EhosWeb.ApplicationLive do
     end
   end
 
+  # A crash here would put the event, value and all, in the process's crash report: an exception,
+  # an exit (a pool's checkout that timed out) or a throw is told as the store's failure, and its
+  # kind alone is logged.
+  defp set_secret(scope, application, environment, name, value) do
+    Secrets.set(scope, application.name, {:environment, environment.name}, name, value)
+  rescue
+    exception ->
+      Logger.error("Setting a secret failed: #{inspect(exception.__struct__)}")
+      {:error, :secrets_unavailable}
+  catch
+    kind, _reason ->
+      Logger.error("Setting a secret failed: #{kind}")
+      {:error, :secrets_unavailable}
+  end
+
+  # D-103: the list for whoever may manage or deploy there; nothing for anyone else.
+  defp assign_secrets(socket, application, environment) do
+    scope = socket.assigns.current_scope
+
+    secrets =
+      if Secrets.listable?(scope, application, environment) do
+        case Secrets.list(scope, application.name, {:environment, environment.name}) do
+          {:ok, secrets} -> secrets
+          {:error, _reason} -> nil
+        end
+      end
+
+    socket
+    |> assign(:secrets, secrets)
+    |> assign(:secrets_manage?, Secrets.manageable?(scope, application, environment))
+  end
+
+  defp set_when(%{versions: [latest | _]}),
+    do: "#{at(latest.set_at)}#{if latest.set_by, do: " by #{latest.set_by}"}"
+
+  defp set_when(_secret), do: ""
+
+  defp empty_secret_form, do: to_form(%{"name" => "", "value" => ""}, as: :secret)
+
   defp past_id(%{kind: :deployment, deployment: deployment}), do: "deployment-#{deployment.id}"
   defp past_id(%{kind: :refused, id: id}), do: "refusal-#{id}"
+
+  # The same sentences the API says (docs/secrets-api.md).
+  defp secret_refusal(:forbidden, _name, application, environment),
+    do:
+      "Managing #{application.name}'s secrets in #{environment.name} needs ehos.secret.manage there."
+
+  defp secret_refusal(:not_found, name, _application, environment),
+    do: "No secret is named #{name} in #{environment.name}."
+
+  defp secret_refusal({:invalid, field, rule}, _name, _application, _environment),
+    do: "A secret's #{field} is #{rule}."
+
+  defp secret_refusal(:not_its_environment, _name, application, environment),
+    do:
+      "#{environment.name} is an ephemeral environment of another application: #{application.name} has no secrets there."
+
+  defp secret_refusal({:in_use, _deployments}, name, _application, environment),
+    do:
+      "#{name} is what a deployment in #{environment.name} runs with; it is deleted once no deployment that may be in force resolves to it."
+
+  defp secret_refusal(:secrets_unavailable, _name, _application, _environment),
+    do: "The secret store did not answer, so nothing was set. Try again."
 
   defp image(%{kind: :deployment, deployment: deployment}), do: deployment.image
   defp image(%{kind: :refused, image: image}), do: image
@@ -652,6 +781,51 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   def handle_event(action, _params, socket) when action in ["agree", "withdraw"],
+    do: {:noreply, socket}
+
+  # D-99: the value goes to OpenBao and is kept in no assign: the form is emptied whatever happens.
+  def handle_event("set_secret", params, %{assigns: %{environment: %{} = environment}} = socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+    given = if is_map(params["secret"]), do: params["secret"], else: %{}
+    name = given["name"]
+
+    socket =
+      case set_secret(scope, application, environment, name, given["value"]) do
+        {:ok, %{version: version}} ->
+          put_flash(socket, :info, "#{name} is set in #{environment.name}, version #{version}.")
+
+        {:error, reason} ->
+          put_flash(socket, :error, secret_refusal(reason, name, application, environment))
+      end
+
+    {:noreply, socket |> assign(:secret_form, empty_secret_form()) |> open_tab(environment)}
+  end
+
+  def handle_event(
+        "delete_secret",
+        params,
+        %{assigns: %{environment: %{} = environment}} = socket
+      ) do
+    %{current_scope: scope, application: application} = socket.assigns
+    name = if is_binary(params["name"]), do: params["name"], else: ""
+
+    socket =
+      case Secrets.delete(scope, application.name, {:environment, environment.name}, name) do
+        {:ok, _secret} ->
+          put_flash(
+            socket,
+            :info,
+            "#{name} is deleted in #{environment.name}, with every version."
+          )
+
+        {:error, reason} ->
+          put_flash(socket, :error, secret_refusal(reason, name, application, environment))
+      end
+
+    {:noreply, open_tab(socket, environment)}
+  end
+
+  def handle_event(action, _params, socket) when action in ["set_secret", "delete_secret"],
     do: {:noreply, socket}
 
   def handle_event("activate", _params, %{assigns: %{pending: nil}} = socket),

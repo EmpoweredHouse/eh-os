@@ -20,6 +20,12 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
+| GET | /api/v1/applications/:name/environments/:environment/secrets | EmpoweredHouse/ehos-tools#245, `ehosctl secret list` |
+| PUT | /api/v1/applications/:name/environments/:environment/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret set` |
+| DELETE | /api/v1/applications/:name/environments/:environment/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret delete` |
+| GET | /api/v1/applications/:name/templates/:template/secrets | EmpoweredHouse/ehos-tools#245, `ehosctl secret list --template` |
+| PUT | /api/v1/applications/:name/templates/:template/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret set --template` |
+| DELETE | /api/v1/applications/:name/templates/:template/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret delete --template` |
 | GET | /api/v1/applications/:name/environments/:environment/sign-in | `ehosctl apps sign-in list` |
 | POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in withdraw` |
@@ -127,6 +133,9 @@ when an action has no row, a row names no action, or a route named here is not t
 | role_binding.bind | `POST /api/v1/role-bindings` |
 | role_binding.read | `GET /api/v1/role-bindings`, `GET /api/v1/role-bindings/principals` |
 | role_binding.unbind | `DELETE /api/v1/role-bindings/:id` |
+| secret.delete | `DELETE /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |
+| secret.read | `GET /api/v1/applications/:name/environments/:environment/secrets`, and a template's defaults under `/templates/:template`, recorded only when refused |
+| secret.set | `PUT /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |
 | session.link_request | None: a sign-in link is asked for and opened in the browser |
 | session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |
 | sign_in.agree | `POST /api/v1/applications/:name/environments/:environment/sign-in/:client` |

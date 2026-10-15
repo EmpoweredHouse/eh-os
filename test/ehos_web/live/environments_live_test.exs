@@ -295,7 +295,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} = live(conn, ~p"/environments/review-9")
 
       view |> form("#remove-environment", remove: %{confirm: "review-9"}) |> render_submit()
-      assert has_element?(view, "#flash-error", "role bindings, versions and resource")
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "role bindings, versions, resource bindings and secrets"
+             )
 
       assert Environments.get_environment_by_name("review-9")
     end

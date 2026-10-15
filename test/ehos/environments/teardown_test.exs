@@ -279,6 +279,99 @@ defmodule Ehos.Environments.TeardownTest do
     end
   end
 
+  # #503: a secret names an environment as a binding does.
+  describe "an environment's secrets" do
+    @describetag evidence: "D-103"
+
+    defp openbao(deleted) do
+      test = self()
+
+      Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+        case {conn.method, conn.request_path} do
+          {"POST", "/v1/auth/kubernetes/login"} ->
+            Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+
+          {"POST", "/v1/ehos/data/" <> _path} ->
+            Req.Test.json(conn, %{"data" => %{"version" => 1}})
+
+          {"DELETE", "/v1/ehos/metadata/" <> path} ->
+            send(test, {:openbao_deleted, path})
+            Plug.Conn.send_resp(conn, deleted, "")
+        end
+      end)
+    end
+
+    test "go with an ephemeral one, in OpenBao and in EHOS, so a new one of its name starts with none",
+         c do
+      openbao(204)
+      {environment, object} = populated!(c, "pr-3")
+      listing(environment, object)
+      stub(ClusterMock, :delete_environment, fn "pr-3" -> :ok end)
+      stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
+
+      {:ok, _} =
+        Ehos.Secrets.set(c.admin, c.application.name, {:environment, "pr-3"}, "key", "value")
+
+      assert {:ok, _removed} = Environments.remove(c.deployer, environment, "pr-3")
+
+      path = "environments/pr-3/#{c.application.name}/key"
+      assert_received {:openbao_deleted, ^path}
+      assert Repo.all(Ehos.Secrets.Secret) == []
+    end
+
+    test "go with an ephemeral one though OpenBao does not answer, queued until it does", c do
+      openbao(503)
+      {environment, object} = populated!(c, "pr-4")
+      listing(environment, object)
+      stub(ClusterMock, :delete_environment, fn "pr-4" -> :ok end)
+      stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
+
+      {:ok, _} =
+        Ehos.Secrets.set(c.admin, c.application.name, {:environment, "pr-4"}, "key", "value")
+
+      assert {:ok, _removed} = Environments.remove(c.deployer, environment, "pr-4")
+      assert Repo.all(Ehos.Secrets.Secret) == []
+      path = "environments/pr-4/#{c.application.name}/key"
+      assert [%Ehos.Secrets.Deletion{path: ^path}] = Repo.all(Ehos.Secrets.Deletion)
+
+      # The poller's next pass, once OpenBao answers.
+      openbao(204)
+      assert Ehos.Secrets.purge_pending() == [path]
+      assert Repo.all(Ehos.Secrets.Deletion) == []
+    end
+
+    test "go with an ephemeral one without its request purging other environments' queue", c do
+      openbao(204)
+      {environment, object} = populated!(c, "pr-6")
+      listing(environment, object)
+      stub(ClusterMock, :delete_environment, fn "pr-6" -> :ok end)
+      stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
+      # Another's, queued while OpenBao did not answer: the poller's to purge.
+      :ok = Ehos.Secrets.queued(["environments/pr-60/#{c.application.name}/key"])
+
+      {:ok, _} =
+        Ehos.Secrets.set(c.admin, c.application.name, {:environment, "pr-6"}, "key", "value")
+
+      assert {:ok, _removed} = Environments.remove(c.deployer, environment, "pr-6")
+
+      path = "environments/pr-6/#{c.application.name}/key"
+      assert_received {:openbao_deleted, ^path}
+      refute_received {:openbao_deleted, _other}
+      assert [%{path: "environments/pr-60/" <> _}] = Repo.all(Ehos.Secrets.Deletion)
+    end
+
+    test "refuse a production one's removal until they are deleted", c do
+      openbao(204)
+      production = environment_fixture(%{type: "production", name: "eu"})
+      {:ok, _} = Ehos.Secrets.set(c.admin, c.application.name, {:environment, "eu"}, "key", "v")
+
+      assert {:error, :in_use} = Environments.remove(c.admin, production, "eu")
+      {:ok, _} = Ehos.Secrets.delete(c.admin, c.application.name, {:environment, "eu"}, "key")
+      stub(ClusterMock, :delete_environment, fn "eu" -> :ok end)
+      assert {:ok, _} = Environments.remove(c.admin, production, "eu")
+    end
+  end
+
   describe "an ephemeral environment's expiry" do
     test "takes down those past it, as EHOS's own decision, and leaves the others", c do
       {due, _object} = populated!(c, "pr-3", %{"expires_in" => 3600})

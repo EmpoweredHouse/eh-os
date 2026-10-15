@@ -373,8 +373,8 @@ defmodule EhosWeb.EnvironmentsLive do
 
   def refusal(:in_use),
     do:
-      "Something still names this environment. Remove its deployments, role bindings, versions " <>
-        "and resource bindings first."
+      "Something still names this environment. Remove its deployments, role bindings, versions, " <>
+        "resource bindings and secrets first."
 
   def refusal(:not_found), do: "That environment no longer exists."
 

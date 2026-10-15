@@ -34,6 +34,7 @@ defmodule Ehos.Environments.Templates do
           | :across_the_line
           | :default_taken
           | :no_binding
+          | :in_use
           | Ecto.Changeset.t()
 
   @doc "The templates that are not removed, as a query to build on."
@@ -153,7 +154,8 @@ defmodule Ehos.Environments.Templates do
 
     Audit.decide(scope, "environment_template.remove", entry, fn ->
       with :ok <- permitted(scope),
-           %Template{} = locked <- lock_current(template.id) do
+           %Template{} = locked <- lock_current(template.id),
+           :ok <- no_secrets(locked) do
         removed =
           locked
           |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second), default: false)
@@ -166,6 +168,14 @@ defmodule Ehos.Environments.Templates do
         refused -> refused
       end
     end)
+  end
+
+  # #503: its applications' defaults are deleted first, by their own decisions: a template of the
+  # same name made later starts with none, and nobody else may delete them.
+  defp no_secrets(%Template{id: id}) do
+    if Repo.exists?(from s in Ehos.Secrets.Secret, where: s.template_id == ^id),
+      do: {:error, :in_use, details: %{"named_by" => ["secrets"]}},
+      else: :ok
   end
 
   @doc """
