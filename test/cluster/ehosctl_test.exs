@@ -269,12 +269,16 @@ defmodule Ehos.Cluster.EhosctlTest do
     read = fn terminal, args -> run(terminal, ["logs" | args] ++ ["--since", "1h", "--json"]) end
 
     {status, output} =
-      await("ledger's lines could not be read with ehosctl logs", 120, fn ->
-        case read.(terminals.developer, ["ledger", "--env", @environment]) do
-          {0, output} = read -> if json(output)["lines"] != [], do: read
+      Enum.find_value(1..60, fn attempt ->
+        if attempt > 1, do: Process.sleep(2_000)
+        last = read.(terminals.developer, ["ledger", "--env", @environment])
+        Process.put(:last_read, last)
+
+        case last do
+          {0, output} -> if json(output)["lines"] != [], do: last
           _other -> nil
         end
-      end)
+      end) || Process.get(:last_read)
 
     assert status == 0, "ehosctl logs exited #{status}:\n#{shown(output)}"
     %{"lines" => lines} = json(output)
