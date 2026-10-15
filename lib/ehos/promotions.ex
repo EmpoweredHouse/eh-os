@@ -120,17 +120,18 @@ defmodule Ehos.Promotions do
       entry = [capability: @deploy, scope: at, details: details]
 
       # Who asks, and for what, before production's refusals are worked out, let alone told.
-      with :ok <-
-             checked(scope, "promotion.request", entry, fn ->
-               may_request(scope, application, environment, candidate, at)
-             end) do
-        # Said with its reasons before the decision, which checks again under the application's
-        # lock.
-        case Deployments.refusals(environment, application, parsed) do
-          [] -> decide_request(scope, entry, {application, environment, candidate, parsed, at})
-          refusals -> would_be_refused(scope, entry, refusals)
-        end
-      end
+      checked = may_request(scope, application, environment, candidate, at)
+
+      with :ok <- checked(scope, "promotion.request", entry, checked),
+           do: refused_or_decided(scope, entry, {application, environment, candidate, parsed, at})
+    end
+  end
+
+  # Said with its reasons before the decision, which checks again under the application's lock.
+  defp refused_or_decided(scope, entry, {application, environment, _candidate, parsed, _at} = it) do
+    case Deployments.refusals(environment, application, parsed) do
+      [] -> decide_request(scope, entry, it)
+      refusals -> would_be_refused(scope, entry, refusals)
     end
   end
 
@@ -142,9 +143,13 @@ defmodule Ehos.Promotions do
          do: :ok
   end
 
+  defp may_approve(scope, at) do
+    with :ok <- person(scope), do: allowed(scope, @approve, at)
+  end
+
   # A refusal decided before the decision's transaction, recorded as `Ehos.Audit.decide/4` would.
-  defp checked(scope, action, entry, check) do
-    case check.() do
+  defp checked(scope, action, entry, checked) do
+    case checked do
       :ok ->
         :ok
 
@@ -263,9 +268,7 @@ defmodule Ehos.Promotions do
     with {:ok, promotion} <- promotion(id),
          at = at(promotion),
          :ok <-
-           checked(scope, "promotion.approve", entry(promotion, @approve), fn ->
-             with :ok <- person(scope), do: allowed(scope, @approve, at)
-           end),
+           checked(scope, "promotion.approve", entry(promotion, @approve), may_approve(scope, at)),
          {:ok, parsed} <- parsed(promotion.manifest_version),
          :ok <- secrets_available(scope, promotion, parsed) do
       decided =
@@ -280,15 +283,19 @@ defmodule Ehos.Promotions do
 
         # Nobody decided it: the candidate went, so the governance plane withdraws it.
         {:error, :candidate_gone} ->
-          {:ok, _withdrawn} =
-            Repo.transact(fn -> {:ok, withdraw_with_candidates([promotion.candidate_id])} end)
-
-          {:error, :candidate_gone}
+          withdrawn_gone(promotion)
 
         refused ->
           refused
       end
     end
+  end
+
+  defp withdrawn_gone(promotion) do
+    {:ok, _withdrawn} =
+      Repo.transact(fn -> {:ok, withdraw_with_candidates([promotion.candidate_id])} end)
+
+    {:error, :candidate_gone}
   end
 
   defp moved({:ok, deployment}), do: {:ok, deployment}
