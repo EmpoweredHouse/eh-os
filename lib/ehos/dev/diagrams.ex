@@ -110,8 +110,11 @@ defmodule Ehos.Dev.Diagrams do
   @tokens ~w(canvas surface-1 surface-3 text-primary text-secondary text-tertiary text-muted
              border-faint border-soft border-strong accent-ink accent-soft sans mono)
 
-  @typedoc "What the skin is made of: the tokens of each theme, the fonts and their licences."
-  @type design :: %{light: map(), dark: map(), fonts: Path.t()}
+  @typedoc """
+  What the skin is made of: the tokens of each theme, each face base64-encoded once, and the
+  directory of the fonts' licences.
+  """
+  @type design :: %{light: map(), dark: map(), faces: map(), fonts: Path.t()}
 
   @doc "Where the sources are."
   @spec sources() :: Path.t()
@@ -136,10 +139,13 @@ defmodule Ehos.Dev.Diagrams do
     priv = :ehos_design |> :code.priv_dir() |> to_string()
     css = File.read!(Path.join(priv, "css/colors_and_type.css"))
 
+    fonts = Path.join(priv, "static/ehos_design/fonts")
+
     %{
       light: tokens(css, :light),
       dark: tokens(css, :dark),
-      fonts: Path.join(priv, "static/ehos_design/fonts")
+      faces: Map.new(@faces, fn {face, {_name, file}} -> {face, encode(fonts, file)} end),
+      fonts: fonts
     }
   end
 
@@ -188,8 +194,11 @@ defmodule Ehos.Dev.Diagrams do
   # This repository's top page, or a test's copy, never a path from a request.
   # sobelow_skip ["Traversal.FileModule"]
   def glossary(page \\ @glossary) do
+    [_before, section] = String.split(File.read!(page), "### The words it uses", parts: 2)
+    [section | _after] = String.split(section, ~r/^#/m, parts: 2)
+
     ~r/^\| \*\*([^*]+)\*\*/m
-    |> Regex.scan(File.read!(page), capture: :all_but_first)
+    |> Regex.scan(section, capture: :all_but_first)
     |> Enum.map(fn [word] -> word |> String.replace("`", "") |> String.downcase() end)
   end
 
@@ -200,7 +209,8 @@ defmodule Ehos.Dev.Diagrams do
   @spec render(String.t(), String.t(), design(), [String.t()]) ::
           {:ok, String.t()} | {:error, [String.t()]}
   def render(source, id, design, glossary) do
-    with :ok <- readable(source),
+    with :ok <- named(id),
+         :ok <- readable(source),
          {:ok, header, body} <- header(source),
          {:ok, svg} <- parse(body) do
       case problems(svg, id, header, glossary) do
@@ -210,35 +220,53 @@ defmodule Ehos.Dev.Diagrams do
     end
   end
 
-  # Refused before parsing: what a parser would act on rather than read.
+  # The id names the file, scopes the stylesheet and prefixes every id inside, so it must be a
+  # selector a browser reads as one id.
+  defp named(id) do
+    if id =~ ~r/^[a-z][a-z0-9-]*$/ and not String.contains?(id, "--"),
+      do: :ok,
+      else: {:error, ["a file name that is not lowercase letters, digits and single hyphens"]}
+  end
+
+  @max_bytes 256 * 1024
+
+  # Refused before parsing, in this order: what a parser would act on rather than read. Each is a
+  # test of the source and what it holds when the test is true.
+  @unreadable [
+    {&__MODULE__.too_large?/1, "more than #{@max_bytes} bytes"},
+    {&__MODULE__.byte_order_mark?/1, "a byte-order mark"},
+    {&__MODULE__.not_utf8?/1, "text that is not UTF-8"},
+    {&__MODULE__.doctype?/1, "a DOCTYPE"},
+    {&__MODULE__.entity?/1, "an ENTITY"},
+    {&__MODULE__.processing_instruction?/1, "a processing instruction"},
+    {&__MODULE__.other_encoding?/1, "an encoding other than UTF-8"}
+  ]
+
   defp readable(source) do
-    cond do
-      String.starts_with?(source, <<0xEF, 0xBB, 0xBF>>) ->
-        {:error, ["a byte-order mark"]}
-
-      # UTF-16 of plain text is valid UTF-8, with a NUL beside every character.
-      not String.valid?(source) or String.contains?(source, <<0>>) ->
-        {:error, ["text that is not UTF-8"]}
-
-      source =~ ~r/<!DOCTYPE/i ->
-        {:error, ["a DOCTYPE"]}
-
-      source =~ ~r/<!ENTITY/i ->
-        {:error, ["an ENTITY"]}
-
-      source =~ ~r/<\?(?!xml\s)/ ->
-        {:error, ["a processing instruction"]}
-
-      declared_encoding(source) not in [nil, "utf-8"] ->
-        {:error, ["an encoding other than UTF-8"]}
-
-      true ->
-        :ok
+    case Enum.find(@unreadable, fn {test, _reason} -> test.(source) end) do
+      nil -> :ok
+      {_test, reason} -> {:error, [reason]}
     end
   end
 
+  @doc false
+  def too_large?(source), do: byte_size(source) > @max_bytes
+  @doc false
+  def byte_order_mark?(source), do: String.starts_with?(source, <<0xEF, 0xBB, 0xBF>>)
+  # UTF-16 of plain text is valid UTF-8, with a NUL beside every character.
+  @doc false
+  def not_utf8?(source), do: not String.valid?(source) or String.contains?(source, <<0>>)
+  @doc false
+  def doctype?(source), do: source =~ ~r/<!DOCTYPE/i
+  @doc false
+  def entity?(source), do: source =~ ~r/<!ENTITY/i
+  @doc false
+  def processing_instruction?(source), do: source =~ ~r/<\?(?!xml\s)/
+  @doc false
+  def other_encoding?(source), do: declared_encoding(source) not in [nil, "utf-8"]
+
   defp declared_encoding(source) do
-    case Regex.run(~r/<\?xml[^>]*encoding=["']([^"']+)["']/, source) do
+    case Regex.run(~r/<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/, source) do
       [_, encoding] -> String.downcase(encoding)
       nil -> nil
     end
@@ -285,10 +313,12 @@ defmodule Ehos.Dev.Diagrams do
 
   # Everything the source breaks, in the order a reader would fix it.
   defp problems(svg, id, header, glossary) do
-    nodes = walk(svg, [])
+    nodes = walk(svg, :root, false)
 
     Enum.concat([
+      root(hd(nodes)),
       shape(nodes),
+      references(nodes),
       identifiers(nodes, id),
       connectors(nodes),
       masks(nodes),
@@ -297,21 +327,27 @@ defmodule Ehos.Dev.Diagrams do
     ])
   end
 
-  # Every element in document order, with its parent elements' classes.
-  defp walk(element(name: name, attributes: attrs, content: content), ancestors) do
-    node = %{
-      name: Atom.to_string(name),
-      attrs: Enum.map(attrs, &pair/1),
-      text: text_of(content),
-      inside: ancestors
-    }
+  # Every element in document order, with its parent elements' classes and whether it or one of
+  # them is transformed, which moves it out of the coordinates the checks read. Only text and
+  # tspan elements carry their text.
+  defp walk(element(name: name, attributes: attrs, content: content), ancestors, transformed) do
+    name = Atom.to_string(name)
+    attrs = Enum.map(attrs, &pair/1)
+    inside = if ancestors == :root, do: [], else: ancestors
 
-    classes = classes(node)
+    node = %{
+      name: name,
+      attrs: attrs,
+      text: if(name in ~w(text tspan), do: text_of(content), else: ""),
+      inside: inside,
+      root?: ancestors == :root,
+      transformed?: transformed or List.keymember?(attrs, "transform", 0)
+    }
 
     [
       node
       | Enum.flat_map(content, fn
-          element() = child -> walk(child, classes ++ ancestors)
+          element() = child -> walk(child, classes(node) ++ inside, node.transformed?)
           _other -> []
         end)
     ]
@@ -353,9 +389,36 @@ defmodule Ehos.Dev.Diagrams do
       unknown =
         for class <- classes(node), not Map.has_key?(@skin, class), do: "the class #{class}"
 
-      elements ++ attributes ++ unknown
+      elements ++ attributes ++ unknown ++ placement(node)
     end)
     |> Enum.uniq()
+  end
+
+  @namespaces %{
+    "xmlns" => "http://www.w3.org/2000/svg",
+    "xmlns:xlink" => "http://www.w3.org/1999/xlink"
+  }
+
+  # What is allowed only in one place: the namespaces on the root, a part's class on a <rect>, and
+  # a transform on nothing the checks read coordinates from.
+  defp placement(node) do
+    namespaces =
+      for {name, value} <- node.attrs,
+          Map.has_key?(@namespaces, name),
+          not node.root? or value != @namespaces[name],
+          do: "the namespace #{name}=\"#{value}\""
+
+    parts =
+      if node.name != "rect" and Enum.any?(classes(node), &(&1 in @parts)),
+        do: ["a part's class on <#{node.name}>, where a <rect> belongs"],
+        else: []
+
+    moved =
+      if node.transformed? and Enum.any?(classes(node), &(&1 in ~w(arr uses mask lbl))),
+        do: ["a transform on a connector, a label or a mask: #{describe(node)}"],
+        else: []
+
+    namespaces ++ parts ++ moved
   end
 
   defp attribute_problem(name, value) do
@@ -392,18 +455,113 @@ defmodule Ehos.Dev.Diagrams do
   defp orthogonal?(%{name: "line"} = node),
     do: number(node, "x1") == number(node, "x2") or number(node, "y1") == number(node, "y2")
 
-  # Only moves, horizontal and vertical runs, and the quadratic corners that round them.
-  defp orthogonal?(%{name: "path"} = node), do: attr(node, "d") =~ ~r/^[MmHhVvQq0-9.,\s-]+$/
-  defp orthogonal?(_node), do: true
+  defp orthogonal?(%{name: name} = node) when name in ~w(polyline polygon) do
+    points =
+      ~r/-?\d*\.?\d+/
+      |> Regex.scan(attr(node, "points") || "")
+      |> Enum.map(fn [n] -> to_float(n) end)
+      |> Enum.chunk_every(2, 2, :discard)
+      |> Enum.map(&List.to_tuple/1)
+
+    points = if name == "polygon", do: points ++ Enum.take(points, 1), else: points
+    points |> Enum.chunk_every(2, 1, :discard) |> Enum.all?(fn [a, b] -> axis?(a, b) end)
+  end
+
+  defp orthogonal?(%{name: "path"} = node), do: path_orthogonal?(attr(node, "d") || "")
+  defp orthogonal?(_node), do: false
+
+  defp axis?({x1, y1}, {x2, y2}), do: x1 == x2 or y1 == y2
+
+  # Only moves, horizontal and vertical runs, and quadratic corners: a corner turns a run by a right
+  # angle, its control point where the two runs would meet, at most 16 units each way.
+  defp path_orthogonal?(d) do
+    tokens = Regex.scan(~r/[A-Za-z]|-?\d*\.?\d+(?:[eE]-?\d+)?/, d) |> List.flatten()
+    segments(tokens, nil, {0.0, 0.0}, {0.0, 0.0}) == :ok
+  end
+
+  defp segments([], _command, _point, _start), do: :ok
+
+  defp segments([token | rest], _command, point, start) when token in ~w(M m L l H h V v Q q Z z),
+    do: segments_after(token, rest, point, start)
+
+  defp segments(numbers, command, point, start) when is_binary(command),
+    do: segments_after(implicit(command), numbers, point, start)
+
+  defp segments(_tokens, _command, _point, _start), do: :error
+
+  defp implicit("M"), do: "L"
+  defp implicit("m"), do: "l"
+  defp implicit(command), do: command
+
+  defp segments_after(command, rest, point, start) do
+    relative? = command == String.downcase(command)
+
+    arity =
+      %{"m" => 2, "l" => 2, "h" => 1, "v" => 1, "q" => 4, "z" => 0}[String.downcase(command)]
+
+    {numbers, rest} = Enum.split(rest, arity)
+
+    with true <- length(numbers) == arity,
+         {:ok, values} <- floats(numbers),
+         {:ok, next} <- step(String.downcase(command), values, relative?, point, start) do
+      start = if String.downcase(command) == "m", do: next, else: start
+      segments(rest, command, next, start)
+    else
+      _broken -> :error
+    end
+  end
+
+  defp floats(numbers) do
+    values = Enum.map(numbers, &to_float/1)
+    if Enum.all?(values), do: {:ok, values}, else: :error
+  end
+
+  defp step("m", [dx, dy], relative?, point, _start), do: {:ok, at(point, dx, dy, relative?)}
+
+  defp step("l", [dx, dy], relative?, point, _start) do
+    next = at(point, dx, dy, relative?)
+    if axis?(point, next), do: {:ok, next}, else: :error
+  end
+
+  defp step("h", [v], relative?, {x, y}, _start),
+    do: {:ok, {if(relative?, do: x + v, else: v), y}}
+
+  defp step("v", [v], relative?, {x, y}, _start),
+    do: {:ok, {x, if(relative?, do: y + v, else: v)}}
+
+  defp step("q", [cx, cy, ex, ey], relative?, {x, y} = point, _start) do
+    {cx, cy} = at(point, cx, cy, relative?)
+    {ex, ey} = at(point, ex, ey, relative?)
+    {dx, dy} = {abs(ex - x), abs(ey - y)}
+
+    corner? =
+      dx > 0 and dy > 0 and dx <= 16 and dy <= 16 and
+        ({cx, cy} == {ex, y} or {cx, cy} == {x, ey})
+
+    if corner?, do: {:ok, {ex, ey}}, else: :error
+  end
+
+  defp step("z", [], _relative?, point, start),
+    do: if(axis?(point, start), do: {:ok, start}, else: :error)
+
+  defp at({x, y}, dx, dy, true), do: {x + dx, y + dy}
+  defp at(_point, x, y, false), do: {x, y}
 
   # Every connector label sits on a mask drawn before it, and no part is drawn over a mask.
   defp masks(nodes) do
     indexed = Enum.with_index(nodes)
     masks = for {node, i} <- indexed, "mask" in classes(node), do: {box(node), i}
 
+    unplaced =
+      for node <- nodes,
+          "lbl" in classes(node),
+          number(node, "x") == nil or number(node, "y") == nil,
+          do: "a label with no x and y of its own: #{node.text}"
+
     unmasked =
       for {node, i} <- indexed,
           "lbl" in classes(node),
+          number(node, "x") != nil and number(node, "y") != nil,
           not Enum.any?(masks, fn {box, j} -> j < i and inside?(box, node) end),
           do: "a label with no mask under it: #{node.text}"
 
@@ -414,7 +572,7 @@ defmodule Ehos.Dev.Diagrams do
           j < i and overlap?(box, box(node)),
           do: "a part drawn over a label's mask: #{describe(node)}"
 
-    unmasked ++ Enum.uniq(covered)
+    unplaced ++ unmasked ++ Enum.uniq(covered)
   end
 
   defp box(node),
@@ -432,6 +590,32 @@ defmodule Ehos.Dev.Diagrams do
 
   defp part?(node), do: node.name == "rect" and Enum.any?(classes(node), &(&1 in @parts))
   defp in_legend?(node), do: Enum.any?(node.inside, &(&1 in ~w(legend key)))
+
+  # The root is an <svg> with a viewBox of four numbers, which the output's size comes from.
+  defp root(%{name: "svg"} = node) do
+    if view_box(attr(node, "viewBox")), do: [], else: ["no viewBox of four numbers on its <svg>"]
+  end
+
+  defp root(node), do: ["a root <#{node.name}> where <svg> belongs"]
+
+  defp view_box(nil), do: nil
+
+  defp view_box(value) do
+    numbers = String.split(value, ~r/[\s,]+/, trim: true)
+    if length(numbers) == 4 and Enum.all?(numbers, &to_float/1), do: numbers
+  end
+
+  # Every local reference points at an id the source holds.
+  defp references(nodes) do
+    ids = for node <- nodes, id = attr(node, "id"), into: MapSet.new(), do: id
+
+    for node <- nodes,
+        {name, value} <- node.attrs,
+        name in @references or name in @marker_references,
+        [_, id] <- [Regex.run(~r/^(?:url\()?#([A-Za-z][\w-]*)\)?$/, value)],
+        not MapSet.member?(ids, id),
+        do: "a reference to #{value}, which no element holds"
+  end
 
   defp budget(nodes) do
     drawn = Enum.reject(nodes, &in_legend?/1)
@@ -456,16 +640,13 @@ defmodule Ehos.Dev.Diagrams do
       for node <- nodes,
           "name" in classes(node),
           node.text not in header.technical,
-          not Enum.any?(
-            header.words,
-            &String.contains?(String.downcase(node.text), String.downcase(&1))
-          ),
+          not Enum.any?(header.words, &(node.text =~ ~r/\b#{Regex.escape(&1)}s?\b/iu)),
           do: "the name #{node.text}, which is neither a word of its header nor technical"
 
     alone =
-      for node <- nodes,
-          node.text =~ ~r/(?<!role |resource )\bbindings?\b/i,
-          do: "\"binding\" alone in: #{node.text}"
+      for text <- [header.title, header.desc | Enum.map(nodes, & &1.text)],
+          text =~ ~r/(?<!role |resource )\bbindings?\b/i,
+          do: "\"binding\" alone in: #{text}"
 
     Enum.map(unknown, &"the word #{&1}, which is not in the glossary") ++
       names ++ Enum.uniq(alone)
@@ -478,18 +659,25 @@ defmodule Ehos.Dev.Diagrams do
 
   defp write(element(attributes: attrs, content: content), id, header, design) do
     view_box = attrs |> Enum.map(&pair/1) |> List.keyfind("viewBox", 0) |> elem(1)
-    [_, _, width, height] = String.split(view_box)
+    [_, _, width, height] = String.split(view_box, ~r/[\s,]+/, trim: true)
     used = used_classes(content)
 
-    root = [
-      {"xmlns", "http://www.w3.org/2000/svg"},
-      {"id", id},
-      {"viewBox", view_box},
-      {"width", width},
-      {"height", height},
-      {"role", "img"},
-      {"aria-labelledby", "#{id}-title #{id}-desc"}
-    ]
+    xlink =
+      if IO.iodata_to_binary(Enum.map(content, &serialize(&1, 0))) =~ " xlink:href=",
+        do: [{"xmlns:xlink", @namespaces["xmlns:xlink"]}],
+        else: []
+
+    root =
+      [{"xmlns", @namespaces["xmlns"]}] ++
+        xlink ++
+        [
+          {"id", id},
+          {"viewBox", view_box},
+          {"width", width},
+          {"height", height},
+          {"role", "img"},
+          {"aria-labelledby", "#{id}-title #{id}-desc"}
+        ]
 
     IO.iodata_to_binary([
       ~s(<?xml version="1.0" encoding="UTF-8"?>\n),
@@ -502,7 +690,7 @@ defmodule Ehos.Dev.Diagrams do
       ~s(  <title id="#{id}-title">#{escape(header.title)}</title>\n),
       ~s(  <desc id="#{id}-desc">#{escape(header.desc)}</desc>\n),
       "  <defs><style>",
-      escape(stylesheet(id, used, design)),
+      escape_text(stylesheet(id, used, design)),
       "</style></defs>\n",
       Enum.map(content, &serialize(&1, 1)),
       "</svg>\n"
@@ -512,7 +700,7 @@ defmodule Ehos.Dev.Diagrams do
   defp used_classes(content) do
     content
     |> Enum.flat_map(fn
-      element() = child -> walk(child, [])
+      element() = child -> walk(child, [], false)
       _other -> []
     end)
     |> Enum.flat_map(&classes/1)
@@ -537,7 +725,7 @@ defmodule Ehos.Dev.Diagrams do
     [
       "#{scope}{#{variables(design.light)}}",
       "@media (prefers-color-scheme: dark){#{scope}{#{variables(design.dark)}}}",
-      Enum.map(faces, &font_face(&1, design.fonts)),
+      Enum.map(faces, &font_face(&1, design.faces)),
       Enum.map(classes, &rule(scope, &1))
     ]
     |> List.flatten()
@@ -549,9 +737,11 @@ defmodule Ehos.Dev.Diagrams do
 
   # A font named in this module, from ehos_design's priv directory.
   # sobelow_skip ["Traversal.FileModule"]
-  defp font_face({family, weight}, fonts) do
-    {name, file} = @faces[{family, weight}]
-    data = fonts |> Path.join(file) |> File.read!() |> Base.encode64()
+  defp encode(fonts, file), do: fonts |> Path.join(file) |> File.read!() |> Base.encode64()
+
+  defp font_face({family, weight}, faces) do
+    {name, _file} = @faces[{family, weight}]
+    data = Map.fetch!(faces, {family, weight})
 
     "@font-face{font-family:\"#{name}\";font-weight:#{weight};font-style:normal;" <>
       "src:url(data:font/woff2;base64,#{data}) format(\"woff2\")}"
@@ -620,6 +810,14 @@ defmodule Ehos.Dev.Diagrams do
   defp attributes(pairs),
     do: Enum.map(pairs, fn {name, value} -> [" ", name, "=\"", escape(value), "\""] end)
 
+  # A stylesheet is text: its quotes stay, so it reads the same inlined into an HTML page.
+  defp escape_text(value) do
+    value
+    |> String.replace("&", "&amp;")
+    |> String.replace("<", "&lt;")
+    |> String.replace(">", "&gt;")
+  end
+
   @doc "Text and attribute values escaped for XML."
   @spec escape(String.t()) :: String.t()
   def escape(value) do
@@ -643,10 +841,8 @@ defmodule Ehos.Dev.Diagrams do
   def page_problems(pages, outputs) do
     linked =
       for page <- pages,
-          [target] <-
-            Regex.scan(~r/!\[[^\]]*\]\(([^)\s]+\.svg)\)/, File.read!(page),
-              capture: :all_but_first
-            ),
+          target <- images(File.read!(page)),
+          not (target =~ ~r/^[a-z][a-z0-9+.-]*:/i),
           do: {page, Path.expand(target, Path.dirname(page))}
 
     missing =
@@ -668,6 +864,18 @@ defmodule Ehos.Dev.Diagrams do
           do: "#{page} holds a Mermaid block (D-107)"
 
     missing ++ unlinked ++ mermaid
+  end
+
+  # The SVG images a page shows, as Markdown (with or without a title) or as <img>, without the
+  # fragment GitHub reads for a theme (#gh-dark-mode-only).
+  defp images(page) do
+    markdown = Regex.scan(~r/!\[(?:[^\]\\]|\\.)*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/, page)
+    html = Regex.scan(~r/<img\b[^>]*\bsrc=["']([^"']+)["']/i, page)
+
+    for [_, target] <- markdown ++ html,
+        path = target |> String.split(["#", "?"]) |> hd(),
+        String.ends_with?(path, ".svg"),
+        do: path
   end
 
   @doc "The pages that may link diagrams: the top page and every page under `docs/architecture/`."

@@ -69,10 +69,20 @@ defmodule Mix.Tasks.Ehos.Gen.DiagramsTest do
     end
   end
 
-  test "fails on an output with no source", %{out: out, args: args} do
+  test "--check fails on an output with no source, and writing removes it", %{
+    out: out,
+    args: args
+  } do
     Diagrams.run(args)
-    File.write!(Path.join(out, "gone.svg"), "")
+    gone = Path.join(out, "gone.svg")
+    File.write!(gone, "")
 
-    assert_raise Mix.Error, ~r/gone.svg has no source/, fn -> Diagrams.run(["--check" | args]) end
+    assert_raise Mix.Error, ~r/gone.svg has no source/, fn ->
+      Diagrams.run(["--check" | args])
+    end
+
+    Diagrams.run(args)
+    refute File.exists?(gone)
+    Diagrams.run(["--check" | args])
   end
 end

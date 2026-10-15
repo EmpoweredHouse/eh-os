@@ -76,8 +76,8 @@ defmodule Ehos.Dev.DiagramsTest do
 
       # The name is Albert Sans at 500 and nothing else is text.
       assert [_one] = Regex.scan(~r/@font-face/, svg)
-      assert svg =~ "font-family:&quot;Albert Sans&quot;;font-weight:500"
-      refute svg =~ "JetBrains Mono&quot;;font-weight"
+      assert svg =~ ~s(font-family:"Albert Sans";font-weight:500)
+      refute svg =~ ~s(JetBrains Mono";font-weight)
 
       urls = Regex.scan(~r/(?:https?:|url\()([^)"\s]*)/, svg, capture: :all_but_first)
 
@@ -263,6 +263,136 @@ defmodule Ehos.Dev.DiagramsTest do
     end
   end
 
+  describe "fixes from the review of #522" do
+    test "a connector stays orthogonal however its path is written", %{design: design} do
+      for body <- [
+            ~s(<path class="arr" d="M 1,1 9,9"/>),
+            ~s(<path class="arr" d="M 0,0 Q 0,0 100,100"/>),
+            ~s(<path class="arr" d="M 0,0 C 1,1 2,2 3,3"/>),
+            ~s(<polyline class="arr" points="0,0 10,10"/>),
+            ~s{<line class="arr" x1="1" y1="1" x2="9" y2="1" transform="rotate(45)"/>}
+          ] do
+        assert {:error, _reasons} = render(source(body), design), body
+      end
+
+      for body <- [
+            ~s(<path class="arr" d="m 1,1 h 10 q 8,0 8,8 v 20"/>),
+            ~s(<path class="arr" d="M 0,0 10,0 10,10"/>),
+            ~s(<polyline class="arr" points="0,0 10,0 10,10"/>)
+          ] do
+        assert {:ok, _svg} = render(source(body), design), body
+      end
+    end
+
+    test "an xlink reference keeps its namespace in the output", %{design: design} do
+      body = ~s(<defs><rect id="test-a" class="chip" x="1" y="1" width="1" height="1"/></defs>
+<use xlink:href="#test-a"/>)
+
+      source =
+        String.replace(
+          source(body),
+          ~s(xmlns="http://www.w3.org/2000/svg">),
+          ~s(xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">)
+        )
+
+      assert {:ok, svg} = render(source, design)
+      assert svg =~ ~s(xmlns:xlink="http://www.w3.org/1999/xlink")
+      body = svg |> String.split("\n", parts: 3) |> List.last()
+
+      assert {_doc, []} =
+               :xmerl_scan.string(:binary.bin_to_list(body),
+                 quiet: true,
+                 namespace_conformant: true
+               )
+    end
+
+    test "a namespace is declared only on the root, and only as SVG's or XLink's", %{
+      design: design
+    } do
+      assert refused(source(~s(<g xmlns="http://www.w3.org/1999/xhtml"/>)), design) =~
+               "the namespace xmlns"
+
+      wrong =
+        String.replace(
+          source(@part),
+          ~s(xmlns="http://www.w3.org/2000/svg"),
+          ~s(xmlns="https://evil.example/")
+        )
+
+      assert refused(wrong, design) =~ "the namespace xmlns"
+    end
+
+    test "a root needs a viewBox of four numbers, commas allowed", %{design: design} do
+      no_view_box = String.replace(source(@part), ~s(viewBox="0 0 400 200" ), "")
+      assert refused(no_view_box, design) =~ "no viewBox of four numbers"
+
+      commas =
+        String.replace(source(@part), ~s(viewBox="0 0 400 200"), ~s(viewBox="0,0,400,200"))
+
+      assert {:ok, svg} = render(commas, design)
+      assert svg =~ ~s(width="400" height="200")
+    end
+
+    test "a diagram's id is a selector a browser reads as one id", %{design: design} do
+      for id <- ["01-context", "deploy.v2", "a--b", "Context"] do
+        assert {:error, [reason]} = Diagrams.render(source(@part), id, design, @glossary)
+        assert reason =~ "a file name that is not"
+      end
+    end
+
+    test "a reference points at an id the source holds", %{design: design} do
+      assert refused(source(~s(<use href="#test-missing"/>)), design) =~
+               "which no element holds"
+
+      gone = ~s{<line class="arr" x1="1" y1="1" x2="9" y2="1" marker-end="url(#test-gone)"/>}
+      assert refused(source(gone), design) =~ "which no element holds"
+    end
+
+    test "a label has its own position, outside any transform", %{design: design} do
+      moved =
+        ~s{<g transform="translate(10,0)"><rect class="mask" x="1" y="1" width="40" height="14"/><text class="lbl" x="2" y="10">SUBMITS</text></g>}
+
+      assert refused(source(moved), design) =~ "a transform on a connector, a label or a mask"
+
+      unplaced = ~s(<text class="lbl"><tspan class="sub" x="2" y="10">SUBMITS</tspan></text>)
+      assert refused(source(unplaced), design) =~ "a label with no x and y of its own"
+    end
+
+    test "a part's class belongs on a <rect>", %{design: design} do
+      assert refused(source(~s(<path class="n-store" d="M 0,0 H 10"/>)), design) =~
+               "a part's class on <path>"
+    end
+
+    test "a name holds a word of its header whole, and the header says binding only qualified",
+         %{design: design} do
+      cooperator = ~s(<text class="name" x="1" y="1">Cooperator</text>)
+      assert refused(source(cooperator, words: "operator"), design) =~ "the name Cooperator"
+
+      plural = ~s(<text class="name" x="1" y="1">Applications</text>)
+      assert {:ok, _svg} = render(source(plural), design)
+
+      assert refused(source(@part, title: "Grants and bindings"), design) =~ ~s("binding" alone)
+    end
+
+    test "a source is refused when too large, or declaring another encoding with spaces", %{
+      design: design
+    } do
+      large = source(@part <> "\n<!-- " <> String.duplicate("x", 300_000) <> " -->")
+      assert refused(large, design) =~ "more than 262144 bytes"
+
+      spaced = ~s(<?xml version = "1.0" encoding = "ISO-8859-1"?>\n) <> source(@part)
+      assert refused(spaced, design) =~ "an encoding other than UTF-8"
+    end
+
+    test "the stylesheet keeps its quotes, so it reads the same inlined into HTML", %{
+      design: design
+    } do
+      assert {:ok, svg} = render(source(@part), design)
+      refute svg =~ "&quot;Albert Sans"
+      assert svg =~ ~s(--sans:"Albert Sans")
+    end
+  end
+
   describe "the pages" do
     @describetag :tmp_dir
 
@@ -276,10 +406,20 @@ defmodule Ehos.Dev.DiagramsTest do
 
       page = Path.join(dir, "page.txt")
 
-      File.write!(
-        page,
-        "![a](img/linked.svg)\n![b](img/missing.svg)\n\n```mermaid\nflowchart LR\n```\n"
-      )
+      File.write!(page, """
+      ![a](img/linked.svg "A title")
+      ![b](img/missing.svg)
+      ![c](img/themed.svg#gh-dark-mode-only)
+      <img src="img/html.svg" alt="d">
+      ![e](https://example.com/remote.svg)
+
+      ```mermaid
+      flowchart LR
+      ```
+      """)
+
+      File.write!(Path.join(out, "themed.svg"), "")
+      File.write!(Path.join(out, "html.svg"), "")
 
       problems = Diagrams.page_problems([page], out)
 
@@ -287,14 +427,30 @@ defmodule Ehos.Dev.DiagramsTest do
       assert Enum.any?(problems, &(&1 =~ "unlinked.svg is linked from no page"))
       assert Enum.any?(problems, &(&1 =~ "holds a Mermaid block"))
 
-      refute Enum.any?(
-               problems,
-               &(&1 =~ "linked.svg is linked from no page" and not (&1 =~ "unlinked"))
-             )
+      refute Enum.any?(problems, &(&1 =~ ~r{/(linked|themed|html)\.svg is linked from no page}))
+      refute Enum.any?(problems, &(&1 =~ "remote.svg"))
     end
 
     test "of this repository hold nothing wrong" do
       assert Diagrams.page_problems(Diagrams.pages(), Diagrams.outputs()) == []
+    end
+
+    test "read the glossary's words from its own section only", %{tmp_dir: dir} do
+      page = Path.join(dir, "page.txt")
+
+      File.write!(page, """
+      ### The words it uses
+
+      | Word | What it means here |
+      | --- | --- |
+      | **Grant** | A capability given. |
+
+      ### Something else
+
+      | **Widget** | Not a word. |
+      """)
+
+      assert Diagrams.glossary(page) == ["grant"]
     end
 
     test "read the glossary's words from the top page" do

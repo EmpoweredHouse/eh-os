@@ -134,7 +134,7 @@ Six blocks. The first two are the client's, the next two are EHOS proper and nev
 | Block | Runs as | Responsible for | Holds |
 | --- | --- | --- | --- |
 | A client application | Its own workload: one container, one runtime | Business work under its contract; recording facts; authorizing its own commands and queries | Its tables, event log (which is also its outbox, [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)), relay checkpoint, inbox and receipts, in its own schema |
-| `ehos-contract` | A library inside each application | Compiling the contract, writing the log in the state-changing transaction, producing the conformance report, verifying callers' credentials locally | Nothing of its own |
+| `eh_os_contract` | A library inside each application | Compiling the contract, writing the log in the state-changing transaction, producing the conformance report, verifying callers' credentials locally | Nothing of its own |
 | Governance plane | One EHOS workload in `ehos-system` | Console, API and MCP; the registry of contracts and deployments; people, roles and their bindings; issuing credentials; writing desired state | The governance database (PostgreSQL) |
 | Operator | One EHOS workload in `ehos-system`; several copies may run, but a lease lets one act at a time | Translating EHOS objects into the cluster's, reporting actual state back | Nothing; the cluster's objects are the state |
 | Shared services | EHOS workloads, or services bound from outside | The stream, data services, the secret backend, the telemetry collector | Each its own; see [Where the state lives](#where-the-state-lives) |

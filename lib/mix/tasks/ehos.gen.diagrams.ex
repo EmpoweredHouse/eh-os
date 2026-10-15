@@ -28,7 +28,8 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
         strict: [check: :boolean, sources: :string, out: :string, skip_pages: :boolean]
       )
 
-    Mix.Task.run("loadpaths")
+    # The skin is in Ehos.Dev.Diagrams: compile it, so an edit to it is what the outputs show.
+    Mix.Task.run("compile")
     sources = Keyword.get(opts, :sources, Diagrams.sources())
     out = Keyword.get(opts, :out, Diagrams.outputs())
     design = Diagrams.design()
@@ -39,11 +40,15 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
       Map.new(Diagrams.licences(), &{Path.join(out, &1), File.read!(Path.join(design.fonts, &1))})
 
     wanted = Map.merge(rendered, licences)
-    if opts[:check], do: check(wanted), else: write(wanted, out)
+    orphans = orphans(rendered, out)
+
+    # Writing removes an output whose source is gone; checking reports it.
+    if opts[:check], do: check(wanted), else: write(wanted, out, orphans)
+    orphans = if opts[:check], do: orphans, else: []
 
     pages = if opts[:skip_pages], do: [], else: Diagrams.page_problems(Diagrams.pages(), out)
 
-    case orphans(rendered, out) ++ pages do
+    case Enum.map(orphans, &"#{&1} has no source") ++ pages do
       [] -> Mix.shell().info("#{map_size(rendered)} diagrams in #{out} are up to date")
       problems -> Mix.raise(Enum.join(problems, "\n"))
     end
@@ -79,8 +84,9 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
     :ok
   end
 
-  defp write(wanted, out) do
+  defp write(wanted, out, orphans) do
     File.mkdir_p!(out)
+    Enum.each(orphans, &File.rm!/1)
 
     Enum.each(wanted, fn {path, content} ->
       if File.read(path) != {:ok, content}, do: File.write!(path, content)
@@ -90,6 +96,6 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
   defp orphans(rendered, out) do
     for output <- out |> Path.join("*.svg") |> Path.wildcard() |> Enum.sort(),
         not Map.has_key?(rendered, output),
-        do: "#{output} has no source"
+        do: output
   end
 end
