@@ -176,7 +176,7 @@ defmodule EhosWeb.PromotionController do
         :invalid,
         "#{capitalised(Promotions.summary(:invalid_reason))}.",
         %{
-          fields: %{"reason" => ["is at most 1024 characters of text"]}
+          fields: %{"reason" => ["is text of 1 to 1024 characters"]}
         }
       )
 
@@ -200,14 +200,20 @@ defmodule EhosWeb.PromotionController do
       )
 
   defp refused(conn, reasons) when is_list(reasons),
-    do: refuse(conn, :conflict, :invalid, "The manifest is refused: #{Enum.join(reasons, "; ")}.")
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :invalid,
+        "The manifest is refused: #{Enum.join(reasons, "; ")}."
+      )
 
   # Its own refusals, and one of production's deployment, as POST /api/v1/deployments names it.
   defp refused(conn, reason) when is_atom(reason),
     do: refuse(conn, :conflict, reason, "#{capitalised(Promotions.summary(reason))}.")
 
   defp refused(conn, reason),
-    do: refuse(conn, :conflict, :refused, "#{capitalised(Promotions.summary(reason))}.")
+    do: refuse(conn, :conflict, :conflict, "#{capitalised(Promotions.summary(reason))}.")
 
   defp capitalised(sentence),
     do: String.capitalize(String.first(sentence)) <> String.slice(sentence, 1..-1//1)

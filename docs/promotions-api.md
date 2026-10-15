@@ -53,7 +53,7 @@ serves the specifications its manifest names (D-105, "What stays interim").
 | `GET /api/v1/applications/:name/promotions` | 200 `{"four_eyes", "candidates": [{"id", "environment", "image", "manifest_digest", "authority_digest", "by", "at", "addresses"}], "production": [names], "promotions": [{"id", "state", "candidate_id", "environment", "candidate_environment", "image", "image_digest", "manifest_digest", "authority_digest", "in_force_digest", "reason", "four_eyes", "self_approved", "deployment_id", "requested_by", "decided_by", "decided_at", "inserted_at"}]}`, the 50 newest promotions first |
 | `POST /api/v1/applications/:name/promotions` with `{"candidate": <deployment id>, "environment": <production environment>}` | 201 `{"promotion"}`, `requested`. An older request for the same application there is withdrawn |
 | `POST /api/v1/promotions/:id/approve` | 200 `{"promotion", "deployment": {"id", "state", "failure"}}`. The production deployment is decided, its objects written, and it moves as every deployment does (`GET …/deployments`, [deployments-api.md](deployments-api.md)) |
-| `POST /api/v1/promotions/:id/refuse` with `{"reason"}` | 200 `{"promotion"}`, `refused`, with the reason, at most 1024 characters |
+| `POST /api/v1/promotions/:id/refuse` with `{"reason"}` | 200 `{"promotion"}`, `refused`, with the reason, 1 to 1024 characters, which is required |
 | `POST /api/v1/promotions/:id/withdraw` | 200 `{"promotion"}`, `withdrawn` |
 
 ### What a request checks
@@ -77,14 +77,18 @@ An approval is refused, 409:
 - `not_requested`: the promotion was already decided;
 - `candidate_gone`: the candidate is no longer active, and the promotion is withdrawn;
 - `self_approval`: four eyes;
-- `changed`: the version in force in production is no longer the one at the request;
+- `requester_cannot_deploy`: the requester no longer holds `ehos.application.deploy` there, and
+  the production deployment would be theirs; ask for the promotion again;
+- `changed`: the version in force in production is no longer the one at the request; ask for
+  the promotion again, which withdraws this one;
 - any refusal of production's deployment that `POST /api/v1/deployments` names (`unbound`,
   `name_taken`, `secret_unresolved` and the rest).
 
-After any of these but the first two, the promotion stays requested, and the approval can be tried
-again.
+After any of these but `candidate_gone`, the promotion stays requested. After a refusal of
+production's deployment, the approval can be tried again once production can take it.
 
 ### When a promotion is withdrawn by itself
 
 A candidate stops being active when a later deployment supersedes it, or when its environment is
-taken down. Its promotion is then withdrawn.
+taken down. Its promotion is then withdrawn, as the governance plane's decision. A production
+environment is not removed while a promotion to it waits (`in_use`).

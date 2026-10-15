@@ -61,6 +61,7 @@ defmodule Ehos.Promotions do
           | :self_approval
           | :secrets_unavailable
           | :invalid_reason
+          | :requester_cannot_deploy
           | Deployments.refusal()
 
   @summaries %{
@@ -75,7 +76,10 @@ defmodule Ehos.Promotions do
     self_approval:
       "with four eyes, neither the candidate's deployer nor the requester may approve it",
     secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
-    invalid_reason: "a reason is text of at most 1024 characters"
+    invalid_reason: "a refusal's reason is text of 1 to 1024 characters",
+    requester_cannot_deploy:
+      "the requester no longer holds ehos.application.deploy there, so the promotion cannot be " <>
+        "approved; ask for it again"
   }
 
   @doc "What a refusal says without its details, for the API and the console."
@@ -115,21 +119,60 @@ defmodule Ehos.Promotions do
 
       entry = [capability: @deploy, scope: at, details: details]
 
-      # Said with its reasons before the decision, which checks again under the application's lock.
-      case Deployments.refusals(environment, application, parsed) do
-        [] ->
-          decide_request(scope, entry, {application, environment, candidate, parsed, at})
-
-        refusals ->
-          would_be_refused(scope, entry, refusals)
+      # Who asks, and for what, before production's refusals are worked out, let alone told.
+      with :ok <-
+             checked(scope, "promotion.request", entry, fn ->
+               may_request(scope, application, environment, candidate, at)
+             end) do
+        # Said with its reasons before the decision, which checks again under the application's
+        # lock.
+        case Deployments.refusals(environment, application, parsed) do
+          [] -> decide_request(scope, entry, {application, environment, candidate, parsed, at})
+          refusals -> would_be_refused(scope, entry, refusals)
+        end
       end
     end
   end
 
+  defp may_request(scope, application, environment, candidate, at) do
+    with :ok <- person(scope),
+         :ok <- allowed(scope, @deploy, at),
+         :ok <- production(environment),
+         {:ok, _candidate} <- candidate(application, candidate.id, :unlocked),
+         do: :ok
+  end
+
+  # A refusal decided before the decision's transaction, recorded as `Ehos.Audit.decide/4` would.
+  defp checked(scope, action, entry, check) do
+    case check.() do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        _ = Audit.refused(scope, action, reason, entry)
+        {:error, reason}
+
+      {:error, reason, more} ->
+        details = Map.merge(Keyword.get(entry, :details, %{}), Keyword.get(more, :details, %{}))
+        _ = Audit.refused(scope, action, reason, Keyword.put(entry, :details, details))
+        {:error, reason}
+    end
+  end
+
   defp decide_request(scope, entry, {application, environment, candidate, parsed, at}) do
-    Audit.decide(scope, "promotion.request", entry, fn ->
-      requested(scope, application, environment, candidate, parsed, at)
-    end)
+    decided =
+      Audit.decide(scope, "promotion.request", entry, fn ->
+        requested(scope, application, environment, candidate, parsed, at)
+      end)
+
+    case decided do
+      # Production changed between the two checks: said with its reasons as now.
+      {:error, :would_be_refused} ->
+        {:error, {:would_be_refused, Deployments.refusals(environment, application, parsed)}}
+
+      decided ->
+        decided
+    end
   end
 
   defp would_be_refused(scope, entry, refusals) do
@@ -151,7 +194,7 @@ defmodule Ehos.Promotions do
          :ok <- allowed(scope, @deploy, at),
          :ok <- production(environment),
          _application = Applications.lock_application(application.id),
-         {:ok, candidate} <- candidate(application, candidate.id),
+         {:ok, candidate} <- candidate(application, candidate.id, :locked),
          :ok <- would_be_allowed(environment, application, parsed) do
       now = DateTime.utc_now()
 
@@ -218,10 +261,13 @@ defmodule Ehos.Promotions do
   @spec approve(Scope.t() | nil, String.t()) :: {:ok, Promotion.t()} | {:error, refusal()}
   def approve(scope, id) when is_binary(id) do
     with {:ok, promotion} <- promotion(id),
+         at = at(promotion),
+         :ok <-
+           checked(scope, "promotion.approve", entry(promotion, @approve), fn ->
+             with :ok <- person(scope), do: allowed(scope, @approve, at)
+           end),
          {:ok, parsed} <- parsed(promotion.manifest_version),
          :ok <- secrets_available(scope, promotion, parsed) do
-      at = at(promotion)
-
       decided =
         Audit.decide(scope, "promotion.approve", entry(promotion, @approve), fn ->
           approved(scope, promotion, parsed, at)
@@ -232,8 +278,11 @@ defmodule Ehos.Promotions do
           {_result, deployment} = moved(Deployments.realise_promoted(deployment))
           {:ok, %{approved | deployment: deployment}}
 
+        # Nobody decided it: the candidate went, so the governance plane withdraws it.
         {:error, :candidate_gone} ->
-          _withdrawn = withdraw_with_candidates([promotion.candidate_id], scope)
+          {:ok, _withdrawn} =
+            Repo.transact(fn -> {:ok, withdraw_with_candidates([promotion.candidate_id])} end)
+
           {:error, :candidate_gone}
 
         refused ->
@@ -254,7 +303,7 @@ defmodule Ehos.Promotions do
          {:ok, candidate} <- still_active(promotion),
          self_approved = scope.person.id in [candidate.deployed_by_id, promotion.requested_by_id],
          :ok <- four_eyes(four_eyes, self_approved),
-         {:ok, requester} <- requester(promotion),
+         {:ok, requester} <- requester(promotion, at),
          {:ok, deployment, entry} <-
            Deployments.decide_promoted(
              requester,
@@ -287,11 +336,14 @@ defmodule Ehos.Promotions do
   defp four_eyes(true, true), do: {:error, :self_approval}
   defp four_eyes(_four_eyes, _self_approved), do: :ok
 
-  # The production deployment is the requester's, who must still hold what deploying there needs.
-  defp requester(%Promotion{requested_by_id: id}) do
-    case Repo.get(Person, id) do
-      %Person{} = person -> {:ok, Scope.for_person(person)}
-      nil -> {:error, :forbidden, details: %{"needs" => @deploy}}
+  # The production deployment is the requester's, who must still hold what deploying there needs:
+  # their refusal, not the approver's.
+  defp requester(%Promotion{requested_by_id: id}, at) do
+    with %Person{} = person <- Repo.get(Person, id),
+         true <- Authority.allowed?(person, @deploy, at) do
+      {:ok, Scope.for_person(person)}
+    else
+      _no_longer -> {:error, :requester_cannot_deploy}
     end
   end
 
@@ -323,7 +375,7 @@ defmodule Ehos.Promotions do
   Refuses the promotion `id` with `reason`, at most 1024 characters, as a decision of `scope`, who
   holds `ehos.release.approve` there.
   """
-  @spec refuse(Scope.t() | nil, String.t(), String.t() | nil) ::
+  @spec refuse(Scope.t() | nil, String.t(), term()) ::
           {:ok, Promotion.t()} | {:error, refusal()}
   def refuse(scope, id, reason) when is_binary(id) do
     with {:ok, promotion} <- promotion(id) do
@@ -339,7 +391,7 @@ defmodule Ehos.Promotions do
          {:ok, reason} <- reason(reason),
          {:ok, refused} <-
            decided(promotion, :refused, decided_by_id: scope.person.id, reason: reason) do
-      {:ok, refused, details: %{"promotion_id" => promotion.id}}
+      {:ok, refused, details: %{"promotion_id" => promotion.id, "reason" => reason}}
     end
   end
 
@@ -362,11 +414,17 @@ defmodule Ehos.Promotions do
          {:ok, withdrawn} <-
            decided(promotion, :withdrawn,
              decided_by_id: scope.person.id,
-             reason: "withdrawn by #{scope.person.email}"
+             reason: withdrawn_by(scope, promotion)
            ) do
       {:ok, withdrawn, details: %{"promotion_id" => promotion.id}}
     end
   end
+
+  # Who withdrew it is `decided_by`; the reason says only in which capacity, never an address.
+  defp withdrawn_by(%Scope{person: %{id: id}}, %Promotion{requested_by_id: id}),
+    do: "withdrawn by its requester"
+
+  defp withdrawn_by(_scope, _promotion), do: "withdrawn by someone who may deploy there"
 
   defp requester_or(%Scope{person: %{id: id}}, %Promotion{requested_by_id: id}), do: :ok
   defp requester_or(scope, promotion), do: allowed(scope, @deploy, at(promotion))
@@ -586,15 +644,21 @@ defmodule Ehos.Promotions do
 
   # D-105: a candidate is active in an ephemeral environment of its own application, read again
   # under the application's lock.
-  defp candidate(application, id) do
-    case Repo.one(
-           from d in Deployment,
-             join: e in assoc(d, :environment),
-             where:
-               d.id == ^id and d.state == :active and e.type == :ephemeral and
-                 e.application_id == ^application.id and is_nil(e.removed_at),
-             preload: [environment: e]
-         ) do
+  #
+  # Under the lock, it is read to share, so a teardown or a supersession that would withdraw it
+  # waits for the request, and then withdraws the promotion too.
+  defp candidate(application, id, lock) do
+    query =
+      from d in Deployment,
+        join: e in assoc(d, :environment),
+        where:
+          d.id == ^id and d.state == :active and e.type == :ephemeral and
+            e.application_id == ^application.id and is_nil(e.removed_at),
+        preload: [environment: e]
+
+    query = if lock == :locked, do: from(d in query, lock: "FOR SHARE OF d0"), else: query
+
+    case Repo.one(query) do
       %Deployment{} = candidate -> {:ok, candidate}
       nil -> {:error, :not_a_candidate}
     end
@@ -644,11 +708,10 @@ defmodule Ehos.Promotions do
 
   defp secrets_available(_scope, _promotion, _parsed), do: :ok
 
-  defp reason(nil), do: {:ok, nil}
-
+  # D-105: an approver refuses with their reason, so the requester learns why.
   defp reason(reason) when is_binary(reason) do
-    if String.valid?(reason) and String.length(reason) <= @max_reason_length and
-         not String.contains?(reason, <<0>>),
+    if String.valid?(reason) and String.trim(reason) != "" and
+         String.length(reason) <= @max_reason_length and not String.contains?(reason, <<0>>),
        do: {:ok, reason},
        else: {:error, :invalid_reason}
   end

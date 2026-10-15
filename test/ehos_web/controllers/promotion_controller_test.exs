@@ -174,6 +174,9 @@ defmodule EhosWeb.PromotionControllerTest do
 
     assert %{"error" => "invalid", "fields" => %{"reason" => _}} = json_response(long, 422)
 
+    without = build_conn() |> as(c.owner) |> post(~p"/api/v1/promotions/#{id}/refuse", %{})
+    assert %{"error" => "invalid"} = json_response(without, 422)
+
     withdrawn =
       build_conn() |> as(c.developer) |> post(~p"/api/v1/promotions/#{id}/withdraw", %{})
 

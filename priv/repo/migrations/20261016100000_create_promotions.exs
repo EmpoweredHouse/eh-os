@@ -69,6 +69,10 @@ defmodule Ehos.Repo.Migrations.CreatePromotions do
     create index(:promotions, [:application_id, :inserted_at])
     create index(:promotions, [:candidate_id])
     create index(:promotions, [:environment_id])
+    # Every foreign key restricts deletion, which looks for promotions naming the row.
+    create index(:promotions, [:manifest_version_id])
+    create index(:promotions, [:requested_by_id])
+    create index(:promotions, [:decided_by_id])
     create unique_index(:promotions, [:deployment_id], where: "deployment_id IS NOT NULL")
   end
 end

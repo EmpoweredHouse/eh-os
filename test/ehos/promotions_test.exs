@@ -201,6 +201,14 @@ defmodule Ehos.PromotionsTest do
                events("promotion.request", :refused)
     end
 
+    test "tells production's refusals only to someone who may deploy there", c do
+      Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
+
+      assert request(c, c.owner) == {:error, :forbidden}
+      assert [%Event{details: details}] = events("promotion.request", :refused)
+      refute Map.has_key?(details, "refusals")
+    end
+
     test "is refused when production's deployment would be, saying why (FM-28)", c do
       Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
 
@@ -291,7 +299,27 @@ defmodule Ehos.PromotionsTest do
 
       assert Promotions.approve(c.owner, c.promotion.id) == {:error, :candidate_gone}
       assert state(c.promotion) == :withdrawn
-      assert [_withdrawn] = events("promotion.withdraw", :allowed)
+
+      # The governance plane's decision, not the approver's, who may not deploy.
+      assert [%Event{via: :governance, actor_id: nil}] = events("promotion.withdraw", :allowed)
+    end
+
+    test "is refused for the requester's sake when they may no longer deploy there", c do
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.developer.person.id
+      )
+
+      assert Promotions.approve(c.owner, c.promotion.id) == {:error, :requester_cannot_deploy}
+      assert state(c.promotion) == :requested
+    end
+
+    test "keeps production from being removed while it waits", c do
+      assert {:error, :in_use} = Environments.remove(c.admin, c.production, c.production.name)
+
+      assert [%Event{details: %{"named_by" => named_by}}] =
+               events("environment.remove", :refused)
+
+      assert "promotions" in named_by
     end
 
     test "of a decided promotion is refused", c do
@@ -331,9 +359,12 @@ defmodule Ehos.PromotionsTest do
       assert [_refused] = events("promotion.refuse", :allowed)
     end
 
-    test "a refusal's reason is text of at most 1024 characters", c do
+    test "a refusal's reason is text of 1 to 1024 characters", c do
       assert Promotions.refuse(c.owner, c.promotion.id, String.duplicate("a", 1025)) ==
                {:error, :invalid_reason}
+
+      assert Promotions.refuse(c.owner, c.promotion.id, nil) == {:error, :invalid_reason}
+      assert Promotions.refuse(c.owner, c.promotion.id, "  ") == {:error, :invalid_reason}
 
       assert Promotions.refuse(c.owner, c.promotion.id, 42) == {:error, :invalid_reason}
       assert state(c.promotion) == :requested
@@ -346,7 +377,7 @@ defmodule Ehos.PromotionsTest do
     test "the requester withdraws it; someone who may not deploy there may not", c do
       assert Promotions.withdraw(c.owner, c.promotion.id) == {:error, :forbidden}
 
-      assert {:ok, %Promotion{state: :withdrawn}} =
+      assert {:ok, %Promotion{state: :withdrawn, reason: "withdrawn by its requester"}} =
                Promotions.withdraw(c.developer, c.promotion.id)
     end
 
@@ -416,9 +447,18 @@ defmodule Ehos.PromotionsTest do
       {:ok, promotion} = request(c, c.developer, activated(deployment))
       Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
 
+      # Someone who may not approve learns nothing of OpenBao, and asks nothing of it.
+      stranger = Scope.for_person(person_fixture())
+      assert Promotions.approve(stranger, promotion.id) == {:error, :forbidden}
+
       assert Promotions.approve(c.owner, promotion.id) == {:error, :secrets_unavailable}
       assert state(promotion) == :requested
-      assert [_refused] = events("promotion.approve", :refused)
+
+      assert [:forbidden, :secrets_unavailable] =
+               "promotion.approve"
+               |> events(:refused)
+               |> Enum.map(&String.to_existing_atom(&1.reason))
+               |> Enum.sort()
     end
   end
 
