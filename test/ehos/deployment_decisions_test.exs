@@ -14,6 +14,8 @@ defmodule Ehos.DeploymentDecisionsTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments
+  alias Ehos.Environments.Templates
   alias Ehos.Resources.Binding
 
   @moduletag evidence: "D-52"
@@ -475,6 +477,80 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       assert {:ok, preview} = Deployments.preview(c.admin, c.production, Jason.encode!(with_api))
       assert Enum.any?(preview.refusals, &(&1 =~ "ledger-api is ledger-api's"))
+    end
+  end
+
+  describe "a deployment of an application that seeds itself (D-98)" do
+    @describetag evidence: "D-98"
+
+    defp seeding do
+      v2()
+      |> Map.merge(%{"schema" => "ehos.manifest/v4", "ehos_yaml" => "ehos.yaml/v4"})
+      |> put_in(["needs", "database", "seed"], ["/app/bin/seed"])
+    end
+
+    # An ephemeral environment of ledger's, made from a template with `attrs` as a deployer makes
+    # one, bound to a non-production resource.
+    defp ephemeral(c, name, attrs) do
+      {:ok, template} = Templates.create(c.admin, Map.put(attrs, "name", name))
+
+      {:ok, _} =
+        Templates.bind(
+          c.admin,
+          template,
+          resource_fixture(serves: :non_production)
+        )
+
+      Environments.ClusterMock
+      |> stub(:environment_status, fn _name -> {:error, :not_found} end)
+      |> stub(:apply_environment, fn _environment -> :ok end)
+
+      {:ok, environment} =
+        Environments.create_ephemeral(c.admin, %{
+          "name" => "ledger-#{name}",
+          "application" => "ledger",
+          "template" => name
+        })
+
+      environment
+    end
+
+    test "is seeded in an ephemeral environment, with its template's profile, copied when it was made",
+         c do
+      cluster_takes_it()
+      environment = ephemeral(c, "demo", %{"seed_profile" => "demo"})
+      assert environment.seed_profile == "demo"
+
+      # A later change to the template seeds nothing differently.
+      template = Templates.get_template_by_name("demo")
+
+      {:ok, _} =
+        Templates.update(c.admin, template, %{"seed_profile" => "other"})
+
+      assert {:ok, deployment} = deploy(c.admin, environment, seeding())
+      assert_received {:deployment, written, _states}
+      assert written["migrate"] == ["/app/bin/migrate"]
+      assert written["seed"] == %{"command" => ["/app/bin/seed"], "profile" => "demo"}
+      assert deployment.spec["seed"] == written["seed"]
+    end
+
+    test "is seeded with no profile when its template names none", c do
+      cluster_takes_it()
+      environment = ephemeral(c, "plain", %{})
+
+      assert {:ok, _deployment} = deploy(c.admin, environment, seeding())
+      assert_received {:deployment, written, _states}
+      assert written["seed"] == %{"command" => ["/app/bin/seed"]}
+    end
+
+    test "is never seeded in production, whatever its manifest says", c do
+      cluster_takes_it()
+
+      assert {:ok, deployment} = deploy(c.admin, c.production, seeding())
+      assert_received {:deployment, written, _states}
+      assert written["migrate"] == ["/app/bin/migrate"]
+      refute Map.has_key?(written, "seed")
+      refute Map.has_key?(deployment.spec, "seed")
     end
   end
 

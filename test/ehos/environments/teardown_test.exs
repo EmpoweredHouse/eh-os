@@ -489,7 +489,8 @@ defmodule Ehos.Environments.TeardownTest do
         environment: "pr-1",
         image: "ghcr.io/empoweredhouse/ledger@" <> @digest,
         runtime: runtime,
-        data: %{resource: "trials", schema: "ehos_ledger_pr_1", reclaim: true}
+        data: %{resource: "trials", schema: "ehos_ledger_pr_1", reclaim: true},
+        seed: nil
       }
 
       id = Ecto.UUID.generate()

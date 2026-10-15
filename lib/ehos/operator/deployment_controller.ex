@@ -106,6 +106,7 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, settings} <- settings(),
            {:ok, workload} <- Workload.from_deployment(axn.resource),
            :ok <- environment(axn.conn, workload.environment, settings),
+           :ok <- seeded_where_ephemeral(axn.conn, workload),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
            {:ok, applied, source} <- source_workload(axn, workload, source),
@@ -225,12 +226,17 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   # The workload made from the spec, or from the one put back in its place. A kept spec this
-  # version of the operator would not make anything from leaves the stalled one with no replica:
-  # its migration is not run again either way.
+  # version of the operator would not make anything from, or one that asks to be seeded where the
+  # environment does not say it is ephemeral (D-98), leaves the stalled one with no replica: its
+  # migration is not run again either way.
   defp source_workload(axn, workload, {:restore, spec} = source) do
-    case Workload.from_deployment(Map.put(axn.resource, "spec", spec)) do
-      {:ok, restored} ->
-        {:ok, restored, source}
+    with {:ok, restored} <- Workload.from_deployment(Map.put(axn.resource, "spec", spec)),
+         :ok <- seeded_where_ephemeral(axn.conn, restored) do
+      {:ok, restored, source}
+    else
+      # The environment could not be asked: this pass fails, and the next one asks again.
+      {:error, "EnvironmentNotReady", _message} = error ->
+        error
 
       {:error, reason, message} ->
         Logger.warning(
@@ -649,6 +655,30 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
+  # D-98's second check: the governance plane seeds in an ephemeral environment only, and the
+  # operator refuses a seed anywhere else, should a spec that asks for one reach another. One that
+  # says nothing, or is not found, is not ephemeral; an environment's type does not change.
+  defp seeded_where_ephemeral(_conn, %Workload{seed: nil}), do: :ok
+
+  defp seeded_where_ephemeral(conn, %Workload{environment: environment}) do
+    case ephemeral(conn, environment) do
+      :ephemeral ->
+        :ok
+
+      :not_ephemeral ->
+        {:error, "SeedRefused",
+         "The deployment asks to be seeded in #{environment}, which is not ephemeral: " <>
+           "only an ephemeral environment is seeded."}
+
+      :not_found ->
+        {:error, "SeedRefused",
+         "The deployment asks to be seeded in #{environment}, whose EhosEnvironment is not found."}
+
+      {:error, reason} ->
+        {:error, "EnvironmentNotReady", "EhosEnvironment #{environment}: #{describe(reason)}"}
+    end
+  end
+
   defp pull_copy(_conn, _environment, _namespace, %Environment{pull_credential: nil}), do: :ok
 
   defp pull_copy(conn, environment, namespace, %Environment{}) do
@@ -1048,24 +1078,35 @@ defmodule Ehos.Operator.DeploymentController do
   # Only an environment that says it is ephemeral has its data dropped: one that is production,
   # says nothing, or is not found keeps it, whatever the deployment's spec says.
   defp production_kept(conn, binding) do
+    case ephemeral(conn, binding.environment) do
+      :ephemeral ->
+        :reclaim
+
+      :not_ephemeral ->
+        data_kept(binding, "an environment that is not ephemeral")
+
+      :not_found ->
+        data_kept(binding, "an environment that is not found")
+
+      {:error, reason} ->
+        {:error, "NotReclaimed", "EhosEnvironment #{binding.environment}: #{describe(reason)}"}
+    end
+  end
+
+  # Whether the environment's object says it is ephemeral (D-98, D-100): what the operator asks
+  # before it drops data or seeds, so that only an environment that says so is either.
+  defp ephemeral(conn, environment) do
     case Kube.impl().get(
            conn,
            "#{Ehos.Cluster.group()}/v1alpha1",
            "EhosEnvironment",
            Ehos.Cluster.namespace(),
-           binding.environment
+           environment
          ) do
-      {:ok, %{"spec" => %{"type" => "ephemeral"}}} ->
-        :reclaim
-
-      {:ok, _not_ephemeral} ->
-        data_kept(binding, "an environment that is not ephemeral")
-
-      {:error, :not_found} ->
-        data_kept(binding, "an environment that is not found")
-
-      {:error, reason} ->
-        {:error, "NotReclaimed", "EhosEnvironment #{binding.environment}: #{describe(reason)}"}
+      {:ok, %{"spec" => %{"type" => "ephemeral"}}} -> :ephemeral
+      {:ok, _not_ephemeral} -> :not_ephemeral
+      {:error, :not_found} -> :not_found
+      {:error, reason} -> {:error, reason}
     end
   end
 

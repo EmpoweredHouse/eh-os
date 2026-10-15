@@ -192,7 +192,10 @@ defmodule EhosWeb.EnvironmentController do
       expires_at: env.expires_at,
       # D-98: what an ephemeral one got when it was made; null for production's, the chart's.
       quota: env.quota,
-      limits: env.limits
+      limits: env.limits,
+      # D-98: the seed profile its template named when it was made; null when none, and for
+      # production's, which is never seeded.
+      seed_profile: env.seed_profile
     }
   end
 

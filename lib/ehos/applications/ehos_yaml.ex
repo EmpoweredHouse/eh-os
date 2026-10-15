@@ -20,13 +20,13 @@ defmodule Ehos.Applications.EhosYaml do
 
   A refusal lists every reason with the path of the value it is about and the line it is on.
 
-  `ehos.yaml/v1`, `ehos.yaml/v2` and `ehos.yaml/v3` exist; v2 adds `sign_in` (D-69), v3
-  `needs.people` (D-81). Each later version adds a
+  `ehos.yaml/v1` to `ehos.yaml/v4` exist; v2 adds `sign_in` (D-69), v3 `needs.people` (D-81),
+  v4 `needs.database.seed` (D-98). Each later version adds a
   schema, a parser and a conversion from the one before it, which changes no meaning (D-51):
   `converted/1` gives a document of an older version in the newest.
   """
 
-  alias Ehos.Applications.EhosYaml.{Database, Health, Path, Serve, SignIn, V1, V2, V3, Yaml}
+  alias Ehos.Applications.EhosYaml.{Database, Health, Path, Serve, SignIn, V1, V2, V3, V4, Yaml}
   alias Ehos.Applications.Manifest.V2, as: ManifestV2
 
   @enforce_keys [:version, :health]
@@ -53,8 +53,13 @@ defmodule Ehos.Applications.EhosYaml do
   """
   @type error :: %{path: String.t(), line: pos_integer() | nil, message: String.t()}
 
-  @versions %{"ehos.yaml/v1" => V1, "ehos.yaml/v2" => V2, "ehos.yaml/v3" => V3}
-  @latest "ehos.yaml/v3"
+  @versions %{
+    "ehos.yaml/v1" => V1,
+    "ehos.yaml/v2" => V2,
+    "ehos.yaml/v3" => V3,
+    "ehos.yaml/v4" => V4
+  }
+  @latest "ehos.yaml/v4"
   @max_bytes 65_536
   @max_errors 50
   @max_length 256
@@ -138,6 +143,7 @@ defmodule Ehos.Applications.EhosYaml do
   @spec converted(term()) :: {:ok, map()} | :error
   def converted(%{"schema" => "ehos.yaml/v1"} = document), do: converted(V2.from_v1(document))
   def converted(%{"schema" => "ehos.yaml/v2"} = document), do: converted(V3.from_v2(document))
+  def converted(%{"schema" => "ehos.yaml/v3"} = document), do: converted(V4.from_v3(document))
   def converted(%{"schema" => @latest} = document), do: {:ok, document}
   def converted(_document), do: :error
 
@@ -168,26 +174,37 @@ defmodule Ehos.Applications.EhosYaml do
     end
   end
 
-  # Every key the version's needs has, as the file gives it or nil: database as a mapping, people
-  # as its one value.
+  # Every key the version's needs has, as the file gives it or nil: database as a mapping of the
+  # keys the version's database has, people as its one value.
   defp needs(model) do
     for key <- need_keys(model.version), into: %{} do
       case key do
-        "database" -> {key, model.database && Map.from_struct(model.database)}
+        "database" -> {key, model.database && database(model.database, model.version)}
         "people" -> {key, model.people && Atom.to_string(model.people)}
       end
     end
+  end
+
+  defp database(%Database{} = database, version) do
+    keys = version |> database_keys() |> Enum.map(&String.to_existing_atom/1)
+    database |> Map.from_struct() |> Map.take(keys)
   end
 
   @doc "Whether `version` has `needs.people` (D-81)."
   @spec needs_people?(String.t()) :: boolean()
   def needs_people?(version), do: "people" in need_keys(version)
 
-  # The keys of the version's needs, from its schema: read when asked, so this module does not
-  # depend on its parsers when it compiles.
-  defp need_keys(version) do
+  # The keys of the version's needs, and of its database, from its schema: read when asked, so
+  # this module does not depend on its parsers when it compiles.
+  defp need_keys(version), do: keys_at(version, ["properties", "needs", "properties"])
+
+  defp database_keys(version) do
+    keys_at(version, ~w(properties needs properties database properties))
+  end
+
+  defp keys_at(version, path) do
     case schema(version) do
-      {:ok, schema} -> schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
+      {:ok, schema} -> schema |> get_in(path) |> Map.keys()
       :error -> []
     end
   end

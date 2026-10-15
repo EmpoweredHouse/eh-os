@@ -19,7 +19,8 @@ defmodule Ehos.Applications.Manifest.Capability do
   @declarations %{
     "ehos.manifest/v1" => [:command],
     "ehos.manifest/v2" => [:command, :query, :record],
-    "ehos.manifest/v3" => [:command, :query, :record]
+    "ehos.manifest/v3" => [:command, :query, :record],
+    "ehos.manifest/v4" => [:command, :query, :record]
   }
 
   @primary_key false

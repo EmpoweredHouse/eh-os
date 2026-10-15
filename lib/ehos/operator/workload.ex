@@ -37,7 +37,7 @@ defmodule Ehos.Operator.Workload do
   alias Ehos.Operator.{Binding, Environment}
 
   @enforce_keys [:application, :environment, :image, :serves, :health, :migrate, :binding]
-  defstruct @enforce_keys ++ [sign_in: nil, people: nil]
+  defstruct @enforce_keys ++ [sign_in: nil, people: nil, seed: nil]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
   @type serve :: %{name: String.t(), port: 1024..65_535, public: boolean()}
@@ -51,9 +51,16 @@ defmodule Ehos.Operator.Workload do
   @type sign_in :: %{applications: [String.t()]}
 
   @typedoc """
+  The application's seed in an ephemeral environment (D-98): its command, and the seed profile its
+  environment's template named, if any.
+  """
+  @type seed :: %{command: [String.t()], profile: String.t() | nil}
+
+  @typedoc """
   A deployment's workload: its application and environment, the image by digest, what it serves,
   where it is probed, the migrate command (empty when none runs), its data binding, if any,
-  whether it signs people in, and whether it reads the people (D-81).
+  whether it signs people in, whether it reads the people (D-81), and its seed, if it is seeded
+  (D-98).
   """
   @type t :: %__MODULE__{
           application: String.t(),
@@ -64,7 +71,8 @@ defmodule Ehos.Operator.Workload do
           migrate: [String.t()],
           binding: Binding.t() | nil,
           sign_in: sign_in() | nil,
-          people: :read | nil
+          people: :read | nil,
+          seed: seed() | nil
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -73,6 +81,7 @@ defmodule Ehos.Operator.Workload do
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
   @serve_pattern ~r/\A[a-z](-?[a-z0-9])*\z/
   @path_pattern ~r/\A\/[!-~]{0,255}\z/
+  @profile_pattern ~r/\A[a-z0-9_]{1,63}\z/
 
   # D-55: a release built by `mix phx.gen.release` runs as `nobody`, and Pod Security `restricted`
   # needs its number.
@@ -99,6 +108,7 @@ defmodule Ehos.Operator.Workload do
          {:ok, serves} <- serves(spec["serves"], application, health),
          {:ok, binding} <- data_binding(deployment),
          {:ok, migrate} <- migrate(spec["migrate"], binding),
+         {:ok, seed} <- seed(spec["seed"], binding),
          {:ok, sign_in} <- sign_in(spec["signIn"], application, serves),
          {:ok, people} <- people(spec["people"]) do
       {:ok,
@@ -111,7 +121,8 @@ defmodule Ehos.Operator.Workload do
          migrate: migrate,
          binding: binding,
          sign_in: sign_in,
-         people: people
+         people: people,
+         seed: seed
        }}
     end
   end
@@ -231,15 +242,35 @@ defmodule Ehos.Operator.Workload do
   defp migrate(command, nil) when is_list(command),
     do: invalid("The deployment migrates a schema it is not bound to.")
 
-  defp migrate(command, _binding)
+  defp migrate(command, _binding), do: command(command, "migrate")
+
+  defp seed(nil, _binding), do: {:ok, nil}
+
+  defp seed(seed, nil) when is_map(seed),
+    do: invalid("The deployment seeds a schema it is not bound to.")
+
+  defp seed(%{"command" => command} = seed, _binding) do
+    profile = Map.get(seed, "profile")
+
+    if is_nil(profile) or (is_binary(profile) and profile =~ @profile_pattern) do
+      with {:ok, command} <- command(command, "seed"),
+           do: {:ok, %{command: command, profile: profile}}
+    else
+      invalid("The deployment's seed profile is not a word.")
+    end
+  end
+
+  defp seed(_seed, _binding), do: invalid("The deployment's seed has no command.")
+
+  defp command(command, what)
        when is_list(command) and command != [] and length(command) <= 32 do
     if Enum.all?(command, &(is_binary(&1) and &1 != "" and String.length(&1) <= 1024)),
       do: {:ok, command},
-      else: invalid("The deployment's migrate command is not a list of arguments.")
+      else: invalid("The deployment's #{what} command is not a list of arguments.")
   end
 
-  defp migrate(_command, _binding),
-    do: invalid("The deployment's migrate command is not a list of arguments.")
+  defp command(_command, what),
+    do: invalid("The deployment's #{what} command is not a list of arguments.")
 
   defp invalid(message), do: {:error, "InvalidSpec", message}
 
@@ -509,7 +540,7 @@ defmodule Ehos.Operator.Workload do
         "fsGroup" => @user,
         "seccompProfile" => %{"type" => "RuntimeDefault"}
       },
-      "initContainers" => migration(workload, settings),
+      "initContainers" => migration(workload, settings) ++ seeding(workload, settings),
       "containers" => [serving(workload, settings)],
       "volumes" => volumes(workload, settings)
     }
@@ -518,17 +549,28 @@ defmodule Ehos.Operator.Workload do
 
   defp migration(%__MODULE__{migrate: []}, _settings), do: []
 
-  defp migration(workload, settings) do
-    [
-      %{
-        "name" => "migrate",
-        "image" => workload.image,
-        "command" => workload.migrate,
-        "env" => env(workload, settings, :owner),
-        "securityContext" => container_security(),
-        "volumeMounts" => mounts(workload, settings)
-      }
-    ]
+  defp migration(workload, settings),
+    do: [as_owner(workload, settings, "migrate", workload.migrate, [])]
+
+  # A container that runs `command` from the workload's image before it starts, as the schema's
+  # owner: its migration, then its seed.
+  defp as_owner(workload, settings, name, command, variables) do
+    %{
+      "name" => name,
+      "image" => workload.image,
+      "command" => command,
+      "env" => env(workload, settings, :owner) ++ variables,
+      "securityContext" => container_security(),
+      "volumeMounts" => mounts(workload, settings)
+    }
+  end
+
+  # D-98: after the migration, as the schema's owner, with the profile its template named.
+  defp seeding(%__MODULE__{seed: nil}, _settings), do: []
+
+  defp seeding(%__MODULE__{seed: seed} = workload, settings) do
+    profile = if seed.profile, do: [value("EHOS_SEED_PROFILE", seed.profile)], else: []
+    [as_owner(workload, settings, "seed", seed.command, profile)]
   end
 
   defp serving(workload, settings) do

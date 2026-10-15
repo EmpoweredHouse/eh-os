@@ -68,6 +68,12 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
               %{
                 rule: "self.type == 'ephemeral' || (!has(self.quota) && !has(self.limits))",
                 message: "A production environment names no quota or limits of its own."
+              },
+              # D-98: the operator seeds and drops data only where an environment says it is
+              # ephemeral, so the type an environment was made with is the one it keeps.
+              %{
+                rule: "self.type == oldSelf.type",
+                message: "An environment's type does not change."
               }
             ]
           })

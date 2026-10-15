@@ -340,6 +340,16 @@ defmodule Ehos.Operator.WorkloadTest do
       assert migration(deployment())["name"] == "migrate"
     end
 
+    @tag evidence: "D-98"
+    test "seeds nothing unless its spec has a seed, which runs without a profile when none is named" do
+      assert [_migrate] = pod(deployment())["initContainers"]
+
+      seeded = deployment(%{"seed" => %{"command" => ["/app/bin/seed"]}})
+      assert [_migrate, seed] = pod(seeded)["initContainers"]
+      assert seed["command"] == ["/app/bin/seed"]
+      refute Map.has_key?(variables(seed), "EHOS_SEED_PROFILE")
+    end
+
     test "is probed on its health port, which it names on no container port" do
       container = container(deployment())
 
@@ -574,7 +584,13 @@ defmodule Ehos.Operator.WorkloadTest do
              }, "longer than 63 characters"},
             {%{"data" => nil}, "migrates a schema it is not bound to"},
             {%{"migrate" => []}, "not a list of arguments"},
-            {%{"migrate" => [1]}, "not a list of arguments"}
+            {%{"migrate" => [1]}, "not a list of arguments"},
+            {%{"data" => nil, "migrate" => nil, "seed" => %{"command" => ["/app/bin/seed"]}},
+             "seeds a schema it is not bound to"},
+            {%{"seed" => %{"command" => []}}, "seed command is not a list of arguments"},
+            {%{"seed" => %{"profile" => "demo"}}, "seed has no command"},
+            {%{"seed" => %{"command" => ["/app/bin/seed"], "profile" => "Demo!"}},
+             "seed profile is not a word"}
           ] do
         assert {:error, "InvalidSpec", reason} =
                  Workload.from_deployment(%{"spec" => spec(change)})

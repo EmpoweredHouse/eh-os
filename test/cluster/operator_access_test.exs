@@ -313,7 +313,9 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       ])
     end
 
-    assert patch.(%{"spec" => %{"type" => "production"}}) == {:denied, @writes}
+    # A change the definition takes, so that only the admission policy can refuse it: the type
+    # never changes, for anyone (D-98).
+    assert patch.(%{"spec" => %{"quota" => %{"pods" => "1"}}}) == {:denied, @writes}
     assert patch.(%{"metadata" => %{"labels" => %{"a" => "b"}}}) == {:denied, @writes}
 
     assert patch.(%{

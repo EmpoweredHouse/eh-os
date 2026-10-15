@@ -568,9 +568,8 @@ defmodule Ehos.Applications.ManifestV2Test do
     end
 
     test "a document whose schema names no version is read as v1, and told every version" do
-      assert "schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3" in refused(
-               Map.put(fixture(), "schema", "ehos.manifest/v4")
-             )
+      assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
+                "ehos.manifest/v4") in refused(Map.put(fixture(), "schema", "ehos.manifest/v5"))
     end
   end
 
@@ -696,6 +695,59 @@ defmodule Ehos.Applications.ManifestV2Test do
       refute with.digest == without.digest
       assert with.authority_digest == without.authority_digest
       refute Map.has_key?(with.authority["needs"] || %{}, "people")
+    end
+  end
+
+  describe "ehos.manifest/v4 (D-98)" do
+    @describetag evidence: "D-98"
+
+    defp v4(fixture),
+      do: Map.merge(fixture, %{"schema" => "ehos.manifest/v4", "ehos_yaml" => "ehos.yaml/v4"})
+
+    defp seeded(fixture),
+      do: put_in(fixture, ["needs", "database", "seed"], ["/app/bin/seed", "--profile"])
+
+    test "takes an ehos.yaml/v4 with needs.database.seed, which v2 and v3 refuse" do
+      assert {:ok, parsed} = parse(v4(seeded(fixture())))
+      assert parsed.manifest.runtime.database.seed == ["/app/bin/seed", "--profile"]
+      assert parsed.manifest.runtime.database.migrate == ["/app/bin/migrate"]
+      assert parsed.manifest.runtime.version == "ehos.yaml/v4"
+
+      for schema <- ~w(ehos.manifest/v2 ehos.manifest/v3) do
+        document =
+          seeded(fixture()) |> Map.put("schema", schema) |> Map.put("ehos_yaml", "ehos.yaml/v4")
+
+        assert [message] = refused(document), schema
+        assert message =~ "ehos_yaml: must be a version of ehos.yaml #{schema} takes"
+      end
+    end
+
+    test "a seed in an older ehos.yaml is refused as a key it does not have" do
+      document =
+        seeded(fixture())
+        |> Map.put("schema", "ehos.manifest/v4")
+        |> Map.put("ehos_yaml", "ehos.yaml/v3")
+
+      assert Enum.any?(refused(document), &(&1 =~ "seed"))
+    end
+
+    test "takes every older ehos.yaml as v3 does" do
+      for version <- ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3) do
+        fixture =
+          fixture() |> Map.put("schema", "ehos.manifest/v4") |> Map.put("ehos_yaml", version)
+
+        fixture = if version == "ehos.yaml/v1", do: Map.delete(fixture, "sign_in"), else: fixture
+        assert {:ok, parsed} = parse(fixture), version
+        assert parsed.manifest.runtime.database.seed == [], version
+      end
+    end
+
+    test "needs.database.seed is in the manifest's digest and not in its authority form" do
+      {:ok, without} = parse(v4(fixture()))
+      {:ok, with} = parse(v4(seeded(fixture())))
+
+      refute with.digest == without.digest
+      assert with.authority_digest == without.authority_digest
     end
   end
 end

@@ -44,7 +44,8 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
         serves: [%EhosYaml.Serve{name: "web", port: 4000, public: true}],
         health: %EhosYaml.Health{port: 4001, ready: "/health/ready", live: "/health/live"}
       },
-      data: %{resource: "shared", schema: "ehos_ledger_production"}
+      data: %{resource: "shared", schema: "ehos_ledger_production"},
+      seed: nil
     }
   end
 

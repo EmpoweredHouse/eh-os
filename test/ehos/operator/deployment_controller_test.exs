@@ -567,6 +567,58 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     run(:reconcile, resource)
   end
 
+  describe "a seed (D-98)" do
+    @describetag evidence: "D-98"
+
+    defp seeded(resource),
+      do:
+        put_in(resource, ["spec", "seed"], %{"command" => ["/app/bin/seed"], "profile" => "demo"})
+
+    test "is refused where the environment does not say it is ephemeral, and nothing is written",
+         %{
+           cluster: cluster
+         } do
+      for type <- ["production", nil, :none] do
+        if type != :none, do: environment_object(cluster, type)
+
+        result = run(:add, seeded(deployment()))
+
+        assert %{"status" => "False", "reason" => "SeedRefused", "message" => message} =
+                 ready(result),
+               inspect(type)
+
+        assert message =~ "only an ephemeral environment is seeded" or message =~ "not found"
+        refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
+        refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+        Agent.update(cluster, &Map.delete(&1, {"EhosEnvironment", "ehos-system", "production"}))
+      end
+    end
+
+    test "runs after the migration in an ephemeral environment, as the schema's owner", %{
+      cluster: cluster
+    } do
+      environment_object(cluster, "ephemeral")
+      resource = deployment() |> put_in(["spec", "migrate"], ["/app/bin/migrate"]) |> seeded()
+
+      run(:add, resource)
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, resource)
+      job_succeeded(cluster)
+      result = run(:reconcile, resource)
+
+      assert %{"status" => "True", "reason" => "Applied"} = ready(result)
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+
+      assert [migrate, seed] = deployment["spec"]["template"]["spec"]["initContainers"]
+      assert {migrate["name"], seed["name"]} == {"migrate", "seed"}
+      assert seed["command"] == ["/app/bin/seed"]
+      assert %{"name" => "EHOS_SEED_PROFILE", "value" => "demo"} in seed["env"]
+
+      assert seed["env"] -- [%{"name" => "EHOS_SEED_PROFILE", "value" => "demo"}] ==
+               migrate["env"]
+    end
+  end
+
   describe "the workload (D-55, D-56)" do
     test "waits for its data: nothing of it is made before the grants have succeeded", %{
       cluster: cluster
@@ -1099,6 +1151,59 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert deployment["spec"]["replicas"] == 0
       assert applied_image(cluster) == @new
     end
+
+    @tag evidence: "D-98"
+    test "whose kept spec asks to be seeded where the environment is not ephemeral is scaled to zero",
+         %{cluster: cluster} do
+      environment_object(cluster, "production")
+
+      # Bound, as the current spec is, so that it would be put back but for its seed.
+      bound = fn generation, image, status ->
+        generation(generation, image, status)
+        |> put_in(["spec", "data"], deployment()["spec"]["data"])
+      end
+
+      kept = bound.(1, @old, %{})["spec"] |> Map.put("seed", %{"command" => ["/app/bin/seed"]})
+      current = bound.(2, @new, %{"lastAvailable" => kept})
+
+      run(:add, current)
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, current)
+      job_succeeded(cluster)
+      run(:reconcile, current)
+      assert applied_image(cluster) == @new
+
+      rolled_out(cluster, "2", :stalled)
+      replicas = fetch(cluster, "Deployment", "ehos-env-production", "ledger")["spec"]["replicas"]
+
+      # Where the environment cannot be asked, the pass fails and changes nothing: the next asks.
+      asked = cluster
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        if kind == "EhosEnvironment",
+          do: {:error, :timeout},
+          else: Agent.get(asked, &Map.get(&1, {kind, namespace, name})) |> found()
+      end)
+
+      assert %{"status" => "False", "reason" => "EnvironmentNotReady"} =
+               ready(run(:reconcile, current))
+
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")["spec"]["replicas"] ==
+               replicas
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        Agent.get(asked, &Map.get(&1, {kind, namespace, name})) |> found()
+      end)
+
+      run(:reconcile, current)
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert deployment["spec"]["replicas"] == 0
+      assert applied_image(cluster) == @new
+    end
+
+    defp found(nil), do: {:error, :not_found}
+    defp found(object), do: {:ok, object}
 
     test "whose pods cannot be listed keeps what the last pass reported", %{cluster: cluster} do
       first = run(:add, generation(1, @old))

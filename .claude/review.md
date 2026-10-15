@@ -60,9 +60,9 @@ it, `Part of #N` on one before, `No issue: <why>` when there is none (a check fa
 A change a user of EHOS can see has its line under `## [Unreleased]` in `CHANGELOG.md`; otherwise the
 description says `No changelog: <why>`.
 
-CI's Cluster job, about twenty-five minutes, skips a draft (D-74): while more pushes are expected,
-open it with `gh pr create --draft`, and run `gh pr ready` once they are done. Wait for Cluster
-before merging: the push to `main` does not run it again, only a run started by hand
+CI's Cluster job, close to an hour in October 2026 (#501), skips a draft (D-74): while more pushes
+are expected, open it with `gh pr create --draft`, and run `gh pr ready` once they are done. Wait
+for Cluster before merging: the push to `main` does not run it again, only a run started by hand
 (`gh workflow run CI --ref main`).
 
 ## Before a fix

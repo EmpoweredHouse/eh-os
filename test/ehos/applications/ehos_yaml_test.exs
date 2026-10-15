@@ -395,31 +395,48 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
 
     @tag evidence: "D-81"
-    test "a v2 file is the same file in v3, which reads nobody, and a v3 file is kept as it is" do
+    test "a v2 file is the same file in v3, which reads nobody, and on to v4" do
       v2 = %{"schema" => "ehos.yaml/v2", "sign_in" => %{}}
-      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v3"}}
+      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v4"}}
+      assert EhosYaml.V3.from_v2(v2) == %{v2 | "schema" => "ehos.yaml/v3"}
+    end
 
+    @tag evidence: "D-98"
+    test "a v3 file is the same file in v4, which seeds nothing, and a v4 file is kept as it is" do
       v3 = %{"schema" => "ehos.yaml/v3", "needs" => %{"people" => "read"}}
-      assert EhosYaml.converted(v3) == {:ok, v3}
-      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v4"}) == :error
+      assert EhosYaml.converted(v3) == {:ok, %{v3 | "schema" => "ehos.yaml/v4"}}
+
+      v4 = %{
+        "schema" => "ehos.yaml/v4",
+        "needs" => %{"database" => %{"engine" => "postgres", "seed" => ["/app/bin/seed"]}}
+      }
+
+      assert EhosYaml.converted(v4) == {:ok, v4}
+      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v5"}) == :error
       assert EhosYaml.converted("not a document") == :error
     end
   end
 
   describe "versions" do
-    test "v1, v2 and v3, the newest" do
-      assert EhosYaml.versions() == ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3"]
-      assert EhosYaml.latest() == "ehos.yaml/v3"
+    test "v1 to v4, the newest" do
+      assert EhosYaml.versions() == [
+               "ehos.yaml/v1",
+               "ehos.yaml/v2",
+               "ehos.yaml/v3",
+               "ehos.yaml/v4"
+             ]
+
+      assert EhosYaml.latest() == "ehos.yaml/v4"
     end
 
     test "each version's schema is the file the release carries, byte for byte" do
-      for version <- ~w(v1 v2 v3) do
+      for version <- ~w(v1 v2 v3 v4) do
         assert EhosYaml.schema_document("ehos.yaml/" <> version) ==
                  {:ok, File.read!("priv/schemas/ehos.yaml/#{version}.json")}
       end
 
-      assert EhosYaml.schema_document("ehos.yaml/v4") == :error
-      assert EhosYaml.schema("ehos.yaml/v4") == :error
+      assert EhosYaml.schema_document("ehos.yaml/v5") == :error
+      assert EhosYaml.schema("ehos.yaml/v5") == :error
     end
 
     test "every schema in priv/schemas/ehos.yaml is a version EHOS accepts, named by its title" do
@@ -493,6 +510,71 @@ defmodule Ehos.Applications.EhosYamlTest do
 
       assert {:ok, %EhosYaml{people: nil}} =
                EhosYaml.read(Map.put(base, "schema", "ehos.yaml/v3"))
+    end
+
+    @tag evidence: "D-98"
+    test "a v4 file's seed is read beside its migration, shown, and its manifest an ehos.manifest/v4" do
+      v4 = %{
+        "schema" => "ehos.yaml/v4",
+        "needs" => %{
+          "database" => %{
+            "engine" => "postgres",
+            "migrate" => ["/app/bin/migrate"],
+            "seed" => ["/app/bin/seed", "demo"]
+          }
+        },
+        "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+      }
+
+      assert {:ok, %EhosYaml{database: database} = model} = EhosYaml.read(v4)
+      assert database.migrate == ["/app/bin/migrate"]
+      assert database.seed == ["/app/bin/seed", "demo"]
+
+      assert EhosYaml.to_map(model)["needs"]["database"] == %{
+               "engine" => "postgres",
+               "version" => nil,
+               "migrate" => ["/app/bin/migrate"],
+               "seed" => ["/app/bin/seed", "demo"]
+             }
+
+      assert {"schema", "ehos.manifest/v4, in place of ehos.yaml/v4"} in EhosYaml.manifest_additions(
+               model
+             )
+    end
+
+    @tag evidence: "D-98"
+    test "a seed is a command as migrate is, and v3 has no such key, nor shows one" do
+      base = %{"health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}}
+      database = %{"engine" => "postgres"}
+
+      for value <- [
+            [],
+            "/app/bin/seed",
+            [""],
+            List.duplicate("a", 33),
+            [String.duplicate("a", 1025)]
+          ] do
+        v4 =
+          Map.merge(base, %{
+            "schema" => "ehos.yaml/v4",
+            "needs" => %{"database" => Map.put(database, "seed", value)}
+          })
+
+        assert {:error, [%{path: "needs.database.seed" <> _} | _]} = EhosYaml.read(v4),
+               inspect(value)
+      end
+
+      v3 =
+        Map.merge(base, %{
+          "schema" => "ehos.yaml/v3",
+          "needs" => %{"database" => Map.put(database, "seed", ["/app/bin/seed"])}
+        })
+
+      assert {:error, [%{path: "needs.database.seed"}]} = EhosYaml.read(v3)
+
+      v3 = put_in(v3, ["needs", "database"], database)
+      assert {:ok, model} = EhosYaml.read(v3)
+      refute Map.has_key?(EhosYaml.to_map(model)["needs"]["database"], "seed")
     end
 
     test "the generator adds the application only when the file names none", %{model: model} do

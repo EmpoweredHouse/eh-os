@@ -58,7 +58,8 @@ defmodule EhosWeb.EnvironmentControllerTest do
                "template" => nil,
                "expires_at" => nil,
                "quota" => nil,
-               "limits" => nil
+               "limits" => nil,
+               "seed_profile" => nil
              } in names["environments"]
 
       assert %{"environment" => shown} =

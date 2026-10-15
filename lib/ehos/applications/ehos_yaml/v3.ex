@@ -47,8 +47,18 @@ defmodule Ehos.Applications.EhosYaml.V3 do
   def from_v2(%{"schema" => "ehos.yaml/v2"} = document),
     do: Map.put(document, "schema", @version)
 
-  defp model(valid) do
-    model = V2.model(valid, @version)
+  @doc false
+  # What v4 says of the values it shares with v3.
+  @spec words() :: map()
+  def words, do: @words
+
+  defp model(valid), do: model(valid, @version)
+
+  @doc false
+  # v3's model, under `version`: v4 reads what it shares with v3 as v3 does.
+  @spec model(map(), String.t()) :: EhosYaml.t()
+  def model(valid, version) do
+    model = V2.model(valid, version)
 
     case get_in(valid, ["needs", "people"]) do
       "read" -> %{model | people: :read}

@@ -28,6 +28,11 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   to expose, not what the developer asked for. `migrate` runs as the schema's owner before the
   workload starts, so it needs `data`.
 
+  `seed` is the application's seed command, with the seed profile its environment's template
+  named, if any (D-98). The governance plane writes it in an ephemeral environment only; the
+  operator runs it after `migrate`, as the schema's owner, so it needs `data`, and refuses it in an
+  environment whose `EhosEnvironment` does not say it is ephemeral.
+
   `data` is the binding the governance plane resolved for the manifest's database (D-54): the data
   resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema,
   `ehos_<application>_<environment>` (D-63), which also names its two roles, `<schema>_owner` and
@@ -85,6 +90,10 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               %{
                 rule: "!has(self.migrate) || has(self.data)",
                 message: "spec.migrate runs as the schema's owner, so it needs spec.data."
+              },
+              %{
+                rule: "!has(self.seed) || has(self.data)",
+                message: "spec.seed runs as the schema's owner, so it needs spec.data."
               },
               %{
                 rule:
@@ -268,6 +277,29 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
         maxItems: 32,
         description: "The command and its arguments that migrate the schema, as its owner.",
         items: %{type: :string, minLength: 1, maxLength: 1024}
+      },
+      seed: %{
+        type: :object,
+        required: ["command"],
+        description:
+          "The application's seed, run after migrate as the schema's owner, in an ephemeral " <>
+            "environment only (D-98).",
+        properties: %{
+          command: %{
+            type: :array,
+            minItems: 1,
+            maxItems: 32,
+            description: "The command and its arguments that seed the schema.",
+            items: %{type: :string, minLength: 1, maxLength: 1024}
+          },
+          profile: %{
+            type: :string,
+            pattern: "^[a-z0-9_]{1,63}$",
+            description:
+              "The seed profile its environment's template named, given to it as " <>
+                "EHOS_SEED_PROFILE."
+          }
+        }
       },
       data: %{
         type: :object,

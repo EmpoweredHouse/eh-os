@@ -653,9 +653,10 @@ jobs:
       && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     # A run took 31 to 33 minutes on 11 October 2026, before Stage 7's closing test, which adds an
-    # estimated five more, about ten when ehos-ledger's build is not cached. The bound also ends
-    # the job's token, which the cluster holds (below), sooner than GitHub's six hours.
-    timeout-minutes: 60
+    # estimated five more, about ten when ehos-ledger's build is not cached; 48 and 58 minutes on
+    # 15 October, before Stage 8's seed test added about four (#501 is to bring it down). The bound
+    # also ends the job's token, which the cluster holds (below), sooner than GitHub's six hours.
+    timeout-minutes: 90
     permissions:
       contents: read
       # Step 6c's test pulls ehos-ledger's private image, whose package grants this repository's
