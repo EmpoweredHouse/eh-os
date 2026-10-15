@@ -15,9 +15,9 @@ defmodule Ehos.Cluster.IsolationTest do
   use Ehos.ClusterCase, async: false
 
   alias Ehos.Dev.ServerCheck
+  alias Ehos.FirstDeployment
 
   @moduletag timeout: :timer.minutes(15)
-  @moduletag evidence: "D-98"
 
   @script "test/support/cluster/isolation.exs"
   @marker "ISOLATION"
@@ -39,19 +39,16 @@ defmodule Ehos.Cluster.IsolationTest do
 
     await_deployment(deployment, "active", 600)
 
-    # Active is its pods ready; its route and certificate may take a moment more.
-    await("#{@host} did not answer", 60, fn ->
-      match?(
-        {:ok, %Req.Response{status: 401, body: %{"error" => "no_credential"}}},
-        record_entry(nil)
-      )
+    # Unique across runs on a cluster that keeps what earlier ones made; one an interrupted run
+    # left is removed by the next.
+    ephemeral = "isolation-pr-#{System.system_time(:millisecond)}"
+
+    on_exit(fn ->
+      with %{"refused" => reason} <-
+             governance_eval!(@script, @marker, action: "remove", ephemeral: ephemeral) do
+        IO.warn("#{ephemeral} was not removed, and the next run removes it: #{reason}")
+      end
     end)
-
-    # Unique across runs on a cluster that keeps what earlier ones made.
-    run = System.system_time(:millisecond)
-    ephemeral = "isolation-pr-#{run}"
-
-    on_exit(fn -> governance_eval!(@script, @marker, action: "remove", ephemeral: ephemeral) end)
 
     credentials =
       governance_eval!(@script, @marker,
@@ -59,15 +56,15 @@ defmodule Ehos.Cluster.IsolationTest do
         production: @production,
         ephemeral: ephemeral,
         template: "isolation",
-        manifest: manifest,
-        run: run
+        manifest: manifest
       )
 
     %{credentials: credentials, ephemeral: ephemeral}
   end
 
-  @tag evidence: "P-6"
-  test "production refuses the credential ledger's pages get in its ephemeral environment",
+  # One test for each record: ExUnit selects `--only evidence:ID` by one tag value.
+  @tag evidence: "D-98"
+  test "an ephemeral environment of ledger's gets a credential for itself, which production refuses",
        %{credentials: credentials, ephemeral: ephemeral} do
     # Made as D-98 makes one: ledger's own, ephemeral; and each credential is for ledger in the
     # environment it was issued for, which is all that tells them apart (D-64).
@@ -75,46 +72,35 @@ defmodule Ehos.Cluster.IsolationTest do
     assert audience(credentials["tokens"]["ephemeral"]) == "ledger/#{ephemeral}"
     assert audience(credentials["tokens"]["production"]) == "ledger/#{@production}"
 
-    # Refused for its audience alone: any other failure of a credential is a 401 too.
-    assert {:ok, %Req.Response{status: 401, body: %{"error" => "wrong_audience"}}} =
+    assert {401, %{"error" => "wrong_audience"}} =
              record_entry(credentials["tokens"]["ephemeral"])
   end
 
-  test "production takes the same person's credential for production, so the refusal is the audience's",
+  @tag evidence: "P-6"
+  test "production refuses the ephemeral credential for its audience alone, and takes its own",
        %{credentials: credentials} do
-    assert {:ok, %Req.Response{status: status}} =
-             record_entry(credentials["tokens"]["production"])
+    # Any other failure of a credential is a 401 too; the same person's credential for production,
+    # signed with the same keys, is taken.
+    assert {401, %{"error" => "wrong_audience"}} =
+             record_entry(credentials["tokens"]["ephemeral"])
 
+    assert {status, _body} = record_entry(credentials["tokens"]["production"])
     assert status in 200..299, "production's own credential was answered #{status}"
   end
 
   # The audience a credential names, read from its claims without verifying them: the test only
   # tells which environment it was issued for.
   defp audience(token) do
-    case String.split(token, ".", parts: 3) do
-      [_header, claims, _signature] ->
-        claims |> Base.url_decode64!(padding: false) |> Jason.decode!() |> Map.fetch!("aud")
-
-      _not_a_jws ->
-        flunk("a credential is not a signed token")
+    case Joken.peek_claims(token) do
+      {:ok, %{"aud" => audience}} -> audience
+      _not_a_jws -> flunk("a credential is not a signed token with an audience")
     end
   end
 
-  # A command at ledger in production, through the ingress controller, as a page or a pod reaches
-  # it, with `token` or none.
+  # A new entry at ledger in production, through the ingress controller, as a page or a pod
+  # reaches it.
   defp record_entry(token) do
-    auth = if token, do: [{"authorization", "Bearer " <> token}], else: []
     entry = "entry-#{System.system_time(:microsecond)}-#{System.unique_integer([:positive])}"
-
-    Req.request(
-      url: "https://127.0.0.1:#{cluster().https_port}/api/commands/ledger.record_entry",
-      method: :post,
-      json: %{entry_id: entry, amount: 100},
-      headers: [{"host", @host} | auth],
-      connect_options: [hostname: @host, transport_opts: [cacertfile: ca_file()], timeout: 10_000],
-      redirect: false,
-      retry: false,
-      receive_timeout: 20_000
-    )
+    FirstDeployment.command(token, "ledger.record_entry", %{entry_id: entry, amount: 100}, @host)
   end
 end

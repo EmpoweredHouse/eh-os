@@ -10,19 +10,25 @@
 # - `"deploy"`, with `production`, `image` and `manifest` (an `ehos.manifest/v2`): deploys the image
 #   as ledger in the production environment `production`, served by `shared` (environment.exs).
 #   Prints the deployment.
-# - `"credentials"`, with `production`, `ephemeral`, `template` and `run`: makes `ephemeral`, an
-#   ephemeral environment of ledger's (D-98), from the template `template`, which it makes when
-#   there is none; puts ledger's version in force there as it is in `production`; invites a person,
-#   binds them `ledger.clerk` in both, and issues them a credential for each, as their pages there
-#   would get one (D-64). Prints both tokens. Nothing is deployed in `ephemeral`: what is tested is
-#   the credential its pages get, which needs no workload.
+# - `"credentials"`, with `production`, `ephemeral`, `template` and `manifest`: removes the
+#   ephemeral environments `isolation-pr-*` of ledger's that an interrupted run left, since an
+#   application may have only a few; makes `ephemeral`, an ephemeral environment of ledger's
+#   (D-98), from the template `template`, which it makes when there is none; puts ledger's version
+#   in force there as it is in `production`; binds one person, `clerk@isolation.test`, invited on
+#   the first run, `ledger.clerk` in both, and issues them a credential for each with the function
+#   sign-in calls, as their pages there would get one (D-64). Prints both tokens. Nothing is
+#   deployed in `ephemeral`: what is tested is the credential its pages get, which needs no
+#   workload.
 # - `"remove"`, with `ephemeral`: removes that environment, as its application's deployer would.
+#   Prints whether it was, or why it was refused, so a test's exit does not fail on it.
 
+alias Ehos.Accounts
 alias Ehos.Accounts.Scope
 alias Ehos.Applications
 alias Ehos.Credentials
 alias Ehos.Credentials.Keys
 alias Ehos.Deployments
+alias Ehos.Environments.Environment
 alias Ehos.Environments
 alias Ehos.Environments.Templates
 alias Ehos.Repo
@@ -57,6 +63,19 @@ given = Map.new(binding())
         "credentials" ->
           production = Environments.get_environment_by_name(given.production)
 
+          {:ok, version, _created_or_known} =
+            Applications.submit_manifest(admin, given.manifest)
+
+          leftovers =
+            for %Environment{type: :ephemeral, name: "isolation-pr-" <> _run} = environment <-
+                  Environments.list_environments(),
+                environment.application_id == version.application_id,
+                do: environment
+
+          for environment <- leftovers do
+            {:ok, _removed} = Environments.remove(admin, environment, environment.name)
+          end
+
           template =
             Templates.get_template_by_name(given.template) ||
               case Templates.create(admin, %{"name" => given.template}) do
@@ -77,23 +96,28 @@ given = Map.new(binding())
                 raise "the ephemeral environment was refused: #{inspect(reason)}"
             end
 
-          {:ok, version, _created_or_known} =
-            Applications.submit_manifest(admin, given.manifest)
-
           {:ok, _in_force} = Applications.activate(admin, version, ephemeral)
 
-          person = invite.("isolation-#{given.run}@isolation.test")
+          email = "clerk@isolation.test"
+          person = Accounts.get_person_by_email(email) || invite.(email)
 
           tokens =
             for {name, environment} <- [ephemeral: ephemeral, production: production],
                 into: %{} do
               where = {:application, version.application_id, environment.id}
-              {:ok, _binding} = RoleBindings.bind(admin, person.id, "ledger.clerk", where)
-              {:ok, issued} = Credentials.issue(Scope.for_person(person), where)
+
+              case RoleBindings.bind(admin, person.id, "ledger.clerk", where) do
+                {:ok, _binding} -> :ok
+                {:error, :already_bound} -> :ok
+              end
+
+              # As sign-in issues it to ledger's client there, `<application>/<environment>`.
+              names = "ledger/#{environment.name}"
+              {:ok, issued} = Credentials.issue_for_client(person, names, names, ["openid"])
               {name, issued.token}
             end
 
-          %{tokens: tokens, ephemeral_type: ephemeral.type, owner: version.application_id}
+          %{tokens: tokens, ephemeral_type: ephemeral.type}
 
         "remove" ->
           case Environments.get_environment_by_name(given.ephemeral) do
@@ -101,8 +125,10 @@ given = Map.new(binding())
               %{removed: false}
 
             environment ->
-              {:ok, _removed} = Environments.remove(admin, environment, given.ephemeral)
-              %{removed: true}
+              case Environments.remove(admin, environment, given.ephemeral) do
+                {:ok, _removed} -> %{removed: true}
+                {:error, reason} -> %{refused: inspect(reason)}
+              end
           end
       end
 
