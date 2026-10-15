@@ -194,7 +194,15 @@ defmodule Ehos.Dev.Diagrams do
   # This repository's top page, or a test's copy, never a path from a request.
   # sobelow_skip ["Traversal.FileModule"]
   def glossary(page \\ @glossary) do
-    [_before, section] = String.split(File.read!(page), "### The words it uses", parts: 2)
+    section =
+      case Regex.split(~r/^### The words it uses$/m, File.read!(page), parts: 2) do
+        [_before, section] ->
+          section
+
+        _missing ->
+          raise "#{page} has no section \"### The words it uses\" to read the glossary from"
+      end
+
     [section | _after] = String.split(section, ~r/^#/m, parts: 2)
 
     ~r/^\| \*\*([^*]+)\*\*/m
@@ -261,12 +269,16 @@ defmodule Ehos.Dev.Diagrams do
   @doc false
   def entity?(source), do: source =~ ~r/<!ENTITY/i
   @doc false
-  def processing_instruction?(source), do: source =~ ~r/<\?(?!xml\s)/
+  # An XML declaration belongs at the start and nowhere else; anything else that opens with <? is a
+  # processing instruction.
+  def processing_instruction?(source),
+    do: source |> String.replace(~r/\A<\?xml\s[^>?]*\?>/, "") |> String.contains?("<?")
+
   @doc false
   def other_encoding?(source), do: declared_encoding(source) not in [nil, "utf-8"]
 
   defp declared_encoding(source) do
-    case Regex.run(~r/<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/, source) do
+    case Regex.run(~r/\A<\?xml\s[^>?]*encoding\s*=\s*["']([^"']+)["']/, source) do
       [_, encoding] -> String.downcase(encoding)
       nil -> nil
     end
@@ -370,14 +382,21 @@ defmodule Ehos.Dev.Diagrams do
   defp classes(node), do: (attr(node, "class") || "") |> String.split()
   defp number(node, name), do: node |> attr(name) |> to_float()
 
+  # An SVG number, whole: "10", "-.5", "1e+3". Anything else, "10px" included, is nil.
+  @number ~r/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/
+
   defp to_float(nil), do: nil
 
   defp to_float(value) do
-    case Float.parse(value) do
-      {float, _rest} -> float
-      :error -> nil
+    value = String.trim(value)
+
+    if Regex.match?(~r/^#{@number.source}$/, value) do
+      {float, ""} = value |> String.replace(~r/^([-+]?)\./, "\\g{1}0.") |> Float.parse()
+      float
     end
   end
+
+  defp numbers(text), do: @number |> Regex.scan(text) |> Enum.map(fn [n] -> to_float(n) end)
 
   defp shape(nodes) do
     Enum.flat_map(nodes, fn node ->
@@ -414,9 +433,10 @@ defmodule Ehos.Dev.Diagrams do
         else: []
 
     moved =
-      if node.transformed? and Enum.any?(classes(node), &(&1 in ~w(arr uses mask lbl))),
-        do: ["a transform on a connector, a label or a mask: #{describe(node)}"],
-        else: []
+      if node.transformed? and
+           Enum.any?(classes(node), &(&1 in (~w(arr uses mask lbl) ++ @parts))),
+         do: ["a transform on a connector, a label, a mask or a part: #{describe(node)}"],
+         else: []
 
     namespaces ++ parts ++ moved
   end
@@ -456,15 +476,16 @@ defmodule Ehos.Dev.Diagrams do
     do: number(node, "x1") == number(node, "x2") or number(node, "y1") == number(node, "y2")
 
   defp orthogonal?(%{name: name} = node) when name in ~w(polyline polygon) do
-    points =
-      ~r/-?\d*\.?\d+/
-      |> Regex.scan(attr(node, "points") || "")
-      |> Enum.map(fn [n] -> to_float(n) end)
-      |> Enum.chunk_every(2, 2, :discard)
-      |> Enum.map(&List.to_tuple/1)
+    text = attr(node, "points") || ""
+    values = numbers(text)
 
-    points = if name == "polygon", do: points ++ Enum.take(points, 1), else: points
-    points |> Enum.chunk_every(2, 1, :discard) |> Enum.all?(fn [a, b] -> axis?(a, b) end)
+    if text =~ ~r/^[0-9.,eE+\-\s]*$/ and values != [] and rem(length(values), 2) == 0 do
+      points = values |> Enum.chunk_every(2) |> Enum.map(&List.to_tuple/1)
+      points = if name == "polygon", do: points ++ Enum.take(points, 1), else: points
+      points |> Enum.chunk_every(2, 1, :discard) |> Enum.all?(fn [a, b] -> axis?(a, b) end)
+    else
+      false
+    end
   end
 
   defp orthogonal?(%{name: "path"} = node), do: path_orthogonal?(attr(node, "d") || "")
@@ -475,14 +496,21 @@ defmodule Ehos.Dev.Diagrams do
   # Only moves, horizontal and vertical runs, and quadratic corners: a corner turns a run by a right
   # angle, its control point where the two runs would meet, at most 16 units each way.
   defp path_orthogonal?(d) do
-    tokens = Regex.scan(~r/[A-Za-z]|-?\d*\.?\d+(?:[eE]-?\d+)?/, d) |> List.flatten()
-    segments(tokens, nil, {0.0, 0.0}, {0.0, 0.0}) == :ok
+    if d =~ ~r/^[MmLlHhVvQqZz0-9.,eE+\-\s]*$/ do
+      tokens = ~r/[MmLlHhVvQqZz]|#{@number.source}/ |> Regex.scan(d) |> List.flatten()
+      segments(tokens, nil, {0.0, 0.0}, {0.0, 0.0}) == :ok
+    else
+      false
+    end
   end
 
   defp segments([], _command, _point, _start), do: :ok
 
   defp segments([token | rest], _command, point, start) when token in ~w(M m L l H h V v Q q Z z),
     do: segments_after(token, rest, point, start)
+
+  # Numbers after Z belong to no command.
+  defp segments(_numbers, command, _point, _start) when command in ["Z", "z"], do: :error
 
   defp segments(numbers, command, point, start) when is_binary(command),
     do: segments_after(implicit(command), numbers, point, start)
@@ -602,7 +630,15 @@ defmodule Ehos.Dev.Diagrams do
 
   defp view_box(value) do
     numbers = String.split(value, ~r/[\s,]+/, trim: true)
-    if length(numbers) == 4 and Enum.all?(numbers, &to_float/1), do: numbers
+
+    with [_x, _y, width, height] <- numbers,
+         values = Enum.map(numbers, &to_float/1),
+         true <- Enum.all?(values),
+         true <- to_float(width) > 0 and to_float(height) > 0 do
+      numbers
+    else
+      _not_four_numbers -> nil
+    end
   end
 
   # Every local reference points at an id the source holds.
@@ -640,7 +676,7 @@ defmodule Ehos.Dev.Diagrams do
       for node <- nodes,
           "name" in classes(node),
           node.text not in header.technical,
-          not Enum.any?(header.words, &(node.text =~ ~r/\b#{Regex.escape(&1)}s?\b/iu)),
+          not Enum.any?(header.words, &(node.text =~ ~r/(?<!\w)#{Regex.escape(&1)}s?(?!\w)/iu)),
           do: "the name #{node.text}, which is neither a word of its header nor technical"
 
     alone =
@@ -735,7 +771,7 @@ defmodule Ehos.Dev.Diagrams do
   defp variables(tokens),
     do: tokens |> Enum.sort() |> Enum.map_join(";", fn {name, value} -> "--#{name}:#{value}" end)
 
-  # A font named in this module, from ehos_design's priv directory.
+  # Reads a font this module names, from ehos_design's priv directory.
   # sobelow_skip ["Traversal.FileModule"]
   defp encode(fonts, file), do: fonts |> Path.join(file) |> File.read!() |> Base.encode64()
 

@@ -352,7 +352,8 @@ defmodule Ehos.Dev.DiagramsTest do
       moved =
         ~s{<g transform="translate(10,0)"><rect class="mask" x="1" y="1" width="40" height="14"/><text class="lbl" x="2" y="10">SUBMITS</text></g>}
 
-      assert refused(source(moved), design) =~ "a transform on a connector, a label or a mask"
+      assert refused(source(moved), design) =~
+               "a transform on a connector, a label, a mask or a part"
 
       unplaced = ~s(<text class="lbl"><tspan class="sub" x="2" y="10">SUBMITS</tspan></text>)
       assert refused(source(unplaced), design) =~ "a label with no x and y of its own"
@@ -390,6 +391,60 @@ defmodule Ehos.Dev.DiagramsTest do
       assert {:ok, svg} = render(source(@part), design)
       refute svg =~ "&quot;Albert Sans"
       assert svg =~ ~s(--sans:"Albert Sans")
+    end
+  end
+
+  describe "fixes from the second review of #522" do
+    test "a path's numbers after Z are refused rather than read forever", %{design: design} do
+      for d <- ["M0,0H10Z 5 5", "M0,0H10z5"] do
+        assert refused(source(~s(<path class="arr" d="#{d}"/>)), design) =~ "not orthogonal"
+      end
+    end
+
+    test "numbers are SVG's own, whole", %{design: design} do
+      for d <- ["M.5,1 H9", "M-.5,1 h1e+1", "M1e1,0 V10"] do
+        assert {:ok, _svg} = render(source(~s(<path class="arr" d="#{d}"/>)), design), d
+      end
+
+      for body <- [
+            ~s(<path class="arr" d="M0,0 H10 # 20"/>),
+            ~s(<polyline class="arr" points="0,.5 10,.7"/>),
+            ~s(<polyline class="arr" points="0,0 10"/>)
+          ] do
+        assert {:error, _reasons} = render(source(body), design), body
+      end
+
+      for view_box <- ["0 0 10px 10px", "0 0 -5 -5", "0 0 0 10"] do
+        bad = String.replace(source(@part), ~s(viewBox="0 0 400 200"), ~s(viewBox="#{view_box}"))
+        assert refused(bad, design) =~ "no viewBox of four numbers", view_box
+      end
+    end
+
+    test "a part is not moved by a transform either", %{design: design} do
+      moved =
+        ~s{<g transform="translate(5,5)"><rect class="n-back" x="1" y="1" width="10" height="10"/></g>}
+
+      assert refused(source(moved), design) =~
+               "a transform on a connector, a label, a mask or a part"
+    end
+
+    test "an XML declaration is read only at the start, and a flood of them is refused fast", %{
+      design: design
+    } do
+      later =
+        source(@part) |> String.replace("<svg ", ~s(<?xml version="1.0"?>\n<svg ), global: false)
+
+      assert refused(later, design) =~ "a processing instruction"
+
+      flood = String.duplicate("<?xml ", 40_000) <> source(@part)
+      {micros, result} = :timer.tc(fn -> render(flood, design) end)
+      assert {:error, ["a processing instruction"]} = result
+      assert micros < 1_000_000
+    end
+
+    test "a header word is matched whole, even when it ends in a sign", %{design: design} do
+      name = ~s(<text class="name" x="1" y="1">C++ runtime</text>)
+      assert {:ok, _svg} = Diagrams.render(source(name, words: "C++"), "test", design, ["c++"])
     end
   end
 
@@ -451,6 +506,15 @@ defmodule Ehos.Dev.DiagramsTest do
       """)
 
       assert Diagrams.glossary(page) == ["grant"]
+    end
+
+    test "say plainly when the glossary's section is gone", %{tmp_dir: dir} do
+      page = Path.join(dir, "page.txt")
+      File.write!(page, "No glossary here. The words it uses are elsewhere.\n")
+
+      assert_raise RuntimeError, ~r/has no section "### The words it uses"/, fn ->
+        Diagrams.glossary(page)
+      end
     end
 
     test "read the glossary's words from the top page" do
