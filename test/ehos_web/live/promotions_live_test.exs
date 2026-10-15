@@ -1,0 +1,261 @@
+defmodule EhosWeb.PromotionsLiveTest do
+  # D-105 (#515): an application's candidates and their promotions in the console, through
+  # Ehos.Promotions as the API goes (P-4): a developer promotes a candidate, the process owner, who
+  # holds nothing else, finds it waiting, reviews what its approval binds to, and approves or
+  # refuses it; four eyes keeps the developer from approving their own.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Mox
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments
+  alias Ehos.Environments.Templates
+  alias Ehos.Promotions.Promotion
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-105"
+  @moduletag :capture_log
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    stub(ClusterMock, :apply_application, fn _name -> :ok end)
+    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
+    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    production = environment_fixture(%{type: "production"})
+    default_binding_fixture(production, resource_fixture(serves: :production))
+    {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v2))
+    {:ok, _} = Applications.activate(admin, version, production)
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+    developer = person_fixture()
+    bind_role(developer, "ehos.application_administrator", {:application, application.id})
+    owner = person_fixture()
+    bind_role(owner, "ehos.process_owner", {:application, application.id})
+
+    name = "sandbox-#{System.unique_integer([:positive])}"
+    {:ok, template} = Templates.create(admin, %{"name" => name})
+    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, ephemeral} =
+      Environments.create_ephemeral(Scope.for_person(developer), %{
+        "name" => "try-#{System.unique_integer([:positive])}",
+        "application" => "ledger",
+        "template" => name
+      })
+
+    {:ok, candidate} =
+      Deployments.deploy(Scope.for_person(developer), ephemeral, @image, File.read!(@v2))
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+    %{
+      developer: developer,
+      owner: owner,
+      production: production,
+      ephemeral: ephemeral,
+      candidate: candidate
+    }
+  end
+
+  defp promoted(c, conn) do
+    {:ok, view, _html} =
+      conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#candidate-#{c.candidate.id}")
+
+    view
+    |> element("#promote-#{c.candidate.id}-#{c.production.name}")
+    |> render_click()
+
+    Repo.one!(from p in Promotion, where: p.state == :requested)
+  end
+
+  test "a developer promotes a candidate, and the owner approves it from what waits", c do
+    promotion = promoted(c, c.conn)
+
+    {:ok, view, _html} = build_conn() |> log_in_person(c.owner) |> live(~p"/promotions")
+    assert has_element?(view, "#waiting-#{promotion.id}")
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.owner)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    assert has_element?(view, "#promotion-review")
+    assert has_element?(view, "#not-verified")
+    assert has_element?(view, "#authority-unchanged")
+    assert view |> element("#review-image") |> render() =~ c.candidate.image_digest
+
+    view |> element("#approve") |> render_click()
+
+    assert %Promotion{state: :approved} = Repo.reload!(promotion)
+    refute has_element?(view, "#approve")
+  end
+
+  test "four eyes keeps the developer from approving their own, and the owner refuses it", c do
+    promotion = promoted(c, c.conn)
+    bind_role(c.developer, "ehos.process_owner", {:application, promotion.application_id})
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.developer)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    assert has_element?(view, "#self-approval")
+    refute has_element?(view, "#approve")
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.owner)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    view |> form("#refuse-form", refusal: %{reason: ""}) |> render_submit()
+    assert Repo.reload!(promotion).state == :requested
+
+    view |> form("#refuse-form", refusal: %{reason: "not before the audit"}) |> render_submit()
+    assert %Promotion{state: :refused, reason: "not before the audit"} = Repo.reload!(promotion)
+  end
+
+  test "a review says what production would refuse, what changed, and what needs more", c do
+    promotion = promoted(c, c.conn)
+
+    # Nothing in force in production now: its authority changes, and not as at the request.
+    Repo.delete_all(
+      from v in Ehos.Applications.VersionInForce, where: v.environment_id == ^c.production.id
+    )
+
+    Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.owner)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    assert has_element?(view, "#in-force-changed")
+    assert has_element?(view, "#production-refusals")
+    assert has_element?(view, "#register-needed")
+    refute has_element?(view, "#approve")
+  end
+
+  test "Approve is not offered while production would refuse it", c do
+    promotion = promoted(c, c.conn)
+    Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.owner)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    refute has_element?(view, "#in-force-changed")
+    assert has_element?(view, "#production-refusals")
+    refute has_element?(view, "#approve")
+  end
+
+  test "an approval refused meanwhile says why", c do
+    promotion = promoted(c, c.conn)
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.owner)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    {:ok, _} = Ehos.Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
+
+    assert view |> element("#approve") |> render_click() =~ "already decided"
+    refute has_element?(view, "#withdraw")
+  end
+
+  test "a promotion that is not the application's is not reviewed", c do
+    {:ok, view, _html} =
+      c.conn
+      |> log_in_person(c.developer)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: Ecto.UUID.generate()]}")
+
+    refute has_element?(view, "#promotion-review")
+    assert render(view) =~ "No such promotion"
+  end
+
+  test "an application with no candidate says so", c do
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id),
+      set: [state: :superseded]
+    )
+
+    {:ok, view, _html} =
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#no-candidates")
+  end
+
+  test "the requester withdraws it", c do
+    promotion = promoted(c, c.conn)
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.developer)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    view |> element("#withdraw") |> render_click()
+    assert Repo.reload!(promotion).state == :withdrawn
+  end
+
+  test "a request production would refuse says why", c do
+    Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
+
+    {:ok, view, _html} =
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+
+    html =
+      view |> element("#promote-#{c.candidate.id}-#{c.production.name}") |> render_click()
+
+    assert html =~ "needs.database"
+    refute Repo.exists?(Promotion)
+  end
+
+  test "a process owner finds Promotions in the navigation", c do
+    {:ok, view, _html} = c.conn |> log_in_person(c.owner) |> live(~p"/me")
+    assert has_element?(view, "#nav-promotions")
+  end
+
+  test "the owner, who may not deploy, is offered no promotion of a candidate", c do
+    {:ok, view, _html} =
+      c.conn |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#candidate-#{c.candidate.id}")
+    refute has_element?(view, "#promote-#{c.candidate.id}-#{c.production.name}")
+  end
+
+  test "someone with nothing in the application is sent away, and sees no promotions link", c do
+    stranger = person_fixture()
+    {:ok, view, _html} = c.conn |> log_in_person(stranger) |> live(~p"/me")
+    refute has_element?(view, "#nav-promotions")
+
+    assert {:error, {:redirect, _}} =
+             c.conn |> log_in_person(stranger) |> live(~p"/applications/ledger/promotions")
+
+    assert {:error, {:redirect, _}} =
+             build_conn() |> log_in_person(stranger) |> live(~p"/promotions")
+  end
+
+  test "the application's page links to its promotions", c do
+    {:ok, view, _html} = c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger")
+    assert has_element?(view, "#application-promotions")
+  end
+end

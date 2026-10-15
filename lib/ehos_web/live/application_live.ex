@@ -84,6 +84,15 @@ defmodule EhosWeb.ApplicationLive do
         <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
       </.link>
 
+      <%!-- D-105: production is reached by promotion, from its own page. --%>
+      <.link
+        id="application-promotions"
+        navigate={~p"/applications/#{@application.name}/promotions"}
+        class="inline-flex items-center gap-1 text-sm underline"
+      >
+        <.icon name="hero-arrow-up-circle" class="size-4" /> Candidates and promotions
+      </.link>
+
       <p :if={not @register? and @tabs == []} id="no-tabs" class="text-sm">
         You may deploy this application, but in no environment there is yet.
       </p>

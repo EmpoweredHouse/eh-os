@@ -1,0 +1,446 @@
+defmodule EhosWeb.PromotionsLive do
+  @moduledoc """
+  An application's candidates and their promotions to production (D-105), at
+  `/applications/:name/promotions`, for whoever holds `ehos.application.deploy`,
+  `ehos.application.register` or `ehos.release.approve` within the application, as
+  `Ehos.Promotions.overview/3` reads them.
+
+  A candidate, a deployment active in an ephemeral environment of the application, is listed with
+  its address, to try it, and "Promote to <environment>" for each production environment where the
+  person may deploy. A promotion is reviewed at `?promotion=<id>`: what its approval binds to (the
+  candidate's image and manifest digests, and the authority it puts in force against the version
+  in force now), why production would refuse it today, what was not checked, and whether four eyes
+  holds. Approving, refusing with a reason and withdrawing go through `Ehos.Promotions`, which
+  checks and records each, as the API does.
+  """
+
+  use EhosWeb, :live_view
+
+  use EhosWeb.Authorize,
+    capability: [
+      "ehos.application.register",
+      "ehos.application.deploy",
+      "ehos.release.approve"
+    ],
+    scope: :within_application
+
+  import EhosWeb.CapabilityComponents
+
+  alias Ehos.Authority
+  alias Ehos.Promotions
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        {@application.name}'s promotions
+        <:subtitle>
+          A version reaches production only by promotion: tried in an ephemeral environment, then
+          approved by the application's process owner.
+          <.link navigate={~p"/applications/#{@application.name}"} class="underline">
+            Back to {@application.name}
+          </.link>
+        </:subtitle>
+      </.header>
+
+      <.notice :if={not @overview.four_eyes} id="four-eyes-off">
+        This installation turned four eyes off: whoever deployed a candidate or asked for its
+        promotion may approve it, and every such approval is recorded as a self-approval.
+      </.notice>
+
+      <section id="candidates" class="space-y-3">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Candidates</h2>
+        <p :if={@overview.candidates == []} id="no-candidates" class="text-sm text-fg-tertiary">
+          No candidate: nothing of {@application.name}'s runs in an ephemeral environment.
+        </p>
+        <.table
+          :if={@overview.candidates != []}
+          id="candidates-list"
+          rows={@overview.candidates}
+          row_id={&"candidate-#{&1.deployment.id}"}
+        >
+          <:col :let={candidate} label="Environment">{candidate.environment.name}</:col>
+          <:col :let={candidate} label="Image">
+            <span class="font-mono text-xs">{short(candidate.deployment.image_digest)}</span>
+          </:col>
+          <:col :let={candidate} label="Deployed by">{candidate.by}</:col>
+          <:col :let={candidate} label="Try it">
+            <.link
+              :for={address <- candidate.addresses}
+              href={address}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="underline"
+            >
+              {address}
+            </.link>
+          </:col>
+          <:col :let={candidate} label="">
+            <.button
+              :for={environment <- @promotable}
+              id={"promote-#{candidate.deployment.id}-#{environment.name}"}
+              phx-click="request"
+              phx-value-candidate={candidate.deployment.id}
+              phx-value-environment={environment.name}
+            >
+              Promote to {environment.name}
+            </.button>
+          </:col>
+        </.table>
+      </section>
+
+      <section id="promotions" class="space-y-3">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Promotions</h2>
+        <p :if={@overview.promotions == []} id="no-promotions" class="text-sm text-fg-tertiary">
+          None asked for yet.
+        </p>
+        <.table
+          :if={@overview.promotions != []}
+          id="promotions-list"
+          rows={@overview.promotions}
+          row_id={&"promotion-#{&1.promotion.id}"}
+        >
+          <:col :let={listed} label="To">{listed.promotion.environment.name}</:col>
+          <:col :let={listed} label="From">{listed.promotion.candidate.environment.name}</:col>
+          <:col :let={listed} label="State">
+            <.badge kind={kind(listed.promotion.state)}>{listed.promotion.state}</.badge>
+          </:col>
+          <:col :let={listed} label="Asked by">{listed.requested_by}</:col>
+          <:col :let={listed} label="Decided by">{listed.decided_by}</:col>
+          <:col :let={listed} label="Reason">{listed.promotion.reason}</:col>
+          <:col :let={listed} label="">
+            <.link
+              id={"review-#{listed.promotion.id}"}
+              patch={
+                ~p"/applications/#{@application.name}/promotions?#{[promotion: listed.promotion.id]}"
+              }
+              class="underline"
+            >
+              Review
+            </.link>
+          </:col>
+        </.table>
+      </section>
+
+      <.review :if={@review} review={@review} reason_form={@reason_form} />
+    </Layouts.app>
+    """
+  end
+
+  attr :review, :map, required: true
+  attr :reason_form, :any, required: true
+
+  defp review(assigns) do
+    ~H"""
+    <section id="promotion-review" class="space-y-3">
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
+        Promote {short(@review.promotion.image_digest)} from {@review.promotion.candidate.environment.name} to {@review.promotion.environment.name}
+      </h2>
+
+      <.notice :if={@review.promotion.state == :requested} id="not-verified">
+        What was tried is not verified: the candidate ran in {@review.promotion.candidate.environment.name}, and EHOS has not checked that its image
+        serves the specifications its manifest names (D-105). Approving says it does what was agreed.
+      </.notice>
+
+      <.notice :if={@review.changed} id="in-force-changed">
+        The version in force in {@review.promotion.environment.name} changed since this was asked
+        for, so it cannot be approved. Ask for the promotion again.
+      </.notice>
+
+      <.notice :if={@review.refusals != []} id="production-refusals">
+        {@review.promotion.environment.name} would refuse it today:
+        <span :for={refusal <- @review.refusals} class="block">{refusal}</span>
+      </.notice>
+
+      <.notice
+        :if={@review.promotion.state == :requested and not @review.candidate_active}
+        id="candidate-gone"
+      >
+        The candidate no longer runs, so the promotion is withdrawn when it is next approved.
+      </.notice>
+
+      <.notice
+        :if={@review.promotion.state == :requested and @review.requester_can_deploy == false}
+        id="requester-cannot-deploy"
+      >
+        Whoever asked for it no longer may deploy in {@review.promotion.environment.name}, and the
+        deployment would be theirs. Ask for the promotion again.
+      </.notice>
+
+      <.notice
+        :if={@review.promotion.state == :requested and @review.self and @review.four_eyes}
+        id="self-approval"
+      >
+        You deployed this candidate or asked for its promotion, so with four eyes someone else
+        approves it.
+      </.notice>
+
+      <.notice :if={@review.authority == "unchanged"} id="authority-unchanged">
+        It grants what the version in force grants, so approving it changes no one's authority in {@review.promotion.environment.name}.
+      </.notice>
+
+      <.notice
+        :if={@review.register.needed and not @review.register.held}
+        id="register-needed"
+      >
+        It puts another authority in force, so approving it also needs ehos.application.register
+        in {@review.promotion.environment.name}.
+      </.notice>
+
+      <.notice
+        :if={@review.described && @review.described.grants_changed != []}
+        id="grants-changed"
+      >
+        These capabilities change kind or who may use them, so what everyone bound to a role that
+        holds them in {@review.promotion.environment.name} may do changes:
+        <.redescribed changes={@review.described.grants_changed} />
+      </.notice>
+
+      <.list>
+        <:item title="State">{@review.promotion.state}</:item>
+        <:item title="Image">
+          <span id="review-image" class="font-mono text-xs break-all">
+            {@review.promotion.image}
+          </span>
+        </:item>
+        <:item title="Manifest">
+          <span id="review-manifest" class="font-mono text-xs break-all">
+            {@review.promotion.manifest_digest}
+          </span>
+        </:item>
+      </.list>
+
+      <.list :if={@review.there?}>
+        <:item title="In force now">{@review.in_force || "none"}</:item>
+        <:item title="Capabilities added">
+          <.capability_list
+            names={@review.diff.capabilities_added}
+            capabilities={@review.described.capabilities}
+          />
+        </:item>
+        <:item title="Capabilities removed">
+          <.capability_list
+            names={@review.diff.capabilities_removed}
+            capabilities={@review.described.capabilities}
+          />
+        </:item>
+        <:item title="Roles added">
+          <.role_list roles={@review.described.roles_added} />
+        </:item>
+        <:item title="Roles removed">
+          {if @review.diff.roles_removed == [],
+            do: "none",
+            else: Enum.join(@review.diff.roles_removed, ", ")}
+        </:item>
+        <:item title="Roles that grow">
+          <.role_changes
+            changes={@review.diff.roles_grown}
+            verb="gains"
+            capabilities={@review.described.capabilities}
+          />
+        </:item>
+        <:item title="Roles that shrink">
+          <.role_changes
+            changes={@review.diff.roles_shrunk}
+            verb="loses"
+            capabilities={@review.described.capabilities}
+          />
+        </:item>
+        <:item title="Labels, kinds and principals that change">
+          <.redescribed changes={@review.described.redescribed} />
+        </:item>
+      </.list>
+
+      <p :if={not @review.there?} id="production-unseen" class="text-sm text-fg-tertiary">
+        What it changes in {@review.promotion.environment.name} is shown to those who act there.
+      </p>
+
+      <div :if={@review.promotion.state == :requested} class="flex flex-wrap items-start gap-2 pt-2">
+        <.button
+          :if={@review.approvable?}
+          variant="primary"
+          id="approve"
+          phx-click="approve"
+          phx-value-id={@review.promotion.id}
+        >
+          Approve
+        </.button>
+        <.form
+          :if={@review.approve?}
+          for={@reason_form}
+          id="refuse-form"
+          phx-submit="refuse"
+          class="flex items-start gap-2"
+        >
+          <input type="hidden" name="promotion" value={@review.promotion.id} />
+          <.input field={@reason_form[:reason]} type="text" placeholder="Why it is refused" />
+          <.button id="refuse" type="submit">Refuse</.button>
+        </.form>
+        <.button
+          :if={@review.withdraw?}
+          id="withdraw"
+          phx-click="withdraw"
+          phx-value-id={@review.promotion.id}
+        >
+          Withdraw
+        </.button>
+      </div>
+    </section>
+    """
+  end
+
+  defp kind(:approved), do: :accent
+  defp kind(:refused), do: :error
+  defp kind(_state), do: :neutral
+
+  defp short("sha256:" <> hex), do: "sha256:" <> String.slice(hex, 0, 12)
+  defp short(other), do: other
+
+  @impl true
+  def mount(_params, _session, socket) do
+    {:ok,
+     socket
+     |> assign(:review, nil)
+     |> assign(:reason_form, reason_form())
+     |> load()}
+  end
+
+  defp reason_form, do: to_form(%{"reason" => ""}, as: :refusal)
+
+  # EhosWeb.Authorize let in someone who may read the application's promotions; one whose binding
+  # went while the page was open is sent away.
+  defp load(socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case Promotions.overview(scope, application.name) do
+      {:ok, overview} ->
+        loaded(socket, overview)
+
+      {:error, _reason} ->
+        socket
+        |> put_flash(:error, "You may no longer read its promotions.")
+        |> push_navigate(to: ~p"/")
+    end
+  end
+
+  defp loaded(socket, overview) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    promotable =
+      Enum.filter(
+        overview.production,
+        &Authority.allowed?(
+          scope.person,
+          "ehos.application.deploy",
+          {:application, application.id, &1.id}
+        )
+      )
+
+    assign(socket, overview: overview, promotable: promotable)
+  end
+
+  @impl true
+  def handle_params(%{"promotion" => id}, _uri, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case Promotions.review(scope, id, application.id) do
+      {:ok, review} ->
+        {:noreply, assign(socket, review: review, reason_form: reason_form())}
+
+      _other ->
+        {:noreply,
+         socket
+         |> assign(:review, nil)
+         |> put_flash(:error, "No such promotion of this application.")}
+    end
+  end
+
+  def handle_params(_params, _uri, socket), do: {:noreply, assign(socket, :review, nil)}
+
+  @impl true
+  def handle_event("request", %{"candidate" => candidate, "environment" => environment}, socket)
+      when is_binary(candidate) and is_binary(environment) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case Promotions.request(scope, application.name, candidate, environment) do
+      {:ok, promotion} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :info,
+           "Promotion to #{environment} asked for; its process owner approves it."
+         )
+         |> push_patch(to: review_path(application, promotion.id))
+         |> load()}
+
+      {:error, reason} ->
+        {:noreply, socket |> put_flash(:error, said(reason)) |> load()}
+    end
+  end
+
+  def handle_event("approve", %{"id" => id}, socket) when is_binary(id) do
+    case Promotions.approve(socket.assigns.current_scope, id) do
+      {:ok, promotion} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :info,
+           "Approved: the production deployment is #{promotion.deployment.state}."
+         )
+         |> reviewed(id)}
+
+      {:error, reason} ->
+        {:noreply, socket |> put_flash(:error, said(reason)) |> reviewed(id)}
+    end
+  end
+
+  def handle_event("refuse", %{"promotion" => id} = params, socket) when is_binary(id) do
+    reason =
+      case params do
+        %{"refusal" => %{"reason" => reason}} -> reason
+        _none -> nil
+      end
+
+    case Promotions.refuse(socket.assigns.current_scope, id, reason) do
+      {:ok, _refused} -> {:noreply, socket |> put_flash(:info, "Refused.") |> reviewed(id)}
+      {:error, reason} -> {:noreply, socket |> put_flash(:error, said(reason)) |> reviewed(id)}
+    end
+  end
+
+  def handle_event("withdraw", %{"id" => id}, socket) when is_binary(id) do
+    case Promotions.withdraw(socket.assigns.current_scope, id) do
+      {:ok, _withdrawn} -> {:noreply, socket |> put_flash(:info, "Withdrawn.") |> reviewed(id)}
+      {:error, reason} -> {:noreply, socket |> put_flash(:error, said(reason)) |> reviewed(id)}
+    end
+  end
+
+  # Anything else a client sends names nothing.
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp reviewed(socket, id) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    review =
+      case Promotions.review(scope, id, application.id) do
+        {:ok, review} -> review
+        {:error, _reason} -> nil
+      end
+
+    socket |> assign(review: review, reason_form: reason_form()) |> load()
+  end
+
+  defp review_path(application, id),
+    do: ~p"/applications/#{application.name}/promotions?#{[promotion: id]}"
+
+  defp said(:would_be_refused),
+    do: "Production's deployment would be refused; ask again to see why."
+
+  defp said({:would_be_refused, refusals}),
+    do: "Production's deployment would be refused: #{Enum.join(refusals, "; ")}."
+
+  defp said(reason) do
+    sentence = Promotions.summary(reason)
+    String.capitalize(String.first(sentence)) <> String.slice(sentence, 1..-1//1) <> "."
+  end
+end

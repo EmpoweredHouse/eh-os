@@ -10,6 +10,12 @@ defmodule EhosWeb.PromotionController do
     `ehos.release.approve` in the application; 403, recorded as `promotion.read`, otherwise;
   - `POST /api/v1/applications/:name/promotions` with `{"candidate": <deployment id>,
     "environment": <production environment>}` asks for a promotion: 201;
+  - `GET /api/v1/promotions` lists the promotions waiting for the caller's approval, as the
+    console's Promotions page does (`Ehos.Promotions.waiting/1`);
+  - `GET /api/v1/promotions/:id` is its review, as the console shows it before an approval
+    (`Ehos.Promotions.review/3`): production's side, its version, the authority against it and
+    its refusals, only to a caller who acts there; 403, recorded as `promotion.read`, to one who
+    may read nothing of the application;
   - `POST /api/v1/promotions/:id/approve` approves it, which decides production's deployment and
     writes its objects: 200, with the deployment;
   - `POST /api/v1/promotions/:id/refuse` with `{"reason": …}` refuses it: 200;
@@ -39,6 +45,70 @@ defmodule EhosWeb.PromotionController do
       {:ok, overview} -> json(conn, overview(overview))
       {:error, reason} -> refused(conn, reason)
     end
+  end
+
+  @doc false
+  def waiting(conn, _params) do
+    waiting = Promotions.waiting(conn.assigns.current_scope)
+
+    json(conn, %{
+      promotions:
+        for promotion <- waiting do
+          promotion
+          |> promotion()
+          |> Map.merge(%{
+            application: promotion.application.name,
+            environment: promotion.environment.name,
+            candidate_environment: promotion.candidate.environment.name
+          })
+        end
+    })
+  end
+
+  @doc false
+  def show(conn, %{"id" => id}) do
+    case Promotions.review(conn.assigns.current_scope, id) do
+      {:ok, review} -> json(conn, reviewed(review))
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  # What the console's review shows, in JSON's terms; production's side only to those who act
+  # there (`there`), as `Ehos.Promotions.review/3` gives it.
+  defp reviewed(review) do
+    promotion = review.promotion
+
+    %{
+      promotion:
+        promotion
+        |> promotion()
+        |> Map.merge(%{
+          application: promotion.application.name,
+          environment: promotion.environment.name,
+          candidate_environment: promotion.candidate.environment.name
+        }),
+      there: review.there?,
+      four_eyes: review.four_eyes,
+      self: review.self,
+      may_approve: review.approve?,
+      may_withdraw: review.withdraw?,
+      approvable: review.approvable?,
+      in_force: review.in_force,
+      changed: review.changed,
+      authority: review.authority,
+      register: review.register,
+      refusals: review.refusals,
+      requester_can_deploy: review.requester_can_deploy,
+      candidate_active: review.candidate_active,
+      diff:
+        review.diff &&
+          %{
+            review.diff
+            | roles_grown: Map.new(review.diff.roles_grown),
+              roles_shrunk: Map.new(review.diff.roles_shrunk)
+          },
+      described: review.described
+    }
   end
 
   @doc false

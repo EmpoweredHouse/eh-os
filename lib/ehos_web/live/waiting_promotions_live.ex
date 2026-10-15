@@ -1,0 +1,61 @@
+defmodule EhosWeb.WaitingPromotionsLive do
+  @moduledoc """
+  The promotions waiting for the signed-in person's approval (D-105), at `/promotions`, for whoever
+  holds `ehos.release.approve` anywhere: a process owner holds nothing else, so the applications'
+  list does not lead them there. Each links to its review on the application's promotions page
+  (`EhosWeb.PromotionsLive`).
+  """
+
+  use EhosWeb, :live_view
+  use EhosWeb.Authorize, capability: "ehos.release.approve", scope: :anywhere
+
+  alias Ehos.Promotions
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        Promotions waiting for you
+        <:subtitle>
+          Versions tried in an ephemeral environment, asked to reach production, which you may
+          approve or refuse.
+        </:subtitle>
+      </.header>
+
+      <p :if={@waiting == []} id="nothing-waiting" class="text-sm text-fg-tertiary">
+        Nothing waits for your approval.
+      </p>
+
+      <.table
+        :if={@waiting != []}
+        id="waiting-promotions"
+        rows={@waiting}
+        row_id={&"waiting-#{&1.id}"}
+      >
+        <:col :let={promotion} label="Application">{promotion.application.name}</:col>
+        <:col :let={promotion} label="To">{promotion.environment.name}</:col>
+        <:col :let={promotion} label="From">{promotion.candidate.environment.name}</:col>
+        <:col :let={promotion} label="Asked">
+          {Calendar.strftime(promotion.inserted_at, "%Y-%m-%d %H:%M UTC")}
+        </:col>
+        <:col :let={promotion} label="">
+          <.link
+            id={"open-#{promotion.id}"}
+            navigate={
+              ~p"/applications/#{promotion.application.name}/promotions?#{[promotion: promotion.id]}"
+            }
+            class="underline"
+          >
+            Review
+          </.link>
+        </:col>
+      </.table>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket),
+    do: {:ok, assign(socket, :waiting, Promotions.waiting(socket.assigns.current_scope))}
+end
