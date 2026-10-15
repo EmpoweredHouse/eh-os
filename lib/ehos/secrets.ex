@@ -28,11 +28,15 @@ defmodule Ehos.Secrets do
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Template, Templates}
   alias Ehos.Repo
-  alias Ehos.Secrets.{Secret, Version}
+  alias Ehos.Secrets.{Deletion, Secret, Version}
 
   @manage "ehos.secret.manage"
   @deploy "ehos.application.deploy"
   @max_value_bytes 65_536
+  # OpenBao keeps as many versions of a path (D-99); EHOS keeps a row for no more.
+  @kept_versions 1000
+  # A list shows the newest versions of each secret.
+  @listed_versions 10
 
   @typedoc "Where a secret applies: an environment, or a template's default."
   @type where :: {:environment, String.t()} | {:template, String.t()}
@@ -59,8 +63,8 @@ defmodule Ehos.Secrets do
   def max_value_bytes, do: @max_value_bytes
 
   @doc """
-  The secrets of `application` `where`, newest change first, each with its versions: who set each
-  and when. Never a value.
+  The secrets of `application` `where`, newest change first, each with its newest versions: who
+  set each and when. Never a value.
   """
   @spec list(Scope.t() | nil, String.t(), where()) :: {:ok, [listed()]} | {:error, refusal()}
   def list(scope, application, where) do
@@ -92,13 +96,47 @@ defmodule Ehos.Secrets do
     end
   end
 
+  # Under the place's row, shared, so it is not removed meanwhile, and the path's lock, so a
+  # deletion of the same path waits; then OpenBao, then the rows.
   defp set_decided(scope, app, place, name, value) do
+    path = path(app, place, name)
+
     with :ok <- its_own(app, place),
-         path = path(app, place, name),
+         %{} <- held(place) || {:error, :not_found},
+         :ok <- lock_path(path),
+         :ok <- cleared(path),
          {:ok, version} <- written(path, value) do
       secret = recorded(scope, app, place, name, path, version)
       {:ok, %{secret: secret, version: version}, details: %{"version" => version}}
     end
+  end
+
+  # A path still queued for deletion is a removed secret's: its values go before a new one is
+  # written, so no version of the new one is an old one's value.
+  defp cleared(path) do
+    cond do
+      not Repo.exists?(from d in Deletion, where: d.path == ^path) ->
+        :ok
+
+      SecretStore.delete(path) == :ok ->
+        Repo.delete_all(from d in Deletion, where: d.path == ^path)
+        :ok
+
+      true ->
+        {:error, :secrets_unavailable}
+    end
+  end
+
+  defp held(%Environment{id: id}), do: Environments.lock_current(id, :share)
+
+  defp held(%Template{id: id}),
+    do:
+      Repo.one(from t in Template, where: t.id == ^id and is_nil(t.removed_at), lock: "FOR SHARE")
+
+  # One path at a time, across setting it, deleting it and purging it, for the transaction.
+  defp lock_path(path) do
+    _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1))", [path])
+    :ok
   end
 
   # Checked before OpenBao is asked; recorded as `invalid` with the field, told with its rule.
@@ -130,16 +168,84 @@ defmodule Ehos.Secrets do
       scope
       |> Audit.decide("secret.delete", entry, fn -> delete_decided(app, place, name) end)
       |> in_use_told(path(app, place, name))
+      |> purged()
     end
   end
 
+  # The row goes, and its path is queued: OpenBao deletes the values once this has committed.
   defp delete_decided(app, place, name) do
-    with %Secret{} = secret <- locked(app, place, name) || {:error, :not_found},
-         :ok <- unused(secret),
-         :ok <- deleted(secret.path) do
+    with :ok <- lock_path(path(app, place, name)),
+         %Secret{} = secret <- locked(app, place, name) || {:error, :not_found},
+         :ok <- unused(secret) do
       Repo.delete!(secret)
+      :ok = queued([secret.path])
       {:ok, secret, details: %{"version" => secret.current_version}}
     end
+  end
+
+  defp purged({:ok, %Secret{path: path}} = result) do
+    _ = purge([path])
+    result
+  end
+
+  defp purged(result), do: result
+
+  @doc false
+  # Queues `paths` for deletion in OpenBao, in the transaction that deleted their secrets.
+  @spec queued([String.t()]) :: :ok
+  def queued([]), do: :ok
+
+  def queued(paths) do
+    now = DateTime.utc_now(:second)
+    rows = for path <- paths, do: %{path: path, inserted_at: now}
+    _ = Repo.insert_all(Deletion, rows, on_conflict: :nothing)
+    :ok
+  end
+
+  @doc """
+  Deletes the values of `paths`, queued once their secrets were deleted, in OpenBao, in one login:
+  each under its path's lock, and only while no secret holds the path again. A path OpenBao does
+  not take stays queued for `purge_pending/0`. Returns the paths deleted.
+  """
+  @spec purge([String.t()]) :: [String.t()]
+  def purge([]), do: []
+
+  def purge(paths) do
+    case SecretStore.session() do
+      {:ok, session} -> Enum.filter(paths, &purged?(session, &1))
+      {:error, :unavailable} -> []
+    end
+  end
+
+  @doc "Deletes every value still queued: the poller's pass calls it (FM-29)."
+  @spec purge_pending() :: [String.t()]
+  def purge_pending,
+    do: purge(Repo.all(from d in Deletion, select: d.path, order_by: d.inserted_at))
+
+  defp purged?(session, path) do
+    result =
+      Repo.transact(fn ->
+        :ok = lock_path(path)
+
+        cond do
+          not Repo.exists?(from d in Deletion, where: d.path == ^path) ->
+            {:ok, false}
+
+          # Set again since: the path is a secret's once more, and its values stay.
+          Repo.exists?(from s in Secret, where: s.path == ^path) ->
+            Repo.delete_all(from d in Deletion, where: d.path == ^path)
+            {:ok, false}
+
+          SecretStore.delete(session, path) == :ok ->
+            Repo.delete_all(from d in Deletion, where: d.path == ^path)
+            {:ok, true}
+
+          true ->
+            {:ok, false}
+        end
+      end)
+
+    match?({:ok, true}, result)
   end
 
   # The record keeps the reason; the caller is told which deployments use the secret.
@@ -163,7 +269,7 @@ defmodule Ehos.Secrets do
 
   @doc "Why a value is refused, for a person."
   @spec value_rule() :: String.t()
-  def value_rule, do: "text of 1 to #{@max_value_bytes} bytes"
+  def value_rule, do: "UTF-8 text of 1 to #{@max_value_bytes} bytes"
 
   # The application and where, looked up, and the scope a capability is asked at. A name that is
   # none is told only to someone who holds the capability over what would contain it (D-82's way).
@@ -237,7 +343,7 @@ defmodule Ehos.Secrets do
   end
 
   defp valid_value?(value),
-    do: is_binary(value) and byte_size(value) in 1..@max_value_bytes//1
+    do: is_binary(value) and byte_size(value) in 1..@max_value_bytes//1 and String.valid?(value)
 
   defp path(app, %Environment{name: environment}, name),
     do: SecretStore.environment_path(environment, app.name, name)
@@ -248,13 +354,6 @@ defmodule Ehos.Secrets do
   defp written(path, value) do
     case SecretStore.write(path, value) do
       {:ok, version} -> {:ok, version}
-      {:error, :unavailable} -> {:error, :secrets_unavailable}
-    end
-  end
-
-  defp deleted(path) do
-    case SecretStore.delete(path) do
-      :ok -> :ok
       {:error, :unavailable} -> {:error, :secrets_unavailable}
     end
   end
@@ -285,6 +384,14 @@ defmodule Ehos.Secrets do
       )
 
     Repo.insert!(%Version{secret_id: secret.id, version: version, set_by_id: principal(scope).id})
+
+    # Beyond what OpenBao keeps, a version's row describes a value that is gone.
+    Repo.delete_all(
+      from v in Version,
+        where:
+          v.secret_id == ^secret.id and v.version <= ^(secret.current_version - @kept_versions)
+    )
+
     secret
   end
 
@@ -338,7 +445,11 @@ defmodule Ehos.Secrets do
       |> Repo.all()
 
     names =
-      who(Enum.flat_map(secrets, fn secret -> Enum.map(secret.versions, & &1.set_by_id) end))
+      who(
+        Enum.flat_map(secrets, fn secret ->
+          secret.versions |> Enum.take(@listed_versions) |> Enum.map(& &1.set_by_id)
+        end)
+      )
 
     Enum.map(secrets, fn secret ->
       %{
@@ -346,7 +457,7 @@ defmodule Ehos.Secrets do
         version: secret.current_version,
         updated_at: secret.updated_at,
         versions:
-          Enum.map(secret.versions, fn version ->
+          Enum.map(Enum.take(secret.versions, @listed_versions), fn version ->
             %{
               version: version.version,
               set_by: Map.get(names, version.set_by_id),

@@ -36,11 +36,11 @@ defmodule Ehos.Environments do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
-  alias Ehos.Cluster.SecretStore
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.{Cluster, Environment, Ephemeral, Templates}
   alias Ehos.Repo
   alias Ehos.Resources
+  alias Ehos.Secrets
   alias Ehos.Secrets.Secret
 
   # Checked against the catalogue when this module compiles, so a misspelt name does not compile.
@@ -64,7 +64,6 @@ defmodule Ehos.Environments do
           | :being_removed
           | :in_use
           | :cluster_refused
-          | :secrets_unavailable
           | :schema_too_long
           | :application_required
           | :no_application
@@ -356,23 +355,13 @@ defmodule Ehos.Environments do
   # deleted once this commits (`deployment_objects_deleted/1`), as a deployment's are written once
   # it commits, so data is never dropped for a decision that rolled back. Deployments wait for the
   # row (they share it), and find the environment removed.
+  #
+  # #503: its secrets go with it, their paths queued and their values deleted in OpenBao once this
+  # commits (`Ehos.Secrets.purge/1`), as its objects are.
   defp taken_down(%Environment{id: id}) do
-    with :ok <- secrets_deleted(id), do: withdrawn_and_deleted(id)
-  end
+    :ok =
+      Secrets.queued(Repo.all(from s in Secret, where: s.environment_id == ^id, select: s.path))
 
-  # #503: its secrets go with it, in OpenBao first, so a later environment of the same name starts
-  # with none. OpenBao not answering refuses the teardown, which the expiry's next pass tries again
-  # (FM-29): a value is never left where a new environment of that name would find it.
-  defp secrets_deleted(id) do
-    paths =
-      Repo.all(from s in Secret, where: s.environment_id == ^id, select: s.path)
-
-    if Enum.all?(paths, &(SecretStore.delete(&1) == :ok)),
-      do: :ok,
-      else: {:error, :secrets_unavailable}
-  end
-
-  defp withdrawn_and_deleted(id) do
     now = DateTime.utc_now()
 
     {_count, withdrawn} =
@@ -566,6 +555,7 @@ defmodule Ehos.Environments do
 
   defp after_teardown({:ok, %Environment{} = removed} = result) do
     :ok = deployment_objects_deleted(removed)
+    _purged = Secrets.purge_pending()
     result
   end
 

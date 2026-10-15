@@ -32,6 +32,8 @@ defmodule EhosWeb.ApplicationLive do
 
   import EhosWeb.CapabilityComponents
 
+  require Logger
+
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
@@ -631,6 +633,16 @@ defmodule EhosWeb.ApplicationLive do
     end
   end
 
+  # A crash here would put the event, value and all, in the process's crash report: one is told
+  # as the store's failure, and the exception's kind alone is logged.
+  defp set_secret(scope, application, environment, name, value) do
+    Secrets.set(scope, application.name, {:environment, environment.name}, name, value)
+  rescue
+    exception ->
+      Logger.error("Setting a secret failed: #{inspect(exception.__struct__)}")
+      {:error, :secrets_unavailable}
+  end
+
   # D-103: the list for whoever may manage or deploy there; nothing for anyone else.
   defp assign_secrets(socket, application, environment) do
     scope = socket.assigns.current_scope
@@ -773,13 +785,7 @@ defmodule EhosWeb.ApplicationLive do
     name = given["name"]
 
     socket =
-      case Secrets.set(
-             scope,
-             application.name,
-             {:environment, environment.name},
-             name,
-             given["value"]
-           ) do
+      case set_secret(scope, application, environment, name, given["value"]) do
         {:ok, %{version: version}} ->
           put_flash(socket, :info, "#{name} is set in #{environment.name}, version #{version}.")
 

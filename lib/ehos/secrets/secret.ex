@@ -18,8 +18,8 @@ defmodule Ehos.Secrets.Secret do
 
   @type t :: %__MODULE__{}
 
-  # D-56's variables, which a secret given as `NAME` in upper case would collide with.
-  @reserved_prefixes ~w(ehos_ database_ phx_ otel_)
+  # D-56's variables, and libpq's, which a secret given as `NAME` in upper case would collide with.
+  @reserved_prefixes ~w(ehos_ database_ phx_ otel_ pg)
   @reserved_names ~w(secret_key_base)
 
   @primary_key {:id, :binary_id, autogenerate: true}
@@ -49,7 +49,7 @@ defmodule Ehos.Secrets.Secret do
   @spec name_rule() :: String.t()
   def name_rule do
     "a lowercase word of at most 63 letters, digits and underscores, starting with a letter, " <>
-      "and not one EHOS gives every workload (ehos_*, database_*, phx_*, otel_*, secret_key_base)"
+      "and not one EHOS gives every workload (ehos_*, database_*, phx_*, otel_*, pg*, secret_key_base)"
   end
 
   @doc false

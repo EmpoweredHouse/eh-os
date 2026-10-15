@@ -6,7 +6,7 @@ defmodule Ehos.Cluster.SecretStore do
   Each caller logs in with the projected service-account token the chart mounts, for OpenBao's
   audience, as its own Kubernetes auth role: `ehos-governance` may write and delete and never read,
   `ehos-operator` may only read (D-99). A token lasts 15 minutes; one is asked for each operation,
-  which is rare, rather than kept.
+  or each batch of deletions (`session/0`), rather than kept.
 
   Paths are relative to the KV v2 mount `ehos`:
 
@@ -19,7 +19,8 @@ defmodule Ehos.Cluster.SecretStore do
 
   @mount "ehos"
   @connect_timeout 2_000
-  @receive_timeout 10_000
+  # Short: a write is made while the decision's transaction holds its row.
+  @receive_timeout 5_000
 
   @typedoc "Where a value is kept, relative to the mount."
   @type path :: String.t()
@@ -27,9 +28,8 @@ defmodule Ehos.Cluster.SecretStore do
   @typedoc "Why OpenBao could not be used: not configured, unreachable, or refusing."
   @type error :: {:error, :unavailable}
 
-  @doc "Whether this process has OpenBao's address, so it can reach the store at all."
-  @spec configured?() :: boolean()
-  def configured?, do: config()[:url] != nil
+  @typedoc "A login, for several requests in a row."
+  @opaque session :: Req.Request.t()
 
   @doc "An environment's value of `name` for `application` (D-99)."
   @spec environment_path(String.t(), String.t(), String.t()) :: path()
@@ -80,13 +80,21 @@ defmodule Ehos.Cluster.SecretStore do
   @doc "Deletes `path` with every version it has. Deleting what is not there succeeds."
   @spec delete(path()) :: :ok | error()
   def delete(path) when is_binary(path) do
-    with {:ok, request} <- logged_in() do
-      case Req.delete(request, url: "/#{@mount}/metadata/#{path}") do
-        {:ok, %Req.Response{status: status}} when status in [200, 204, 404] -> :ok
-        other -> failed("delete", other)
-      end
+    with {:ok, session} <- session(), do: delete(session, path)
+  end
+
+  @doc "Deletes `path` with every version it has, in a session `session/0` began."
+  @spec delete(session(), path()) :: :ok | error()
+  def delete(%Req.Request{} = session, path) when is_binary(path) do
+    case Req.delete(session, url: "/#{@mount}/metadata/#{path}") do
+      {:ok, %Req.Response{status: status}} when status in [200, 204, 404] -> :ok
+      other -> failed("delete", other)
     end
   end
+
+  @doc "Logs in once, for several requests in a row: a batch of deletions."
+  @spec session() :: {:ok, session()} | error()
+  def session, do: logged_in()
 
   # The token's path is the chart's, from the configuration, never a caller's.
   # sobelow_skip ["Traversal.FileModule"]
@@ -125,13 +133,16 @@ defmodule Ehos.Cluster.SecretStore do
     )
   end
 
-  # Only the step and OpenBao's status, or the transport's reason: a body may echo what was sent.
+  # Only the step and OpenBao's status, or the transport's reason: a body may echo what was sent,
+  # and another exception's message may hold it, as an encoding error holds the text it refused.
   defp failed(step, result) do
     why =
       case result do
         {:ok, %Req.Response{status: status}} -> "answered #{status}"
-        {:error, %{__exception__: true} = exception} -> Exception.message(exception)
-        {:error, reason} -> inspect(reason)
+        {:error, %Req.TransportError{reason: reason}} -> inspect(reason)
+        {:error, %{__exception__: true, __struct__: module}} -> inspect(module)
+        {:error, reason} when is_atom(reason) -> inspect(reason)
+        {:error, _reason} -> "failed"
       end
 
     require Logger

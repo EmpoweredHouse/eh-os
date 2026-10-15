@@ -29,7 +29,6 @@ defmodule Ehos.Cluster.SecretStoreTest do
   test "paths are D-99's, an environment's and a template's" do
     assert SecretStore.environment_path("prod", "ledger", "key") == "environments/prod/ledger/key"
     assert SecretStore.template_path("sandbox", "ledger", "key") == "templates/sandbox/ledger/key"
-    assert SecretStore.configured?()
   end
 
   test "reads a value in the version asked for, with the token the login gave" do

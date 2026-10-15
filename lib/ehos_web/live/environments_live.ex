@@ -381,11 +381,6 @@ defmodule EhosWeb.EnvironmentsLive do
   def refusal(:cluster_refused),
     do: "The cluster refused the change or could not be reached, so nothing was changed."
 
-  def refusal(:secrets_unavailable),
-    do:
-      "The secret store did not answer, so the environment's secrets could not be deleted and " <>
-        "nothing was changed. Try again."
-
   def refusal({:schema_too_long, schemas}),
     do:
       "An application with a database has a name too long for an environment of that name" <>

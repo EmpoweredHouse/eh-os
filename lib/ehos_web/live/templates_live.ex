@@ -421,6 +421,11 @@ defmodule EhosWeb.TemplatesLive do
   def refusal(:default_taken),
     do: "Another template became the default meanwhile. Try again."
 
+  def refusal(:in_use),
+    do:
+      "Applications still have secrets as this template's defaults. Whoever manages each " <>
+        "application's secrets deletes them first."
+
   # D-98: a quota or limits above the ceiling, said as the field's own reason.
   def refusal(%Ecto.Changeset{errors: errors} = changeset) do
     case Enum.find(errors, fn {field, _error} -> field in [:quota, :limits] end) do

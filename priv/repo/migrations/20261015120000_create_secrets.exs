@@ -41,6 +41,8 @@ defmodule Ehos.Repo.Migrations.CreateSecrets do
            )
 
     create unique_index(:secrets, [:path])
+    create index(:secrets, [:environment_id])
+    create index(:secrets, [:template_id])
 
     create table(:secret_versions, primary_key: false) do
       add :id, :binary_id, primary_key: true
@@ -52,5 +54,14 @@ defmodule Ehos.Repo.Migrations.CreateSecrets do
     end
 
     create unique_index(:secret_versions, [:secret_id, :version])
+
+    # A path whose values are to be deleted in OpenBao once the decision that deleted its secret
+    # has committed, and until OpenBao has taken the deletion: a decision that rolls back drops no
+    # value, and one OpenBao did not take is tried again.
+    create table(:secret_deletions, primary_key: false) do
+      add :path, :string, primary_key: true
+
+      timestamps(type: :utc_datetime, updated_at: false)
+    end
   end
 end

@@ -319,17 +319,25 @@ defmodule Ehos.Environments.TeardownTest do
       assert Repo.all(Ehos.Secrets.Secret) == []
     end
 
-    test "leave an ephemeral one in place when OpenBao does not answer, to be taken down later",
-         c do
+    test "go with an ephemeral one though OpenBao does not answer, queued until it does", c do
       openbao(503)
-      {environment, _object} = populated!(c, "pr-4")
+      {environment, object} = populated!(c, "pr-4")
+      listing(environment, object)
+      stub(ClusterMock, :delete_environment, fn "pr-4" -> :ok end)
+      stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
 
       {:ok, _} =
         Ehos.Secrets.set(c.admin, c.application.name, {:environment, "pr-4"}, "key", "value")
 
-      assert {:error, :secrets_unavailable} = Environments.remove(c.deployer, environment, "pr-4")
-      assert [%Ehos.Secrets.Secret{}] = Repo.all(Ehos.Secrets.Secret)
-      assert Environments.get_environment_by_name("pr-4")
+      assert {:ok, _removed} = Environments.remove(c.deployer, environment, "pr-4")
+      assert Repo.all(Ehos.Secrets.Secret) == []
+      path = "environments/pr-4/#{c.application.name}/key"
+      assert [%Ehos.Secrets.Deletion{path: ^path}] = Repo.all(Ehos.Secrets.Deletion)
+
+      # The poller's next pass, once OpenBao answers.
+      openbao(204)
+      assert Ehos.Secrets.purge_pending() == [path]
+      assert Repo.all(Ehos.Secrets.Deletion) == []
     end
 
     test "refuse a production one's removal until they are deleted", c do

@@ -450,4 +450,46 @@ defmodule Ehos.SecretsTest do
                )
     end
   end
+
+  describe "what the review settled (#503)" do
+    test "a template with defaults is not removed until they are deleted", c do
+      openbao()
+      {:ok, _} = Secrets.set(c.admin, c.application.name, {:template, "sandbox"}, "key", @value)
+
+      assert {:error, :in_use} = Templates.remove(c.admin, c.template)
+      {:ok, _} = Secrets.delete(c.admin, c.application.name, {:template, "sandbox"}, "key")
+      assert {:ok, _} = Templates.remove(c.admin, c.template)
+    end
+
+    test "setting a path still queued for deletion deletes its old values first", c do
+      openbao()
+      path = "environments/#{c.production.name}/#{c.application.name}/key"
+      :ok = Secrets.queued([path])
+
+      assert {:ok, %{version: 1}} =
+               Secrets.set(
+                 c.admin,
+                 c.application.name,
+                 {:environment, c.production.name},
+                 "key",
+                 @value
+               )
+
+      assert_received {:openbao, "DELETE", "/v1/ehos/metadata/" <> ^path, _body}
+      assert Repo.all(Ehos.Secrets.Deletion) == []
+    end
+
+    test "a name libpq reads, or text that is not UTF-8, is refused", c do
+      for {name, value} <- [{"pgpassword", @value}, {"key", <<0xFF>>}] do
+        assert {:error, {:invalid, _field, _rule}} =
+                 Secrets.set(
+                   c.admin,
+                   c.application.name,
+                   {:environment, c.production.name},
+                   name,
+                   value
+                 )
+      end
+    end
+  end
 end

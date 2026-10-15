@@ -19,7 +19,8 @@ from one principal. A refusal is `{"error": "<code>", "message": "<sentence>"}`,
 
 A secret is an application's, named by a lowercase word of at most 63 letters, digits and
 underscores, starting with a letter. A name EHOS gives every workload is refused: `ehos_*`,
-`database_*`, `phx_*`, `otel_*` and `secret_key_base`. It applies in one of two places:
+`database_*`, `phx_*`, `otel_*`, `pg*` (libpq's) and `secret_key_base`. It applies in one of two
+places:
 
 - `/api/v1/applications/:name/environments/:environment/secrets`, in that environment;
 - `/api/v1/applications/:name/templates/:template/secrets`, as the template's default for the
@@ -45,9 +46,9 @@ would contain it; anyone else is answered 403.
 
 | Call | Answer |
 | --- | --- |
-| `GET …/secrets` | 200 `{"application", "secrets": [{"name", "version", "updated_at", "versions": [{"version", "set_by", "set_at"}]}]}`, newest change first, `Cache-Control: no-store`. `set_by` is a person's email or an agent's name. Never a value |
-| `PUT …/secrets/:secret` with `{"value": "…"}` | 200 `{"secret": {"name", "version"}}`: a new version, the first if there was none. A value is text of 1 to 65 536 bytes |
-| `DELETE …/secrets/:secret` | 200 `{"secret": {"name", "version"}}`: the secret and every version are gone, in EHOS and in OpenBao |
+| `GET …/secrets` | 200 `{"application", "secrets": [{"name", "version", "updated_at", "versions": [{"version", "set_by", "set_at"}]}]}`, newest change first, each with its ten newest versions, `Cache-Control: no-store`. `set_by` is a person's email or an agent's name. Never a value |
+| `PUT …/secrets/:secret` with `{"value": "…"}` | 200 `{"secret": {"name", "version"}}`: a new version, the first if there was none. A value is UTF-8 text of 1 to 65 536 bytes. OpenBao keeps a secret's last 1000 versions |
+| `DELETE …/secrets/:secret` | 200 `{"secret": {"name", "version"}}`: the secret is gone, and its versions are deleted in OpenBao once the decision has committed; one OpenBao did not take is deleted on a later pass |
 
 A value goes in the body alone. One in the address, which a proxy or a log may keep, is refused
 `value_in_query`, and nothing is set. Each setting is a new version, and the earlier ones stay in
