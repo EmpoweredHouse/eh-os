@@ -52,6 +52,18 @@ if config_env() != :test and role == :operator do
   end
 end
 
+# D-99: OpenBao, which the chart mounts a token for in the governance plane's server and in the
+# operator, each with the role it logs in as; without it, secrets are neither set nor given.
+if config_env() == :prod do
+  if url = System.get_env("EHOS_SECRETS_URL") do
+    config :ehos, Ehos.Cluster.SecretStore,
+      url: url,
+      role: System.fetch_env!("EHOS_SECRETS_ROLE"),
+      ca_file: System.fetch_env!("EHOS_SECRETS_CA_FILE"),
+      token_file: System.fetch_env!("EHOS_SECRETS_TOKEN_FILE")
+  end
+end
+
 if port = System.get_env("HEALTH_PORT") do
   config :ehos, EhosWeb.Health, port: String.to_integer(port)
 end

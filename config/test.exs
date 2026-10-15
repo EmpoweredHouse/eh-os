@@ -68,6 +68,13 @@ config :phoenix, :plug_init_mode, :runtime
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
 
+# D-99: OpenBao is Req.Test's, logged in to with a token of the tests' own.
+config :ehos, Ehos.Cluster.SecretStore,
+  url: "https://openbao.test:8200",
+  role: "ehos-governance",
+  token_file: Path.expand("../test/support/secrets-token", __DIR__),
+  req_options: [plug: {Req.Test, Ehos.Cluster.SecretStore}]
+
 # #464: the log store is Req.Test's, with a password of the tests' own.
 config :ehos, Ehos.Telemetry,
   url: "http://store.test:9428",

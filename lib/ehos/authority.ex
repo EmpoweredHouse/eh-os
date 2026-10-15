@@ -81,6 +81,13 @@ defmodule Ehos.Authority do
       description: "See the people of the installation, at the whole platform",
       stage: 11
     },
+    # D-103: an application's secrets, apart from deploying it; a value is never read back (D-99).
+    %{
+      name: "ehos.secret.manage",
+      description:
+        "Set, rotate and delete an application's secrets within scope; never read a value",
+      stage: 8
+    },
     # D-93, D-102: an application's logs within scope, and nothing of EHOS's own.
     %{
       name: "ehos.telemetry.read",
@@ -109,7 +116,8 @@ defmodule Ehos.Authority do
       "ehos.application.register",
       "ehos.application.deploy",
       "ehos.audit.read",
-      "ehos.telemetry.read"
+      "ehos.telemetry.read",
+      "ehos.secret.manage"
     ],
     # D-102: running the platform reads EHOS's own logs, never an application's.
     "ehos.platform_operator" => [

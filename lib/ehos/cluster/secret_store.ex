@@ -1,0 +1,139 @@
+defmodule Ehos.Cluster.SecretStore do
+  @moduledoc """
+  OpenBao, where the values of the secrets people supply are kept (D-99), as the governance plane
+  writes them and the operator reads them. Nothing else in EHOS names its address or its paths.
+
+  Each caller logs in with the projected service-account token the chart mounts, for OpenBao's
+  audience, as its own Kubernetes auth role: `ehos-governance` may write and delete and never read,
+  `ehos-operator` may only read (D-99). A token lasts 15 minutes; one is asked for each operation,
+  which is rare, rather than kept.
+
+  Paths are relative to the KV v2 mount `ehos`:
+
+    * `environments/<environment>/<application>/<name>` — an environment's value;
+    * `templates/<template>/<application>/<name>` — a template's default for an application.
+
+  A value is never logged and never put in an error: a failure says which step failed and the
+  status OpenBao answered.
+  """
+
+  @mount "ehos"
+  @connect_timeout 2_000
+  @receive_timeout 10_000
+
+  @typedoc "Where a value is kept, relative to the mount."
+  @type path :: String.t()
+
+  @typedoc "Why OpenBao could not be used: not configured, unreachable, or refusing."
+  @type error :: {:error, :unavailable}
+
+  @doc "Whether this process has OpenBao's address, so it can reach the store at all."
+  @spec configured?() :: boolean()
+  def configured?, do: config()[:url] != nil
+
+  @doc "An environment's value of `name` for `application` (D-99)."
+  @spec environment_path(String.t(), String.t(), String.t()) :: path()
+  def environment_path(environment, application, name),
+    do: Enum.join(["environments", environment, application, name], "/")
+
+  @doc "A template's default value of `name` for `application` (D-99)."
+  @spec template_path(String.t(), String.t(), String.t()) :: path()
+  def template_path(template, application, name),
+    do: Enum.join(["templates", template, application, name], "/")
+
+  @doc """
+  Writes `value` at `path` as a new version and returns its number. OpenBao keeps the earlier
+  versions (D-99).
+  """
+  @spec write(path(), String.t()) :: {:ok, pos_integer()} | error()
+  def write(path, value) when is_binary(path) and is_binary(value) do
+    with {:ok, request} <- logged_in() do
+      case Req.post(request, url: "/#{@mount}/data/#{path}", json: %{data: %{value: value}}) do
+        {:ok, %Req.Response{status: 200, body: %{"data" => %{"version" => version}}}}
+        when is_integer(version) and version > 0 ->
+          {:ok, version}
+
+        other ->
+          failed("write", other)
+      end
+    end
+  end
+
+  @doc "Reads the value at `path` in `version`, as the operator does."
+  @spec read(path(), pos_integer()) :: {:ok, String.t()} | {:error, :not_found} | error()
+  def read(path, version) when is_binary(path) and is_integer(version) and version > 0 do
+    with {:ok, request} <- logged_in() do
+      case Req.get(request, url: "/#{@mount}/data/#{path}", params: [version: version]) do
+        {:ok, %Req.Response{status: 200, body: %{"data" => %{"data" => %{"value" => value}}}}}
+        when is_binary(value) ->
+          {:ok, value}
+
+        {:ok, %Req.Response{status: 404}} ->
+          {:error, :not_found}
+
+        other ->
+          failed("read", other)
+      end
+    end
+  end
+
+  @doc "Deletes `path` with every version it has. Deleting what is not there succeeds."
+  @spec delete(path()) :: :ok | error()
+  def delete(path) when is_binary(path) do
+    with {:ok, request} <- logged_in() do
+      case Req.delete(request, url: "/#{@mount}/metadata/#{path}") do
+        {:ok, %Req.Response{status: status}} when status in [200, 204, 404] -> :ok
+        other -> failed("delete", other)
+      end
+    end
+  end
+
+  defp logged_in do
+    config = config()
+
+    with url when is_binary(url) <- config[:url],
+         {:ok, jwt} <- File.read(config[:token_file]),
+         request = base(config),
+         {:ok, %Req.Response{status: 200, body: %{"auth" => %{"client_token" => token}}}}
+         when is_binary(token) <-
+           Req.post(request,
+             url: "/auth/kubernetes/login",
+             json: %{role: config[:role], jwt: String.trim(jwt)}
+           ) do
+      {:ok, Req.Request.put_header(request, "x-vault-token", token)}
+    else
+      nil -> {:error, :unavailable}
+      {:error, reason} when is_atom(reason) -> failed("login", {:error, reason})
+      other -> failed("login", other)
+    end
+  end
+
+  defp base(config) do
+    tls = if config[:ca_file], do: [transport_opts: [cacertfile: config[:ca_file]]], else: []
+
+    Req.new(
+      [
+        base_url: config[:url] <> "/v1",
+        connect_options: [timeout: @connect_timeout] ++ tls,
+        receive_timeout: @receive_timeout,
+        retry: false
+      ] ++ Keyword.get(config, :req_options, [])
+    )
+  end
+
+  # Only the step and OpenBao's status, or the transport's reason: a body may echo what was sent.
+  defp failed(step, result) do
+    why =
+      case result do
+        {:ok, %Req.Response{status: status}} -> "answered #{status}"
+        {:error, %{__exception__: true} = exception} -> Exception.message(exception)
+        {:error, reason} -> inspect(reason)
+      end
+
+    require Logger
+    Logger.warning("OpenBao: #{step} failed: #{why}")
+    {:error, :unavailable}
+  end
+
+  defp config, do: Application.get_env(:ehos, __MODULE__, [])
+end
