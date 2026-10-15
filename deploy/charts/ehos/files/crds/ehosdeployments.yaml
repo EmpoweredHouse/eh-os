@@ -129,8 +129,13 @@ spec:
                         description: Whether the manifest pinned the version, which a rotation then leaves (FM-25).
                         type: boolean
                       version:
+                        maximum: 2147483647
                         minimum: 1
                         type: integer
+                      versionId:
+                        description: "EHOS's id of the version, which no value set after a deletion shares, though OpenBao numbers it the same: the operator's Secret is named by it too."
+                        pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                        type: string
                     required:
                       - name
                       - path
@@ -394,8 +399,13 @@ spec:
                             description: Whether the manifest pinned the version, which a rotation then leaves (FM-25).
                             type: boolean
                           version:
+                            maximum: 2147483647
                             minimum: 1
                             type: integer
+                          versionId:
+                            description: "EHOS's id of the version, which no value set after a deletion shares, though OpenBao numbers it the same: the operator's Secret is named by it too."
+                            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                            type: string
                         required:
                           - name
                           - path
