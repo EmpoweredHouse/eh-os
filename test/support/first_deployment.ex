@@ -148,15 +148,15 @@ defmodule Ehos.FirstDeployment do
   end
 
   @doc """
-  Sends a command to ledger at its address, through the cluster's ingress at this machine's port
-  443, with the server name of the application's address, verified against the cluster's CA
-  (D-62). Traefik answers its own 404 until it has read the route, and 503 while the Service has
+  Sends a command to ledger at its address, `host` (production's by default), through the
+  cluster's ingress at this machine's port 443, with that server name, verified against the
+  cluster's CA (D-62). Traefik answers its own 404 until it has read the route, and 503 while the Service has
   no ready endpoint, and serves its own certificate for a moment after the route's Secret appears:
   those are retried, a minute at most. Any other answer or error is not, since ledger may have
   decided the command.
   """
-  @spec command(String.t() | nil, String.t(), map()) :: {pos_integer(), term()}
-  def command(token, capability, body) do
+  @spec command(String.t() | nil, String.t(), map(), String.t()) :: {pos_integer(), term()}
+  def command(token, capability, body, host \\ @host) do
     auth = if token, do: [auth: {:bearer, token}], else: []
 
     response =
@@ -164,8 +164,8 @@ defmodule Ehos.FirstDeployment do
         "https://127.0.0.1:#{cluster().https_port}/api/commands/#{capability}",
         [
           json: body,
-          headers: [host: @host],
-          connect_options: [hostname: @host, transport_opts: [cacertfile: ca_file()]],
+          headers: [host: host],
+          connect_options: [hostname: host, transport_opts: [cacertfile: ca_file()]],
           retry: &before_ledger?/2,
           retry_delay: 1_000,
           max_retries: 60,
@@ -175,7 +175,7 @@ defmodule Ehos.FirstDeployment do
       )
 
     if before_ledger?(nil, response),
-      do: flunk("#{@host} was not routed to ledger within a minute: #{response.status}")
+      do: flunk("#{host} was not routed to ledger within a minute: #{response.status}")
 
     {response.status, response.body}
   end
