@@ -52,17 +52,18 @@ defmodule Ehos.SecretsTest do
           Req.Test.json(conn, %{"auth" => %{"client_token" => "governance-token"}})
 
         {"POST", "/v1/ehos/data/" <> path} ->
-          version =
-            Agent.get_and_update(
-              versions,
-              &Map.get_and_update(&1, path, fn v -> {(v || 0) + 1, (v || 0) + 1} end)
-            )
-
-          Req.Test.json(conn, %{"data" => %{"version" => version}})
+          Req.Test.json(conn, %{"data" => %{"version" => next_version(versions, path)}})
 
         {"DELETE", "/v1/ehos/metadata/" <> _path} ->
           Plug.Conn.send_resp(conn, 204, "")
       end
+    end)
+  end
+
+  defp next_version(versions, path) do
+    Agent.get_and_update(versions, fn known ->
+      version = Map.get(known, path, 0) + 1
+      {version, Map.put(known, path, version)}
     end)
   end
 

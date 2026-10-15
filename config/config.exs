@@ -121,7 +121,8 @@ config :phoenix, :json_library, Jason
 # What Phoenix's logs never show of a request's parameters. Matched as substrings: "token" covers
 # sign-in's refresh and access tokens and its id_token_hint, and the console's sign-in link; "code"
 # its authorization code and PKCE verifier; "assertion" a client's assertion (D-64).
-config :phoenix, :filter_parameters, ["password", "secret", "token", "code", "assertion"]
+# D-99: a secret's value travels as `value` in a request's body (#503).
+config :phoenix, :filter_parameters, ["password", "secret", "token", "code", "assertion", "value"]
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

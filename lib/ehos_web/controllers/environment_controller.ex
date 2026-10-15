@@ -270,6 +270,7 @@ defmodule EhosWeb.EnvironmentController do
   defp status(:no_application), do: :not_found
   defp status(:no_template), do: :not_found
   defp status(:cluster_refused), do: :bad_gateway
+  defp status(:secrets_unavailable), do: :bad_gateway
 
   defp status(reason)
        when reason in [

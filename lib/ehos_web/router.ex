@@ -199,6 +199,25 @@ defmodule EhosWeb.Router do
       get "/audit", AuditController, :index
       get "/installation", InstallationController, :show
 
+      # #503 (D-99, D-103): an application's secrets in an environment, and its templates'
+      # defaults; never a value back.
+      get "/applications/:name/environments/:environment/secrets", SecretController, :index
+
+      put "/applications/:name/environments/:environment/secrets/:secret",
+          SecretController,
+          :update
+
+      delete "/applications/:name/environments/:environment/secrets/:secret",
+             SecretController,
+             :delete
+
+      get "/applications/:name/templates/:template/secrets", SecretController, :index
+      put "/applications/:name/templates/:template/secrets/:secret", SecretController, :update
+
+      delete "/applications/:name/templates/:template/secrets/:secret",
+             SecretController,
+             :delete
+
       # #464: the logs, an application's in an environment and EHOS's own (D-93).
       get "/applications/:name/environments/:environment/logs", LogController, :index
       get "/platform/logs", LogController, :platform

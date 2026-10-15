@@ -373,13 +373,18 @@ defmodule EhosWeb.EnvironmentsLive do
 
   def refusal(:in_use),
     do:
-      "Something still names this environment. Remove its deployments, role bindings, versions " <>
-        "and resource bindings first."
+      "Something still names this environment. Remove its deployments, role bindings, versions, " <>
+        "resource bindings and secrets first."
 
   def refusal(:not_found), do: "That environment no longer exists."
 
   def refusal(:cluster_refused),
     do: "The cluster refused the change or could not be reached, so nothing was changed."
+
+  def refusal(:secrets_unavailable),
+    do:
+      "The secret store did not answer, so the environment's secrets could not be deleted and " <>
+        "nothing was changed. Try again."
 
   def refusal({:schema_too_long, schemas}),
     do:

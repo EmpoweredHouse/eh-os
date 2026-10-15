@@ -36,10 +36,12 @@ defmodule Ehos.Environments do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
+  alias Ehos.Cluster.SecretStore
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.{Cluster, Environment, Ephemeral, Templates}
   alias Ehos.Repo
   alias Ehos.Resources
+  alias Ehos.Secrets.Secret
 
   # Checked against the catalogue when this module compiles, so a misspelt name does not compile.
   @manage Authority.capability!("ehos.environment.manage")
@@ -62,6 +64,7 @@ defmodule Ehos.Environments do
           | :being_removed
           | :in_use
           | :cluster_refused
+          | :secrets_unavailable
           | :schema_too_long
           | :application_required
           | :no_application
@@ -354,6 +357,22 @@ defmodule Ehos.Environments do
   # it commits, so data is never dropped for a decision that rolled back. Deployments wait for the
   # row (they share it), and find the environment removed.
   defp taken_down(%Environment{id: id}) do
+    with :ok <- secrets_deleted(id), do: withdrawn_and_deleted(id)
+  end
+
+  # #503: its secrets go with it, in OpenBao first, so a later environment of the same name starts
+  # with none. OpenBao not answering refuses the teardown, which the expiry's next pass tries again
+  # (FM-29): a value is never left where a new environment of that name would find it.
+  defp secrets_deleted(id) do
+    paths =
+      Repo.all(from s in Secret, where: s.environment_id == ^id, select: s.path)
+
+    if Enum.all?(paths, &(SecretStore.delete(&1) == :ok)),
+      do: :ok,
+      else: {:error, :secrets_unavailable}
+  end
+
+  defp withdrawn_and_deleted(id) do
     now = DateTime.utc_now()
 
     {_count, withdrawn} =
@@ -377,7 +396,8 @@ defmodule Ehos.Environments do
             versions_in_force: VersionInForce,
             role_bindings: RoleBinding,
             sign_in_agreements: Ehos.SignIn.Agreement,
-            people_agreements: Ehos.People.Agreement
+            people_agreements: Ehos.People.Agreement,
+            secrets: Secret
           ],
           {count, _} = Repo.delete_all(from r in schema, where: r.environment_id == ^id),
           count > 0,
@@ -570,7 +590,7 @@ defmodule Ehos.Environments do
   `ehos.environment.manage` for one that belongs to none. The release command confirms nothing.
 
   Refused while anything names the environment: a role binding, a version in force, a resource
-  binding or a deployment that may be in force. Each is removed first, by its own decision. Refused
+  binding, a secret or a deployment that may be in force. Each is removed first, by its own decision. Refused
   too when it is already removed, without the confirmation, and when the API server refuses the
   deletion or cannot be reached.
   """
@@ -789,6 +809,8 @@ defmodule Ehos.Environments do
             role_bindings: RoleBinding,
             versions_in_force: VersionInForce,
             resource_bindings: Ehos.Resources.Binding,
+            # #503: a secret is deleted first, by its own decision, as a binding is.
+            secrets: Secret,
             # D-58 says it, and D-100 checks it: a deployment that may be in force.
             deployments: from(d in Deployment, where: d.state in ^Deployment.in_force())
           ],

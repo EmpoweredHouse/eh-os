@@ -88,6 +88,8 @@ defmodule Ehos.Cluster.SecretStore do
     end
   end
 
+  # The token's path is the chart's, from the configuration, never a caller's.
+  # sobelow_skip ["Traversal.FileModule"]
   defp logged_in do
     config = config()
 

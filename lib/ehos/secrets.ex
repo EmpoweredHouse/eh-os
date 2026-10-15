@@ -83,25 +83,34 @@ defmodule Ehos.Secrets do
     given = given(application, where) |> Map.put("name", Audit.given(name))
 
     with {:ok, app, place, at} <- found(scope, application, where, "secret.set", given),
-         :ok <- may(scope, [@manage], at, "secret.set", given) do
-      entry = [capability: @manage, scope: at, details: given]
+         :ok <- may(scope, [@manage], at, "secret.set", given),
+         entry = [capability: @manage, scope: at, details: given],
+         :ok <- valid(scope, entry, name, value) do
+      Audit.decide(scope, "secret.set", entry, fn ->
+        set_decided(scope, app, place, name, value)
+      end)
+    end
+  end
 
-      case invalid(name, value) do
-        nil ->
-          Audit.decide(scope, "secret.set", entry, fn ->
-            with :ok <- its_own(app, place),
-                 path = path(app, place, name),
-                 {:ok, version} <- written(path, value) do
-              secret = recorded(scope, app, place, name, path, version)
-              {:ok, %{secret: secret, version: version}, details: %{"version" => version}}
-            end
-          end)
+  defp set_decided(scope, app, place, name, value) do
+    with :ok <- its_own(app, place),
+         path = path(app, place, name),
+         {:ok, version} <- written(path, value) do
+      secret = recorded(scope, app, place, name, path, version)
+      {:ok, %{secret: secret, version: version}, details: %{"version" => version}}
+    end
+  end
 
-        {field, rule} ->
-          entry = Keyword.update!(entry, :details, &Map.put(&1, "field", field))
-          _ = Audit.refused(scope, "secret.set", :invalid, entry)
-          {:error, {:invalid, field, rule}}
-      end
+  # Checked before OpenBao is asked; recorded as `invalid` with the field, told with its rule.
+  defp valid(scope, entry, name, value) do
+    case invalid(name, value) do
+      nil ->
+        :ok
+
+      {field, rule} ->
+        entry = Keyword.update!(entry, :details, &Map.put(&1, "field", field))
+        _ = Audit.refused(scope, "secret.set", :invalid, entry)
+        {:error, {:invalid, field, rule}}
     end
   end
 
@@ -118,20 +127,24 @@ defmodule Ehos.Secrets do
          :ok <- may(scope, [@manage], at, "secret.delete", given) do
       entry = [capability: @manage, scope: at, details: given]
 
-      Audit.decide(scope, "secret.delete", entry, fn ->
-        with %Secret{} = secret <- locked(app, place, name) || {:error, :not_found},
-             :ok <- unused(secret),
-             :ok <- deleted(secret.path) do
-          Repo.delete!(secret)
-          {:ok, secret, details: %{"version" => secret.current_version}}
-        end
-      end)
-      |> case do
-        {:error, :in_use} -> {:error, {:in_use, using(path(app, place, name))}}
-        other -> other
-      end
+      scope
+      |> Audit.decide("secret.delete", entry, fn -> delete_decided(app, place, name) end)
+      |> in_use_told(path(app, place, name))
     end
   end
+
+  defp delete_decided(app, place, name) do
+    with %Secret{} = secret <- locked(app, place, name) || {:error, :not_found},
+         :ok <- unused(secret),
+         :ok <- deleted(secret.path) do
+      Repo.delete!(secret)
+      {:ok, secret, details: %{"version" => secret.current_version}}
+    end
+  end
+
+  # The record keeps the reason; the caller is told which deployments use the secret.
+  defp in_use_told({:error, :in_use}, path), do: {:error, {:in_use, using(path)}}
+  defp in_use_told(result, _path), do: result
 
   @doc "Whether `scope` may set and delete `application`'s secrets in `environment`."
   @spec manageable?(Scope.t() | nil, Application.t(), Environment.t() | :application) :: boolean()

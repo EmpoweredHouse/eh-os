@@ -1,0 +1,67 @@
+# The secrets API
+
+An application names the credentials it needs, such as a mail server's password or a payment
+provider's key, and EHOS gives each workload the value set for its environment. EHOS keeps the
+values in OpenBao, in the installation, and nobody reads one back, an administrator included
+([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md),
+[FM-24](TESTING.md#environments-and-promotion)). These calls set, list and delete them, through the
+same functions as the application's page in the console, with the same capabilities and the same
+audit record. `ehosctl secret` is built on them
+([EmpoweredHouse/ehos-tools#245](https://github.com/EmpoweredHouse/ehos-tools/issues/245)). Set
+by Stage 8's step 3 ([#503](https://github.com/EmpoweredHouse/eh-os/issues/503)).
+
+## Calling it
+
+Every call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)), and
+a body, where there is one, as `application/json`. At most 600 calls a minute reach these routes
+from one principal. A refusal is `{"error": "<code>", "message": "<sentence>"}`, with the code of
+[refusals.md](refusals.md) and the page's own sentence.
+
+A secret is an application's, named by a lowercase word of at most 63 letters, digits and
+underscores, starting with a letter. A name EHOS gives every workload is refused: `ehos_*`,
+`database_*`, `phx_*`, `otel_*` and `secret_key_base`. It applies in one of two places:
+
+- `/api/v1/applications/:name/environments/:environment/secrets`, in that environment;
+- `/api/v1/applications/:name/templates/:template/secrets`, as the template's default for the
+  application, which an ephemeral environment made from the template gets when it has no value of
+  its own. Production has no template, so it only ever gets its own
+  ([FM-23](TESTING.md#environments-and-promotion)).
+
+## Who may do what
+
+| Call | Needs |
+| --- | --- |
+| Setting and deleting a secret in an environment | `ehos.secret.manage` on the application in that environment, or on the application ([D-103](adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)) |
+| Setting and deleting a template's default | `ehos.secret.manage` on the application |
+| Listing | `ehos.secret.manage` or `ehos.application.deploy` there |
+
+`ehos.administrator` and `ehos.application_administrator` hold `ehos.secret.manage`; the platform's
+operator does not. Setting and deleting are recorded as `secret.set` and `secret.delete`, allowed or
+refused, with the secret's name and version and never its value; a refused list is recorded as
+`secret.read`. A name that names nothing is told only to someone who could manage or list what
+would contain it; anyone else is answered 403.
+
+## The calls
+
+| Call | Answer |
+| --- | --- |
+| `GET …/secrets` | 200 `{"application", "secrets": [{"name", "version", "updated_at", "versions": [{"version", "set_by", "set_at"}]}]}`, newest change first, `Cache-Control: no-store`. `set_by` is a person's email or an agent's name. Never a value |
+| `PUT …/secrets/:secret` with `{"value": "…"}` | 200 `{"secret": {"name", "version"}}`: a new version, the first if there was none. A value is text of 1 to 65 536 bytes |
+| `DELETE …/secrets/:secret` | 200 `{"secret": {"name", "version"}}`: the secret and every version are gone, in EHOS and in OpenBao |
+
+A value goes in the body alone. One in the address, which a proxy or a log may keep, is refused
+`value_in_query`, and nothing is set. Each setting is a new version, and the earlier ones stay in
+OpenBao, so a deployment pinned to one keeps it
+([FM-25](TESTING.md#environments-and-promotion)).
+
+## Refusals
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `value_in_query` | A value in the address |
+| 403 | `forbidden` | The caller lacks the capability above |
+| 404 | `not_found` | No application, environment, template or secret by that name |
+| 409 | `not_its_environment` | An ephemeral environment of another application |
+| 409 | `in_use` | Deleting a secret a deployment that may be in force resolves to; `deployments` names them |
+| 422 | `invalid` | A name or a value that breaks the rules above; `fields` names which |
+| 503 | `secrets_unavailable` | OpenBao did not answer, so nothing was set or deleted ([FM-29](TESTING.md#environments-and-promotion)) |

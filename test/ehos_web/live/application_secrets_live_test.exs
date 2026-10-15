@@ -1,0 +1,110 @@
+defmodule EhosWeb.ApplicationSecretsLiveTest do
+  # #503: an application's secrets on its page, in each environment's tab (D-99, D-103): set and
+  # deleted by whoever manages them, listed for a deployer too, and never a value on the page
+  # (FM-24).
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Cluster.SecretStore
+  alias Ehos.Secrets
+
+  @moduletag evidence: "D-103"
+  @moduletag :capture_log
+
+  @value "page-must-never-show-this"
+
+  setup %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    submit_manifest!(administrator)
+    environment = environment_fixture(%{name: "staging", type: "production"})
+
+    Req.Test.stub(SecretStore, fn conn ->
+      case {conn.method, conn.request_path} do
+        {"POST", "/v1/auth/kubernetes/login"} ->
+          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+
+        {"POST", "/v1/ehos/data/" <> _path} ->
+          Req.Test.json(conn, %{"data" => %{"version" => 1}})
+
+        {"DELETE", "/v1/ehos/metadata/" <> _path} ->
+          Plug.Conn.send_resp(conn, 204, "")
+      end
+    end)
+
+    %{
+      conn: conn,
+      administrator: administrator,
+      environment: environment,
+      application: Applications.get_application_by_name("taxvision")
+    }
+  end
+
+  test "an administrator sets a secret, sees its version and who set it, never the value, and deletes it",
+       c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/taxvision?environment=staging"
+      )
+
+    assert has_element?(view, "#no-secrets")
+
+    html =
+      view
+      |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
+      |> render_submit()
+
+    refute html =~ @value
+    assert html =~ "smtp_password is set in staging, version 1."
+    assert has_element?(view, "#secret-smtp_password", c.administrator.email)
+    # The form is emptied: no value stays in it.
+    refute render(view) =~ @value
+
+    view |> element("#delete-secret-smtp_password") |> render_click()
+    assert has_element?(view, "#no-secrets")
+  end
+
+  test "a deployer sees the list but no form and no delete button", c do
+    {:ok, _} =
+      Secrets.set(
+        Scope.for_person(c.administrator),
+        "taxvision",
+        {:environment, "staging"},
+        "smtp_password",
+        @value
+      )
+
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+
+    {:ok, view, html} =
+      live(log_in_person(c.conn, operator), ~p"/applications/taxvision?environment=staging")
+
+    assert has_element?(view, "#secret-smtp_password")
+    refute has_element?(view, "#secret-form")
+    refute has_element?(view, "#delete-secret-smtp_password")
+    refute html =~ @value
+  end
+
+  test "an invalid name is said, and nothing is set", c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/taxvision?environment=staging"
+      )
+
+    html =
+      view
+      |> form("#secret-form", secret: %{name: "DATABASE_URL", value: @value})
+      |> render_submit()
+
+    assert html =~ "A secret&#39;s name is a lowercase word"
+    assert has_element?(view, "#no-secrets")
+  end
+end

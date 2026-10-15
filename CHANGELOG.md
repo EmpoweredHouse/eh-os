@@ -11,6 +11,18 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- An application's secrets: the credentials it needs, such as a mail server's password, set in
+  each environment, or as a template's default for its ephemeral environments, on its page's
+  environment tab and through `/api/v1/applications/:name/environments/:environment/secrets` and
+  `/api/v1/applications/:name/templates/:template/secrets` (`docs/secrets-api.md`). Each setting
+  is a new version, kept in OpenBao; nobody reads a value back, an administrator included: a list
+  shows each name, its version, and who set it when. Setting and deleting need the new capability
+  `ehos.secret.manage`, which `ehos.administrator` and `ehos.application_administrator` hold and
+  the platform's operator does not; a deployer sees the list. A secret a deployment resolves to is
+  not deleted (`in_use`), and an environment is removed only once its secrets are, an ephemeral
+  one taking them with it. Recorded as `secret.set` and `secret.delete`, never with a value
+  (D-99, D-103, #503). Workloads are given them in a later release.
+
 - `ehos.yaml/v4` and `ehos.manifest/v4`: an application may name `needs.database.seed`, a command
   that fills its schema with data to try it on. EHOS runs it in an ephemeral environment only, never
   in production, whatever the manifest says: after the migration, from the application's image, as
