@@ -6,11 +6,12 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
 and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). A step's issue is
-opened when the step starts.
+opened when the step starts. Everything the track opens goes under the
+[Architecture documentation milestone](https://github.com/EmpoweredHouse/eh-os/milestone/10).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, and the records that decide the method | ◐ D-106 and D-107 proposed, in review | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519); PR #521 |
+| 0 · This plan, and the records that decide the method | ☑ D-106 and D-107 accepted by the user on 16 October 2026; the track's milestone opened | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519); PR #521 |
 | 1 · The diagram pipeline | ☐ | — |
 | 2 · The top page, the glossary, the maturity file, the area skeleton | ☐ | — |
 | 3 · Platform and ecosystem | ☐ | — |
@@ -23,12 +24,11 @@ opened when the step starts.
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
 
-**Current:** step 0. The audits' findings, the pilot and the open questions are on
-[#519](https://github.com/EmpoweredHouse/eh-os/issues/519).
+**Current:** step 0 is done. D-106 and D-107 are accepted, and the answers to the five questions
+are on [#519](https://github.com/EmpoweredHouse/eh-os/issues/519).
 
-**Next, the user's:** review [D-106](../adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)
-and [D-107](../adr/0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md),
-and answer the five questions on #519.
+**Next:** step 1, the diagram pipeline. Open its issue under the milestone first, by the
+`ehos-dev:stage-issue` skill.
 
 ## Context
 
@@ -117,7 +117,8 @@ area pages and about 35 concept pages:
 D-106 and D-107, proposed, reviewed in their pull request. The five questions are answered on #519.
 
 If the answer to question 5 is a track of its own, the step also opens its milestone, and ROADMAP's
-status line names the track; each step's issue is opened when the step starts.
+status line names the track; each step's issue is opened when the step starts. Everything the track opens goes under the
+[Architecture documentation milestone](https://github.com/EmpoweredHouse/eh-os/milestone/10).
 
 **Done when:** the user has accepted D-106 and D-107, and the track or the stage it joins is
 recorded.
@@ -142,7 +143,9 @@ The pilot from #519 becomes the first source.
 ### 2 · The top page, the glossary, the maturity file, the skeleton
 
 - Write the new top page from scratch, not by cutting the old one, with its three diagrams.
-- Move the glossary to `glossary.md` and reconcile it, by the answers to questions 3 and 4 on #519.
+- Move the glossary to `glossary.md` and reconcile it, by the answers on #519. "Operator" is EHOS's
+  role only, and a short record amends D-79 and D-87, which use it for the installation
+  administrator.
 - Write `maturity.yml` and its test, and add it to what `.claude/review.md` reviews.
 - Create the area pages, each concept a stub that links its records and the old document's
   section.

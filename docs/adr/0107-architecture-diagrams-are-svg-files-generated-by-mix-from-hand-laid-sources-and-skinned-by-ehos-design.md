@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-16
-decision-makers: []
+decision-makers: [Emil]
 consulted: [the pilot context diagram recorded on #519; the diagram-design skill, version 2.6.64, https://github.com/cathrynlavery/diagram-design; ehos_design's colors_and_type.css and fonts; lib/mix/tasks/ehos.gen.crds.ex; lib/mix/tasks/ehos.gen.ehos_yaml_doc.ex; .github/workflows/ci.yml]
 ---
 
@@ -276,7 +276,7 @@ What must be written in step 1 of the plan:
 
 ## More information
 
-Decided under #519, which records the pilot. Once accepted, it amends
+Decided under #519, which records the pilot. Accepted by the user on 16 October 2026, on #519. It amends
 [D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)'s filter as
 above. The steps are in
 [the plan](../plans/architecture-documentation.md).

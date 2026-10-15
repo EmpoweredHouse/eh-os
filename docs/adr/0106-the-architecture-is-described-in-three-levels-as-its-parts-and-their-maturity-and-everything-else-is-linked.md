@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-16
-decision-makers: []
+decision-makers: [Emil]
 consulted: [six read-only audits of docs/ARCHITECTURE.md, D-01–D-104, the rest of docs/, the plans and ROADMAP, ehos-tools and eh-os-contract, recorded on #519]
 ---
 
@@ -209,7 +209,7 @@ reaches production.
 
 ## More information
 
-Decided under #519, which holds the audits' findings, the pilot behind
+Decided under #519. Accepted by the user on 16 October 2026, on #519. #519 holds the audits' findings, the pilot behind
 [D-107](0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md),
 and the questions raised with this record for its review. The steps are in
 [the plan](../plans/architecture-documentation.md).

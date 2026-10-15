@@ -7,6 +7,10 @@ consulted: []
 
 # D-74 · CI runs the Cluster job once a pull request is ready and changes code, and the code jobs skip a change of prose alone
 
+*Amended by [D-107](0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md) (accepted, 16 October 2026):* `docs/architecture/**` and
+`docs/adr/**` get a filter output of their own, `architecture`, which starts the Check job alone, and
+`test/ci_test.exs` accepts a page the code reads in either list.
+
 Takes up what [D-25](0025-one-repository-for-specification-and-code.md) left open: "CI can skip
 code jobs for changes under `docs/` alone".
 
