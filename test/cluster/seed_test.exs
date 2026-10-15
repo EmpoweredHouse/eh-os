@@ -68,12 +68,15 @@ defmodule Ehos.Cluster.SeedTest do
     end
 
     # Asked, not waited for, as teardown_test.exs does: on_exit has a minute, and an ephemeral
-    # deployment goes only once the operator has dropped its data (D-100).
+    # deployment goes only once the operator has dropped its data (D-100). Its data is left to the
+    # operator, whose reclaim Job logs in as the schema's owner: dropping the roles here first would
+    # leave the Job unable to, and the deployment held by its finalizer. Production's deployment
+    # was refused before any data was made; what a run that got further left is dropped.
     on_exit(fn ->
       for c <- cases do
         kubectl(["-n", namespace(), "delete", "ehosdeployment", c.deployment, "--wait=false"])
         kubectl(["-n", namespace(), "delete", "ehosenvironment", c.environment, "--wait=false"])
-        drop_binding_data(c.schema)
+        if c.type == "production", do: drop_binding_data(c.schema)
       end
 
       File.rm_rf!(dir)
