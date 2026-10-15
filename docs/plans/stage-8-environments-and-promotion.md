@@ -14,7 +14,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
 | 1 · Ephemeral environments: who makes them, their expiry, their templates | ☑ merged on 15 October 2026 (`9becfb88`), started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) D-100 and D-101 accepted; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown merged on 14 October 2026 (`29a30b51`); the quota per template merged on 15 October 2026 (`7e96ff02`); the isolation test merged on 15 October 2026 (`e8f75586`); the seed merged on 15 October 2026 (`9becfb88`) | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484, PR #488, PR #497, PR #500 |
 | 2 · OpenBao in the chart | ☑ chart merged on 14 October 2026 (`086a4e55`); run on a 6 GB server on 15 October 2026 (`taxvision`, upgraded to 0.8.0) | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469); PR #475 |
-| 3 · Secrets held by name and scope | ◐ started on 15 October 2026; D-103 accepted; part 1 (setting values) merged on 15 October 2026 (`7fab0d87`); part 2 (values reach workloads) on `stage-8/03b-secrets-workloads`, in review | [#503](https://github.com/EmpoweredHouse/eh-os/issues/503); PR #507 |
+| 3 · Secrets held by name and scope | ◐ started on 15 October 2026; D-103 accepted; part 1 (setting values) merged on 15 October 2026 (`7fab0d87`); part 2 (values reach workloads) reviewed in two rounds and open as PR #512, stacked on PR #511 (Bandit's advisory skip, #510) | [#503](https://github.com/EmpoweredHouse/eh-os/issues/503); PR #507, PR #512 |
 | 4 · A candidate, its approval and its promotion | ☐ | |
 | 5 · A deployment identity for CI | ☐ | |
 | 6 · The template deploys a pull request and removes it (ehos-tools) | ☐ | |
@@ -28,7 +28,8 @@ came back unsealed after a restart and the application kept serving while it was
 
 **Next:**
 
-1. Step 3 (#503), part 2 on `stage-8/03b-secrets-workloads`: its two review rounds, then its pull request, `Closes #503`. Its Check waits for bandit 1.13 (EEF-CVE-2026-105660), a separate bump.
+1. Step 3 (#503): merge PR #511 once its checks pass, then PR #512 once every check, Cluster included, is green; then step 3 is ☑.
+2. #508 is the user's: D-99's consequence about a compromised console, to amend or to answer otherwise.
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
