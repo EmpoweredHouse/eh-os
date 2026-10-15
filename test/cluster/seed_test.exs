@@ -67,11 +67,11 @@ defmodule Ehos.Cluster.SeedTest do
       kubectl!(["-n", namespace(), "apply", "-f", write!(manifest, dir)])
     end
 
-    # The deployment first, waited for, so that its pod's connections go and the operator drops the
-    # ephemeral one's data itself (D-100); what is left of either is dropped after.
+    # Asked, not waited for, as teardown_test.exs does: on_exit has a minute, and an ephemeral
+    # deployment goes only once the operator has dropped its data (D-100).
     on_exit(fn ->
       for c <- cases do
-        kubectl(["-n", namespace(), "delete", "ehosdeployment", c.deployment, "--timeout=120s"])
+        kubectl(["-n", namespace(), "delete", "ehosdeployment", c.deployment, "--wait=false"])
         kubectl(["-n", namespace(), "delete", "ehosenvironment", c.environment, "--wait=false"])
         drop_binding_data(c.schema)
       end
