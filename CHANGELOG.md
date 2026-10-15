@@ -92,6 +92,11 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- The data instances in `ehos-data` reach the Kubernetes API server's own addresses alone, read
+  from the cluster at install or upgrade, as the log collector and OpenBao do; any address on 6443
+  before. `dataResources.apiServer` applies only to a render without the cluster (#451).
+- EHOS's log collector drops credentials and the names it sets itself from an instrumentation
+  scope's attributes, as it does from a line's, a span's and a resource's (#463).
 - EHOS serves HTTP/1.1 alone, on its endpoint and on its probes' listener: Bandit's HTTP/2 stack,
   which a pod inside the cluster could reach without TLS, is off. A trickle of WINDOW_UPDATE
   frames could pin its stream processes (EEF-CVE-2026-105659), for which Bandit has no fixed

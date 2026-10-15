@@ -447,3 +447,8 @@ Each is an issue, and none of it is needed for a trial:
   real account is not (#253).
 - **A server made on AWS or GCP**, which no account has done yet (#273), and their managed services
   (#254 to #258).
+- **A cluster other than the k3s `ehosctl server` installs.** Its controllers must act under their own
+  service accounts (`--use-service-account-credentials`), as k3s, kubeadm, EKS and GKE run them: the
+  admission rule that keeps an application's pod labels lets only `replicaset-controller`,
+  `job-controller` and `deployment-controller` set them, and refuses every pod of an application on
+  a cluster whose controllers share one account (#463).

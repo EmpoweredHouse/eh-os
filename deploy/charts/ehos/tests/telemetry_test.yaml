@@ -407,6 +407,10 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "\\(authorization\\|cookie\\|passw\\(or\\)\\?d\\|secret\\|token\\|api\\[_-\\]\\?key\\|bearer\\|jwt\\|credential\\|private\\[_-\\]\\?key\\|session\\[_-\\]\\?id\\)"
+      # #463: an instrumentation scope's attributes lose their credentials, in logs and traces.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- context: scope\\s+statements: &scope\\s+- delete_matching_keys\\(attributes, \"\\^\\$\"\\)\\s+- flatten\\(attributes, depth=10\\)\\s+- delete_matching_keys\\(attributes, \"\\^\\$\"\\)\\s+- \\*reserved\\s+- \\*credentials[\\s\\S]*?trace_statements:[\\s\\S]*?- context: scope\\s+statements: \\*scope"
       # #485: a line's own level, read from its JSON, is its severity; one sent with a severity
       # keeps it.
       - matchRegex:
