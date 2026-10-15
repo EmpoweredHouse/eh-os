@@ -12,7 +12,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
-| 1 · Ephemeral environments: who makes them, their expiry, their templates | ◐ started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) D-100 and D-101 accepted; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown merged on 14 October 2026 (`29a30b51`); the quota per template in review; the seed and the isolation test to do | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484, PR #488 |
+| 1 · Ephemeral environments: who makes them, their expiry, their templates | ◐ started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) D-100 and D-101 accepted; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown merged on 14 October 2026 (`29a30b51`); the quota per template merged on 15 October 2026 (`7e96ff02`); the seed and the isolation test to do | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484, PR #488 |
 | 2 · OpenBao in the chart | ◐ chart merged on 14 October 2026 (`086a4e55`); the run on a server waits for the user | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469); PR #475 |
 | 3 · Secrets held by name and scope | ☐ | |
 | 4 · A candidate, its approval and its promotion | ☐ | |
@@ -21,16 +21,15 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 1 (#468). PR #472 (templates), PR #477 (ephemeral environments) and PR #484 (D-100's teardown, in D-101's order) are merged. What is left of the step is below; the reviews' follow-ups are #479–#483 and #486.
+**Current:** step 1 (#468). PR #472 (templates), PR #477 (ephemeral environments) and PR #484 (D-100's teardown, in D-101's order) and PR #488 (the quota per template) are merged. What is left of the step is below; the reviews' follow-ups are #479–#483 and #486.
 
 Step 2 (#469): OpenBao is in the chart (PR #475 merged, D-99). The step closes once OpenBao has run
 on a 6 GB server, or the user decides it need not; until then #469 stays open.
 
 **Next:**
 
-1. Merge PR #488 (the quota per template, D-98) once CI is green, Cluster included.
-2. The seed (`ehos.yaml/v4`, `needs.database.seed`).
-3. The isolation test: an ephemeral environment's credential refused by production.
+1. The seed (`ehos.yaml/v4`, `needs.database.seed`).
+2. The isolation test: an ephemeral environment's credential refused by production.
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
