@@ -1174,12 +1174,36 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert applied_image(cluster) == @new
 
       rolled_out(cluster, "2", :stalled)
+      replicas = fetch(cluster, "Deployment", "ehos-env-production", "ledger")["spec"]["replicas"]
+
+      # Where the environment cannot be asked, the pass fails and changes nothing: the next asks.
+      asked = cluster
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        if kind == "EhosEnvironment",
+          do: {:error, :timeout},
+          else: Agent.get(asked, &Map.get(&1, {kind, namespace, name})) |> found()
+      end)
+
+      assert %{"status" => "False", "reason" => "EnvironmentNotReady"} =
+               ready(run(:reconcile, current))
+
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")["spec"]["replicas"] ==
+               replicas
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        Agent.get(asked, &Map.get(&1, {kind, namespace, name})) |> found()
+      end)
+
       run(:reconcile, current)
 
       deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
       assert deployment["spec"]["replicas"] == 0
       assert applied_image(cluster) == @new
     end
+
+    defp found(nil), do: {:error, :not_found}
+    defp found(object), do: {:ok, object}
 
     test "whose pods cannot be listed keeps what the last pass reported", %{cluster: cluster} do
       first = run(:add, generation(1, @old))

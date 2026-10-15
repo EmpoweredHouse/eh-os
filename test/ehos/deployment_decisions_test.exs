@@ -14,6 +14,8 @@ defmodule Ehos.DeploymentDecisionsTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments
+  alias Ehos.Environments.Templates
   alias Ehos.Resources.Binding
 
   @moduletag evidence: "D-52"
@@ -490,21 +492,21 @@ defmodule Ehos.DeploymentDecisionsTest do
     # An ephemeral environment of ledger's, made from a template with `attrs` as a deployer makes
     # one, bound to a non-production resource.
     defp ephemeral(c, name, attrs) do
-      {:ok, template} = Ehos.Environments.Templates.create(c.admin, Map.put(attrs, "name", name))
+      {:ok, template} = Templates.create(c.admin, Map.put(attrs, "name", name))
 
       {:ok, _} =
-        Ehos.Environments.Templates.bind(
+        Templates.bind(
           c.admin,
           template,
           resource_fixture(serves: :non_production)
         )
 
-      Ehos.Environments.ClusterMock
+      Environments.ClusterMock
       |> stub(:environment_status, fn _name -> {:error, :not_found} end)
       |> stub(:apply_environment, fn _environment -> :ok end)
 
       {:ok, environment} =
-        Ehos.Environments.create_ephemeral(c.admin, %{
+        Environments.create_ephemeral(c.admin, %{
           "name" => "ledger-#{name}",
           "application" => "ledger",
           "template" => name
@@ -520,10 +522,10 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert environment.seed_profile == "demo"
 
       # A later change to the template seeds nothing differently.
-      template = Ehos.Environments.Templates.get_template_by_name("demo")
+      template = Templates.get_template_by_name("demo")
 
       {:ok, _} =
-        Ehos.Environments.Templates.update(c.admin, template, %{"seed_profile" => "other"})
+        Templates.update(c.admin, template, %{"seed_profile" => "other"})
 
       assert {:ok, deployment} = deploy(c.admin, environment, seeding())
       assert_received {:deployment, written, _states}

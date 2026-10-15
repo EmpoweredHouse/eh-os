@@ -221,7 +221,8 @@ defmodule Ehos.Cluster.SeedTest do
     assert String.to_integer(tables(c)) > 1
     await("#{c.deployment} was not applied", 120, fn -> condition(c, "Ready") == "Applied" end)
 
-    # It runs at every start, and adds its row once: a new pod seeds again, and nothing more.
+    # It runs at every start: a new pod seeds again, and succeeds on the rows it added before.
+    await("#{c.deployment} has not one pod", 60, fn -> match?([_pod], pods(c)) end)
     [pod] = pods(c)
     kubectl!(["-n", "ehos-env-#{c.environment}", "delete", "pod", pod])
 

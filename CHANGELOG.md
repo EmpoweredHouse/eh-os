@@ -22,6 +22,12 @@ GitHub (`docs/releases.md`).
   `seed_profile` in `/api/v1/environments`; a later change to the template seeds it no differently
   (D-98, #468).
 
+### Changed
+
+- An `EhosEnvironment`'s `spec.type` cannot change once it is written: the API server refuses an
+  object that moves from production to ephemeral or back, since the operator seeds and drops data
+  only where an environment says it is ephemeral (D-98, #468).
+
 ## [0.8.0] - 2026-10-15
 
 ### Added

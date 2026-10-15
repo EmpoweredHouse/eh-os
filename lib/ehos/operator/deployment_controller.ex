@@ -234,6 +234,10 @@ defmodule Ehos.Operator.DeploymentController do
          :ok <- seeded_where_ephemeral(axn.conn, restored) do
       {:ok, restored, source}
     else
+      # The environment could not be asked: this pass fails, and the next one asks again.
+      {:error, "EnvironmentNotReady", _message} = error ->
+        error
+
       {:error, reason, message} ->
         Logger.warning(
           "The spec kept for #{axn.resource["metadata"]["name"]}: #{reason}: #{message}"
