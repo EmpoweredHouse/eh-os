@@ -591,18 +591,13 @@ defmodule Ehos.Deployments do
   # Each application and environment with a deployment in force given a secret unpinned at an older
   # version than the secret's, or a template's default where the environment now has its own.
   defp lagging(application_id) do
-    {filter, params} =
-      if application_id,
-        do: {"AND d.application_id = $2", [Ecto.UUID.dump!(application_id)]},
-        else: {"", []}
-
     %{rows: rows} =
       Repo.query!(
         """
         SELECT DISTINCT d.application_id, d.environment_id
         FROM deployments d
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.spec->'secrets', '[]'::jsonb)) r
-        WHERE d.state = ANY($1) #{filter}
+        WHERE d.state = ANY($1) AND ($2::uuid IS NULL OR d.application_id = $2)
           AND r->>'pinned' = 'false'
           AND (
             EXISTS (SELECT 1 FROM secrets s
@@ -613,7 +608,10 @@ defmodule Ehos.Deployments do
                   AND s.environment_id = d.environment_id AND s.name = r->>'name'))
           )
         """,
-        [Enum.map(@in_force, &Atom.to_string/1) | params]
+        [
+          Enum.map(@in_force, &Atom.to_string/1),
+          application_id && Ecto.UUID.dump!(application_id)
+        ]
       )
 
     for [application_id, environment_id] <- rows,
