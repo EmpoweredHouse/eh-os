@@ -634,15 +634,17 @@ defmodule Ehos.Deployments do
     with %Deployment{} = latest <- latest_in_force(application_id, environment_id),
          %Environment{} = environment <- Repo.get(Environment, environment_id),
          {:ok, _spec} <- rotated_spec(latest, environment, lock: false) do
-      Repo.transact(fn ->
-        with {:ok, environment} <- held(environment, latest.object),
-             %Deployment{} = latest <- latest_in_force(application_id, environment_id),
-             {:ok, spec} <- rotated_spec(latest, environment, lock: true) do
-          rotation_decided(scope, latest, spec)
-        else
-          _nothing -> {:ok, nil}
-        end
-      end)
+      Repo.transact(fn -> rotated_locked(scope, latest, environment) end)
+    else
+      _nothing -> {:ok, nil}
+    end
+  end
+
+  defp rotated_locked(scope, latest, environment) do
+    with {:ok, environment} <- held(environment, latest.object),
+         %Deployment{} = latest <- latest_in_force(latest.application_id, environment.id),
+         {:ok, spec} <- rotated_spec(latest, environment, lock: true) do
+      rotation_decided(scope, latest, spec)
     else
       _nothing -> {:ok, nil}
     end
