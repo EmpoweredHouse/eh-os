@@ -70,6 +70,7 @@ defmodule Ehos.Environments do
           | :expiry_too_long
           | :invalid_expiry
           | :too_many_for_application
+          | :template_above_ceiling
           | :too_many_ephemeral
           | :confirmation_required
           | :extended
@@ -162,6 +163,7 @@ defmodule Ehos.Environments do
       with {:ok, application} <- application_given(scope, attrs["application"], application),
            :ok <- deploys(scope, application),
            {:ok, template} <- template_named(attrs["template"]),
+           {:ok, quota, limits} <- resources_from(template),
            {:ok, expires_at} <- Ephemeral.expires_at(now, attrs["expires_in"]),
            :ok <- lock_ephemeral(),
            :ok <- under_caps(application),
@@ -171,6 +173,8 @@ defmodule Ehos.Environments do
              |> Ecto.Changeset.put_change(:template_id, template.id)
              |> Ecto.Changeset.put_change(:created_by_id, scope.person.id)
              |> Ecto.Changeset.put_change(:expires_at, expires_at)
+             |> Ecto.Changeset.put_change(:quota, quota)
+             |> Ecto.Changeset.put_change(:limits, limits)
              |> Repo.insert(),
            :ok <- fits_beside_applications(environment),
            :ok <- name_free(environment.name),
@@ -182,10 +186,24 @@ defmodule Ehos.Environments do
              "application" => application.name,
              "template" => template.name,
              "expires_at" => DateTime.to_iso8601(expires_at),
-             "bindings" => bound
+             "bindings" => bound,
+             "quota" => quota
            })}
       end
     end)
+  end
+
+  # D-98: the quota and limits the environment gets from its template, copied as its bindings are.
+  # A template set within the ceiling may be above it after the chart lowered it: refused, naming
+  # why, until the template is changed.
+  defp resources_from(template) do
+    with {:ok, quota} <- Ephemeral.quota(template.quota),
+         {:ok, limits} <- Ephemeral.limits(template.limits, quota) do
+      {:ok, quota, limits}
+    else
+      {:error, why} ->
+        {:error, :template_above_ceiling, details: %{"template" => template.name, "why" => why}}
+    end
   end
 
   # A missing application is the request's fault; an unknown one is said so only to whoever may

@@ -15,18 +15,25 @@ defmodule Ehos.Environments.Cluster.Kubernetes do
   @field_manager "ehos-governance"
 
   @impl true
-  def apply_environment(%Environment{name: name, type: type}) do
+  def apply_environment(%Environment{name: name, type: type} = environment) do
     object = %{
       "apiVersion" => @api_version,
       "kind" => @kind,
       "metadata" => %{"name" => name, "namespace" => Ehos.Cluster.namespace()},
-      "spec" => %{"type" => Atom.to_string(type)}
+      "spec" => spec(Atom.to_string(type), environment)
     }
 
     object
     |> K8s.Client.apply(field_manager: @field_manager, force: true)
     |> run()
   end
+
+  # D-98: an ephemeral environment's quota and limits, which the operator applies; production's
+  # are the chart's, and its spec names none.
+  defp spec("ephemeral", %Environment{quota: quota, limits: limits}) when is_map(quota),
+    do: %{"type" => "ephemeral", "quota" => quota, "limits" => limits || []}
+
+  defp spec(type, _environment), do: %{"type" => type}
 
   @impl true
   def delete_environment(name) do

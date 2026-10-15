@@ -1,7 +1,8 @@
 defmodule EhosWeb.TemplatesLive do
   @moduledoc """
   The templates ephemeral environments are made from (D-98): each one's default resource for a
-  kind of need, its seed profile, and which one is the installation's default.
+  kind of need, its seed profile, its quota and limits over the installation's, and which one is
+  the installation's default.
 
   Whoever may see the environments may see the templates (D-82). Changing them needs
   `ehos.environment.manage` on the whole platform: the forms are shown only to its holders, and
@@ -14,7 +15,7 @@ defmodule EhosWeb.TemplatesLive do
 
   alias Ehos.Environments
   alias Ehos.Environments.Environment
-  alias Ehos.Environments.{Template, Templates}
+  alias Ehos.Environments.{Ephemeral, Template, Templates}
   alias Ehos.Resources
   alias EhosWeb.ResourcesLive
 
@@ -38,6 +39,37 @@ defmodule EhosWeb.TemplatesLive do
         </:col>
         <:col :let={{id, template}} label="Seed profile">
           <span id={"#{id}-seed-profile"}>{template.seed_profile || "None"}</span>
+        </:col>
+        <:col :let={{id, template}} label="Quota">
+          <span id={"#{id}-quota"}>{quota_text(template.quota)}</span>
+          <span :if={template.limits} id={"#{id}-limits"} class="block text-sm text-fg-tertiary">
+            Limits of its own
+          </span>
+          <.disclosure
+            :if={@manage?}
+            id={"#{id}-resources"}
+            title="Change its quota and limits"
+            class="mt-2"
+          >
+            <.form for={@resources_form} id={"#{id}-resources-form"} phx-submit="resources">
+              <input type="hidden" name="resources[template]" value={template.name} />
+              <.quota_inputs
+                prefix="resources"
+                id={"#{id}-quota-inputs"}
+                keys={@quota_keys}
+                defaults={@default_quota}
+                quota={template.quota || %{}}
+              />
+              <.input
+                name="resources[limits]"
+                id={"#{id}-limits-input"}
+                type="textarea"
+                label="Limits, as a LimitRange's limits in JSON (empty: the installation's)"
+                value={limits_text(template.limits)}
+              />
+              <.button id={"#{id}-resources-button"} class="btn btn-secondary btn-sm">Save</.button>
+            </.form>
+          </.disclosure>
         </:col>
         <:col :let={{id, template}} label="Resources">
           <ul id={"#{id}-bindings"} class="space-y-1">
@@ -120,6 +152,20 @@ defmodule EhosWeb.TemplatesLive do
             autocomplete="off"
           />
           <.input field={@form[:default]} type="checkbox" label="The installation's default" />
+          <.quota_inputs
+            prefix="template"
+            id="template-quota"
+            keys={@quota_keys}
+            defaults={@default_quota}
+            quota={if is_map(@form[:quota].value), do: @form[:quota].value, else: %{}}
+            errors={@form[:quota].errors}
+          />
+          <.input
+            field={@form[:limits]}
+            type="textarea"
+            value={limits_text(@form[:limits].value)}
+            label="Limits, as a LimitRange's limits in JSON (empty: the installation's)"
+          />
           <.button variant="primary" id="create-template" phx-disable-with="Creating...">
             Create
           </.button>
@@ -129,24 +175,67 @@ defmodule EhosWeb.TemplatesLive do
     """
   end
 
+  # D-98: one field for each key the ceiling names, the only keys a template may give, each showing
+  # the installation's value; empty keeps it.
+  attr :prefix, :string, required: true
+  attr :id, :string, required: true
+  attr :keys, :list, required: true
+  attr :defaults, :map, required: true
+  attr :quota, :map, required: true
+  attr :errors, :list, default: []
+
+  defp quota_inputs(assigns) do
+    ~H"""
+    <fieldset id={@id} class="space-y-2">
+      <legend class="text-sm text-fg-secondary">
+        Quota, each at most the installation's ceiling (empty: the installation's)
+      </legend>
+      <.input
+        :for={key <- @keys}
+        name={"#{@prefix}[quota][#{key}]"}
+        id={"#{@id}-#{String.replace(key, ".", "-")}"}
+        type="text"
+        label={key}
+        value={shown(@quota[key])}
+        placeholder={@defaults[key]}
+        autocomplete="off"
+      />
+      <p
+        :for={{message, _opts} <- @errors}
+        id={"#{@id}-error"}
+        class="mt-1.5 text-[13px] text-error-ink"
+      >
+        {message}
+      </p>
+    </fieldset>
+    """
+  end
+
   @impl true
   def mount(_params, _session, socket) do
+    settings = Ephemeral.settings()
+
     {:ok,
      socket
      |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
+     |> assign(:quota_keys, settings.ceiling |> Map.keys() |> Enum.sort())
+     |> assign(:default_quota, settings.quota)
      |> assign(:bind_form, to_form(%{}, as: :binding))
+     |> assign(:resources_form, to_form(%{}, as: :resources))
      |> assign(:form, to_form(Templates.change_template()))
      |> load()}
   end
 
   @impl true
   def handle_event("validate", %{"template" => %{} = params}, socket) do
-    changeset = params |> Templates.change_template() |> Map.put(:action, :validate)
+    changeset =
+      params |> resources_given() |> Templates.change_template() |> Map.put(:action, :validate)
+
     {:noreply, assign(socket, :form, to_form(changeset))}
   end
 
   def handle_event("create", %{"template" => %{} = params}, socket) do
-    case Templates.create(socket.assigns.current_scope, params) do
+    case Templates.create(socket.assigns.current_scope, resources_given(params)) do
       {:ok, template} ->
         {:noreply,
          socket
@@ -189,6 +278,15 @@ defmodule EhosWeb.TemplatesLive do
           Templates.bind(socket.assigns.current_scope, template, resource)
           |> said(socket, &"#{template.name} binds #{&1.kind} needs to #{resource.name}.")
       end
+    end)
+  end
+
+  def handle_event("resources", %{"resources" => %{} = params}, socket) do
+    with_template(socket, "environment_template.update", params, fn template ->
+      changes = params |> resources_given() |> Map.take(["quota", "limits"])
+
+      Templates.update(socket.assigns.current_scope, template, changes)
+      |> said(socket, &"#{&1.name}'s quota and limits are saved.")
     end)
   end
 
@@ -239,6 +337,62 @@ defmodule EhosWeb.TemplatesLive do
 
   defp text(_params, _field), do: ""
 
+  # A form's quota and limits as the decision takes them: a quota's empty fields are the
+  # installation's, so left out, and one with none left is nil; limits are JSON, and empty text is
+  # nil. Text that is not JSON is kept, for the decision to refuse as the field it is.
+  defp resources_given(params) do
+    params
+    |> then(
+      &if(is_map_key(&1, "quota"),
+        do: Map.update!(&1, "quota", fn q -> quota_given(q) end),
+        else: &1
+      )
+    )
+    |> then(
+      &if(is_map_key(&1, "limits"),
+        do: Map.update!(&1, "limits", fn l -> limits_given(l) end),
+        else: &1
+      )
+    )
+  end
+
+  defp quota_given(quota) when is_map(quota) do
+    case Map.reject(quota, fn {_key, value} -> value in [nil, ""] end) do
+      empty when map_size(empty) == 0 -> nil
+      given -> given
+    end
+  end
+
+  defp quota_given(other), do: other
+
+  defp limits_given(text) when is_binary(text) do
+    case String.trim(text) do
+      "" ->
+        nil
+
+      json ->
+        case Jason.decode(json) do
+          {:ok, limits} -> limits
+          {:error, _not_json} -> text
+        end
+    end
+  end
+
+  defp limits_given(other), do: other
+
+  # A field shows what was typed back, and nothing a crafted request sent that is not text.
+  defp shown(value) when is_binary(value) or is_number(value), do: value
+  defp shown(_other), do: nil
+
+  defp quota_text(nil), do: "The installation's"
+
+  defp quota_text(quota),
+    do: quota |> Enum.sort() |> Enum.map_join(", ", fn {key, value} -> "#{key} #{value}" end)
+
+  defp limits_text(limits) when is_list(limits), do: Jason.encode!(limits)
+  defp limits_text(limits) when is_binary(limits), do: limits
+  defp limits_text(_none), do: ""
+
   # The resources a template may name, read with the templates so a class set meanwhile is seen.
   defp load(socket) do
     bindable =
@@ -267,5 +421,13 @@ defmodule EhosWeb.TemplatesLive do
   def refusal(:default_taken),
     do: "Another template became the default meanwhile. Try again."
 
-  def refusal(%Ecto.Changeset{}), do: "The template changed meanwhile. Try again."
+  # D-98: a quota or limits above the ceiling, said as the field's own reason.
+  def refusal(%Ecto.Changeset{errors: errors} = changeset) do
+    case Enum.find(errors, fn {field, _error} -> field in [:quota, :limits] end) do
+      {field, {why, _opts}} -> "Its #{field}: #{why}."
+      nil -> refusal_changed(changeset)
+    end
+  end
+
+  defp refusal_changed(_changeset), do: "The template changed meanwhile. Try again."
 end

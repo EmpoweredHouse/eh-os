@@ -27,6 +27,14 @@ GitHub (`docs/releases.md`).
   names it is deleted, and the operator drops its schema, its roles and their passwords. A
   production environment's data is never dropped. Its name comes back once every deployment that
   named it is gone (D-100, #468).
+- An ephemeral environment gets a quota of its own, smaller than production's: by default
+  `requests.cpu` 500m, `requests.memory` 1Gi, `limits.memory` 2Gi and 6 pods, with container
+  limits to match (the chart's `environments.ephemeral.quota` and `.limits`). A template may name
+  its own quota, merged over that key by key, and its own limits, in the console and as `quota` and
+  `limits` in `/api/v1/environment-templates`; each is held to `environments.ephemeral.ceiling`, by
+  default production's quota, and refused above it. An environment keeps what it got when it was
+  made, shown as `quota` and `limits` in `/api/v1/environments`; one from a template above a
+  ceiling lowered since is refused `template_above_ceiling` (D-98, #468).
 - Templates for ephemeral environments: the Templates page, `/api/v1/environment-templates` and
   their audit actions (`environment_template.*`). Whoever holds `ehos.environment.manage` names, for
   each kind of need, the resource an environment made from a template binds by default, which must
@@ -69,6 +77,13 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** an ephemeral environment made before this release gets the chart's smaller
+  ephemeral quota and limits, rather than production's, when the operator next passes over it:
+  `requests.cpu` 500m rather than 2, `requests.memory` 1Gi rather than 4Gi, `limits.memory` 2Gi
+  rather than 8Gi, 6 pods rather than 20, and at most 1Gi of memory for a container rather than
+  2Gi. What runs keeps running; a new pod beyond them, a rollout's second copy included, is refused
+  until the environment is removed or `environments.ephemeral.quota` and `.limits` are raised
+  (D-98, #468).
 - **Breaking:** removing an environment needs its name typed: a field in the console, `confirm` in
   `DELETE /api/v1/environments/:name` (`confirmation_required` otherwise), and a production
   environment is removed only by whoever holds the new `ehos.environment.remove_production`, which

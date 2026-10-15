@@ -1,0 +1,309 @@
+defmodule Ehos.Cluster.Quota do
+  @moduledoc """
+  An ephemeral environment's quota and limits, held to the installation's ceiling (D-98).
+
+  A quota is a `ResourceQuota`'s `hard`: a map of a resource's name to a Kubernetes quantity
+  (`"500m"`, `"2"`, `"1Gi"`). The ceiling is the most any ephemeral environment may get, and its
+  keys are the only keys a quota may name: a key it does not bound could be given anything. A
+  template's quota is merged over the chart's ephemeral quota, key by key, and the result is held
+  to the ceiling.
+
+  A key the ceiling names that a quota leaves out takes the ceiling's value (`filled/2`), so every
+  bound the ceiling sets reaches every ephemeral namespace.
+
+  Limits are a `LimitRange`'s `limits`, held to the shape the chart uses: items of type
+  `Container`, with `defaultRequest`, `default`, `max` or `min`, each naming `cpu` or `memory`, each
+  a quantity. They are what the API server takes, `min` ≤ `defaultRequest` ≤ `default` ≤ `max` of
+  each resource; what a container is given or may ask for is within the quota, `default` and `max`
+  within its `limits.*`, `defaultRequest` and `min` within its `requests.*` (or `cpu`, `memory`),
+  each as Kubernetes defaults it, a missing default from `max` and a missing default request from
+  the default or `min`; and they give a default for each key of those the quota bounds, since the
+  quota refuses a container naming none.
+
+  The governance plane refuses a template, and its own settings at start, with these; the operator
+  refuses an `EhosEnvironment`'s spec with them again, as a second check.
+  """
+
+  alias Ehos.Cluster.Quantity
+
+  @typedoc "A `ResourceQuota`'s `hard`: a resource's name to a quantity."
+  @type quota :: %{String.t() => String.t()}
+
+  @typedoc "A `LimitRange`'s `limits`."
+  @type limits :: [map()]
+
+  @kinds ~w(defaultRequest default max min)
+  @resources ~w(cpu memory)
+
+  # More keys than any quota or ceiling has reasons for, and a bound on what is checked.
+  @max_keys 16
+
+  # A limits item's `type` and its four kinds.
+  @max_item_keys 5
+
+  @doc """
+  `quota` with each value as a string, as a `ResourceQuota` writes it: a number from JSON or a
+  values file, such as `pods: 6` or `cpu: 0.5`, becomes `"6"` or `"0.5"`. Anything else is left
+  for `check/2` to refuse.
+  """
+  @spec normalized(term()) :: term()
+  def normalized(quota) when is_map(quota) and map_size(quota) <= @max_keys,
+    do: Map.new(quota, fn {key, value} -> {key, quantity_text(value)} end)
+
+  def normalized(other), do: other
+
+  @doc "`limits` with each quantity as a string, as `normalized/1` writes a quota's."
+  @spec normalized_limits(term()) :: term()
+  def normalized_limits(limits) when is_list(limits) and length(limits) <= @max_keys,
+    do: Enum.map(limits, &normalized_item/1)
+
+  def normalized_limits(other), do: other
+
+  defp normalized_item(item) when is_map(item) and map_size(item) <= @max_item_keys do
+    Map.new(item, fn
+      {"type", type} -> {"type", type}
+      {kind, resources} -> {kind, normalized_resources(resources)}
+    end)
+  end
+
+  defp normalized_item(item), do: item
+
+  defp normalized_resources(resources) when is_map(resources) and map_size(resources) <= 2,
+    do: normalized(resources)
+
+  defp normalized_resources(resources), do: resources
+
+  defp quantity_text(value) when is_integer(value), do: Integer.to_string(value)
+  defp quantity_text(value) when is_float(value), do: Float.to_string(value)
+  defp quantity_text(value), do: value
+
+  @doc """
+  `ceiling`'s keys a quota leaves out, given the ceiling's values, under `quota`'s own: what a
+  namespace gets is bounded on every key the ceiling bounds, so a key production's quota holds at
+  `"0"`, such as `services.loadbalancers`, stays so in an ephemeral environment.
+  """
+  @spec filled(quota(), quota()) :: quota()
+  def filled(quota, ceiling), do: Map.merge(ceiling, quota)
+
+  @doc """
+  `:ok` when `quota` names only keys `ceiling` names, each a quantity at most the ceiling's;
+  otherwise `{:error, sentence}`, naming the first key that is not, in the keys' order.
+  """
+  @spec check(term(), quota()) :: :ok | {:error, String.t()}
+  def check(quota, ceiling) when is_map(quota) and map_size(quota) <= @max_keys do
+    quota
+    |> normalized()
+    |> Enum.sort()
+    |> Enum.find_value(:ok, fn {key, value} -> refused(key, value, ceiling) end)
+  end
+
+  def check(quota, _ceiling) when is_map(quota), do: {:error, "names more than #{@max_keys} keys"}
+  def check(_quota, _ceiling), do: {:error, "is not an object of quantities"}
+
+  defp refused(key, value, ceiling) do
+    with true <- is_map_key(ceiling, key) || {:error, "#{key} is not a key the ceiling names"},
+         {:ok, amount} <- amount(value) || {:error, "#{key} is not a quantity"},
+         {:ok, most} <-
+           amount(ceiling[key]) || {:error, "#{key} is not a quantity in the ceiling"} do
+      if amount > most, do: {:error, "#{key} is more than the ceiling's #{ceiling[key]}"}
+    end
+  end
+
+  # In thousandths of the quantity's unit, so cores, bytes and counts all compare.
+  defp amount(value) when is_binary(value) do
+    case Quantity.millicores(value) do
+      {:ok, amount} when amount >= 0 -> {:ok, amount}
+      _not_one -> nil
+    end
+  end
+
+  defp amount(_value), do: nil
+
+  @doc """
+  `:ok` when `limits` are items of type `Container` with only `defaultRequest`, `default`, `max`
+  and `min`, each naming only `cpu` and `memory`, each a quantity, and no container's `max.memory`
+  is more than `quota`'s `limits.memory`; otherwise `{:error, sentence}`.
+  """
+  @spec check_limits(term(), quota()) :: :ok | {:error, String.t()}
+  def check_limits(limits, quota) when is_list(limits) and length(limits) <= @max_keys do
+    Enum.find_value(limits, fn item -> item_refused(item, quota) || item_inconsistent(item) end) ||
+      uncovered(limits, quota) || :ok
+  end
+
+  def check_limits(limits, _quota) when is_list(limits),
+    do: {:error, "has more than #{@max_keys} items"}
+
+  def check_limits(_limits, _quota), do: {:error, "is not a list"}
+
+  # Bounded before anything is sorted or read, so a crafted item costs nothing to refuse.
+  defp item_refused(%{"type" => "Container"} = item, _quota) when map_size(item) > @max_item_keys,
+    do: {:error, "a container names more than #{Enum.join(@kinds, ", ")}"}
+
+  defp item_refused(%{"type" => "Container"} = item, quota) do
+    kinds = Map.delete(item, "type")
+
+    Enum.find_value(Enum.sort(kinds), fn {kind, resources} ->
+      cond do
+        kind not in @kinds ->
+          {:error, "a container's #{kind} is not one of #{Enum.join(@kinds, ", ")}"}
+
+        not is_map(resources) ->
+          {:error, "a container's #{kind} is not an object"}
+
+        map_size(resources) > length(@resources) ->
+          {:error, "a container's #{kind} names more than cpu and memory"}
+
+        true ->
+          resources_refused(kind, resources)
+      end
+    end) || above_quota(item, quota)
+  end
+
+  defp item_refused(_item, _quota), do: {:error, "holds items of type Container only"}
+
+  defp resources_refused(kind, resources) do
+    Enum.find_value(Enum.sort(resources), fn {resource, value} ->
+      cond do
+        resource not in @resources ->
+          {:error, "a container's #{kind}.#{resource} is not cpu or memory"}
+
+        amount(value) == nil ->
+          {:error, "a container's #{kind}.#{resource} is not a quantity"}
+
+        true ->
+          nil
+      end
+    end)
+  end
+
+  # What a container may be given or ask for is at most what its namespace allows, as Kubernetes
+  # defaults it: its default and max within the quota's limits, its default request and min within
+  # its requests. A quota's `cpu` and `memory` bound requests as `requests.cpu` and `requests.memory`
+  # do.
+  @bounded_by [
+    {"max", "limits"},
+    {"default", "limits"},
+    {"defaultRequest", "requests"},
+    {"min", "requests"}
+  ]
+
+  defp above_quota(item, quota) do
+    item = effective(item)
+
+    Enum.find_value(
+      for({kind, scope} <- @bounded_by, resource <- @resources, do: {kind, scope, resource}),
+      fn {kind, scope, resource} ->
+        Enum.find_value(keys(scope, resource), &above(item, quota, kind, &1, resource))
+      end
+    )
+  end
+
+  defp keys("requests", resource), do: ["requests.#{resource}", resource]
+  defp keys("limits", resource), do: ["limits.#{resource}"]
+
+  # A container item as the API server takes it (`SetDefaults_LimitRangeItem`): a default it does
+  # not give is its max, and a default request it does not give is its default, or else its min.
+  defp effective(item) do
+    Enum.reduce(@resources, item, fn resource, item ->
+      default = get_in(item, ["default", resource]) || get_in(item, ["max", resource])
+
+      request =
+        get_in(item, ["defaultRequest", resource]) || default || get_in(item, ["min", resource])
+
+      item
+      |> given("default", resource, default)
+      |> given("defaultRequest", resource, request)
+    end)
+  end
+
+  defp given(item, _kind, _resource, nil), do: item
+
+  defp given(item, kind, resource, value),
+    do: Map.update(item, kind, %{resource => value}, &Map.put(&1, resource, value))
+
+  defp above(item, quota, kind, key, resource) do
+    with %{^resource => asked} <- item[kind],
+         %{^key => bound} <- quota,
+         {:ok, asked} <- amount(asked),
+         {:ok, most} <- amount(bound),
+         true <- asked > most do
+      {:error, "a container's #{kind}.#{resource} is more than the quota's #{key}, #{bound}"}
+    else
+      _within -> nil
+    end
+  end
+
+  # As the API server holds a LimitRange: min ≤ defaultRequest ≤ default ≤ max, of each resource.
+  @order ~w(min defaultRequest default max)
+
+  defp item_inconsistent(item),
+    do: Enum.find_value(@resources, &out_of_order(given_in_order(item, &1), &1))
+
+  defp given_in_order(item, resource) do
+    for kind <- @order,
+        {:ok, amount} <- [amount(get_in(item, [kind, resource]))],
+        do: {kind, amount}
+  end
+
+  defp out_of_order(given, resource) do
+    given
+    |> Enum.chunk_every(2, 1, :discard)
+    |> Enum.find_value(fn [{lower, a}, {higher, b}] ->
+      if a > b, do: {:error, "a container's #{lower}.#{resource} is more than its #{higher}"}
+    end)
+  end
+
+  # A quota on requests or limits refuses a container that names none, so the limits give each a
+  # default, as Kubernetes defaults them: `requests.X` (or `X`) a default request, `limits.X` a
+  # default.
+  defp uncovered(limits, quota) do
+    covered =
+      for %{} = item <- limits,
+          item = effective(item),
+          {kind, keys} <- [
+            {"defaultRequest", &keys("requests", &1)},
+            {"default", &keys("limits", &1)}
+          ],
+          resource <- Map.keys(item[kind] || %{}),
+          key <- keys.(resource),
+          into: MapSet.new(),
+          do: key
+
+    bounded = for scope <- ~w(requests limits), r <- @resources, key <- keys(scope, r), do: key
+
+    quota
+    |> Map.keys()
+    |> Enum.filter(&(&1 in bounded))
+    |> Enum.sort()
+    |> Enum.find_value(fn key ->
+      if not MapSet.member?(covered, key),
+        do:
+          {:error,
+           "give no default for #{key}, which the quota bounds, so a container naming none would be refused"}
+    end)
+  end
+
+  @doc """
+  The ephemeral settings, from the chart's ceiling, quota and limits, held as the governance plane
+  and the operator both hold them at start: the ceiling an object of quantities, the quota within
+  it and filled with the keys it leaves out, the limits a container's within that quota.
+  `{:error, sentence}` names the field that is not.
+  """
+  @spec settings(term(), term(), term()) ::
+          {:ok, %{quota: quota(), limits: limits(), ceiling: quota()}} | {:error, String.t()}
+  def settings(ceiling, quota, limits) do
+    ceiling = normalized(ceiling)
+    quota = normalized(quota)
+    limits = normalized_limits(limits)
+
+    with :ok <- held(check(ceiling, ceiling), "ceiling"),
+         :ok <- held(check(quota, ceiling), "quota"),
+         quota = filled(quota, ceiling),
+         :ok <- held(check_limits(limits, quota), "limits") do
+      {:ok, %{quota: quota, limits: limits, ceiling: ceiling}}
+    end
+  end
+
+  defp held(:ok, _field), do: :ok
+  defp held({:error, why}, field), do: {:error, "#{field}: #{why}"}
+end

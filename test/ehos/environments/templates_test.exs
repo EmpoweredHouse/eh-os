@@ -144,6 +144,126 @@ defmodule Ehos.Environments.TemplatesTest do
     end
   end
 
+  describe "a template's quota and limits" do
+    test "are kept as given, values as strings, and recorded", %{operator: operator} do
+      limits = [
+        %{
+          "type" => "Container",
+          "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+          "default" => %{"memory" => "256Mi"},
+          "max" => %{"memory" => "2Gi"}
+        }
+      ]
+
+      assert {:ok, %Template{quota: %{"pods" => "10", "limits.memory" => "4Gi"}, limits: ^limits}} =
+               Templates.create(operator, %{
+                 "name" => "large",
+                 "quota" => %{"pods" => 10, "limits.memory" => "4Gi"},
+                 "limits" => limits
+               })
+
+      assert [%Event{outcome: :allowed, details: details}] =
+               events("environment_template.create")
+
+      assert details["quota"] == %{"pods" => "10", "limits.memory" => "4Gi"}
+      assert details["limits"] == limits
+    end
+
+    test "above the ceiling, or naming a key it does not, are refused as a field, and recorded",
+         %{operator: operator} do
+      for {attrs, field, why} <- [
+            {%{"quota" => %{"pods" => "21"}}, :quota, "pods is more than the ceiling's 20"},
+            {%{"quota" => %{"requests.storage" => "1Gi"}}, :quota,
+             "requests.storage is not a key the ceiling names"},
+            {%{"quota" => "lots"}, :quota, "is invalid"},
+            {%{"limits" => [%{"type" => "Pod"}]}, :limits, "holds items of type Container only"},
+            # The merged quota's limits.memory is the chart's 2Gi.
+            {%{
+               "limits" => [
+                 %{
+                   "type" => "Container",
+                   "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+                   "default" => %{"memory" => "256Mi"},
+                   "max" => %{"memory" => "3Gi"}
+                 }
+               ]
+             }, :limits, "a container's max.memory is more than the quota's limits.memory, 2Gi"}
+          ] do
+        assert {:error, %Ecto.Changeset{} = changeset} =
+                 Templates.create(operator, Map.put(attrs, "name", "big"))
+
+        assert {^why, _} = changeset.errors[field], "#{inspect(attrs)}"
+      end
+
+      assert length(events("environment_template.create")) == 5
+      refute Templates.get_template_by_name("big")
+    end
+
+    test "changed, or given back to the chart with nil, move no environment made before",
+         %{operator: operator} do
+      template = template!(operator, %{"name" => "large", "quota" => %{"pods" => "10"}})
+
+      assert {:ok, %Template{quota: %{"pods" => "12"}}} =
+               Templates.update(operator, template, %{"quota" => %{"pods" => "12"}})
+
+      assert {:ok, %Template{quota: nil, limits: nil}} =
+               Templates.update(operator, Repo.get!(Template, template.id), %{
+                 "quota" => nil,
+                 "limits" => nil
+               })
+    end
+  end
+
+  describe "a template above a ceiling the chart lowered since" do
+    setup do
+      previous = Elixir.Application.get_env(:ehos, Ehos.Environments.Ephemeral)
+
+      on_exit(fn ->
+        if previous,
+          do: Elixir.Application.put_env(:ehos, Ehos.Environments.Ephemeral, previous),
+          else: Elixir.Application.delete_env(:ehos, Ehos.Environments.Ephemeral)
+      end)
+    end
+
+    test "still takes a change to anything but its quota, and an empty quota is the installation's",
+         %{operator: operator} do
+      template = template!(operator, %{"name" => "large", "quota" => %{"pods" => "10"}})
+
+      Elixir.Application.put_env(:ehos, Ehos.Environments.Ephemeral,
+        settings: %{
+          ceiling: %{
+            "pods" => "8",
+            "requests.cpu" => "2",
+            "requests.memory" => "4Gi",
+            "limits.memory" => "8Gi"
+          },
+          quota: %{"pods" => "6"}
+        }
+      )
+
+      assert {:ok, %Template{default: true}} =
+               Templates.update(operator, template, %{"default" => true})
+
+      # Its stored quota sent again, as a number, is no change to it.
+      assert {:ok, %Template{quota: %{"pods" => "10"}}} =
+               Templates.update(operator, Repo.get!(Template, template.id), %{
+                 "seed_profile" => "demo",
+                 "quota" => %{"pods" => 10}
+               })
+
+      assert {:error, %Ecto.Changeset{errors: [quota: {"pods is more than the ceiling's 8", _}]}} =
+               Templates.update(operator, Repo.get!(Template, template.id), %{
+                 "quota" => %{"pods" => "9"}
+               })
+
+      assert {:ok, %Template{quota: nil, limits: nil}} =
+               Templates.update(operator, Repo.get!(Template, template.id), %{
+                 "quota" => %{},
+                 "limits" => []
+               })
+    end
+  end
+
   describe "removing a template" do
     test "keeps its row, takes away its default and frees its name", %{operator: operator} do
       template = template!(operator, %{"name" => "standard", "default" => true})

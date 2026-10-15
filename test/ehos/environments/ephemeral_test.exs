@@ -88,11 +88,89 @@ defmodule Ehos.Environments.EphemeralTest do
             {~s({"maxHours": 2.5}), "maxHours must be a whole number from 1"},
             {~s({"perInstallation": "6"}), "perInstallation must be a whole number from 1"},
             {~s({"maxHours": 10}), "defaultHours must be at most maxHours"},
-            {~s({"maxHours": 9000}), "maxHours must be at most 8784"}
+            {~s({"maxHours": 9000}), "maxHours must be at most 8784"},
+            # D-98: the quota held to the ceiling, the limits to the quota, as the chart holds them.
+            {~s({"quota": {"pods": "30"}}),
+             "the ephemeral quota: pods is more than the ceiling's 20"},
+            {~s({"quota": {"requests.storage": "1Gi"}}),
+             "the ephemeral quota: requests.storage is not a key the ceiling names"},
+            {~s({"ceiling": {"pods": "lots"}}), "the ephemeral ceiling: pods is not a quantity"},
+            {~s({"limits": [{"type": "Pod"}]}),
+             "the ephemeral limits: holds items of type Container only"},
+            {~s({"limits": [{"type": "Container", "defaultRequest": {"cpu": "100m", "memory": "128Mi"}, "default": {"memory": "256Mi"}, "max": {"memory": "3Gi"}}]}),
+             "the ephemeral limits: a container's max.memory is more than the quota's limits.memory"}
           ] do
         assert {:error, message} = Ephemeral.settings(json)
         assert message =~ said
       end
+    end
+
+    @tag evidence: "D-98"
+    test "take a quota, limits and a ceiling, each value a string as a quota writes it" do
+      json =
+        ~s({"ceiling": {"pods": 40, "limits.memory": "8Gi"}, "quota": {"pods": 40}, "limits": [{"type": "Container", "default": {"memory": 1073741824}}]})
+
+      assert {:ok,
+              %{
+                ceiling: %{"pods" => "40"},
+                quota: %{"pods" => "40", "limits.memory" => "8Gi"},
+                limits: [%{"default" => %{"memory" => "1073741824"}}]
+              }} = Ephemeral.settings(json)
+    end
+
+    @tag evidence: "D-98"
+    test "keep every bound the ceiling sets, a key the quota leaves out at the ceiling's value" do
+      json =
+        ~s({"ceiling": {"pods": "20", "services.loadbalancers": "0"}, "quota": {"pods": "6"}})
+
+      assert {:ok, %{quota: %{"pods" => "6", "services.loadbalancers" => "0"}}} =
+               Ephemeral.settings(json)
+    end
+
+    @tag evidence: "D-98"
+    test "give a template's quota merged over the installation's, held to the ceiling" do
+      assert {:ok, quota} = Ephemeral.quota(%{"pods" => 10})
+
+      assert quota == %{
+               "requests.cpu" => "500m",
+               "requests.memory" => "1Gi",
+               "limits.memory" => "2Gi",
+               "pods" => "10"
+             }
+
+      assert {:ok, %{"pods" => "6"}} = Ephemeral.quota(nil)
+      assert {:error, "pods is more than the ceiling's 20"} = Ephemeral.quota(%{"pods" => "21"})
+    end
+
+    @tag evidence: "D-98"
+    test "give a template's limits whole, or the installation's, held to the quota" do
+      {:ok, quota} = Ephemeral.quota(nil)
+
+      assert {:ok, [%{"type" => "Container", "max" => %{"memory" => "1Gi"}}]} =
+               Ephemeral.limits(nil, quota)
+
+      mine = [
+        %{
+          "type" => "Container",
+          "defaultRequest" => %{"cpu" => "200m", "memory" => "128Mi"},
+          "default" => %{"memory" => "256Mi"}
+        }
+      ]
+
+      assert {:ok, ^mine} = Ephemeral.limits(mine, quota)
+
+      assert {:error, _} =
+               Ephemeral.limits(
+                 [
+                   %{
+                     "type" => "Container",
+                     "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+                     "default" => %{"memory" => "256Mi"},
+                     "max" => %{"memory" => "4Gi"}
+                   }
+                 ],
+                 quota
+               )
     end
 
     test "an expiry is the default without one, and refused past the maximum or below a minute" do
@@ -256,6 +334,91 @@ defmodule Ehos.Environments.EphemeralTest do
 
       assert_raise Ecto.ConstraintError, ~r/owned_is_ephemeral_and_expires/, fn ->
         Repo.insert!(%Environment{name: "e", type: :ephemeral, application_id: c.ledger.id})
+      end
+    end
+  end
+
+  describe "an ephemeral environment's quota and limits" do
+    test "are its template's over the installation's, copied when it is made, and recorded", c do
+      {:ok, large} =
+        Templates.create(c.admin, %{
+          "name" => "large",
+          "quota" => %{"pods" => "10"},
+          "limits" => [
+            %{
+              "type" => "Container",
+              "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+              "default" => %{"memory" => "256Mi"},
+              "max" => %{"memory" => "512Mi"}
+            }
+          ]
+        })
+
+      {:ok, _} = Templates.bind(c.admin, large, c.resource)
+      environment = ephemeral!(c.deployer, "ledger-pr-9", %{"template" => "large"})
+
+      assert environment.quota == %{
+               "requests.cpu" => "500m",
+               "requests.memory" => "1Gi",
+               "limits.memory" => "2Gi",
+               "pods" => "10"
+             }
+
+      assert environment.limits == [
+               %{
+                 "type" => "Container",
+                 "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+                 "default" => %{"memory" => "256Mi"},
+                 "max" => %{"memory" => "512Mi"}
+               }
+             ]
+
+      # A later change to the template moves no environment made from it.
+      {:ok, _} = Templates.update(c.admin, large, %{"quota" => %{"pods" => "12"}})
+      assert Repo.reload!(environment).quota["pods"] == "10"
+
+      assert [%{details: %{"quota" => %{"pods" => "10"}}} | _] =
+               Enum.reverse(events("environment.create"))
+
+      # One made from a template that names none gets the installation's.
+      plain = ephemeral!(c.deployer, "ledger-pr-10")
+      assert plain.quota["pods"] == "6"
+      assert [%{"type" => "Container"}] = plain.limits
+    end
+
+    test "are refused, and recorded, from a template above a ceiling lowered since", c do
+      {:ok, large} = Templates.create(c.admin, %{"name" => "large", "quota" => %{"pods" => "10"}})
+      {:ok, _} = Templates.bind(c.admin, large, c.resource)
+
+      caps(%{
+        ceiling: %{
+          "pods" => "8",
+          "requests.cpu" => "2",
+          "requests.memory" => "4Gi",
+          "limits.memory" => "8Gi"
+        }
+      })
+
+      assert {:error, :template_above_ceiling} =
+               Environments.create_ephemeral(c.deployer, %{
+                 "name" => "ledger-pr-11",
+                 "application" => "ledger",
+                 "template" => "large"
+               })
+
+      assert [%{outcome: :refused, reason: "template_above_ceiling", details: details}] =
+               events("environment.create")
+
+      assert details["why"] == "pods is more than the ceiling's 8"
+      refute Environments.get_environment_by_name("ledger-pr-11")
+    end
+
+    test "are none of a production environment's", _c do
+      production = environment_fixture(%{type: "production", name: "eu"})
+      assert production.quota == nil and production.limits == nil
+
+      assert_raise Ecto.ConstraintError, ~r/production_has_no_quota_of_its_own/, fn ->
+        production |> Ecto.Changeset.change(quota: %{"pods" => "1"}) |> Repo.update!()
       end
     end
   end

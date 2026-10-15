@@ -115,6 +115,121 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
   end
 
+  describe "an ephemeral environment's quota and limits (D-98)" do
+    @describetag evidence: "D-98"
+
+    defp ephemeral(spec), do: put_in(environment(3, finalizers: [@finalizer]), ["spec"], spec)
+
+    # Every write succeeds; `test` receives the ResourceQuota's and the LimitRange's specs.
+    defp expect_resources(test) do
+      KubeMock
+      |> expect(:create, 2, fn _conn, _manifest -> :ok end)
+      |> expect(:apply, 6, fn _conn, manifest ->
+        if manifest["kind"] in ["ResourceQuota", "LimitRange"],
+          do: send(test, {manifest["kind"], manifest["spec"]})
+
+        :ok
+      end)
+      |> expect_no_pull_credential()
+    end
+
+    test "its own, within the chart's ceiling, are applied" do
+      expect_resources(self())
+
+      limits = [
+        %{
+          "type" => "Container",
+          "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+          "default" => %{"memory" => "256Mi"},
+          "max" => %{"memory" => "512Mi"}
+        }
+      ]
+
+      # Every key the chart's ceiling, production's quota, bounds.
+      quota = %{
+        "pods" => "10",
+        "limits.memory" => "1Gi",
+        "requests.cpu" => "1",
+        "requests.memory" => "512Mi"
+      }
+
+      result =
+        run(:add, ephemeral(%{"type" => "ephemeral", "quota" => quota, "limits" => limits}))
+
+      assert %{"status" => "True"} = ready(result)
+      assert_received {"ResourceQuota", %{"hard" => ^quota}}
+      assert_received {"LimitRange", %{"limits" => ^limits}}
+    end
+
+    test "a key the ceiling bounds that its quota leaves out gets the ceiling's, and one it no longer names is kept" do
+      expect_resources(self())
+
+      limits = [
+        %{
+          "type" => "Container",
+          "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+          "default" => %{"memory" => "256Mi"}
+        }
+      ]
+
+      spec = %{
+        "type" => "ephemeral",
+        "quota" => %{"pods" => "5", "count/jobs.batch" => "2"},
+        "limits" => limits
+      }
+
+      assert %{"status" => "True"} = ready(run(:add, ephemeral(spec)))
+
+      assert_received {"ResourceQuota",
+                       %{
+                         "hard" => %{
+                           "pods" => "5",
+                           "count/jobs.batch" => "2",
+                           "requests.cpu" => "2",
+                           "requests.memory" => "4Gi",
+                           "limits.memory" => "8Gi"
+                         }
+                       }}
+    end
+
+    test "without any of its own, the chart's ephemeral ones are applied" do
+      expect_resources(self())
+
+      assert %{"status" => "True"} = ready(run(:add, ephemeral(%{"type" => "ephemeral"})))
+      assert_received {"ResourceQuota", %{"hard" => %{"pods" => "6", "requests.cpu" => "500m"}}}
+    end
+
+    test "above the ceiling are refused, and nothing is made" do
+      for spec <- [
+            %{"type" => "ephemeral", "quota" => %{"pods" => "30"}},
+            %{"type" => "ephemeral", "quota" => %{"requests.storage" => "1Ti"}},
+            %{
+              "type" => "ephemeral",
+              "quota" => %{"limits.memory" => "1Gi"},
+              "limits" => [
+                %{
+                  "type" => "Container",
+                  "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+                  "default" => %{"memory" => "256Mi"},
+                  "max" => %{"memory" => "2Gi"}
+                }
+              ]
+            },
+            %{"type" => "production", "quota" => %{"pods" => "1"}},
+            # Limits with no quota to hold them to are not taken for the chart's.
+            %{"type" => "ephemeral", "limits" => []}
+          ] do
+        result = run(:add, ephemeral(spec))
+
+        assert %{"status" => "False", "reason" => "QuotaRefused", "message" => message} =
+                 ready(result),
+               inspect(spec)
+
+        assert message =~ "quota"
+      end
+    end
+  end
+
   test "periodic reconciliation finds everything in place, and publishes no event" do
     KubeMock
     |> expect(:create, 2, fn _conn, _manifest -> {:error, :already_exists} end)

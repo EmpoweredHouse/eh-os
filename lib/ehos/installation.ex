@@ -17,8 +17,9 @@ defmodule Ehos.Installation do
   require Logger
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Cluster.Quantity
   alias Ehos.Environments
-  alias Ehos.Installation.{Cluster, Quantity}
+  alias Ehos.Installation.Cluster
 
   @environment_label Ehos.Cluster.environment_label()
   @application_label Ehos.Cluster.application_label()

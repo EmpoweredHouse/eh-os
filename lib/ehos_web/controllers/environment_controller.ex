@@ -189,7 +189,10 @@ defmodule EhosWeb.EnvironmentController do
       type: env.type,
       application: env.application && env.application.name,
       template: env.template && env.template.name,
-      expires_at: env.expires_at
+      expires_at: env.expires_at,
+      # D-98: what an ephemeral one got when it was made; null for production's, the chart's.
+      quota: env.quota,
+      limits: env.limits
     }
   end
 

@@ -49,9 +49,16 @@ names exist, and the record keeps what they gave.
 | `GET /api/v1/resources` | 200 `{"resources": [{"name", "kind", "provider", "version", "serves"}]}`; `serves` is `production`, `non_production` or null |
 | `POST /api/v1/resources/:name/classify` `{"serves"}` | 200 `{"resource": ...}`; set once |
 
-An environment is `{"name", "type", "application", "template", "expires_at"}`: the last three are
-null for a production environment, and `expires_at` is when an ephemeral one is removed unless it
-is extended. The installation sets how long one lives by default (24 hours), the longest it may be
+An environment is `{"name", "type", "application", "template", "expires_at", "quota", "limits"}`:
+all but the first two are null for a production environment, and `expires_at` is when an ephemeral
+one is removed unless it is extended. `quota` and `limits` are the `ResourceQuota` and `LimitRange`
+its namespace got when it was made: its template's over the installation's (D-98); null for an
+ephemeral environment made before D-98, which gets the installation's ephemeral ones. A key the
+chart adds to the ceiling later reaches every ephemeral namespace at the ceiling's value, and one it
+drops stays in the namespaces that have it. If the chart lowers a ceiling's value below what an
+environment was given, the operator refuses its object (`QuotaRefused`, in its status) and
+realises nothing more of it: its namespace keeps what it had, its quota and its network rules
+included, until it is removed. The installation sets how long one lives by default (24 hours), the longest it may be
 given at once (7 days), and how many ephemeral environments there may be for one application (3)
 and in all (6). An application that is not there is `no_application` only to whoever holds
 `ehos.application.deploy` at the whole platform, and `forbidden` to anyone else, so asking tells
@@ -84,13 +91,25 @@ template is named by its name, and the resource it names for a kind of need by t
 | --- | --- |
 | `GET /api/v1/environment-templates` | 200 `{"templates": [...]}`, those not removed, by name |
 | `GET /api/v1/environment-templates/:name` | 200 `{"template": ...}`; 404 `not_found` |
-| `POST /api/v1/environment-templates` `{"name", "seed_profile"?, "default"?}` | 201 `{"template": ...}`; one made the default takes that place from the one that had it |
-| `PATCH /api/v1/environment-templates/:name` `{"seed_profile"?, "default"?}` | 200 `{"template": ...}` |
+| `POST /api/v1/environment-templates` `{"name", "seed_profile"?, "default"?, "quota"?, "limits"?}` | 201 `{"template": ...}`; one made the default takes that place from the one that had it |
+| `PATCH /api/v1/environment-templates/:name` `{"seed_profile"?, "default"?, "quota"?, "limits"?}` | 200 `{"template": ...}` |
 | `DELETE /api/v1/environment-templates/:name` | 200 `{"template": {"name"}}`; its name is free again, and environments made from it keep what they were made with |
 | `POST /api/v1/environment-templates/:name/bindings` `{"resource"}` | 201 `{"binding": {"kind", "resource"}}`, in place of the one it named for that kind |
 | `DELETE /api/v1/environment-templates/:name/bindings/:kind` | 200 `{"binding": {"kind"}}`; 404 when it names no resource of that kind |
 
-A template is `{"name", "seed_profile", "default", "bindings": [{"kind", "resource"}]}`. Naming a
+A template is `{"name", "seed_profile", "default", "quota", "limits", "bindings": [{"kind",
+"resource"}]}`. `quota` is a `ResourceQuota`'s `hard`, such as `{"pods": "10", "limits.memory":
+"4Gi"}`, merged key by key over the installation's ephemeral quota; `limits` is a `LimitRange`'s
+`limits`, which replaces the installation's whole: items of type `Container` with `defaultRequest`,
+`default`, `max` or `min`, each naming `cpu` or `memory`. Each is null for the installation's, and
+`null` in a `PATCH` gives it back. The result must be at most the installation's ceiling, key by key,
+naming only keys the ceiling names; a key the ceiling names that the quota leaves out takes the
+ceiling's value. The limits must be what the API server takes, `min` ≤ `defaultRequest` ≤ `default`
+≤ `max` of each resource; give a default for each `requests.*` and `limits.*` key the quota bounds,
+since a container naming none would be refused; and give no container more than the quota allows.
+Anything else is refused as 422 `invalid`, with the field's reason. `{}` and `[]` are the
+installation's, as null. A change to anything else in a template is taken even when its quota is
+above a ceiling the chart lowered since. Naming a
 resource serving production is refused as `across_the_line`, and one whose class is not set as
 `not_classified`. A template made the default while another decision made a different one the
 default is refused as 409 `default_taken`; trying again takes the place from it.
@@ -103,6 +122,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 404 | `not_found`, `no_application`, `no_template` | No environment, resource, application, template or binding of that name or id; `no_template` also when none is named and the installation has no default |
 | 409 | `in_use` | Removing an environment something still names: deployments, role bindings, versions, resource bindings |
 | 409 | `too_many_for_application`, `too_many_ephemeral` | The application, or the installation, has as many ephemeral environments as the installation allows |
+| 409 | `template_above_ceiling` | The template's quota or limits are more than the installation's ceiling now allows (the chart lowered it after the template was set); the decision's record names the template and why. Change the template first |
 | 409 | `being_removed` | An environment of that name is still being removed from the cluster; try again shortly |
 | 409 | `already_set`, `not_classified`, `used`, `schema_taken`, `conflict` | A resource's class is set already, or not yet; a binding a deployment used; a schema's name another binding's; a binding that changed meanwhile |
 | 409 | `default_taken` | Another decision made a different template the default meanwhile; trying again takes the place from it |

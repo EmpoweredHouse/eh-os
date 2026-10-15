@@ -118,7 +118,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_EPHEMERAL
-            value: '{"defaultHours":12,"maxHours":48,"perApplication":3,"perInstallation":6}'
+            value: '{"ceiling":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"},"defaultHours":12,"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"1Gi"},"type":"Container"}],"maxHours":48,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
 
   - it: refuses an ephemeral setting that is not a whole number from 1
     set:
@@ -126,6 +126,220 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "environments.ephemeral.perApplication must be a whole number from 1"
+
+  # D-98: an ephemeral environment's quota is held to the ceiling, by default production's quota,
+  # in the chart as the governance plane and the operator hold it at start.
+  - it: refuses an ephemeral quota above the ceiling
+    set:
+      environments.ephemeral.quota.pods: 30
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.quota.pods must be at most the ceiling's 20"
+
+  - it: compares quantities as Kubernetes does, across units
+    set:
+      environments:
+        ephemeral:
+          quota:
+            requests.memory: 4097Mi
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.quota.requests.memory must be at most the ceiling's 4Gi"
+
+  - it: refuses an ephemeral quota key the ceiling does not name
+    set:
+      environments:
+        ephemeral:
+          quota:
+            requests.storage: 1Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.quota.requests.storage is not a key environments.ephemeral.ceiling names"
+
+  - it: refuses an ephemeral quota that is not a quantity
+    set:
+      environments:
+        ephemeral:
+          quota:
+            requests.cpu: half
+    asserts:
+      - failedTemplate:
+          errorPattern: 'environments.ephemeral.quota.requests.cpu: "half" is not a quantity'
+
+  # As `helm upgrade --reuse-values` from a release before D-98's quota leaves them.
+  - it: names --reuse-values when the ephemeral quota or limits are unset
+    set:
+      environments.ephemeral.quota: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.quota is required; `helm upgrade --reuse-values`"
+
+  - it: names --reuse-values when the ephemeral limits are unset
+    set:
+      environments.ephemeral.limits: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.limits is required; `helm upgrade --reuse-values`"
+
+  - it: refuses ephemeral limits that are not a container's
+    set:
+      environments.ephemeral.limits:
+        - type: Pod
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.limits holds items of type Container only"
+
+  - it: refuses a container's max.memory above the ephemeral quota's limits.memory
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          max:
+            memory: 3Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's max.memory is more than the quota's limits.memory"
+
+  - it: refuses ephemeral limits the API server would refuse, a default above its max
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          defaultRequest:
+            cpu: 100m
+            memory: 256Mi
+          default:
+            memory: 1Gi
+          max:
+            memory: 512Mi
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's default.memory is more than its max"
+
+  - it: refuses ephemeral limits that give no default a quota's key needs
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          default:
+            memory: 512Mi
+    asserts:
+      - failedTemplate:
+          errorPattern: "give no default for requests.cpu, which the quota bounds"
+
+  - it: refuses a limits key of another kind, as the governance plane would at start
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          maxLimitRequestRatio:
+            cpu: "10"
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's maxLimitRequestRatio is not one of defaultRequest, default, max, min"
+
+  - it: takes a number from a values file, a fraction and a whole number of bytes alike
+    set:
+      environments:
+        ephemeral:
+          quota:
+            requests.cpu: 0.5
+            requests.memory: 1073741824
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
+          pattern: '"requests.cpu":0.5,"requests.memory":1073741824'
+
+  - it: holds a zero in limits to the order, as the processes do
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          defaultRequest:
+            cpu: 100m
+            memory: 256Mi
+          default:
+            memory: 512Mi
+          max:
+            cpu: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's defaultRequest.cpu is more than its max"
+
+  - it: holds a default with no default request to the quota's requests, as Kubernetes copies it
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          default:
+            cpu: "1"
+            memory: 512Mi
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's defaultRequest.cpu is more than the quota's requests.cpu"
+
+  - it: takes a max alone, which defaults the default and the default request, as Kubernetes does
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          max:
+            cpu: 100m
+            memory: 256Mi
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
+          pattern: '"limits":\[\{"max"'
+
+  - it: holds a container's min to the quota's requests, as every container asks for at least it
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          min:
+            memory: 2Gi
+          defaultRequest:
+            cpu: 100m
+            memory: 512Mi
+          default:
+            memory: 2Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "a container's min.memory is more than the quota's requests.memory"
+
+  - it: refuses limits that are not a list
+    set:
+      environments.ephemeral.limits:
+        a:
+          type: Container
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.limits is not a list"
+
+  - it: refuses a quantity larger than EHOS holds
+    set:
+      environments.ephemeral.ceiling:
+        limits.memory: 9Pi
+    asserts:
+      - failedTemplate:
+          errorPattern: 'environments.ephemeral.ceiling.limits.memory: "9Pi" is more than EHOS holds'
+
+  - it: takes a ceiling of its own, which a quota may reach and production's does not bound
+    set:
+      environments:
+        ephemeral:
+          ceiling:
+            requests.cpu: "1"
+            requests.memory: 2Gi
+            limits.memory: 4Gi
+            pods: "40"
+          quota:
+            pods: "40"
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
+          pattern: '"ceiling":\{"limits.memory":"4Gi","pods":"40","requests.cpu":"1","requests.memory":"2Gi"\}.*"quota":\{"limits.memory":"2Gi","pods":"40"'
 
   - it: refuses a fraction of an hour
     set:
@@ -632,7 +846,7 @@ tests:
             - name: EHOS_INSTALLATION
               value: "{}"
             - name: EHOS_EPHEMERAL
-              value: '{"defaultHours":24,"maxHours":168,"perApplication":3,"perInstallation":6}'
+              value: '{"ceiling":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"},"defaultHours":24,"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"1Gi"},"type":"Container"}],"maxHours":168,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
             - name: EHOS_DATA_RESOURCES
               value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18}]'
             - name: DATABASE_URL

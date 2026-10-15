@@ -63,9 +63,10 @@ defmodule Ehos.Operator.EnvironmentController do
     result =
       with {:ok, axn} <- hold(axn),
            {:ok, settings} <- settings(),
+           {:ok, quota, limits} <- Environment.resources(axn.resource["spec"] || %{}, settings),
            :ok <- make_namespace(axn.conn, name),
            :ok <- make_role_binding(axn.conn, name, settings),
-           :ok <- apply_contents(axn.conn, Environment.contents(name, settings)),
+           :ok <- apply_contents(axn.conn, Environment.contents(name, settings, quota, limits)),
            :ok <- pull_credential(axn.conn, name, settings) do
         {:ok, axn}
       else
