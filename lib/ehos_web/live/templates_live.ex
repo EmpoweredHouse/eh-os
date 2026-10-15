@@ -196,7 +196,7 @@ defmodule EhosWeb.TemplatesLive do
         id={"#{@id}-#{String.replace(key, ".", "-")}"}
         type="text"
         label={key}
-        value={@quota[key]}
+        value={shown(@quota[key])}
         placeholder={@defaults[key]}
         autocomplete="off"
       />
@@ -379,6 +379,10 @@ defmodule EhosWeb.TemplatesLive do
   end
 
   defp limits_given(other), do: other
+
+  # A field shows what was typed back, and nothing a crafted request sent that is not text.
+  defp shown(value) when is_binary(value) or is_number(value), do: value
+  defp shown(_other), do: nil
 
   defp quota_text(nil), do: "The installation's"
 
