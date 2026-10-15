@@ -64,7 +64,7 @@ defmodule Ehos.Cluster.IsolationTest do
 
   # One test for each record: ExUnit selects `--only evidence:ID` by one tag value.
   @tag evidence: "D-98"
-  test "an ephemeral environment of ledger's gets a credential for itself, which production refuses",
+  test "ledger's ephemeral environment gets a credential of its own, which production refuses",
        %{credentials: credentials, ephemeral: ephemeral} do
     # Made as D-98 makes one: ledger's own, ephemeral; and each credential is for ledger in the
     # environment it was issued for, which is all that tells them apart (D-64).

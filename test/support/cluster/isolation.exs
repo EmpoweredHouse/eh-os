@@ -11,14 +11,14 @@
 #   as ledger in the production environment `production`, served by `shared` (environment.exs).
 #   Prints the deployment.
 # - `"credentials"`, with `production`, `ephemeral`, `template` and `manifest`: removes the
-#   ephemeral environments `isolation-pr-*` of ledger's that an interrupted run left, since an
-#   application may have only a few; makes `ephemeral`, an ephemeral environment of ledger's
-#   (D-98), from the template `template`, which it makes when there is none; puts ledger's version
-#   in force there as it is in `production`; binds one person, `clerk@isolation.test`, invited on
-#   the first run, `ledger.clerk` in both, and issues them a credential for each with the function
-#   sign-in calls, as their pages there would get one (D-64). Prints both tokens. Nothing is
-#   deployed in `ephemeral`: what is tested is the credential its pages get, which needs no
-#   workload.
+#   ephemeral environments `isolation-pr-*` of ledger's that an interrupted run left over 15
+#   minutes ago, since an application may have only a few; makes `ephemeral`, an ephemeral
+#   environment of ledger's (D-98), from the template `template`, which it makes when there is
+#   none; puts ledger's version in force there as it is in `production`; binds one person,
+#   `clerk@isolation.test`, invited on the first run, `ledger.clerk` in both, and issues them a
+#   credential for each with the function sign-in calls, as their pages there would get one
+#   (D-64). Prints both tokens. Nothing is deployed in `ephemeral`: what is tested is the
+#   credential its pages get, which needs no workload.
 # - `"remove"`, with `ephemeral`: removes that environment, as its application's deployer would.
 #   Prints whether it was, or why it was refused, so a test's exit does not fail on it.
 
@@ -28,8 +28,8 @@ alias Ehos.Applications
 alias Ehos.Credentials
 alias Ehos.Credentials.Keys
 alias Ehos.Deployments
-alias Ehos.Environments.Environment
 alias Ehos.Environments
+alias Ehos.Environments.Environment
 alias Ehos.Environments.Templates
 alias Ehos.Repo
 alias Ehos.RoleBindings
@@ -66,15 +66,24 @@ given = Map.new(binding())
           {:ok, version, _created_or_known} =
             Applications.submit_manifest(admin, given.manifest)
 
+          # Older than a run may last (the test's module timeout), so no running one loses its own;
+          # one that cannot be removed is left to expire, and named if a new one is then refused.
+          started_before = DateTime.add(DateTime.utc_now(), -15, :minute)
+
           leftovers =
             for %Environment{type: :ephemeral, name: "isolation-pr-" <> _run} = environment <-
                   Environments.list_environments(),
                 environment.application_id == version.application_id,
+                DateTime.before?(environment.inserted_at, started_before),
                 do: environment
 
-          for environment <- leftovers do
-            {:ok, _removed} = Environments.remove(admin, environment, environment.name)
-          end
+          kept =
+            for environment <- leftovers,
+                match?(
+                  {:error, _refused},
+                  Environments.remove(admin, environment, environment.name)
+                ),
+                do: environment.name
 
           template =
             Templates.get_template_by_name(given.template) ||
@@ -93,7 +102,8 @@ given = Map.new(binding())
                 environment
 
               {:error, reason} ->
-                raise "the ephemeral environment was refused: #{inspect(reason)}"
+                raise "the ephemeral environment was refused: #{inspect(reason)}; " <>
+                        "leftovers not removed: #{inspect(kept)}"
             end
 
           {:ok, _in_force} = Applications.activate(admin, version, ephemeral)

@@ -150,10 +150,10 @@ defmodule Ehos.FirstDeployment do
   @doc """
   Sends a command to ledger at its address, `host` (production's by default), through the
   cluster's ingress at this machine's port 443, with that server name, verified against the
-  cluster's CA (D-62). Traefik answers its own 404 until it has read the route, and 503 while the Service has
-  no ready endpoint, and serves its own certificate for a moment after the route's Secret appears:
-  those are retried, a minute at most. Any other answer or error is not, since ledger may have
-  decided the command.
+  cluster's CA (D-62). Traefik answers its own 404 until it has read the route, and 503 while the
+  Service has no ready endpoint, and serves its own certificate for a moment after the route's
+  Secret appears: those are retried, a minute at most. Any other answer or error is not, since
+  ledger may have decided the command.
   """
   @spec command(String.t() | nil, String.t(), map(), String.t()) :: {pos_integer(), term()}
   def command(token, capability, body, host \\ @host) do
