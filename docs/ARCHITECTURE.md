@@ -948,8 +948,9 @@ a migration that passed on seeded data can still fail on production volume.
 
 **Production is reached by promotion, not by deployment.** Promotion is where the accountable role
 approves the changed contract version, having watched it run, and where an expanded set of
-permissions gets its separate approval. The collision check runs again. Where the approval is stored
-is open ([G-17](ADR.md#g-17)).
+permissions gets its separate approval. The collision check runs again. For a deployment, the
+approval is stored in the promotion itself, a record of its own approved by the application's process
+owner ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)); for a contract version it is still open ([G-17](ADR.md#g-17)).
 
 In the cluster, a deployment is an `EhosDeployment` naming an application, an environment and an
 image digest; the governance plane writes its spec and the operator writes its status
@@ -1389,17 +1390,21 @@ meaning. §5.5 says when the approval is created. Where it is stored is **open**
 
 ### Deployment
 
-`pending → verifying → verified → trialled → approved → activating → active → superseded`, with
-`failed` reachable from any pre-active state and `rolled_back` from `active`. An ephemeral deployment
-stops at `trialled` and expires there. Built so far: `pending → activating → active → superseded`, with
-`failed`, and `withdrawn` for a deployment taken down with its ephemeral environment
+`pending → verifying → verified → activating → active → superseded`, with `failed` reachable from
+any pre-active state, `rolled_back` from `active`, and `withdrawn` for a deployment taken down with its
+ephemeral environment
 ([D-100](adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).
+A deployment that is `active` in an ephemeral environment is a **candidate**, which is what being
+trialled means. A deployment to production is decided only when a promotion of a candidate is
+approved, and the promotion, a record of its own, holds `requested → approved | refused | withdrawn`
+([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). Built so far: `pending → activating → active → superseded`, with `failed` and
+`withdrawn`; `verifying` and `verified` come with D-16's build stage.
 
 Each state is a distinct answer to "what is running, and what was checked", and a failed verification
 has to be tellable from a failed activation. `verified` is what puts a candidate on the list of
-things that could be promoted, and `approved` is where the accountable role's signature attaches. The
-same artifact digest carries through all of them, which is what makes promotion a state change rather
-than a second build. When the governance plane activates a deployment it writes it to the cluster as
+things that could be promoted, and the promotion's approval is where the accountable role's signature
+attaches. The same artifact digest carries through the candidate, its promotion and the production
+deployment, which is what makes promotion a decision about a digest rather than a second build. When the governance plane activates a deployment it writes it to the cluster as
 an `EhosDeployment`, and `active` is confirmed by the operator's status, not assumed.
 
 ### Environment
