@@ -315,7 +315,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       refute has_element?(view, "#remove-environment")
     end
 
-    # D-53, D-105: what is deployed there (an ephemeral environment: production is reached by promotion), to whom its application's page would show it.
+    # D-53, D-105: what is deployed there, to whom its application's page would show it. An
+    # ephemeral environment, since production is reached by promotion.
     test "shows what is deployed there to those who may see it, and to no one else",
          %{conn: conn} do
       environment = environment_fixture()

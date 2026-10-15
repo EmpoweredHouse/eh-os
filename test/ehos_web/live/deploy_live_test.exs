@@ -61,7 +61,12 @@ defmodule EhosWeb.DeployLiveTest do
 
   test "offers the environments a person may deploy to, the one named first", c do
     staging = environment_fixture()
+    production = environment_fixture(%{type: "production"})
     {:ok, view, _html} = live(c.conn, ~p"/deploy?environment=#{staging.name}")
+
+    # D-105: production is reached only by promotion, which the page says.
+    refute has_element?(view, "#deploy-form option[value='#{production.name}']")
+    assert has_element?(view, "#production-by-promotion")
 
     assert has_element?(view, "#deploy-form option[value='#{c.target.name}']")
     assert has_element?(view, "#deploy-form option[value='#{staging.name}'][selected]")

@@ -37,6 +37,11 @@ defmodule EhosWeb.DeployLive do
         </:subtitle>
       </.header>
 
+      <p id="production-by-promotion" class="text-sm text-fg-secondary">
+        Production is reached only by promotion: deploy a candidate to an ephemeral environment of
+        its application, try it there, then promote it from the application's page (D-105).
+      </p>
+
       <p :if={@environments == []} id="no-environments" class="text-sm">
         There is no environment you may deploy to.
       </p>

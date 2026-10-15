@@ -28,8 +28,6 @@ GitHub (`docs/releases.md`).
     what its approval binds to, what production would refuse, and what was not verified. It is
     then approved, refused with a reason, or withdrawn. A process owner finds what waits for them
     under **Promotions** (`/promotions`).
-  - **Deploying straight to production still works in this release.** Production is reached only
-    by promotion once Stage 8's step 4 closes.
 
 - An application's secrets: the credentials it needs, such as a mail server's password, set in
   each environment, or as a template's default for its ephemeral environments, on its page's
@@ -66,6 +64,19 @@ GitHub (`docs/releases.md`).
   (D-98, #468).
 
 ### Changed
+
+- **Breaking:** a deployment straight to a production environment is refused,
+  `promotion_required`, through the console, `/api/v1/deployments` and `ehosctl deploy` alike, the
+  first deployment included. Production is reached only by promoting a candidate (D-105, #515).
+  - The deploy page offers no production environment.
+  - D-53's interim is over.
+- **A second PostgreSQL instance, `trial`, in the chart's defaults** (D-108).
+  - It is for non-production environments, so a candidate with a database has somewhere to run.
+  - Its requests are 50m and 128 Mi, with a limit of 256 Mi; an installation that needs none
+    removes it from `dataResources.postgres`.
+  - **An upgraded installation** gets it unclassified. Classify it *non-production* and choose it
+    as a template's postgres before promoting an application with a database
+    (`docs/INSTALLING.md`, step 5).
 
 - An `EhosEnvironment`'s `spec.type` cannot change once it is written: the API server refuses an
   object that moves from production to ephemeral or back, since the operator seeds and drops data

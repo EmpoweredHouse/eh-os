@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by D-105
 date: 2026-09-29
 decision-makers: [Emil]
 consulted: []
 ---
 
 # D-53 · Until Stage 8, a deployment goes straight to production by digest, without the trial in an ephemeral environment that D-16 requires
+
+Superseded by [D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md): production is reached only by promoting a candidate.
 
 A deliberate, temporary deviation from [D-16](../ADR.md#d-16) and from the rule "Nothing is
 verified in production" ([ARCHITECTURE.md, Rules](../ARCHITECTURE.md#rules-and-where-each-is-enforced)).

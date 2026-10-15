@@ -11,6 +11,7 @@ defmodule Ehos.DeploymentDecisionsTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.Applications.Manifest
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
@@ -195,6 +196,25 @@ defmodule Ehos.DeploymentDecisionsTest do
   end
 
   describe "a deployment refused" do
+    # D-105: production is reached only by promoting a candidate, the first time included.
+    @tag evidence: "D-105"
+    test "straight to a production environment, before the document is read, and recorded", c do
+      production = environment_fixture(%{type: "production"})
+      default_binding_fixture(production, resource_fixture(serves: :production))
+
+      assert Deployments.deploy(c.admin, production, @image, "not even a manifest") ==
+               {:error, :promotion_required}
+
+      assert [%Event{reason: "promotion_required", details: %{"environment" => name}}] =
+               Repo.all(
+                 from e in Event,
+                   where: e.action == "deployment.deploy" and e.outcome == :refused
+               )
+
+      assert name == production.name
+      refute Repo.exists?(from d in Deployment, where: d.environment_id == ^production.id)
+    end
+
     @tag evidence: "D-98"
     test "to an ephemeral environment of another application, before anything is bound", c do
       other = Repo.insert!(%Ehos.Applications.Application{name: "other"})
@@ -548,7 +568,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     test "is never seeded in production, whatever its manifest says", c do
       target = environment_fixture(%{type: "production"})
       default_binding_fixture(target, resource_fixture(serves: :production))
-      {:ok, parsed} = Ehos.Applications.Manifest.parse(Jason.encode!(seeding()))
+      {:ok, parsed} = Manifest.parse(Jason.encode!(seeding()))
 
       assert {:ok, {:ok, deployment, _entry}} =
                Repo.transact(fn ->

@@ -26,8 +26,8 @@ tests:
 
   - it: makes each instance a Cluster with superuser access off, apps owned by apps_owner
     documentSelector:
-      path: kind
-      value: Cluster
+      path: metadata.name
+      value: shared
     asserts:
       - equal:
           path: metadata.name
@@ -60,11 +60,36 @@ tests:
           path: spec.imageName
           pattern: "@sha256:[a-f0-9]{64}$"
 
+  # D-108: by default, a second instance for non-production environments, half of shared's.
+  - it: makes trial, the instance candidates' databases live on, by default
+    documentSelector:
+      path: metadata.name
+      value: trial
+    asserts:
+      - equal:
+          path: kind
+          value: Cluster
+      - equal:
+          path: metadata.namespace
+          value: ehos-data
+      - equal:
+          path: spec.resources
+          value:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+      - equal:
+          path: spec.enableSuperuserAccess
+          value: false
+
   # CloudNativePG appends `host all all all scram-sha-256`: the chart's rules must refuse first.
   - it: admits application roles to apps only, over TLS, and apps_owner from nowhere
     documentSelector:
       path: kind
       value: Cluster
+      matchMany: true
     asserts:
       - equal:
           path: spec.postgresql.pg_hba
@@ -202,6 +227,7 @@ tests:
         documentSelector:
           path: kind
           value: Cluster
+          matchMany: true
       - equal:
           path: metadata.annotations["helm.sh/resource-policy"]
           value: keep

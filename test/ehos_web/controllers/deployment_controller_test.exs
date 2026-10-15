@@ -69,6 +69,16 @@ defmodule EhosWeb.DeploymentControllerTest do
              Repo.all(from e in Event, where: e.action == "deployment.deploy")
   end
 
+  @tag evidence: "D-105"
+  test "is 409 promotion_required for a production environment, and records it", c do
+    production = environment_fixture(%{type: "production"})
+    conn = deploy(c.conn, c.administrator, %{environment: production.name, image: @image})
+
+    assert %{"error" => "promotion_required", "message" => message} = json_response(conn, 409)
+    assert message =~ "promoting a candidate"
+    assert [%Event{reason: "promotion_required"}] = refusals()
+  end
+
   test "is 403 for a caller who may not deploy there, and records it", c do
     conn = deploy(c.conn, person_fixture(), %{environment: c.target.name, image: @image})
 

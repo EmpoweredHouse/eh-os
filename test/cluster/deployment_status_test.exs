@@ -4,10 +4,11 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
   # becomes active once its pods run its digest, and stays active when the next deployment's
   # rollout stalls, which ends failed while the previous copy answers.
   #
-  # ehos-ledger's image (first_deployment_test.exs) in the environment `fallback`, served by
-  # `shared` as `production` is, through the functions the console calls, in the governance pod
-  # (test/support/cluster/deployments.exs). The stalled deployment's manifest is ledger's with a
-  # readiness path that never answers. The environment stays afterwards, as `production` does, and
+  # ehos-ledger's image (first_deployment_test.exs) in the environment `stall`, ephemeral and of no
+  # application, served by `trial`, through the functions the console calls, in the governance pod
+  # (test/support/cluster/deployments.exs). How a deployment moves is the same in production, where
+  # only a promotion deploys (D-105). The stalled deployment's manifest is ledger's with a
+  # readiness path that never answers. The environment stays afterwards, and
   # the next run deploys there again.
   #
   # Not async: the image is pulled and migrated, and one rollout waits out its progress deadline.
@@ -19,8 +20,8 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
   @manifest "test/support/fixtures/manifests/ledger.v2.json"
   @script "test/support/cluster/deployments.exs"
 
-  @environment "fallback"
-  @host "ledger.fallback.ehos.localhost"
+  @environment "stall"
+  @host "ledger.stall.ehos.localhost"
 
   # The poller writes a pending deployment's objects once it is 30 s old, on a pass every 5 s.
   @written_within 45
@@ -94,7 +95,7 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
     |> Jason.encode!()
   end
 
-  # The spec of ledger's object in `fallback`, or none while it is not there.
+  # The spec of ledger's object in `stall`, or none while it is not there.
   defp spec do
     case kubectl([
            "-n",

@@ -15,6 +15,12 @@
 #   whole platform, which deploy ledger there, register its first version and read the
 #   installation (D-82, D-90), the colleague nothing at the platform. Prints each one's id, address
 #   and password: the password is a credential, and the test never prints it.
+# - `"candidate_environment"`, with `manifest`: ledger's ephemeral environment `ledger-candidate`,
+#   made from the template `candidates`, served by `trial` (environment.exs, D-108), for the
+#   developer's `ehosctl deploy`. Prints its name.
+# - `"promote"`, with `candidate_id`: that deployment, once active, promoted to `production` and
+#   approved by a process owner (environment.exs, D-105), until `ehosctl promote` exists
+#   (EmpoweredHouse/ehos-tools#246). Prints the production deployment's id.
 # - `"bind"`, with `person_id` and `role`: that role of ledger bound to that person in
 #   ledger/production, once ledger is deployed there.
 # - `"credential"`, with `person_id`: a credential for ledger/production issued to that person as
@@ -112,6 +118,20 @@ given = Map.new(binding())
               person.("developer", ["ehos.platform_operator", "ehos.application_administrator"]),
             colleague: person.("colleague", [])
           }
+
+        # D-105: production is reached by promotion; `ehosctl deploy` deploys the candidate.
+        "candidate_environment" ->
+          {environment, _version} = candidate_environment.(admin, given.manifest)
+          %{environment: environment.name}
+
+        "promote" ->
+          candidate = active.(Repo.get!(Ehos.Deployments.Deployment, given.candidate_id))
+          production = served_by_shared.(admin, "production")
+
+          case approved.(admin, candidate, production, fn -> :ok end) do
+            {:ok, deployment} -> %{deployment: deployment.id}
+            {:error, reason} -> raise "the promotion was refused: #{inspect(reason)}"
+          end
 
         "bind" ->
           {application, environment} = ledger_in_production.()

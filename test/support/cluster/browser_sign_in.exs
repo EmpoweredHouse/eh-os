@@ -59,7 +59,7 @@ given = Map.new(binding())
 
           deployments =
             Map.new(given.manifests, fn {name, manifest} ->
-              case Deployments.deploy(admin, environment, given.image, manifest) do
+              case promoted.(admin, environment, given.image, manifest, fn -> :ok end) do
                 {:ok, deployment} ->
                   {name,
                    %{

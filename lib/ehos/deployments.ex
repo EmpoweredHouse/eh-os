@@ -1536,14 +1536,16 @@ defmodule Ehos.Deployments do
 
   @doc """
   The environments `scope` may deploy to, in the order of their names: those its
-  `ehos.application.deploy` reaches. Whether it may deploy a manifest's application there is for
-  `preview/3` to say, once the manifest names it.
+  `ehos.application.deploy` reaches, but production, which is reached only by promotion (D-105).
+  Whether it may deploy a manifest's application there is for `preview/3` to say, once the
+  manifest names it.
   """
   @spec environments(Scope.t() | nil) :: [Environment.t()]
   def environments(scope) do
     held = Authority.scopes(principal(scope), @deploy)
 
     for environment <- Environments.list_environments(),
+        environment.type != :production,
         Enum.any?(held, &reaches?(&1, environment)),
         do: environment
   end
