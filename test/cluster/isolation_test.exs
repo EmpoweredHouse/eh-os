@@ -59,14 +59,17 @@ defmodule Ehos.Cluster.IsolationTest do
         run: run
       )
 
-    %{credentials: credentials}
+    %{credentials: credentials, ephemeral: ephemeral}
   end
 
   @tag evidence: "P-6"
   test "production refuses the credential ledger's pages get in its ephemeral environment",
-       %{credentials: credentials} do
-    # Made as D-98 makes one: ledger's own, ephemeral.
+       %{credentials: credentials, ephemeral: ephemeral} do
+    # Made as D-98 makes one: ledger's own, ephemeral; and each credential is for ledger in the
+    # environment it was issued for, which is all that tells them apart (D-64).
     assert credentials["ephemeral_type"] == "ephemeral"
+    assert audience(credentials["tokens"]["ephemeral"]) == "ledger/#{ephemeral}"
+    assert audience(credentials["tokens"]["production"]) == "ledger/#{@production}"
 
     assert {:ok, %Req.Response{status: 401}} =
              record_entry(credentials["tokens"]["ephemeral"])
@@ -78,6 +81,13 @@ defmodule Ehos.Cluster.IsolationTest do
              record_entry(credentials["tokens"]["production"])
 
     assert status in 200..299, "production's own credential was answered #{status}"
+  end
+
+  # The audience a credential names, read from its claims without verifying them: the test only
+  # tells which environment it was issued for.
+  defp audience(token) do
+    [_header, claims, _signature] = String.split(token, ".")
+    claims |> Base.url_decode64!(padding: false) |> Jason.decode!() |> Map.fetch!("aud")
   end
 
   # A command at ledger in production, through the ingress controller, as a page or a pod reaches
