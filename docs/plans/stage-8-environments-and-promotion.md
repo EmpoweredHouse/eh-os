@@ -15,7 +15,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 1 · Ephemeral environments: who makes them, their expiry, their templates | ☑ merged on 15 October 2026 (`9becfb88`), started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) D-100 and D-101 accepted; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown merged on 14 October 2026 (`29a30b51`); the quota per template merged on 15 October 2026 (`7e96ff02`); the isolation test merged on 15 October 2026 (`e8f75586`); the seed merged on 15 October 2026 (`9becfb88`) | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484, PR #488, PR #497, PR #500 |
 | 2 · OpenBao in the chart | ☑ chart merged on 14 October 2026 (`086a4e55`); run on a 6 GB server on 15 October 2026 (`taxvision`, upgraded to 0.8.0) | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469); PR #475 |
 | 3 · Secrets held by name and scope | ☑ merged on 15 October 2026 (`eaa31dc4`), started on 15 October 2026; D-103 accepted; part 1 (setting values) merged (`7fab0d87`); part 2 (values reach workloads) merged (`eaa31dc4`), after Bandit's advisory skip (PR #511, #510); D-104 amends D-99 | [#503](https://github.com/EmpoweredHouse/eh-os/issues/503); PR #507, PR #511, PR #512 |
-| 4 · A candidate, its approval and its promotion | ◐ started on 15 October 2026; tightened; the record superseding D-53 to be proposed first | [#515](https://github.com/EmpoweredHouse/eh-os/issues/515) |
+| 4 · A candidate, its approval and its promotion | ◐ started on 15 October 2026; tightened; D-105 (supersedes D-53) proposed on branch `docs/d-105-promotion`, waiting for the user's acceptance | [#515](https://github.com/EmpoweredHouse/eh-os/issues/515) |
 | 5 · A deployment identity for CI | ☐ | |
 | 6 · The template deploys a pull request and removes it (ehos-tools) | ☐ | |
 | 7 · The closing test | ☐ | |
@@ -28,7 +28,7 @@ came back unsealed after a restart and the application kept serving while it was
 
 **Next:**
 
-1. Step 4 (#515): the record superseding D-53, proposed to the user with its open questions (the first deployment, where a waiting promotion lives, four eyes' setting, several production environments); then the code.
+1. Step 4 (#515): the user accepts or changes D-105 (branch `docs/d-105-promotion`; the details proposed beyond the user's four decisions, a rollback by promotion among them, are on #515); then its pull request, the work order on #515 and the code.
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
