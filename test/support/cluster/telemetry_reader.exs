@@ -21,23 +21,28 @@ alias Ehos.RoleBindings
 {:ok, keys} = Keys.load(System.fetch_env!("SIGNING_KEYS_DIR"))
 :ok = Keys.put(keys)
 
+# What the prelude may bind besides `run`: `environment`, ledger's environment to bind the reader
+# in (`production` unless given), and `role` (`ehos.application_administrator` unless given);
+# `ehos.platform_operator` is bound at the whole platform (D-102, #495).
+given = Map.new(binding())
+role = Map.get(given, :role, "ehos.application_administrator")
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
     ledger = Applications.get_application_by_name("ledger")
-    production = Environments.get_environment_by_name("production")
+    production = Environments.get_environment_by_name(Map.get(given, :environment, "production"))
     reader = invite.("reader-#{run}@ledger.test")
 
-    {:ok, _binding} =
-      RoleBindings.bind(
-        admin,
-        reader.id,
-        "ehos.application_administrator",
-        {:application, ledger.id, production.id}
-      )
+    scope =
+      if role == "ehos.platform_operator",
+        do: :platform,
+        else: {:application, ledger.id, production.id}
+
+    {:ok, _binding} = RoleBindings.bind(admin, reader.id, role, scope)
 
     {:ok, issued} = Credentials.issue(Scope.for_person(reader), :ehos)
-    Jason.encode!(%{token: issued.token})
+    Jason.encode!(%{token: issued.token, email: reader.email})
   end)
 
 IO.puts("TELEMETRY_READER " <> printed)

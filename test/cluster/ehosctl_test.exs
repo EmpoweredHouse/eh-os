@@ -49,6 +49,7 @@ defmodule Ehos.Cluster.EhosctlTest do
   @moduletag timeout: :timer.minutes(30)
 
   @script "test/support/cluster/ehosctl.exs"
+  @reads "test/support/cluster/telemetry_reads.exs"
   @marker "EHOSCTL"
   @image Ehos.FirstDeployment.image()
   @manifest Ehos.FirstDeployment.manifest()
@@ -255,6 +256,59 @@ defmodule Ehos.Cluster.EhosctlTest do
     assert {renewed["via"], console["via"]} == {"api", "console"}
     assert %{"outcome" => "allowed", "reason" => nil} = renewed
     assert Map.take(renewed, @kept) == Map.take(console, @kept)
+  end
+
+  # Stage 15's closing test (#495, TESTING.md's Stage 15 row): `ehosctl logs` reads what the
+  # console and the API read (P-4). The developer, application administrator and platform operator
+  # at the whole platform, reads ledger's lines and EHOS's own; the colleague, bound nothing in
+  # EHOS, is refused both. Every reading is recorded as `telemetry.read`, without its lines
+  # (FM-16, FM-21, D-102).
+  @tag evidence: "#495"
+  test "logs prints ledger's lines and EHOS's own to the developer, and refuses the colleague both, every reading recorded",
+       %{terminals: terminals, developer: developer, colleague: colleague} do
+    read = fn terminal, args -> run(terminal, ["logs" | args] ++ ["--since", "1h", "--json"]) end
+
+    {status, output} =
+      await("ledger's lines could not be read with ehosctl logs", 120, fn ->
+        case read.(terminals.developer, ["ledger", "--env", @environment]) do
+          {0, output} = read -> if json(output)["lines"] != [], do: read
+          _other -> nil
+        end
+      end)
+
+    assert status == 0, "ehosctl logs exited #{status}:\n#{shown(output)}"
+    %{"lines" => lines} = json(output)
+    assert Enum.all?(lines, &(&1["fields"]["ehos.application"] == "ledger"))
+    assert Enum.all?(lines, &(&1["fields"]["ehos.environment"] == @environment))
+
+    assert {0, platform} = read.(terminals.developer, ["--platform"])
+    assert Enum.all?(json(platform)["lines"], &(&1["fields"]["ehos.application"] == "ehos"))
+
+    for args <- [["ledger", "--env", @environment], ["--platform"]] do
+      {status, output} = read.(terminals.colleague, args)
+      assert status == @refused, "ehosctl logs #{Enum.join(args, " ")} exited #{status}"
+      assert %{"error" => %{"kind" => "refused"}} = json(output)
+    end
+
+    developers = governance_eval!(@reads, "TELEMETRY_READS", email: developer["email"])
+
+    assert Enum.any?(
+             developers,
+             &(&1["outcome"] == "allowed" and &1["application"] == "ledger" and
+                 &1["capability"] == "ehos.telemetry.read" and is_integer(&1["details"]["lines"]))
+           )
+
+    assert Enum.any?(
+             developers,
+             &(&1["outcome"] == "allowed" and &1["capability"] == "ehos.platform_telemetry.read")
+           )
+
+    colleagues = governance_eval!(@reads, "TELEMETRY_READS", email: colleague["email"])
+
+    assert Enum.sort(Enum.map(colleagues, &{&1["outcome"], &1["capability"], &1["via"]})) == [
+             {"refused", "ehos.platform_telemetry.read", "api"},
+             {"refused", "ehos.telemetry.read", "api"}
+           ]
   end
 
   # The colleague's decisions on `ledger.record_entry` in ledger's schema, oldest first.

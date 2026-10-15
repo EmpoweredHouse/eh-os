@@ -13,6 +13,8 @@ defmodule Ehos.Cluster.TelemetryTest do
   @moduletag timeout: :timer.minutes(10)
 
   @store "ehos-telemetry-store"
+  @deployments "test/support/cluster/deployments.exs"
+  @reads "test/support/cluster/telemetry_reads.exs"
   @collector ["-n", "ehos-system", "daemonset/ehos-telemetry-collector"]
 
   # The tenants of D-94: the applications', EHOS's, and the default, where nobody writes.
@@ -187,13 +189,16 @@ defmodule Ehos.Cluster.TelemetryTest do
   end
 
   @tag :tmp_dir
-  # FM-10: losing telemetry loses nothing else. #430: the collector carries on where it stopped, so
-  # what was written while it was down is collected once it is back, and what it had read before
-  # is not read again.
-  test "with the collector and the store stopped, EHOS answers, and what was written meanwhile is collected after",
+  @tag evidence: "FM-10"
+  # FM-10: losing telemetry loses nothing else: EHOS answers, and an application serves and commits
+  # (D-93's confirmation, #495). #430: the collector carries on where it stopped, so what was
+  # written while it was down is collected once it is back, and what it had read before is not
+  # read again.
+  test "with the collector and the store stopped, EHOS answers, ledger commits, and what was written meanwhile is collected after",
        %{
          tmp_dir: dir
        } do
+    %{clerk: clerk} = Ehos.FirstDeployment.deploy!()
     store = ["-n", namespace(), "deployment/#{@store}"]
     before = marker()
     writer!(namespace(), ~s(echo "#{before}"), %{}, dir)
@@ -228,6 +233,10 @@ defmodule Ehos.Cluster.TelemetryTest do
         assert %Req.Response{status: 200} = get("/")
         Process.sleep(1_000)
       end
+
+      # ledger, which logs and sends traces to the stopped collector, decides and commits.
+      assert {200, %{"events" => [%{"type" => "entries.recorded"}]}} =
+               Ehos.FirstDeployment.record_entry(clerk["token"])
 
       writer!(namespace(), ~s(echo "#{meanwhile}"), %{"telemetry-test" => "meanwhile"}, dir)
       # Written to its file before the collector comes back.
@@ -536,7 +545,7 @@ defmodule Ehos.Cluster.TelemetryTest do
        %{tmp_dir: dir} do
     _deployed = Ehos.FirstDeployment.deploy!()
 
-    %{"token" => token} =
+    %{"token" => token, "email" => email} =
       governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
         run: System.unique_integer([:positive])
       )
@@ -579,6 +588,134 @@ defmodule Ehos.Cluster.TelemetryTest do
              read.("/api/v1/applications/billing/environments/production/logs", %{})
 
     assert %{status: 403} = read.("/api/v1/platform/logs", %{})
+
+    # FM-21 (#495): every reading is recorded, accepted with its scope and filters, refused with
+    # the capability it lacked, and never with a line it returned.
+    reads = governance_eval!(@reads, "TELEMETRY_READS", email: email)
+    assert Enum.all?(reads, &(&1["via"] == "api"))
+
+    assert %{"capability" => "ehos.telemetry.read", "environment?" => true, "details" => details} =
+             Enum.find(reads, &(&1["outcome"] == "allowed" and &1["application"] == "ledger"))
+
+    # How many lines, not which: the filters as given are kept, a line's text never is.
+    assert is_integer(details["lines"])
+
+    assert Map.keys(details) --
+             [
+               "lines",
+               "since",
+               "after",
+               "grep",
+               "image",
+               "limit",
+               "application",
+               "environment",
+               "follow"
+             ] == []
+
+    assert Enum.any?(
+             reads,
+             &(&1["outcome"] == "refused" and &1["capability"] == "ehos.telemetry.read" and
+                 &1["application"] == nil)
+           ),
+           "the refusal of billing's lines was not recorded"
+
+    assert Enum.any?(
+             reads,
+             &(&1["outcome"] == "refused" and &1["capability"] == "ehos.platform_telemetry.read")
+           ),
+           "the refusal of EHOS's own lines was not recorded"
+  end
+
+  # D-102 (#489, #495): the platform operator reads EHOS's own lines through the API, and no
+  # application's; whoever reads EHOS's own needs ehos.platform_telemetry.read, at the platform.
+  @tag :tmp_dir
+  @tag evidence: "D-102"
+  test "the platform operator reads EHOS's own lines through the API, and no application's", %{
+    tmp_dir: dir
+  } do
+    _deployed = Ehos.FirstDeployment.deploy!()
+    marker = marker()
+    writer!(namespace(), ~s(echo "#{marker}"), %{}, dir)
+    assert [_line] = await_lines(@platform, marker)
+
+    %{"token" => token} =
+      governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
+        run: System.unique_integer([:positive]),
+        role: "ehos.platform_operator"
+      )
+
+    read = fn path ->
+      {:ok, response} =
+        request(path <> "?" <> URI.encode_query(%{"grep" => marker, "since" => "1h"}),
+          headers: [{"authorization", "Bearer #{token}"}]
+        )
+
+      response
+    end
+
+    assert %{status: 200, body: %{"lines" => [line]}} = read.("/api/v1/platform/logs")
+    assert line["fields"]["ehos.application"] == "ehos"
+
+    assert %{status: 403} = read.("/api/v1/applications/ledger/environments/production/logs")
+  end
+
+  # #495, step 7's first point: a person bound on ledger in an environment deploys a version that
+  # fails at start, and reads why through the API, which the console's Logs view and `ehosctl logs`
+  # read through too (P-4). ledger's manifest with a migration that says why it fails and exits:
+  # the init container's line is the pod's, so its application's. The deployment is left failing;
+  # the next run deploys there again.
+  @tag :tmp_dir
+  @tag evidence: "#495"
+  test "a person reads why the version they deployed fails at start", %{tmp_dir: _dir} do
+    _deployed = Ehos.FirstDeployment.deploy!()
+    environment = "logs-failing"
+    marker = marker()
+
+    manifest =
+      Ehos.FirstDeployment.manifest()
+      |> File.read!()
+      |> Jason.decode!()
+      |> put_in(
+        ["needs", "database", "migrate"],
+        ["/bin/sh", "-c", "echo 'ledger cannot start: #{marker}'; exit 1"]
+      )
+      |> Jason.encode!()
+
+    %{"state" => state} =
+      governance_eval!(@deployments, "DEPLOYMENTS",
+        action: "deploy",
+        environment: environment,
+        image: Ehos.FirstDeployment.image(),
+        manifest: manifest
+      )
+
+    assert state in ["pending", "activating"]
+
+    %{"token" => token} =
+      governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
+        run: System.unique_integer([:positive]),
+        environment: environment
+      )
+
+    path =
+      "/api/v1/applications/ledger/environments/#{environment}/logs?" <>
+        URI.encode_query(%{"grep" => marker, "since" => "1h"})
+
+    line =
+      await("the failing migration's line could not be read through the API", 180, fn ->
+        {:ok, response} = request(path, headers: [{"authorization", "Bearer #{token}"}])
+
+        case response do
+          %{status: 200, body: %{"lines" => [line | _]}} -> line
+          _other -> nil
+        end
+      end)
+
+    assert line["message"] =~ "ledger cannot start: #{marker}"
+    assert line["fields"]["ehos.application"] == "ledger"
+    assert line["fields"]["ehos.environment"] == environment
+    assert line["fields"]["k8s.container.name"] == "migrate"
   end
 
   # D-97: the same person follows ledger's lines through the API, as server-sent events through
