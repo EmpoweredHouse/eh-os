@@ -14,7 +14,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
 | 1 · Ephemeral environments: who makes them, their expiry, their templates | ☑ merged on 15 October 2026 (`9becfb88`), started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) D-100 and D-101 accepted; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown merged on 14 October 2026 (`29a30b51`); the quota per template merged on 15 October 2026 (`7e96ff02`); the isolation test merged on 15 October 2026 (`e8f75586`); the seed merged on 15 October 2026 (`9becfb88`) | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484, PR #488, PR #497, PR #500 |
 | 2 · OpenBao in the chart | ☑ chart merged on 14 October 2026 (`086a4e55`); run on a 6 GB server on 15 October 2026 (`taxvision`, upgraded to 0.8.0) | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469); PR #475 |
-| 3 · Secrets held by name and scope | ☐ | |
+| 3 · Secrets held by name and scope | ◐ started on 15 October 2026; the record first | [#503](https://github.com/EmpoweredHouse/eh-os/issues/503) |
 | 4 · A candidate, its approval and its promotion | ☐ | |
 | 5 · A deployment identity for CI | ☐ | |
 | 6 · The template deploys a pull request and removes it (ehos-tools) | ☐ | |
@@ -28,7 +28,7 @@ came back unsealed after a restart and the application kept serving while it was
 
 **Next:**
 
-1. Step 3, secrets held by name and scope: tighten it in this plan, then open its issue (`ehos-dev:stage-issue`).
+1. Step 3 (#503): the record of who may manage an application's secrets, proposed to the user; then `needs.secrets` in `ehos.yaml/v4`, the metadata and the write to OpenBao.
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
@@ -197,21 +197,31 @@ test, with the network path through the ingress controller named in the record.
 
 ### 3 · Secrets held by name and scope
 
-- `ehos.yaml` v4 with `needs.secrets`: a name and an optional pinned version (ARCHITECTURE §5.1).
-- A secret's metadata in EHOS (organization, environment, application, name, versions, last
-  rotation, the template default it falls back to) and its value in OpenBao; set and rotate through
-  the console, `/api/v1` and `ehosctl secret set|rotate|list`, none of which returns a value
-  (FM-24); every action recorded without the value.
-- Resolution in layers at deployment: the environment's value, then its template's default, then
-  nothing; production only ever its own (FM-23); an unresolved name refuses the deployment, recorded
-  (as FM-28).
-- The operator puts the resolved versions into a Secret in the environment's namespace and the
-  workload's environment; a rotation makes a new version and a pinned workload keeps the old (FM-25).
-- A capability for setting an application's secrets, and who holds it, in the record.
-- Tests: FM-23, FM-24, FM-25; a name the workload has no binding for not given to it; a deployment
-  refused for an unresolved name.
-- Depends on step 2, and on step 1 for templates' defaults. Ends with an application given an SMTP
-  password in production and a sandbox key in an ephemeral environment from its template.
+D-99 decided where a value lives and how it reaches a workload; this step builds it on step 2's
+OpenBao.
+
+- The record first: who may set, rotate and list an application's secrets (a capability of its own,
+  and the roles that hold it), and a template's defaults.
+- `needs.secrets` in `ehos.yaml/v4`, which EHOS has not released yet, so the seed's v4 is extended
+  rather than a v5 made (D-98): each a name and an optional pinned version (ARCHITECTURE §5.1); a
+  name that would collide with D-56's variables refused.
+- A secret's metadata in EHOS (environment or template, application, name, versions with when and by
+  whom, the path) and its value in OpenBao, written by the governance plane alone (D-99). Set, rotate
+  and list through the console, `/api/v1` and `ehosctl secret set|rotate|list`, none of which
+  returns a value (FM-24); every action recorded without the value.
+- Resolution at deployment: the environment's value, then its template's default, then nothing;
+  production only ever its own (FM-23); a name that does not resolve refuses the deployment,
+  recorded (as FM-28). The `EhosDeployment` carries references, never values.
+- The operator reads the resolved versions into one immutable Secret in the environment's namespace
+  and gives each to the workload as a variable; a rotation makes a new version, and a pinned workload
+  keeps the old (FM-25). D-56 is amended.
+- OpenBao down (FM-29): setting, rotating and deploying a workload that declares a secret are refused
+  with a clear message; running workloads keep serving.
+- Tests: FM-23, FM-24, FM-25, FM-29; a name the workload does not declare not given to it; a
+  deployment refused for a name that does not resolve; a cluster test from setting a value to the
+  workload reading it.
+- Depends on steps 1 and 2. Ends with an application given an SMTP password in production and a
+  sandbox key in an ephemeral environment from its template's default.
 
 ### 4 · A candidate, its approval and its promotion
 
