@@ -7,6 +7,12 @@ consulted: [OpenBao 2.7.1's changelog and documentation; openbao-helm 0.30.3; th
 
 # D-99 · The values of the secrets people supply are kept in OpenBao in the installation, unsealed with a key the chart keeps; the governance plane only writes them, the operator only reads them and puts the versions a deployment resolved into a Secret in its namespace
 
+*Amended by [D-104](0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md) (accepted, 15 October
+2026):* driver 4 reads "The part facing the world reads no value, and no interface returns one; the
+part that reads opens no port", and a compromised governance plane can deploy a workload that is
+given a value, so it reaches values as it reaches a workload's database; it is not contained for
+them (#508).
+
 Amends [D-56](0056-what-a-workload-is-given-at-start.md): a workload is also given the secrets it
 declares ("How a value reaches a workload").
 
