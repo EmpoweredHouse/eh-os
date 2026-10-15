@@ -51,6 +51,8 @@ defmodule Ehos.Deployments.Deployment do
     # D-68: the public JWK the operator last reported for the application's workload there.
     field :client_key, :map
     belongs_to :deployed_by, Principal
+    # D-105: a production deployment decided from an approved promotion names it.
+    has_one :promotion, Ehos.Promotions.Promotion, foreign_key: :deployment_id
 
     timestamps(type: :utc_datetime_usec)
   end

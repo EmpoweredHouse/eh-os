@@ -91,6 +91,17 @@ if role == :governance do
   end
 end
 
+# D-105: four eyes on promotions, on unless the chart turns it off. Anything but "true" or "false"
+# stops the governance role, so a mistyped value never turns it off.
+if role == :governance do
+  case System.get_env("EHOS_PROMOTION_FOUR_EYES") do
+    nil -> :ok
+    "true" -> config :ehos, Ehos.Promotions, four_eyes: true
+    "false" -> config :ehos, Ehos.Promotions, four_eyes: false
+    other -> raise "EHOS_PROMOTION_FOUR_EYES must be true or false, not #{inspect(other)}"
+  end
+end
+
 # D-90: what the installer said the installation is, shown on the Installation page. A description
 # that cannot be read stops the governance role, as the data resources' list does.
 if role == :governance do

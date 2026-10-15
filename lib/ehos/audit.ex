@@ -74,6 +74,13 @@ defmodule Ehos.Audit do
       "Read an application's deployments in an environment (recorded only when refused)",
     "deployment.preview" => "Preview what deploying a manifest to an environment would change",
     "deployment.deploy" => "Deploy an application's image, with its manifest, to an environment",
+    "promotion.request" => "Ask to promote a candidate to a production environment (D-105)",
+    "promotion.approve" => "Approve a promotion, which decides the production deployment (D-105)",
+    "promotion.refuse" => "Refuse a promotion, with a reason (D-105)",
+    "promotion.withdraw" =>
+      "Withdraw a promotion: by its requester, a newer request, or its candidate gone (D-105)",
+    "promotion.read" =>
+      "Read an application's candidates and promotions (recorded only when refused)",
     "deployment.rotate" =>
       "Roll a deployment in force to a secret's new version, as that secret's setting decided",
     "environment.create" => "Create an environment",

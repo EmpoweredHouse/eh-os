@@ -181,6 +181,13 @@ defmodule EhosWeb.Router do
              AgreementController,
              :sign_in_withdraw
 
+      # D-105 (#515): an application's candidates, and their promotions to production.
+      get "/applications/:name/promotions", PromotionController, :index
+      post "/applications/:name/promotions", PromotionController, :create
+      post "/promotions/:id/approve", PromotionController, :approve
+      post "/promotions/:id/refuse", PromotionController, :refuse
+      post "/promotions/:id/withdraw", PromotionController, :withdraw
+
       # #413: an application's deployments in an environment, as its page's tab shows them.
       get "/applications/:name/environments/:environment/deployments",
           DeploymentController,

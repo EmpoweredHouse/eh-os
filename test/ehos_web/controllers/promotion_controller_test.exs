@@ -1,0 +1,213 @@
+defmodule EhosWeb.PromotionControllerTest do
+  # D-105 (#515): a candidate's promotion to production through EHOS's API, by the functions the
+  # console calls: listed, requested, approved, refused and withdrawn, each refusal with its code.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Credentials
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments
+  alias Ehos.Environments.Templates
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-105"
+  @moduletag :capture_log
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    stub(ClusterMock, :apply_application, fn _name -> :ok end)
+    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
+    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    production = environment_fixture(%{type: "production"})
+    default_binding_fixture(production, resource_fixture(serves: :production))
+    {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v2))
+    {:ok, _} = Applications.activate(admin, version, production)
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+    developer = person_fixture()
+    bind_role(developer, "ehos.application_administrator", {:application, application.id})
+    owner = person_fixture()
+    bind_role(owner, "ehos.process_owner", {:application, application.id})
+
+    name = "sandbox-#{System.unique_integer([:positive])}"
+    {:ok, template} = Templates.create(admin, %{"name" => name})
+    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    {:ok, ephemeral} =
+      Environments.create_ephemeral(Scope.for_person(developer), %{
+        "name" => "try-#{System.unique_integer([:positive])}",
+        "application" => "ledger",
+        "template" => name
+      })
+
+    {:ok, candidate} =
+      Deployments.deploy(Scope.for_person(developer), ephemeral, @image, File.read!(@v2))
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+    %{
+      developer: developer,
+      owner: owner,
+      production: production,
+      ephemeral: ephemeral,
+      candidate: candidate
+    }
+  end
+
+  defp as(conn, person) do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+
+    conn
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> put_req_header("content-type", "application/json")
+  end
+
+  defp request(conn, c, person \\ nil) do
+    conn
+    |> as(person || c.developer)
+    |> post(~p"/api/v1/applications/ledger/promotions", %{
+      candidate: c.candidate.id,
+      environment: c.production.name
+    })
+  end
+
+  test "a candidate is listed with its environment, and promoted, approved and listed", c do
+    listed = build_conn() |> as(c.owner) |> get(~p"/api/v1/applications/ledger/promotions")
+    body = json_response(listed, 200)
+    assert [%{"id" => id, "environment" => environment}] = body["candidates"]
+    assert id == c.candidate.id and environment == c.ephemeral.name
+    assert c.production.name in body["production"]
+    assert body["four_eyes"] == true
+
+    assert %{"promotion" => %{"id" => promotion, "state" => "requested"}} =
+             json_response(request(build_conn(), c), 201)
+
+    approved =
+      build_conn() |> as(c.owner) |> post(~p"/api/v1/promotions/#{promotion}/approve", %{})
+
+    assert %{
+             "promotion" => %{"state" => "approved", "self_approved" => false},
+             "deployment" => %{"state" => "activating"}
+           } = json_response(approved, 200)
+
+    listed = build_conn() |> as(c.developer) |> get(~p"/api/v1/applications/ledger/promotions")
+
+    assert [%{"state" => "approved", "requested_by" => by, "decided_by" => decided}] =
+             json_response(listed, 200)["promotions"]
+
+    assert by == c.developer.email and decided == c.owner.email
+  end
+
+  test "the requester's own approval is refused with four eyes", c do
+    %{"promotion" => %{"id" => id}} = json_response(request(build_conn(), c), 201)
+    bind_role(c.developer, "ehos.process_owner")
+
+    refused =
+      build_conn() |> as(c.developer) |> post(~p"/api/v1/promotions/#{id}/approve", %{})
+
+    assert %{"error" => "self_approval"} = json_response(refused, 409)
+  end
+
+  test "a refusal keeps its reason, and a decided promotion is not decided again", c do
+    %{"promotion" => %{"id" => id}} = json_response(request(build_conn(), c), 201)
+
+    refused =
+      build_conn()
+      |> as(c.owner)
+      |> post(~p"/api/v1/promotions/#{id}/refuse", %{reason: "not before the audit"})
+
+    assert %{"promotion" => %{"state" => "refused", "reason" => "not before the audit"}} =
+             json_response(refused, 200)
+
+    again =
+      build_conn() |> as(c.developer) |> post(~p"/api/v1/promotions/#{id}/withdraw", %{})
+
+    assert %{"error" => "not_requested"} = json_response(again, 409)
+  end
+
+  test "a request is refused to someone who may not deploy there, and when it cannot be", c do
+    assert %{"error" => "forbidden"} = json_response(request(build_conn(), c, c.owner), 403)
+
+    Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
+
+    assert %{"error" => "would_be_refused", "refusals" => [refusal]} =
+             json_response(request(build_conn(), c), 409)
+
+    assert refusal =~ "needs.database"
+  end
+
+  test "a request needs its candidate and its environment", c do
+    missing =
+      build_conn()
+      |> as(c.developer)
+      |> post(~p"/api/v1/applications/ledger/promotions", %{candidate: c.candidate.id})
+
+    assert %{"error" => "invalid", "fields" => %{"environment" => _}} =
+             json_response(missing, 422)
+  end
+
+  test "a reason too long is invalid, and the requester withdraws it", c do
+    %{"promotion" => %{"id" => id}} = json_response(request(build_conn(), c), 201)
+
+    long =
+      build_conn()
+      |> as(c.owner)
+      |> post(~p"/api/v1/promotions/#{id}/refuse", %{reason: String.duplicate("a", 1025)})
+
+    assert %{"error" => "invalid", "fields" => %{"reason" => _}} = json_response(long, 422)
+
+    without = build_conn() |> as(c.owner) |> post(~p"/api/v1/promotions/#{id}/refuse", %{})
+    assert %{"error" => "invalid"} = json_response(without, 422)
+
+    withdrawn =
+      build_conn() |> as(c.developer) |> post(~p"/api/v1/promotions/#{id}/withdraw", %{})
+
+    assert %{"promotion" => %{"state" => "withdrawn"}} = json_response(withdrawn, 200)
+  end
+
+  test "an approval production refuses says why, and the promotion waits", c do
+    %{"promotion" => %{"id" => id}} = json_response(request(build_conn(), c), 201)
+
+    Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
+
+    refused = build_conn() |> as(c.owner) |> post(~p"/api/v1/promotions/#{id}/approve", %{})
+    assert %{"error" => "unbound", "message" => message} = json_response(refused, 409)
+    assert message =~ "cannot bind"
+  end
+
+  test "a list is refused to someone with nothing in the application", c do
+    stranger = person_fixture()
+    refused = build_conn() |> as(stranger) |> get(~p"/api/v1/applications/ledger/promotions")
+    assert %{"error" => "forbidden"} = json_response(refused, 403)
+
+    not_found = build_conn() |> as(c.owner) |> get(~p"/api/v1/applications/none/promotions")
+    assert %{"error" => "not_found"} = json_response(not_found, 404)
+  end
+
+  test "an unknown promotion is not found", c do
+    unknown =
+      build_conn()
+      |> as(c.owner)
+      |> post(~p"/api/v1/promotions/#{Ecto.UUID.generate()}/approve", %{})
+
+    assert %{"error" => "not_found"} = json_response(unknown, 404)
+  end
+end

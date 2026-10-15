@@ -1,0 +1,531 @@
+defmodule Ehos.PromotionsTest do
+  # D-105: a candidate, a deployment active in an ephemeral environment of its application, is
+  # promoted to a production environment: a promotion of its own, requested by someone who may
+  # deploy there and approved by someone else who holds ehos.release.approve there, whose approval
+  # decides production's deployment from the same image and manifest, against production.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments
+  alias Ehos.Environments.Templates
+  alias Ehos.Promotions
+  alias Ehos.Promotions.Promotion
+  alias Ehos.Resources.Binding
+
+  @moduletag evidence: "D-105"
+
+  @v1 "test/support/fixtures/manifests/ledger.json"
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @later "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    production = environment_fixture(%{type: "production"})
+    default_binding_fixture(production, resource_fixture(serves: :production))
+
+    {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+    # Who deploys the candidate and asks for its promotion, and the process owner, apart.
+    developer = person_fixture()
+    bind_role(developer, "ehos.application_administrator", {:application, application.id})
+    owner = person_fixture()
+    bind_role(owner, "ehos.process_owner", {:application, application.id})
+
+    test = self()
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn spec ->
+      send(test, {:written, spec})
+      :ok
+    end)
+
+    Environments.ClusterMock
+    |> stub(:environment_status, fn _name -> {:error, :not_found} end)
+    |> stub(:apply_environment, fn _environment -> :ok end)
+
+    {:ok, template} =
+      Templates.create(admin, %{"name" => "sandbox-#{System.unique_integer([:positive])}"})
+
+    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    c = %{
+      admin: admin,
+      developer: Scope.for_person(developer),
+      owner: Scope.for_person(owner),
+      owner_person: owner,
+      production: production,
+      application: application,
+      template: template
+    }
+
+    ephemeral = ephemeral(c, "try-#{System.unique_integer([:positive])}")
+    Map.merge(c, %{ephemeral: ephemeral, candidate: candidate(c, ephemeral)})
+  end
+
+  defp ephemeral(c, name) do
+    {:ok, environment} =
+      Environments.create_ephemeral(c.developer, %{
+        "name" => name,
+        "application" => "ledger",
+        "template" => c.template.name
+      })
+
+    environment
+  end
+
+  # Deployed by the developer and seen running: active, as the poller makes it from the status the
+  # operator writes.
+  defp candidate(c, environment, image \\ @image) do
+    {:ok, deployment} = Deployments.deploy(c.developer, environment, image, File.read!(@v2))
+    assert_received {:written, _spec}
+    activated(deployment)
+  end
+
+  defp activated(deployment) do
+    object = %{
+      deployment.object => %{
+        "metadata" => %{"name" => deployment.object, "generation" => 1},
+        "spec" => deployment.spec,
+        "status" => %{
+          "deployment" => deployment.id,
+          "image" => deployment.image_digest,
+          "conditions" => [
+            %{"type" => "Available", "status" => "True", "reason" => "Available"},
+            %{"type" => "Progressing", "status" => "True", "reason" => "NewReplicaSetAvailable"}
+          ]
+        }
+      }
+    }
+
+    _moved = Deployments.reconcile(object, pending_after: 30_000)
+    %Deployment{state: :active} = Repo.reload!(deployment)
+  end
+
+  defp request(c, scope \\ nil, candidate \\ nil, environment \\ nil),
+    do:
+      Promotions.request(
+        scope || c.developer,
+        "ledger",
+        (candidate || c.candidate).id,
+        (environment || c.production).name
+      )
+
+  defp requested!(c) do
+    {:ok, promotion} = request(c)
+    promotion
+  end
+
+  defp events(action, outcome),
+    do: Repo.all(from e in Event, where: e.action == ^action and e.outcome == ^outcome)
+
+  defp state(promotion), do: Repo.reload!(promotion).state
+
+  describe "a request" do
+    test "keeps the candidate's image and digests, and what is in force in production", c do
+      assert {:ok, %Promotion{state: :requested} = promotion} = request(c)
+
+      assert promotion.candidate_id == c.candidate.id
+      assert promotion.environment_id == c.production.id
+      assert promotion.image == c.candidate.image
+      assert promotion.image_digest == c.candidate.image_digest
+      assert promotion.manifest_digest == c.candidate.manifest_digest
+      assert promotion.authority_digest == c.candidate.authority_digest
+      assert promotion.in_force_digest == nil
+      assert promotion.requested_by_id == c.developer.person.id
+
+      assert [%Event{details: %{"promotion_id" => id}}] = events("promotion.request", :allowed)
+      assert id == promotion.id
+    end
+
+    test "withdraws an older request for the same application there", c do
+      older = requested!(c)
+      newer = requested!(c)
+
+      assert state(older) == :withdrawn
+      assert Repo.reload!(older).reason == "a newer promotion was requested"
+      assert state(newer) == :requested
+    end
+
+    test "is refused to an environment that is not a production one", c do
+      other = ephemeral(c, "other-#{System.unique_integer([:positive])}")
+      assert request(c, nil, nil, other) == {:error, :not_production}
+      assert [_refused] = events("promotion.request", :refused)
+    end
+
+    test "is refused for a deployment that is not active in an ephemeral environment", c do
+      {:ok, activating} =
+        Deployments.deploy(c.developer, c.ephemeral, @later, File.read!(@v2))
+
+      assert request(c, nil, activating) == {:error, :not_a_candidate}
+    end
+
+    test "names an application, an environment and a deployment of it that exist", c do
+      assert Promotions.request(c.developer, "nothing", c.candidate.id, c.production.name) ==
+               {:error, :not_found}
+
+      assert Promotions.request(c.developer, "ledger", c.candidate.id, "nowhere") ==
+               {:error, :not_found}
+
+      assert Promotions.request(c.developer, "ledger", "not-an-id", c.production.name) ==
+               {:error, :not_found}
+
+      assert Promotions.approve(c.owner, Ecto.UUID.generate()) == {:error, :not_found}
+      assert Promotions.overview(c.owner, "nothing") == {:error, :not_found}
+    end
+
+    test "is refused to a workload, which is not a person", c do
+      assert request(c, Scope.governance()) == {:error, :forbidden}
+    end
+
+    test "is refused to someone who may not deploy in production", c do
+      assert request(c, c.owner) == {:error, :forbidden}
+
+      assert [%Event{details: %{"needs" => "ehos.application.deploy"}}] =
+               events("promotion.request", :refused)
+    end
+
+    test "tells production's refusals only to someone who may deploy there", c do
+      Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
+
+      assert request(c, c.owner) == {:error, :forbidden}
+      assert [%Event{details: details}] = events("promotion.request", :refused)
+      refute Map.has_key?(details, "refusals")
+    end
+
+    test "is refused when production's deployment would be, saying why (FM-28)", c do
+      Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
+
+      assert {:error, {:would_be_refused, [refusal]}} = request(c)
+      assert refusal =~ "needs.database"
+
+      assert [%Event{reason: "would_be_refused", details: %{"refusals" => [^refusal]}}] =
+               events("promotion.request", :refused)
+    end
+  end
+
+  describe "an approval" do
+    setup c do
+      # The version in force in production carries the candidate's authority, so only an approval
+      # that expands it needs ehos.application.register.
+      {:ok, v2, _} = Applications.submit_manifest(c.admin, File.read!(@v2))
+      {:ok, _} = Applications.activate(c.admin, v2, c.production)
+      %{promotion: requested!(c)}
+    end
+
+    test "decides production's deployment from the same image and manifest (FM-26)", c do
+      assert {:ok, %Promotion{state: :approved} = approved} =
+               Promotions.approve(c.owner, c.promotion.id)
+
+      assert_received {:written, spec}
+      assert spec["environment"] == c.production.name
+
+      deployment = approved.deployment
+      assert deployment.environment_id == c.production.id
+      assert deployment.image == c.candidate.image
+      assert deployment.image_digest == c.candidate.image_digest
+      assert deployment.manifest_digest == c.candidate.manifest_digest
+      assert deployment.state == :activating
+      # The production deployment is the requester's; the approval the owner's.
+      assert deployment.deployed_by_id == c.developer.person.id
+      assert approved.decided_by_id == c.owner.person.id
+      assert approved.four_eyes
+      refute approved.self_approved
+      assert Repo.preload(deployment, :promotion).promotion.id == approved.id
+
+      assert [%Event{details: details}] = events("promotion.approve", :allowed)
+      assert details["deployment_id"] == deployment.id
+      assert details["self_approved"] == false
+    end
+
+    test "is refused to the requester and the candidate's deployer, with four eyes", c do
+      bind_role(c.developer.person, "ehos.process_owner", {:application, c.application.id})
+
+      assert Promotions.approve(c.developer, c.promotion.id) == {:error, :self_approval}
+      assert state(c.promotion) == :requested
+      assert [_refused] = events("promotion.approve", :refused)
+    end
+
+    test "is refused to a process owner bound only in the ephemeral environment (P-6)", c do
+      approver = person_fixture()
+
+      bind_role(
+        approver,
+        "ehos.process_owner",
+        {:application, c.application.id, c.ephemeral.id}
+      )
+
+      assert Promotions.approve(Scope.for_person(approver), c.promotion.id) ==
+               {:error, :forbidden}
+
+      assert state(c.promotion) == :requested
+    end
+
+    test "is refused when what is in force in production changed since the request", c do
+      {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
+
+      assert Promotions.approve(c.owner, c.promotion.id) == {:error, :changed}
+      assert state(c.promotion) == :requested
+    end
+
+    test "is refused when production can no longer bind what it needs, and stays requested", c do
+      Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
+
+      assert Promotions.approve(c.owner, c.promotion.id) == {:error, :unbound}
+      assert state(c.promotion) == :requested
+      refute Repo.exists?(from d in Deployment, where: d.environment_id == ^c.production.id)
+    end
+
+    test "withdraws the promotion when its candidate is no longer active", c do
+      Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id),
+        set: [state: :superseded]
+      )
+
+      assert Promotions.approve(c.owner, c.promotion.id) == {:error, :candidate_gone}
+      assert state(c.promotion) == :withdrawn
+
+      # The governance plane's decision, not the approver's, who may not deploy.
+      assert [%Event{via: :governance, actor_id: nil}] = events("promotion.withdraw", :allowed)
+    end
+
+    test "is refused for the requester's sake when they may no longer deploy there", c do
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.developer.person.id
+      )
+
+      assert Promotions.approve(c.owner, c.promotion.id) == {:error, :requester_cannot_deploy}
+      assert state(c.promotion) == :requested
+    end
+
+    test "keeps production from being removed while it waits", c do
+      assert {:error, :in_use} = Environments.remove(c.admin, c.production, c.production.name)
+
+      assert [%Event{details: %{"named_by" => named_by}}] =
+               events("environment.remove", :refused)
+
+      assert "promotions" in named_by
+    end
+
+    test "of a decided promotion is refused", c do
+      {:ok, _} = Promotions.refuse(c.owner, c.promotion.id, "not this week")
+
+      assert Promotions.approve(c.owner, c.promotion.id) == {:error, :not_requested}
+    end
+  end
+
+  describe "an approval that expands authority" do
+    setup c, do: %{promotion: requested!(c)}
+
+    test "waits for an approver who also holds ehos.application.register (P-6)", c do
+      assert Promotions.approve(c.owner, c.promotion.id) == {:error, :forbidden}
+      assert state(c.promotion) == :requested
+
+      assert [%Event{details: %{"needs" => "ehos.application.register"}}] =
+               events("promotion.approve", :refused)
+
+      bind_role(
+        c.owner_person,
+        "ehos.application_administrator",
+        {:application, c.application.id}
+      )
+
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+    end
+  end
+
+  describe "a refusal and a withdrawal" do
+    setup c, do: %{promotion: requested!(c)}
+
+    test "a refusal keeps the approver's reason", c do
+      assert {:ok, %Promotion{state: :refused, reason: "not this week"}} =
+               Promotions.refuse(c.owner, c.promotion.id, "not this week")
+
+      assert [_refused] = events("promotion.refuse", :allowed)
+    end
+
+    test "a refusal's reason is text of 1 to 1024 characters", c do
+      assert Promotions.refuse(c.owner, c.promotion.id, String.duplicate("a", 1025)) ==
+               {:error, :invalid_reason}
+
+      assert Promotions.refuse(c.owner, c.promotion.id, nil) == {:error, :invalid_reason}
+      assert Promotions.refuse(c.owner, c.promotion.id, "  ") == {:error, :invalid_reason}
+
+      assert Promotions.refuse(c.owner, c.promotion.id, 42) == {:error, :invalid_reason}
+      assert state(c.promotion) == :requested
+    end
+
+    test "a refusal needs ehos.release.approve", c do
+      assert Promotions.refuse(c.developer, c.promotion.id, nil) == {:error, :forbidden}
+    end
+
+    test "the requester withdraws it; someone who may not deploy there may not", c do
+      assert Promotions.withdraw(c.owner, c.promotion.id) == {:error, :forbidden}
+
+      assert {:ok, %Promotion{state: :withdrawn, reason: "withdrawn by its requester"}} =
+               Promotions.withdraw(c.developer, c.promotion.id)
+    end
+
+    test "a candidate superseded in its environment withdraws its promotion", c do
+      _later = candidate(c, c.ephemeral, @later)
+
+      assert Repo.reload!(c.candidate).state == :superseded
+      assert state(c.promotion) == :withdrawn
+    end
+  end
+
+  describe "an ephemeral environment taken down" do
+    test "withdraws the promotions of its candidates, in its teardown (D-100)", c do
+      promotion = requested!(c)
+
+      stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+      stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+      stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
+
+      assert {:ok, _removed} = Environments.remove(c.developer, c.ephemeral, c.ephemeral.name)
+
+      assert %Promotion{state: :withdrawn, reason: "the candidate is no longer active"} =
+               Repo.reload!(promotion)
+
+      assert [%Event{details: %{"promotions_withdrawn" => [id]}}] =
+               events("environment.remove", :allowed)
+
+      assert id == promotion.id
+    end
+  end
+
+  describe "a candidate that declares secrets" do
+    test "is promoted with production's own values, never its environment's (FM-23)", c do
+      openbao()
+      {:ok, v4, _} = Applications.submit_manifest(c.admin, Jason.encode!(declaring()))
+      {:ok, _} = Applications.activate(c.admin, v4, c.production)
+
+      for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
+          do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
+
+      {:ok, deployment} =
+        Deployments.deploy(c.developer, c.ephemeral, @later, Jason.encode!(declaring()))
+
+      assert_received {:written, %{"secrets" => [%{"path" => candidate_path}]}}
+      assert candidate_path =~ c.ephemeral.name
+      candidate = activated(deployment)
+
+      {:ok, promotion} = request(c, c.developer, candidate)
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promotion.id)
+
+      assert_received {:written, %{"environment" => environment, "secrets" => [secret]}}
+      assert environment == c.production.name
+      assert secret["path"] == "environments/#{c.production.name}/ledger/api_key"
+    end
+
+    test "is approved only while OpenBao answers, and stays requested (FM-29)", c do
+      openbao()
+      {:ok, v4, _} = Applications.submit_manifest(c.admin, Jason.encode!(declaring()))
+      {:ok, _} = Applications.activate(c.admin, v4, c.production)
+
+      for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
+          do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
+
+      {:ok, deployment} =
+        Deployments.deploy(c.developer, c.ephemeral, @later, Jason.encode!(declaring()))
+
+      {:ok, promotion} = request(c, c.developer, activated(deployment))
+      Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+
+      # Someone who may not approve learns nothing of OpenBao, and asks nothing of it.
+      stranger = Scope.for_person(person_fixture())
+      assert Promotions.approve(stranger, promotion.id) == {:error, :forbidden}
+
+      assert Promotions.approve(c.owner, promotion.id) == {:error, :secrets_unavailable}
+      assert state(promotion) == :requested
+
+      assert [:forbidden, :secrets_unavailable] =
+               "promotion.approve"
+               |> events(:refused)
+               |> Enum.map(&String.to_existing_atom(&1.reason))
+               |> Enum.sort()
+    end
+  end
+
+  # OpenBao as the governance plane meets it: each write is version 1.
+  defp openbao do
+    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+      case {conn.method, conn.request_path} do
+        {"POST", "/v1/auth/kubernetes/login"} ->
+          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+
+        {"POST", "/v1/ehos/data/" <> _path} ->
+          Req.Test.json(conn, %{"data" => %{"version" => 1}})
+      end
+    end)
+  end
+
+  # ledger, as an ehos.manifest/v4 that declares the secret `api_key`.
+  defp declaring do
+    @v2
+    |> File.read!()
+    |> Jason.decode!()
+    |> Map.merge(%{"schema" => "ehos.manifest/v4", "ehos_yaml" => "ehos.yaml/v4"})
+    |> put_in(["needs", "secrets"], [%{"name" => "api_key"}])
+  end
+
+  describe "the process owner" do
+    test "holds ehos.release.approve alone, which an application administrator does not", c do
+      assert Ehos.Authority.roles()["ehos.process_owner"] == ["ehos.release.approve"]
+      refute "ehos.release.approve" in Ehos.Authority.roles()["ehos.application_administrator"]
+
+      assert Ehos.RoleBindings.bind(
+               c.developer,
+               person_fixture().id,
+               "ehos.process_owner",
+               {:application, c.application.id}
+             ) == {:error, :escalation}
+    end
+  end
+
+  describe "an overview" do
+    test "lists the candidates with their addresses, and the promotions", c do
+      promotion = requested!(c)
+
+      assert {:ok, overview} = Promotions.overview(c.owner, "ledger")
+      assert [%{deployment: %{id: candidate_id}, addresses: [address]}] = overview.candidates
+      assert candidate_id == c.candidate.id
+      assert address =~ c.ephemeral.name
+      assert [%{promotion: %{id: id}, requested_by: by}] = overview.promotions
+      assert id == promotion.id
+      assert by == c.developer.person.email
+      assert overview.four_eyes
+    end
+
+    test "is refused, and recorded, to someone who holds nothing in the application", _c do
+      assert Promotions.overview(Scope.for_person(person_fixture()), "ledger") ==
+               {:error, :forbidden}
+
+      assert [_refused] = events("promotion.read", :refused)
+    end
+  end
+
+  defp first_version(c) do
+    Repo.one!(
+      from v in Ehos.Applications.ManifestVersion,
+        where: v.application_id == ^c.application.id,
+        order_by: v.inserted_at,
+        limit: 1
+    )
+  end
+end

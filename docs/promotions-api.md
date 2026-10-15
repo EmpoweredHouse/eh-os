@@ -1,0 +1,94 @@
+# The promotions API
+
+A version reaches production by **promotion**
+([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+
+- **A candidate** is a deployment that is active in an ephemeral environment of its application,
+  where people can try it.
+- **A promotion** takes one candidate to one production environment. It waits until the
+  application's process owner approves it.
+- **The approval** decides production's deployment, from the candidate's image and manifest,
+  against production's own names, bindings and secrets
+  ([FM-23](TESTING.md#environments-and-promotion), [FM-26](TESTING.md#environments-and-promotion),
+  [FM-27](TESTING.md#environments-and-promotion)).
+
+These calls go through the same functions as the console, with the same capabilities and the same
+audit record. `ehosctl promote` and `ehosctl approve` are built on them
+([EmpoweredHouse/ehos-tools#246](https://github.com/EmpoweredHouse/ehos-tools/issues/246)). Set by
+Stage 8's step 4 ([#515](https://github.com/EmpoweredHouse/eh-os/issues/515)).
+
+**What an approval does not check.** Until D-16's build stage exists, a promotion trusts the trial:
+the candidate was seen running and was approved by a person. EHOS has not verified that the image
+serves the specifications its manifest names (D-105, "What stays interim").
+
+## Calling it
+
+- Every call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)).
+- A body, where there is one, is `application/json`.
+- At most 600 calls a minute reach these routes from one principal.
+- A refusal is `{"error": "<code>", "message": "<sentence>"}`, with the code of
+  [refusals.md](refusals.md).
+
+## Who may do what
+
+| Call | Needs |
+| --- | --- |
+| Listing candidates and promotions | `ehos.application.deploy`, `ehos.application.register` or `ehos.release.approve` anywhere in the application |
+| Requesting a promotion | `ehos.application.deploy` for the application in that production environment |
+| Approving or refusing it | `ehos.release.approve` there; approving also needs `ehos.application.register` there when the manifest's authority differs from the version in force ([P-6](TESTING.md#a1-the-nine-properties)) |
+| Withdrawing it | Its requester, or `ehos.application.deploy` there |
+
+- **The process owner.** `ehos.process_owner` holds `ehos.release.approve` alone, bound on an
+  application or on an application in one production environment. `ehos.administrator` holds it
+  too. `ehos.application_administrator` does not, and cannot bind it.
+- **Four eyes.** Neither the candidate's deployer nor the requester may approve (`self_approval`).
+  An installation turns this off only with its chart's `governance.promotion.fourEyes: false`, and
+  every approval records whether four eyes held and whether it was a self-approval.
+- **Only people.** A workload's credential is refused every call.
+
+## The calls
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/applications/:name/promotions` | 200 `{"four_eyes", "candidates": [{"id", "environment", "image", "manifest_digest", "authority_digest", "by", "at", "addresses"}], "production": [names], "promotions": [{"id", "state", "candidate_id", "environment", "candidate_environment", "image", "image_digest", "manifest_digest", "authority_digest", "in_force_digest", "reason", "four_eyes", "self_approved", "deployment_id", "requested_by", "decided_by", "decided_at", "inserted_at"}]}`, the 50 newest promotions first |
+| `POST /api/v1/applications/:name/promotions` with `{"candidate": <deployment id>, "environment": <production environment>}` | 201 `{"promotion"}`, `requested`. An older request for the same application there is withdrawn |
+| `POST /api/v1/promotions/:id/approve` | 200 `{"promotion", "deployment": {"id", "state", "failure"}}`. The production deployment is decided, its objects written, and it moves as every deployment does (`GET …/deployments`, [deployments-api.md](deployments-api.md)) |
+| `POST /api/v1/promotions/:id/refuse` with `{"reason"}` | 200 `{"promotion"}`, `refused`, with the reason, 1 to 1024 characters, which is required |
+| `POST /api/v1/promotions/:id/withdraw` | 200 `{"promotion"}`, `withdrawn` |
+
+### What a request checks
+
+A request is refused, 409, when:
+
+- the deployment is not a candidate (`not_a_candidate`);
+- the environment is not a production one (`not_production`);
+- production's deployment would be refused today, for anything but the authority it needs
+  (`would_be_refused`, with `refusals` saying why, as a deployment's preview does).
+
+It keeps:
+
+- the candidate's image by digest, its manifest version and both of its digests;
+- the version in force in production.
+
+### What an approval checks
+
+An approval is refused, 409:
+
+- `not_requested`: the promotion was already decided;
+- `candidate_gone`: the candidate is no longer active, and the promotion is withdrawn;
+- `self_approval`: four eyes;
+- `requester_cannot_deploy`: the requester no longer holds `ehos.application.deploy` there, and
+  the production deployment would be theirs; ask for the promotion again;
+- `changed`: the version in force in production is no longer the one at the request; ask for
+  the promotion again, which withdraws this one;
+- any refusal of production's deployment that `POST /api/v1/deployments` names (`unbound`,
+  `name_taken`, `secret_unresolved` and the rest).
+
+After any of these but `candidate_gone`, the promotion stays requested. After a refusal of
+production's deployment, the approval can be tried again once production can take it.
+
+### When a promotion is withdrawn by itself
+
+A candidate stops being active when a later deployment supersedes it, or when its environment is
+taken down. Its promotion is then withdrawn, as the governance plane's decision. A production
+environment is not removed while a promotion to it waits (`in_use`).

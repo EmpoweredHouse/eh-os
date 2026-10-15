@@ -17,6 +17,11 @@ words, starting with "None:".
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
+| GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
+| POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote` |
+| POST | /api/v1/promotions/:id/approve | EmpoweredHouse/ehos-tools#246, `ehosctl approve` |
+| POST | /api/v1/promotions/:id/refuse | EmpoweredHouse/ehos-tools#246, `ehosctl refuse` |
+| POST | /api/v1/promotions/:id/withdraw | EmpoweredHouse/ehos-tools#246, `ehosctl promote --withdraw` |
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
@@ -126,6 +131,11 @@ when an action has no row, a row names no action, or a route named here is not t
 | person.password_change | None: a password stays in the browser ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
 | person.read | `GET /api/v1/people`, `GET /api/v1/people/:id` |
 | person.rename | `PATCH /api/v1/people/:id` |
+| promotion.approve | `POST /api/v1/promotions/:id/approve` |
+| promotion.read | `GET /api/v1/applications/:name/promotions` |
+| promotion.refuse | `POST /api/v1/promotions/:id/refuse` |
+| promotion.request | `POST /api/v1/applications/:name/promotions` |
+| promotion.withdraw | `POST /api/v1/promotions/:id/withdraw`; a withdrawal by a newer request, or with a candidate no longer active, is the consequence of another decision ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)) |
 | resource.bind | `POST /api/v1/environments/:name/bindings` |
 | resource.classify | `POST /api/v1/resources/:name/classify` |
 | resource.read | `GET /api/v1/resources` |

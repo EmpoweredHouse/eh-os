@@ -11,6 +11,21 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- **Promotion to production.** A candidate is a deployment that is active in an ephemeral
+  environment of its application. It is promoted to a production environment through
+  `/api/v1/applications/:name/promotions` and `/api/v1/promotions/:id/approve`, `/refuse` and
+  `/withdraw` (`docs/promotions-api.md`).
+  - **The approval decides production's deployment** from the candidate's image and manifest,
+    against production's own names, bindings and secrets.
+  - **A new role, `ehos.process_owner`,** holds `ehos.release.approve` and approves.
+  - **Four eyes.** Neither the candidate's deployer nor the requester may approve, unless the
+    chart's new `governance.promotion.fourEyes` is `false`. Every approval records whether it was a
+    self-approval.
+  - **Recorded** as `promotion.request`, `promotion.approve`, `promotion.refuse` and
+    `promotion.withdraw` (D-105, #515).
+  - **Deploying straight to production still works in this release.** Production is reached only
+    by promotion once Stage 8's step 4 closes.
+
 - An application's secrets: the credentials it needs, such as a mail server's password, set in
   each environment, or as a template's default for its ephemeral environments, on its page's
   environment tab and through `/api/v1/applications/:name/environments/:environment/secrets` and

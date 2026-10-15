@@ -47,6 +47,11 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- end }}
 {{- /* D-33: only the server signs credentials; the migrations never see the keys. */}}
 {{- if eq $as "runtime" }}
+{{- /* D-105: whether the candidate's deployer and the requester are kept from approving; only the
+server decides promotions. */}}
+{{- $promotion := .Values.governance.promotion | default dict }}
+- name: EHOS_PROMOTION_FOUR_EYES
+  value: {{ if eq (toString $promotion.fourEyes) "false" }}"false"{{ else }}"true"{{ end }}
 - name: SIGNING_KEYS_DIR
   value: {{ include "ehos.signingKeysDir" . | quote }}
 {{- /* #464: the server reads the logs; the migrations never talk to the store. */}}

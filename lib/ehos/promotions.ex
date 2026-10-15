@@ -1,0 +1,760 @@
+defmodule Ehos.Promotions do
+  @moduledoc """
+  Promoting a candidate to a production environment, and approving it (D-105).
+
+  A **candidate** is a deployment `active` in an ephemeral environment of its application (D-98).
+  A **promotion** takes one candidate to one production environment, and is a record of its own,
+  `requested → approved | refused | withdrawn` (`Ehos.Promotions.Promotion`):
+
+  - `request/4`, by a person who holds `ehos.application.deploy` for the application in that
+    production environment. Refused when the candidate is not one, the environment is not a
+    production one, or production's decision would be refused today, but for the authority it
+    needs (`Ehos.Deployments.refusals/3`). It keeps the candidate's image and digests, and the
+    version in force in production, and withdraws an older request for the same application there.
+  - `approve/2`, by a person who holds `ehos.release.approve` there, and `ehos.application.register`
+    as well when the manifest's authority is not the one in force (D-52, P-6). With four eyes on,
+    neither the candidate's deployer nor the requester may approve (`:self_approval`). The approval
+    decides production's deployment, the decision `Ehos.Deployments.deploy/5` makes, for the
+    requester, who is its deployer and must still hold `ehos.application.deploy` there, from the
+    same image and manifest (FM-26), against production's names, bindings and secrets (FM-23,
+    FM-27). When that decision is refused, the approval is, and the promotion stays requested.
+  - `refuse/3`, by a holder of `ehos.release.approve` there, with a reason.
+  - `withdraw/2`, by its requester or a holder of `ehos.application.deploy` there. A candidate that
+    stops being active withdraws its promotion (`withdraw_with_candidates/2`).
+
+  Every decision, refused as well as allowed, is in the audit record (D-39), as `promotion.*`.
+  """
+
+  import Ecto.Query, only: [from: 2]
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Applications
+  alias Ehos.Applications.{Application, Manifest, ManifestVersion}
+  alias Ehos.Applications.EhosYaml
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Deployments
+  alias Ehos.Deployments.Deployment
+  alias Ehos.Environments
+  alias Ehos.Environments.Environment
+  alias Ehos.Promotions.Promotion
+  alias Ehos.Repo
+  alias Ehos.Secrets
+
+  @deploy "ehos.application.deploy"
+  @register "ehos.application.register"
+  @approve "ehos.release.approve"
+
+  # What a row keeps of a refusal's or a withdrawal's reason, in code points.
+  @max_reason_length 1024
+
+  @type refusal ::
+          :forbidden
+          | :not_found
+          | :not_a_candidate
+          | :not_production
+          | :would_be_refused
+          | {:would_be_refused, [String.t()]}
+          | :not_requested
+          | :candidate_gone
+          | :self_approval
+          | :secrets_unavailable
+          | :invalid_reason
+          | :requester_cannot_deploy
+          | Deployments.refusal()
+
+  @summaries %{
+    forbidden: "the promotion needs a capability the caller does not hold there",
+    not_found: "no such application, environment, candidate or promotion",
+    not_a_candidate:
+      "the deployment is not a candidate: active in an ephemeral environment of its application",
+    not_production: "a promotion is to a production environment",
+    would_be_refused: "production's deployment would be refused; the details say why",
+    not_requested: "the promotion was already decided",
+    candidate_gone: "the candidate is no longer active, and the promotion is withdrawn",
+    self_approval:
+      "with four eyes, neither the candidate's deployer nor the requester may approve it",
+    secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
+    invalid_reason: "a refusal's reason is text of 1 to 1024 characters",
+    requester_cannot_deploy:
+      "the requester no longer holds ehos.application.deploy there, so the promotion cannot be " <>
+        "approved; ask for it again"
+  }
+
+  @doc "What a refusal says without its details, for the API and the console."
+  @spec summary(term()) :: String.t()
+  def summary(reason) when is_map_key(@summaries, reason), do: @summaries[reason]
+  def summary({:would_be_refused, _refusals}), do: @summaries[:would_be_refused]
+  def summary(reason), do: Deployments.summary(reason)
+
+  @doc """
+  Whether four eyes holds: on unless the installation's chart turned it off
+  (`governance.promotion.fourEyes`, D-105). Nothing in the console or the API changes it.
+  """
+  @spec four_eyes?() :: boolean()
+  def four_eyes?,
+    do: Keyword.get(Elixir.Application.get_env(:ehos, __MODULE__, []), :four_eyes, true)
+
+  @doc """
+  Asks to promote the candidate `candidate_id` of the application `name` to the production
+  environment `environment_name`, as a decision of `scope`. See the module's documentation.
+  """
+  @spec request(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+          {:ok, Promotion.t()} | {:error, refusal()}
+  def request(scope, name, candidate_id, environment_name)
+      when is_binary(name) and is_binary(candidate_id) and is_binary(environment_name) do
+    with {:ok, application} <- application(name),
+         {:ok, environment} <- environment(environment_name),
+         {:ok, candidate} <- deployment_of(application, candidate_id),
+         {:ok, parsed} <- parsed(candidate.manifest_version) do
+      at = {:application, application.id, environment.id}
+
+      details = %{
+        "application" => application.name,
+        "environment" => environment.name,
+        "candidate_id" => candidate.id,
+        "image" => candidate.image
+      }
+
+      entry = [capability: @deploy, scope: at, details: details]
+
+      # Who asks, and for what, before production's refusals are worked out, let alone told.
+      checked = may_request(scope, application, environment, candidate, at)
+
+      with :ok <- checked(scope, "promotion.request", entry, checked),
+           do: refused_or_decided(scope, entry, {application, environment, candidate, parsed, at})
+    end
+  end
+
+  # Said with its reasons before the decision, which checks again under the application's lock.
+  defp refused_or_decided(scope, entry, {application, environment, _candidate, parsed, _at} = it) do
+    case Deployments.refusals(environment, application, parsed) do
+      [] -> decide_request(scope, entry, it)
+      refusals -> would_be_refused(scope, entry, refusals)
+    end
+  end
+
+  defp may_request(scope, application, environment, candidate, at) do
+    with :ok <- person(scope),
+         :ok <- allowed(scope, @deploy, at),
+         :ok <- production(environment),
+         {:ok, _candidate} <- candidate(application, candidate.id, :unlocked),
+         do: :ok
+  end
+
+  defp may_approve(scope, at) do
+    with :ok <- person(scope), do: allowed(scope, @approve, at)
+  end
+
+  # A refusal decided before the decision's transaction, recorded as `Ehos.Audit.decide/4` would.
+  defp checked(scope, action, entry, checked) do
+    case checked do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        _ = Audit.refused(scope, action, reason, entry)
+        {:error, reason}
+
+      {:error, reason, more} ->
+        details = Map.merge(Keyword.get(entry, :details, %{}), Keyword.get(more, :details, %{}))
+        _ = Audit.refused(scope, action, reason, Keyword.put(entry, :details, details))
+        {:error, reason}
+    end
+  end
+
+  defp decide_request(scope, entry, {application, environment, candidate, parsed, at}) do
+    decided =
+      Audit.decide(scope, "promotion.request", entry, fn ->
+        requested(scope, application, environment, candidate, parsed, at)
+      end)
+
+    case decided do
+      # Production changed between the two checks; when it changed back, the record has the reasons.
+      {:error, :would_be_refused} ->
+        case Deployments.refusals(environment, application, parsed) do
+          [] -> {:error, :would_be_refused}
+          refusals -> {:error, {:would_be_refused, refusals}}
+        end
+
+      decided ->
+        decided
+    end
+  end
+
+  defp would_be_refused(scope, entry, refusals) do
+    details = &Map.put(&1, "refusals", refusals)
+
+    _ =
+      Audit.refused(
+        scope,
+        "promotion.request",
+        :would_be_refused,
+        Keyword.update!(entry, :details, details)
+      )
+
+    {:error, {:would_be_refused, refusals}}
+  end
+
+  defp requested(scope, application, environment, candidate, parsed, at) do
+    with :ok <- person(scope),
+         :ok <- allowed(scope, @deploy, at),
+         :ok <- production(environment),
+         # As a deployment does: the environment's row shared first, so a removal waits for the
+         # request or is seen by it (D-58), then the application's.
+         {:ok, environment} <- current(environment),
+         _application = Applications.lock_application(application.id),
+         {:ok, candidate} <- candidate(application, candidate.id, :locked),
+         :ok <- would_be_allowed(environment, application, parsed) do
+      now = DateTime.utc_now()
+
+      # D-105: a newer request withdraws an older one, so one waits per application there.
+      {_count, withdrew} =
+        Repo.update_all(
+          from(p in Promotion,
+            where:
+              p.application_id == ^application.id and p.environment_id == ^environment.id and
+                p.state == :requested,
+            select: p.id
+          ),
+          set: [
+            state: :withdrawn,
+            reason: "a newer promotion was requested",
+            decided_by_id: scope.person.id,
+            decided_at: now,
+            updated_at: now
+          ]
+        )
+
+      in_force = Applications.version_in_force(application, environment)
+
+      promotion =
+        Repo.insert!(%Promotion{
+          application_id: application.id,
+          candidate_id: candidate.id,
+          environment_id: environment.id,
+          manifest_version_id: candidate.manifest_version_id,
+          image: candidate.image,
+          image_digest: candidate.image_digest,
+          manifest_digest: candidate.manifest_digest,
+          authority_digest: candidate.authority_digest,
+          in_force_digest: in_force && in_force.digest,
+          state: :requested,
+          requested_by_id: scope.person.id
+        })
+
+      {:ok, promotion,
+       details: %{
+         "promotion_id" => promotion.id,
+         "candidate_environment" => candidate.environment.name,
+         "in_force" => promotion.in_force_digest,
+         "withdrew" => withdrew
+       }}
+    end
+  end
+
+  defp would_be_allowed(environment, application, parsed) do
+    case Deployments.refusals(environment, application, parsed) do
+      [] -> :ok
+      refusals -> {:error, :would_be_refused, details: %{"refusals" => refusals}}
+    end
+  end
+
+  @doc """
+  Approves the promotion `id`, as a decision of `scope`, which decides production's deployment and
+  then writes its objects. See the module's documentation.
+
+  `{:ok, promotion}` with the deployment it decided as its `deployment`, whatever the cluster did
+  with it: the deployment's own state says. A candidate no longer active refuses the approval as
+  `:candidate_gone`, and withdraws the promotion.
+  """
+  @spec approve(Scope.t() | nil, String.t()) :: {:ok, Promotion.t()} | {:error, refusal()}
+  def approve(scope, id) when is_binary(id) do
+    with {:ok, promotion} <- promotion(id),
+         at = at(promotion),
+         :ok <-
+           checked(scope, "promotion.approve", entry(promotion, @approve), may_approve(scope, at)),
+         {:ok, parsed} <- parsed(promotion.manifest_version),
+         :ok <- secrets_available(scope, promotion, parsed) do
+      decided =
+        Audit.decide(scope, "promotion.approve", entry(promotion, @approve), fn ->
+          approved(scope, promotion, parsed, at)
+        end)
+
+      case decided do
+        {:ok, {approved, deployment}} ->
+          {_result, deployment} = moved(Deployments.realise_promoted(deployment))
+          {:ok, %{approved | deployment: deployment}}
+
+        # Nobody decided it: the candidate went, so the governance plane withdraws it.
+        {:error, :candidate_gone} ->
+          withdrawn_gone(promotion)
+
+        refused ->
+          refused
+      end
+    end
+  end
+
+  defp withdrawn_gone(promotion) do
+    {:ok, _withdrawn} =
+      Repo.transact(fn -> {:ok, withdraw_with_candidates([promotion.candidate_id])} end)
+
+    {:error, :candidate_gone}
+  end
+
+  defp moved({:ok, deployment}), do: {:ok, deployment}
+  defp moved({:error, {_reason, deployment}}), do: {:error, deployment}
+
+  defp approved(scope, promotion, parsed, at) do
+    four_eyes = four_eyes?()
+
+    with :ok <- person(scope),
+         :ok <- allowed(scope, @approve, at),
+         :ok <- still_requested(promotion),
+         {:ok, candidate} <- still_active(promotion),
+         self_approved = scope.person.id in [candidate.deployed_by_id, promotion.requested_by_id],
+         :ok <- four_eyes(four_eyes, self_approved),
+         {:ok, requester} <- requester(promotion, at),
+         {:ok, deployment, entry} <-
+           Deployments.decide_promoted(
+             requester,
+             scope,
+             promotion.environment,
+             promotion.image,
+             parsed,
+             promotion.in_force_digest
+           ),
+         {:ok, approved} <-
+           decided(promotion, :approved,
+             decided_by_id: scope.person.id,
+             four_eyes: four_eyes,
+             self_approved: self_approved,
+             deployment_id: deployment.id
+           ) do
+      details =
+        Map.merge(Keyword.get(entry, :details, %{}), %{
+          "promotion_id" => promotion.id,
+          "four_eyes" => four_eyes,
+          "self_approved" => self_approved
+        })
+
+      {:ok, {approved, deployment}, scope: at, details: details}
+    end
+  end
+
+  # D-105: four eyes keeps the candidate's deployer and the requester from approving; without it,
+  # they may, and the approval says it was theirs.
+  defp four_eyes(true, true), do: {:error, :self_approval}
+  defp four_eyes(_four_eyes, _self_approved), do: :ok
+
+  # The production deployment is the requester's, who must still hold what deploying there needs:
+  # their refusal, not the approver's.
+  defp requester(%Promotion{requested_by_id: id}, at) do
+    with %Person{} = person <- Repo.get(Person, id),
+         true <- Authority.allowed?(person, @deploy, at) do
+      {:ok, Scope.for_person(person)}
+    else
+      _no_longer -> {:error, :requester_cannot_deploy}
+    end
+  end
+
+  # The candidate is read under a share lock, so a teardown that would withdraw it waits for the
+  # approval, or is seen by it.
+  defp still_active(promotion) do
+    case Repo.one(
+           from d in Deployment,
+             where: d.id == ^promotion.candidate_id,
+             lock: "FOR SHARE"
+         ) do
+      %Deployment{state: :active} = candidate -> {:ok, candidate}
+      _gone -> {:error, :candidate_gone}
+    end
+  end
+
+  defp still_requested(promotion) do
+    case Repo.one(
+           from p in Promotion,
+             where: p.id == ^promotion.id,
+             select: p.state
+         ) do
+      :requested -> :ok
+      _decided -> {:error, :not_requested}
+    end
+  end
+
+  @doc """
+  Refuses the promotion `id` with `reason`, at most 1024 characters, as a decision of `scope`, who
+  holds `ehos.release.approve` there.
+  """
+  @spec refuse(Scope.t() | nil, String.t(), term()) ::
+          {:ok, Promotion.t()} | {:error, refusal()}
+  def refuse(scope, id, reason) when is_binary(id) do
+    with {:ok, promotion} <- promotion(id) do
+      Audit.decide(scope, "promotion.refuse", entry(promotion, @approve), fn ->
+        refused(scope, promotion, reason)
+      end)
+    end
+  end
+
+  defp refused(scope, promotion, reason) do
+    with :ok <- person(scope),
+         :ok <- allowed(scope, @approve, at(promotion)),
+         {:ok, reason} <- reason(reason),
+         {:ok, refused} <-
+           decided(promotion, :refused, decided_by_id: scope.person.id, reason: reason) do
+      {:ok, refused, details: %{"promotion_id" => promotion.id, "reason" => reason}}
+    end
+  end
+
+  @doc """
+  Withdraws the promotion `id`, as a decision of `scope`: its requester, or a holder of
+  `ehos.application.deploy` there.
+  """
+  @spec withdraw(Scope.t() | nil, String.t()) :: {:ok, Promotion.t()} | {:error, refusal()}
+  def withdraw(scope, id) when is_binary(id) do
+    with {:ok, promotion} <- promotion(id) do
+      Audit.decide(scope, "promotion.withdraw", entry(promotion, @deploy), fn ->
+        withdrawn(scope, promotion)
+      end)
+    end
+  end
+
+  defp withdrawn(scope, promotion) do
+    with :ok <- person(scope),
+         :ok <- requester_or(scope, promotion),
+         {:ok, withdrawn} <-
+           decided(promotion, :withdrawn,
+             decided_by_id: scope.person.id,
+             reason: withdrawn_by(scope, promotion)
+           ) do
+      {:ok, withdrawn, details: %{"promotion_id" => promotion.id}}
+    end
+  end
+
+  # Who withdrew it is `decided_by`; the reason says only in which capacity, never an address.
+  defp withdrawn_by(%Scope{person: %{id: id}}, %Promotion{requested_by_id: id}),
+    do: "withdrawn by its requester"
+
+  defp withdrawn_by(_scope, _promotion), do: "withdrawn by someone who may deploy there"
+
+  defp requester_or(%Scope{person: %{id: id}}, %Promotion{requested_by_id: id}), do: :ok
+  defp requester_or(scope, promotion), do: allowed(scope, @deploy, at(promotion))
+
+  @doc """
+  Withdraws every requested promotion of the candidates `candidate_ids`, which are no longer
+  active: superseded, or taken down with their environment (D-100, D-105). Call it inside the
+  transaction that moved them. Each withdrawal is recorded as `scope`'s, the governance plane's
+  when nobody made it. Returns the promotions withdrawn.
+  """
+  @spec withdraw_with_candidates([Ecto.UUID.t()], Scope.t() | nil) :: [Promotion.t()]
+  def withdraw_with_candidates(candidate_ids, scope \\ Scope.governance())
+
+  def withdraw_with_candidates([], _scope), do: []
+
+  def withdraw_with_candidates(candidate_ids, scope) do
+    now = DateTime.utc_now()
+
+    {_count, withdrawn} =
+      Repo.update_all(
+        from(p in Promotion,
+          where: p.candidate_id in ^candidate_ids and p.state == :requested,
+          select: p
+        ),
+        set: [
+          state: :withdrawn,
+          reason: "the candidate is no longer active",
+          decided_at: now,
+          updated_at: now
+        ]
+      )
+
+    for promotion <- withdrawn do
+      %Ehos.Audit.Event{} =
+        Audit.allowed!(scope, "promotion.withdraw",
+          capability: @deploy,
+          scope: at(promotion),
+          details: %{"promotion_id" => promotion.id, "reason" => promotion.reason}
+        )
+    end
+
+    withdrawn
+  end
+
+  # A move made only from `requested`, so of two decisions one moves it, and the other is refused.
+  defp decided(promotion, state, set) do
+    now = DateTime.utc_now()
+
+    case Repo.update_all(
+           from(p in Promotion,
+             where: p.id == ^promotion.id and p.state == :requested,
+             select: p
+           ),
+           set: [state: state, decided_at: now, updated_at: now] ++ set
+         ) do
+      {1, [moved]} -> {:ok, moved}
+      {0, []} -> {:error, :not_requested}
+    end
+  end
+
+  @typedoc """
+  What an application's page and `GET /api/v1/applications/:name/promotions` show:
+
+  - `candidates`, each active deployment in an ephemeral environment of the application, with its
+    environment, image, digests, who deployed it and the addresses of its public entries;
+  - `production`, the production environments it may be promoted to;
+  - `promotions`, newest first, at most `limit`, each with who requested and who decided it;
+  - `four_eyes`, whether the installation keeps deployers from approving.
+  """
+  @type overview :: %{
+          candidates: [map()],
+          production: [Environment.t()],
+          promotions: [map()],
+          four_eyes: boolean()
+        }
+
+  @history_limit 50
+
+  @doc "The most promotions `overview/3` lists."
+  @spec history_limit() :: pos_integer()
+  def history_limit, do: @history_limit
+
+  @doc """
+  The application `name`'s candidates and promotions, for someone who holds
+  `ehos.application.deploy`, `ehos.application.register` or `ehos.release.approve` anywhere in it.
+  A refusal is recorded as `promotion.read`; an allowed read is not.
+  """
+  @spec overview(Scope.t() | nil, String.t(), keyword()) ::
+          {:ok, overview()} | {:error, :forbidden | :not_found}
+  def overview(scope, name, opts \\ []) when is_binary(name) do
+    limit = Keyword.get(opts, :limit, @history_limit)
+
+    with {:ok, application} <- application(name) do
+      if reads?(scope, application) do
+        {:ok, read_overview(application, limit)}
+      else
+        _ =
+          Audit.refused(scope, "promotion.read", :forbidden,
+            capability: @deploy,
+            scope: {:application, application.id},
+            details: %{"application" => application.name}
+          )
+
+        {:error, :forbidden}
+      end
+    end
+  end
+
+  defp reads?(scope, application) do
+    principal = scope && scope.person
+
+    Enum.any?([@deploy, @register, @approve], fn capability ->
+      principal
+      |> Authority.scopes(capability)
+      |> Enum.any?(&within?(&1, application))
+    end)
+  end
+
+  defp within?(:platform, _application), do: true
+  defp within?({:application, id}, %Application{id: id}), do: true
+  defp within?({:application, id, _environment_id}, %Application{id: id}), do: true
+  defp within?(_scope, _application), do: false
+
+  defp read_overview(application, limit) do
+    candidates =
+      Repo.all(
+        from d in Deployment,
+          join: e in assoc(d, :environment),
+          where:
+            d.application_id == ^application.id and d.state == :active and
+              e.type == :ephemeral and e.application_id == ^application.id and
+              is_nil(e.removed_at),
+          order_by: [desc: d.inserted_at],
+          preload: [:manifest_version, environment: e]
+      )
+
+    promotions =
+      Repo.all(
+        from p in Promotion,
+          where: p.application_id == ^application.id,
+          order_by: [desc: p.inserted_at, desc: p.id],
+          limit: ^limit,
+          preload: [:environment, candidate: :environment]
+      )
+
+    labels =
+      candidates
+      |> Enum.map(& &1.deployed_by_id)
+      |> Enum.concat(Enum.flat_map(promotions, &[&1.requested_by_id, &1.decided_by_id]))
+      |> Enum.reject(&is_nil/1)
+      |> Accounts.principal_labels()
+
+    %{
+      candidates:
+        for candidate <- candidates do
+          %{
+            deployment: candidate,
+            environment: candidate.environment,
+            by: label(labels, candidate.deployed_by_id),
+            addresses: Deployments.addresses_of(candidate, application, candidate.environment)
+          }
+        end,
+      production:
+        Repo.all(
+          from e in Environment,
+            where: e.type == :production and is_nil(e.removed_at),
+            order_by: e.name
+        ),
+      promotions:
+        for promotion <- promotions do
+          %{
+            promotion: promotion,
+            requested_by: label(labels, promotion.requested_by_id),
+            decided_by: label(labels, promotion.decided_by_id)
+          }
+        end,
+      four_eyes: four_eyes?()
+    }
+  end
+
+  defp label(_labels, nil), do: nil
+
+  defp label(labels, id) do
+    case labels do
+      %{^id => %{label: label}} -> label
+      _unknown -> nil
+    end
+  end
+
+  defp application(name) do
+    case Applications.get_application_by_name(name) do
+      %Application{} = application -> {:ok, application}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp environment(name) do
+    case Environments.get_environment_by_name(name) do
+      %Environment{} = environment -> {:ok, environment}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp deployment_of(application, id) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         %Deployment{} = deployment <-
+           Repo.one(
+             from d in Deployment,
+               where: d.id == ^id and d.application_id == ^application.id,
+               preload: [:environment, :manifest_version]
+           ) do
+      {:ok, deployment}
+    else
+      _none -> {:error, :not_found}
+    end
+  end
+
+  # D-105: a candidate is active in an ephemeral environment of its own application, read again
+  # under the application's lock.
+  #
+  # Under the lock, it is read to share, so a teardown or a supersession that would withdraw it
+  # waits for the request, and then withdraws the promotion too.
+  defp candidate(application, id, lock) do
+    query =
+      from d in Deployment,
+        join: e in assoc(d, :environment),
+        where:
+          d.id == ^id and d.state == :active and e.type == :ephemeral and
+            e.application_id == ^application.id and is_nil(e.removed_at),
+        preload: [environment: e]
+
+    query = if lock == :locked, do: from(d in query, lock: "FOR SHARE OF d0"), else: query
+
+    case Repo.one(query) do
+      %Deployment{} = candidate -> {:ok, candidate}
+      nil -> {:error, :not_a_candidate}
+    end
+  end
+
+  defp current(environment) do
+    case Environments.lock_current(environment.id, :share) do
+      %Environment{} = current -> {:ok, current}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp production(%Environment{type: :production}), do: :ok
+  defp production(%Environment{}), do: {:error, :not_production}
+
+  defp promotion(id) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         %Promotion{} = promotion <-
+           Repo.one(
+             from p in Promotion,
+               where: p.id == ^id,
+               preload: [:application, :environment, :manifest_version, candidate: :environment]
+           ) do
+      {:ok, promotion}
+    else
+      _none -> {:error, :not_found}
+    end
+  end
+
+  # FM-26: what is decided is the candidate's manifest as it was kept, whose digest is the one the
+  # promotion names.
+  defp parsed(%ManifestVersion{canonical: canonical, digest: digest}) do
+    {:ok, %{digest: ^digest} = parsed} = Manifest.parse(canonical)
+    {:ok, parsed}
+  end
+
+  # FM-29: as a deployment, a production deployment that declares a secret is decided only while
+  # OpenBao answers, asked before the transaction opens.
+  defp secrets_available(scope, promotion, %{manifest: %{runtime: %EhosYaml{secrets: [_ | _]}}}) do
+    if Secrets.available?() do
+      :ok
+    else
+      _ =
+        Audit.refused(
+          scope,
+          "promotion.approve",
+          :secrets_unavailable,
+          entry(promotion, @approve)
+        )
+
+      {:error, :secrets_unavailable}
+    end
+  end
+
+  defp secrets_available(_scope, _promotion, _parsed), do: :ok
+
+  # D-105: an approver refuses with their reason, so the requester learns why.
+  defp reason(reason) when is_binary(reason) do
+    if String.valid?(reason) and String.trim(reason) != "" and
+         String.length(reason) <= @max_reason_length and not String.contains?(reason, <<0>>),
+       do: {:ok, reason},
+       else: {:error, :invalid_reason}
+  end
+
+  defp reason(_other), do: {:error, :invalid_reason}
+
+  defp person(%Scope{person: %Person{}}), do: :ok
+  defp person(_scope), do: {:error, :forbidden}
+
+  defp allowed(scope, capability, at) do
+    if Authority.allowed?(scope.person, capability, at),
+      do: :ok,
+      else: {:error, :forbidden, details: %{"needs" => capability}}
+  end
+
+  defp at(%Promotion{application_id: application_id, environment_id: environment_id}),
+    do: {:application, application_id, environment_id}
+
+  defp entry(promotion, capability) do
+    [
+      capability: capability,
+      scope: at(promotion),
+      details: %{"promotion_id" => promotion.id}
+    ]
+  end
+end

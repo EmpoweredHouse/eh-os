@@ -36,6 +36,8 @@ defmodule Ehos do
       Mailer,
       People.Agreement,
       People.Agreements,
+      Promotions,
+      Promotions.Promotion,
       RateLimit,
       Repo,
       Secrets,
