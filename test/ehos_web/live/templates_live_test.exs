@@ -105,6 +105,17 @@ defmodule EhosWeb.TemplatesLiveTest do
     end
   end
 
+  test "a crafted quota that is not an object is refused as the field, not a crash", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/templates")
+
+    for event <- ["validate", "create"] do
+      render_hook(view, event, %{"template" => %{"name" => "crafted", "quota" => "lots"}})
+      assert has_element?(view, "#template-quota-error", "is invalid")
+    end
+
+    assert Templates.get_template_by_name("crafted") == nil
+  end
+
   test "someone with no platform capability cannot open it", %{conn: conn} do
     assert {:error, {:redirect, _}} = live(log_in_person(conn, person_fixture()), ~p"/templates")
   end

@@ -157,7 +157,7 @@ defmodule EhosWeb.TemplatesLive do
             id="template-quota"
             keys={@quota_keys}
             defaults={@default_quota}
-            quota={@form[:quota].value || %{}}
+            quota={if is_map(@form[:quota].value), do: @form[:quota].value, else: %{}}
             errors={@form[:quota].errors}
           />
           <.input
