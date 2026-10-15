@@ -93,6 +93,14 @@ defmodule EhosWeb.Navigation do
        }},
       {EhosWeb.DeployLive,
        %{id: "nav-deploy", label: "Deploy", to: ~p"/deploy", icon: "hero-rocket-launch"}},
+      # D-105: what waits for a process owner's approval, who may hold nothing else.
+      {EhosWeb.WaitingPromotionsLive,
+       %{
+         id: "nav-promotions",
+         label: "Promotions",
+         to: ~p"/promotions",
+         icon: "hero-arrow-up-circle"
+       }},
       # D-82: those who run the platform see its environments; creating one needs more.
       {EhosWeb.EnvironmentsLive,
        %{

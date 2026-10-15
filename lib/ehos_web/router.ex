@@ -318,6 +318,9 @@ defmodule EhosWeb.Router do
       live "/applications", ApplicationsLive, :index
       live "/applications/:name", ApplicationLive, :show
       live "/applications/:name/logs", LogsLive, :index
+      # D-105 (#515): its candidates and their promotions, reviewed and approved there.
+      live "/applications/:name/promotions", PromotionsLive, :index
+      live "/promotions", WaitingPromotionsLive, :index
       live "/deploy", DeployLive, :new
       live "/environments", EnvironmentsLive, :index
       live "/environments/:name", EnvironmentLive, :show

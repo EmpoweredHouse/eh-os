@@ -23,6 +23,11 @@ GitHub (`docs/releases.md`).
     self-approval.
   - **Recorded** as `promotion.request`, `promotion.approve`, `promotion.refuse` and
     `promotion.withdraw` (D-105, #515).
+  - **In the console**, an application's page links to its candidates and promotions
+    (`/applications/:name/promotions`). There a candidate is promoted, and a promotion reviewed:
+    what its approval binds to, what production would refuse, and what was not verified. It is
+    then approved, refused with a reason, or withdrawn. A process owner finds what waits for them
+    under **Promotions** (`/promotions`).
   - **Deploying straight to production still works in this release.** Production is reached only
     by promotion once Stage 8's step 4 closes.
 

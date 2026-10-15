@@ -498,6 +498,72 @@ defmodule Ehos.PromotionsTest do
     end
   end
 
+  describe "a review and what waits" do
+    setup c, do: %{promotion: requested!(c)}
+
+    test "says what an approval binds to, and is refused to someone with nothing there", c do
+      assert {:ok, review} = Promotions.review(c.owner, c.promotion.id)
+      assert review.authority == "changed"
+      assert review.register == %{needed: true, held: false}
+      assert review.approve?
+      refute review.withdraw?
+      refute review.self
+
+      assert Promotions.review(Scope.for_person(person_fixture()), c.promotion.id) ==
+               {:error, :forbidden}
+
+      assert [_refused] = events("promotion.read", :refused)
+    end
+
+    test "says nothing production would refuse of a decided one", c do
+      {:ok, _} = Promotions.refuse(c.owner, c.promotion.id, "no")
+      Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
+      assert {:ok, %{refusals: []}} = Promotions.review(c.owner, c.promotion.id)
+    end
+
+    test "waits for whoever may approve it, at the platform, the application or production", c do
+      at_production = person_fixture()
+
+      bind_role(
+        at_production,
+        "ehos.process_owner",
+        {:application, c.application.id, c.production.id}
+      )
+
+      at_ephemeral = person_fixture()
+
+      bind_role(
+        at_ephemeral,
+        "ehos.process_owner",
+        {:application, c.application.id, c.ephemeral.id}
+      )
+
+      for scope <- [c.admin, c.owner, Scope.for_person(at_production)],
+          do: assert([%Promotion{}] = Promotions.waiting(scope))
+
+      assert Promotions.waiting(Scope.for_person(at_ephemeral)) == []
+      assert Promotions.waiting(Scope.governance()) == []
+    end
+
+    test "is withdrawn by someone else who may deploy there, saying in which capacity", c do
+      assert {:ok, %Promotion{reason: "withdrawn by someone who may deploy there"}} =
+               Promotions.withdraw(c.admin, c.promotion.id)
+    end
+
+    test "approved, decides a deployment the cluster may still refuse", c do
+      bind_role(
+        c.owner_person,
+        "ehos.application_administrator",
+        {:application, c.application.id}
+      )
+
+      expect(ClusterMock, :apply_deployment, fn _spec -> {:error, :forbidden} end)
+
+      assert {:ok, %Promotion{state: :approved, deployment: %Deployment{state: :failed}}} =
+               Promotions.approve(c.owner, c.promotion.id)
+    end
+  end
+
   describe "an overview" do
     test "lists the candidates with their addresses, and the promotions", c do
       promotion = requested!(c)
@@ -510,6 +576,12 @@ defmodule Ehos.PromotionsTest do
       assert id == promotion.id
       assert by == c.developer.person.email
       assert overview.four_eyes
+    end
+
+    test "is read by someone bound in one of its environments", c do
+      reader = person_fixture()
+      bind_role(reader, "ehos.process_owner", {:application, c.application.id, c.production.id})
+      assert {:ok, _overview} = Promotions.overview(Scope.for_person(reader), "ledger")
     end
 
     test "is refused, and recorded, to someone who holds nothing in the application", _c do

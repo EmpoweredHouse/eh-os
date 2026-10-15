@@ -546,6 +546,114 @@ defmodule Ehos.Promotions do
     end
   end
 
+  @typedoc """
+  What an approver reads before deciding (D-105):
+
+  - `promotion`, with its application, environments and candidate;
+  - `in_force`, the digest of the version in force in production now, and `changed`, whether it
+    is no longer the one at the request, which refuses the approval;
+  - `authority`, `"unchanged"` or `"changed"` against it, with `diff` and `described` as an
+    activation's review shows them, and `register`, whether approving also needs
+    `ehos.application.register` there and whether the reader holds it (P-6);
+  - `refusals`, why production's deployment would be refused today, but for authority;
+  - `four_eyes`, the installation's setting, and `self`, whether the reader deployed the candidate
+    or asked for the promotion;
+  - `approve?` and `withdraw?`, whether the reader may approve or refuse it, and withdraw it.
+  """
+  @type review :: map()
+
+  @doc """
+  What deciding the promotion `id` would bind to, for someone who may read the application's
+  promotions, as `overview/3` says. Decides nothing and records nothing but a refusal
+  (`promotion.read`).
+  """
+  @spec review(Scope.t() | nil, String.t()) :: {:ok, review()} | {:error, :forbidden | :not_found}
+  def review(scope, id) when is_binary(id) do
+    with {:ok, promotion} <- promotion(id) do
+      if reads?(scope, promotion.application) do
+        {:ok, reviewed(scope, promotion)}
+      else
+        _ =
+          Audit.refused(scope, "promotion.read", :forbidden,
+            capability: @deploy,
+            scope: {:application, promotion.application_id},
+            details: %{"promotion_id" => promotion.id}
+          )
+
+        {:error, :forbidden}
+      end
+    end
+  end
+
+  defp reviewed(scope, promotion) do
+    application = promotion.application
+    environment = promotion.environment
+    at = at(promotion)
+    person = scope && scope.person
+    in_force = Applications.version_in_force(application, environment)
+    from = in_force && ManifestVersion.authority(in_force)
+    to = ManifestVersion.authority(promotion.manifest_version)
+    authority = Applications.authority_change(in_force, promotion.authority_digest)
+    candidate = Repo.get!(Deployment, promotion.candidate_id)
+    {:ok, parsed} = parsed(promotion.manifest_version)
+
+    %{
+      promotion: promotion,
+      in_force: in_force && in_force.digest,
+      changed: (in_force && in_force.digest) != promotion.in_force_digest,
+      authority: authority,
+      diff: Applications.diff(from, to),
+      described: Applications.described_diff(from, to),
+      register: %{
+        needed: authority == "changed",
+        held: Authority.allowed?(person, @register, at)
+      },
+      refusals:
+        if(promotion.state == :requested,
+          do: Deployments.refusals(environment, application, parsed),
+          else: []
+        ),
+      four_eyes: four_eyes?(),
+      self: person != nil and person.id in [candidate.deployed_by_id, promotion.requested_by_id],
+      approve?: Authority.allowed?(person, @approve, at),
+      withdraw?:
+        person != nil and
+          (person.id == promotion.requested_by_id or Authority.allowed?(person, @deploy, at))
+    }
+  end
+
+  @doc """
+  The promotions waiting for an approval `scope` may give: requested, to a production environment
+  where it holds `ehos.release.approve` for the application, oldest first.
+  """
+  @spec waiting(Scope.t() | nil) :: [Promotion.t()]
+  def waiting(%Scope{person: %Person{} = person}) do
+    held = Authority.scopes(person, @approve)
+
+    Repo.all(
+      from p in Promotion,
+        where: p.state == :requested,
+        order_by: [asc: p.inserted_at],
+        preload: [:application, :environment, candidate: :environment]
+    )
+    |> Enum.filter(fn promotion ->
+      Enum.any?(held, &reaches?(&1, promotion))
+    end)
+  end
+
+  def waiting(_scope), do: []
+
+  defp reaches?(:platform, _promotion), do: true
+  defp reaches?({:application, id}, %Promotion{application_id: id}), do: true
+
+  defp reaches?({:application, id, environment_id}, %Promotion{
+         application_id: id,
+         environment_id: environment_id
+       }),
+       do: true
+
+  defp reaches?(_scope, _promotion), do: false
+
   defp reads?(scope, application) do
     principal = scope && scope.person
 
