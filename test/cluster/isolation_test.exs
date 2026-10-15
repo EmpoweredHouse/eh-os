@@ -41,10 +41,14 @@ defmodule Ehos.Cluster.IsolationTest do
 
     # Active is its pods ready; its route and certificate may take a moment more.
     await("#{@host} did not answer", 60, fn ->
-      match?({:ok, %Req.Response{status: 401}}, record_entry(nil))
+      match?(
+        {:ok, %Req.Response{status: 401, body: %{"error" => "no_credential"}}},
+        record_entry(nil)
+      )
     end)
 
-    run = System.unique_integer([:positive])
+    # Unique across runs on a cluster that keeps what earlier ones made.
+    run = System.system_time(:millisecond)
     ephemeral = "isolation-pr-#{run}"
 
     on_exit(fn -> governance_eval!(@script, @marker, action: "remove", ephemeral: ephemeral) end)
@@ -71,7 +75,8 @@ defmodule Ehos.Cluster.IsolationTest do
     assert audience(credentials["tokens"]["ephemeral"]) == "ledger/#{ephemeral}"
     assert audience(credentials["tokens"]["production"]) == "ledger/#{@production}"
 
-    assert {:ok, %Req.Response{status: 401}} =
+    # Refused for its audience alone: any other failure of a credential is a 401 too.
+    assert {:ok, %Req.Response{status: 401, body: %{"error" => "wrong_audience"}}} =
              record_entry(credentials["tokens"]["ephemeral"])
   end
 
@@ -86,22 +91,27 @@ defmodule Ehos.Cluster.IsolationTest do
   # The audience a credential names, read from its claims without verifying them: the test only
   # tells which environment it was issued for.
   defp audience(token) do
-    [_header, claims, _signature] = String.split(token, ".")
-    claims |> Base.url_decode64!(padding: false) |> Jason.decode!() |> Map.fetch!("aud")
+    case String.split(token, ".", parts: 3) do
+      [_header, claims, _signature] ->
+        claims |> Base.url_decode64!(padding: false) |> Jason.decode!() |> Map.fetch!("aud")
+
+      _not_a_jws ->
+        flunk("a credential is not a signed token")
+    end
   end
 
   # A command at ledger in production, through the ingress controller, as a page or a pod reaches
   # it, with `token` or none.
   defp record_entry(token) do
     auth = if token, do: [{"authorization", "Bearer " <> token}], else: []
-    entry = "entry-#{System.unique_integer([:positive])}"
+    entry = "entry-#{System.system_time(:microsecond)}-#{System.unique_integer([:positive])}"
 
     Req.request(
       url: "https://127.0.0.1:#{cluster().https_port}/api/commands/ledger.record_entry",
       method: :post,
       json: %{entry_id: entry, amount: 100},
       headers: [{"host", @host} | auth],
-      connect_options: [hostname: @host, transport_opts: [cacertfile: ca_file()]],
+      connect_options: [hostname: @host, transport_opts: [cacertfile: ca_file()], timeout: 10_000],
       redirect: false,
       retry: false,
       receive_timeout: 20_000
