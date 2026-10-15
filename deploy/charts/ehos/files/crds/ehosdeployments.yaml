@@ -112,6 +112,35 @@ spec:
                   enum:
                     - read
                   type: string
+                secrets:
+                  description: 'The secrets the manifest declares, each resolved to a version of a value in OpenBao (D-99), never the value: the operator gives the workload each as its name in upper case.'
+                  items:
+                    properties:
+                      name:
+                        maxLength: 63
+                        pattern: ^[a-z][a-z0-9_]{0,62}$
+                        type: string
+                      path:
+                        description: "Where the value is, under OpenBao's ehos mount: an environment's value, or a template's default."
+                        maxLength: 256
+                        pattern: ^(environments|templates)/[a-z0-9][-a-z0-9]*/[a-z][-a-z0-9]*/[a-z][a-z0-9_]*$
+                        type: string
+                      pinned:
+                        description: Whether the manifest pinned the version, which a rotation then leaves (FM-25).
+                        type: boolean
+                      version:
+                        minimum: 1
+                        type: integer
+                    required:
+                      - name
+                      - path
+                      - version
+                    type: object
+                  maxItems: 32
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - name
+                  x-kubernetes-list-type: map
                 seed:
                   description: "The application's seed, run after migrate as the schema's owner, in an ephemeral environment only (D-98)."
                   properties:
@@ -348,6 +377,35 @@ spec:
                       enum:
                         - read
                       type: string
+                    secrets:
+                      description: 'The secrets the manifest declares, each resolved to a version of a value in OpenBao (D-99), never the value: the operator gives the workload each as its name in upper case.'
+                      items:
+                        properties:
+                          name:
+                            maxLength: 63
+                            pattern: ^[a-z][a-z0-9_]{0,62}$
+                            type: string
+                          path:
+                            description: "Where the value is, under OpenBao's ehos mount: an environment's value, or a template's default."
+                            maxLength: 256
+                            pattern: ^(environments|templates)/[a-z0-9][-a-z0-9]*/[a-z][-a-z0-9]*/[a-z][a-z0-9_]*$
+                            type: string
+                          pinned:
+                            description: Whether the manifest pinned the version, which a rotation then leaves (FM-25).
+                            type: boolean
+                          version:
+                            minimum: 1
+                            type: integer
+                        required:
+                          - name
+                          - path
+                          - version
+                        type: object
+                      maxItems: 32
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - name
+                      x-kubernetes-list-type: map
                     seed:
                       description: "The application's seed, run after migrate as the schema's owner, in an ephemeral environment only (D-98)."
                       properties:

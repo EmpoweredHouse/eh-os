@@ -1241,6 +1241,168 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
   end
 
+  describe "a workload's secrets (D-99)" do
+    @describetag evidence: "D-99"
+
+    @smtp "environments/production/ledger/smtp_password"
+
+    # What the governance plane writes for a manifest that declares secrets, resolved.
+    defp with_secrets(resource, secrets),
+      do: put_in(resource, ["spec", "secrets"], secrets)
+
+    defp smtp(version),
+      do: %{"name" => "smtp_password", "path" => @smtp, "version" => version, "pinned" => false}
+
+    # OpenBao as the operator meets it: each version's value is "value-<version>", and every
+    # request reaches the test.
+    defp openbao_values do
+      test = self()
+
+      Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+        conn = Plug.Conn.fetch_query_params(conn)
+        send(test, {:openbao, conn.method, conn.request_path, conn.query_params})
+
+        case {conn.method, conn.request_path} do
+          {"POST", "/v1/auth/kubernetes/login"} ->
+            Req.Test.json(conn, %{"auth" => %{"client_token" => "operator-token"}})
+
+          {"GET", "/v1/ehos/data/" <> _path} ->
+            value = "value-" <> conn.query_params["version"]
+            Req.Test.json(conn, %{"data" => %{"data" => %{"value" => value}}})
+        end
+      end)
+    end
+
+    defp secrets_secrets(cluster) do
+      listed(cluster, "Secret", "ehos-env-production", %{
+        "ehos.empowered.house/application" => "ledger",
+        "app.kubernetes.io/component" => "secrets"
+      })
+    end
+
+    test "are read from OpenBao, the version resolved, into one immutable Secret the workload is given",
+         %{cluster: cluster} do
+      openbao_values()
+      result = run(:add, with_secrets(deployment(data: false), [smtp(2)]))
+
+      assert %{"status" => "True", "reason" => "Applied"} = ready(result)
+      assert_received {:openbao, "GET", "/v1/ehos/data/" <> @smtp, %{"version" => "2"}}
+
+      assert [secret] = secrets_secrets(cluster)
+      assert secret["immutable"] == true
+      assert secret["data"] == %{"SMTP_PASSWORD" => Base.encode64("value-2")}
+      name = secret["metadata"]["name"]
+      assert name =~ ~r/\Aehos-secrets-ledger-[0-9a-f]{16}\z/
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      env = hd(deployment["spec"]["template"]["spec"]["containers"])["env"]
+
+      assert %{
+               "name" => "SMTP_PASSWORD",
+               "valueFrom" => %{"secretKeyRef" => %{"name" => ^name, "key" => "SMTP_PASSWORD"}}
+             } = Enum.find(env, &(&1["name"] == "SMTP_PASSWORD"))
+
+      # A later pass finds it, and asks OpenBao nothing.
+      flush_openbao()
+      Req.Test.stub(Ehos.Cluster.SecretStore, fn _conn -> flunk("OpenBao was asked") end)
+
+      assert %{"status" => "True"} =
+               ready(run(:reconcile, with_secrets(deployment(data: false), [smtp(2)])))
+    end
+
+    test "wait while OpenBao does not answer, the workload as it was (FM-29)", %{cluster: cluster} do
+      Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+      result = run(:add, with_secrets(deployment(data: false), [smtp(1)]))
+
+      assert %{"status" => "False", "reason" => "SecretsUnavailable"} = ready(result)
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert secrets_secrets(cluster) == []
+    end
+
+    test "are not made of a version OpenBao does not hold", %{cluster: cluster} do
+      Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+        case conn.method do
+          "POST" -> Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+          "GET" -> Plug.Conn.send_resp(conn, 404, "")
+        end
+      end)
+
+      result = run(:add, with_secrets(deployment(data: false), [smtp(9)]))
+
+      assert %{"status" => "False", "reason" => "SecretNotFound", "message" => message} =
+               ready(result)
+
+      assert message =~ "Version 9 of the secret smtp_password"
+      assert secrets_secrets(cluster) == []
+    end
+
+    test "are only the application's own values, in its environment or a template", %{
+      cluster: cluster
+    } do
+      openbao_values()
+
+      for path <- [
+            "environments/staging/ledger/smtp_password",
+            "environments/production/payroll/smtp_password",
+            "environments/production/ledger/other",
+            "templates/sandbox/payroll/smtp_password",
+            "elsewhere/production/ledger/smtp_password"
+          ] do
+        secret = %{smtp(1) | "path" => path}
+        result = run(:add, with_secrets(deployment(data: false), [secret]))
+        assert %{"status" => "False", "reason" => "InvalidSpec"} = ready(result), path
+      end
+
+      template = %{smtp(1) | "path" => "templates/sandbox/ledger/smtp_password"}
+
+      assert %{"status" => "True"} =
+               ready(run(:add, with_secrets(deployment(data: false), [template])))
+
+      refute_received {:openbao, "GET", "/v1/ehos/data/environments/" <> _path, _query}
+      assert [_secret] = secrets_secrets(cluster)
+    end
+
+    test "of an earlier version are kept while the spec last available names them, then removed",
+         %{cluster: cluster} do
+      openbao_values()
+      first = with_secrets(deployment(data: false), [smtp(1)])
+      run(:add, first)
+      [old] = Enum.map(secrets_secrets(cluster), & &1["metadata"]["name"])
+
+      # The rotation's deployment, while the first spec is the one last available.
+      second =
+        first
+        |> with_secrets([smtp(2)])
+        |> Map.put("status", %{"lastAvailable" => first["spec"]})
+
+      run(:modify, second)
+      names = Enum.map(secrets_secrets(cluster), & &1["metadata"]["name"])
+      assert old in names and length(names) == 2
+
+      # Once the second is available, the first's go.
+      run(:reconcile, Map.put(second, "status", %{"lastAvailable" => second["spec"]}))
+      assert [new] = Enum.map(secrets_secrets(cluster), & &1["metadata"]["name"])
+      refute new == old
+    end
+
+    test "go with the deployment", %{cluster: cluster} do
+      openbao_values()
+      run(:add, with_secrets(deployment(data: false), [smtp(1)]))
+      assert [_secret] = secrets_secrets(cluster)
+
+      run(:modify, with_secrets(deployment(data: false, deleting: true), [smtp(1)]))
+      assert secrets_secrets(cluster) == []
+    end
+  end
+
+  defp flush_openbao do
+    receive do
+      {:openbao, _method, _path, _query} -> flush_openbao()
+    after
+      0 -> :ok
+    end
+  end
+
   describe "a deleted deployment" do
     test "loses what the operator made in the environment, keeps its data, and is let go", %{
       cluster: cluster

@@ -272,6 +272,10 @@ defmodule EhosWeb.DeploymentController do
     refuse(conn, :conflict, :superseded, message, body(deployment))
   end
 
+  # FM-29: OpenBao did not answer, and the manifest declares secrets; trying again may work.
+  defp respond({:error, :secrets_unavailable}, conn, _environment),
+    do: refused(conn, :service_unavailable, :secrets_unavailable, :secrets_unavailable)
+
   # Any other refusal is the environment's: it cannot take the deployment as it is now.
   defp respond({:error, reason}, conn, _environment) when is_atom(reason),
     do: refused(conn, :conflict, reason, reason)

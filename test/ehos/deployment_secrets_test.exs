@@ -1,0 +1,342 @@
+defmodule Ehos.DeploymentSecretsTest do
+  # D-99, #503: a deployment resolves each secret its ehos.yaml declares where it is deployed, the
+  # environment's value, then its template's default, and carries each as a path and a version,
+  # never a value; it is refused, and the refusal recorded, while one resolves to nothing (as
+  # FM-28 refuses a need that cannot be bound), or while OpenBao does not answer (FM-29).
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Cluster.SecretStore
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments
+  alias Ehos.Environments.Templates
+  alias Ehos.Secrets
+
+  @moduletag evidence: "D-99"
+
+  @v1 "test/support/fixtures/manifests/ledger.json"
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @value "a-value-no-deployment-carries"
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    production = environment_fixture(%{type: "production"})
+    default_binding_fixture(production, resource_fixture(serves: :production))
+
+    {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
+    {:ok, _} = Applications.activate(admin, version, production)
+
+    openbao()
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn spec ->
+      send(self(), {:deployment, spec})
+      :ok
+    end)
+
+    %{admin: admin, production: production}
+  end
+
+  # OpenBao as the governance plane meets it: each path's versions numbered from 1.
+  defp openbao do
+    {:ok, versions} = Agent.start_link(fn -> %{} end)
+
+    Req.Test.stub(SecretStore, fn conn ->
+      case {conn.method, conn.request_path} do
+        {"POST", "/v1/auth/kubernetes/login"} ->
+          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+
+        {"POST", "/v1/ehos/data/" <> path} ->
+          version =
+            Agent.get_and_update(
+              versions,
+              &{Map.get(&1, path, 0) + 1, Map.update(&1, path, 1, fn v -> v + 1 end)}
+            )
+
+          Req.Test.json(conn, %{"data" => %{"version" => version}})
+
+        {"DELETE", "/v1/ehos/metadata/" <> _path} ->
+          Plug.Conn.send_resp(conn, 204, "")
+      end
+    end)
+  end
+
+  # ledger, as an ehos.manifest/v4 that declares `secrets`.
+  defp declaring(secrets) do
+    @v2
+    |> File.read!()
+    |> Jason.decode!()
+    |> Map.merge(%{"schema" => "ehos.manifest/v4", "ehos_yaml" => "ehos.yaml/v4"})
+    |> put_in(["needs", "secrets"], secrets)
+  end
+
+  defp deploy(scope, environment, document),
+    do: Deployments.deploy(scope, environment, @image, Jason.encode!(document))
+
+  defp set(c, where, name, times \\ 1) do
+    for _ <- 1..times, do: {:ok, _} = Secrets.set(c.admin, "ledger", where, name, @value)
+    :ok
+  end
+
+  defp refusals(reason) do
+    Repo.all(
+      from e in Event,
+        where:
+          e.action == "deployment.deploy" and e.outcome == :refused and
+            e.reason == ^reason
+    )
+  end
+
+  # An ephemeral environment of ledger's, made from the template `template`.
+  defp ephemeral(c, template, name) do
+    {:ok, _} = Templates.bind(c.admin, template, resource_fixture(serves: :non_production))
+
+    Environments.ClusterMock
+    |> stub(:environment_status, fn _name -> {:error, :not_found} end)
+    |> stub(:apply_environment, fn _environment -> :ok end)
+
+    {:ok, environment} =
+      Environments.create_ephemeral(c.admin, %{
+        "name" => name,
+        "application" => "ledger",
+        "template" => template.name
+      })
+
+    environment
+  end
+
+  describe "a deployment that declares secrets" do
+    test "carries each as the environment's path and newest version, sorted, never a value", c do
+      :ok = set(c, {:environment, c.production.name}, "smtp_password", 2)
+      :ok = set(c, {:environment, c.production.name}, "api_key")
+
+      assert {:ok, deployment} =
+               deploy(
+                 c.admin,
+                 c.production,
+                 declaring([%{"name" => "smtp_password"}, %{"name" => "api_key"}])
+               )
+
+      assert_received {:deployment, written}
+
+      assert written["secrets"] == [
+               %{
+                 "name" => "api_key",
+                 "path" => "environments/#{c.production.name}/ledger/api_key",
+                 "version" => 1,
+                 "pinned" => false
+               },
+               %{
+                 "name" => "smtp_password",
+                 "path" => "environments/#{c.production.name}/ledger/smtp_password",
+                 "version" => 2,
+                 "pinned" => false
+               }
+             ]
+
+      assert deployment.spec["secrets"] == written["secrets"]
+      refute inspect(written) =~ @value
+    end
+
+    test "is given a pinned version while EHOS keeps it, and refused once it does not (FM-25)",
+         c do
+      :ok = set(c, {:environment, c.production.name}, "smtp_password", 3)
+
+      assert {:ok, deployment} =
+               deploy(
+                 c.admin,
+                 c.production,
+                 declaring([%{"name" => "smtp_password", "version" => 2}])
+               )
+
+      assert [%{"version" => 2, "pinned" => true}] = deployment.spec["secrets"]
+
+      assert {:error, :secret_unresolved} =
+               deploy(
+                 c.admin,
+                 c.production,
+                 declaring([%{"name" => "smtp_password", "version" => 7}])
+               )
+    end
+
+    test "is refused, and the refusal recorded, while a secret has no value there", c do
+      :ok = set(c, {:environment, c.production.name}, "api_key")
+      before = Repo.aggregate(Deployment, :count)
+
+      assert {:error, :secret_unresolved} =
+               deploy(
+                 c.admin,
+                 c.production,
+                 declaring([%{"name" => "api_key"}, %{"name" => "smtp_password"}])
+               )
+
+      assert [event] = refusals("secret_unresolved")
+      assert event.details["secrets"] == ["smtp_password"]
+      assert Repo.aggregate(Deployment, :count) == before
+      refute_received {:deployment, _spec}
+    end
+
+    test "is refused while OpenBao does not answer, before anything is decided (FM-29)", c do
+      :ok = set(c, {:environment, c.production.name}, "api_key")
+      Req.Test.stub(SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+
+      assert {:error, :secrets_unavailable} =
+               deploy(c.admin, c.production, declaring([%{"name" => "api_key"}]))
+
+      assert [_event] = refusals("secrets_unavailable")
+    end
+
+    test "does not ask OpenBao when it declares none", c do
+      Req.Test.stub(SecretStore, fn _conn -> flunk("OpenBao was asked") end)
+      assert {:ok, deployment} = deploy(c.admin, c.production, declaring([]))
+      refute Map.has_key?(deployment.spec, "secrets")
+    end
+
+    test "is shown in its preview what would refuse it", c do
+      assert {:ok, preview} =
+               Deployments.preview(
+                 c.admin,
+                 c.production,
+                 Jason.encode!(declaring([%{"name" => "smtp_password"}]))
+               )
+
+      assert Enum.any?(preview.refusals, &(&1 =~ "needs.secrets: smtp_password has no value"))
+    end
+
+    test "keeps its secrets from deletion while it may be in force (D-103)", c do
+      :ok = set(c, {:environment, c.production.name}, "api_key")
+
+      assert {:ok, deployment} =
+               deploy(c.admin, c.production, declaring([%{"name" => "api_key"}]))
+
+      assert {:error, {:in_use, [id]}} =
+               Secrets.delete(c.admin, "ledger", {:environment, c.production.name}, "api_key")
+
+      assert id == deployment.id
+    end
+  end
+
+  describe "an ephemeral environment's deployment" do
+    test "resolves to its own value, then to its template's default (D-98)", c do
+      {:ok, template} = Templates.create(c.admin, %{"name" => "sandbox"})
+      environment = ephemeral(c, template, "ledger-pr-1")
+      :ok = set(c, {:template, "sandbox"}, "smtp_password")
+      :ok = set(c, {:template, "sandbox"}, "api_key")
+      :ok = set(c, {:environment, "ledger-pr-1"}, "api_key", 2)
+
+      assert {:ok, deployment} =
+               deploy(
+                 c.admin,
+                 environment,
+                 declaring([%{"name" => "smtp_password"}, %{"name" => "api_key"}])
+               )
+
+      assert [
+               %{
+                 "name" => "api_key",
+                 "path" => "environments/ledger-pr-1/ledger/api_key",
+                 "version" => 2
+               },
+               %{
+                 "name" => "smtp_password",
+                 "path" => "templates/sandbox/ledger/smtp_password",
+                 "version" => 1
+               }
+             ] = deployment.spec["secrets"]
+    end
+
+    test "of production never resolves to a template's default (FM-23)", c do
+      {:ok, _template} = Templates.create(c.admin, %{"name" => "sandbox"})
+      :ok = set(c, {:template, "sandbox"}, "smtp_password")
+
+      assert {:error, :secret_unresolved} =
+               deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+    end
+  end
+
+  describe "a rotation (D-99, FM-25)" do
+    test "moves a deployment given the secret unpinned to the new version, recorded", c do
+      :ok = set(c, {:environment, c.production.name}, "smtp_password")
+      {:ok, first} = deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+      assert_received {:deployment, _first}
+
+      assert {:ok, %{version: 2, rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.production.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert rotated.state == :activating
+      assert rotated.image == first.image
+      assert rotated.manifest_version_id == first.manifest_version_id
+      assert [%{"version" => 2, "pinned" => false}] = rotated.spec["secrets"]
+      assert rotated.spec["deployment"] == rotated.id
+
+      assert_received {:deployment, written}
+      assert written == rotated.spec
+
+      assert [event] =
+               Repo.all(from e in Event, where: e.action == "deployment.rotate")
+
+      assert event.outcome == :allowed
+      assert event.details["replaces"] == first.id
+    end
+
+    test "leaves a deployment given the secret pinned in the version it pinned", c do
+      :ok = set(c, {:environment, c.production.name}, "smtp_password")
+
+      {:ok, pinned} =
+        deploy(c.admin, c.production, declaring([%{"name" => "smtp_password", "version" => 1}]))
+
+      assert {:ok, %{version: 2, rotated: []}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.production.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert Repo.reload!(pinned).spec["secrets"] == [
+               %{
+                 "name" => "smtp_password",
+                 "path" => "environments/#{c.production.name}/ledger/smtp_password",
+                 "version" => 1,
+                 "pinned" => true
+               }
+             ]
+    end
+
+    test "of a template's default moves the ephemeral environments' deployments given it", c do
+      {:ok, template} = Templates.create(c.admin, %{"name" => "sandbox"})
+      environment = ephemeral(c, template, "ledger-pr-2")
+      :ok = set(c, {:template, "sandbox"}, "smtp_password")
+      {:ok, _first} = deploy(c.admin, environment, declaring([%{"name" => "smtp_password"}]))
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(c.admin, "ledger", {:template, "sandbox"}, "smtp_password", @value)
+
+      assert rotated.environment_id == environment.id
+
+      assert [%{"path" => "templates/sandbox/ledger/smtp_password", "version" => 2}] =
+               rotated.spec["secrets"]
+    end
+  end
+end

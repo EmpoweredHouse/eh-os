@@ -38,6 +38,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
   alias Ehos.Deployments
+  alias Ehos.Environments.Templates
   alias Ehos.People.Agreements, as: PeopleAgreements
   alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
@@ -233,6 +234,13 @@ defmodule EhosWeb.ApplicationLive do
           </:col>
           <:empty>No version is submitted yet.</:empty>
         </.table>
+
+        <.template_defaults
+          :if={@defaults}
+          application={@application}
+          defaults={@defaults}
+          form={@default_form}
+        />
       </div>
     </Layouts.app>
     """
@@ -460,6 +468,73 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   attr :application, :map, required: true
+  attr :defaults, :list, required: true
+  attr :form, :any, required: true
+
+  # D-98, D-99: what an ephemeral environment made from each template resolves a secret to when it
+  # has no value of its own; for whoever manages the application's secrets, never a value.
+  defp template_defaults(assigns) do
+    ~H"""
+    <section id="template-defaults" class="space-y-3">
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Template defaults</h2>
+      <p class="text-sm">
+        The secrets {@application.name} gets in an ephemeral environment made from a template, when the environment has no value of its own. Production never gets them.
+      </p>
+
+      <p :if={@defaults == []} id="no-template-defaults" class="text-sm text-fg-tertiary">
+        There is no template yet.
+      </p>
+
+      <div :for={%{template: template, secrets: secrets} <- @defaults} id={"defaults-#{template}"}>
+        <h3 class="font-mono text-sm">{template}</h3>
+        <p :if={secrets == []} id={"no-defaults-#{template}"} class="text-sm text-fg-tertiary">
+          No default is set.
+        </p>
+        <.table
+          :if={secrets != []}
+          id={"defaults-list-#{template}"}
+          rows={secrets}
+          row_id={&"default-#{template}-#{&1.name}"}
+        >
+          <:col :let={secret} label="Name"><span class="font-mono">{secret.name}</span></:col>
+          <:col :let={secret} label="Version">{secret.version}</:col>
+          <:col :let={secret} label="Set">{set_when(secret)}</:col>
+          <:col :let={secret} label="">
+            <.button
+              id={"delete-default-#{template}-#{secret.name}"}
+              phx-click="delete_default"
+              phx-value-template={template}
+              phx-value-name={secret.name}
+              data-confirm={"Delete #{secret.name} as #{template}'s default, with every version?"}
+            >
+              Delete
+            </.button>
+          </:col>
+        </.table>
+      </div>
+
+      <.form
+        :if={@defaults != []}
+        for={@form}
+        id="default-form"
+        phx-submit="set_default"
+        class="flex flex-wrap items-end gap-3"
+      >
+        <.input
+          field={@form[:template]}
+          type="select"
+          label="Template"
+          options={Enum.map(@defaults, & &1.template)}
+        />
+        <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
+        <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
+        <.button id="set-default" type="submit">Set</.button>
+      </.form>
+    </section>
+    """
+  end
+
+  attr :application, :map, required: true
   attr :environment, :map, required: true
   attr :request, :map, required: true
 
@@ -540,6 +615,8 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:secrets, nil)
      |> assign(:secrets_manage?, false)
      |> assign(:secret_form, empty_secret_form())
+     |> assign(:default_form, empty_default_form())
+     |> assign_defaults()
      |> assign(:logs?, false)
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
@@ -636,8 +713,8 @@ defmodule EhosWeb.ApplicationLive do
   # A crash here would put the event, value and all, in the process's crash report: an exception,
   # an exit (a pool's checkout that timed out) or a throw is told as the store's failure, and its
   # kind alone is logged.
-  defp set_secret(scope, application, environment, name, value) do
-    Secrets.set(scope, application.name, {:environment, environment.name}, name, value)
+  defp set_secret(scope, application, where, name, value) do
+    Secrets.set(scope, application.name, where, name, value)
   rescue
     exception ->
       Logger.error("Setting a secret failed: #{inspect(exception.__struct__)}")
@@ -672,8 +749,51 @@ defmodule EhosWeb.ApplicationLive do
 
   defp empty_secret_form, do: to_form(%{"name" => "", "value" => ""}, as: :secret)
 
+  defp empty_default_form,
+    do: to_form(%{"template" => "", "name" => "", "value" => ""}, as: :default)
+
+  # D-98, D-99: each template's defaults for the application, for whoever manages its secrets.
+  defp assign_defaults(socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    defaults =
+      if Secrets.manageable?(scope, application, :application) do
+        for template <- Templates.list_templates(),
+            {:ok, secrets} <- [Secrets.list(scope, application.name, {:template, template.name})],
+            do: %{template: template.name, secrets: secrets}
+      end
+
+    assign(socket, :defaults, defaults)
+  end
+
+  # D-99: a setting moves the deployments given the secret unpinned to its new version.
+  defp set_said(name, where, %{version: version, rotated: rotated}) do
+    rolled =
+      case length(rotated) do
+        0 -> ""
+        1 -> " One deployment rolls to it."
+        count -> " #{count} deployments roll to it."
+      end
+
+    "#{name} is set #{where}, version #{version}.#{rolled}"
+  end
+
   defp past_id(%{kind: :deployment, deployment: deployment}), do: "deployment-#{deployment.id}"
   defp past_id(%{kind: :refused, id: id}), do: "refusal-#{id}"
+
+  # As secret_refusal/4 says them, for a template's default.
+  defp default_refusal(:forbidden, _name, application, _template),
+    do: "Managing #{application.name}'s template defaults needs ehos.secret.manage on it."
+
+  defp default_refusal(:not_found, name, _application, template),
+    do: "No default is named #{name} in #{template}, or there is no such template."
+
+  defp default_refusal({:in_use, _deployments}, name, _application, template),
+    do:
+      "#{name} is what a deployment runs with as #{template}'s default; it is deleted once no deployment that may be in force resolves to it."
+
+  defp default_refusal(reason, name, application, _template),
+    do: secret_refusal(reason, name, application, %{name: "the template"})
 
   # The same sentences the API says (docs/secrets-api.md).
   defp secret_refusal(:forbidden, _name, application, environment),
@@ -790,9 +910,9 @@ defmodule EhosWeb.ApplicationLive do
     name = given["name"]
 
     socket =
-      case set_secret(scope, application, environment, name, given["value"]) do
-        {:ok, %{version: version}} ->
-          put_flash(socket, :info, "#{name} is set in #{environment.name}, version #{version}.")
+      case set_secret(scope, application, {:environment, environment.name}, name, given["value"]) do
+        {:ok, set} ->
+          put_flash(socket, :info, set_said(name, "in #{environment.name}", set))
 
         {:error, reason} ->
           put_flash(socket, :error, secret_refusal(reason, name, application, environment))
@@ -827,6 +947,44 @@ defmodule EhosWeb.ApplicationLive do
 
   def handle_event(action, _params, socket) when action in ["set_secret", "delete_secret"],
     do: {:noreply, socket}
+
+  # D-99: as an environment's secret is set, the value kept in no assign.
+  def handle_event("set_default", params, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+    given = if is_map(params["default"]), do: params["default"], else: %{}
+    {template, name} = {to_string(given["template"]), given["name"]}
+
+    socket =
+      case set_secret(scope, application, {:template, template}, name, given["value"]) do
+        {:ok, set} ->
+          put_flash(socket, :info, set_said(name, "as #{template}'s default", set))
+
+        {:error, reason} ->
+          put_flash(socket, :error, default_refusal(reason, name, application, template))
+      end
+
+    {:noreply, socket |> assign(:default_form, empty_default_form()) |> assign_defaults()}
+  end
+
+  def handle_event("delete_default", params, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+    {template, name} = {to_string(params["template"]), to_string(params["name"])}
+
+    socket =
+      case Secrets.delete(scope, application.name, {:template, template}, name) do
+        {:ok, _secret} ->
+          put_flash(
+            socket,
+            :info,
+            "#{name} is deleted as #{template}'s default, with every version."
+          )
+
+        {:error, reason} ->
+          put_flash(socket, :error, default_refusal(reason, name, application, template))
+      end
+
+    {:noreply, assign_defaults(socket)}
+  end
 
   def handle_event("activate", _params, %{assigns: %{pending: nil}} = socket),
     do: {:noreply, socket}

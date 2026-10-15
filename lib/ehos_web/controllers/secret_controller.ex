@@ -50,8 +50,11 @@ defmodule EhosWeb.SecretController do
       value = conn.body_params["value"]
 
       case Secrets.set(conn.assigns.current_scope, application, where(params), name, value) do
-        {:ok, %{version: version}} ->
-          json(conn, %{secret: %{name: name, version: version}})
+        {:ok, %{version: version, rotated: rotated}} ->
+          json(conn, %{
+            secret: %{name: name, version: version},
+            rotated: Enum.map(rotated, & &1.id)
+          })
 
         {:error, reason} ->
           refused(conn, reason, params)

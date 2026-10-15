@@ -36,6 +36,44 @@ defmodule Ehos.Cluster.SecretStore do
   def environment_path(environment, application, name),
     do: Enum.join(["environments", environment, application, name], "/")
 
+  # D-56's variables, and libpq's, which a secret given as `NAME` in upper case would collide with.
+  @reserved_prefixes ~w(ehos_ database_ phx_ otel_ pg)
+  @reserved_names ~w(secret_key_base)
+
+  @doc """
+  Whether `name` is one a secret may have (D-99): a lowercase word that is not one of the
+  variables D-56 gives every workload, nor one PostgreSQL's client reads, once in upper case.
+  """
+  @spec name?(term()) :: boolean()
+  def name?(name) when is_binary(name) do
+    name =~ ~r/\A[a-z][a-z0-9_]{0,62}\z/ and name not in @reserved_names and
+      not String.starts_with?(name, @reserved_prefixes)
+  end
+
+  def name?(_name), do: false
+
+  @doc "Why a name is refused, for a person."
+  @spec name_rule() :: String.t()
+  def name_rule do
+    "a lowercase word of at most 63 letters, digits and underscores, starting with a letter, " <>
+      "and not one EHOS gives every workload (ehos_*, database_*, phx_*, otel_*, pg*, secret_key_base)"
+  end
+
+  @doc """
+  Whether `path` is `application`'s own value of `name`: in `environment`, or as a template's
+  default (D-99). The operator reads no other path for a deployment.
+  """
+  @spec own_path?(term(), String.t(), String.t(), String.t()) :: boolean()
+  def own_path?(path, application, environment, name) when is_binary(path) do
+    case String.split(path, "/") do
+      ["environments", ^environment, ^application, ^name] -> true
+      ["templates", template, ^application, ^name] -> template =~ ~r/\A[a-z0-9][-a-z0-9]{0,62}\z/
+      _other -> false
+    end
+  end
+
+  def own_path?(_path, _application, _environment, _name), do: false
+
   @doc "What every path of the environment named `environment` begins with."
   @spec environment_prefix(String.t()) :: String.t()
   def environment_prefix(environment), do: Enum.join(["environments", environment, ""], "/")
@@ -70,18 +108,24 @@ defmodule Ehos.Cluster.SecretStore do
   @doc "Reads the value at `path` in `version`, as the operator does."
   @spec read(path(), pos_integer()) :: {:ok, String.t()} | {:error, :not_found} | error()
   def read(path, version) when is_binary(path) and is_integer(version) and version > 0 do
-    with {:ok, request} <- logged_in() do
-      case Req.get(request, url: "/#{@mount}/data/#{path}", params: [version: version]) do
-        {:ok, %Req.Response{status: 200, body: %{"data" => %{"data" => %{"value" => value}}}}}
-        when is_binary(value) ->
-          {:ok, value}
+    with {:ok, session} <- session(), do: read(session, path, version)
+  end
 
-        {:ok, %Req.Response{status: 404}} ->
-          {:error, :not_found}
+  @doc "Reads the value at `path` in `version`, in a session `session/0` began."
+  @spec read(session(), path(), pos_integer()) ::
+          {:ok, String.t()} | {:error, :not_found} | error()
+  def read(%Req.Request{} = session, path, version)
+      when is_binary(path) and is_integer(version) and version > 0 do
+    case Req.get(session, url: "/#{@mount}/data/#{path}", params: [version: version]) do
+      {:ok, %Req.Response{status: 200, body: %{"data" => %{"data" => %{"value" => value}}}}}
+      when is_binary(value) ->
+        {:ok, value}
 
-        other ->
-          failed("read", other)
-      end
+      {:ok, %Req.Response{status: 404}} ->
+        {:error, :not_found}
+
+      other ->
+        failed("read", other)
     end
   end
 

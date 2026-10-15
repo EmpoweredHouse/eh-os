@@ -33,6 +33,11 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   operator runs it after `migrate`, as the schema's owner, so it needs `data`, and refuses it in an
   environment whose `EhosEnvironment` does not say it is ephemeral.
 
+  `secrets` are the secrets the manifest declares (D-99), each with the path in OpenBao and the
+  version the governance plane resolved it to, and whether the manifest pinned it, never a value.
+  The operator reads a path only when it is the application's own, in this environment or in a
+  template, with its own role, and gives the workload each value as the name in upper case.
+
   `data` is the binding the governance plane resolved for the manifest's database (D-54): the data
   resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema,
   `ehos_<application>_<environment>` (D-63), which also names its two roles, `<schema>_owner` and
@@ -298,6 +303,41 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
             description:
               "The seed profile its environment's template named, given to it as " <>
                 "EHOS_SEED_PROFILE."
+          }
+        }
+      },
+      # D-99: each name once, kept by the list's own type rather than a rule, whose cost the API
+      # server bounds; that a path is the application's own the operator checks (the rule
+      # comparing it with the application and environment costs more than the schema may).
+      secrets: %{
+        type: :array,
+        maxItems: 32,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["name"],
+        description:
+          "The secrets the manifest declares, each resolved to a version of a value in " <>
+            "OpenBao (D-99), never the value: the operator gives the workload each as its name " <>
+            "in upper case.",
+        items: %{
+          type: :object,
+          required: ["name", "path", "version"],
+          properties: %{
+            name: %{type: :string, maxLength: 63, pattern: "^[a-z][a-z0-9_]{0,62}$"},
+            path: %{
+              type: :string,
+              maxLength: 256,
+              pattern:
+                "^(environments|templates)/[a-z0-9][-a-z0-9]*/[a-z][-a-z0-9]*/[a-z][a-z0-9_]*$",
+              description:
+                "Where the value is, under OpenBao's ehos mount: an environment's value, or a " <>
+                  "template's default."
+            },
+            version: %{type: :integer, minimum: 1},
+            pinned: %{
+              type: :boolean,
+              description:
+                "Whether the manifest pinned the version, which a rotation then leaves (FM-25)."
+            }
           }
         }
       },

@@ -304,6 +304,61 @@ defmodule Ehos.Operator.WorkloadTest do
     end
   end
 
+  describe "the secrets (D-99)" do
+    @describetag evidence: "D-99"
+
+    defp secret(name, version, path \\ nil),
+      do: %{
+        "name" => name,
+        "path" => path || "environments/production/ledger/#{name}",
+        "version" => version,
+        "pinned" => false
+      }
+
+    test "are each given as the name in upper case, from one Secret, to every container" do
+      workload = workload!(%{"secrets" => [secret("smtp_password", 2), secret("api_key", 1)]})
+      name = Workload.secrets_name(workload)
+      built = Workload.deployment(workload, settings())
+
+      for container <- [container(built), migration(built)] do
+        variables = variables(container)
+
+        assert variables["SMTP_PASSWORD"] ==
+                 {:secret, %{"name" => name, "key" => "SMTP_PASSWORD"}}
+
+        assert variables["API_KEY"] == {:secret, %{"name" => name, "key" => "API_KEY"}}
+      end
+
+      assert Workload.secrets(workload, %{"smtp_password" => "s", "api_key" => "k"})["stringData"] ==
+               %{"SMTP_PASSWORD" => "s", "API_KEY" => "k"}
+    end
+
+    test "name a Secret of their own versions: another version, another Secret" do
+      one = workload!(%{"secrets" => [secret("smtp_password", 1)]})
+      two = workload!(%{"secrets" => [secret("smtp_password", 2)]})
+
+      refute Workload.secrets_name(one) == Workload.secrets_name(two)
+      assert Workload.secrets_name(workload!()) == nil
+      refute Map.has_key?(variables(container(deployment())), "SMTP_PASSWORD")
+    end
+
+    test "refuse a name EHOS gives every workload, a name twice, or a version that is none" do
+      for secrets <- [
+            [secret("database_url", 1)],
+            [secret("pgpassword", 1)],
+            [secret("secret_key_base", 1)],
+            [secret("key", 1), secret("key", 2)],
+            [secret("key", 0)],
+            [%{"name" => "key", "path" => "environments/production/ledger/key"}],
+            for(i <- 1..33, do: secret("key#{i}", 1))
+          ] do
+        assert {:error, "InvalidSpec", _message} =
+                 Workload.from_deployment(%{"spec" => spec(%{"secrets" => secrets})}),
+               inspect(secrets)
+      end
+    end
+  end
+
   describe "the Deployment (D-55)" do
     test "runs the image by digest, as a numeric user, with one replica and nothing mounted from the account" do
       deployment = deployment()

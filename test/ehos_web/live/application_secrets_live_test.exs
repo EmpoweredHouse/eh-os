@@ -11,6 +11,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Cluster.SecretStore
+  alias Ehos.Environments.Templates
   alias Ehos.Secrets
 
   @moduletag evidence: "D-103"
@@ -132,5 +133,41 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert log =~ "Setting a secret failed: exit"
     refute log =~ @value
     assert has_element?(view, "#no-secrets")
+  end
+
+  # D-98, D-99: a template's defaults for the application, on its Versions tab.
+  test "an administrator sets a template's default, sees who set it, never the value, and deletes it",
+       c do
+    {:ok, _template} =
+      Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
+
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/applications/taxvision")
+
+    assert has_element?(view, "#no-defaults-sandbox")
+
+    html =
+      view
+      |> form("#default-form",
+        default: %{template: "sandbox", name: "smtp_password", value: @value}
+      )
+      |> render_submit()
+
+    refute html =~ @value
+    assert html =~ "smtp_password is set as sandbox&#39;s default, version 1."
+    assert has_element?(view, "#default-sandbox-smtp_password", c.administrator.email)
+
+    view |> element("#delete-default-sandbox-smtp_password") |> render_click()
+    assert has_element?(view, "#no-defaults-sandbox")
+  end
+
+  test "someone who may not manage the application's secrets sees no template defaults", c do
+    {:ok, _template} =
+      Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
+
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+
+    {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/applications/taxvision")
+    refute has_element?(view, "#template-defaults")
   end
 end
