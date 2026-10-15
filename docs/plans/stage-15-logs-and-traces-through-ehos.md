@@ -19,14 +19,11 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 5 · `ehosctl logs` (ehos-tools) | ☑ merged on 14 October 2026 (ehos-tools `6aa812b`), released in `ehosctl` 0.10.0 | [#478](https://github.com/EmpoweredHouse/eh-os/issues/478); EmpoweredHouse/ehos-tools#223, PR EmpoweredHouse/ehos-tools#226, EmpoweredHouse/ehos-tools#227 |
 | 6 · The template logs JSON and sends traces (ehos-tools) | ☑ done on 14 October 2026: released in `ehos_app` 0.13.0 and `ehosctl` 0.11.0, shown on the local cluster | [#485](https://github.com/EmpoweredHouse/eh-os/issues/485); EmpoweredHouse/ehos-tools#228; engine EmpoweredHouse/eh-os-contract#298, PR EmpoweredHouse/eh-os-contract#300; PR #487, PR #491; PR EmpoweredHouse/ehos-tools#232, released in `ehos_app` 0.13.0 and `ehosctl` 0.11.0 (EmpoweredHouse/ehos-tools#235, EmpoweredHouse/ehos-tools#236); follow-ups EmpoweredHouse/ehos-tools#233, EmpoweredHouse/ehos-tools#234, #489 (PR #490) |
 | 7 · The closing test | ☑ merged on 15 October 2026; run on the local cluster, the day-long memory check opt-in | [#495](https://github.com/EmpoweredHouse/eh-os/issues/495); PR #496 |
-| 8 · Close the stage | ☐ | |
+| 8 · Close the stage | ☑ closed on 15 October 2026 ([evidence](../evidence/stage-15.md)) | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/8) |
 
-**Current:** steps 0–7 done. The closing test (#495, PR #496) shows logs through EHOS end to end
-on the local cluster. `ehos_app` 0.14.0 and `ehosctl` 0.12.0 carry the template's follow-ups
-(EmpoweredHouse/ehos-tools#240).
-
-**Next:** step 8, close the stage: the evidence record from the milestone's closing comments, the
-roadmap's status line, the milestone closed, and the parked follow-ups left in it.
+**Current:** Stage 15 is closed: steps 0–8 done, its record in
+[stage-15.md](../evidence/stage-15.md). The parked follow-ups stay in its milestone, each with its
+reason on its issue.
 
 Open follow-ups in eh-os: #450, #451, #452, #458, #463, #466, #492. In ehos-tools:
 EmpoweredHouse/ehos-tools#225, EmpoweredHouse/ehos-tools#231, EmpoweredHouse/ehos-tools#233,
