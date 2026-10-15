@@ -14,22 +14,22 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 13 October 2026 (`f81b35ba`) | PR #465; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
 | 1 · Ephemeral environments: who makes them, their expiry, their templates | ☑ merged on 15 October 2026 (`9becfb88`), started on 13 October 2026; [D-98](../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md) D-100 and D-101 accepted; the templates merged (`c4fe31c6`); ephemeral environments merged on 14 October 2026 (`0402590d`); the teardown merged on 14 October 2026 (`29a30b51`); the quota per template merged on 15 October 2026 (`7e96ff02`); the isolation test merged on 15 October 2026 (`e8f75586`); the seed merged on 15 October 2026 (`9becfb88`) | [#468](https://github.com/EmpoweredHouse/eh-os/issues/468); PR #472, PR #477, PR #484, PR #488, PR #497, PR #500 |
 | 2 · OpenBao in the chart | ☑ chart merged on 14 October 2026 (`086a4e55`); run on a 6 GB server on 15 October 2026 (`taxvision`, upgraded to 0.8.0) | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469); PR #475 |
-| 3 · Secrets held by name and scope | ◐ started on 15 October 2026; D-103 accepted; part 1 (setting values) merged on 15 October 2026 (`7fab0d87`); part 2 (values reach workloads) reviewed in two rounds and open as PR #512, stacked on PR #511 (Bandit's advisory skip, #510) | [#503](https://github.com/EmpoweredHouse/eh-os/issues/503); PR #507, PR #512 |
+| 3 · Secrets held by name and scope | ☑ merged on 15 October 2026 (`eaa31dc4`), started on 15 October 2026; D-103 accepted; part 1 (setting values) merged (`7fab0d87`); part 2 (values reach workloads) merged (`eaa31dc4`), after Bandit's advisory skip (PR #511, #510); D-104 amends D-99 | [#503](https://github.com/EmpoweredHouse/eh-os/issues/503); PR #507, PR #511, PR #512 |
 | 4 · A candidate, its approval and its promotion | ☐ | |
 | 5 · A deployment identity for CI | ☐ | |
 | 6 · The template deploys a pull request and removes it (ehos-tools) | ☐ | |
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 3 (#503). Steps 1 (#468) and 2 (#469) are done. Step 1 is merged: PR #472 (templates), PR #477 (ephemeral environments), PR #484 (D-100's teardown, in D-101's order), PR #488 (the quota per template), PR #497 (the isolation test) and PR #500 (the seed, `ehos.yaml/v4` and `ehos.manifest/v4`). An application sends a seed once eh-os-contract's generator writes `ehos.manifest/v4` (EmpoweredHouse/eh-os-contract#306); the template's own seed is step 6's (EmpoweredHouse/ehos-tools#244). The reviews' follow-ups are #479–#483, #486, #499, #501, #502, and step 3's #504–#506.
+**Current:** step 4. Steps 1 (#468), 2 (#469) and 3 (#503) are done. Step 3 is merged: PR #507 (setting secrets, D-103) and PR #512 (giving them to workloads, D-99), with D-104 correcting what D-99 said a compromised console can reach (#508); its follow-ups are #504–#506, #509, #510 (Bandit 1.13, waiting for elixir-plug/plug#1331) and #513 (secrets only for signed images). Step 1 is merged: PR #472 (templates), PR #477 (ephemeral environments), PR #484 (D-100's teardown, in D-101's order), PR #488 (the quota per template), PR #497 (the isolation test) and PR #500 (the seed, `ehos.yaml/v4` and `ehos.manifest/v4`). An application sends a seed once eh-os-contract's generator writes `ehos.manifest/v4` (EmpoweredHouse/eh-os-contract#306); the template's own seed is step 6's (EmpoweredHouse/ehos-tools#244). The reviews' follow-ups are #479–#483, #486, #499, #501 and #502.
 
 Step 2 (#469) is done: OpenBao is in the chart (PR #475, D-99) and ran on a 6 GB server, where it
 came back unsealed after a restart and the application kept serving while it was stopped.
 
 **Next:**
 
-1. Step 3 (#503): merge PR #511 once its checks pass, then PR #512 once every check, Cluster included, is green; then step 3 is ☑.
-2. #508 is the user's: D-99's consequence about a compromised console, to amend or to answer otherwise.
+1. D-104's pull request (#508), once its checks pass.
+2. Step 4, a candidate, its approval and its promotion: tighten it in this plan and open its issue (`ehos-dev:stage-issue`).
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
