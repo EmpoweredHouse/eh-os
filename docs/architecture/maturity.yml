@@ -168,7 +168,7 @@ concepts:
     area: authority
     title: Who can act
     badge: built
-    records: [D-07, D-37, D-47, D-81, D-110]
+    records: [D-07, D-37, D-47, D-81, D-110, D-114]
     stages: [4, 11]
     gaps: [G-3]
   roles-and-capabilities:
@@ -252,7 +252,7 @@ concepts:
     area: operation
     title: A deployment's own identity
     badge: building
-    records: [D-110]
+    records: [D-110, D-114]
     plans: [stage-8-environments-and-promotion.md]
     legacy: 55-how-a-change-reaches-production
   deployment-lifecycle:

@@ -84,8 +84,10 @@ at once instead, as the chart's README says
 - **A deployment identity** presents a token GitHub Actions signed for its run.
 
 Each then holds a credential of the same kind, ten minutes long, for EHOS's API
-([who can act](principals.md)). What runs today departs from this for a deployment identity: its
-credential is issued, but EHOS's API does not admit it yet.
+([who can act](principals.md)). EHOS's API admits a deployment identity's credential only on the
+routes that make, read, extend and remove an environment and deploy to it, where it reaches only its
+application's ephemeral environments, and refuses it on every other route as a pipeline's
+([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)).
 
 ## Where the detail is
 
