@@ -54,10 +54,11 @@ them `dataResources.apiServer`, any address on 6443 unless you name the API serv
 
 ## Rotating the signing key
 
-EHOS signs credentials with `current.pem` and publishes the public half of every key in the secret
-at `/.well-known/jwks.json`, so an application verifies a credential signed with `previous.pem`
-until it expires, ten minutes after it was issued. Rotation is manual (D-33). With the generated
-secret, `ehos-governance-signing-keys`, or the one named in `governance.signingKeys.existingSecret`:
+EHOS signs credentials with `current.pem` and publishes the public halves of `current.pem` and
+`previous.pem` at `/.well-known/jwks.json`, and ignores any other key in the secret. An application
+then verifies a credential signed with `previous.pem` until it expires, ten minutes after it was
+issued. Rotation is manual (D-33). With the generated secret, `ehos-governance-signing-keys`, or
+the one named in `governance.signingKeys.existingSecret`:
 
 1. Make the current key the previous one, and add a new current key (OpenSSL 1.1.1 or later):
 
