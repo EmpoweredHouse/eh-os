@@ -6,7 +6,7 @@
 
 A person has one account, in EHOS, and signs in to every application through it. An application
 never sees a password and keeps no accounts of its own. EHOS is an OpenID Connect provider for the
-applications it deploys, for `ehosctl` and for the pipelines it trusts, and for nothing else ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)).
+applications it deploys and for `ehosctl`, and for nothing else ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)).
 
 ## Which applications sign people in
 

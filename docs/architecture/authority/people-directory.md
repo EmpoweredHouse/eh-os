@@ -24,11 +24,13 @@ disabled people unless a person who manages people asks for them, and the consol
 such a person; reading one person by id returns them whatever
 their state.
 
-Nobody deletes a person, and nobody changes another person's email address. Every change, and every
-refused read, is recorded; an allowed read is not.
+Nobody deletes a person, and nobody changes another person's email address. Every change is
+recorded, and so is a read refused for want of a capability; an allowed read is not.
 
 The console and EHOS's API offer the same reads and changes, and `ehosctl` offers them from the
-terminal. Only the console can hand over an invitation's sign-in link; the API never returns one. Whoever manages role bindings anywhere, every application's administrator included, also
+terminal. The console hands over an invitation's sign-in link only where the installation sends no
+mail, and the API never returns one; the command on the server prints one
+([who can act](principals.md)). Whoever manages role bindings anywhere, every application's administrator included, also
 sees the email of every person who is not disabled, to choose whom to bind.
 
 ## An application reading it
@@ -44,8 +46,8 @@ credential ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-i
 4. EHOS decides each read at the moment it is made: there must be a people agreement, and the running
    deployment must ask for it.
 
-A withdrawn people agreement refuses the next read. Of EHOS's API, the workload principal reaches only the
-directory's reads and the description the API gives of itself.
+A withdrawn people agreement refuses the next read. Of EHOS's API, the workload principal reaches
+only the directory's reads and the description the API gives of itself.
 
 Since nothing is copied, a page that lists people needs EHOS to be up.
 

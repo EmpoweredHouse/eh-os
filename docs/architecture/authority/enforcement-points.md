@@ -7,9 +7,9 @@
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-20](../../ADR.md#g-20), [G-21](../../ADR.md#g-21), [G-23](../../ADR.md#g-23)
 
 A grant means something only where a refusal happens. EHOS decides some of it from its database,
-an application decides the rest from the credential, and the cluster confines what EHOS itself may
-write. Each place checks something different, at a different
-moment, and records it, or not, somewhere different.
+an application decides the rest from the credential, and the secret store and the cluster confine
+what EHOS itself may read and write. Each place checks something different, at a different moment,
+and records it, or not, somewhere different.
 
 ## The places
 
@@ -25,10 +25,10 @@ moment, and records it, or not, somewhere different.
 The first two are EHOS's own decisions, from its database, and so is the scope of a log query: the
 store keeps a person's query inside the filter EHOS sends, but EHOS chooses the filter. The third is
 the application's, from the credential alone, so it keeps deciding while EHOS is down, until those
-credentials expire. The last two hold below EHOS: an
-admission policy refuses the operator what it is not meant to create whatever the operator asks, and
-network rules deny traffic in each environment by default, though a new pod is open for a moment
-before they reach it ([G-23](../../ADR.md#g-23)).
+credentials expire. The last two hold below EHOS: the secret store refuses the governance plane any
+value it asks to read, and an admission policy refuses the operator what it is not meant to create,
+whatever the operator asks. Beside them, network rules deny traffic in each environment by default,
+though a new pod is open for a moment before they reach it ([G-23](../../ADR.md#g-23)).
 
 Which application's secrets a deployment receives is decided by EHOS, by the governance plane that
 writes the request and the operator that resolves it, not by the secret store, whose policies
@@ -42,10 +42,11 @@ When a person loses a role binding, or is disabled:
   seconds. After a role binding is removed, a page already open keeps showing what it loaded until
   the person acts on it or opens it again; a person disabled is disconnected from every page.
 - **An application** goes on accepting the credential the person already holds until it expires,
-  up to ten minutes after EHOS issued it, a little longer where the application's clock lags EHOS's. The next renewal carries only what is left,
-  or is refused.
-- **An application reading the people directory** is refused at its next read once its people agreement is
-  withdrawn ([people directory](people-directory.md)).
+  ten minutes after EHOS issued it where the clocks agree, longer where the application's clock lags
+  ([credentials and keys](credentials-and-keys.md)). The next renewal carries only what is left, or
+  is refused.
+- **An application reading the people directory** is refused at its next read once its people
+  agreement is withdrawn ([people directory](people-directory.md)).
 
 What runs today departs from this for an application's own grants in another application's
 contract: nothing delivers them, nothing reconciles them afterwards, and nothing bounds how long a
@@ -63,8 +64,9 @@ Some refusals are recorded elsewhere, or not at all:
 - a reading that is allowed, and a page that opens, are not recorded;
 - a credential that does not verify, or that names nobody EHOS knows, is refused without a record
   ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)), and so is a call over a rate limit;
-- a pipeline's token exchange refused before its trust is known is only counted, and so is each one
-  past a trusted repository's limit after the first refusal a minute;
+- a pipeline's token exchange refused before its trust is known gets no row of its own: each
+  governance node counts them and records one row a minute for each reason, with the count and a
+  sample, and does the same for a trusted repository's exchanges past its limit;
 - the cluster's refusals stay in the cluster's own audit, if it keeps one, and a dropped packet is
   recorded nowhere.
 
@@ -73,8 +75,9 @@ Some refusals are recorded elsewhere, or not at all:
 - **A call from one application to another**: the network lets it through within an environment,
   and to any address the installation serves. It is governed only where it arrives, by the
   credential it carries.
-- **A call to a service outside the installation**: the network refuses it by default, and nothing
-  yet lets an application reach one it declares it needs ([G-1](../../ADR.md#g-1)).
+- **A call to a service outside the installation that an application needs**: the network refuses
+  every such call, once a pod's rules are in place, and nothing yet lets through one the
+  application declares ([G-1](../../ADR.md#g-1)).
 - **A compromised governance plane**: it signs credentials and writes what the operator realises,
   so it can act in any application as any person, read every application's logs, and deploy a
   workload that is given any secret ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).

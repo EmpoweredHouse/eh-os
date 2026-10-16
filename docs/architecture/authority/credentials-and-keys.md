@@ -26,10 +26,12 @@ application that grants nothing there, and records every credential it issues or
 the token itself.
 
 A credential is renewed rather than kept. A browser session and `ehosctl` ask EHOS for a new one as
-the last runs out, and each new one is decided again from the person's role bindings in force ([signing in to an application](application-sign-in.md)). Ten minutes from when EHOS issued
-it is therefore how long a removed role binding may still be honoured by an application; one whose
-clock lags EHOS's honours it longer, never past fifteen minutes. An issued credential is never
-revoked: it is outlived.
+the last runs out, and each new one is decided again from the person's role bindings in force
+([signing in to an application](application-sign-in.md)). Ten minutes from when EHOS issued it is
+therefore how long a removed role binding may still be honoured by an application whose clock
+agrees with EHOS's. One whose clock lags honours it longer by as much as the lag; a lag of more than
+five minutes refuses a fresh credential at first and then honours it past fifteen minutes. An
+issued credential is never revoked: it is outlived.
 
 ## The keys
 
@@ -68,8 +70,10 @@ and so can anyone who reads the key from the cluster. Nothing contains that yet;
 [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md) says what else
 such a governance plane reaches.
 
-A key that leaks is replaced by rotating it. An application keeps accepting the old one until it
-fetches the keys again, within five minutes, or for as long as it cannot reach EHOS.
+A key that leaks is replaced by rotating it. The rotation the chart describes keeps the old key
+published until one credential's lifetime after the new one is in use, and an application drops it
+only at its next fetch after that, or never while it cannot reach EHOS. Nothing describes dropping a
+leaked key at once.
 
 ## How other principals prove who they are
 

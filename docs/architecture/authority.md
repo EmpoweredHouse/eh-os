@@ -28,8 +28,8 @@ asking EHOS again.
   honoured by an application
   ([D-33](../adr/0033-credential-format-and-keys.md)).
 - **Nobody gains through someone else.** An agent never holds beyond its owner, an inviter in the
-  console hands out nothing they could not bind, a platform role is bound only by someone who holds what it
-  grants, and changes to role bindings are made one at a time
+  console hands out nothing they could not bind, a platform role is bound only by someone who holds
+  what it grants, and changes to role bindings are made one at a time
   ([D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)).
 - **Machines are principals too, with narrow reach.** An application acting as itself reads only
   the people directory, and a pipeline, once its credential is admitted, deploys only to its
@@ -43,8 +43,8 @@ The governance plane holds the key that signs every credential. A governance pla
 compromised can act in any application as any person
 ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)),
 and so can whoever reads that key from the cluster. The installation administrator, who holds the
-cluster's own access, can do the same, and can sign in as any person from the server; what they do
-from the server is recorded, under no principal
+cluster's own access, can do the same, and can sign in from the server as any person not disabled.
+Only the invitation is recorded, under no principal; what they then do is recorded as that person
 ([who can act](authority/principals.md)).
 Nothing on the network refuses one application calling another; the call is decided where it
 arrives. [Where a permission stops something](authority/enforcement-points.md) lists each place a

@@ -33,8 +33,9 @@ the server ([D-37](../../adr/0037-principals-share-one-key.md)). While nobody ad
 the server becomes it.
 
 The command on the server is not checked against anyone's role bindings ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). It works
-at any time and for anyone not disabled: for a person who has already joined, it prints a link that signs in as
-them. It is recorded, under no principal, as coming from the server. It is the way back in for an
+at any time and for anyone not disabled: for a person who has already joined, it prints a link that
+signs in as them. The invitation is recorded, under no principal, as coming from the server; what
+is done through the link is recorded as that person. It is the way back in for an
 installation whose administrators are locked out, and it is the reach the installation
 administrator has over every person. The [people directory](people-directory.md) says who may list and manage them.
 
@@ -71,9 +72,9 @@ A **deployment identity** lets an application's pipeline deploy without a stored
 ([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)). A person who may both deploy the application and manage its role bindings trusts
 one GitHub repository; a run in it exchanges GitHub Actions' token for a credential. That credential
 acts for the person who started the run, whose GitHub account is linked to them: they claim it from
-one of their own refused runs, and a person who manages people, not they, confirms it. It reaches only the application's ephemeral environments, and only while that
-person may deploy there, so it never holds what they do not. How it deploys is
-[a deployment's own identity](../operation/deployment-identity.md).
+one of their own refused runs, and a person who manages people, not they, confirms it. It reaches
+only the application's ephemeral environments, and only while that person may deploy there, so it
+never holds what they do not. How it deploys is [a deployment's own identity](../operation/deployment-identity.md).
 
 What runs today departs from this: the trust and the exchange are merged, but linking a GitHub
 account and admitting the credential to EHOS's API are not, so no pipeline deploys this way yet.
