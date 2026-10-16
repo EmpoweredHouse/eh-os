@@ -382,8 +382,10 @@ defmodule Ehos.Dev.Diagrams do
   defp classes(node), do: (attr(node, "class") || "") |> String.split()
   defp number(node, name), do: node |> attr(name) |> to_float()
 
-  # An SVG number, whole: "10", "-.5", "1e+3". Anything else, "10px" included, is nil.
-  @number ~r/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/
+  # A number every browser reads, whole: "10", "-.5", "1e+3". Anything else is nil: "10px", "1."
+  # (a trailing dot, which SVG 1.1 allows in a path but not in an attribute, and browsers may not
+  # draw), and a number too large for a float.
+  @number ~r/[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?/
 
   defp to_float(nil), do: nil
 
@@ -391,14 +393,11 @@ defmodule Ehos.Dev.Diagrams do
     value = String.trim(value)
 
     if Regex.match?(~r/^#{@number.source}$/, value) do
-      # Float.parse/1 reads neither ".5" nor "1.", which SVG allows.
-      {float, ""} =
-        value
-        |> String.replace(~r/^([-+]?)\./, "\\g{1}0.")
-        |> String.replace(~r/\.(?=$|[eE])/, ".0")
-        |> Float.parse()
-
-      float
+      # Float.parse/1 does not read ".5"; it gives :error for a number too large for a float.
+      case value |> String.replace(~r/^([-+]?)\./, "\\g{1}0.") |> Float.parse() do
+        {float, ""} -> float
+        _too_large -> nil
+      end
     end
   end
 
@@ -485,7 +484,7 @@ defmodule Ehos.Dev.Diagrams do
     text = attr(node, "points") || ""
     values = numbers(text)
 
-    if text =~ ~r/^[0-9.,eE+\-\s]*$/ and values != [] and rem(length(values), 2) == 0 do
+    if only_separators_left?(text, @number) and values != [] and rem(length(values), 2) == 0 do
       points = values |> Enum.chunk_every(2) |> Enum.map(&List.to_tuple/1)
       points = if name == "polygon", do: points ++ Enum.take(points, 1), else: points
       points |> Enum.chunk_every(2, 1, :discard) |> Enum.all?(fn [a, b] -> axis?(a, b) end)
@@ -499,10 +498,15 @@ defmodule Ehos.Dev.Diagrams do
 
   defp axis?({x1, y1}, {x2, y2}), do: x1 == x2 or y1 == y2
 
+  # Every character is read as a token or is a separator, so nothing a browser would stop at, such
+  # as "1." or "#", is skipped silently.
+  defp only_separators_left?(text, tokens),
+    do: text |> String.replace(tokens, " ") |> String.match?(~r/^[\s,]*$/)
+
   # Only moves, horizontal and vertical runs, and quadratic corners: a corner turns a run by a right
   # angle, its control point where the two runs would meet, at most 16 units each way.
   defp path_orthogonal?(d) do
-    if d =~ ~r/^[MmLlHhVvQqZz0-9.,eE+\-\s]*$/ do
+    if only_separators_left?(d, ~r/[MmLlHhVvQqZz]|#{@number.source}/) do
       tokens = ~r/[MmLlHhVvQqZz]|#{@number.source}/ |> Regex.scan(d) |> List.flatten()
       segments(tokens, nil, {0.0, 0.0}, {0.0, 0.0}) == :ok
     else

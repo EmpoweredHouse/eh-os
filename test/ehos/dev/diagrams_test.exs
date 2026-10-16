@@ -402,7 +402,7 @@ defmodule Ehos.Dev.DiagramsTest do
     end
 
     test "numbers are SVG's own, whole", %{design: design} do
-      for d <- ["M.5,1 H9", "M-.5,1 h1e+1", "M1e1,0 V10", "M1.,0 H9", "M1.e1,0 V10"] do
+      for d <- ["M.5,1 H9", "M-.5,1 h1e+1", "M1e1,0 V10"] do
         assert {:ok, _svg} = render(source(~s(<path class="arr" d="#{d}"/>)), design), d
       end
 
@@ -442,9 +442,17 @@ defmodule Ehos.Dev.DiagramsTest do
       assert micros < 1_000_000
     end
 
-    test "a number with a trailing dot in an attribute is read, not a crash", %{design: design} do
-      body = ~s(<rect class="n-back" x="1." y="1" width="10." height="10"/>)
-      assert {:ok, _svg} = render(source(body), design)
+    test "a trailing dot, or a number too large for a float, is refused, not a crash", %{
+      design: design
+    } do
+      for d <- ["M1.,0 H9", "M1.e1,0 V10", "M1e400,0 H9"] do
+        assert refused(source(~s(<path class="arr" d="#{d}"/>)), design) =~ "not orthogonal"
+      end
+
+      for view_box <- ["0 0 400. 200", "0 0 1e400 200"] do
+        bad = String.replace(source(@part), ~s(viewBox="0 0 400 200"), ~s(viewBox="#{view_box}"))
+        assert refused(bad, design) =~ "no viewBox of four numbers", view_box
+      end
     end
 
     test "a header word is matched whole, even when it ends in a sign", %{design: design} do
