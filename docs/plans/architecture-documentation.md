@@ -17,20 +17,20 @@ opened when the step starts. Everything the track opens goes under the
 | 3 · Platform and ecosystem | ☑ merged on 16 October 2026 (`23cc4f1d`); D-111 accepted | [#542](https://github.com/EmpoweredHouse/eh-os/issues/542); PR #545; follow-up #543 |
 | 4 · Authority | ☑ merged on 16 October 2026 (`5038762d`) | [#549](https://github.com/EmpoweredHouse/eh-os/issues/549); PR #552; follow-ups #551, EmpoweredHouse/eh-os-contract#323 |
 | 5 · Operation | ☑ merged on 16 October 2026 (`367b8724`) | [#558](https://github.com/EmpoweredHouse/eh-os/issues/558); PR #565; follow-ups #559, #560, #561, #562, #563 |
-| 6 · Agreement and Evidence | ◐ started on 17 October 2026 | [#568](https://github.com/EmpoweredHouse/eh-os/issues/568) |
+| 6 · Agreement and Evidence | ☑ merged on 17 October 2026 (`ed78bbff`) | [#568](https://github.com/EmpoweredHouse/eh-os/issues/568); PR #572; follow-ups #569, #570, #571, EmpoweredHouse/eh-os-contract#334, EmpoweredHouse/eh-os-contract#335, EmpoweredHouse/eh-os-contract#336 |
 | 7 · Application and System of applications | ☐ | — |
 | 8 · Cross-cutting | ☐ | — |
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☐ | — |
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
 
-**Current:** step 5 is done: the operation area and its eleven concepts say what a workload asks
-for, the environments it runs in and how one is taken down, its data and secrets and who can reach
-them, how a change reaches production by promotion, how a pipeline deploys as its deployment
-identity, what the operator makes in the cluster and what it may touch, where logs go, and which
-certificates an installation issues, with a diagram of what the operator makes of what EHOS decides.
+**Current:** step 6 is done: the agreement area says where a contract comes from, what it declares
+and what is generated from it, the application manifest, and that no approval of a contract version
+is kept; the evidence area says what EHOS and each application record and who can rewrite it, that
+conformance runs only inside an application on request, that nobody is told yet, and what keeps
+running when a part of EHOS fails, with a diagram from what was agreed to what is recorded.
 
-**Next:** step 6, Agreement and Evidence (#568), in progress.
+**Next:** step 7, Application and System of applications. Its issue is opened when it starts.
 
 ## Context
 
