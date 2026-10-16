@@ -72,8 +72,9 @@ such a governance plane reaches.
 
 A key that leaks is replaced by rotating it. The rotation the chart describes keeps the old key
 published until one credential's lifetime after the new one is in use, and an application drops it
-only at its next fetch after that, or never while it cannot reach EHOS. Nothing describes dropping a
-leaked key at once.
+only at its next fetch after that, or never while it cannot reach EHOS. A leaked key is dropped
+at once instead, as the chart's README says
+([when the signing key has leaked](../../../deploy/charts/ehos/README.md#when-the-signing-key-has-leaked)).
 
 ## How other principals prove who they are
 

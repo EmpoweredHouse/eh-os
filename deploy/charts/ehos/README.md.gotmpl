@@ -54,21 +54,40 @@ them `dataResources.apiServer`, any address on 6443 unless you name the API serv
 
 ## Rotating the signing key
 
-EHOS signs credentials with `current.pem` and publishes the public half of every key in the secret
-at `/.well-known/jwks.json`, so an application verifies a credential signed with `previous.pem`
-until it expires, ten minutes after it was issued. Rotation is manual (D-33). With the generated
-secret, `ehos-governance-signing-keys`, or the one named in `governance.signingKeys.existingSecret`:
+EHOS signs credentials with `current.pem` and publishes the public halves of `current.pem` and
+`previous.pem` at `/.well-known/jwks.json`, and ignores any other key in the secret. An application
+then verifies a credential signed with `previous.pem` until it expires, ten minutes after it was
+issued. Rotation is manual (D-33).
 
-1. Make the current key the previous one, and add a new current key (OpenSSL 1.1.1 or later):
+The steps need OpenSSL 1.1.1 or later; macOS's own `openssl` is LibreSSL, which cannot make an
+Ed25519 key, so use Homebrew's `openssl@3` there. Each block runs in a subshell that stops at the
+first failure, keeps the keys in a private directory it removes, and hands them to `kubectl` in a
+file, never on its command line. Set `secret` to the secret the chart mounts: the generated
+`ehos-governance-signing-keys`, or the one named in `governance.signingKeys.existingSecret`.
+
+1. Make the current key the previous one, and add a new current key. The secret is patched, not
+   applied, so no copy of a key is kept in its `last-applied-configuration` annotation, and one
+   left there by an earlier `kubectl apply` is removed:
 
    ```bash
-   kubectl -n ehos-system get secret ehos-governance-signing-keys \
-     -o jsonpath='{.data.current\.pem}' | base64 -d > previous.pem
-   test -s previous.pem   # stop here if the current key was not read
-   openssl genpkey -algorithm ed25519 -out current.pem
-   kubectl -n ehos-system create secret generic ehos-governance-signing-keys \
-     --from-file=current.pem --from-file=previous.pem --dry-run=client -o yaml \
-     | kubectl apply -f -
+   (
+     set -eu -o pipefail
+     umask 077
+     secret=ehos-governance-signing-keys
+     dir=$(mktemp -d)
+     trap 'rm -rf "$dir"' EXIT
+     kubectl -n ehos-system get secret "$secret" \
+       -o jsonpath='{.data.current\.pem}' | base64 -d > "$dir/previous.pem"
+     test -s "$dir/previous.pem"
+     openssl genpkey -algorithm ed25519 -out "$dir/current.pem"
+     test -s "$dir/current.pem"
+     printf '{"data": {"current.pem": "%s", "previous.pem": "%s"}}' \
+       "$(base64 < "$dir/current.pem" | tr -d '\n')" \
+       "$(base64 < "$dir/previous.pem" | tr -d '\n')" > "$dir/patch.json"
+     kubectl -n ehos-system patch secret "$secret" --type merge --patch-file "$dir/patch.json"
+     kubectl -n ehos-system annotate secret "$secret" \
+       kubectl.kubernetes.io/last-applied-configuration- || true
+   )
    ```
 
 2. Roll the governance plane out, so that it signs with the new key:
@@ -79,23 +98,70 @@ secret, `ehos-governance-signing-keys`, or the one named in `governance.signingK
    ```
 
 3. Ten minutes after the rollout has finished, every credential signed with the previous key has
-   expired. Remove it, roll out again, and delete the local files:
+   expired. Remove it, and roll out again:
 
    ```bash
-   kubectl -n ehos-system patch secret ehos-governance-signing-keys --type json \
+   secret=ehos-governance-signing-keys
+   kubectl -n ehos-system patch secret "$secret" --type json \
      -p '[{"op": "remove", "path": "/data/previous.pem"}]'
    kubectl -n ehos-system rollout restart deployment/ehos-governance
-   rm current.pem previous.pem
    ```
 
 An upgrade in the middle of a rotation keeps both keys: the chart copies back every key the secret
 holds.
 
+### When the signing key has leaked
+
+A rotation keeps the leaked key published for ten minutes more, and anyone holding it signs
+credentials every application accepts meanwhile (D-104). Drop it at once instead: set a new current
+key, remove the previous one, whichever the leak touched, and roll out. Where a GitOps tool owns
+the secret, make the same change through it, or it puts the leaked key back.
+
+First note the key ids `https://<console address>/.well-known/jwks.json` lists now. Then:
+
+```bash
+(
+  set -eu -o pipefail
+  umask 077
+  secret=ehos-governance-signing-keys
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  openssl genpkey -algorithm ed25519 -out "$dir/current.pem"
+  test -s "$dir/current.pem"
+  printf '{"data": {"current.pem": "%s", "previous.pem": null}}' \
+    "$(base64 < "$dir/current.pem" | tr -d '\n')" > "$dir/patch.json"
+  kubectl -n ehos-system patch secret "$secret" --type merge --patch-file "$dir/patch.json"
+  kubectl -n ehos-system annotate secret "$secret" \
+    kubectl.kubernetes.io/last-applied-configuration- || true
+  kubectl -n ehos-system rollout restart deployment/ehos-governance
+  kubectl -n ehos-system rollout status deployment/ehos-governance
+)
+```
+
+Then check that the JWKS lists one key, and that its id is none of those noted before.
+
+EHOS's API refuses a credential signed with the leaked key as soon as the rollout ends. An
+application refuses it once it fetches the keys again: within about five minutes, sooner once it
+sees a credential signed with the new key. It keeps accepting it for as long as it cannot reach
+EHOS. Every credential signed with the dropped key is refused, until its holder gets a new one.
+Until people sign in again, signing out from an application shows EHOS's refusal page, since the
+ID token it presents was signed with the dropped key; they sign out in the console.
+
+Helm keeps a copy of the secret in each revision of its release history (`sh.helm.release.v1.*`),
+so the leaked key stays there: never `helm rollback` to a revision from before the drop, and delete
+those revisions once a later one is in place.
+
+A leaked key usually means the governance plane, or the cluster's secrets, were read: what else
+that reaches is in `docs/architecture/cross-cutting/governance-plane-trust.md`.
+
 ## The longest credential
 
 EHOS publishes, at `/.well-known/ehos-issuer`, the longest credential it issues
-(`credential_max_lifetime`, ten minutes), and applications refuse a credential that would live
-longer (D-44). Both values belong to the release, not to the chart: the lifetime EHOS issues is
+(`credential_max_lifetime`, ten minutes), and applications are to refuse a credential that would
+live longer (D-44). They do not yet: `eh_os_contract_auth` does not read the maximum, and refuses
+a credential whose `exp` is more than fifteen minutes ahead of its own clock
+(EmpoweredHouse/eh-os-contract#323), so the steps below assume what is not built. Both values
+belong to the release, not to the chart: the lifetime EHOS issues is
 `Ehos.Credentials.lifetime_seconds/0`, and the maximum it publishes is `max_lifetime` in
 `config/config.exs`. A governance plane whose maximum is shorter than its lifetime does not start,
 and logs why. A change of lifetime takes two releases, each wait counted from the end of the
