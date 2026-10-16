@@ -120,10 +120,12 @@ defmodule Ehos.DeploymentHistoryTest do
       refute :inserted_at in Deployment.__schema__(:autogenerate_fields)
       assert :inserted_at in Deployment.__schema__(:read_after_writes)
 
-      assert %{rows: [["clock_timestamp()"]]} =
+      # In UTC whatever the session's time zone, as the column holds UTC without a zone.
+      assert %{rows: [["timezone('UTC'::text, clock_timestamp())"]]} =
                Repo.query!("""
                SELECT column_default FROM information_schema.columns
-               WHERE table_name = 'deployments' AND column_name = 'inserted_at'
+               WHERE table_schema = current_schema()
+                 AND table_name = 'deployments' AND column_name = 'inserted_at'
                """)
     end
 
