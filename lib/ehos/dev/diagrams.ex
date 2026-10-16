@@ -27,6 +27,8 @@ defmodule Ehos.Dev.Diagrams do
 
   require Record
 
+  alias Ehos.Dev.Maturity
+
   Record.defrecordp(
     :element,
     :xmlElement,
@@ -263,9 +265,9 @@ defmodule Ehos.Dev.Diagrams do
 
   @doc "This repository's vocabulary: `glossary.md` and `maturity.yml`."
   @spec vocabulary(Path.t(), Path.t()) :: vocabulary()
-  def vocabulary(glossary \\ @glossary, maturity \\ Ehos.Dev.Maturity.path()) do
+  def vocabulary(glossary \\ @glossary, maturity \\ Maturity.path()) do
     badges =
-      case Ehos.Dev.Maturity.read(maturity) do
+      case Maturity.read(maturity) do
         {:ok, %{"concepts" => concepts}} ->
           for {id, %{"badge" => badge}} <- concepts, into: %{}, do: {id, badge}
 
@@ -876,36 +878,35 @@ defmodule Ehos.Dev.Diagrams do
   defp part_maturity(part, name, concept, badges, tags) do
     shown = Enum.filter(classes(part), &String.starts_with?(&1, "m-"))
     tagged = for tag <- tags, word <- @badge_words, tag =~ ~r/\b#{word}\b/, do: word
+    shows(name, concept, badges[concept], shown, tagged)
+  end
 
-    case {concept, badges[concept]} do
-      {nil, _badge} ->
-        ["the part #{name} in its header, with no concept after \"=\""]
+  defp shows(name, nil, _badge, _shown, _tagged),
+    do: ["the part #{name} in its header, with no concept after \"=\""]
 
-      {"-", _badge} ->
-        if shown == [] and tagged == [],
-          do: [],
-          else: ["the part #{name}, which stands for no concept and shows a badge"]
+  defp shows(_name, "-", _badge, [], []), do: []
 
-      {_concept, nil} ->
-        ["the part #{name}, whose concept #{concept} maturity.yml does not hold"]
+  defp shows(name, "-", _badge, _shown, _tagged),
+    do: ["the part #{name}, which stands for no concept and shows a badge"]
 
-      {_concept, badge} ->
-        expected = @treatments[badge]
-        word = String.upcase(badge)
+  defp shows(name, concept, nil, _shown, _tagged),
+    do: ["the part #{name}, whose concept #{concept} maturity.yml does not hold"]
 
-        cond do
-          shown != List.wrap(expected) ->
-            ["the part #{name}, whose outline is not #{badge}, the badge of #{concept}"]
+  defp shows(name, concept, badge, shown, tagged) do
+    word = String.upcase(badge)
 
-          badge == "built" and tagged != [] ->
-            ["the part #{name}, which is built and tagged #{Enum.join(tagged, ", ")}"]
+    cond do
+      shown != List.wrap(@treatments[badge]) ->
+        ["the part #{name}, whose outline is not #{badge}, the badge of #{concept}"]
 
-          badge != "built" and tagged != [word] ->
-            ["the part #{name}, whose tag does not name #{word}, the badge of #{concept}"]
+      badge == "built" and tagged != [] ->
+        ["the part #{name}, which is built and tagged #{Enum.join(tagged, ", ")}"]
 
-          true ->
-            []
-        end
+      badge != "built" and tagged != [word] ->
+        ["the part #{name}, whose tag does not name #{word}, the badge of #{concept}"]
+
+      true ->
+        []
     end
   end
 
