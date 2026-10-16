@@ -1,0 +1,75 @@
+defmodule EhosWeb.GitHubAccountsLiveTest do
+  # D-110 (#530): GitHub accounts in the console, through Ehos.DeploymentIdentities.GitHubAccounts
+  # as the API goes (P-4): a person claims theirs from a refused run, and a people manager who is
+  # not them confirms it.
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.GitHubTokenFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.DeploymentIdentities
+  alias Ehos.DeploymentIdentities.GitHubAccount
+  alias Ehos.Repo
+  alias Ehos.SignIn
+
+  @moduletag evidence: "D-110"
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    version = submit_manifest!(administrator)
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+    repository_id = System.unique_integer([:positive])
+
+    {:ok, _trust} =
+      DeploymentIdentities.trust(Scope.for_person(administrator), application.name, %{
+        "repository" => "EmpoweredHouse/ledger",
+        "repository_owner_id" => 101,
+        "repository_id" => repository_id,
+        "refs" => ["refs/pull/*/merge"]
+      })
+
+    grace = person_fixture()
+    bind_role(grace, "ehos.platform_operator", {:application, application.id})
+
+    {:error, 400, _, _} =
+      SignIn.token(%{
+        "grant_type" => "urn:ietf:params:oauth:grant-type:token-exchange",
+        "client_id" => "github-actions",
+        "subject_token" => token(claims(%{"repository_id" => to_string(repository_id)})),
+        "subject_token_type" => "urn:ietf:params:oauth:token-type:id_token",
+        "audience" => "ehos"
+      })
+
+    %{administrator: administrator, grace: grace}
+  end
+
+  test "a person claims a run's account, and a people manager confirms it", c do
+    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/github-accounts")
+
+    assert has_element?(view, "#no-accounts")
+    refute has_element?(view, "#waiting")
+    [button] = view |> element("#claimable-runs button") |> render() |> List.wrap()
+    assert button =~ "It is mine"
+
+    view |> element("#claimable-runs button") |> render_click()
+    assert [%GitHubAccount{id: id, confirmed_at: nil}] = Repo.all(GitHubAccount)
+    assert has_element?(view, "#no-claimable")
+
+    {:ok, manager, _html} =
+      live(log_in_person(build_conn(), c.administrator), ~p"/github-accounts")
+
+    assert has_element?(manager, "#confirm-#{id}")
+    manager |> element("#confirm-#{id}") |> render_click()
+    assert Repo.get!(GitHubAccount, id).confirmed_by_id == c.administrator.id
+    assert has_element?(manager, "#no-waiting")
+  end
+
+  test "My roles links to it", c do
+    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/me")
+    assert has_element?(view, "#my-github-accounts")
+  end
+end

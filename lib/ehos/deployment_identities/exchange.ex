@@ -15,7 +15,8 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   4. the trust accepts its ref, environment, protection and workflow;
   5. its event is `pull_request`, `push` or `workflow_dispatch`;
   6. it is used once, its issuer and `jti` kept until two minutes past its expiry;
-  7. its actor is a GitHub account linked, confirmed, to a person who is not disabled;
+  7. its actor is a GitHub account linked, confirmed, to a person (`actor_unknown` otherwise), who
+     is not disabled (`actor_not_permitted` otherwise);
   8. that person holds `ehos.application.deploy` on the application.
 
   A refusal before step 3 is counted (`Ehos.DeploymentIdentities.Refusals`); from step 3 on, every
@@ -47,6 +48,7 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   @action "deployment_identity.exchange"
   @limit 60
   @window_ms 60_000
+  @unlinked_window_ms :timer.minutes(10)
 
   @doc "RFC 8693's grant type."
   @spec grant_type() :: String.t()
@@ -230,7 +232,24 @@ defmodule Ehos.DeploymentIdentities.Exchange do
          :ok <- linked(person) do
       issued(identity, application, person, claims)
     else
+      {:error, :actor_unknown} -> unlinked(identity, application, claims)
       {:error, reason} -> refuse(identity, application, claims, reason, person)
+    end
+  end
+
+  # A run of an account linked to nobody is what a person claims the account from. At most one a
+  # repository and account each ten minutes is a row, the rest counted, so a loop of one account's
+  # runs fills neither the record nor the runs offered for claiming.
+  defp unlinked(identity, application, claims) do
+    key = "exchange_unlinked:#{claims.repository_id}:#{claims.actor_id}"
+
+    case Ehos.RateLimit.hit(key, @unlinked_window_ms, 1) do
+      {:allow, _count} ->
+        refuse(identity, application, claims, :actor_unknown, nil)
+
+      {:deny, _retry_after_ms} ->
+        :ok = Refusals.count(:actor_unknown, nil, claims.repository_id)
+        refused()
     end
   end
 
@@ -312,9 +331,12 @@ defmodule Ehos.DeploymentIdentities.Exchange do
     end
   end
 
-  # D-110, step 7: a link confirmed and not removed, to a person who is not disabled.
+  # D-110: a link confirmed and not removed, to a person who is not disabled. A person linked but
+  # disabled is refused as not permitted, as "When the exchange is refused" says, so the refusal
+  # names them and is no run to claim an account from; a bot is never linked.
   defp linked(%Person{disabled_at: nil}), do: :ok
-  defp linked(_none_or_disabled), do: {:error, :actor_unknown}
+  defp linked(%Person{}), do: {:error, :actor_not_permitted}
+  defp linked(nil), do: {:error, :actor_unknown}
 
   defp linked_person(claims) do
     Repo.one(linked_query(claims.actor_id))

@@ -1,8 +1,9 @@
 defmodule Ehos.DeploymentIdentities.Refusals do
   @moduledoc """
-  The exchanges refused before their repository is known to be trusted, and those of a trusted
-  repository past its limit beyond the one a minute that is a row, counted on this node and written
-  once a minute (D-110, "What is recorded", amending D-39).
+  The exchanges refused before their repository is known to be trusted, and, of a trusted
+  repository, those past its limit and the runs of an unlinked account beyond the one each that is
+  a row, counted on this node and written once a minute (D-110, "What is recorded", amending
+  D-39).
 
   Anyone can send one, and any GitHub user can mint a valid token for an installation's issuer
   URL from as many repositories as they make, so they are not written one row a request. Each

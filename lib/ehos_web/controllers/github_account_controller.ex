@@ -1,0 +1,141 @@
+defmodule EhosWeb.GitHubAccountController do
+  @moduledoc """
+  GitHub accounts linked to people through EHOS's API (D-110, #530), by the same functions as the
+  console's (`Ehos.DeploymentIdentities.GitHubAccounts`):
+
+  - `GET /api/v1/me/github-accounts` lists one's own accounts, claimed or linked, and the refused
+    runs one may claim an account from;
+  - `POST /api/v1/me/github-accounts` with `{"exchange": id}` claims the account a refused run
+    names;
+  - `DELETE /api/v1/me/github-accounts/:id` removes one's own;
+  - `GET /api/v1/github-accounts` lists the claims waiting, each with the run it was claimed
+    from and whether another person claims the same account, for a people manager;
+  - `POST /api/v1/github-accounts/:id/confirm` with `{"github_id": id}` confirms one, as a
+    people manager who is not its person;
+  - `DELETE /api/v1/github-accounts/:id` removes one, as a people manager.
+  """
+
+  use EhosWeb, :controller
+
+  import EhosWeb.APIRefusal, only: [refuse: 4]
+
+  alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubAccounts}
+
+  @doc false
+  def mine(conn, _params) do
+    scope = conn.assigns.current_scope
+
+    json(conn, %{
+      accounts: Enum.map(GitHubAccounts.mine(scope), &shown/1),
+      claimable: GitHubAccounts.claimable(scope)
+    })
+  end
+
+  @doc false
+  def claim(conn, _params) do
+    case GitHubAccounts.claim(conn.assigns.current_scope, conn.body_params["exchange"]) do
+      {:ok, account} ->
+        conn |> put_status(:created) |> json(%{account: shown(account)})
+
+      {:error, :forbidden} ->
+        refuse(conn, :forbidden, :forbidden, "Only a person claims a GitHub account.")
+
+      {:error, reason} ->
+        refused(conn, reason)
+    end
+  end
+
+  @doc false
+  def waiting(conn, _params) do
+    case GitHubAccounts.waiting(conn.assigns.current_scope) do
+      {:ok, waiting} ->
+        json(conn, %{
+          accounts:
+            Enum.map(waiting, fn %{account: account, run: run, contested: contested} ->
+              account
+              |> shown()
+              |> Map.merge(%{
+                person: %{id: account.person.id, email: account.person.email},
+                run: run,
+                contested: contested
+              })
+            end)
+        })
+
+      {:error, reason} ->
+        refused(conn, reason)
+    end
+  end
+
+  @doc false
+  def confirm(conn, %{"id" => id}) do
+    case GitHubAccounts.confirm(conn.assigns.current_scope, id, conn.body_params["github_id"]) do
+      {:ok, account} -> json(conn, %{account: shown(account)})
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  @doc false
+  def remove(conn, %{"id" => id}) do
+    case GitHubAccounts.remove(conn.assigns.current_scope, id) do
+      {:ok, account} -> json(conn, %{account: shown(account)})
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  defp shown(%GitHubAccount{} = account) do
+    %{
+      id: account.id,
+      person_id: account.person_id,
+      github_id: account.github_id,
+      login: account.login,
+      claimed_at: account.claimed_at,
+      confirmed_at: account.confirmed_at,
+      confirmed_by_id: account.confirmed_by_id,
+      removed_at: account.removed_at
+    }
+  end
+
+  defp refused(conn, :forbidden),
+    do:
+      refuse(
+        conn,
+        :forbidden,
+        :forbidden,
+        "Seeing the claims waiting, confirming one, or removing another person's GitHub " <>
+          "account needs ehos.people.manage."
+      )
+
+  defp refused(conn, :not_found),
+    do: refuse(conn, :not_found, :not_found, "There is no such GitHub account in force.")
+
+  defp refused(conn, :not_claimable),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :not_claimable,
+        "That is not a refused run of yours to claim an account from: see the claimable runs."
+      )
+
+  defp refused(conn, :changed),
+    do:
+      refuse(
+        conn,
+        :conflict,
+        :changed,
+        "The claim changed, was withdrawn or was confirmed since it was shown."
+      )
+
+  defp refused(conn, :self),
+    do: refuse(conn, :conflict, :self, "Your own GitHub account is confirmed by someone else.")
+
+  defp refused(conn, :already_linked),
+    do:
+      refuse(
+        conn,
+        :conflict,
+        :already_linked,
+        "That GitHub account is already linked to another person."
+      )
+end

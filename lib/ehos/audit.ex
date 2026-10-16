@@ -113,6 +113,11 @@ defmodule Ehos.Audit do
       "Exchange a GitHub Actions token for a credential of a trusted repository's identity",
     "deployment_identity.exchange_refused" =>
       "Exchanges refused before a trust was known, counted once a minute per reason",
+    "github_account.claim" =>
+      "Claim a GitHub account from a refused run of it, for one's own CI deployments",
+    "github_account.confirm" =>
+      "Confirm a person's claim of a GitHub account, as a people manager",
+    "github_account.remove" => "Remove a GitHub account from a person",
     "deployment_identity.read" =>
       "List an application's trusts of GitHub repositories (recorded only when refused)",
     "secret.set" =>

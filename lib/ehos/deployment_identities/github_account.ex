@@ -24,5 +24,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccount do
     field :confirmed_at, :utc_datetime
     field :confirmed_by_id, :binary_id
     field :removed_at, :utc_datetime
+    # The refused run it was claimed from, which a people manager is shown before confirming it.
+    field :exchange_id, :binary_id
   end
 end

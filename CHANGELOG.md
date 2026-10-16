@@ -24,12 +24,16 @@ GitHub (`docs/releases.md`).
     identity, on behalf of the person whose linked GitHub account started the run.
     - **Checked:** the token is verified against GitHub's keys and used once; only `pull_request`,
       `push` and `workflow_dispatch` are accepted; the trust's refs, environments, protection and
-      workflow are matched; the person must not be disabled and must hold
-      `ehos.application.deploy`.
+      workflow are matched; a run whose actor is no confirmed linked account is refused as
+      `actor_unknown`, and a linked person who is disabled or does not hold
+      `ehos.application.deploy` as `actor_not_permitted`.
     - **Recorded:** each exchange of a trusted repository, as `deployment_identity.exchange`.
       Refusals that match no trust are counted, one row a minute per reason.
-    - **Not yet:** linking a GitHub account to a person, and what the credential may call, come
-      next, so every exchange is refused for now.
+    - **GitHub accounts.** A person claims theirs from one of their own refused runs, and a people
+      manager who is not them confirms it, on the new **GitHub accounts** page (`/github-accounts`,
+      linked from **My roles**) or through `/api/v1/me/github-accounts` and
+      `/api/v1/github-accounts`. Recorded as `github_account.claim`, `.confirm` and `.remove`.
+    - **Not yet:** what the credential may call comes next, so no route accepts it for now.
 
 - **Promotion to production.** A candidate is a deployment that is active in an ephemeral
   environment of its application. It is promoted to a production environment through
