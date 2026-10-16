@@ -1,0 +1,338 @@
+defmodule Ehos.DeploymentIdentities.ExchangeTest do
+  # D-110 (#530): a GitHub Actions token exchanged at the token endpoint for a deployment
+  # identity's credential, in the record's order, each exchange whose repository is trusted
+  # recorded with what the token said.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.GitHubTokenFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.DeploymentIdentities
+  alias Ehos.DeploymentIdentities.GitHubAccount
+  alias Ehos.SignIn
+
+  @moduletag evidence: "D-110"
+
+  setup do
+    :ok = serve_keys()
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    application = Repo.get!(Application, submit_manifest!(administrator).application_id)
+
+    # Each test its own repository, so no test spends another's allowance.
+    repository_id = System.unique_integer([:positive])
+    actor_id = System.unique_integer([:positive])
+
+    {:ok, trust} =
+      DeploymentIdentities.trust(admin, application.name, %{
+        "repository" => "EmpoweredHouse/ledger",
+        "repository_owner_id" => 101,
+        "repository_id" => repository_id,
+        "refs" => ["refs/pull/*/merge"]
+      })
+
+    grace = person_fixture()
+    bind_role(grace, "ehos.platform_operator", {:application, application.id})
+    link(grace, actor_id, administrator)
+
+    %{
+      admin: admin,
+      administrator: administrator,
+      application: application,
+      trust: trust,
+      grace: grace,
+      repository_id: repository_id,
+      actor_id: actor_id
+    }
+  end
+
+  defp link(person, github_id, confirmed_by) do
+    now = DateTime.utc_now(:second)
+
+    Repo.insert!(%GitHubAccount{
+      person_id: person.id,
+      github_id: github_id,
+      login: "grace",
+      claimed_at: now,
+      confirmed_at: now,
+      confirmed_by_id: confirmed_by.id
+    })
+  end
+
+  defp claims_for(c, changes \\ %{}) do
+    claims(
+      Map.merge(
+        %{
+          "repository_id" => to_string(c.repository_id),
+          "actor_id" => to_string(c.actor_id)
+        },
+        changes
+      )
+    )
+  end
+
+  defp exchange(token, changes \\ %{}) do
+    SignIn.token(
+      Map.merge(
+        %{
+          "grant_type" => "urn:ietf:params:oauth:grant-type:token-exchange",
+          "client_id" => "github-actions",
+          "subject_token" => token,
+          "subject_token_type" => "urn:ietf:params:oauth:token-type:id_token",
+          "audience" => "ehos"
+        },
+        changes
+      )
+    )
+  end
+
+  defp rows(c) do
+    Repo.all(
+      from e in Event,
+        where: e.action == "deployment_identity.exchange" and e.subject_id == ^c.trust.id
+    )
+  end
+
+  defp refused_as(c, reason) do
+    assert {:error, 400, "invalid_grant", _} = exchange(token(claims_for(c, reason.claims)))
+    assert [row] = rows(c)
+    assert row.outcome == :refused
+    assert row.reason == reason.reason
+    assert row.application_id == c.application.id
+    row
+  end
+
+  describe "an exchange accepted" do
+    test "gives the identity a ten-minute credential for EHOS's API, acting for the person", c do
+      assert {:ok, response} = exchange(token(claims_for(c)))
+
+      assert %{
+               "access_token" => credential,
+               "issued_token_type" => "urn:ietf:params:oauth:token-type:access_token",
+               "token_type" => "Bearer",
+               "expires_in" => 600
+             } = response
+
+      refute Map.has_key?(response, "refresh_token")
+
+      assert {:ok, claims} = Credentials.verify(credential, "ehos")
+      assert claims["sub"] == c.trust.id
+      assert claims["ehos_on_behalf_of"] == c.grace.id
+      assert claims["client_id"] == "github-actions"
+      assert claims["cap"] == []
+
+      assert [row] = rows(c)
+      assert row.outcome == :allowed
+      assert row.actor_id == c.trust.id
+      assert row.via == :api
+      assert row.details["person"] == c.grace.id
+      assert row.details["credential_jti"] == claims["jti"]
+      assert row.details["ref"] == "refs/pull/7/merge"
+      assert row.details["actor_id"] == c.actor_id
+      assert row.details["run_id"] == 40_001
+    end
+
+    @tag evidence: "FM-17"
+    test "its credential is for no application", c do
+      {:ok, %{"access_token" => credential}} = exchange(token(claims_for(c)))
+      audience = "#{c.application.name}/production"
+      assert {:error, :wrong_audience} = Credentials.verify(credential, audience)
+    end
+
+    test "names its application with resource when two trust the repository", c do
+      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "other"))
+      other = Repo.get!(Application, other.application_id)
+
+      {:ok, _} =
+        DeploymentIdentities.trust(c.admin, other.name, %{
+          "repository" => "EmpoweredHouse/ledger",
+          "repository_owner_id" => 101,
+          "repository_id" => c.repository_id,
+          "refs" => ["refs/pull/*/merge"]
+        })
+
+      bind_role(c.grace, "ehos.platform_operator", {:application, other.id})
+
+      assert {:error, 400, "invalid_grant", _} = exchange(token(claims_for(c)))
+      assert [%Event{reason: "ambiguous_application"}] = rows(c)
+
+      resource = "https://ehos.test/api/v1/applications/#{c.application.name}"
+
+      assert {:ok, %{"access_token" => credential}} =
+               exchange(token(claims_for(c)), %{"resource" => resource})
+
+      assert {:ok, %{"sub" => sub}} = Credentials.verify(credential, "ehos")
+      assert sub == c.trust.id
+    end
+  end
+
+  describe "an exchange refused once its repository is known to be trusted" do
+    test "a ref the trust does not accept", c do
+      refused_as(c, %{claims: %{"ref" => "refs/heads/main"}, reason: "ref_not_accepted"})
+    end
+
+    test "an event off the allow-list, whatever the trust accepts", c do
+      refused_as(c, %{claims: %{"event_name" => "pull_request_target"}, reason: "event_refused"})
+    end
+
+    test "a token exchanged twice", c do
+      token = token(claims_for(c))
+      assert {:ok, _} = exchange(token)
+      assert {:error, 400, "invalid_grant", _} = exchange(token)
+
+      assert [:allowed, :refused] = rows(c) |> Enum.map(& &1.outcome) |> Enum.sort()
+      assert Enum.any?(rows(c), &(&1.reason == "replayed"))
+    end
+
+    test "an actor no person is linked to", c do
+      row =
+        refused_as(c, %{
+          claims: %{"actor_id" => "999999999", "actor" => "mallory"},
+          reason: "actor_unknown"
+        })
+
+      # What a person later claims their account from.
+      assert row.details["actor"] == "mallory"
+      assert row.details["actor_id"] == 999_999_999
+    end
+
+    test "a link a people manager has not confirmed is none", c do
+      Repo.update_all(from(g in GitHubAccount, where: g.person_id == ^c.grace.id),
+        set: [confirmed_at: nil, confirmed_by_id: nil]
+      )
+
+      refused_as(c, %{claims: %{}, reason: "actor_unknown"})
+    end
+
+    test "a person who may not deploy the application, or is disabled", c do
+      Repo.delete_all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.grace.id)
+      row = refused_as(c, %{claims: %{}, reason: "actor_not_permitted"})
+      assert row.details["person"] == c.grace.id
+    end
+
+    test "a disabled person", c do
+      Repo.update_all(from(p in Ehos.Accounts.Person, where: p.id == ^c.grace.id),
+        set: [disabled_at: DateTime.utc_now(:second)]
+      )
+
+      refused_as(c, %{claims: %{}, reason: "actor_not_permitted"})
+    end
+  end
+
+  describe "a trust that narrows" do
+    setup c do
+      {:ok, _} = DeploymentIdentities.untrust(c.admin, c.application.name, c.trust.id)
+
+      {:ok, trust} =
+        DeploymentIdentities.trust(c.admin, c.application.name, %{
+          "repository" => "EmpoweredHouse/ledger",
+          "repository_owner_id" => 101,
+          "repository_id" => c.repository_id,
+          "refs" => ["refs/heads/*"],
+          "environments" => ["Preview"],
+          "ref_protected" => true,
+          "workflow" => ".github/workflows/preview.yml"
+        })
+
+      %{trust: trust}
+    end
+
+    defp narrowed(changes) do
+      Map.merge(
+        %{
+          "ref" => "refs/heads/main",
+          "event_name" => "push",
+          "environment" => "preview",
+          "ref_protected" => "true",
+          "job_workflow_ref" =>
+            "EmpoweredHouse/ledger/.github/workflows/preview.yml@refs/heads/main"
+        },
+        changes
+      )
+    end
+
+    test "accepts what it names, its environment regardless of case", c do
+      assert {:ok, _} = exchange(token(claims_for(c, narrowed(%{}))))
+    end
+
+    test "refuses another environment, an unprotected ref, another workflow", c do
+      for {changes, reason} <- [
+            {%{"environment" => "production"}, "environment_not_accepted"},
+            {%{"environment" => nil}, "environment_not_accepted"},
+            {%{"ref_protected" => "false"}, "ref_not_protected"},
+            {%{
+               "job_workflow_ref" =>
+                 "EmpoweredHouse/ledger/.github/workflows/other.yml@refs/heads/main"
+             }, "workflow_not_accepted"},
+            # The same path, called from another repository's workflow.
+            {%{
+               "job_workflow_ref" =>
+                 "Elsewhere/tools/.github/workflows/preview.yml@refs/heads/main"
+             }, "workflow_not_accepted"},
+            {%{"ref" => "refs/heads/release/1"}, "ref_not_accepted"}
+          ] do
+        assert {:error, 400, "invalid_grant", _} =
+                 exchange(token(claims_for(c, narrowed(changes))))
+
+        assert Enum.any?(rows(c), &(&1.reason == reason)), "#{inspect(changes)}: no #{reason}"
+      end
+    end
+  end
+
+  describe "refused before its repository is known to be trusted" do
+    test "a forged, expired, foreign or untrusted token leaves no row of its own", c do
+      other_key = JOSE.JWK.generate_key({:rsa, 2048})
+      now = System.os_time(:second)
+
+      for token <- [
+            token(claims_for(c), other_key),
+            token(claims_for(c, %{"exp" => now - 120})),
+            token(claims_for(c, %{"aud" => "https://github.com/EmpoweredHouse"})),
+            token(claims_for(c, %{"repository_id" => "1"})),
+            "not a token"
+          ] do
+        assert {:error, 400, "invalid_grant", _} = exchange(token)
+      end
+
+      assert rows(c) == []
+    end
+
+    test "a request that is not a token exchange of GitHub's is told so", c do
+      token = token(claims_for(c))
+
+      assert {:error, 401, "invalid_client", _} = exchange(token, %{"client_id" => "ehosctl"})
+
+      assert {:error, 401, "invalid_client", _} =
+               exchange(token, %{"client_assertion" => "x", "client_assertion_type" => "y"})
+
+      assert {:error, 400, "invalid_request", _} =
+               exchange(token, %{"subject_token_type" => "urn:ietf:params:oauth:token-type:jwt"})
+
+      assert {:error, 400, "invalid_target", _} =
+               exchange(token, %{"audience" => "ledger/production"})
+
+      assert {:error, 400, "invalid_request", _} = exchange(nil)
+      assert rows(c) == []
+    end
+  end
+
+  test "a repository's exchanges past sixty a minute are refused and recorded", c do
+    for _ <- 1..60, do: assert({:ok, _} = exchange(token(claims_for(c))))
+
+    assert {:error, 429, "slow_down", _} = exchange(token(claims_for(c)))
+    assert Enum.any?(rows(c), &(&1.reason == "rate_limited"))
+  end
+
+  test "discovery lists the grant", _c do
+    assert "urn:ietf:params:oauth:grant-type:token-exchange" in SignIn.discovery()[
+             "grant_types_supported"
+           ]
+  end
+end

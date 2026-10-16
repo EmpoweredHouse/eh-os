@@ -1453,11 +1453,17 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert document["userinfo_endpoint"] == issuer <> "/oauth/userinfo"
       assert document["response_types_supported"] == ["code"]
 
+      # D-110: and GitHub Actions' token exchanged for a deployment identity's credential.
       assert document["grant_types_supported"] ==
-               ["authorization_code", "refresh_token", "client_credentials"]
+               [
+                 "authorization_code",
+                 "refresh_token",
+                 "client_credentials",
+                 "urn:ietf:params:oauth:grant-type:token-exchange"
+               ]
 
       assert document["id_token_signing_alg_values_supported"] == ["Ed25519"]
-      # D-89: `none` is the terminal's alone.
+      # D-89, D-110: `none` is the terminal's, and the token exchange's, whose proof is its token.
       assert document["token_endpoint_auth_methods_supported"] == ["private_key_jwt", "none"]
       assert document["code_challenge_methods_supported"] == ["S256"]
       assert document["scopes_supported"] == ["openid", "email", "profile"]

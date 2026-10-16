@@ -120,7 +120,12 @@ defmodule Ehos.SignIn do
       "userinfo_endpoint" => issuer <> "/oauth/userinfo",
       "response_types_supported" => ["code"],
       "response_modes_supported" => ["query"],
-      "grant_types_supported" => ["authorization_code", "refresh_token", "client_credentials"],
+      "grant_types_supported" => [
+        "authorization_code",
+        "refresh_token",
+        "client_credentials",
+        "urn:ietf:params:oauth:grant-type:token-exchange"
+      ],
       "subject_types_supported" => ["public"],
       # D-64: Ed25519 only; RFC 9864's name, as the JWKS and credentials say (D-66).
       "id_token_signing_alg_values_supported" => ["Ed25519"],
