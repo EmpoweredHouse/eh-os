@@ -20,13 +20,16 @@ defmodule Mix.Tasks.Ehos.Gen.DiagramsTest do
   end
 
   test "--check passes on the committed outputs, and writing them changes nothing" do
-    before = File.read!("docs/architecture/img/context.svg")
+    outputs = Path.wildcard("docs/architecture/img/*.svg")
+    before = Map.new(outputs, &{&1, File.read!(&1)})
+    count = length(Path.wildcard("docs/architecture/diagrams/*.svg"))
+    message = "#{count} diagrams in docs/architecture/img are up to date"
 
     Diagrams.run(["--check"])
-    assert_received {:mix_shell, :info, ["1 diagrams in docs/architecture/img are up to date"]}
+    assert_received {:mix_shell, :info, [^message]}
 
     Diagrams.run([])
-    assert File.read!("docs/architecture/img/context.svg") == before
+    assert Map.new(outputs, &{&1, File.read!(&1)}) == before
   end
 
   test "writes an output and the fonts' licences beside it", %{out: out, args: args} do
