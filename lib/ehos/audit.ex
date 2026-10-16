@@ -109,6 +109,10 @@ defmodule Ehos.Audit do
     "deployment_identity.trust" =>
       "Trust GitHub Actions in a repository to deploy an application's candidates",
     "deployment_identity.untrust" => "Remove an application's trust of a GitHub repository",
+    "deployment_identity.exchange" =>
+      "Exchange a GitHub Actions token for a credential of a trusted repository's identity",
+    "deployment_identity.exchange_refused" =>
+      "Exchanges refused before a trust was known, counted once a minute per reason",
     "deployment_identity.read" =>
       "List an application's trusts of GitHub repositories (recorded only when refused)",
     "secret.set" =>
@@ -280,6 +284,8 @@ defmodule Ehos.Audit do
   # D-81: a workload acts as itself, with no person.
   defp actor_id(%Scope{person: %{id: id}}), do: id
   defp actor_id(%Scope{workload: %{id: id}}), do: id
+  # D-110: a deployment identity acts as itself; the person it acts for is in the row's details.
+  defp actor_id(%Scope{deployment_identity: %{id: id}}), do: id
   defp actor_id(_scope), do: nil
 
   defp ids({:application, application_id, environment_id}), do: {application_id, environment_id}

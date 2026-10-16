@@ -67,8 +67,10 @@ defmodule Ehos.Application do
       # D-99: the writes of the deployments a secret's setting moved, after the decisions.
       # At most so many at once; past it, the poller writes what they would have.
       {Task.Supervisor, name: Ehos.Deployments.Rotations, max_children: 8},
-      EhosWeb.Endpoint
-    ] ++ health_server() ++ poller() ++ expirer() ++ pruner()
+      # D-110: GitHub's OIDC keys, and the exchanges refused before a trust is known, counted.
+      Ehos.DeploymentIdentities.GitHubKeys,
+      Ehos.DeploymentIdentities.Refusals
+    ] ++ trusted() ++ [EhosWeb.Endpoint] ++ health_server() ++ poller() ++ expirer() ++ pruner()
   end
 
   def children(:operator), do: [Ehos.Operator]
@@ -105,6 +107,17 @@ defmodule Ehos.Application do
   # #129: one on each governance node, unless configured off, as tests are.
   defp pruner do
     if Pruner.enabled?(), do: [Pruner], else: []
+  end
+
+  # D-110: the trusted repositories in memory, read before the endpoint takes a request; the tests,
+  # whose rows are each test's own, ask the database instead. Trusted.enabled?/0 says the same, but
+  # is not the boundary's to export.
+  defp trusted do
+    config = Application.get_env(:ehos, Ehos.DeploymentIdentities.Trusted, [])
+
+    if Keyword.get(config, :enabled, true),
+      do: [Ehos.DeploymentIdentities.Trusted],
+      else: []
   end
 
   # Tells Phoenix to update the endpoint configuration whenever the application is updated.
