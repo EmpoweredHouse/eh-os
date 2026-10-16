@@ -133,5 +133,23 @@ counted. A request that is not such an exchange answers `invalid_client`, `inval
   sample of key and repository ids
   ([D-39](adr/0039-audit-record-of-platform-decisions.md), as D-110 amends it).
 
-A GitHub account is linked to a person in a later part of step 5. Until then every exchange is
-refused as `actor_unknown`, and those rows are what a person will claim their account from.
+## GitHub accounts
+
+A run is attributed to the person its GitHub account is linked to. Linking takes two people, and
+nobody types an id or a login: the person claims the account from one of their own refused runs,
+whose id and login GitHub signed, and a people manager who is not them confirms it. Only a
+confirmed link holds the account, so a claim cannot block a colleague's. Each step is recorded as
+`github_account.claim`, `.confirm` or `.remove`.
+
+| Call | Needs | Answer |
+| --- | --- | --- |
+| `GET /api/v1/me/github-accounts` | a person | 200 `{"accounts": [account], "claimable": [{"exchange", "github_id", "login", "repository", "ref", "at"}]}`: one's accounts, and the exchanges of the last week refused as `actor_unknown` in the applications one may deploy, one per account, at most 20 |
+| `POST /api/v1/me/github-accounts` with `{"exchange": id}` | a person, and a claimable exchange | 201 `{"account": account}`; 422 `not_claimable` |
+| `DELETE /api/v1/me/github-accounts/:id` | the account's person, or a people manager | 200 `{"account": account}` with `removed_at` |
+| `GET /api/v1/github-accounts` | `ehos.people.manage` | 200 `{"accounts": [account with "person": {"id", "email"}]}`, the claims waiting, the oldest first |
+| `POST /api/v1/github-accounts/:id/confirm` with `{"github_id": id}` | `ehos.people.manage`, not the account's person | 200 `{"account": account}`; 409 `changed` when the claim is no longer the one shown, `self` for one's own, `already_linked` when another person has the account |
+| `DELETE /api/v1/github-accounts/:id` | `ehos.people.manage` | 200 `{"account": account}` |
+
+An account is `{"id", "person_id", "github_id", "login", "claimed_at", "confirmed_at",
+"confirmed_by_id", "removed_at"}`. A credential issued for a run is refused at its next call once
+its account is removed.

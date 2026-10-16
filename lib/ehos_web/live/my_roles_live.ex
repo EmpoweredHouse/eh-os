@@ -58,6 +58,11 @@ defmodule EhosWeb.MyRolesLive do
         </:empty>
       </.table>
 
+      <%!-- D-110: the GitHub account one's CI runs are attributed to. --%>
+      <.link id="my-github-accounts" navigate={~p"/github-accounts"} class="text-sm underline">
+        My GitHub accounts
+      </.link>
+
       <h2 class="text-base font-medium tracking-[-0.012em] text-fg">My agents</h2>
       <.table id="my-agents" rows={@streams.agents}>
         <:col :let={{_id, agent}} label="Name">{agent.name}</:col>

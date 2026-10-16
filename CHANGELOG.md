@@ -28,8 +28,11 @@ GitHub (`docs/releases.md`).
       `ehos.application.deploy`.
     - **Recorded:** each exchange of a trusted repository, as `deployment_identity.exchange`.
       Refusals that match no trust are counted, one row a minute per reason.
-    - **Not yet:** linking a GitHub account to a person, and what the credential may call, come
-      next, so every exchange is refused for now.
+    - **GitHub accounts.** A person claims theirs from one of their own refused runs, and a people
+      manager who is not them confirms it, on the new **GitHub accounts** page (`/github-accounts`,
+      linked from **My roles**) or through `/api/v1/me/github-accounts` and
+      `/api/v1/github-accounts`. Recorded as `github_account.claim`, `.confirm` and `.remove`.
+    - **Not yet:** what the credential may call comes next, so no route accepts it for now.
 
 - **Promotion to production.** A candidate is a deployment that is active in an ephemeral
   environment of its application. It is promoted to a production environment through

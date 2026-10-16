@@ -24,6 +24,8 @@ defmodule Ehos do
       Credentials.Keys,
       DeploymentIdentities,
       DeploymentIdentities.DeploymentIdentity,
+      DeploymentIdentities.GitHubAccount,
+      DeploymentIdentities.GitHubAccounts,
       Deployments,
       Deployments.Poller,
       Environments,
