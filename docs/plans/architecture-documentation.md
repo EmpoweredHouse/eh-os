@@ -17,7 +17,7 @@ opened when the step starts. Everything the track opens goes under the
 | 3 · Platform and ecosystem | ☑ merged on 16 October 2026 (`23cc4f1d`); D-111 accepted | [#542](https://github.com/EmpoweredHouse/eh-os/issues/542); PR #545; follow-up #543 |
 | 4 · Authority | ☑ merged on 16 October 2026 (`5038762d`) | [#549](https://github.com/EmpoweredHouse/eh-os/issues/549); PR #552; follow-ups #551, EmpoweredHouse/eh-os-contract#323 |
 | 5 · Operation | ☑ merged on 16 October 2026 (`367b8724`) | [#558](https://github.com/EmpoweredHouse/eh-os/issues/558); PR #565; follow-ups #559, #560, #561, #562, #563 |
-| 6 · Agreement and Evidence | ☐ | — |
+| 6 · Agreement and Evidence | ◐ started on 17 October 2026 | [#568](https://github.com/EmpoweredHouse/eh-os/issues/568) |
 | 7 · Application and System of applications | ☐ | — |
 | 8 · Cross-cutting | ☐ | — |
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☐ | — |
@@ -30,7 +30,7 @@ them, how a change reaches production by promotion, how a pipeline deploys as it
 identity, what the operator makes in the cluster and what it may touch, where logs go, and which
 certificates an installation issues, with a diagram of what the operator makes of what EHOS decides.
 
-**Next:** step 6, Agreement and Evidence. Its issue is opened when it starts.
+**Next:** step 6, Agreement and Evidence (#568), in progress.
 
 ## Context
 
@@ -211,6 +211,13 @@ environment and a deployment. It first corrects what Authority says of the deplo
 whose credential EHOS's API now admits (D-114). Every claim about secrets, the operator, admission
 and the network is checked against the code before it is written. It ends when no operation concept
 sends a reader to the old document.
+
+Step 6, Agreement and Evidence, writes `agreement.md` and `evidence.md` and their nine concepts
+from D-03, D-05, D-06, D-11 to D-15, D-17, D-18, D-32, D-34, D-38, D-39, D-46, D-52, D-65, D-73,
+D-75, D-76 and D-105, eh-os-contract's contract, generator and log, and EHOS's audit record, with a
+diagram of how a contract becomes what EHOS and the application hold and what each records. Every
+claim about the audit record and what it proves is checked against the code. It ends when no
+agreement or evidence concept sends a reader to the old document.
 
 The governance plane's trust boundary states both halves of D-104: what no interface returns, and
 what a compromised governance plane reaches. Containing that plane (#513) gets its own badge.

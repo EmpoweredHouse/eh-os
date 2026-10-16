@@ -11,9 +11,10 @@ ephemeral environments ([D-110](../../adr/0110-a-pipeline-deploys-as-its-applica
 ([who can act](../authority/principals.md#a-pipeline-that-deploys)).
 
 What runs today: everything on EHOS's side, from the trust to the API admitting the credential.
-`ehosctl`'s commands for trusts, GitHub accounts and the exchange in a job are merged and in no
-release yet ([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)); the application template's pipeline
-does not use them yet, and no pipeline has yet deployed this way to a real installation.
+`ehosctl` sets trusts, links GitHub accounts and runs the exchange in a job
+([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)); the
+application template's pipeline does not use it yet, and no pipeline has yet deployed this way to a
+real installation.
 
 ## A trust
 

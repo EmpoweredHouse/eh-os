@@ -33,6 +33,11 @@ never inside their code.
    compares what the contract declared with what the log observed. **Drift** goes to the process
    owner, who corrects the contract or the code.
 
+Of this loop, what runs today is the contract, the facts recorded in its words, and the manifest
+made from it. Nothing yet records the process owner's approval of a version, the comparison runs
+inside an application only when someone asks for it, and no finding is sent to anyone
+([the agreement](architecture/agreement.md), [evidence](architecture/evidence.md)).
+
 Around that loop EHOS governs who may do what, and gets applications running and keeps them
 running, so a change reaches production only as the company allows, and every decision is recorded.
 

@@ -37,7 +37,7 @@ carries its version in its address
 | --- | --- | --- | --- |
 | `ehos.api` | EHOS | `ehosctl`, an application's workload | Everything a person does outside the console, and a workload's reading of the people directory |
 | `ehos.yaml` | The developer, from the application template | EHOS | What a workload needs in order to run |
-| `ehos.manifest` | `eh_os_contract` | EHOS | What an application offers: its capabilities and roles |
+| `ehos.manifest` | `eh_os_contract` | EHOS | What an application offers, its capabilities and roles, and what it needs, from its `ehos.yaml` |
 | `ehos.credential` | EHOS | `eh_os_contract` | Who is calling, and what their roles grant |
 | `eh_os_contract.api` | `eh_os_contract` | `ehosctl` | A command or a query called from the terminal |
 

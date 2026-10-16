@@ -54,21 +54,28 @@ stale one is honoured ([G-20](../../ADR.md#g-20)).
 
 ## What is recorded
 
-Every change EHOS decides is recorded in its audit record, allowed or refused, and so are the reads
-it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). EHOS's own role can add to that record and never
-change it; the database's owner still can, and nothing would show it ([G-21](../../ADR.md#g-21)).
+Every change EHOS decides is recorded in its audit record, allowed or refused, but for a fault that
+answers with an error before its row is written
+([#57](https://github.com/EmpoweredHouse/eh-os/issues/57),
+[#518](https://github.com/EmpoweredHouse/eh-os/issues/518)). So are the reads it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). EHOS's own role can add to that record and never
+change it; the database's owner still can, and nothing would show it ([G-21](../../ADR.md#g-21)), and every start
+of a governance plane pod runs its migrations, from the same image, as that owner ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)).
 
 Some refusals are recorded elsewhere, or not at all:
 
 - an application records its own decisions in its own database, not in EHOS's;
-- a reading that is allowed, and a page that opens, are not recorded;
+- a reading that is allowed, and a page that opens, are not recorded, but for reading logs, which is
+  recorded either way;
 - a credential that does not verify, or that names nobody EHOS knows, is refused without a record
   ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)), and so is a call over a rate limit;
 - a pipeline's token exchange refused before its trust is known gets no row of its own: each
   governance node counts them and records one row a minute for each reason, with the count and a
-  sample, and does the same for a trusted repository's exchanges past its limit;
-- the cluster's refusals stay in the cluster's own audit, if it keeps one, and a dropped packet is
-  recorded nowhere.
+  sample, and does the same for a trusted repository's exchanges past its limit; a pipeline's
+  credential refused on a route it may not call is a row up to a limit a minute, and past it is
+  neither recorded nor counted;
+- the cluster's refusals, and its writes, would stay in the cluster's own audit log, which no
+  installation keeps yet ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)); a dropped
+  packet is recorded nowhere.
 
 ## What no place refuses
 

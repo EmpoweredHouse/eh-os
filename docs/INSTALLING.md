@@ -318,7 +318,8 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   the tunnel. Do not *stop* the instance in Oracle's console: starting it again needs free capacity,
   as making it does.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
-  in; nobody new can sign in, and nothing can be deployed until it is back.
+  in, for what their credential grants until it expires; nobody can sign in again, and nothing can
+  be deployed until it is back.
 - **Upgrades**: EHOS with `ehosctl upgrade`, to the newest release or `--to <version>`. It prints
   the notes of every release on the way first, refuses to go back to an older version without
   `--allow-downgrade`, since migrations do not run backwards, and asks before a release that changes
@@ -329,7 +330,7 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 - **Logs**: what EHOS and the applications write is kept for seven days on the server's disk; past
   80% of the disk, the oldest days go first
   ([D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).
-  Reading them through EHOS is not built yet: until then, `kubectl logs` through the tunnel.
+  They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with

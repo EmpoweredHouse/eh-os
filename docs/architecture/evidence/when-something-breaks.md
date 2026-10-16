@@ -2,11 +2,53 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-14](../../ADR.md#d-14), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)
+**Records:** [D-14](../../ADR.md#d-14), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)
 
 **Known gaps:** [G-20](../../ADR.md#g-20)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#64-when-something-breaks).
+The rule: running applications, their data and the work they have started keep going when a part of
+EHOS stops; only changes stop ([D-14](../../ADR.md#d-14)). Each part a running application could depend on is built
+so that it does not, or says what stops with it.
+
+## What keeps going, and what stops
+
+| What stops | What keeps going | What stops with it |
+| --- | --- | --- |
+| **The governance plane** | Every application serves, and checks each call with the keys it already holds ([D-34](../../adr/0034-verifier-in-ehos-contract.md)); the operator keeps what EHOS's objects say running | Signing in, renewing a credential, deploying, promoting, changing role bindings, environments and secrets, reading logs, a pipeline's exchange, an application's reads of the people directory; expired ephemeral environments wait. What reads a signed-in person's credential keeps serving them until it expires; a page that checks only their sign-in serves them for as long as it lasts ([EmpoweredHouse/eh-os-contract#336](https://github.com/EmpoweredHouse/eh-os-contract/issues/336)). Where the console is served through Traefik with the unavailable page on, it shows a page saying so |
+| **EHOS's own database** | The same as above | The same: the governance plane is not ready without it |
+| **The operator** | Every running workload | Nothing new is made in the cluster, and a deployment under way waits |
+| **OpenBao** | Every workload, which has its values from when it started, and restarts with them | Deploying, promoting and setting a value that needs it ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
+| **The log collector or the log store** | Every workload; nothing waits on its logs | Reading logs; lines in flight may be lost ([logs and telemetry](../operation/logs-and-telemetry.md)) |
+| **A database instance** | Applications on other instances | Every application whose data is on it |
+
+**When the governance plane returns**, it reads what the cluster did meanwhile and brings each
+deployment's record up to date ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)). A rollout that stalled has its last available workload put
+back by the operator, where there is one and its database binding is unchanged
+([#108](https://github.com/EmpoweredHouse/eh-os/issues/108), [a deployment and its lifecycle](../operation/deployment-lifecycle.md)).
+
+**While it is away**, a role binding removed just before stays honoured by an application until the
+credential that carries it expires, ten minutes after it was issued where the clocks agree and longer
+where the application's clock lags; and a signing key EHOS
+dropped stays trusted by an application until it can fetch the keys again
+([credentials and keys](../authority/credentials-and-keys.md)).
+
+## What is not covered
+
+- **Backups.** Nothing backs up EHOS's database or an application's data
+  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); a server lost is its data lost.
+  OpenBao's snapshots are taken by hand ([INSTALLING.md](../../INSTALLING.md)).
+- **One of each.** By default EHOS's database and each data instance run as one instance, with no
+  standby; OpenBao always does.
+- **A workload's own grants in another application.** What an application may do in another, and how
+  long a stale grant lasts there, is not delivered or bounded yet ([G-20](../../ADR.md#g-20)).
+- **A row left behind.** An environment's object written but not recorded is not reconciled when the
+  governance plane starts ([#68](https://github.com/EmpoweredHouse/eh-os/issues/68)), and a
+  deployment can stay active while nothing runs
+  ([#108](https://github.com/EmpoweredHouse/eh-os/issues/108)).
+
+## Where the detail is
+
+Each failure mode and how it is tested: [TESTING.md](../../TESTING.md). Looking after an
+installation: [INSTALLING.md](../../INSTALLING.md).
 
 Part of [Evidence](../evidence.md).
