@@ -27,15 +27,15 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
-| GET | /api/v1/me/github-accounts | EmpoweredHouse/ehos-tools#247, `ehosctl github list` |
-| POST | /api/v1/me/github-accounts | EmpoweredHouse/ehos-tools#247, `ehosctl github claim` |
-| DELETE | /api/v1/me/github-accounts/:id | EmpoweredHouse/ehos-tools#247, `ehosctl github remove` |
-| GET | /api/v1/github-accounts | EmpoweredHouse/ehos-tools#247, `ehosctl people github` |
-| POST | /api/v1/github-accounts/:id/confirm | EmpoweredHouse/ehos-tools#247, `ehosctl people github confirm` |
-| DELETE | /api/v1/github-accounts/:id | EmpoweredHouse/ehos-tools#247, `ehosctl people github remove` |
-| GET | /api/v1/applications/:name/deployment-trusts | EmpoweredHouse/ehos-tools#247, `ehosctl trust list` |
-| POST | /api/v1/applications/:name/deployment-trusts | EmpoweredHouse/ehos-tools#247, `ehosctl trust add` |
-| DELETE | /api/v1/applications/:name/deployment-trusts/:id | EmpoweredHouse/ehos-tools#247, `ehosctl trust remove` |
+| GET | /api/v1/me/github-accounts | `ehosctl github list`; `ehosctl github claim` to show the run it claims from |
+| POST | /api/v1/me/github-accounts | `ehosctl github claim` |
+| DELETE | /api/v1/me/github-accounts/:id | `ehosctl github remove` |
+| GET | /api/v1/github-accounts | `ehosctl people github list`; `ehosctl people github confirm` to show the claim and its run |
+| POST | /api/v1/github-accounts/:id/confirm | `ehosctl people github confirm` |
+| DELETE | /api/v1/github-accounts/:id | `ehosctl people github remove` |
+| GET | /api/v1/applications/:name/deployment-trusts | `ehosctl trust list` |
+| POST | /api/v1/applications/:name/deployment-trusts | `ehosctl trust add` |
+| DELETE | /api/v1/applications/:name/deployment-trusts/:id | `ehosctl trust remove` |
 | GET | /api/v1/applications/:name/environments/:environment/secrets | EmpoweredHouse/ehos-tools#245, `ehosctl secret list` |
 | PUT | /api/v1/applications/:name/environments/:environment/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret set` |
 | DELETE | /api/v1/applications/:name/environments/:environment/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret delete` |
@@ -116,7 +116,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | deployment.preview | `POST /api/v1/deployments/preview` |
 | deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, the only one that records it: the console never refuses it, since an application's page offers only the environments where the person may read its deployments (`Deployments.visible_environments/2`) |
 | deployment.rotate | None: the consequence of `secret.set` for each deployment given the secret unpinned ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
-| deployment_identity.exchange | `POST /oauth/token` with RFC 8693's token exchange: GitHub Actions' token for a deployment identity's credential, which `ehosctl` asks in CI (EmpoweredHouse/ehos-tools#247, [D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)) |
+| deployment_identity.exchange | `POST /oauth/token` with RFC 8693's token exchange: GitHub Actions' token for a deployment identity's credential, which `ehosctl` asks in a GitHub Actions job at the installation `EHOSCTL_URL` names ([T-17](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0017-in-a-github-actions-job-ehosctl-talks-to-the-installation-ehosctl-url-names-and-exchanges-the-job-s-token-for-each-credential-keeping-nothing.md), [D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)) |
 | deployment_identity.exchange_refused | None: exchanges refused before their repository is known to be trusted, counted once a minute per reason, which no person takes ([D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)) |
 | deployment_identity.read | `GET /api/v1/applications/:name/deployment-trusts`, recorded only when refused |
 | deployment_identity.trust | `POST /api/v1/applications/:name/deployment-trusts` |
