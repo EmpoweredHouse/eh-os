@@ -24,8 +24,9 @@ GitHub (`docs/releases.md`).
     identity, on behalf of the person whose linked GitHub account started the run.
     - **Checked:** the token is verified against GitHub's keys and used once; only `pull_request`,
       `push` and `workflow_dispatch` are accepted; the trust's refs, environments, protection and
-      workflow are matched; the person must not be disabled and must hold
-      `ehos.application.deploy`.
+      workflow are matched; a run whose actor is no confirmed linked account is refused as
+      `actor_unknown`, and a linked person who is disabled or does not hold
+      `ehos.application.deploy` as `actor_not_permitted`.
     - **Recorded:** each exchange of a trusted repository, as `deployment_identity.exchange`.
       Refusals that match no trust are counted, one row a minute per reason.
     - **GitHub accounts.** A person claims theirs from one of their own refused runs, and a people
