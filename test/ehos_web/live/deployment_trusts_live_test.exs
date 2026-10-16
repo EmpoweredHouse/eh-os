@@ -51,6 +51,7 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     assert trust.repository_id == 2002
     refute trust.ref_protected
     assert has_element?(view, "#trust-#{trust.id}")
+    assert has_element?(view, "#trust-#{trust.id}-warning-pull_requests")
     refute has_element?(view, "#warning-pull-requests")
 
     view |> element("#untrust-#{trust.id}") |> render_click()

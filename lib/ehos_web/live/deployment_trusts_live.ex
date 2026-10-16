@@ -59,6 +59,13 @@ defmodule EhosWeb.DeploymentTrustsLive do
             </span>
             <span :if={trust.ref_protected} class="block text-xs">protected refs only</span>
             <span :if={trust.workflow} class="block font-mono text-xs">{trust.workflow}</span>
+            <span
+              :for={warning <- DeploymentIdentity.warnings(trust)}
+              id={"trust-#{trust.id}-warning-#{warning}"}
+              class="block text-xs text-fg-tertiary"
+            >
+              {warned(warning)}
+            </span>
           </:col>
           <:col :let={trust} label="Set">
             {at(trust.inserted_at)}{if by = @labels[trust.created_by_id], do: " by #{by}"}
@@ -224,6 +231,11 @@ defmodule EhosWeb.DeploymentTrustsLive do
     do: "Setting and removing trusts needs ehos.role_binding.manage and ehos.application.deploy."
 
   defp said(:not_found), do: "That trust is no longer in force."
+
+  defp warned(:pull_requests),
+    do: "Keep \"Send write tokens to workflows from fork pull requests\" off in the repository."
+
+  defp warned(:tags), do: "Any tag anyone with write access pushes is accepted."
 
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 end
