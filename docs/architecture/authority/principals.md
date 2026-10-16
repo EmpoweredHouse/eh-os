@@ -16,7 +16,7 @@ removed. A principal's kind never changes, and nothing another row refers to is 
 
 | Kind | Who it is | How it comes to exist | What it may do |
 | --- | --- | --- | --- |
-| **Person** | A human known by an email address | Invited by someone who manages people, or, for the first person of an installation, by its installation administrator | What their role bindings grant, while they are not disabled |
+| **Person** | A human known by an email address | Invited by someone who manages people, or by the installation administrator from the server | What their role bindings grant, while they are not disabled |
 | **Agent** | A principal a person owns | Made by its owner, any person signed in | What its own role bindings grant, never beyond what its owner holds at that moment |
 | **Workload principal** | One application in one environment, acting as itself | Made by EHOS with the first deployment that asks to read the people directory | Read the people directory, while a people agreement stands; it can be bound no role |
 | **Deployment identity** | One application's pipeline | Made with a trust in one GitHub repository | Deploy that application to its ephemeral environments, for the person who started the run; it can be bound no role |
@@ -28,9 +28,15 @@ key or a token of their own ([credentials and keys](credentials-and-keys.md)).
 ## A person
 
 Nobody joins EHOS by signing up. A person exists because someone invited them: anyone who manages
-people, or, while an installation has no administrator, the installation administrator from the
-server, whose invitation also makes that person its first administrator
-([D-37](../../adr/0037-principals-share-one-key.md)). The [people directory](people-directory.md) says who may list and manage them.
+people, in the console or through the API, or the installation administrator, with a command run on
+the server ([D-37](../../adr/0037-principals-share-one-key.md)). While an installation has no administrator, the first person invited from
+the server becomes it.
+
+The command on the server is not checked against anyone's role bindings ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). It works
+at any time and for anyone: for a person who has already joined, it prints a link that signs in as
+them. It is recorded, under no principal, as coming from the server. It is the way back in for an
+installation whose administrators are locked out, and it is the reach the installation
+administrator has over every person. The [people directory](people-directory.md) says who may list and manage them.
 
 A person is **disabled**, never deleted. A disabled person holds nothing: their role bindings stay
 in the record but grant nothing, their sessions in the console end, and EHOS's API refuses their

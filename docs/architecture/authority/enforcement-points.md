@@ -22,7 +22,7 @@ moment, and records it, or not, somewhere different.
 | **The cluster** | What the operator may create, and which images run | Admission policies that refuse anything else | At each write to the cluster ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md)) |
 
 The first two are EHOS's own decisions, from its database. The third is the application's, from the
-credential alone, so it keeps deciding while EHOS is down. The last three hold below EHOS: an
+credential alone, so it keeps deciding while EHOS is down, until those credentials expire. The last three hold below EHOS: an
 admission policy refuses the operator what it is not meant to create whatever the operator asks, and
 network rules deny traffic in each environment by default, though a new pod is open for a moment
 before they reach it ([G-23](../../ADR.md#g-23)).
@@ -35,11 +35,11 @@ only those two roles.
 
 When a person loses a role binding, or is disabled:
 
-- **EHOS's console and API** refuse the next action. A page already open keeps showing what it
-  loaded until the person acts on it or opens it again, and logs being followed stop within fifteen
-  seconds.
+- **EHOS's console and API** refuse the next action, and logs being followed stop within fifteen
+  seconds. After a role binding is removed, a page already open keeps showing what it loaded until
+  the person acts on it or opens it again; a person disabled is disconnected from every page.
 - **An application** goes on accepting the credential the person already holds until it expires,
-  up to ten minutes later by the application's clock. The next renewal carries only what is left,
+  up to ten minutes after EHOS issued it, a little longer where the application's clock lags EHOS's. The next renewal carries only what is left,
   or is refused.
 - **An application reading the people directory** is refused at its next read once its agreement is
   withdrawn ([people directory](people-directory.md)).
@@ -60,14 +60,17 @@ Some refusals are recorded elsewhere, or not at all:
 - a reading that is allowed, and a page that opens, are not recorded;
 - a credential that does not verify, or that names nobody EHOS knows, is refused without a record
   ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)), and so is a call over a rate limit;
+- a pipeline's token exchange refused before its trust is known is only counted;
 - the cluster's refusals stay in the cluster's own audit, if it keeps one, and a dropped packet is
   recorded nowhere.
 
 ## What no place refuses
 
-- **A call from one application to another** on the network: nothing refuses it there. It is
-  governed only where it arrives, by the credential it carries.
-- **A call to anything outside the installation**: no egress is controlled ([G-1](../../ADR.md#g-1)).
+- **A call from one application to another**: the network lets it through within an environment,
+  and to any address the installation serves. It is governed only where it arrives, by the
+  credential it carries.
+- **A call to a service outside the installation**: the network refuses it by default, and nothing
+  yet lets an application reach one it declares it needs ([G-1](../../ADR.md#g-1)).
 - **A compromised governance plane**: it signs credentials and writes what the operator realises,
   so it can act in any application as any person and deploy a workload that is given any secret
   ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).

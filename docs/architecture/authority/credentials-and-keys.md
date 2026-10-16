@@ -7,7 +7,7 @@
 EHOS is the only issuer of identity for what it runs ([D-24](../../adr/0024-identity-issued-by-ehos.md)). A principal proves who it is
 and what it may do with a **credential**: a token EHOS signs, which the receiver checks with EHOS's
 public key and without asking EHOS. That is what lets an application go on deciding while EHOS is
-down.
+down, until the credentials it holds expire: nobody can sign in or renew one meanwhile.
 
 ## What a credential says
 
@@ -27,15 +27,18 @@ the token itself.
 
 A credential is renewed rather than kept. A browser session, `ehosctl` and a workload each ask EHOS
 for a new one before the last expires, and each new one is decided again from the role bindings in
-force ([signing in to an application](application-sign-in.md)). Ten minutes, by the application's
-clock, is therefore how long a removed role binding may still be honoured by an application. An
-issued credential is never revoked: it is outlived.
+force ([signing in to an application](application-sign-in.md)). Ten minutes from when EHOS issued
+it is therefore how long a removed role binding may still be honoured by an application; one whose
+clock lags EHOS's honours it longer, never past fifteen minutes. An issued credential is never
+revoked: it is outlived.
 
 ## The keys
 
 One key signs every credential EHOS issues, and the ID tokens of its sign-ins. It is generated in
 the installation when EHOS is first installed, unless the installation brings its own, kept across
-upgrades, and given to the governance plane alone; the operator never sees it.
+upgrades, and mounted into the governance plane alone; the operator cannot read it. It is kept as a
+secret of the cluster, so whoever may read the cluster's secrets in EHOS's namespace holds it too:
+the installation administrator, with the cluster's own access, among them.
 
 EHOS publishes the public half of each key it holds, and a description of what it issues, at
 addresses an application reads from EHOS's own origin ([D-44](../../adr/0044-issuer-publishes-credential-metadata.md)). The trust anchor is that
@@ -61,15 +64,19 @@ bounds a credential by a fifteen-minute limit of its own ([D-44](../../adr/0044-
 Whoever holds the signing key can issue a credential for any principal, any application and any
 capability, and every application accepts it. The governance plane holds it, so a compromised
 governance plane can speak to any application as any person
-([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Nothing contains that yet;
+([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)),
+and so can anyone who reads the key from the cluster. Nothing contains that yet;
 [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md) says what else
 such a governance plane reaches.
+
+A key that leaks is replaced by rotating it. An application keeps accepting the old one until it
+fetches the keys again, within five minutes, or for as long as it cannot reach EHOS.
 
 ## How other principals prove who they are
 
 - **A person** signs in through EHOS, in a browser or from `ehosctl`.
 - **A workload principal** proves itself with a private key of its own, which the operator makes
-  for it and gives to it alone; EHOS knows only the public half.
+  for it and gives to it alone; the governance plane knows only the public half.
 - **A deployment identity** presents a token GitHub Actions signed for its run.
 
 Each then holds a credential of the same kind, ten minutes long, for EHOS's API

@@ -33,9 +33,12 @@ EHOS declares its own platform roles the same way. Each is a set of platform cap
 one kind of work, such as administering one application, running the platform, reading one
 application's logs ([D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)), reading the people directory, or approving promotions as an
 application's **process owner** ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). The administrator of the whole platform holds
-every platform capability. Secrets have a capability of their own, held by an application's
-administrators and not by whoever runs the platform ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)). The list of roles and what
-each holds is in the code and the console, not here.
+every platform capability. Setting an application's secrets is a capability of its own, held by
+its administrators and not by the platform operator role ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)). Whoever may deploy to an
+environment still reaches its secrets' values, by deploying a workload that is given them; the
+platform operator role may deploy to every ephemeral environment, and production is reached only
+by a promotion its process owner approves ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). The list of roles and what each holds is
+in the code and the console, not here.
 
 ## Role bindings
 
@@ -44,7 +47,8 @@ A **role binding** joins a principal, a role and a scope:
 - an **application role** is bound in one application, in one environment, so holding it in a
   non-production environment gives nothing in production;
 - a **platform role** is bound at the whole platform, at one application, or at one application in
-  one environment.
+  one environment; the role that only reads the people directory is bound at the whole platform
+  only.
 
 A role binding to the whole platform holds everywhere, one to an application holds in each of its
 environments, and one to an environment holds only there. A role the version in force no longer

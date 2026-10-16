@@ -19,19 +19,21 @@ asking EHOS again.
   ([D-31](../adr/0031-roles-and-the-union-credential.md)).
 - **An application decides alone.** A credential names one application in one environment and the
   capabilities its holder has there. The application checks it with EHOS's public key and refuses
-  in its engine what it does not allow, so it keeps deciding while EHOS is down
+  in its engine what it does not allow, so it keeps deciding while EHOS is down, until the
+  credentials it holds expire
   ([D-34](../adr/0034-verifier-in-ehos-contract.md),
   [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
 - **A credential is short, and renewed.** It lasts ten minutes, and each renewal is decided again.
-  That is how long a removed role binding may still be honoured by an application
+  That, give or take the application's clock, is how long a removed role binding may still be
+  honoured by an application
   ([D-33](../adr/0033-credential-format-and-keys.md)).
-- **Nobody gains through someone else.** An agent never holds beyond its owner, an inviter hands
-  out nothing they could not bind, a platform role is bound only by someone who holds what it
+- **Nobody gains through someone else.** An agent never holds beyond its owner, an inviter in the
+  console hands out nothing they could not bind, a platform role is bound only by someone who holds what it
   grants, and changes to role bindings are made one at a time
   ([D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)).
 - **Machines are principals too, with narrow reach.** An application acting as itself reads only
-  the people directory, and a pipeline deploys only to its application's ephemeral environments.
-  Neither can be bound a role.
+  the people directory, and a pipeline, once its credential is admitted, deploys only to its
+  application's ephemeral environments. Neither can be bound a role.
 - **What EHOS decides is recorded.** Every change, allowed or refused, and every read it refuses,
   under the principal that asked ([D-39](../adr/0039-audit-record-of-platform-decisions.md)).
 
@@ -39,7 +41,11 @@ asking EHOS again.
 
 The governance plane holds the key that signs every credential. A governance plane that is
 compromised can act in any application as any person
-([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
+([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)),
+and so can whoever reads that key from the cluster. The installation administrator, who holds the
+cluster's own access, can do the same, and can sign in as any person from the server; what they do
+from the server is recorded, under no principal
+([who can act](authority/principals.md)).
 Nothing on the network refuses one application calling another; the call is decided where it
 arrives. [Where a permission stops something](authority/enforcement-points.md) lists each place a
 refusal happens and what none of them covers.

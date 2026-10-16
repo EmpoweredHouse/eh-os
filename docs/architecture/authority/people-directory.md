@@ -27,8 +27,8 @@ Nobody deletes a person, and nobody changes another person's email address. Ever
 refused read, is recorded; an allowed read is not.
 
 The console and EHOS's API offer the same reads and changes, and `ehosctl` offers them from the
-terminal. A person who manages role bindings also sees the email of every person who is not
-disabled, to choose whom to bind.
+terminal. Whoever manages role bindings anywhere, every application's administrator included, also
+sees the email of every person who is not disabled, to choose whom to bind.
 
 ## An application reading it
 
