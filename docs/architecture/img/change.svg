@@ -121,7 +121,7 @@
     <text class="keyt" x="560" y="452">Someone who may deploy requests its promotion to production.</text>
     <circle class="badge" cx="546" cy="470" r="6"/>
     <text class="badget" x="546" y="473" text-anchor="middle">6</text>
-    <text class="keyt" x="560" y="474">The application's process owner approves the promotion, or refuses it.</text>
+    <text class="keyt" x="560" y="474">The process owner, not its deployer or requester, approves or refuses it.</text>
     <circle class="badge" cx="546" cy="492" r="6"/>
     <text class="badget" x="546" y="495" text-anchor="middle">7</text>
     <text class="keyt" x="560" y="496">EHOS deploys the same digest and manifest to production.</text>

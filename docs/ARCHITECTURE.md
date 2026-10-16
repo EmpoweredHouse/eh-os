@@ -59,8 +59,8 @@ EHOS is one image that starts in one of two roles
 ([D-26](adr/0026-one-image-two-roles.md)):
 
 - The **governance plane** serves the console and the API, signs people in, holds the governance
-  database, and writes the desired state as EHOS's cluster objects. It holds no permission over
-  infrastructure.
+  database, and writes the desired state as EHOS's cluster objects. In the cluster it writes
+  nothing but those objects ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)).
 - The **operator** reads those objects and makes the cluster's own: namespaces, workloads,
   addresses, network rules and secrets. It opens no port.
 
@@ -101,7 +101,8 @@ and EHOS hands back a link to try it.
 Production is reached only by **promotion**
 ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)):
 the same digest and manifest as a candidate, requested by someone who may deploy and approved by the
-application's process owner. Rolling back is promoting a candidate built from the earlier version.
+application's process owner, who by default may be neither the candidate's deployer nor its
+requester. Rolling back is promoting a candidate built from the earlier version.
 [Operation](architecture/operation.md) holds the rest: environments, resources, secrets, the
 operator, and the identity CI will deploy with.
 
@@ -131,8 +132,12 @@ EHOS configures the path between people and applications, and between applicatio
 it ([D-14](ADR.md#d-14)). Credentials are checked where they arrive, and the cluster keeps running
 what it was last told to run. So:
 
-- **When the governance plane is down**, every application keeps serving. Nothing new can be
-  deployed, granted or created, and nobody new signs in to an application's pages until it returns.
+- **When the governance plane is down**, every application keeps serving calls that carry a
+  credential. Nothing new can be deployed, granted or created. A person's session on an
+  application's pages cannot be renewed, so within ten minutes they are signed out until EHOS
+  returns ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)), and a page
+  that lists the company's people says it cannot
+  ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)).
 - **When an external system an application declared is down**, its work waits, and the record says
   the system was down rather than that a rule was broken.
 - **When one application is down**, the others continue, and the work meant for it waits.
@@ -141,9 +146,12 @@ What is already agreed and recorded keeps standing; only what needs a decision s
 catches up with what changed while it was away is a known gap ([G-20](ADR.md#g-20)).
 [When something breaks](architecture/evidence/when-something-breaks.md) has the cases.
 
-A compromised governance plane is the case EHOS does not survive unharmed. It can deploy a workload
-that is given a secret's value, though no interface of EHOS returns one
+A compromised governance plane is the case EHOS does not contain
 ([D-104](adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
+It holds the keys that sign every credential, so it can speak to any application as any person. It
+can deploy a workload that is given a secret's value or a database, and read them back through
+the logs it queries, though no interface of EHOS returns a value. EHOS's own record is written by
+the governance plane, so it shows nothing of what a compromised one did.
 [The governance plane's trust boundary](architecture/cross-cutting/governance-plane-trust.md) says
 what it reaches and what holds it back.
 
