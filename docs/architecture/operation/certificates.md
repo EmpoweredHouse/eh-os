@@ -19,6 +19,7 @@ issues them, and trust-manager copies each authority's public certificate where 
 | **The data authority** | The certificate of each PostgreSQL instance that holds applications' data ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)) | Workloads, which verify their database with it |
 | **OpenBao's own** | OpenBao's server certificate | The governance plane and the operator |
 | **CloudNativePG's** | EHOS's own database's server certificate, when the chart runs it ([D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md)) | The governance plane |
+| **CloudNativePG's client authority**, one per data instance | The replication certificate, which the instance admits and which reaches all of its data | The instance; only CloudNativePG reads its key, in the data's namespace |
 
 The installation's own authority is constrained by name: it may sign only names under the
 installation's own, and no address by number. A policy in the cluster narrows it again: the console's
@@ -40,8 +41,17 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
 - The authorities' private keys are Kubernetes secrets, in cert-manager's namespace, EHOS's own or
   the data's. Neither the governance plane nor the operator reads them.
 - Anyone the cluster lets make an issuer in cert-manager's namespace, or an issuer for the whole
-  cluster, can sign with the data authority; nothing but the cluster's own permissions guards that.
+  cluster, can sign with the data authority or the installation's own, outside the policy that
+  narrows them; nothing but the cluster's own permissions guards that.
 - The installation administrator holds all of them, with the cluster's own access.
+
+## What is not TLS
+
+TLS ends at the ingress controller. From there to each workload and to the console, from a workload
+to the log collector, and from the collector and the governance plane to the log store, traffic is
+plain HTTP inside the cluster, the log store's password included. On one server it never leaves the
+machine; on several it would cross the network
+([#562](https://github.com/EmpoweredHouse/eh-os/issues/562)).
 
 ## What stays interim
 

@@ -74,7 +74,7 @@
   <rect id="operation-governance" class="n-focal" x="60" y="104" width="200" height="72" rx="6"/>
   <text class="name" x="160" y="132" text-anchor="middle">Governance plane</text>
   <text class="sub" x="160" y="150" text-anchor="middle">decides each deployment</text>
-  <text class="sub" x="160" y="164" text-anchor="middle">writes only EHOS's objects</text>
+  <text class="sub" x="160" y="164" text-anchor="middle">cluster: EHOS's objects only</text>
 
   <!-- EHOS's three kinds of object -->
   <rect class="knock" x="400" y="104" width="200" height="72" rx="6"/>
@@ -94,7 +94,7 @@
   <rect class="knock" x="400" y="200" width="200" height="64" rx="6"/>
   <rect id="operation-openbao" class="n-store" x="400" y="200" width="200" height="64" rx="6"/>
   <text class="name" x="500" y="226" text-anchor="middle">OpenBao</text>
-  <text class="sub" x="500" y="244" text-anchor="middle">secrets' values, read back by none</text>
+  <text class="sub" x="500" y="244" text-anchor="middle">secrets' values, read by the operator</text>
 
   <!-- A resource, with an application's schema on it -->
   <rect class="knock" x="60" y="392" width="340" height="112" rx="6"/>

@@ -1,6 +1,6 @@
 # A deployment and its lifecycle
 
-**Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/527), interim ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
 
@@ -14,10 +14,12 @@ deployed it, the deployment also names the identity it came through.
 In one transaction, so that two deployments decided at once cannot both pass:
 
 - **Who.** The deployer holds `ehos.application.deploy` there, for the whole platform, the
-  application, or the application in that environment, and `ehos.application.register` too when the manifest grants more than what is in force.
+  application, or the application in that environment, and `ehos.application.register` too when
+  the manifest's authority differs from what is in force there, a first version included.
 - **Where.** An ephemeral environment takes only its own application. Production is refused: it is
   reached by [promotion](promotion.md).
-- **What.** The image is pinned by digest, from a registry the installation allows. Each need of
+- **What.** The image is pinned by digest; a registry the installation does not allow is refused
+  later, by the cluster, so its workload never starts. Each need of
   [`ehos.yaml`](ehos-yaml.md) is met or the deployment is refused: a database by a resource binding,
   every secret by a value. Its names, addresses and cluster objects are free, and its database stays
   where it was.
@@ -33,7 +35,7 @@ everything the operator needs to make it. The decision is recorded, allowed or r
   **superseded**, and any promotion waiting on that one is withdrawn. A pending deployment overtaken
   by a later one is superseded too.
 - **activating → failed** only when the operator marks its rollout stalled ([D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)).
-- **withdrawn**, from any of the first three, when its ephemeral environment is taken down
+- **withdrawn**, from pending, activating or active, when its ephemeral environment is taken down
   ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).
 
 The governance plane learns of each move by asking the cluster every few seconds; it does not watch

@@ -21,7 +21,8 @@ records, and EHOS's operator makes what was decided real in the cluster.
 - **Decide, then make.** The governance plane decides each deployment in full, in one transaction,
   and writes the outcome as EHOS's own objects. The operator, a separate role with separate
   permissions, reads them and makes the cluster's objects. The cluster's permissions keep each to
-  what it may write, and admission policies hold the operator to it whatever its code does
+  what it may write, and admission policies hold the operator to its namespaces and kinds of
+  object whatever its code does
   ([D-26](../adr/0026-one-image-two-roles.md), [D-55](../adr/0055-operator-realises-environments-and-deployments.md)).
 - **Production only by promotion.** Nothing is deployed to production directly. A candidate is
   promoted, and the application's process owner approves it; by default not the person who deployed
@@ -29,11 +30,11 @@ records, and EHOS's operator makes what was decided real in the cluster.
 - **Environments apart.** Each has its own credentials, its own data on a resource of its class, and
   a namespace that denies traffic by default. An ephemeral environment belongs to one application
   and is taken down whole, its data dropped with it ([D-57](../adr/0057-several-production-environments-and-resources-apart.md), [D-100](../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).
-- **Values nobody reads back.** A secret's value is kept in OpenBao, written by the governance plane
-  and read only by the operator, and no page or call returns it ([D-99](../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
+- **Values no interface returns.** A secret's value is kept in OpenBao, written by the governance
+  plane, which cannot read it back, and read by the operator alone; no page or call returns it ([D-99](../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
 - **What runs keeps running.** A workload is given its database password and its secrets when it
-  starts, so it keeps running while the governance plane or OpenBao is down, though nobody can sign
-  in to it then. The operator keeps the last workload that was available when a rollout fails, and
+  starts, so it keeps running while the governance plane or OpenBao is down; while the governance
+  plane is down, nobody can sign in to it. The operator keeps the last workload that was available when a rollout fails, and
   nothing a workload does waits on the log collector.
 - **Logs are attributed by the platform** and read through EHOS, one application in one environment
   at a time, each read recorded ([D-93](../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)).
@@ -44,8 +45,12 @@ records, and EHOS's operator makes what was decided real in the cluster.
   EHOS's objects and having the operator make them ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record,
   and no installation keeps the cluster's audit log that would show them
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
-- **The operator** reads every secret of every application, and **the installation administrator**,
-  with the cluster's own access, reaches everything.
+- **A compromised operator** reads every secret and every database password, and so reaches every
+  application's data, production's included. **The installation administrator**, with the
+  cluster's own access, reaches everything.
+- **Inside the installation, some traffic is plain HTTP**: from the ingress controller to each
+  workload and to the console, from workloads to the log collector, and to the log store
+  ([certificates](operation/certificates.md#what-is-not-tls)).
 - **Anyone who may deploy where a secret is set** is given it, by deploying an image that reads it.
   That is how production's secrets are guarded by the promotion, and why an ephemeral environment's
   are reachable by every deployer of its application ([secrets](operation/secrets.md)).
@@ -59,7 +64,7 @@ records, and EHOS's operator makes what was decided real in the cluster.
 | --- | --- |
 | [What a workload asks for](operation/ehos-yaml.md) | Built |
 | [Environments, and taking one down](operation/environments.md) | Built |
-| [Ephemeral environments and their templates](operation/ephemeral-environments.md) | Built |
+| [Ephemeral environments and environment templates](operation/ephemeral-environments.md) | Built |
 | [Resources, resource bindings and schemas](operation/resources-and-schemas.md) | Built |
 | [Secrets](operation/secrets.md) | Built |
 | [Promotion to production](operation/promotion.md) | Built |

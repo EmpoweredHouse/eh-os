@@ -38,7 +38,8 @@ Only through EHOS: its console, its API and `ehosctl logs`. Only the governance 
 collector reach the store.
 
 - **An application's logs** need `ehos.telemetry.read` on that application in that environment. The
-  application's administrators hold it, and the log reader role, which gives nothing else
+  application's administrators and the administrator of the whole platform hold it, and the log
+  reader role, which gives nothing else
   ([D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)).
 - **EHOS's own logs** need `ehos.platform_telemetry.read` for the whole platform: the administrator
   of the whole platform and the platform operator role hold it.
@@ -51,11 +52,16 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
 ## What it does not protect against
 
 - **The separation is a filter, not a wall.** EHOS chooses the filter, so a compromised governance
-  plane reads every application's logs, and the collector's credential reaches every tenant
+  plane reads every application's logs.
+- **The collector holds the store's one credential**, which reads and writes every tenant, and every
+  workload reaches the collector. Compromised, it reads every log, EHOS's own included, and writes
+  any line, attributed as it likes
   ([D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).
 - **The governance plane can add lines** to any application's logs and to EHOS's own, OpenBao's audit
   among them, because one credential writes and reads
   ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
+- **Plain HTTP inside the installation.** Workloads send to the collector, and the collector and the
+  governance plane reach the store, without TLS ([certificates](certificates.md#what-is-not-tls)).
 - **One workload can crowd the others out**: the collector's queue is shared and not rationed
   ([#458](https://github.com/EmpoweredHouse/eh-os/issues/458)).
 

@@ -222,7 +222,7 @@ concepts:
     gaps: [G-22]
   ephemeral-environments:
     area: operation
-    title: Ephemeral environments and their templates
+    title: Ephemeral environments and environment templates
     badge: built
     records: [D-98, D-100, D-103, D-108, D-114]
     pulls: [472, 477, 484, 488, 497, 500]

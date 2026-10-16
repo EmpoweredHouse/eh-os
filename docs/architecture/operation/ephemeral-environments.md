@@ -1,4 +1,4 @@
-# Ephemeral environments and their templates
+# Ephemeral environments and environment templates
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/477) ([what it means](../glossary.md#how-real-a-part-is))
 
@@ -6,47 +6,50 @@
 
 An **ephemeral environment** is where a change is tried before it reaches production. It belongs to
 one application, is made from an environment template, fills its own data, and is taken down whole
-when it expires ([D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)). A deployment that runs there is a candidate, and a candidate is what a
-[promotion](promotion.md) takes to production.
+when it expires or is removed ([D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)). A deployment that runs there is a candidate, and a candidate
+is what a [promotion](promotion.md) takes to production.
 
 ## Who makes one, and for how long
 
 - **Whoever may deploy the application** makes one for it: a person holding
   `ehos.application.deploy` on the application, or its pipeline acting for such a person
-  ([a deployment's own identity](deployment-identity.md)). The platform operator role holds that
-  capability for the whole platform, so it may make one for any application.
+  ([a deployment's own identity](deployment-identity.md)). The platform operator role, bound at the
+  whole platform, holds that capability, so it may make one for any application.
 - **Only its application** is deployed there.
-- **It expires.** It lives a default time from when it was made, and may be extended up to a
-  maximum the installation sets. EHOS's own pass takes down each one that expired, under no person;
-  an extension made meanwhile wins.
+- **It expires.** It lives the installation's default time unless a shorter or longer one is asked
+  for, never more than a maximum at once. It may be extended as often as wanted, each time to an
+  expiry within that maximum from then. EHOS's own pass takes down each one that expired, under no
+  person; an extension made meanwhile wins.
 - **They are counted.** An application may have only a few at once, and the installation a few more;
   the installation sets both numbers.
-- **A pipeline names the ones it makes after its application**, so a name being taken tells it
-  nothing of another application's environments ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)).
+- **A pipeline names the ones it makes after its application** ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)), so a name being taken tells
+  it only of names that begin with its application's; another application's can begin the same way
+  ([#563](https://github.com/EmpoweredHouse/eh-os/issues/563)).
 
 ## Its environment template
 
 An **environment template** is what an installation keeps for making ephemeral environments. A
 person holding `ehos.environment.manage` for the whole platform keeps them, and one may be the
-default. A template says:
+default. An environment template says:
 
 - **which resources** the environment's resource bindings name. Only resources that serve
-  non-production can be named; the chart's own, `trial`, is the default ([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md));
+  non-production can be named; an installation names the chart's `trial` instance there, as
+  [INSTALLING.md](../../INSTALLING.md) does ([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md));
 - **the seed profile** the seed is run with;
-- **the quota and limits**, within a ceiling the installation sets, which the operator holds a
-  template to again;
+- **the quota and limits**, within a ceiling the installation sets, to which the operator holds the
+  environment again;
 - **each application's defaults for its secrets** there, which a person who manages that
   application's secrets sets ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)).
 
-A template whose applications have secret defaults cannot be removed, and a removed one keeps its
-row.
+An environment template whose applications have secret defaults cannot be removed, and a removed
+one keeps its row.
 
 ## Its data
 
 An application that declares a seed has it run in an ephemeral environment, after its migrations,
-with the template's seed profile. EHOS puts the seed into a deployment only in an ephemeral
-environment, and the operator refuses one anywhere else. The seed runs at every start of the
-workload, so one that is not idempotent duplicates rows ([D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)).
+with the environment template's seed profile. EHOS puts the seed into a deployment only in an
+ephemeral environment, and the operator refuses one anywhere else. The seed runs at every start of
+the workload, so one that is not idempotent duplicates rows ([D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)).
 
 When the environment is taken down, its data is dropped with it
 ([environments](environments.md#taking-one-down)).
@@ -55,19 +58,20 @@ When the environment is taken down, its data is dropped with it
 
 - Its credentials name it, never production, so production refuses them.
 - Its data lives on a resource that serves non-production, never on production's.
-- Its secrets are its own and its template's defaults, never production's.
+- Its secrets are its own and its environment template's defaults, never production's.
 
 Two paths stay open, as the records accept: it reaches every address the installation serves
 publicly, production's included, through the ingress controller, as anyone on the network does
 ([D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)); and anyone who may deploy there is given its secrets by deploying an image that reads them,
-the template's defaults among them ([secrets](secrets.md)).
+the environment template's defaults among them ([secrets](secrets.md)).
 
 ## Where what runs falls short
 
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).
-- **`ehosctl` cannot make one from a template or extend one**; the console and EHOS's API can
+- **`ehosctl` cannot make one from an environment template, extend one, remove one, or keep
+  environment templates**; the console and EHOS's API can
   ([EmpoweredHouse/ehos-tools#224](https://github.com/EmpoweredHouse/ehos-tools/issues/224)).
 - **The `trial` instance's pods can reach the production instance's**, inside the data's namespace;
   the line between them holds by credentials alone there

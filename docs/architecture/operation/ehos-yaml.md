@@ -34,12 +34,12 @@ application manifest, keeping every key and its value, and the deployment carrie
 | --- | --- | --- |
 | A database | The environment's resource binding for that kind, which a person who manages resources sets; EHOS gives the application its own schema there ([resources and schemas](resources-and-schemas.md)) | No resource binding is in force for it |
 | Secrets | Values people who manage the application's secrets set, in this environment or as its environment template's default ([secrets](secrets.md)) | A name has no value |
-| What it serves | An address under the installation's own name for each entry, reachable from outside only when the entry is public ([the operator](operator-and-cluster-objects.md)) | The address would be too long |
-| People signing in | A client EHOS registers for it; pages of another application only once that application's side agrees, in a sign-in agreement ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)) | Nothing serves pages publicly |
+| What it serves | An address under the installation's own name for each entry, reachable from outside only when the entry is public ([the operator](operator-and-cluster-objects.md)) | Its names or address would be too long, or are another application's |
+| People signing in | A client EHOS registers for it; pages of another application only once that application's side agrees, in a sign-in agreement ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)) | No public entry `web` serves its pages, or it names itself |
 | Reading the people directory | A workload principal EHOS makes for it, which reads only while a people agreement stands ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | — |
-| A seed | Run in an ephemeral environment only, after the migrations ([ephemeral environments](ephemeral-environments.md)) | Anywhere else, by EHOS and again by the operator |
+| A seed | Run in an ephemeral environment only, after the migrations ([ephemeral environments](ephemeral-environments.md)) | Never: elsewhere EHOS leaves it out, and the operator refuses a deployment that carries one |
 
-Every refusal happens when the deployment is decided, before anything reaches the cluster
+Every refusal here happens when the deployment is decided, before anything reaches the cluster
 ([a deployment and its lifecycle](deployment-lifecycle.md)).
 
 ## Its versions

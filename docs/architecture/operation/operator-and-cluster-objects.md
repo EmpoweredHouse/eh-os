@@ -39,10 +39,12 @@ open part ([G-20](../../ADR.md#g-20)).
 - **The operator** works in two tiers ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md)). Across the cluster it reads what is not secret, and
   makes and removes the namespaces it owns. Inside an environment's namespace it may do everything a
   workload needs, through a Kubernetes role it grants itself there only. In the data's namespace it makes
-  database roles and schemas, and writes their passwords, which it cannot read back.
+  database roles and schemas, and writes their passwords, which it cannot read there; it keeps a
+  copy of each, with the connection, in the environment's namespace for the workload, where it
+  can.
 
-**Admission policies** in the cluster hold the operator to that, whatever its code does: it writes
-only in its own namespaces and only the objects it needs; a namespace it makes has exactly EHOS's
+**Admission policies** in the cluster hold the operator to the namespaces and the kinds of object it
+writes, whatever its code does: it writes only in its own namespaces and only the kinds it needs; a namespace it makes has exactly EHOS's
 labels; an outside address is one name under its environment, to that application's own internal
 address; no database role it makes can be a superuser. For everyone, not only the operator: a pod in
 an environment runs only an image pinned by digest from a registry the installation allows, and only
@@ -58,7 +60,8 @@ environment a pod belongs to.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
-- **EHOS's own pods are not confined** in what they reach
+- **The governance plane and the operator have no network rule of their own.** They reach
+  anything, and any pod whose traffic is not denied reaches the governance plane's ports directly
   ([#128](https://github.com/EmpoweredHouse/eh-os/issues/128)).
 
 ## What a compromised one reaches
@@ -68,10 +71,12 @@ environment a pod belongs to.
   application's data and secrets ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record, and no installation
   keeps the cluster's audit log that would show them
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
-- **A compromised operator** reads every secret in every environment and in OpenBao, and can remove
-  every environment's namespace; the data instances are kept. Admission does not check what its
-  network rules or workloads inside an environment say, so it could open one; the restricted pod
-  security standard and the image rule still hold.
+- **A compromised operator** reads every secret and every database password, in OpenBao and in
+  every environment's namespace, and so reads, changes or drops every application's data,
+  production's included. It can remove every environment's namespace. Admission does not check
+  what its network rules, workloads or jobs inside an environment do, nor which password secret a
+  database role it changes names; the restricted pod security standard and the image rule still
+  hold.
 
 ## Where what runs falls short
 

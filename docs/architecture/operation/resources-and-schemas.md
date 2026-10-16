@@ -14,13 +14,13 @@ binding** that says which resource an environment uses, and the **schema** EHOS 
 ## Resources
 
 A **resource** is something real that satisfies a kind of need. Today there is one kind, a
-PostgreSQL instance that CloudNativePG runs inside the installation. The chart installs two
+PostgreSQL instance that CloudNativePG runs inside the installation. By default the chart installs two
 ([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)):
 
 - `shared`, for production environments;
 - `trial`, for non-production ones, where candidates run.
 
-The chart registers each resource it installs. A person who manages resources then says, once,
+EHOS registers each resource the chart lists when it starts. A person who manages resources then says, once,
 whether it serves production or non-production, and that never changes ([D-57](../../adr/0057-several-production-environments-and-resources-apart.md)). Until it is said, a
 resource serves nothing. `ehos.resource.manage` is held by the administrator of the whole platform
 and by the platform operator role.
@@ -33,8 +33,9 @@ for one application. Two rules hold:
 - **Never across the line.** A resource binding from a production environment to a non-production
   resource, or the reverse, is refused ([D-57](../../adr/0057-several-production-environments-and-resources-apart.md)). An environment template names only non-production
   resources, and an ephemeral environment gets its resource bindings from it.
-- **It does not move once used.** An application whose database was given in an environment keeps
-  it there; a deployment that would move it is refused.
+- **It does not move once used.** An application's first deployment that uses a database gives it a
+  resource binding of its own; once used, rebinding or removing that is refused, and a later change
+  of the environment's default leaves it where it is.
 
 A deployment whose database need no resource binding meets is refused before anything reaches the
 cluster.
@@ -49,8 +50,8 @@ environment, and two database roles ([D-54](../../adr/0054-resources-bindings-an
   change the schema.
 
 The operator makes them through CloudNativePG's own objects, and a short job run as the owner role
-grants the runtime role its rights. The name is checked when either the application or the
-environment is named, so it always fits. The workload gets the runtime role's password and the
+grants the runtime role its rights. The name's length is checked when an environment is made
+and when an application gets its first resource binding there ([D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)). The workload gets the runtime role's password and the
 address at start ([what a workload is given at start](../application/given-at-start.md)).
 
 ## What keeps one application's data from another's
@@ -62,14 +63,16 @@ address at start ([what a workload is given at start](../application/given-at-st
 - **Encryption.** A connection is only over TLS, verified against the installation's data
   certificate authority ([certificates](certificates.md)).
 
-What they share, because they share an instance ([D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)): the catalogue, so the names of other
-schemas and their functions; the instance's connections; what is running and the locks taken. A new
+What they share, because they share an instance ([D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)): the catalogue, so every schema's tables,
+columns, views and functions' bodies; notification channels, which any role may listen on; the
+extensions installed; the instance's connections; what is running and the locks taken. A new
 pod is reachable, and reaches out, for a moment before its network rules are in place ([G-23](../../ADR.md#g-23)).
 
 ## EHOS's own database
 
-EHOS's own database is never a resource and never bound. It is apart from applications' data, and a
-network rule lets only the governance plane reach it ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)).
+EHOS's own database is never a resource and never bound. It is apart from applications' data. When
+the chart runs it, a network rule lets only the governance plane, the database's own instances and
+CloudNativePG reach it; an external one is the installation administrator's to confine ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)).
 
 ## What it does not protect against
 

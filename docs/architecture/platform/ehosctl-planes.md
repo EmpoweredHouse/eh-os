@@ -25,8 +25,9 @@ and three idle, kept in the system's keychain where there is one, or else in a f
 can read, and each ten-minute credential it renews is decided again from the person's role bindings.
 The console lists each terminal signed in, and it can be signed out from there.
 
-Machines never sign in this way. A deployment from CI will carry an identity of its own
-([operation's deployment identity](../operation/deployment-identity.md)).
+Machines never sign in this way. A pipeline deploys as its application's deployment identity
+instead, which `ehosctl` does not use yet
+([a deployment's own identity](../operation/deployment-identity.md)).
 
 ## The platform plane
 

@@ -25,29 +25,32 @@ withdrawn.
 
 1. **Requested** by a person who may deploy the application in that production environment. A
    pipeline and an agent cannot request one. The request names the candidate and the production
-   environment, records the digest and the manifest, and shows what production would refuse. A newer
-   request for the same environment withdraws the older one.
-2. **Approved** by a person holding `ehos.release.approve` on the application: the process owner
-   role, bound on the application or on one of its production environments, or the administrator of
-   the whole platform. Approving decides the deployment to production again, in full: the same digest
+   environment and records the digest and the manifest. It is refused, with the reasons, when
+   production would refuse that deployment today, the authority it needs aside. A newer request
+   for the same environment withdraws the older one.
+2. **Approved** by a person holding `ehos.release.approve` in that production environment: the
+   process owner role, bound on the application, on that environment or on the whole platform, or
+   the administrator role. Approving decides the deployment to production again, in full: the same digest
    and manifest, the collision checks with what production runs now, production's own secrets. If
-   the candidate's authority is wider than what production runs, the approver must also hold
-   `ehos.application.register`. The requester must still be able to deploy.
+   the candidate's authority differs from what production has in force, an application's first
+   promotion included, the approver must also hold `ehos.application.register`. The requester must still be able to deploy.
 3. **Refused**, with a reason, by the same people; or **withdrawn** by the requester, by anyone who
-   may deploy, or by EHOS when its candidate is no longer running.
+   may deploy there, or by EHOS when its candidate is no longer running.
 
-Each step is recorded under the person who took it, and the approval with the deployment it made.
+Each step is recorded under the person who took it, EHOS's own withdrawals under no person, and the
+approval with the deployment it made.
 
 ## Four eyes
 
 By default, neither the person who deployed the candidate nor the one who requested the promotion
 may approve it. A pipeline's deployment counts as the person it acted for
 ([a deployment's own identity](deployment-identity.md)). An installation may turn this off where it
-is installed; each approval then records whether four eyes was on, and whether the approver was the
+is installed; each approval records whether four eyes was on, and whether the approver was the
 deployer or the requester.
 
 Four eyes counts people, not who wrote the code: a run of a pipeline counts as the person who
-started it. A secret set in the candidate's environment by someone else makes them its deployer, so
+started it. A secret the candidate uses, set in its environment or its environment template by someone else,
+makes them its deployer, so
 the original deployer could then approve it
 ([#559](https://github.com/EmpoweredHouse/eh-os/issues/559)).
 

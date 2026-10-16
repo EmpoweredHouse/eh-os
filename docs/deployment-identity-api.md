@@ -22,8 +22,9 @@ from one principal. A refusal is `{"error": "<code>", "message": "<sentence>"}`,
 A trust names:
 
 - **the repository** by GitHub's two ids, `repository_owner_id` and `repository_id`, with
-  `repository` (`owner/name`) kept for display. A rename, a transfer, or a repository deleted and
-  made again under the same name does not keep the ids, so it is a stranger to the trust. EHOS
+  `repository` (`owner/name`) kept for display. A transfer to another owner, or a repository deleted
+  and made again under the same name, does not keep the ids, so it is a stranger to the trust; a
+  rename keeps them, and the trust. EHOS
   makes no call to GitHub; `gh api repos/OWNER/NAME --jq '.owner.id, .id'` prints the ids;
 - **`refs`**, one to twenty refs it accepts, each exact (`refs/heads/main`) or with `*` for one
   whole path segment (`refs/heads/release/*`, `refs/pull/*/merge`). The segment after `refs/` is

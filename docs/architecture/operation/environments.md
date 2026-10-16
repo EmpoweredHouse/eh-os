@@ -7,7 +7,7 @@
 **Known gaps:** [G-22](../../ADR.md#g-22)
 
 An **environment** is a part of an installation where applications run with their own data,
-credentials and network rules. It is one of two types:
+credentials and policies. It is one of two types:
 
 - **production**, where an application's people work. An installation may have several, a region
   each for example ([D-57](../../adr/0057-several-production-environments-and-resources-apart.md));
@@ -27,8 +27,9 @@ There is no third type: no permanent staging environment.
 - **Their namespace.** Each environment is a namespace of its own in the cluster, with its quota, its
   limits and network rules that deny by default ([the operator](operator-and-cluster-objects.md)).
 
-What does not keep them apart is described where it is: every environment reaches every address the
-installation serves publicly, through the ingress controller.
+What does not keep them apart: every environment reaches every address the installation serves
+publicly, through the ingress controller
+([the operator](operator-and-cluster-objects.md#the-network)).
 
 ## Who makes one
 
@@ -40,28 +41,30 @@ decision; the operator makes the namespace from it.
 
 ## Taking one down
 
-Every removal asks for the environment's name to be typed, and is recorded, allowed or refused.
+A person or a pipeline removing an environment types its name. Every removal is recorded, allowed or
+refused, an expiry included.
 
 **A production environment** is removed only by someone holding `ehos.environment.remove_production`,
-which only the administrator of the whole platform holds, and only once nothing names it: no role binding, no
-version of a manifest in force, no resource binding, no secret, no deployment that may be in force,
-no promotion waiting ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)).
+which only the administrator of the whole platform holds ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)), and only once nothing names it:
+no role binding, no version of a manifest in force, no resource binding, no deployment that may be in
+force ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)), no secret, and no promotion waiting ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
 
 **An application's ephemeral environment** is taken down whole ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)), by a person who may deploy
 the application, by its pipeline, or by EHOS when it expires:
 
 1. In one transaction, its deployments are withdrawn, the promotions waiting on them are withdrawn,
-   and its role bindings, sign-in and people agreements, versions in force and secrets are deleted.
-   The environment's row is marked removed.
-2. After that commits, its cluster objects are deleted, each deployment's found by the deployment it
-   names, never by a name that may come back ([D-101](../../adr/0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md)).
+   its role bindings, sign-in and people agreements, versions in force and secrets' rows are
+   deleted, its environment object is deleted, and its row is marked removed.
+2. After that commits, its deployments' objects are deleted, each found by the deployment it names,
+   never by a name that may come back, and its secrets' values are purged from OpenBao ([D-101](../../adr/0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md)).
 3. The operator drops its data: each application's schema and roles on the non-production resource.
    It drops data only when the environment's object says it is ephemeral and the database role was
    made to be dropped. A resource binding keeps the schema's name until the data is gone.
 
-Production's data is guarded three times: the governance plane never asks for it to be dropped, the
-operator refuses to drop it, and an admission policy refuses deleting a database role not made to
-be dropped.
+Production's data is guarded by EHOS's code twice: the governance plane never asks for it to be
+dropped, and the operator refuses to drop it. The drop itself is a job the operator runs, as the
+schema's owner role, which no admission policy sees; an admission policy refuses only deleting a
+database role not made to be dropped.
 
 **What stays.** A removed environment keeps its row, so the record keeps naming it, and its name is
 free again once its objects are gone ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)). A credential issued for the old environment names it
@@ -72,6 +75,8 @@ by name, so a new environment of the same name accepts it until it expires, at m
 - **Nothing withdraws an application from production.** A production environment where any
   application was ever deployed can therefore never be removed
   ([#537](https://github.com/EmpoweredHouse/eh-os/issues/537)).
+- **`ehosctl` cannot remove an environment yet**: it does not send the name to be typed, so EHOS
+  refuses it ([EmpoweredHouse/ehos-tools#224](https://github.com/EmpoweredHouse/ehos-tools/issues/224)).
 - **One cluster.** Every environment is in the installation's own cluster; how one in another
   cluster would be realised is not designed ([G-22](../../ADR.md#g-22)).
 

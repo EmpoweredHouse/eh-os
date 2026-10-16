@@ -19,11 +19,11 @@ not use one
 
 A person who may both deploy the application and manage its role bindings trusts one GitHub
 repository for it; an application may trust several. A trust names the repository by GitHub's own
-ids, so a repository renamed, moved, or deleted and made again under the same name is a stranger to
-it. It may narrow what it accepts: the refs, GitHub's environments, only protected refs, one
+ids, so a repository moved to another owner, or deleted and made again under the same name, is a
+stranger to it; a renamed one keeps its ids, and its trust. It may narrow what it accepts: the refs, GitHub's environments, only protected refs, one
 workflow. A trust is never edited, only removed and set again, and a removed one keeps its row.
 
-Setting a trust needs what binding a role needs, because it decides which code acts for everyone who
+Setting a trust needs more than binding a role does, because it decides which code acts for everyone who
 pushes to that repository.
 
 ## The exchange
@@ -42,11 +42,15 @@ person who manages people, not they, confirms the claim. Either may remove the l
 ## What the credential may do
 
 - **Only some routes.** EHOS's API admits it only to make, read, extend and remove environments,
-  deploy and read deployments, and say what the installation is. Every other route refuses it as a
-  pipeline's ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)).
+  preview, make and read deployments, and read which EHOS this is and what it accepts. Every other
+  route refuses it as a pipeline's
+  ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)).
 - **Only its application's ephemeral environments.** It never reaches production, a promotion, a
-  secret's value through the API, or a role binding. The environments it makes are named after the
-  application.
+  secret's value through the API, or a role binding. Where its person holds
+  `ehos.application.register`, it may also put a changed authority in force with a deployment
+  there. The environments it makes are named after the application; a name being taken can still
+  tell it of another application's whose name starts the same way
+  ([#563](https://github.com/EmpoweredHouse/eh-os/issues/563)).
 - **Never beyond its person.** On each call EHOS checks again that the trust stands, that the person
   is not disabled, is still linked to the account and still may deploy the application. The first
   call after any of these stops holding is refused.
@@ -55,16 +59,20 @@ What it deploys is the person's: the deployment names the person as its deployer
 came through, and the record names both. A promotion's four eyes counts that person
 ([promotion](promotion.md#four-eyes)).
 
-Every exchange is recorded, accepted or refused. One refused before EHOS knows which trust it is for
-is counted, one row a minute for each reason.
+Each exchange EHOS can tie to a trust is a row, accepted or refused, except past the repository's
+limit of exchanges a minute and repeated runs of an account linked to nobody, which are counted.
+One refused before EHOS knows which trust it is for is counted, one row a minute for each reason.
+Counts are kept by each node, and lost if it stops first.
 
 ## What it does not protect against
 
 - **Code that a trusted ref runs acts for whoever starts the run.** Four eyes covers who started it,
   not who wrote it. A trust that accepts pull requests is safe only while the repository does not
   give forks' pull requests tokens that can write.
-- **GitHub, or a key it signs with,** can mint a token EHOS accepts. EHOS keeps GitHub's keys for a
-  while when it cannot fetch them.
+- **A re-run acts for the first run's actor**, whoever re-runs it: GitHub's token names who started
+  the run, not who ran it again. The record keeps which attempt it was ([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)).
+- **GitHub, or a key it signs with,** can mint a token EHOS accepts. EHOS keeps GitHub's keys for some
+  hours when it cannot fetch them.
 - **Whoever holds EHOS's signing key** can issue such a credential
   ([credentials and keys](../authority/credentials-and-keys.md)).
 - **Deploying to an ephemeral environment gives its secrets** to the image deployed, and so to the
