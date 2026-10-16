@@ -11,26 +11,30 @@ does not cover.
 
 ## Collected
 
-A **log collector** runs on every node. It reads each workload's standard output from the node's own
-files, and takes traces a workload sends to it. It works out which application, environment and
-image a line belongs to from the labels of the pod it came from, never from what the line says: a
+A **log collector** runs on every node. It reads each workload's standard output and error from the
+node's own files, takes log lines a workload sends to it, and takes traces when a destination for
+them is bound. It works out which application, environment and image a line belongs to from the
+labels of the pod it came from and of its namespace, never from what the line says: a
 key a workload sets that would claim otherwise is dropped, and only the operator and Kubernetes' own
-controllers may set those labels ([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). Keys shaped like credentials are redacted on the way;
+controllers may set those labels ([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). Keys shaped like credentials are dropped on the way;
 what an application writes beyond known shapes is the application's to keep out.
 
-Nothing a workload does waits for the collector. Lines in flight are lost when it restarts.
+Nothing a workload does waits for the collector. Lines in flight are lost when it restarts, or
+when the store is down longer than it retries ([#450](https://github.com/EmpoweredHouse/eh-os/issues/450)).
 
 ## Kept
 
-The **log store**, VictoriaLogs, keeps lines inside the installation for a set number of days, in
+The **log store**, VictoriaLogs, keeps lines inside the installation for a set number of days, fewer
+when its disk fills, in
 two tenants ([D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)):
 
 - **applications'**, one stream per application and environment;
-- **EHOS's own**: the governance plane, the operator, OpenBao and EHOS's database.
+- **EHOS's own**: every pod in EHOS's namespace, the governance plane, the operator, OpenBao and
+  EHOS's database among them.
 
 The database instances that hold applications' data, and the cluster's own components, are not
-collected. Traces are kept only by a destination outside the installation, when one is bound; none
-is kept inside it.
+collected. Traces are kept only by the destination the installation binds, when it binds one; the log store
+keeps none.
 
 ## Read
 

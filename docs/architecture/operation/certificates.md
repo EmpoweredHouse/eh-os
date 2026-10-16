@@ -8,18 +8,19 @@
 
 Everything inside an installation that is reached over TLS is reached with a certificate the
 installation issued itself, from certificate authorities each kept for one purpose. cert-manager
-issues them, and trust-manager copies each authority's public certificate where it is needed
-([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)).
+issues the installation's, the data's and OpenBao's; CloudNativePG makes its own. trust-manager
+copies the installation's and the data authority's public certificates into every environment; the
+others are mounted from where they are kept ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)).
 
 ## The authorities
 
 | Authority | What it signs | Who trusts it |
 | --- | --- | --- |
-| **The installation's own** | The console's address, and each application's address in each environment ([D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)) | People's browsers, once they trust it; workloads, which are given it |
+| **The installation's own** | The console's address, and each application's address in each environment ([D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)) | People's browsers and `ehosctl`, once they trust it; workloads, which are given it |
 | **The data authority** | The certificate of each PostgreSQL instance that holds applications' data ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)) | Workloads, which verify their database with it |
 | **OpenBao's own** | OpenBao's server certificate | The governance plane and the operator |
 | **CloudNativePG's** | EHOS's own database's server certificate, when the chart runs it ([D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md)) | The governance plane |
-| **CloudNativePG's client authority**, one per data instance | The replication certificate, which the instance admits and which reaches all of its data | The instance; only CloudNativePG reads its key, in the data's namespace |
+| **CloudNativePG's client authority**, one per data instance | The replication certificate, which the instance admits and which reaches all of its data | The instance; its key is kept in the data's namespace |
 
 The installation's own authority is constrained by name: it may sign only names under the
 installation's own, and no address by number. A policy in the cluster narrows it again: the console's
@@ -30,8 +31,8 @@ namespace, under that environment's name. Each address gets a certificate of its
 
 An application's connection to its database is TLS only: the instance refuses anything else. The
 application verifies the instance against the data authority, which its environment is given; the
-application template configures that. EHOS's own database is reached over TLS verified the same way
-by default ([D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md)).
+application template configures that. EHOS's own database is reached over TLS, verified by default
+against its own authority ([D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md)).
 
 The connection is not bound to the TLS channel: whoever holds the data authority's key and sits on
 the network path can relay an application's login ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
@@ -39,10 +40,12 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
 ## Who holds the keys
 
 - The authorities' private keys are Kubernetes secrets, in cert-manager's namespace, EHOS's own or
-  the data's. Neither the governance plane nor the operator reads them.
+  the data's. Neither the governance plane nor the operator reads them; cert-manager's controller
+  reads every one of them, and cert-manager and trust-manager the keys in cert-manager's namespace
+  ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)). The client authority's key alone reaches all of an instance's data.
 - Anyone the cluster lets make an issuer in cert-manager's namespace, or an issuer for the whole
-  cluster, can sign with the data authority or the installation's own, outside the policy that
-  narrows them; nothing but the cluster's own permissions guards that.
+  cluster, can sign with the data authority, or with the installation's own within its name
+  constraint but outside the policy that narrows it; nothing but the cluster's own permissions guards that.
 - The installation administrator holds all of them, with the cluster's own access.
 
 ## What is not TLS
@@ -65,8 +68,8 @@ What a workload may expose to the outside, and at what address, has no mechanism
 
 ## Where the detail is
 
-Rotating the data authority, and the installation's own: the chart's
-[README](../../../deploy/charts/ehos/README.md#rotating-the-data-resources-ca), and
-[INSTALLING.md](../../INSTALLING.md).
+Rotating the data authority: the chart's
+[README](../../../deploy/charts/ehos/README.md#rotating-the-data-resources-ca). The installation's own
+is not rotated; a server made again gets a new one ([INSTALLING.md](../../INSTALLING.md)).
 
 Part of [Operation](../operation.md).
