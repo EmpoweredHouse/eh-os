@@ -13,7 +13,7 @@ opened when the step starts. Everything the track opens goes under the
 | --- | --- | --- |
 | 0 · This plan, and the records that decide the method | ☑ D-106 and D-107 accepted by the user on 16 October 2026; the track's milestone opened | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519); PR #521 |
 | 1 · The diagram pipeline | ☑ merged on 16 October 2026 (`e08a2aa0`) | [#522](https://github.com/EmpoweredHouse/eh-os/issues/522); PR #525; follow-up #526 |
-| 2 · The top page, the glossary, the maturity file, the area skeleton | ◐ 2a merged on 16 October 2026 (`d34914ea`); 2b under way | [#528](https://github.com/EmpoweredHouse/eh-os/issues/528); PR #529 |
+| 2 · The top page, the glossary, the maturity file, the area skeleton | ◐ 2a and 2b merged on 16 October 2026 (`d34914ea`, `acfeba81`); #526 under way | [#528](https://github.com/EmpoweredHouse/eh-os/issues/528); PRs #529, #531; follow-up #532 |
 | 3 · Platform and ecosystem | ☐ | — |
 | 4 · Authority | ☐ | — |
 | 5 · Operation | ☐ | — |
@@ -28,7 +28,8 @@ opened when the step starts. Everything the track opens goes under the
 look, and the context diagram replaces its Mermaid block. Step 2 is under way on
 [#528](https://github.com/EmpoweredHouse/eh-os/issues/528).
 
-**Next:** 2b, the top page, and the old document moved to `docs/architecture/ARCHITECTURE-legacy.md`.
+**Next:** #526, a diagram part's maturity from `maturity.yml` and every label held to the glossary,
+which finishes step 2.
 
 ## Context
 
