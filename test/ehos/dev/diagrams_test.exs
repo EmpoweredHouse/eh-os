@@ -583,6 +583,24 @@ defmodule Ehos.Dev.DiagramsTest do
       assert refused(source(@part <> "\n" <> two), design) =~ "2 groups of class key"
     end
 
+    test "a source with many tags is refused for its size, quickly", %{design: design} do
+      tags = for i <- 1..2_000, do: ~s(<text class="tagt" x="#{rem(i, 100)}" y="50">OPEN</text>\n)
+
+      {time, reasons} =
+        :timer.tc(fn -> refused(source(@part <> "\n" <> Enum.join(tags)), design) end)
+
+      assert reasons =~ "2001 parts, chips and tags, more than 200"
+      assert time < 5_000_000
+    end
+
+    test "a header's entry is short, and its lists are bounded", %{design: design} do
+      long = String.duplicate("a", 33_000)
+      assert refused(source(@part, words: long), design) =~ "an entry longer than 120 characters"
+
+      many = Enum.map_join(1..65, ", ", &"word#{&1}")
+      assert refused(source(@part, technical: many), design) =~ "more than 64 entries"
+    end
+
     test "a header names a part once, and a source draws it once", %{design: design} do
       assert refused(source(@part, parts: "client = built-one, client = -"), design) =~
                "the part client twice in its header"
@@ -656,6 +674,9 @@ defmodule Ehos.Dev.DiagramsTest do
                {"administrator", ["installation administrator"]}
              ]
 
+      File.write!(page, ~s(- "a b", never "c;\n\n## The words\n))
+      assert_raise RuntimeError, ~r/with no quoted word/, fn -> Diagrams.alone(page) end
+
       File.write!(page, "Nothing here.\n\n## The words\n")
 
       assert_raise RuntimeError, ~r/lists no word a person never reads alone/, fn ->
@@ -676,6 +697,10 @@ defmodule Ehos.Dev.DiagramsTest do
 
       assert %{words: ["grant"], badges: %{"one" => "open"}} =
                Diagrams.vocabulary(glossary, maturity)
+
+      File.write!(maturity, "areas:\n  x: X\nconcepts:\n  one:\n    area: x\n    badge: 1\n")
+      assert %{badges: badges} = Diagrams.vocabulary(glossary, maturity)
+      assert badges == %{}
 
       File.write!(maturity, "not: [yaml")
       assert_raise RuntimeError, fn -> Diagrams.vocabulary(glossary, maturity) end
