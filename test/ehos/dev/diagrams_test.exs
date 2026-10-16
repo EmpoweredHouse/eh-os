@@ -2,6 +2,7 @@ defmodule Ehos.Dev.DiagramsTest do
   use ExUnit.Case, async: true
 
   alias Ehos.Dev.Diagrams
+  alias Ehos.Dev.Maturity
 
   @moduletag evidence: "D-107"
 
@@ -707,7 +708,7 @@ defmodule Ehos.Dev.DiagramsTest do
     end
 
     test "of this repository is maturity.yml's badges and the glossary's four words never alone" do
-      assert {:ok, %{"concepts" => concepts}} = Ehos.Dev.Maturity.read()
+      assert {:ok, %{"concepts" => concepts}} = Maturity.read()
       %{badges: badges, alone: alone} = Diagrams.vocabulary()
 
       assert map_size(badges) == map_size(concepts)
