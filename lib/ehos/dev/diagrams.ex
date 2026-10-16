@@ -7,18 +7,27 @@ defmodule Ehos.Dev.Diagrams do
   DTD or holds a processing instruction, so it cannot pull a file from the machine that generates
   it. After parsing it is held to a list of elements, attributes, classes and local references, to
   the connector rules and to the budget. Its header names its title, its description, the glossary
-  words its parts' names use, and the names that are technical rather than words of the glossary:
+  words its labels use, the names that are technical rather than words of the glossary, the verbs
+  its connectors' labels use, and the concept in `maturity.yml` each part stands for, by the part's
+  id without the diagram's prefix (`-` for a part that is no concept):
 
       <!-- title: EHOS runs beside the client's applications -->
       <!-- desc: One sentence about what the diagram shows. -->
       <!-- words: application, governance plane, operator -->
       <!-- technical: Kubernetes, eh_os_contract -->
+      <!-- verbs: submits, grants -->
+      <!-- parts: client = how-a-command-runs, kubernetes = - -->
       <svg viewBox="0 0 1000 680" xmlns="http://www.w3.org/2000/svg"> … </svg>
+
+  A part's maturity is its concept's badge (D-106): a part whose concept is not built carries the
+  badge's class (`m-planned`, `m-open`, …) and a tag naming the badge, and a built one neither.
 
   The output is written here, with every value escaped, never copied from the source as text.
   """
 
   require Record
+
+  alias Ehos.Dev.Maturity
 
   Record.defrecordp(
     :element,
@@ -101,6 +110,9 @@ defmodule Ehos.Dev.Diagrams do
   @connectors ~w(arr uses ring)
   @max_parts 9
   @max_connectors 12
+  # Parts, chips and tags together: far above any diagram the budget lets through, and low enough
+  # that matching each tag to its part stays cheap.
+  @max_marks 200
 
   @faces %{
     {:sans, 400} => {"Albert Sans", "albert-sans-latin-400-normal.woff2"},
@@ -213,17 +225,88 @@ defmodule Ehos.Dev.Diagrams do
   end
 
   @doc """
+  The words a person may never read alone, from the list under `glossary.md`'s opening: each as
+  `{word, phrases}`, where a phrase in which the word may appear is quoted before "never" in the
+  same line, and the word is quoted after it.
+  """
+  @spec alone(Path.t()) :: [{String.t(), [String.t()]}]
+  # This repository's glossary, or a test's copy, never a path from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  def alone(page \\ @glossary) do
+    [opening | _words] = String.split(File.read!(page), ~r/^## The words$/m, parts: 2)
+
+    # A bullet with its continuation lines, so a rule survives the text being reflowed.
+    bullets =
+      ~r/^- .*(?:\n[ \t]+\S.*)*/m
+      |> Regex.scan(opening)
+      |> Enum.map(fn [bullet] -> String.replace(bullet, ~r/\s+/, " ") end)
+
+    rules =
+      for bullet <- bullets,
+          [allowed, rest] <- [String.split(bullet, ~r/\bnever (?=")/, parts: 2)] do
+        # The word is the first quote after "never"; a quote after a later ";" is allowed again.
+        [rule | later] = String.split(rest, ";")
+
+        word =
+          case Regex.run(~r/^"([^"]+)"/, rule, capture: :all_but_first) do
+            [word] -> word
+            nil -> raise "#{page} has a word never read alone with no quoted word: #{bullet}"
+          end
+
+        phrases =
+          for text <- [allowed | later],
+              [phrase] <- Regex.scan(~r/"([^"]+)"/, text, capture: :all_but_first),
+              do: String.downcase(phrase)
+
+        {String.downcase(word), phrases}
+      end
+
+    if rules == [],
+      do: raise("#{page} lists no word a person never reads alone"),
+      else: rules
+  end
+
+  @typedoc """
+  What a source's words and parts are held to: the glossary's words, the words never read alone,
+  and each concept's badge from `maturity.yml`.
+  """
+  @type vocabulary :: %{
+          words: [String.t()],
+          alone: [{String.t(), [String.t()]}],
+          badges: %{String.t() => String.t()}
+        }
+
+  @doc "This repository's vocabulary: `glossary.md` and `maturity.yml`."
+  @spec vocabulary(Path.t(), Path.t()) :: vocabulary()
+  def vocabulary(glossary \\ @glossary, maturity \\ Maturity.path()) do
+    badges =
+      case Maturity.read(maturity) do
+        {:ok, %{"concepts" => concepts}} ->
+          # A badge of the wrong kind is Ehos.Dev.Maturity's to report; here its concept is unknown.
+          for {id, %{"badge" => badge}} <- concepts,
+              badge in Maturity.badges(),
+              into: %{},
+              do: {id, badge}
+
+        {:error, reason} ->
+          raise reason
+      end
+
+    %{words: glossary(glossary), alone: alone(glossary), badges: badges}
+  end
+
+  @doc """
   The output for a source: `{:ok, svg}`, or `{:error, reasons}` naming each thing the source may
   not hold or breaks.
   """
-  @spec render(String.t(), String.t(), design(), [String.t()]) ::
+  @spec render(String.t(), String.t(), design(), vocabulary()) ::
           {:ok, String.t()} | {:error, [String.t()]}
-  def render(source, id, design, glossary) do
+  def render(source, id, design, vocabulary) do
     with :ok <- named(id),
          :ok <- readable(source),
          {:ok, header, body} <- header(source),
          {:ok, svg} <- parse(body) do
-      case problems(svg, id, header, glossary) do
+      case problems(svg, id, header, vocabulary) do
         [] -> {:ok, write(svg, id, header, design)}
         problems -> {:error, problems}
       end
@@ -289,23 +372,40 @@ defmodule Ehos.Dev.Diagrams do
   defp header(source) do
     case String.split(source, ~r/<svg[\s>]/, parts: 2, include_captures: true) do
       [head, open, rest] ->
-        fields =
-          ~r/<!--\s*([a-z]+):\s*(.*?)\s*-->/s
-          |> Regex.scan(head, capture: :all_but_first)
-          |> Map.new(fn [key, value] -> {key, value} end)
+        scanned = Regex.scan(~r/<!--\s*([a-z]+):\s*(.*?)\s*-->/s, head, capture: :all_but_first)
+        fields = Map.new(scanned, fn [key, value] -> {key, value} end)
+        twice = scanned |> Enum.map(&hd/1) |> duplicates()
+
+        named =
+          fields["parts"]
+          |> list()
+          |> Enum.map(&(&1 |> String.split("=") |> hd() |> String.trim()))
 
         missing = for key <- ~w(title desc), Map.get(fields, key, "") == "", do: key
 
-        if missing == [] do
-          {:ok,
-           %{
-             title: fields["title"],
-             desc: fields["desc"],
-             words: list(fields["words"]),
-             technical: list(fields["technical"])
-           }, open <> rest}
-        else
-          {:error, Enum.map(missing, &"no #{&1} in its header")}
+        cond do
+          missing != [] ->
+            {:error, Enum.map(missing, &"no #{&1} in its header")}
+
+          twice != [] ->
+            {:error, Enum.map(twice, &"two #{&1} lines in its header")}
+
+          (long = overlong(fields)) != [] ->
+            {:error, long}
+
+          duplicates(named) != [] ->
+            {:error, Enum.map(duplicates(named), &"the part #{&1} twice in its header")}
+
+          true ->
+            {:ok,
+             %{
+               title: fields["title"],
+               desc: fields["desc"],
+               words: list(fields["words"]),
+               technical: list(fields["technical"]),
+               verbs: list(fields["verbs"]),
+               parts: parts(fields["parts"])
+             }, open <> rest}
         end
 
       _no_svg ->
@@ -313,10 +413,46 @@ defmodule Ehos.Dev.Diagrams do
     end
   end
 
+  @max_entries 64
+  @max_entry 120
+
+  # The lists a label is matched against are short words and names; a longer one is refused
+  # rather than compiled.
+  defp overlong(fields) do
+    for key <- ~w(words technical verbs parts),
+        entries = list(fields[key]),
+        problem <-
+          if(length(entries) > @max_entries,
+            do: ["more than #{@max_entries} entries in its header's #{key}"],
+            else: []
+          ) ++
+            for(
+              entry <- entries,
+              String.length(entry) > @max_entry or byte_size(entry) > 4 * @max_entry,
+              do: "an entry longer than #{@max_entry} characters in its header's #{key}"
+            ),
+        uniq: true,
+        do: problem
+  end
+
+  defp duplicates(values),
+    do: values |> Enum.frequencies() |> Enum.filter(&(elem(&1, 1) > 1)) |> Enum.map(&elem(&1, 0))
+
   defp list(nil), do: []
 
   defp list(value),
     do: value |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
+
+  # "id = concept, id = -" as a map; an entry without "=" is kept with a nil concept, so it is
+  # reported rather than dropped.
+  defp parts(value) do
+    for entry <- list(value), into: %{} do
+      case String.split(entry, "=", parts: 2) do
+        [part, concept] -> {String.trim(part), String.trim(concept)}
+        [part] -> {String.trim(part), nil}
+      end
+    end
+  end
 
   defp parse(body) do
     {svg, _rest} = :xmerl_scan.string(:binary.bin_to_list(body), quiet: true, encoding: ~c"utf-8")
@@ -326,8 +462,9 @@ defmodule Ehos.Dev.Diagrams do
   end
 
   # Everything the source breaks, in the order a reader would fix it.
-  defp problems(svg, id, header, glossary) do
+  defp problems(svg, id, header, vocabulary) do
     nodes = walk(svg, :root, false)
+    budget = budget(nodes)
 
     Enum.concat([
       root(hd(nodes)),
@@ -336,8 +473,11 @@ defmodule Ehos.Dev.Diagrams do
       identifiers(nodes, id),
       connectors(nodes),
       masks(nodes),
-      budget(nodes),
-      words(nodes, header, glossary)
+      budget,
+      words(nodes, header, vocabulary),
+      # The geometry of tags in parts is read only within the budget, so a large source is refused
+      # for its size rather than kept busy.
+      if(budget == [], do: maturity(nodes, id, header, vocabulary.badges), else: [])
     ])
   end
 
@@ -441,8 +581,13 @@ defmodule Ehos.Dev.Diagrams do
 
     moved =
       if node.transformed? and
-           Enum.any?(classes(node), &(&1 in (~w(arr uses mask lbl) ++ @parts))),
-         do: ["a transform on a connector, a label, a mask or a part: #{describe(node)}"],
+           Enum.any?(
+             classes(node),
+             &(&1 in (~w(arr uses mask lbl chip tagt tagt-focal) ++ @parts))
+           ),
+         do: [
+           "a transform on a connector, a label, a mask, a part, a chip or a tag: #{describe(node)}"
+         ],
          else: []
 
     namespaces ++ parts ++ moved
@@ -687,8 +832,14 @@ defmodule Ehos.Dev.Diagrams do
     parts = Enum.count(drawn, &part?/1)
     connectors = Enum.count(drawn, fn node -> Enum.any?(classes(node), &(&1 in @connectors)) end)
 
+    marks = Enum.count(drawn, &(holder?(&1) or tag?(&1)))
+
     Enum.concat([
       if(parts > @max_parts, do: ["#{parts} parts, more than #{@max_parts}"], else: []),
+      if(marks > @max_marks,
+        do: ["#{marks} parts, chips and tags, more than #{@max_marks}"],
+        else: []
+      ),
       if(connectors > @max_connectors,
         do: ["#{connectors} connectors, more than #{@max_connectors}"],
         else: []
@@ -696,25 +847,246 @@ defmodule Ehos.Dev.Diagrams do
     ])
   end
 
-  # A part's name is a glossary word or a technical name, and no text says "binding" alone, which
-  # the glossary forbids: a person reads "role binding" or "resource binding".
-  defp words(nodes, header, glossary) do
-    unknown = for word <- header.words, String.downcase(word) not in glossary, do: word
+  @label_kinds %{"name" => "name", "chipt" => "chip", "lbl" => "connector label"}
+  @label_rules %{
+    "name" => "neither a word of its header nor technical",
+    "chipt" => "neither a word of its header nor technical",
+    "lbl" => "neither a word of its header, technical nor one of its verbs"
+  }
 
-    names =
+  # A part's name, a chip and a connector's label is a word of the header, which the glossary
+  # holds, a technical name or, for a connector's label, one of the header's verbs. No text shows
+  # a word the glossary says a person never reads alone, such as "binding" outside "role binding".
+  defp words(nodes, header, vocabulary) do
+    unknown = for word <- header.words, String.downcase(word) not in vocabulary.words, do: word
+
+    technical = MapSet.new(header.technical, &String.downcase/1)
+    words = Enum.map(header.words, &whole/1)
+    verbs = Enum.map(header.verbs, &whole/1)
+
+    labels =
       for node <- nodes,
-          "name" in classes(node),
-          node.text not in header.technical,
-          not Enum.any?(header.words, &(node.text =~ ~r/(?<!\w)#{Regex.escape(&1)}s?(?!\w)/iu)),
-          do: "the name #{node.text}, which is neither a word of its header nor technical"
+          class <- Enum.filter(classes(node), &(&1 in ~w(name chipt lbl))),
+          not MapSet.member?(technical, String.downcase(node.text)),
+          not Enum.any?(
+            words ++ if(class == "lbl", do: verbs, else: []),
+            &Regex.match?(&1, node.text)
+          ),
+          do: "the #{@label_kinds[class]} #{node.text}, which is #{@label_rules[class]}"
+
+    rules =
+      for {word, phrases} <- vocabulary.alone,
+          do: {word, whole(word), Enum.map(phrases, &whole/1)}
 
     alone =
       for text <- [header.title, header.desc | Enum.map(nodes, & &1.text)],
-          text =~ ~r/(?<!role |resource )\bbindings?\b/i,
-          do: "\"binding\" alone in: #{text}"
+          {word, pattern, phrases} <- rules,
+          alone?(text, pattern, phrases),
+          do: "\"#{word}\" alone in: #{text}"
 
     Enum.map(unknown, &"the word #{&1}, which is not in the glossary") ++
-      names ++ Enum.uniq(alone)
+      labels ++ Enum.uniq(alone)
+  end
+
+  # A word or phrase, whole, in any case, perhaps plural. The header bounds the length of its own
+  # entries; the glossary's words and phrases are this repository's.
+  defp whole(word), do: Regex.compile!("(?<!\\w)#{Regex.escape(word)}s?(?!\\w)", "iu")
+
+  # An allowed phrase counts only whole, so "xrole binding" still shows "binding" alone.
+  defp alone?(text, pattern, phrases),
+    do:
+      phrases
+      |> Enum.reduce(text, &Regex.replace(&1, &2, " "))
+      |> then(&Regex.match?(pattern, &1))
+
+  # Each part and chip outside the legend has an id its header names, with the concept it stands
+  # for or "-"; its outline is the concept's badge, and a tag inside it names a badge only when it
+  # is not built (D-106, D-107). A tag is placed by its own x and y, inside a part or a chip, and
+  # the legend and the key are one each and hold only swatches, so none is a way around this.
+  defp maturity(nodes, id, header, badges) do
+    drawn = Enum.reject(nodes, &in_legend?/1)
+    holders = Enum.filter(drawn, &holder?/1)
+    tags = Enum.filter(drawn, &tag?/1)
+
+    named = for holder <- holders, do: {holder, part_name(holder, id)}
+
+    unknown =
+      for {holder, name} <- named,
+          not Map.has_key?(header.parts, name),
+          do: "a part or chip its header's parts do not name: #{describe(holder)}"
+
+    stale =
+      for {name, _concept} <- header.parts,
+          not Enum.any?(named, fn {_holder, drawn} -> drawn == name end),
+          do: "the part #{name} in its header, which it does not draw"
+
+    twice =
+      for {name, count} <- named |> Enum.map(&elem(&1, 1)) |> Enum.frequencies(),
+          name != nil and count > 1,
+          do: "the part #{name} drawn #{count} times"
+
+    held = holders_of(holders, tags)
+
+    wrong =
+      for {holder, name} <- named,
+          Map.has_key?(header.parts, name),
+          tags = for({tag, ^holder} <- held, do: String.upcase(tag.text)),
+          problem <- part_maturity(holder, name, header.parts[name], badges, tags),
+          do: problem
+
+    unknown ++
+      stale ++
+      twice ++
+      wrong ++
+      over_parts(nodes, holders) ++
+      loose_tags(nodes, tags, held) ++ legends(nodes) ++ marks(nodes)
+  end
+
+  # Each placed tag with the smallest part or chip around its anchor, or nil: one pass over the
+  # tags, each box read once.
+  defp holders_of(holders, tags) do
+    boxed = for holder <- holders, do: {holder, box(holder)}
+
+    for tag <- tags, x = number(tag, "x"), y = number(tag, "y"), x != nil and y != nil do
+      holder =
+        boxed
+        |> Enum.filter(fn {_holder, {bx, by, w, h}} ->
+          x >= bx and x <= bx + w and y >= by and y <= by + h
+        end)
+        |> Enum.min_by(fn {_holder, {_x, _y, w, h}} -> w * h end, fn -> {nil, nil} end)
+        |> elem(0)
+
+      {tag, holder}
+    end
+  end
+
+  # A tag in the legend shows what a tag looks like; drawn over a part, it would be that part's.
+  defp over_parts(nodes, holders) do
+    legend_tags = Enum.filter(nodes, &(in_legend?(&1) and tag?(&1)))
+
+    for {tag, holder} <- holders_of(holders, legend_tags),
+        holder != nil,
+        do: "a tag of the legend or the key drawn over a part or chip: #{tag.text}"
+  end
+
+  defp holder?(node), do: part?(node) or (node.name == "rect" and "chip" in classes(node))
+  defp tag?(node), do: Enum.any?(classes(node), &(&1 in ~w(tagt tagt-focal)))
+
+  defp loose_tags(nodes, tags, held) do
+    positioned =
+      for node <- nodes,
+          node.name == "tspan",
+          Enum.any?(node.inside, &(&1 in ~w(tagt tagt-focal))),
+          attr(node, "x") != nil or attr(node, "y") != nil,
+          do: "a tag placed by a <tspan>: #{node.text}"
+
+    unplaced =
+      for tag <- tags,
+          number(tag, "x") == nil or number(tag, "y") == nil,
+          do: "a tag with no x and y of its own: #{tag.text}"
+
+    outside = for {tag, nil} <- held, do: "a tag in no part or chip: #{tag.text}"
+
+    positioned ++ unplaced ++ outside
+  end
+
+  @swatch 20
+
+  defp legends(nodes) do
+    groups =
+      for kind <- ~w(legend key),
+          count = Enum.count(nodes, &(&1.name == "g" and kind in classes(&1))),
+          count > 1,
+          do: "#{count} groups of class #{kind}, where one belongs"
+
+    large =
+      for node <- nodes,
+          in_legend?(node),
+          holder?(node),
+          {_x, _y, w, h} = box(node),
+          w > @swatch or h > @swatch,
+          do: "a part in the legend or the key larger than a swatch: #{describe(node)}"
+
+    # A legend's class on anything but a group would hide a badge from the checks above.
+    misplaced =
+      for node <- nodes,
+          node.name != "g",
+          Enum.any?(classes(node), &(&1 in ~w(legend key))),
+          do: "the class legend or key on <#{node.name}>, where a <g> belongs"
+
+    groups ++ large ++ misplaced
+  end
+
+  # A part or chip whose size is not two numbers, or a <use> that draws one or a tag again.
+  defp marks(nodes) do
+    unsized =
+      for node <- nodes,
+          holder?(node),
+          number(node, "width") == nil or number(node, "height") == nil,
+          do: "a part or chip whose width and height are not numbers: #{describe(node)}"
+
+    marked =
+      for node <- nodes,
+          holder?(node) or tag?(node),
+          id = attr(node, "id"),
+          id != nil,
+          into: MapSet.new(),
+          do: id
+
+    redrawn =
+      for node <- nodes,
+          node.name == "use",
+          target = attr(node, "href") || attr(node, "xlink:href"),
+          is_binary(target),
+          MapSet.member?(marked, String.trim_leading(target, "#")),
+          do: "a <use> that draws a part, a chip or a tag again: #{describe(node)}"
+
+    unsized ++ redrawn
+  end
+
+  defp part_name(part, id) do
+    case attr(part, "id") do
+      nil -> nil
+      value -> String.replace_prefix(value, id <> "-", "")
+    end
+  end
+
+  defp part_maturity(part, name, concept, badges, tags) do
+    shown = Enum.filter(classes(part), &String.starts_with?(&1, "m-"))
+
+    words = tags |> Enum.flat_map(&String.split(&1, ~r/[^A-Z]+/, trim: true)) |> MapSet.new()
+    tagged = for badge <- Maturity.badges(), word = String.upcase(badge), word in words, do: word
+
+    shows(name, concept, badges[concept], shown, tagged)
+  end
+
+  defp shows(name, nil, _badge, _shown, _tagged),
+    do: ["the part #{name} in its header, with no concept after \"=\""]
+
+  defp shows(_name, "-", _badge, [], []), do: []
+
+  defp shows(name, "-", _badge, _shown, _tagged),
+    do: ["the part #{name}, which stands for no concept and shows a badge"]
+
+  defp shows(name, concept, nil, _shown, _tagged),
+    do: ["the part #{name}, whose concept #{concept} maturity.yml does not hold"]
+
+  defp shows(name, concept, badge, shown, tagged) do
+    word = String.upcase(badge)
+
+    cond do
+      shown != if(badge == "built", do: [], else: ["m-" <> badge]) ->
+        ["the part #{name}, whose outline is not #{badge}, the badge of #{concept}"]
+
+      badge == "built" and tagged != [] ->
+        ["the part #{name}, which is built and tagged #{Enum.join(tagged, ", ")}"]
+
+      badge != "built" and tagged != [word] ->
+        ["the part #{name}, whose tag does not name #{word}, the badge of #{concept}"]
+
+      true ->
+        []
+    end
   end
 
   defp describe(node),

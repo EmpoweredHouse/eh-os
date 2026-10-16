@@ -2,10 +2,18 @@ defmodule Ehos.Dev.DiagramsTest do
   use ExUnit.Case, async: true
 
   alias Ehos.Dev.Diagrams
+  alias Ehos.Dev.Maturity
 
   @moduletag evidence: "D-107"
 
-  @glossary ["application", "governance plane", "operator", "resource binding"]
+  @vocabulary %{
+    words: ["application", "governance plane", "operator", "resource binding"],
+    alone: [
+      {"binding", ["role binding", "resource binding"]},
+      {"template", ["environment template"]}
+    ],
+    badges: %{"built-one" => "built", "planned-one" => "planned", "open-one" => "open"}
+  }
 
   setup_all do
     %{design: Diagrams.design()}
@@ -15,7 +23,14 @@ defmodule Ehos.Dev.DiagramsTest do
   defp source(body, header \\ []) do
     header =
       Keyword.merge(
-        [title: "A part", desc: "One part.", words: "application", technical: "Kubernetes"],
+        [
+          title: "A part",
+          desc: "One part.",
+          words: "application",
+          technical: "Kubernetes",
+          verbs: "submits",
+          parts: if(body =~ ~s(id="test-client"), do: "client = built-one", else: "")
+        ],
         header
       )
 
@@ -29,14 +44,14 @@ defmodule Ehos.Dev.DiagramsTest do
     ])
   end
 
-  @part ~s(<rect class="n-back" x="40" y="40" width="120" height="60" rx="6"/>
+  @part ~s(<rect id="test-client" class="n-back" x="40" y="40" width="120" height="60" rx="6"/>
 <text class="name" x="100" y="70" text-anchor="middle">Client application</text>)
 
   @connector ~s(<line class="arr" x1="160" y1="70" x2="240" y2="70"/>
 <rect class="mask" x="176" y="50" width="48" height="14" rx="2"/>
 <text class="lbl" x="180" y="60">SUBMITS</text>)
 
-  defp render(source, design), do: Diagrams.render(source, "test", design, @glossary)
+  defp render(source, design), do: Diagrams.render(source, "test", design, @vocabulary)
 
   defp refused(source, design) do
     assert {:error, reasons} = render(source, design)
@@ -286,7 +301,7 @@ defmodule Ehos.Dev.DiagramsTest do
     end
 
     test "an xlink reference keeps its namespace in the output", %{design: design} do
-      body = ~s(<defs><rect id="test-a" class="chip" x="1" y="1" width="1" height="1"/></defs>
+      body = ~s(<defs><rect id="test-a" class="knock" x="1" y="1" width="1" height="1"/></defs>
 <use xlink:href="#test-a"/>)
 
       source =
@@ -336,7 +351,7 @@ defmodule Ehos.Dev.DiagramsTest do
 
     test "a diagram's id is a selector a browser reads as one id", %{design: design} do
       for id <- ["01-context", "deploy.v2", "a--b", "Context"] do
-        assert {:error, [reason]} = Diagrams.render(source(@part), id, design, @glossary)
+        assert {:error, [reason]} = Diagrams.render(source(@part), id, design, @vocabulary)
         assert reason =~ "a file name that is not"
       end
     end
@@ -354,7 +369,7 @@ defmodule Ehos.Dev.DiagramsTest do
         ~s{<g transform="translate(10,0)"><rect class="mask" x="1" y="1" width="40" height="14"/><text class="lbl" x="2" y="10">SUBMITS</text></g>}
 
       assert refused(source(moved), design) =~
-               "a transform on a connector, a label, a mask or a part"
+               "a transform on a connector, a label, a mask, a part, a chip or a tag"
 
       unplaced = ~s(<text class="lbl"><tspan class="sub" x="2" y="10">SUBMITS</tspan></text>)
       assert refused(source(unplaced), design) =~ "a label with no x and y of its own"
@@ -434,7 +449,7 @@ defmodule Ehos.Dev.DiagramsTest do
         ~s{<g transform="translate(5,5)"><rect class="n-back" x="1" y="1" width="10" height="10"/></g>}
 
       assert refused(source(moved), design) =~
-               "a transform on a connector, a label, a mask or a part"
+               "a transform on a connector, a label, a mask, a part, a chip or a tag"
     end
 
     test "an XML declaration is read only at the start, and a flood of them is refused fast", %{
@@ -466,7 +481,278 @@ defmodule Ehos.Dev.DiagramsTest do
 
     test "a header word is matched whole, even when it ends in a sign", %{design: design} do
       name = ~s(<text class="name" x="1" y="1">C++ runtime</text>)
-      assert {:ok, _svg} = Diagrams.render(source(name, words: "C++"), "test", design, ["c++"])
+      vocabulary = %{@vocabulary | words: ["c++"]}
+      assert {:ok, _svg} = Diagrams.render(source(name, words: "C++"), "test", design, vocabulary)
+    end
+  end
+
+  describe "a part's maturity and every label's words (#526)" do
+    @planned ~s(<rect id="test-client" class="n-back m-planned" x="40" y="40" width="120" height="60"/>
+<text class="tagt" x="44" y="50">PLANNED</text>
+<text class="name" x="100" y="70" text-anchor="middle">Client application</text>)
+
+    test "a part shows its concept's badge, as an outline and a tag", %{design: design} do
+      assert {:ok, _svg} = render(source(@planned, parts: "client = planned-one"), design)
+
+      assert refused(source(@planned, parts: "client = open-one"), design) =~
+               "the part client, whose outline is not open, the badge of open-one"
+
+      untagged = String.replace(@planned, "PLANNED", "THE SYSTEM")
+
+      assert refused(source(untagged, parts: "client = planned-one"), design) =~
+               "the part client, whose tag does not name PLANNED"
+
+      assert refused(source(@planned, parts: "client = built-one"), design) =~
+               "the part client, whose outline is not built"
+
+      tagged = String.replace(@planned, " m-planned", "")
+
+      assert refused(source(tagged, parts: "client = built-one"), design) =~
+               "the part client, which is built and tagged PLANNED"
+    end
+
+    test "a part is named in the header, by a concept maturity.yml holds or by -", %{
+      design: design
+    } do
+      unnamed = String.replace(@part, ~s(id="test-client" ), "")
+      assert refused(source(unnamed), design) =~ "a part or chip its header's parts do not name"
+
+      assert refused(source(@part, parts: "client = nowhere"), design) =~
+               "the part client, whose concept nowhere maturity.yml does not hold"
+
+      assert refused(source(@part, parts: "client"), design) =~
+               ~s(the part client in its header, with no concept after "=")
+
+      assert refused(source(@part, parts: "client = built-one, gone = -"), design) =~
+               "the part gone in its header, which it does not draw"
+
+      assert {:ok, _svg} = render(source(@part, parts: "client = -"), design)
+
+      assert refused(source(@planned, parts: "client = -"), design) =~
+               "the part client, which stands for no concept and shows a badge"
+    end
+
+    test "a tag belongs to the smallest part around it", %{design: design} do
+      inner =
+        ~s(<rect id="test-inner" class="n-store m-open" x="50" y="60" width="60" height="30"/>
+<text class="tagt" x="54" y="70">OPEN</text>)
+
+      assert {:ok, _svg} =
+               render(
+                 source(@part <> "\n" <> inner, parts: "client = built-one, inner = open-one"),
+                 design
+               )
+    end
+
+    test "a tag is placed by its own x and y, inside a part or a chip", %{design: design} do
+      spanned = ~s(<text class="tagt"><tspan x="44" y="50">OPEN</tspan></text>)
+      assert refused(source(@part <> "\n" <> spanned), design) =~ "a tag placed by a <tspan>"
+      assert refused(source(@part <> "\n" <> spanned), design) =~ "a tag with no x and y"
+
+      outside = ~s(<text class="tagt" x="300" y="180">OPEN</text>)
+      assert refused(source(@part <> "\n" <> outside), design) =~ "a tag in no part or chip"
+
+      moved = ~s|<g transform="translate(5 5)"><text class="tagt" x="44" y="50">OPEN</text></g>|
+      assert refused(source(@part <> "\n" <> moved), design) =~ "a transform on a connector"
+    end
+
+    test "a chip stands for its concept like a part", %{design: design} do
+      chip = ~s(<rect id="test-stream" class="chip m-open" x="50" y="70" width="60" height="24"/>
+<text class="tagt" x="54" y="78">OPEN</text>)
+
+      assert {:ok, _svg} =
+               render(
+                 source(@part <> "\n" <> chip, parts: "client = built-one, stream = open-one"),
+                 design
+               )
+
+      assert refused(
+               source(@part <> "\n" <> chip, parts: "client = built-one, stream = built-one"),
+               design
+             ) =~
+               "the part stream, whose outline is not built"
+    end
+
+    test "the legend and the key are one each and hold only swatches", %{design: design} do
+      hidden =
+        ~s(<g class="legend"><rect class="n-back m-open" x="40" y="120" width="120" height="60"/></g>)
+
+      assert refused(source(@part <> "\n" <> hidden), design) =~ "larger than a swatch"
+
+      two = ~s(<g class="key"><text class="keyt" x="1" y="190">a</text></g>
+<g class="key"><text class="keyt" x="1" y="195">b</text></g>)
+      assert refused(source(@part <> "\n" <> two), design) =~ "2 groups of class key"
+    end
+
+    test "a source with many tags is refused for its size, quickly", %{design: design} do
+      tags = for i <- 1..2_000, do: ~s(<text class="tagt" x="#{rem(i, 100)}" y="50">OPEN</text>\n)
+
+      {time, reasons} =
+        :timer.tc(fn -> refused(source(@part <> "\n" <> Enum.join(tags)), design) end)
+
+      assert reasons =~ "2001 parts, chips and tags, more than 200"
+      assert time < 5_000_000
+    end
+
+    test "a header's entry is short, and its lists are bounded", %{design: design} do
+      long = String.duplicate("a", 33_000)
+      assert refused(source(@part, words: long), design) =~ "an entry longer than 120 characters"
+
+      # One grapheme of 60 KB: a's with combining accents, still too long for a pattern.
+      accented = "a" <> String.duplicate("\u0301", 30_000)
+
+      assert refused(source(@part, verbs: accented), design) =~
+               "an entry longer than 120 characters"
+
+      many = Enum.map_join(1..65, ", ", &"word#{&1}")
+      assert refused(source(@part, technical: many), design) =~ "more than 64 entries"
+    end
+
+    test "the legend hides no badge: no tag over a part, no class off a group, no unsized part",
+         %{design: design} do
+      over = ~s(<g class="legend"><text class="tagt" x="44" y="50">OPEN</text></g>)
+
+      assert refused(source(@part <> "\n" <> over), design) =~
+               "a tag of the legend or the key drawn over"
+
+      aside = ~s(<g class="legend"><text class="tagt" x="300" y="190">OPEN</text></g>)
+      assert {:ok, _svg} = render(source(@part <> "\n" <> aside), design)
+
+      text = ~s(<text class="legend" x="300" y="190">x</text>)
+      assert refused(source(@part <> "\n" <> text), design) =~ "the class legend or key on <text>"
+
+      sized =
+        ~s(<g class="legend"><rect class="n-back m-open" x="40" y="120" width="300px" height="60"/></g>)
+
+      assert refused(source(@part <> "\n" <> sized), design) =~
+               "whose width and height are not numbers"
+    end
+
+    test "a <use> draws no part, chip or tag again", %{design: design} do
+      again = ~s(<use href="#test-client" x="200"/>)
+
+      assert refused(source(@part <> "\n" <> again), design) =~
+               "a <use> that draws a part, a chip or a tag again"
+    end
+
+    test "a header names a part once, and a source draws it once", %{design: design} do
+      assert refused(source(@part, parts: "client = built-one, client = -"), design) =~
+               "the part client twice in its header"
+
+      again = ~s(<rect id="test-client" class="n-back" x="200" y="40" width="60" height="60"/>)
+      assert refused(source(@part <> "\n" <> again), design) =~ "the part client drawn 2 times"
+
+      doubled =
+        source(@part) |> String.replace("<!-- verbs:", "<!-- words: operator -->\n<!-- verbs:")
+
+      assert refused(doubled, design) =~ "two words lines in its header"
+    end
+
+    test "a chip and a connector's label are words of the header, technical or its verbs", %{
+      design: design
+    } do
+      assert {:ok, _svg} = render(source(@part <> "\n" <> @connector), design)
+
+      assert refused(source(@part <> "\n" <> @connector, verbs: ""), design) =~
+               "the connector label SUBMITS, which is neither a word of its header, technical nor one of its verbs"
+
+      chip = ~s(<text class="chipt" x="60" y="90">Stream</text>)
+
+      assert refused(source(@part <> "\n" <> chip), design) =~
+               "the chip Stream, which is neither a word of its header nor technical"
+
+      assert {:ok, _svg} = render(source(@part <> "\n" <> chip, technical: "Stream"), design)
+    end
+
+    test "no text shows a word the glossary says is never read alone", %{design: design} do
+      sub = ~s(<text class="sub" x="60" y="90">made from a template</text>)
+      assert refused(source(@part <> "\n" <> sub), design) =~ ~s("template" alone in)
+
+      qualified = ~s(<text class="sub" x="60" y="90">made from an environment template</text>)
+      assert {:ok, _svg} = render(source(@part <> "\n" <> qualified), design)
+
+      embedded = ~s(<text class="sub" x="60" y="90">its xrole binding</text>)
+      assert refused(source(@part <> "\n" <> embedded), design) =~ ~s("binding" alone in)
+
+      plural = ~s(<text class="sub" x="60" y="90">two Resource Bindings</text>)
+      assert {:ok, _svg} = render(source(@part <> "\n" <> plural), design)
+    end
+  end
+
+  describe "the vocabulary" do
+    @describetag :tmp_dir
+
+    test "reads the words never read alone from the glossary's list", %{tmp_dir: dir} do
+      page = Path.join(dir, "glossary.md")
+
+      File.write!(page, """
+      A word a person can confuse is never shown alone:
+
+      - a person reads "role binding" or "resource binding", never "binding";
+      - "sign-in agreement", never "agreement"; "the agreement", alone, is the area.
+
+      ## The words
+
+      | **Grant** | A capability given. |
+      """)
+
+      assert Diagrams.alone(page) == [
+               {"binding", ["role binding", "resource binding"]},
+               {"agreement", ["sign-in agreement", "the agreement"]}
+             ]
+
+      File.write!(page, """
+      - "role binding", never "binding" or "bindings alone";
+      - "installation administrator",
+        never "administrator" for a person.
+
+      ## The words
+      """)
+
+      assert Diagrams.alone(page) == [
+               {"binding", ["role binding"]},
+               {"administrator", ["installation administrator"]}
+             ]
+
+      File.write!(page, ~s(- "a b", never "c;\n\n## The words\n))
+      assert_raise RuntimeError, ~r/with no quoted word/, fn -> Diagrams.alone(page) end
+
+      File.write!(page, "Nothing here.\n\n## The words\n")
+
+      assert_raise RuntimeError, ~r/lists no word a person never reads alone/, fn ->
+        Diagrams.alone(page)
+      end
+    end
+
+    test "takes each concept's badge from maturity.yml", %{tmp_dir: dir} do
+      glossary = Path.join(dir, "glossary.md")
+
+      File.write!(
+        glossary,
+        ~s(- "role binding", never "binding".\n\n## The words\n\n| **Grant** | x |\n)
+      )
+
+      maturity = Path.join(dir, "maturity.yml")
+      File.write!(maturity, "areas:\n  x: X\nconcepts:\n  one:\n    area: x\n    badge: open\n")
+
+      assert %{words: ["grant"], badges: %{"one" => "open"}} =
+               Diagrams.vocabulary(glossary, maturity)
+
+      File.write!(maturity, "areas:\n  x: X\nconcepts:\n  one:\n    area: x\n    badge: 1\n")
+      assert %{badges: badges} = Diagrams.vocabulary(glossary, maturity)
+      assert badges == %{}
+
+      File.write!(maturity, "not: [yaml")
+      assert_raise RuntimeError, fn -> Diagrams.vocabulary(glossary, maturity) end
+    end
+
+    test "of this repository is maturity.yml's badges and the glossary's four words never alone" do
+      assert {:ok, %{"concepts" => concepts}} = Maturity.read()
+      %{badges: badges, alone: alone} = Diagrams.vocabulary()
+
+      assert map_size(badges) == map_size(concepts)
+      assert Enum.map(alone, &elem(&1, 0)) == ~w(binding administrator template agreement)
+      assert {"agreement", ["sign-in agreement", "people agreement", "the agreement"]} in alone
     end
   end
 

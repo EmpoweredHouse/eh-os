@@ -281,6 +281,13 @@ Decided under #519, which records the pilot. Accepted by the user on 16 October 
 above. The steps are in
 [the plan](../plans/architecture-documentation.md).
 
+How the header gives "the maturity of each part", as built under #526 (16 October 2026): it names
+the concept in `maturity.yml` that each part and chip stands for, or `-` for one that is no concept,
+and the check takes the badge from there and refuses an outline or a tag that shows another. A
+part's name, a chip and a connector's label are held to the header's glossary words, its technical
+names or, for a connector, its verbs; a sublabel is a phrase and is not. Every text is held to the
+glossary's list of words a person never reads alone.
+
 Revisit if:
 
 - a diagram routinely needs more than the budget;

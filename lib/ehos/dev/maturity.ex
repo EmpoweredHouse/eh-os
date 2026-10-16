@@ -34,6 +34,10 @@ defmodule Ehos.Dev.Maturity do
   @spec path() :: Path.t()
   def path, do: @file_path
 
+  @doc "The badges, from most to least real."
+  @spec badges() :: [String.t()]
+  def badges, do: @badges
+
   @doc "A badge as a page shows it."
   @spec label(String.t()) :: String.t() | nil
   def label(badge), do: Map.get(@labels, badge)

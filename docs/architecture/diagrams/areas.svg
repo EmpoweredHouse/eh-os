@@ -1,6 +1,8 @@
 <!-- title: The loop EHOS closes, and the areas along it -->
 <!-- desc: The contract the business agreed is compiled into an application, which EHOS deploys and runs; what happens is recorded in the contract's words and compared with it, and the difference goes back to whoever corrects the contract or the code. Authority decides every action along the loop, facts carry it between applications, and the platform delivers and installs all of it. -->
 <!-- words: contract, application, deployment, conformance, grant, fact, installation -->
+<!-- verbs: compiled into, deployed, recorded, corrected -->
+<!-- parts: contract = contract-declarations, application = how-a-command-runs, system = fact-delivery, operation = deployment-lifecycle, evidence = conformance, authority = roles-and-capabilities, platform = installation-and-upgrade -->
 <svg viewBox="0 0 1000 640" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <marker id="areas-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>
@@ -43,7 +45,7 @@
 
   <!-- The agreement -->
   <rect class="knock" x="350" y="72" width="180" height="64" rx="6"/>
-  <rect class="n-back" x="350" y="72" width="180" height="64" rx="6"/>
+  <rect id="areas-contract" class="n-back" x="350" y="72" width="180" height="64" rx="6"/>
   <rect class="tag" x="358" y="80" width="76" height="12" rx="2"/>
   <text class="tagt" x="396" y="89" text-anchor="middle">THE AGREEMENT</text>
   <text class="name" x="440" y="110" text-anchor="middle">Contract</text>
@@ -51,7 +53,7 @@
 
   <!-- The application -->
   <rect class="knock" x="590" y="220" width="180" height="60" rx="6"/>
-  <rect class="n-back" x="590" y="220" width="180" height="60" rx="6"/>
+  <rect id="areas-application" class="n-back" x="590" y="220" width="180" height="60" rx="6"/>
   <rect class="tag" x="598" y="228" width="88" height="12" rx="2"/>
   <text class="tagt" x="642" y="237" text-anchor="middle">THE APPLICATION</text>
   <text class="name" x="680" y="256" text-anchor="middle">Application</text>
@@ -59,7 +61,7 @@
 
   <!-- The system of applications -->
   <rect class="knock" x="800" y="220" width="140" height="60" rx="6"/>
-  <rect class="n-back m-planned" x="800" y="220" width="140" height="60" rx="6"/>
+  <rect id="areas-system" class="n-back m-planned" x="800" y="220" width="140" height="60" rx="6"/>
   <rect class="tag" x="808" y="228" width="112" height="12" rx="2"/>
   <text class="tagt" x="864" y="237" text-anchor="middle">THE SYSTEM · PLANNED</text>
   <text class="name" x="870" y="256" text-anchor="middle">Fact</text>
@@ -67,7 +69,7 @@
 
   <!-- Operation -->
   <rect class="knock" x="350" y="364" width="180" height="64" rx="6"/>
-  <rect class="n-back" x="350" y="364" width="180" height="64" rx="6"/>
+  <rect id="areas-operation" class="n-back" x="350" y="364" width="180" height="64" rx="6"/>
   <rect class="tag" x="358" y="372" width="60" height="12" rx="2"/>
   <text class="tagt" x="388" y="381" text-anchor="middle">OPERATION</text>
   <text class="name" x="440" y="402" text-anchor="middle">Deployment</text>
@@ -75,7 +77,7 @@
 
   <!-- Evidence -->
   <rect class="knock" x="110" y="220" width="180" height="60" rx="6"/>
-  <rect class="n-back m-open" x="110" y="220" width="180" height="60" rx="6"/>
+  <rect id="areas-evidence" class="n-back m-open" x="110" y="220" width="180" height="60" rx="6"/>
   <rect class="tag" x="118" y="228" width="84" height="12" rx="2"/>
   <text class="tagt" x="160" y="237" text-anchor="middle">EVIDENCE · OPEN</text>
   <text class="name" x="200" y="256" text-anchor="middle">Conformance</text>
@@ -83,7 +85,7 @@
 
   <!-- Authority, at the centre (focal) -->
   <rect class="knock" x="350" y="216" width="180" height="68" rx="6"/>
-  <rect class="n-focal" x="350" y="216" width="180" height="68" rx="6"/>
+  <rect id="areas-authority" class="n-focal" x="350" y="216" width="180" height="68" rx="6"/>
   <rect class="tag-focal" x="358" y="224" width="60" height="12" rx="2"/>
   <text class="tagt-focal" x="388" y="233" text-anchor="middle">AUTHORITY</text>
   <text class="name" x="440" y="256" text-anchor="middle">Grant</text>
@@ -91,7 +93,7 @@
 
   <!-- Platform and ecosystem, underneath -->
   <rect class="knock" x="40" y="480" width="920" height="48" rx="6"/>
-  <rect class="n-shared" x="40" y="480" width="920" height="48" rx="6"/>
+  <rect id="areas-platform" class="n-shared" x="40" y="480" width="920" height="48" rx="6"/>
   <rect class="tag" x="48" y="488" width="128" height="12" rx="2"/>
   <text class="tagt" x="112" y="497" text-anchor="middle">PLATFORM AND ECOSYSTEM</text>
   <text class="name" x="500" y="503" text-anchor="middle">Installation</text>
