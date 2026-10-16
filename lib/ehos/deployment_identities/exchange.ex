@@ -48,6 +48,7 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   @action "deployment_identity.exchange"
   @limit 60
   @window_ms 60_000
+  @unlinked_window_ms :timer.minutes(10)
 
   @doc "RFC 8693's grant type."
   @spec grant_type() :: String.t()
@@ -231,7 +232,24 @@ defmodule Ehos.DeploymentIdentities.Exchange do
          :ok <- linked(person) do
       issued(identity, application, person, claims)
     else
+      {:error, :actor_unknown} -> unlinked(identity, application, claims)
       {:error, reason} -> refuse(identity, application, claims, reason, person)
+    end
+  end
+
+  # A run of an account linked to nobody is what a person claims the account from. At most one a
+  # repository and account each ten minutes is a row, the rest counted, so a loop of one account's
+  # runs fills neither the record nor the runs offered for claiming.
+  defp unlinked(identity, application, claims) do
+    key = "exchange_unlinked:#{claims.repository_id}:#{claims.actor_id}"
+
+    case Ehos.RateLimit.hit(key, @unlinked_window_ms, 1) do
+      {:allow, _count} ->
+        refuse(identity, application, claims, :actor_unknown, nil)
+
+      {:deny, _retry_after_ms} ->
+        :ok = Refusals.count(:actor_unknown, nil, claims.repository_id)
+        refused()
     end
   end
 

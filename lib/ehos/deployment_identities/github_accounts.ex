@@ -331,7 +331,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   defp remover(_account, _person, scope) do
     if manager?(scope),
       do: {:ok, [capability: @manage]},
-      else: {:error, :missing_capability}
+      else: {:error, :missing_capability, capability: @manage}
   end
 
   ## Shared

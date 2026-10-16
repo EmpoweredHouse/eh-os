@@ -117,7 +117,8 @@ Every refusal answers 400 `invalid_grant` with no detail, so a caller learns not
 the audit record does not. Every request of a trusted repository counts toward its limit, 60 a
 minute, refused or not. Past it the answer is 429 `slow_down`, as for the token endpoint's other
 grants, and at most one refusal a minute per repository on each node is a row; the rest are
-counted. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
+counted. So is a run of a GitHub account linked to nobody: one a repository and account each ten
+minutes is a row, which a person claims the account from, and the rest are counted. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
 `invalid_target`.
 
 **What is recorded.**
@@ -148,12 +149,15 @@ refused run names only its application, since its environment is decided later.
 
 | Call | Needs | Answer |
 | --- | --- | --- |
-| `GET /api/v1/me/github-accounts` | a person | 200 `{"accounts": [account], "claimable": [{"exchange", "github_id", "login", "repository", "ref", "at"}]}`: one's accounts, and the exchanges of the last week refused as `actor_unknown` in the applications one may deploy, one per account, at most 20 |
+| `GET /api/v1/me/github-accounts` | a person | 200 `{"accounts": [account], "claimable": [run]}`: one's accounts, and the exchanges of the last week refused as `actor_unknown` in the applications one may deploy, one per account, at most 20 |
 | `POST /api/v1/me/github-accounts` with `{"exchange": id}` | a person, and a claimable exchange | 201 `{"account": account}`; 422 `not_claimable` |
 | `DELETE /api/v1/me/github-accounts/:id` | the account's person, or a people manager | 200 `{"account": account}` with `removed_at` |
 | `GET /api/v1/github-accounts` | `ehos.people.manage` | 200 `{"accounts": [account with "person": {"id", "email"}, "run" and "contested"]}`, the claims waiting, the oldest first: `run` is what GitHub signed of the run it was claimed from (repository, ref, event, commit and the run's page on GitHub), and `contested` says another person claims the same account |
 | `POST /api/v1/github-accounts/:id/confirm` with `{"github_id": id}` | `ehos.people.manage`, not the account's person | 200 `{"account": account}`; 409 `changed` when the claim is no longer the one shown, `self` for one's own, `already_linked` when another person has the account |
 | `DELETE /api/v1/github-accounts/:id` | the account's person, or `ehos.people.manage` | 200 `{"account": account}` |
+
+A run is `{"exchange", "github_id", "login", "repository", "ref", "event_name", "sha", "run_url",
+"at"}`, what GitHub signed of it, `run_url` its page on GitHub.
 
 An account is `{"id", "person_id", "github_id", "login", "claimed_at", "confirmed_at",
 "confirmed_by_id", "removed_at"}`. Once an account is removed, its next run is refused.
