@@ -61,12 +61,12 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
 
   # Each source's output by its path, or a failure naming everything a source holds that is refused.
   defp render(sources, out, design) do
-    glossary = Diagrams.glossary()
+    vocabulary = Diagrams.vocabulary()
 
     results =
       for source <- sources |> Path.join("*.svg") |> Path.wildcard() |> Enum.sort() do
         id = Path.basename(source, ".svg")
-        {id, Diagrams.render(File.read!(source), id, design, glossary)}
+        {id, Diagrams.render(File.read!(source), id, design, vocabulary)}
       end
 
     case for {id, {:error, reasons}} <- results,

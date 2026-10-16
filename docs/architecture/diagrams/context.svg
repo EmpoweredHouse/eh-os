@@ -1,7 +1,9 @@
 <!-- title: EHOS runs beside the client's applications -->
 <!-- desc: The client's application, with the eh_os_contract library inside it, sits beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath. -->
 <!-- words: application, governance plane, operator -->
-<!-- technical: eh_os_contract, Shared services, Kubernetes -->
+<!-- technical: eh_os_contract, Shared services, Kubernetes, desired state, Stream, Data services, Secret backend, Telemetry collector -->
+<!-- verbs: submits, grants, creates -->
+<!-- parts: client = how-a-command-runs, library = components-and-interfaces, governance = governance-plane-trust, operator = operator-and-cluster-objects, shared = -, kubernetes = - -->
 <svg viewBox="0 0 1000 680" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <marker id="context-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>
@@ -49,14 +51,14 @@
 
   <!-- Node: client application, with ehos-contract inside it -->
   <rect class="knock" x="64" y="104" width="312" height="184" rx="6"/>
-  <rect class="n-back" x="64" y="104" width="312" height="184" rx="6"/>
+  <rect id="context-client" class="n-back" x="64" y="104" width="312" height="184" rx="6"/>
   <rect class="tag" x="72" y="112" width="68" height="12" rx="2"/>
   <text class="tagt" x="106" y="121" text-anchor="middle">APPLICATION</text>
   <text class="name" x="220" y="146" text-anchor="middle">Client application</text>
   <text class="sub" x="220" y="162" text-anchor="middle">one process per business process</text>
   <text class="sub" x="220" y="176" text-anchor="middle">contract · own tables · own event log</text>
 
-  <rect class="n-store" x="80" y="192" width="280" height="80" rx="6"/>
+  <rect id="context-library" class="n-store" x="80" y="192" width="280" height="80" rx="6"/>
   <rect class="tag" x="88" y="200" width="48" height="12" rx="2"/>
   <text class="tagt" x="112" y="209" text-anchor="middle">LIBRARY</text>
   <text class="name" x="220" y="226" text-anchor="middle">eh_os_contract</text>
@@ -65,7 +67,7 @@
 
   <!-- Node: governance plane (focal) -->
   <rect class="knock" x="584" y="104" width="352" height="72" rx="6"/>
-  <rect class="n-focal" x="584" y="104" width="352" height="72" rx="6"/>
+  <rect id="context-governance" class="n-focal" x="584" y="104" width="352" height="72" rx="6"/>
   <rect class="tag-focal" x="592" y="112" width="36" height="12" rx="2"/>
   <text class="tagt-focal" x="610" y="121" text-anchor="middle">ROLE</text>
   <text class="name" x="760" y="136" text-anchor="middle">Governance plane</text>
@@ -74,7 +76,7 @@
 
   <!-- Node: operator -->
   <rect class="knock" x="584" y="224" width="352" height="64" rx="6"/>
-  <rect class="n-back" x="584" y="224" width="352" height="64" rx="6"/>
+  <rect id="context-operator" class="n-back" x="584" y="224" width="352" height="64" rx="6"/>
   <rect class="tag" x="592" y="232" width="36" height="12" rx="2"/>
   <text class="tagt" x="610" y="241" text-anchor="middle">ROLE</text>
   <text class="name" x="760" y="258" text-anchor="middle">Operator</text>
@@ -82,7 +84,7 @@
 
   <!-- Node: shared services -->
   <rect class="knock" x="40" y="344" width="640" height="80" rx="6"/>
-  <rect class="n-shared" x="40" y="344" width="640" height="80" rx="6"/>
+  <rect id="context-shared" class="n-shared" x="40" y="344" width="640" height="80" rx="6"/>
   <rect class="tag" x="48" y="352" width="44" height="12" rx="2"/>
   <text class="tagt" x="70" y="361" text-anchor="middle">SHARED</text>
   <text class="name" x="56" y="392">Shared services</text>
@@ -98,7 +100,7 @@
 
   <!-- Node: Kubernetes, underneath -->
   <rect class="knock" x="40" y="456" width="920" height="56" rx="6"/>
-  <rect class="n-ext" x="40" y="456" width="920" height="56" rx="6"/>
+  <rect id="context-kubernetes" class="n-ext" x="40" y="456" width="920" height="56" rx="6"/>
   <rect class="tag" x="48" y="464" width="56" height="12" rx="2"/>
   <text class="tagt" x="76" y="473" text-anchor="middle">UNDERNEATH</text>
   <text class="name" x="500" y="482" text-anchor="middle">Kubernetes</text>

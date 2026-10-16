@@ -7,13 +7,20 @@ defmodule Ehos.Dev.Diagrams do
   DTD or holds a processing instruction, so it cannot pull a file from the machine that generates
   it. After parsing it is held to a list of elements, attributes, classes and local references, to
   the connector rules and to the budget. Its header names its title, its description, the glossary
-  words its parts' names use, and the names that are technical rather than words of the glossary:
+  words its labels use, the names that are technical rather than words of the glossary, the verbs
+  its connectors' labels use, and the concept in `maturity.yml` each part stands for, by the part's
+  id without the diagram's prefix (`-` for a part that is no concept):
 
       <!-- title: EHOS runs beside the client's applications -->
       <!-- desc: One sentence about what the diagram shows. -->
       <!-- words: application, governance plane, operator -->
       <!-- technical: Kubernetes, eh_os_contract -->
+      <!-- verbs: submits, grants -->
+      <!-- parts: client = how-a-command-runs, kubernetes = - -->
       <svg viewBox="0 0 1000 680" xmlns="http://www.w3.org/2000/svg"> … </svg>
+
+  A part's maturity is its concept's badge (D-106): a part whose concept is not built carries the
+  badge's class (`m-planned`, `m-open`, …) and a tag naming the badge, and a built one neither.
 
   The output is written here, with every value escaped, never copied from the source as text.
   """
@@ -43,6 +50,14 @@ defmodule Ehos.Dev.Diagrams do
   @top "docs/ARCHITECTURE.md"
   @legacy "docs/architecture/ARCHITECTURE-legacy.md"
   @glossary "docs/architecture/glossary.md"
+  @treatments %{
+    "built" => nil,
+    "building" => "m-building",
+    "decided" => "m-decided",
+    "planned" => "m-planned",
+    "idea" => "m-idea",
+    "open" => "m-open"
+  }
   @licences ~w(OFL-albert-sans.txt OFL-jetbrains-mono.txt)
 
   @elements ~w(svg g defs marker path line polyline polygon rect circle ellipse text tspan use)
@@ -213,17 +228,66 @@ defmodule Ehos.Dev.Diagrams do
   end
 
   @doc """
+  The words a person may never read alone, from the list under `glossary.md`'s opening: each as
+  `{word, phrases}`, where a phrase in which the word may appear is quoted before "never" in the
+  same line, and the word is quoted after it.
+  """
+  @spec alone(Path.t()) :: [{String.t(), [String.t()]}]
+  # This repository's glossary, or a test's copy, never a path from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  def alone(page \\ @glossary) do
+    [opening | _words] = String.split(File.read!(page), ~r/^## The words$/m, parts: 2)
+
+    rules =
+      for [line] <- Regex.scan(~r/^- .*\bnever "[^"]+".*$/m, opening),
+          [allowed, forbidden] = String.split(line, ~r/\bnever (?=")/, parts: 2) do
+        [[word] | rest] = Regex.scan(~r/"([^"]+)"/, forbidden, capture: :all_but_first)
+        quoted = Regex.scan(~r/"([^"]+)"/, allowed, capture: :all_but_first) ++ rest
+        {String.downcase(word), Enum.map(quoted, fn [phrase] -> String.downcase(phrase) end)}
+      end
+
+    if rules == [],
+      do: raise("#{page} lists no word a person never reads alone"),
+      else: rules
+  end
+
+  @typedoc """
+  What a source's words and parts are held to: the glossary's words, the words never read alone,
+  and each concept's badge from `maturity.yml`.
+  """
+  @type vocabulary :: %{
+          words: [String.t()],
+          alone: [{String.t(), [String.t()]}],
+          badges: %{String.t() => String.t()}
+        }
+
+  @doc "This repository's vocabulary: `glossary.md` and `maturity.yml`."
+  @spec vocabulary(Path.t(), Path.t()) :: vocabulary()
+  def vocabulary(glossary \\ @glossary, maturity \\ Ehos.Dev.Maturity.path()) do
+    badges =
+      case Ehos.Dev.Maturity.read(maturity) do
+        {:ok, %{"concepts" => concepts}} ->
+          for {id, %{"badge" => badge}} <- concepts, into: %{}, do: {id, badge}
+
+        {:error, reason} ->
+          raise reason
+      end
+
+    %{words: glossary(glossary), alone: alone(glossary), badges: badges}
+  end
+
+  @doc """
   The output for a source: `{:ok, svg}`, or `{:error, reasons}` naming each thing the source may
   not hold or breaks.
   """
-  @spec render(String.t(), String.t(), design(), [String.t()]) ::
+  @spec render(String.t(), String.t(), design(), vocabulary()) ::
           {:ok, String.t()} | {:error, [String.t()]}
-  def render(source, id, design, glossary) do
+  def render(source, id, design, vocabulary) do
     with :ok <- named(id),
          :ok <- readable(source),
          {:ok, header, body} <- header(source),
          {:ok, svg} <- parse(body) do
-      case problems(svg, id, header, glossary) do
+      case problems(svg, id, header, vocabulary) do
         [] -> {:ok, write(svg, id, header, design)}
         problems -> {:error, problems}
       end
@@ -302,7 +366,9 @@ defmodule Ehos.Dev.Diagrams do
              title: fields["title"],
              desc: fields["desc"],
              words: list(fields["words"]),
-             technical: list(fields["technical"])
+             technical: list(fields["technical"]),
+             verbs: list(fields["verbs"]),
+             parts: parts(fields["parts"])
            }, open <> rest}
         else
           {:error, Enum.map(missing, &"no #{&1} in its header")}
@@ -318,6 +384,17 @@ defmodule Ehos.Dev.Diagrams do
   defp list(value),
     do: value |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
 
+  # "id = concept, id = -" as a map; an entry without "=" is kept with a nil concept, so it is
+  # reported rather than dropped.
+  defp parts(value) do
+    for entry <- list(value), into: %{} do
+      case String.split(entry, "=", parts: 2) do
+        [part, concept] -> {String.trim(part), String.trim(concept)}
+        [part] -> {String.trim(part), nil}
+      end
+    end
+  end
+
   defp parse(body) do
     {svg, _rest} = :xmerl_scan.string(:binary.bin_to_list(body), quiet: true, encoding: ~c"utf-8")
     {:ok, svg}
@@ -326,7 +403,7 @@ defmodule Ehos.Dev.Diagrams do
   end
 
   # Everything the source breaks, in the order a reader would fix it.
-  defp problems(svg, id, header, glossary) do
+  defp problems(svg, id, header, vocabulary) do
     nodes = walk(svg, :root, false)
 
     Enum.concat([
@@ -337,7 +414,8 @@ defmodule Ehos.Dev.Diagrams do
       connectors(nodes),
       masks(nodes),
       budget(nodes),
-      words(nodes, header, glossary)
+      words(nodes, header, vocabulary),
+      maturity(nodes, id, header, vocabulary.badges)
     ])
   end
 
@@ -696,25 +774,139 @@ defmodule Ehos.Dev.Diagrams do
     ])
   end
 
-  # A part's name is a glossary word or a technical name, and no text says "binding" alone, which
-  # the glossary forbids: a person reads "role binding" or "resource binding".
-  defp words(nodes, header, glossary) do
-    unknown = for word <- header.words, String.downcase(word) not in glossary, do: word
+  @label_kinds %{"name" => "name", "chipt" => "chip", "lbl" => "connector label"}
+  @label_rules %{
+    "name" => "neither a word of its header nor technical",
+    "chipt" => "neither a word of its header nor technical",
+    "lbl" => "neither a word of its header, technical nor one of its verbs"
+  }
 
-    names =
+  # A part's name, a chip and a connector's label is a word of the header, which the glossary
+  # holds, a technical name or, for a connector's label, one of the header's verbs. No text shows
+  # a word the glossary says a person never reads alone, such as "binding" outside "role binding".
+  defp words(nodes, header, vocabulary) do
+    unknown = for word <- header.words, String.downcase(word) not in vocabulary.words, do: word
+
+    labels =
       for node <- nodes,
-          "name" in classes(node),
-          node.text not in header.technical,
-          not Enum.any?(header.words, &(node.text =~ ~r/(?<!\w)#{Regex.escape(&1)}s?(?!\w)/iu)),
-          do: "the name #{node.text}, which is neither a word of its header nor technical"
+          class <- Enum.filter(classes(node), &(&1 in ~w(name chipt lbl))),
+          not Enum.any?(header.technical, &(String.downcase(&1) == String.downcase(node.text))),
+          not Enum.any?(
+            header.words ++ if(class == "lbl", do: header.verbs, else: []),
+            &(node.text =~ ~r/(?<!\w)#{Regex.escape(&1)}s?(?!\w)/iu)
+          ),
+          do: "the #{@label_kinds[class]} #{node.text}, which is #{@label_rules[class]}"
 
     alone =
       for text <- [header.title, header.desc | Enum.map(nodes, & &1.text)],
-          text =~ ~r/(?<!role |resource )\bbindings?\b/i,
-          do: "\"binding\" alone in: #{text}"
+          {word, phrases} <- vocabulary.alone,
+          alone?(text, word, phrases),
+          do: "\"#{word}\" alone in: #{text}"
 
     Enum.map(unknown, &"the word #{&1}, which is not in the glossary") ++
-      names ++ Enum.uniq(alone)
+      labels ++ Enum.uniq(alone)
+  end
+
+  defp alone?(text, word, phrases) do
+    text = String.downcase(text)
+    text = Enum.reduce(phrases, text, &String.replace(&2, &1, " "))
+    text =~ ~r/(?<!\w)#{Regex.escape(word)}s?(?!\w)/u
+  end
+
+  # Each part outside the legend has an id its header names, with the concept it stands for or
+  # "-"; its outline is the concept's badge, and a tag inside it names a badge only when it is not
+  # built (D-106, D-107).
+  defp maturity(nodes, id, header, badges) do
+    drawn = Enum.reject(nodes, &in_legend?/1)
+    parts = Enum.filter(drawn, &part?/1)
+    tags = Enum.filter(drawn, &Enum.any?(classes(&1), fn c -> c in ~w(tagt tagt-focal) end))
+
+    named = for part <- parts, do: {part, part_name(part, id)}
+
+    unknown =
+      for {part, name} <- named,
+          not Map.has_key?(header.parts, name),
+          do: "a part its header's parts do not name: #{describe(part)}"
+
+    stale =
+      for {name, _concept} <- header.parts,
+          not Enum.any?(named, fn {_part, drawn} -> drawn == name end),
+          do: "the part #{name} in its header, which it does not draw"
+
+    wrong =
+      for {part, name} <- named,
+          Map.has_key?(header.parts, name),
+          problem <-
+            part_maturity(part, name, header.parts[name], badges, own_tags(part, parts, tags)),
+          do: problem
+
+    unknown ++ stale ++ wrong
+  end
+
+  defp part_name(part, id) do
+    case attr(part, "id") do
+      nil -> nil
+      value -> String.replace_prefix(value, id <> "-", "")
+    end
+  end
+
+  # The tags whose anchor lies in this part and in no smaller part inside it.
+  defp own_tags(part, parts, tags) do
+    for tag <- tags,
+        number(tag, "x") != nil and number(tag, "y") != nil,
+        holder = smallest(parts, tag),
+        holder == part,
+        do: tag.text |> String.upcase()
+  end
+
+  defp smallest(parts, node) do
+    parts
+    |> Enum.filter(&inside?(box(&1), node))
+    |> Enum.min_by(
+      fn part ->
+        {_x, _y, w, h} = box(part)
+        w * h
+      end,
+      fn -> nil end
+    )
+  end
+
+  @badge_words ~w(BUILT BUILDING DECIDED PLANNED IDEA OPEN)
+
+  defp part_maturity(part, name, concept, badges, tags) do
+    shown = Enum.filter(classes(part), &String.starts_with?(&1, "m-"))
+    tagged = for tag <- tags, word <- @badge_words, tag =~ ~r/\b#{word}\b/, do: word
+
+    case {concept, badges[concept]} do
+      {nil, _badge} ->
+        ["the part #{name} in its header, with no concept after \"=\""]
+
+      {"-", _badge} ->
+        if shown == [] and tagged == [],
+          do: [],
+          else: ["the part #{name}, which stands for no concept and shows a badge"]
+
+      {_concept, nil} ->
+        ["the part #{name}, whose concept #{concept} maturity.yml does not hold"]
+
+      {_concept, badge} ->
+        expected = @treatments[badge]
+        word = String.upcase(badge)
+
+        cond do
+          shown != List.wrap(expected) ->
+            ["the part #{name}, whose outline is not #{badge}, the badge of #{concept}"]
+
+          badge == "built" and tagged != [] ->
+            ["the part #{name}, which is built and tagged #{Enum.join(tagged, ", ")}"]
+
+          badge != "built" and tagged != [word] ->
+            ["the part #{name}, whose tag does not name #{word}, the badge of #{concept}"]
+
+          true ->
+            []
+        end
+    end
   end
 
   defp describe(node),

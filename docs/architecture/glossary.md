@@ -10,9 +10,11 @@ A word a person can confuse is never shown alone:
 - a person reads "role binding" or "resource binding", never "binding";
 - "installation administrator", never "administrator" for the person who runs an installation;
 - "environment template" or "application template", never "template";
-- "sign-in agreement" or "people agreement", never "agreement" for either.
+- "sign-in agreement" or "people agreement", never "agreement" for either; "the agreement", alone,
+  is the area of what the business decided.
 
-"The agreement", alone, is the area of what the business decided.
+A diagram's labels are held to these words and to this list
+([D-107](../adr/0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md)).
 
 What a refusal says to a person is in [refusals.md](../refusals.md).
 

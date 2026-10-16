@@ -74,33 +74,33 @@
   <text class="badget" x="898" y="374" text-anchor="middle">4</text>
   <text class="lbl" x="910" y="374">CREATES</text>
   <rect class="knock" x="64" y="104" width="312" height="184" rx="6"/>
-  <rect class="n-back" x="64" y="104" width="312" height="184" rx="6"/>
+  <rect id="context-client" class="n-back" x="64" y="104" width="312" height="184" rx="6"/>
   <rect class="tag" x="72" y="112" width="68" height="12" rx="2"/>
   <text class="tagt" x="106" y="121" text-anchor="middle">APPLICATION</text>
   <text class="name" x="220" y="146" text-anchor="middle">Client application</text>
   <text class="sub" x="220" y="162" text-anchor="middle">one process per business process</text>
   <text class="sub" x="220" y="176" text-anchor="middle">contract · own tables · own event log</text>
-  <rect class="n-store" x="80" y="192" width="280" height="80" rx="6"/>
+  <rect id="context-library" class="n-store" x="80" y="192" width="280" height="80" rx="6"/>
   <rect class="tag" x="88" y="200" width="48" height="12" rx="2"/>
   <text class="tagt" x="112" y="209" text-anchor="middle">LIBRARY</text>
   <text class="name" x="220" y="226" text-anchor="middle">eh_os_contract</text>
   <text class="sub" x="220" y="242" text-anchor="middle">compiles the contract · writes the log</text>
   <text class="sub" x="220" y="256" text-anchor="middle">compares them · verifies callers</text>
   <rect class="knock" x="584" y="104" width="352" height="72" rx="6"/>
-  <rect class="n-focal" x="584" y="104" width="352" height="72" rx="6"/>
+  <rect id="context-governance" class="n-focal" x="584" y="104" width="352" height="72" rx="6"/>
   <rect class="tag-focal" x="592" y="112" width="36" height="12" rx="2"/>
   <text class="tagt-focal" x="610" y="121" text-anchor="middle">ROLE</text>
   <text class="name" x="760" y="136" text-anchor="middle">Governance plane</text>
   <text class="sub" x="760" y="152" text-anchor="middle">console · API · agents · identity · registry · grants</text>
   <text class="sub" x="760" y="166" text-anchor="middle">holds the governance database</text>
   <rect class="knock" x="584" y="224" width="352" height="64" rx="6"/>
-  <rect class="n-back" x="584" y="224" width="352" height="64" rx="6"/>
+  <rect id="context-operator" class="n-back" x="584" y="224" width="352" height="64" rx="6"/>
   <rect class="tag" x="592" y="232" width="36" height="12" rx="2"/>
   <text class="tagt" x="610" y="241" text-anchor="middle">ROLE</text>
   <text class="name" x="760" y="258" text-anchor="middle">Operator</text>
   <text class="sub" x="760" y="274" text-anchor="middle">turns desired state into cluster objects · reports status</text>
   <rect class="knock" x="40" y="344" width="640" height="80" rx="6"/>
-  <rect class="n-shared" x="40" y="344" width="640" height="80" rx="6"/>
+  <rect id="context-shared" class="n-shared" x="40" y="344" width="640" height="80" rx="6"/>
   <rect class="tag" x="48" y="352" width="44" height="12" rx="2"/>
   <text class="tagt" x="70" y="361" text-anchor="middle">SHARED</text>
   <text class="name" x="56" y="392">Shared services</text>
@@ -114,7 +114,7 @@
   <rect class="chip" x="532" y="368" width="132" height="32" rx="4"/>
   <text class="chipt" x="598" y="388" text-anchor="middle">Telemetry collector</text>
   <rect class="knock" x="40" y="456" width="920" height="56" rx="6"/>
-  <rect class="n-ext" x="40" y="456" width="920" height="56" rx="6"/>
+  <rect id="context-kubernetes" class="n-ext" x="40" y="456" width="920" height="56" rx="6"/>
   <rect class="tag" x="48" y="464" width="56" height="12" rx="2"/>
   <text class="tagt" x="76" y="473" text-anchor="middle">UNDERNEATH</text>
   <text class="name" x="500" y="482" text-anchor="middle">Kubernetes</text>

@@ -281,6 +281,12 @@ Decided under #519, which records the pilot. Accepted by the user on 16 October 
 above. The steps are in
 [the plan](../plans/architecture-documentation.md).
 
+How the header gives "the maturity of each part", as built under #526 (16 October 2026): it names
+each part's concept in `maturity.yml`, or `-` for a part that is no concept, and the check takes the
+badge from there and refuses a part whose outline or tag shows another. It also lists the verbs a
+connector's label may use, and every label, chip and text is held to the glossary's words and to
+its list of words never read alone.
+
 Revisit if:
 
 - a diagram routinely needs more than the budget;
