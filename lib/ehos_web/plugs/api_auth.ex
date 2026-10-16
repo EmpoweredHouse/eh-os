@@ -49,6 +49,12 @@ defmodule EhosWeb.Plugs.APIAuth do
       {:error, reason} when reason in [:workload, :deployment_identity] ->
         forbidden(conn, reason)
 
+      {:error, :too_many_calls} ->
+        conn
+        |> put_resp_header("retry-after", "60")
+        |> put_status(:too_many_requests)
+        |> refusal(:too_many_calls)
+
       {:error, reason} ->
         refuse(conn, reason)
     end
@@ -94,25 +100,42 @@ defmodule EhosWeb.Plugs.APIAuth do
   defp identity(_conn, _claims, {:ok, identity}, true),
     do: {:ok, Scope.deployment_identity(%{identity | on_behalf_of: nil}, identity.on_behalf_of)}
 
-  defp identity(conn, claims, {:ok, identity}, false) do
-    _ = refused_identity(conn, claims, identity, identity.on_behalf_of, :forbidden)
-    {:error, :deployment_identity}
+  defp identity(conn, claims, {:ok, identity}, false),
+    do: refused_identity(conn, claims, identity, :forbidden, :deployment_identity)
+
+  defp identity(conn, claims, {:error, :revoked, identity}, _admits),
+    do: refused_identity(conn, claims, identity, :revoked, :revoked)
+
+  # A refusal names the person the credential acts for, from its claims when the person is no
+  # longer theirs to load. At most 60 a minute of one credential are rows; past them it is answered
+  # as a call over its limit, unrecorded, so a looping credential cannot fill the record.
+  defp refused_identity(conn, claims, identity, reason, refusal) do
+    case Ehos.RateLimit.hit("api_refused:credential:#{claims["jti"]}", 60_000, 60) do
+      {:allow, _count} ->
+        person = identity.on_behalf_of || claimed_person(claims)
+
+        _ =
+          Audit.refused(
+            Scope.deployment_identity(%{identity | on_behalf_of: nil}, person),
+            "api.call",
+            reason,
+            scope: {:application, identity.application_id},
+            subject_id: identity.id,
+            details: request(conn, claims)
+          )
+
+        {:error, refusal}
+
+      {:deny, _retry_after_ms} ->
+        {:error, :too_many_calls}
+    end
   end
 
-  defp identity(conn, claims, {:error, :revoked, identity}, _admits) do
-    _ = refused_identity(conn, claims, identity, identity.on_behalf_of, :revoked)
-    {:error, :revoked}
-  end
-
-  defp refused_identity(conn, claims, identity, person, reason) do
-    Audit.refused(
-      Scope.deployment_identity(%{identity | on_behalf_of: nil}, person),
-      "api.call",
-      reason,
-      scope: {:application, identity.application_id},
-      subject_id: identity.id,
-      details: request(conn, claims)
-    )
+  defp claimed_person(claims) do
+    case Ecto.UUID.cast(claims["ehos_on_behalf_of"]) do
+      {:ok, id} -> %Person{id: id}
+      :error -> nil
+    end
   end
 
   # RFC 6750: the scheme is case-insensitive, and there is exactly one credential.
@@ -211,6 +234,8 @@ defmodule EhosWeb.Plugs.APIAuth do
     do:
       "A pipeline's credential may only make, deploy to and remove its application's ephemeral " <>
         "environments."
+
+  defp message(:too_many_calls), do: "Too many calls. Try again in 60 seconds."
 
   defp message(:revoked),
     do:

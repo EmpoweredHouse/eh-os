@@ -254,7 +254,8 @@ defmodule Ehos.Authority do
   # environment only an ephemeral one of it; never anything else, anywhere else; and only while the
   # person it acts for holds the same there.
   def allowed?(%DeploymentIdentity{} = identity, capability, scope) do
-    capability in @identity_capabilities and identity_reaches?(identity, capability, scope) and
+    capability!(capability) in @identity_capabilities and
+      identity_reaches?(identity, capability, scope) and
       allowed?(identity.on_behalf_of, capability, scope)
   end
 
@@ -278,22 +279,6 @@ defmodule Ehos.Authority do
       owner_id -> %Person{id: owner_id}
     end
   end
-
-  # A person's scope as the identity may use it: the whole platform is its own application; its
-  # own application, or an environment of it, as it is; another application, nothing.
-  defp within_identity(%DeploymentIdentity{application_id: app}, :platform),
-    do: [{:application, app}]
-
-  defp within_identity(%DeploymentIdentity{application_id: app}, {:application, app} = scope),
-    do: [scope]
-
-  defp within_identity(
-         %DeploymentIdentity{application_id: app},
-         {:application, app, _env} = scope
-       ),
-       do: [scope]
-
-  defp within_identity(_identity, _scope), do: []
 
   # Deploying at its application, to make an ephemeral environment of it (D-98); deploying and
   # registering in an environment only when it is an ephemeral one of its application, not removed.
@@ -338,14 +323,20 @@ defmodule Ehos.Authority do
     []
   end
 
-  # D-110: what the person it acts for holds, narrowed to where the identity may act.
-  def scopes(%DeploymentIdentity{} = identity, capability) do
+  # D-110: the ephemeral environments of its application where the person it acts for holds the
+  # capability, each as its own scope, so no scope it holds contains production or another
+  # application; read in one query.
+  def scopes(%DeploymentIdentity{application_id: app} = identity, capability) do
     if capability!(capability) in @identity_capabilities do
-      identity.on_behalf_of
-      |> scopes(capability)
-      |> Enum.flat_map(&within_identity(identity, &1))
-      |> Enum.filter(&identity_reaches?(identity, capability, &1))
-      |> Enum.uniq()
+      held = scopes(identity.on_behalf_of, capability)
+
+      Repo.all(
+        from e in Environment,
+          where: e.application_id == ^app and e.type == :ephemeral and is_nil(e.removed_at),
+          select: e.id
+      )
+      |> Enum.map(&{:application, app, &1})
+      |> Enum.filter(fn scope -> Enum.any?(held, &contains?(&1, scope)) end)
     else
       []
     end

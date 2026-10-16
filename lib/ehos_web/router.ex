@@ -111,6 +111,7 @@ defmodule EhosWeb.Router do
     plug :accepts, ["json"]
     plug EhosWeb.Plugs.APIAuth, deployment_identities: true
     plug EhosWeb.Plugs.DeprecatedAPI
+    plug EhosWeb.Plugs.RateLimit, name: :deployment_identity_api, limit: 600, window_ms: 60_000
   end
 
   # D-81: reading the people admits an application's workload too, while its agreement holds; every

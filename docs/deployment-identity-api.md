@@ -172,19 +172,24 @@ as before:
 | `POST /api/v1/environments` with `"type": "ephemeral"` | makes an ephemeral environment of its application from a template |
 | `POST /api/v1/environments/:name/extend` | extends one |
 | `DELETE /api/v1/environments/:name` | removes one, with its name as `confirm` |
-| `GET /api/v1/environments/:name` | reads one; any other environment is `not_found` to it |
+| `GET /api/v1/environments/:name` | reads one |
 | `POST /api/v1/deployments`, `POST /api/v1/deployments/preview` | deploys a candidate there, or previews it |
 | `GET /api/v1/applications/:name/environments/:environment/deployments` | follows its deployments there |
 | `GET /api/v1` | what this EHOS offers |
 
+On every one of them, an environment that is not an ephemeral one of its application is no
+environment to it: its name answers `not_found`, so it learns no other's. The deprecated `/api/…`
+paths of the same routes admit it too, until 0.6 removes them.
+
 Every other route of `/api/v1` answers 403 `deployment_identity`, and the refusal is an `api.call`
-row naming the identity and the person it acts for. At `/oauth` it is no person's.
+row naming the identity and the person it acts for, at most 60 a minute of one credential; past
+them it answers 429 `too_many_calls`, unrecorded. At `/oauth` it is no person's.
 
 **Two locks.** The router admits it on those routes alone. On them, `Ehos.Authority` allows a
 deployment identity only `ehos.application.deploy`, and `ehos.application.register` for a first
 deployment's authority (D-52), only on its application and in its application's ephemeral
-environments, and only while the person it acts for holds the same there. Production answers 409
-`promotion_required` and another application's environment 403, each recorded.
+environments, and only while the person it acts for holds the same there. Its scopes are those
+environments alone, so none contains production or another application.
 
 **Checked on each call.** The identity, its trust, its person and the GitHub account the credential
 names are read together, then the person's `ehos.application.deploy` on the application. It is
@@ -195,8 +200,11 @@ refused at once, 401 `revoked` and recorded, when:
 - the GitHub account is unlinked;
 - the person no longer holds `ehos.application.deploy` there.
 
-It is limited to 600 calls a minute per credential, not per identity, since every job of a
-repository acts as one identity.
+It is limited to 600 calls a minute per credential, since every job of a repository acts as one
+identity, and to 2400 a minute per identity, so fresh credentials do not multiply it without end.
+
+A trust removed, or a person unlinked, while a call is already deciding does not stop that call:
+the check is the call's first step, and the next call is refused.
 
 **What it leaves.**
 

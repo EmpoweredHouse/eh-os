@@ -803,7 +803,8 @@ defmodule Ehos.Deployments do
       object: latest.object,
       state: :pending,
       spec: Map.put(spec, "deployment", id),
-      deployed_by_id: deployed_by(scope, latest, spec)
+      deployed_by_id: deployed_by(scope, latest, spec),
+      deployed_through_id: deployed_through(scope, latest, spec)
     })
   end
 
@@ -822,6 +823,12 @@ defmodule Ehos.Deployments do
         limit: 1,
         select: v.set_by_id
     ) || latest.deployed_by_id
+  end
+
+  # D-110: a rotation keeps the identity a pipeline deployed through when it keeps its person.
+  defp deployed_through(scope, latest, spec) do
+    if deployed_by(scope, latest, spec) == latest.deployed_by_id,
+      do: latest.deployed_through_id
   end
 
   # D-99: each secret the workload declares, resolved where it is deployed, or the deployment is
@@ -1646,7 +1653,7 @@ defmodule Ehos.Deployments do
     given = %{"application" => Audit.given(name), "environment" => Audit.given(environment_name)}
 
     case {Applications.get_application_by_name(name),
-          Environments.get_environment_by_name(environment_name)} do
+          Environments.visible_named(scope, environment_name)} do
       {%Application{} = application, %Environment{} = environment} ->
         with {:error, :forbidden} = refused <- history(scope, application, environment, opts) do
           _ = refuse_read(scope, given, scope: {:application, application.id, environment.id})

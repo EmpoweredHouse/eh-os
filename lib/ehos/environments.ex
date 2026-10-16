@@ -929,22 +929,28 @@ defmodule Ehos.Environments do
           {:ok, Environment.t()} | {:error, :forbidden | :not_found}
   def fetch(scope, name) when is_binary(name) do
     with :ok <- may_read(scope, "environment.read") do
-      case get_environment_by_name(name) do
+      case visible_named(scope, name) do
         nil -> {:error, :not_found}
-        environment -> visible(scope, environment)
+        environment -> {:ok, environment}
       end
     end
   end
 
-  # D-110: a deployment identity reads only its application's ephemeral environments; any other is
-  # none to it.
-  defp visible(%Scope{deployment_identity: %{application_id: app}}, environment) do
-    if environment.type == :ephemeral and environment.application_id == app,
-      do: {:ok, environment},
-      else: {:error, :not_found}
+  @doc """
+  The environment named `name`, not removed, as `scope` may name it: any for a person, and for a
+  deployment identity only an ephemeral one of its application, so it learns no other's name
+  (D-110). Nil otherwise. It decides no capability.
+  """
+  @spec visible_named(Scope.t() | nil, term()) :: Environment.t() | nil
+  def visible_named(%Scope{deployment_identity: %{application_id: app}}, name) do
+    case get_environment_by_name(name) do
+      %Environment{type: :ephemeral, application_id: ^app} = environment -> environment
+      _other -> nil
+    end
   end
 
-  defp visible(_scope, environment), do: {:ok, environment}
+  def visible_named(_scope, name) when is_binary(name), do: get_environment_by_name(name)
+  def visible_named(_scope, _name), do: nil
 
   @doc """
   `:ok` when `scope` holds one of D-82's platform capabilities anywhere, which open the platform's

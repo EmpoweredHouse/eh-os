@@ -205,10 +205,11 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     test "production is refused it, deployed to, read or removed", c do
       production = c.production.name
 
-      assert %{"error" => "promotion_required"} = json_response(deploy(c, production), 409)
+      assert json_response(deploy(c, production), 404)
 
+      # Refused or none, never production: with no ephemeral environment yet it may read none.
       read = build_conn() |> as(c.credential) |> get(~p"/api/v1/environments/#{production}")
-      assert json_response(read, 404)
+      assert read.status in [403, 404]
 
       history =
         build_conn()
@@ -217,14 +218,14 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
           ~p"/api/v1/applications/#{c.application.name}/environments/#{production}/deployments"
         )
 
-      assert json_response(history, 403)
+      assert history.status in [403, 404]
 
       removed =
         build_conn()
         |> as(c.credential)
         |> delete(~p"/api/v1/environments/#{production}?confirm=#{production}")
 
-      assert json_response(removed, 403)
+      assert removed.status in [403, 404]
       assert Repo.get!(Environment, c.production.id).removed_at == nil
     end
 
@@ -263,7 +264,10 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
             ~p"/api/v1/role-bindings",
             ~p"/api/v1/environments",
             ~p"/api/v1/me/roles",
-            ~p"/api/v1/github-accounts"
+            ~p"/api/v1/github-accounts",
+            ~p"/api/v1/environment-templates",
+            ~p"/api/v1/resources",
+            ~p"/api/v1/audit"
           ] do
         conn = build_conn() |> as(c.credential) |> get(path)
         assert %{"error" => "deployment_identity"} = json_response(conn, 403), path
@@ -282,17 +286,37 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     end
 
     @tag evidence: "FM-17"
-    test "a workload's credential is refused where it is admitted", c do
+    test "a workload's credential is refused on every route it is admitted on", c do
       workload = Ehos.Workloads.ensure!(c.application.id, c.production.id)
       {:ok, %{token: token}} = Credentials.issue_for_workload(workload, "ledger/production")
+      production = c.production.name
 
-      {conn, _name} = ephemeral(%{c | credential: token})
-      assert json_response(conn, 403)
-      assert json_response(deploy(%{c | credential: token}, c.production.name), 403)
+      for {method, path} <- [
+            {:post, ~p"/api/v1/environments"},
+            {:get, ~p"/api/v1/environments/#{production}"},
+            {:post, ~p"/api/v1/environments/#{production}/extend"},
+            {:delete, ~p"/api/v1/environments/#{production}"},
+            {:post,
+             "/api/v1/deployments?" <> URI.encode_query(%{environment: production, image: @image})},
+            {:post,
+             "/api/v1/deployments/preview?" <> URI.encode_query(%{environment: production})},
+            {:get,
+             ~p"/api/v1/applications/#{c.application.name}/environments/#{production}/deployments"}
+          ] do
+        conn = build_conn() |> as(token) |> dispatch(@endpoint, method, path, "{}")
+        assert %{"error" => "workload"} = json_response(conn, 403), "#{method} #{path}"
+      end
     end
 
     test "at /oauth it is no person's", c do
       stub(Ehos.SignIn.ClientsMock, :fetch, fn _id -> :error end)
+
+      revoked =
+        build_conn()
+        |> put_req_header("content-type", "application/x-www-form-urlencoded")
+        |> post("/oauth/revoke", URI.encode_query(%{token: c.credential}))
+
+      assert revoked.status in [400, 401]
 
       conn =
         build_conn()
@@ -300,6 +324,83 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
         |> get("/oauth/userinfo")
 
       assert conn.status == 401
+    end
+  end
+
+  describe "what it may not see" do
+    test "no environment but its application's ephemeral ones has a name to it", c do
+      {_conn, own} = ephemeral(c)
+      production = c.production.name
+      document = File.read!(@v2)
+
+      for {method, path} <- [
+            {:get, ~p"/api/v1/environments/#{production}"},
+            {:post, ~p"/api/v1/environments/#{production}/extend"},
+            {:delete, ~p"/api/v1/environments/#{production}?confirm=#{production}"},
+            {:post,
+             "/api/v1/deployments?" <> URI.encode_query(%{environment: production, image: @image})},
+            {:post,
+             "/api/v1/deployments/preview?" <> URI.encode_query(%{environment: production})},
+            {:get,
+             ~p"/api/v1/applications/#{c.application.name}/environments/#{production}/deployments"}
+          ] do
+        conn = build_conn() |> as(c.credential) |> dispatch(@endpoint, method, path, document)
+        assert conn.status in [403, 404], "#{method} #{path}: #{conn.status}"
+        refute conn.status == 200
+      end
+
+      # Its own environment, the same calls answer.
+      extended =
+        build_conn()
+        |> as(c.credential)
+        |> post(~p"/api/v1/environments/#{own}/extend", %{expires_in: 7200})
+
+      assert json_response(extended, 200)
+
+      previewed =
+        build_conn()
+        |> as(c.credential)
+        |> post("/api/v1/deployments/preview?" <> URI.encode_query(%{environment: own}), document)
+
+      assert json_response(previewed, 200)
+      assert Repo.get!(Environment, c.production.id).removed_at == nil
+    end
+
+    test "a manifest of another application is not deployed into its environment", c do
+      {_conn, own} = ephemeral(c)
+
+      document =
+        manifest_fixture()
+        |> rename_manifest("other")
+        |> Jason.encode!()
+
+      conn =
+        build_conn()
+        |> as(c.credential)
+        |> post(
+          "/api/v1/deployments?" <> URI.encode_query(%{environment: own, image: @image}),
+          document
+        )
+
+      refute conn.status in [200, 201]
+    end
+
+    test "a looping refused credential writes at most 60 rows a minute, then is told to wait",
+         c do
+      for _ <- 1..60 do
+        assert build_conn()
+               |> as(c.credential)
+               |> get(~p"/api/v1/promotions")
+               |> json_response(403)
+      end
+
+      assert %{"error" => "too_many_calls"} =
+               build_conn()
+               |> as(c.credential)
+               |> get(~p"/api/v1/promotions")
+               |> json_response(429)
+
+      assert length(api_calls(c)) == 60
     end
   end
 

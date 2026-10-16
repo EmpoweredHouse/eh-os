@@ -17,8 +17,6 @@ defmodule EhosWeb.Plugs.RateLimit do
 
   @impl true
   def call(%{assigns: %{current_scope: scope}} = conn, %{name: name} = opts) do
-    id = counted(conn, scope)
-
     %{limit: limit, window_ms: window_ms} =
       Map.merge(
         opts,
@@ -29,8 +27,8 @@ defmodule EhosWeb.Plugs.RateLimit do
         |> Map.new()
       )
 
-    case Ehos.RateLimit.hit("#{name}:#{id}", window_ms, limit) do
-      {:allow, _count} ->
+    case hits(name, counted(conn, scope), window_ms, limit) do
+      :allow ->
         conn
 
       {:deny, retry_after_ms} ->
@@ -48,10 +46,23 @@ defmodule EhosWeb.Plugs.RateLimit do
     end
   end
 
-  # A person, or an application's workload (D-81), by its principal; a pipeline (D-110) by its
+  # Each count the call is under, and its limit: the first refused decides.
+  defp hits(name, counts, window_ms, limit) do
+    Enum.reduce_while(counts, :allow, fn {key, times}, :allow ->
+      case Ehos.RateLimit.hit("#{name}:#{key}", window_ms, limit * times) do
+        {:allow, _count} -> {:cont, :allow}
+        {:deny, retry_after_ms} -> {:halt, {:deny, retry_after_ms}}
+      end
+    end)
+  end
+
+  # A person, or an application's workload (D-81), by its principal. A pipeline (D-110) by its
   # credential, since every job of a repository acts as one identity and twenty pull requests'
-  # jobs would otherwise use up each other's allowance.
-  defp counted(_conn, %{person: %{id: id}}), do: id
-  defp counted(_conn, %{workload: %{id: id}}), do: id
-  defp counted(conn, %{deployment_identity: %{}}), do: "credential:#{conn.assigns.credential_jti}"
+  # jobs would otherwise use up each other's allowance, and, at four times that, by its identity,
+  # so fresh credentials from one repository do not multiply it without end.
+  defp counted(_conn, %{person: %{id: id}}), do: [{id, 1}]
+  defp counted(_conn, %{workload: %{id: id}}), do: [{id, 1}]
+
+  defp counted(conn, %{deployment_identity: %{id: id}}),
+    do: [{"credential:#{conn.assigns.credential_jti}", 1}, {"identity:#{id}", 4}]
 end
