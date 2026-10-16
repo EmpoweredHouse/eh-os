@@ -301,12 +301,12 @@ defmodule Ehos.Dev.DiagramsTest do
     end
 
     test "an xlink reference keeps its namespace in the output", %{design: design} do
-      body = ~s(<defs><rect id="test-a" class="chip" x="1" y="1" width="1" height="1"/></defs>
+      body = ~s(<defs><rect id="test-a" class="knock" x="1" y="1" width="1" height="1"/></defs>
 <use xlink:href="#test-a"/>)
 
       source =
         String.replace(
-          source(body, parts: "a = -"),
+          source(body),
           ~s(xmlns="http://www.w3.org/2000/svg">),
           ~s(xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">)
         )
@@ -598,8 +598,41 @@ defmodule Ehos.Dev.DiagramsTest do
       long = String.duplicate("a", 33_000)
       assert refused(source(@part, words: long), design) =~ "an entry longer than 120 characters"
 
+      # One grapheme of 60 KB: a's with combining accents, still too long for a pattern.
+      accented = "a" <> String.duplicate("\u0301", 30_000)
+
+      assert refused(source(@part, verbs: accented), design) =~
+               "an entry longer than 120 characters"
+
       many = Enum.map_join(1..65, ", ", &"word#{&1}")
       assert refused(source(@part, technical: many), design) =~ "more than 64 entries"
+    end
+
+    test "the legend hides no badge: no tag over a part, no class off a group, no unsized part",
+         %{design: design} do
+      over = ~s(<g class="legend"><text class="tagt" x="44" y="50">OPEN</text></g>)
+
+      assert refused(source(@part <> "\n" <> over), design) =~
+               "a tag of the legend or the key drawn over"
+
+      aside = ~s(<g class="legend"><text class="tagt" x="300" y="190">OPEN</text></g>)
+      assert {:ok, _svg} = render(source(@part <> "\n" <> aside), design)
+
+      text = ~s(<text class="legend" x="300" y="190">x</text>)
+      assert refused(source(@part <> "\n" <> text), design) =~ "the class legend or key on <text>"
+
+      sized =
+        ~s(<g class="legend"><rect class="n-back m-open" x="40" y="120" width="300px" height="60"/></g>)
+
+      assert refused(source(@part <> "\n" <> sized), design) =~
+               "whose width and height are not numbers"
+    end
+
+    test "a <use> draws no part, chip or tag again", %{design: design} do
+      again = ~s(<use href="#test-client" x="200"/>)
+
+      assert refused(source(@part <> "\n" <> again), design) =~
+               "a <use> that draws a part, a chip or a tag again"
     end
 
     test "a header names a part once, and a source draws it once", %{design: design} do

@@ -428,7 +428,7 @@ defmodule Ehos.Dev.Diagrams do
           ) ++
             for(
               entry <- entries,
-              String.length(entry) > @max_entry,
+              String.length(entry) > @max_entry or byte_size(entry) > 4 * @max_entry,
               do: "an entry longer than #{@max_entry} characters in its header's #{key}"
             ),
         uniq: true,
@@ -464,6 +464,7 @@ defmodule Ehos.Dev.Diagrams do
   # Everything the source breaks, in the order a reader would fix it.
   defp problems(svg, id, header, vocabulary) do
     nodes = walk(svg, :root, false)
+    budget = budget(nodes)
 
     Enum.concat([
       root(hd(nodes)),
@@ -472,11 +473,11 @@ defmodule Ehos.Dev.Diagrams do
       identifiers(nodes, id),
       connectors(nodes),
       masks(nodes),
-      budget(nodes),
+      budget,
       words(nodes, header, vocabulary),
       # The geometry of tags in parts is read only within the budget, so a large source is refused
       # for its size rather than kept busy.
-      if(budget(nodes) == [], do: maturity(nodes, id, header, vocabulary.badges), else: [])
+      if(budget == [], do: maturity(nodes, id, header, vocabulary.badges), else: [])
     ])
   end
 
@@ -927,7 +928,12 @@ defmodule Ehos.Dev.Diagrams do
           problem <- part_maturity(holder, name, header.parts[name], badges, tags),
           do: problem
 
-    unknown ++ stale ++ twice ++ wrong ++ loose_tags(nodes, tags, held) ++ legends(nodes)
+    unknown ++
+      stale ++
+      twice ++
+      wrong ++
+      over_parts(nodes, holders) ++
+      loose_tags(nodes, tags, held) ++ legends(nodes) ++ marks(nodes)
   end
 
   # Each placed tag with the smallest part or chip around its anchor, or nil: one pass over the
@@ -946,6 +952,15 @@ defmodule Ehos.Dev.Diagrams do
 
       {tag, holder}
     end
+  end
+
+  # A tag in the legend shows what a tag looks like; drawn over a part, it would be that part's.
+  defp over_parts(nodes, holders) do
+    legend_tags = Enum.filter(nodes, &(in_legend?(&1) and tag?(&1)))
+
+    for {tag, holder} <- holders_of(holders, legend_tags),
+        holder != nil,
+        do: "a tag of the legend or the key drawn over a part or chip: #{tag.text}"
   end
 
   defp holder?(node), do: part?(node) or (node.name == "rect" and "chip" in classes(node))
@@ -986,7 +1001,41 @@ defmodule Ehos.Dev.Diagrams do
           w > @swatch or h > @swatch,
           do: "a part in the legend or the key larger than a swatch: #{describe(node)}"
 
-    groups ++ large
+    # A legend's class on anything but a group would hide a badge from the checks above.
+    misplaced =
+      for node <- nodes,
+          node.name != "g",
+          Enum.any?(classes(node), &(&1 in ~w(legend key))),
+          do: "the class legend or key on <#{node.name}>, where a <g> belongs"
+
+    groups ++ large ++ misplaced
+  end
+
+  # A part or chip whose size is not two numbers, or a <use> that draws one or a tag again.
+  defp marks(nodes) do
+    unsized =
+      for node <- nodes,
+          holder?(node),
+          number(node, "width") == nil or number(node, "height") == nil,
+          do: "a part or chip whose width and height are not numbers: #{describe(node)}"
+
+    marked =
+      for node <- nodes,
+          holder?(node) or tag?(node),
+          id = attr(node, "id"),
+          id != nil,
+          into: MapSet.new(),
+          do: id
+
+    redrawn =
+      for node <- nodes,
+          node.name == "use",
+          target = attr(node, "href") || attr(node, "xlink:href"),
+          is_binary(target),
+          MapSet.member?(marked, String.trim_leading(target, "#")),
+          do: "a <use> that draws a part, a chip or a tag again: #{describe(node)}"
+
+    unsized ++ redrawn
   end
 
   defp part_name(part, id) do
@@ -999,11 +1048,8 @@ defmodule Ehos.Dev.Diagrams do
   defp part_maturity(part, name, concept, badges, tags) do
     shown = Enum.filter(classes(part), &String.starts_with?(&1, "m-"))
 
-    tagged =
-      for tag <- tags,
-          word <- Enum.map(Maturity.badges(), &String.upcase/1),
-          tag =~ ~r/\b#{word}\b/,
-          do: word
+    words = tags |> Enum.flat_map(&String.split(&1, ~r/[^A-Z]+/, trim: true)) |> MapSet.new()
+    tagged = for badge <- Maturity.badges(), word = String.upcase(badge), word in words, do: word
 
     shows(name, concept, badges[concept], shown, tagged)
   end
