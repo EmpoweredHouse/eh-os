@@ -13,7 +13,7 @@ opened when the step starts. Everything the track opens goes under the
 | --- | --- | --- |
 | 0 · This plan, and the records that decide the method | ☑ D-106 and D-107 accepted by the user on 16 October 2026; the track's milestone opened | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519); PR #521 |
 | 1 · The diagram pipeline | ◐ in review | [#522](https://github.com/EmpoweredHouse/eh-os/issues/522); PR #525; follow-up #526 |
-| 2 · The top page, the glossary, the maturity file, the area skeleton | ◐ 2a under way | [#528](https://github.com/EmpoweredHouse/eh-os/issues/528) |
+| 2 · The top page, the glossary, the maturity file, the area skeleton | ◐ 2a in review | [#528](https://github.com/EmpoweredHouse/eh-os/issues/528); PR #529 |
 | 3 · Platform and ecosystem | ☐ | — |
 | 4 · Authority | ☐ | — |
 | 5 · Operation | ☐ | — |
