@@ -23,7 +23,7 @@ defmodule Ehos.DeploymentIdentities do
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.DeploymentIdentities.{DeploymentIdentity, Trusted}
+  alias Ehos.DeploymentIdentities.{DeploymentIdentity, Exchange, GitHubAccount, Trusted}
   alias Ehos.Repo
 
   @bindings "ehos.role_binding.manage"
@@ -155,6 +155,63 @@ defmodule Ehos.DeploymentIdentities do
     if in_force < @max_in_force,
       do: :ok,
       else: {:error, :too_many_trusts, details: %{"limit" => @max_in_force}}
+  end
+
+  @doc "Whether `claims` are a deployment identity's credential's: they name the client EHOS reserves for it."
+  @spec credential?(map()) :: boolean()
+  def credential?(claims), do: claims["client_id"] == Exchange.client_id()
+
+  @doc """
+  Decides a call of a deployment identity's credential, whose claims are `claims` (D-110, "Checked
+  on each call"): the identity of `sub` and the person of `ehos_on_behalf_of`, read in one query,
+  while its trust is in force, the person not disabled, the GitHub account of `ehos_github_id`
+  still linked to them, and the person still holding `ehos.application.deploy` on the
+  application. `:not_an_identity` when `sub` names none; `{:error, :revoked}`, with the identity and
+  the person when known, otherwise.
+  """
+  @spec admitted(map()) ::
+          {:ok, DeploymentIdentity.t()}
+          | {:error, :revoked, DeploymentIdentity.t() | nil}
+          | :not_an_identity
+  def admitted(%{"sub" => sub} = claims) do
+    with {:ok, id} <- Ecto.UUID.cast(sub),
+         {%DeploymentIdentity{} = identity, person} <- loaded(id, claims) do
+      cond do
+        not is_nil(identity.removed_at) or is_nil(person) ->
+          {:error, :revoked, identity}
+
+        not Authority.allowed?(person, @deploy, {:application, identity.application_id}) ->
+          {:error, :revoked, %{identity | on_behalf_of: person}}
+
+        true ->
+          {:ok, %{identity | on_behalf_of: person}}
+      end
+    else
+      _none -> :not_an_identity
+    end
+  end
+
+  def admitted(_claims), do: :not_an_identity
+
+  # The identity, and in the same query the person it acts for while they are not disabled and the
+  # GitHub account the credential names is still linked to them; nil for the person otherwise.
+  defp loaded(id, claims) do
+    with {:ok, person_id} <- Ecto.UUID.cast(claims["ehos_on_behalf_of"]),
+         github_id when is_integer(github_id) <- claims["ehos_github_id"] do
+      Repo.one(
+        from d in DeploymentIdentity,
+          where: d.id == ^id,
+          left_join: g in GitHubAccount,
+          on:
+            g.person_id == ^person_id and g.github_id == ^github_id and
+              not is_nil(g.confirmed_at) and is_nil(g.removed_at),
+          left_join: p in Person,
+          on: p.id == g.person_id and is_nil(p.disabled_at),
+          select: {d, p}
+      )
+    else
+      _not_claims -> Repo.one(from d in DeploymentIdentity, where: d.id == ^id, select: {d, nil})
+    end
   end
 
   defp trusts(%Application{id: id}, removed?) do

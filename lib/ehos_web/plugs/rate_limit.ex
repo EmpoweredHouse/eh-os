@@ -17,8 +17,7 @@ defmodule EhosWeb.Plugs.RateLimit do
 
   @impl true
   def call(%{assigns: %{current_scope: scope}} = conn, %{name: name} = opts) do
-    # A person, or an application's workload (D-81).
-    id = (scope.person || scope.workload).id
+    id = counted(conn, scope)
 
     %{limit: limit, window_ms: window_ms} =
       Map.merge(
@@ -48,4 +47,11 @@ defmodule EhosWeb.Plugs.RateLimit do
         |> halt()
     end
   end
+
+  # A person, or an application's workload (D-81), by its principal; a pipeline (D-110) by its
+  # credential, since every job of a repository acts as one identity and twenty pull requests'
+  # jobs would otherwise use up each other's allowance.
+  defp counted(_conn, %{person: %{id: id}}), do: id
+  defp counted(_conn, %{workload: %{id: id}}), do: id
+  defp counted(conn, %{deployment_identity: %{}}), do: "credential:#{conn.assigns.credential_jti}"
 end

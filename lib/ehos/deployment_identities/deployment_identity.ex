@@ -52,6 +52,8 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
     field :created_by_id, :binary_id
     field :removed_at, :utc_datetime
     field :removed_by_id, :binary_id
+    # The person a credential of the identity acts for, set when a call is admitted, never stored.
+    field :on_behalf_of, :any, virtual: true
 
     timestamps(type: :utc_datetime, updated_at: false)
   end

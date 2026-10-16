@@ -32,7 +32,14 @@ GitHub (`docs/releases.md`).
       manager who is not them confirms it, on the new **GitHub accounts** page (`/github-accounts`,
       linked from **My roles**) or through `/api/v1/me/github-accounts` and
       `/api/v1/github-accounts`. Recorded as `github_account.claim`, `.confirm` and `.remove`.
-    - **Not yet:** what the credential may call comes next, so no route accepts it for now.
+    - **What the credential may call:** making, extending, removing and reading an ephemeral
+      environment of its application, previewing and deploying there, following its deployments,
+      and `GET /api/v1`. Every other route answers 403, recorded with the identity and the person.
+      Production, another application and every capability but deploying are refused by
+      `Ehos.Authority` too. Each call is checked: a trust removed, the person disabled or
+      unlinked, or their deploy binding gone refuses it at once (401 `revoked`). A deployment it
+      makes is the person's (`deployed_by`), through the identity (`deployed_through`), so four
+      eyes keeps that person from approving its promotion.
 
 - **Promotion to production.** A candidate is a deployment that is active in an ephemeral
   environment of its application. It is promoted to a production environment through

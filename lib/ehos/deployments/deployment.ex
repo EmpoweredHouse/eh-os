@@ -51,6 +51,8 @@ defmodule Ehos.Deployments.Deployment do
     # D-68: the public JWK the operator last reported for the application's workload there.
     field :client_key, :map
     belongs_to :deployed_by, Principal
+    # D-110: the deployment identity a pipeline decided it through, for deployed_by; nil by hand.
+    belongs_to :deployed_through, Principal
     # D-105: a production deployment decided from an approved promotion names it.
     has_one :promotion, Ehos.Promotions.Promotion, foreign_key: :deployment_id
 

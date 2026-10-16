@@ -23,31 +23,42 @@ defmodule EhosWeb.Plugs.APIAuth do
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Credentials
+  alias Ehos.DeploymentIdentities
   alias Ehos.Workloads
   alias Ehos.Workloads.Workload
 
   @impl true
-  def init(opts), do: %{workloads: Keyword.get(opts, :workloads, false)}
+  def init(opts) do
+    %{
+      workloads: Keyword.get(opts, :workloads, false),
+      deployment_identities: Keyword.get(opts, :deployment_identities, false)
+    }
+  end
 
   @impl true
-  def call(conn, %{workloads: workloads?}) do
+  def call(conn, admits) do
     with {:ok, token} <- bearer(conn),
          {:ok, claims} <- Credentials.verify(token, "ehos"),
-         {:ok, scope} <- principal(conn, claims, workloads?) do
+         {:ok, scope} <- principal(conn, claims, admits) do
       # D-97: what is held open past the request, a tail of the logs, ends with the credential.
       conn
       |> assign(:current_scope, scope)
       |> assign(:credential_expires_at, claims["exp"])
+      |> assign(:credential_jti, claims["jti"])
     else
-      {:error, :workload} -> forbidden(conn)
-      {:error, reason} -> refuse(conn, reason)
+      {:error, reason} when reason in [:workload, :deployment_identity] ->
+        forbidden(conn, reason)
+
+      {:error, reason} ->
+        refuse(conn, reason)
     end
   end
 
-  # A person, or, by the same claims, a workload (D-81): the subject is one or the other.
-  defp principal(conn, %{"sub" => id} = claims, workloads?) do
+  # A person, or, by the same claims, a workload (D-81) or a deployment identity (D-110): the
+  # subject is one of them.
+  defp principal(conn, %{"sub" => id} = claims, admits) do
     case Workloads.fetch(id) do
-      %Workload{} = workload when workloads? ->
+      %Workload{} = workload when admits.workloads ->
         {:ok, Scope.workload(workload)}
 
       %Workload{} = workload ->
@@ -60,8 +71,48 @@ defmodule EhosWeb.Plugs.APIAuth do
         {:error, :workload}
 
       nil ->
-        with {:ok, person} <- person(conn, claims), do: {:ok, Scope.api(person)}
+        person_or_identity(conn, claims, admits)
     end
+  end
+
+  # A pipeline's credential names the client EHOS reserves for it, which EHOS signs, so a person's
+  # call is never looked up as an identity's.
+  defp person_or_identity(conn, claims, admits) do
+    if DeploymentIdentities.credential?(claims) do
+      case DeploymentIdentities.admitted(claims) do
+        :not_an_identity -> {:error, :unknown_principal}
+        admitted -> identity(conn, claims, admitted, admits.deployment_identities)
+      end
+    else
+      with {:ok, person} <- person(conn, claims), do: {:ok, Scope.api(person)}
+    end
+  end
+
+  # D-110: admitted only by a pipeline that says so, and only while its trust, its person, their
+  # GitHub account and their capability hold, checked on each call; a refusal is recorded with the
+  # identity and the person it acted for.
+  defp identity(_conn, _claims, {:ok, identity}, true),
+    do: {:ok, Scope.deployment_identity(%{identity | on_behalf_of: nil}, identity.on_behalf_of)}
+
+  defp identity(conn, claims, {:ok, identity}, false) do
+    _ = refused_identity(conn, claims, identity, identity.on_behalf_of, :forbidden)
+    {:error, :deployment_identity}
+  end
+
+  defp identity(conn, claims, {:error, :revoked, identity}, _admits) do
+    _ = refused_identity(conn, claims, identity, identity.on_behalf_of, :revoked)
+    {:error, :revoked}
+  end
+
+  defp refused_identity(conn, claims, identity, person, reason) do
+    Audit.refused(
+      Scope.deployment_identity(%{identity | on_behalf_of: nil}, person),
+      "api.call",
+      reason,
+      scope: {:application, identity.application_id},
+      subject_id: identity.id,
+      details: request(conn, claims)
+    )
   end
 
   # RFC 6750: the scheme is case-insensitive, and there is exactly one credential.
@@ -103,10 +154,10 @@ defmodule EhosWeb.Plugs.APIAuth do
   end
 
   # Each refusal as `{"error", "message"}`, in docs/refusals.md's words (#314, #328).
-  defp forbidden(conn) do
+  defp forbidden(conn, reason) do
     conn
     |> put_status(:forbidden)
-    |> refusal(:workload)
+    |> refusal(reason)
   end
 
   defp refuse(conn, :missing) do
@@ -155,4 +206,14 @@ defmodule EhosWeb.Plugs.APIAuth do
     do: "This installation does not know who your credential names. Sign in again."
 
   defp message(:workload), do: "An application's credential may only read the people."
+
+  defp message(:deployment_identity),
+    do:
+      "A pipeline's credential may only make, deploy to and remove its application's ephemeral " <>
+        "environments."
+
+  defp message(:revoked),
+    do:
+      "This pipeline's credential no longer holds: its trust was removed, or the person it acts " <>
+        "for was disabled, unlinked from the GitHub account, or lost ehos.application.deploy."
 end

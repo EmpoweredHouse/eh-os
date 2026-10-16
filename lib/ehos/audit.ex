@@ -271,6 +271,7 @@ defmodule Ehos.Audit do
 
   defp row(scope, action, outcome, reason, entry) do
     {application_id, environment_id} = ids(Keyword.get(entry, :scope, :platform))
+    entry = acting_for(scope, entry)
 
     %Event{
       actor_id: actor_id(scope),
@@ -285,6 +286,12 @@ defmodule Ehos.Audit do
       details: Keyword.get(entry, :details, %{})
     }
   end
+
+  # D-110: a deployment identity's row names the person it acted for.
+  defp acting_for(%Scope{deployment_identity: %{}, on_behalf_of: %{id: id}}, entry),
+    do: Keyword.update(entry, :details, %{"on_behalf_of" => id}, &Map.put(&1, "on_behalf_of", id))
+
+  defp acting_for(_scope, entry), do: entry
 
   # D-81: a workload acts as itself, with no person.
   defp actor_id(%Scope{person: %{id: id}}), do: id

@@ -1,0 +1,409 @@
+defmodule EhosWeb.DeploymentIdentityAPITest do
+  # D-110 (#530): what a pipeline's credential may call. It is admitted only on the routes that make,
+  # extend, remove and read its application's ephemeral environments and deploy there, kept there by
+  # Ehos.Authority, checked on each call, and refused everywhere else with a row; a workload's
+  # credential is refused where it is admitted (FM-17). A candidate it deploys is the person's, who
+  # may then not approve its promotion.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.GitHubTokenFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Authority
+  alias Ehos.Credentials
+  alias Ehos.DeploymentIdentities
+  alias Ehos.DeploymentIdentities.{DeploymentIdentity, GitHubAccount}
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments
+  alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.Promotions
+  alias Ehos.Repo
+  alias Ehos.SignIn
+
+  @moduletag evidence: "D-110"
+  @moduletag :capture_log
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    stub(ClusterMock, :apply_application, fn _name -> :ok end)
+    stub(ClusterMock, :apply_deployment, fn _spec -> :ok end)
+    stub(Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    stub(Environments.ClusterMock, :apply_environment, fn _environment -> :ok end)
+    stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    production = environment_fixture(%{type: "production"})
+    default_binding_fixture(production, resource_fixture(serves: :production))
+    {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v2))
+    {:ok, _} = Applications.activate(admin, version, production)
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+    template = "sandbox-#{System.unique_integer([:positive])}"
+    {:ok, created} = Templates.create(admin, %{"name" => template})
+    {:ok, _} = Templates.bind(admin, created, resource_fixture(serves: :non_production))
+
+    repository_id = System.unique_integer([:positive])
+    actor_id = System.unique_integer([:positive])
+
+    {:ok, trust} =
+      DeploymentIdentities.trust(admin, application.name, %{
+        "repository" => "EmpoweredHouse/ledger",
+        "repository_owner_id" => 101,
+        "repository_id" => repository_id,
+        "refs" => ["refs/pull/*/merge"]
+      })
+
+    grace = person_fixture()
+    bind_role(grace, "ehos.application_administrator", {:application, application.id})
+    bind_role(grace, "ehos.process_owner", {:application, application.id})
+    now = DateTime.utc_now(:second)
+
+    link =
+      Repo.insert!(%GitHubAccount{
+        person_id: grace.id,
+        github_id: actor_id,
+        login: "grace",
+        claimed_at: now,
+        confirmed_at: now,
+        confirmed_by_id: administrator.id
+      })
+
+    c = %{
+      admin: admin,
+      administrator: administrator,
+      application: application,
+      production: production,
+      template: template,
+      trust: trust,
+      grace: grace,
+      link: link,
+      repository_id: repository_id,
+      actor_id: actor_id
+    }
+
+    Map.put(c, :credential, credential(c))
+  end
+
+  defp credential(c) do
+    claims =
+      claims(%{
+        "repository_id" => to_string(c.repository_id),
+        "actor_id" => to_string(c.actor_id)
+      })
+
+    {:ok, %{"access_token" => credential}} =
+      SignIn.token(%{
+        "grant_type" => "urn:ietf:params:oauth:grant-type:token-exchange",
+        "client_id" => "github-actions",
+        "subject_token" => token(claims),
+        "subject_token_type" => "urn:ietf:params:oauth:token-type:id_token",
+        "audience" => "ehos"
+      })
+
+    credential
+  end
+
+  defp as(conn, credential) do
+    conn
+    |> put_req_header("authorization", "Bearer #{credential}")
+    |> put_req_header("content-type", "application/json")
+  end
+
+  defp ephemeral(c, name \\ nil) do
+    name = name || "pr-#{System.unique_integer([:positive])}"
+
+    conn =
+      build_conn()
+      |> as(c.credential)
+      |> post(~p"/api/v1/environments", %{
+        name: name,
+        type: "ephemeral",
+        application: c.application.name,
+        template: c.template
+      })
+
+    {conn, name}
+  end
+
+  defp deploy(c, environment) do
+    build_conn()
+    |> as(c.credential)
+    |> post(
+      "/api/v1/deployments?" <> URI.encode_query(%{environment: environment, image: @image}),
+      File.read!(@v2)
+    )
+  end
+
+  defp api_calls(c),
+    do:
+      Repo.all(
+        from e in Event,
+          where: e.action == "api.call" and e.subject_id == ^c.trust.id,
+          order_by: e.occurred_at
+      )
+
+  describe "on the routes it may call" do
+    test "it makes an ephemeral environment, deploys a candidate there and removes it, each the person's",
+         c do
+      {conn, name} = ephemeral(c)
+      assert %{"environment" => %{"name" => ^name}} = json_response(conn, 201)
+      environment = Repo.get_by!(Environment, name: name)
+      assert environment.created_by_id == c.grace.id
+
+      assert %{"deployment" => id} = json_response(deploy(c, name), 201)
+      deployment = Repo.get!(Deployment, id)
+      assert deployment.deployed_by_id == c.grace.id
+      assert deployment.deployed_through_id == c.trust.id
+
+      read = build_conn() |> as(c.credential) |> get(~p"/api/v1/environments/#{name}")
+      assert %{"environment" => %{"name" => ^name}} = json_response(read, 200)
+
+      history =
+        build_conn()
+        |> as(c.credential)
+        |> get(~p"/api/v1/applications/#{c.application.name}/environments/#{name}/deployments")
+
+      assert json_response(history, 200)
+
+      removed =
+        build_conn()
+        |> as(c.credential)
+        |> delete(~p"/api/v1/environments/#{name}?confirm=#{name}")
+
+      assert json_response(removed, 200)
+
+      # Each decision is the identity's, naming the person it acted for.
+      assert %Event{actor_id: actor, details: %{"on_behalf_of" => person}} =
+               Repo.one!(
+                 from e in Event,
+                   where: e.action == "environment.create" and e.outcome == :allowed,
+                   order_by: [desc: e.occurred_at],
+                   limit: 1
+               )
+
+      assert actor == c.trust.id and person == c.grace.id
+    end
+
+    test "it says what this EHOS offers", c do
+      assert build_conn() |> as(c.credential) |> get(~p"/api/v1") |> json_response(200)
+    end
+
+    test "production is refused it, deployed to, read or removed", c do
+      production = c.production.name
+
+      assert %{"error" => "promotion_required"} = json_response(deploy(c, production), 409)
+
+      read = build_conn() |> as(c.credential) |> get(~p"/api/v1/environments/#{production}")
+      assert json_response(read, 404)
+
+      history =
+        build_conn()
+        |> as(c.credential)
+        |> get(
+          ~p"/api/v1/applications/#{c.application.name}/environments/#{production}/deployments"
+        )
+
+      assert json_response(history, 403)
+
+      removed =
+        build_conn()
+        |> as(c.credential)
+        |> delete(~p"/api/v1/environments/#{production}?confirm=#{production}")
+
+      assert json_response(removed, 403)
+      assert Repo.get!(Environment, c.production.id).removed_at == nil
+    end
+
+    test "another application's ephemeral environment is refused it", c do
+      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "other"))
+      other = Repo.get!(Ehos.Applications.Application, other.application_id)
+
+      conn =
+        build_conn()
+        |> as(c.credential)
+        |> post(~p"/api/v1/environments", %{
+          name: "pr-other",
+          type: "ephemeral",
+          application: other.name,
+          template: c.template
+        })
+
+      assert json_response(conn, 403)
+
+      production =
+        build_conn()
+        |> as(c.credential)
+        |> post(~p"/api/v1/environments", %{name: "prod-2", type: "production"})
+
+      assert json_response(production, 403)
+    end
+  end
+
+  describe "everywhere else" do
+    test "it is refused with 403, and the refusal names the identity and the person", c do
+      for path <- [
+            ~p"/api/v1/promotions",
+            ~p"/api/v1/applications/#{c.application.name}/promotions",
+            ~p"/api/v1/applications/#{c.application.name}/deployment-trusts",
+            ~p"/api/v1/applications/#{c.application.name}/environments/#{c.production.name}/secrets",
+            ~p"/api/v1/role-bindings",
+            ~p"/api/v1/environments",
+            ~p"/api/v1/me/roles",
+            ~p"/api/v1/github-accounts"
+          ] do
+        conn = build_conn() |> as(c.credential) |> get(path)
+        assert %{"error" => "deployment_identity"} = json_response(conn, 403), path
+      end
+
+      assert [row | _] = api_calls(c)
+      assert row.outcome == :refused and row.reason == "forbidden"
+      assert row.actor_id == c.trust.id
+      assert row.details["on_behalf_of"] == c.grace.id
+    end
+
+    @tag evidence: "FM-17"
+    test "it is refused where a workload's credential is admitted", c do
+      conn = build_conn() |> as(c.credential) |> get(~p"/api/v1/people")
+      assert %{"error" => "deployment_identity"} = json_response(conn, 403)
+    end
+
+    @tag evidence: "FM-17"
+    test "a workload's credential is refused where it is admitted", c do
+      workload = Ehos.Workloads.ensure!(c.application.id, c.production.id)
+      {:ok, %{token: token}} = Credentials.issue_for_workload(workload, "ledger/production")
+
+      {conn, _name} = ephemeral(%{c | credential: token})
+      assert json_response(conn, 403)
+      assert json_response(deploy(%{c | credential: token}, c.production.name), 403)
+    end
+
+    test "at /oauth it is no person's", c do
+      stub(Ehos.SignIn.ClientsMock, :fetch, fn _id -> :error end)
+
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{c.credential}")
+        |> get("/oauth/userinfo")
+
+      assert conn.status == 401
+    end
+  end
+
+  describe "checked on each call" do
+    defp refused_now(c) do
+      {conn, _name} = ephemeral(c)
+      assert %{"error" => "revoked"} = json_response(conn, 401)
+      assert Enum.any?(api_calls(c), &(&1.reason == "revoked"))
+    end
+
+    test "after its trust is removed", c do
+      {:ok, _} = DeploymentIdentities.untrust(c.admin, c.application.name, c.trust.id)
+      refused_now(c)
+    end
+
+    test "after its person is disabled", c do
+      Repo.update_all(from(p in Ehos.Accounts.Person, where: p.id == ^c.grace.id),
+        set: [disabled_at: DateTime.utc_now(:second)]
+      )
+
+      refused_now(c)
+    end
+
+    test "after its person's GitHub account is unlinked", c do
+      Repo.update_all(from(g in GitHubAccount, where: g.id == ^c.link.id),
+        set: [removed_at: DateTime.utc_now(:second)]
+      )
+
+      refused_now(c)
+    end
+
+    test "after its person loses ehos.application.deploy", c do
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding,
+          where: b.principal_id == ^c.grace.id and b.role == "ehos.application_administrator"
+      )
+
+      refused_now(c)
+    end
+  end
+
+  test "the person a candidate it deployed is attributed to may not approve its promotion", c do
+    {_conn, name} = ephemeral(c)
+    %{"deployment" => id} = json_response(deploy(c, name), 201)
+    Repo.update_all(from(d in Deployment, where: d.id == ^id), set: [state: :active])
+
+    requester = person_fixture()
+    bind_role(requester, "ehos.application_administrator", {:application, c.application.id})
+
+    {:ok, promotion} =
+      Promotions.request(Scope.for_person(requester), c.application.name, id, c.production.name)
+
+    assert {:error, :self_approval} =
+             Promotions.approve(Scope.for_person(c.grace), promotion.id)
+  end
+
+  describe "Ehos.Authority, the second lock" do
+    setup c do
+      identity = %{Repo.get!(DeploymentIdentity, c.trust.id) | on_behalf_of: c.grace}
+      %{identity: identity}
+    end
+
+    test "fails closed: nothing in the catalogue but deploying and registering, anywhere", c do
+      for %{name: capability} <- Authority.catalogue(),
+          capability not in ["ehos.application.deploy", "ehos.application.register"],
+          scope <- [
+            :platform,
+            {:application, c.application.id},
+            {:application, c.application.id, c.production.id}
+          ] do
+        refute Authority.allowed?(c.identity, capability, scope),
+               "#{capability} at #{inspect(scope)}"
+      end
+    end
+
+    test "never production, never the whole platform, never another application", c do
+      for capability <- ["ehos.application.deploy", "ehos.application.register"] do
+        refute Authority.allowed?(c.identity, capability, :platform)
+
+        refute Authority.allowed?(
+                 c.identity,
+                 capability,
+                 {:application, c.application.id, c.production.id}
+               )
+
+        refute Authority.allowed?(c.identity, capability, {:application, Ecto.UUID.generate()})
+      end
+
+      assert Authority.allowed?(
+               c.identity,
+               "ehos.application.deploy",
+               {:application, c.application.id}
+             )
+    end
+
+    test "a check that reads only the scope's person refuses it", c do
+      scope = Scope.deployment_identity(c.identity, c.grace)
+      assert is_nil(scope.person)
+
+      refute Authority.allowed?(
+               scope.person,
+               "ehos.application.deploy",
+               {:application, c.application.id}
+             )
+    end
+  end
+end

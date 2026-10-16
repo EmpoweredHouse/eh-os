@@ -173,7 +173,7 @@ defmodule Ehos.Environments do
              changeset
              |> Ecto.Changeset.put_change(:application_id, application.id)
              |> Ecto.Changeset.put_change(:template_id, template.id)
-             |> Ecto.Changeset.put_change(:created_by_id, scope.person.id)
+             |> Ecto.Changeset.put_change(:created_by_id, Scope.acting_person(scope).id)
              |> Ecto.Changeset.put_change(:expires_at, expires_at)
              |> Ecto.Changeset.put_change(:quota, quota)
              |> Ecto.Changeset.put_change(:limits, limits)
@@ -232,13 +232,18 @@ defmodule Ehos.Environments do
 
   defp application_named(_name), do: nil
 
-  defp deploys(%Scope{person: %{} = person}, application) do
-    if Authority.allowed?(person, @deploy, {:application, application.id}),
-      do: :ok,
-      else: {:error, :forbidden}
-  end
+  # A person, or a deployment identity, which Ehos.Authority allows only its own application (D-110).
+  defp deploys(scope, application) do
+    case Scope.principal(scope) do
+      nil ->
+        {:error, :forbidden}
 
-  defp deploys(_scope, _application), do: {:error, :forbidden}
+      principal ->
+        if Authority.allowed?(principal, @deploy, {:application, application.id}),
+          do: :ok,
+          else: {:error, :forbidden}
+    end
+  end
 
   # Held to share until the environment is made, so a template removed or changed meanwhile is
   # waited for or seen, and what is copied is what the template holds when it commits.
@@ -926,10 +931,20 @@ defmodule Ehos.Environments do
     with :ok <- may_read(scope, "environment.read") do
       case get_environment_by_name(name) do
         nil -> {:error, :not_found}
-        environment -> {:ok, environment}
+        environment -> visible(scope, environment)
       end
     end
   end
+
+  # D-110: a deployment identity reads only its application's ephemeral environments; any other is
+  # none to it.
+  defp visible(%Scope{deployment_identity: %{application_id: app}}, environment) do
+    if environment.type == :ephemeral and environment.application_id == app,
+      do: {:ok, environment},
+      else: {:error, :not_found}
+  end
+
+  defp visible(_scope, environment), do: {:ok, environment}
 
   @doc """
   `:ok` when `scope` holds one of D-82's platform capabilities anywhere, which open the platform's
@@ -940,7 +955,7 @@ defmodule Ehos.Environments do
   def may_read(scope, action) do
     [first | others] = capabilities = Authority.platform_capabilities()
 
-    if Authority.holds_any?(scope && scope.person, capabilities) do
+    if Authority.holds_any?(Scope.principal(scope), capabilities) do
       :ok
     else
       _ =

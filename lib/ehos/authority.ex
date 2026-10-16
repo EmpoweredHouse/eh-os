@@ -21,11 +21,13 @@ defmodule Ehos.Authority do
   alias Ehos.Accounts.{Person, Principal}
   alias Ehos.Agents.Agent
   alias Ehos.Authority.RoleBinding
+  alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.Environments.Environment
   alias Ehos.Repo
 
   @type capability :: String.t()
   @type role :: String.t()
-  @type principal :: Person.t() | Agent.t() | Principal.t()
+  @type principal :: Person.t() | Agent.t() | Principal.t() | DeploymentIdentity.t()
   @type scope ::
           :platform
           | {:application, Ecto.UUID.t()}
@@ -166,6 +168,8 @@ defmodule Ehos.Authority do
                   end)
 
   @administrator "ehos.administrator"
+  # D-110: all a deployment identity may ever be allowed.
+  @identity_capabilities ["ehos.application.deploy", "ehos.application.register"]
 
   defguardp is_principal(principal)
             when is_struct(principal, Person) or is_struct(principal, Agent) or
@@ -212,6 +216,9 @@ defmodule Ehos.Authority do
   def holds_any?(principal, capabilities) when is_principal(principal),
     do: Enum.any?(capabilities, &(scopes(principal, &1) != []))
 
+  def holds_any?(%DeploymentIdentity{} = identity, capabilities),
+    do: Enum.any?(capabilities, &(scopes(identity, &1) != []))
+
   @doc "Whether `role` may be bound only at the whole platform (D-80)."
   @spec platform_only?(role()) :: boolean()
   def platform_only?(role), do: role in @platform_only_roles
@@ -242,6 +249,15 @@ defmodule Ehos.Authority do
     false
   end
 
+  # D-110: a deployment identity holds no role. It is allowed deploying, and registering the
+  # authority a first deployment puts in force (D-52), on its own application, and in an
+  # environment only an ephemeral one of it; never anything else, anywhere else; and only while the
+  # person it acts for holds the same there.
+  def allowed?(%DeploymentIdentity{} = identity, capability, scope) do
+    capability in @identity_capabilities and identity_reaches?(identity, capability, scope) and
+      allowed?(identity.on_behalf_of, capability, scope)
+  end
+
   def allowed?(%{id: principal_id} = principal, capability, scope) when is_principal(principal) do
     Repo.exists?(from b in granting(principal_id, capability), where: ^containing(scope)) and
       within_owner?(principal, capability, scope)
@@ -263,6 +279,46 @@ defmodule Ehos.Authority do
     end
   end
 
+  # A person's scope as the identity may use it: the whole platform is its own application; its
+  # own application, or an environment of it, as it is; another application, nothing.
+  defp within_identity(%DeploymentIdentity{application_id: app}, :platform),
+    do: [{:application, app}]
+
+  defp within_identity(%DeploymentIdentity{application_id: app}, {:application, app} = scope),
+    do: [scope]
+
+  defp within_identity(
+         %DeploymentIdentity{application_id: app},
+         {:application, app, _env} = scope
+       ),
+       do: [scope]
+
+  defp within_identity(_identity, _scope), do: []
+
+  # Deploying at its application, to make an ephemeral environment of it (D-98); deploying and
+  # registering in an environment only when it is an ephemeral one of its application, not removed.
+  defp identity_reaches?(
+         %DeploymentIdentity{application_id: app},
+         "ehos.application.deploy",
+         {:application, app}
+       ),
+       do: true
+
+  defp identity_reaches?(
+         %DeploymentIdentity{application_id: app},
+         _capability,
+         {:application, app, env}
+       ) do
+    Repo.exists?(
+      from e in Environment,
+        where:
+          e.id == ^env and e.type == :ephemeral and e.application_id == ^app and
+            is_nil(e.removed_at)
+    )
+  end
+
+  defp identity_reaches?(_identity, _capability, _scope), do: false
+
   defp within_owner?(principal, capability, scope) do
     case owner(principal) do
       nil -> true
@@ -280,6 +336,19 @@ defmodule Ehos.Authority do
   def scopes(nil, capability) do
     _ = capability!(capability)
     []
+  end
+
+  # D-110: what the person it acts for holds, narrowed to where the identity may act.
+  def scopes(%DeploymentIdentity{} = identity, capability) do
+    if capability!(capability) in @identity_capabilities do
+      identity.on_behalf_of
+      |> scopes(capability)
+      |> Enum.flat_map(&within_identity(identity, &1))
+      |> Enum.filter(&identity_reaches?(identity, capability, &1))
+      |> Enum.uniq()
+    else
+      []
+    end
   end
 
   def scopes(%{id: principal_id} = principal, capability) when is_principal(principal) do

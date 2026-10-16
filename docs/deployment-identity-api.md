@@ -161,3 +161,46 @@ A run is `{"exchange", "github_id", "login", "repository", "ref", "event_name", 
 
 An account is `{"id", "person_id", "github_id", "login", "claimed_at", "confirmed_at",
 "confirmed_by_id", "removed_at"}`. Once an account is removed, its next run is refused.
+
+## What the credential may call
+
+A pipeline's credential is admitted only on these routes, each also open to a person's credential
+as before:
+
+| Route | What the pipeline does with it |
+| --- | --- |
+| `POST /api/v1/environments` with `"type": "ephemeral"` | makes an ephemeral environment of its application from a template |
+| `POST /api/v1/environments/:name/extend` | extends one |
+| `DELETE /api/v1/environments/:name` | removes one, with its name as `confirm` |
+| `GET /api/v1/environments/:name` | reads one; any other environment is `not_found` to it |
+| `POST /api/v1/deployments`, `POST /api/v1/deployments/preview` | deploys a candidate there, or previews it |
+| `GET /api/v1/applications/:name/environments/:environment/deployments` | follows its deployments there |
+| `GET /api/v1` | what this EHOS offers |
+
+Every other route of `/api/v1` answers 403 `deployment_identity`, and the refusal is an `api.call`
+row naming the identity and the person it acts for. At `/oauth` it is no person's.
+
+**Two locks.** The router admits it on those routes alone. On them, `Ehos.Authority` allows a
+deployment identity only `ehos.application.deploy`, and `ehos.application.register` for a first
+deployment's authority (D-52), only on its application and in its application's ephemeral
+environments, and only while the person it acts for holds the same there. Production answers 409
+`promotion_required` and another application's environment 403, each recorded.
+
+**Checked on each call.** The identity, its trust, its person and the GitHub account the credential
+names are read together, then the person's `ehos.application.deploy` on the application. It is
+refused at once, 401 `revoked` and recorded, when:
+
+- its trust is removed;
+- its person is disabled;
+- the GitHub account is unlinked;
+- the person no longer holds `ehos.application.deploy` there.
+
+It is limited to 600 calls a minute per credential, not per identity, since every job of a
+repository acts as one identity.
+
+**What it leaves.**
+
+- A deployment it makes has `deployed_by` = the person and `deployed_through` = the identity.
+- An ephemeral environment it makes is the person's.
+- Every row it causes names the identity as its actor and the person as `on_behalf_of`.
+- Four eyes then keeps that person from approving the candidate's promotion (D-105).
