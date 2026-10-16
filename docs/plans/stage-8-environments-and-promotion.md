@@ -284,11 +284,11 @@ Tightened on 16 October 2026, when it started.
   each change recorded.
 - **The exchange**: GitHub's token verified and matched against the application's trusts, then a
   ten-minute credential of the new principal's kind (D-33).
-- **What the credential may do**: `env create`, `deploy` and `env remove` for an ephemeral
-  environment of its application; production, promotion, approval, secrets and every other
-  application refused.
-- **`ehosctl`** signs in with it non-interactively in CI: an issue in ehos-tools, and each route's
-  row in `docs/ehosctl.md`.
+- **What the credential may do**: create, extend and remove an ephemeral environment of its
+  application, preview and deploy a candidate there, and read them; production, promotion,
+  approval, secrets and every other application refused.
+- **`ehosctl`** exchanges the job's token non-interactively in CI, and sets trusts and GitHub
+  accounts: an issue in ehos-tools, and each route's row in `docs/ehosctl.md`.
 - **Tests**:
   - FM-17 both ways;
   - a token from another repository, another ref, a forged one, an expired one and one for another
