@@ -60,16 +60,19 @@ then verifies a credential signed with `previous.pem` until it expires, ten minu
 issued. Rotation is manual (D-33). With the generated secret, `ehos-governance-signing-keys`, or
 the one named in `governance.signingKeys.existingSecret`:
 
-1. Make the current key the previous one, and add a new current key (OpenSSL 1.1.1 or later):
+1. Make the current key the previous one, and add a new current key (OpenSSL 1.1.1 or later). The
+   secret is patched, not applied, so no copy of a key is left in its `last-applied-configuration`
+   annotation:
 
    ```bash
+   umask 077
+   dir=$(mktemp -d)
    kubectl -n ehos-system get secret ehos-governance-signing-keys \
-     -o jsonpath='{.data.current\.pem}' | base64 -d > previous.pem
-   test -s previous.pem   # stop here if the current key was not read
-   openssl genpkey -algorithm ed25519 -out current.pem
-   kubectl -n ehos-system create secret generic ehos-governance-signing-keys \
-     --from-file=current.pem --from-file=previous.pem --dry-run=client -o yaml \
-     | kubectl apply -f -
+     -o jsonpath='{.data.current\.pem}' | base64 -d > "$dir/previous.pem"
+   test -s "$dir/previous.pem"   # stop here if the current key was not read
+   openssl genpkey -algorithm ed25519 -out "$dir/current.pem"
+   kubectl -n ehos-system patch secret ehos-governance-signing-keys --type merge -p \
+     "{\"data\": {\"current.pem\": \"$(base64 < "$dir/current.pem" | tr -d '\n')\", \"previous.pem\": \"$(base64 < "$dir/previous.pem" | tr -d '\n')\"}}"
    ```
 
 2. Roll the governance plane out, so that it signs with the new key:
@@ -86,7 +89,7 @@ the one named in `governance.signingKeys.existingSecret`:
    kubectl -n ehos-system patch secret ehos-governance-signing-keys --type json \
      -p '[{"op": "remove", "path": "/data/previous.pem"}]'
    kubectl -n ehos-system rollout restart deployment/ehos-governance
-   rm current.pem previous.pem
+   rm -r "$dir"
    ```
 
 An upgrade in the middle of a rotation keeps both keys: the chart copies back every key the secret
