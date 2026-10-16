@@ -86,6 +86,9 @@ GitHub (`docs/releases.md`).
 - An ephemeral environment keeps the seed profile its template named when it was made, shown as
   `seed_profile` in `/api/v1/environments`; a later change to the template seeds it no differently
   (D-98, #468).
+- **Dropping a leaked signing key at once.** The chart's README says how to replace the key that
+  signs every credential without keeping the old one published, and what is refused afterwards
+  (D-33, D-104, #551).
 
 ### Changed
 
