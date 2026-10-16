@@ -166,6 +166,8 @@ defmodule Ehos.DeploymentIdentitiesTest do
         {%{"environments" => [nil]}, :environments},
         {%{"environments" => ["pre\u0085view"]}, :environments},
         {%{"environments" => ["pre\u200Fview"]}, :environments},
+        {%{"environments" => ["prod\u2028staging"]}, :environments},
+        {%{"refs" => ["refs/heads/a\u2029b"]}, :refs},
         {%{"repository_id" => 9_223_372_036_854_775_808}, :repository_id},
         {%{"repository_owner_id" => 99_999_999_999_999_999_999}, :repository_owner_id}
       ]

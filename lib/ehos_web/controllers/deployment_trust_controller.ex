@@ -4,8 +4,8 @@ defmodule EhosWeb.DeploymentTrustController do
   `EhosWeb.Plugs.APIAuth` has authenticated, by the same functions as the console's
   (`Ehos.DeploymentIdentities`):
 
-  - `GET /api/v1/applications/:name/deployment-trusts` lists the trusts in force, or every one
-    with `?removed=true`;
+  - `GET /api/v1/applications/:name/deployment-trusts` lists the trusts in force, and with
+    `?removed=true` also the 100 newest removed ones;
   - `POST /api/v1/applications/:name/deployment-trusts` sets one, from `repository` (`owner/name`),
     `repository_owner_id`, `repository_id`, `refs`, and, if any, `environments`, `ref_protected`
     and `workflow`;

@@ -33,9 +33,9 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
   @ref Regex.compile!("\\Arefs/#{@name}(?:/(?:\\*|#{@name}))+\\z")
   # A workflow is a file in .github/workflows.
   @workflow ~r/\A\.github\/workflows\/[A-Za-z0-9._-]+\.ya?ml\z/
-  # Control and formatting characters, bidirectional overrides among them, which would let one name
-  # read as another.
-  @invisible ~r/[\p{Cc}\p{Cf}]/u
+  # Control and formatting characters, bidirectional overrides among them, line and paragraph
+  # separators and private use, any of which would let one name read as another.
+  @invisible ~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]/u
 
   # D-37: the id is its principal's, set by Ehos.DeploymentIdentities when both are inserted.
   @primary_key {:id, :binary_id, autogenerate: false}

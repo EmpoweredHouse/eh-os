@@ -118,7 +118,7 @@ defmodule Ehos.DeploymentIdentities do
     end)
   end
 
-  # Under D-47's lock, shared, so the setter's own bindings cannot change while it decides, and
+  # Under D-47's lock, shared, so the setter's own bindings cannot change while it decides, then
   # the application's row, so two setters count its trusts one after the other.
   defp trusted(scope, app, at, attrs) do
     :ok = Authority.lock_bindings(:shared)
@@ -141,7 +141,8 @@ defmodule Ehos.DeploymentIdentities do
   end
 
   defp room(%Application{id: id}) do
-    _ = Repo.one!(from a in Application, where: a.id == ^id, select: a.id, lock: "FOR UPDATE")
+    # FOR NO KEY UPDATE, which a foreign key's check does not wait for (lock_application/1).
+    %Application{} = Applications.lock_application(id)
 
     in_force =
       Repo.aggregate(

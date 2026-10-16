@@ -80,6 +80,19 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
     end
   end
 
+  test "a trust past the application's fifty in force is refused as a conflict", c do
+    for id <- 1..50 do
+      body = Jason.encode!(%{@trust | "repository_id" => id})
+      conn = build_conn() |> as(c.administrator) |> post(path(c.application), body)
+      assert json_response(conn, 201)
+    end
+
+    body = Jason.encode!(%{@trust | "repository_id" => 51})
+    conn = build_conn() |> as(c.administrator) |> post(path(c.application), body)
+    assert %{"error" => "too_many_trusts", "message" => message} = json_response(conn, 409)
+    assert message =~ "remove one first"
+  end
+
   test "an id or an application the caller cannot set is refused", c do
     deployer = person_fixture()
     bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})
