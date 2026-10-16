@@ -59,8 +59,11 @@ EHOS is one image that starts in one of two roles
 ([D-26](adr/0026-one-image-two-roles.md)):
 
 - The **governance plane** serves the console and the API, signs people in, holds the governance
-  database, and writes the desired state as EHOS's cluster objects. In the cluster it writes
-  nothing but those objects ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)).
+  database, and writes the desired state as EHOS's cluster objects. Through the cluster's API it
+  writes nothing but those objects
+  ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)),
+  and it writes the values of secrets to OpenBao, which it cannot read
+  ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
 - The **operator** reads those objects and makes the cluster's own: namespaces, workloads,
   addresses, network rules and secrets. It opens no port.
 
@@ -95,8 +98,8 @@ Nothing is tried in production first. Someone who may deploy the application dep
 and taken down whole when it expires
 ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)).
 EHOS decides each **deployment** before it happens, and records the decision either way: whether
-the person may deploy there, whether a manifest that asks for new authority is also registered by
-someone who may, whether each of its needs is met by a **resource binding**, and whether its names
+the person may deploy there, whether a person whose manifest asks for new authority may also
+register it, whether its secrets resolve, whether each of its needs is met by a **resource binding**, and whether its names
 and addresses are its own. There it runs as a **candidate**, and EHOS hands back a link to try it.
 
 Production is reached only by **promotion**
@@ -154,7 +157,8 @@ A compromised governance plane is the case EHOS does not contain
 It holds the keys that sign every credential, so it can speak to any application as any person. It
 can deploy a workload that is given a secret's value or a database, and read them back through
 the logs it queries, though no interface of EHOS returns a value. EHOS's own record is written by
-the governance plane, so it shows nothing of what a compromised one did.
+the governance plane, so it cannot be trusted for what a compromised one did; OpenBao's audit, which
+the governance plane cannot write, can.
 [The governance plane's trust boundary](architecture/cross-cutting/governance-plane-trust.md) says
 what it reaches and what holds it back.
 
