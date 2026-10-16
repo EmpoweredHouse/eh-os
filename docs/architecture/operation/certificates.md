@@ -64,7 +64,9 @@ machine; on several it would cross the network
 - **No channel binding** until the database driver EHOS and its applications use supports it
   ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
 
-What a workload may expose to the outside, and at what address, has no mechanism yet ([G-19](../../ADR.md#g-19)).
+Which workloads are reachable from outside is decided by their public entries, one address each
+([D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)); what carries a caller's identity to a command, and any gateway in front of it, is still
+open ([G-19](../../ADR.md#g-19)).
 
 ## Where the detail is
 

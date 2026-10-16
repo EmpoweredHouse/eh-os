@@ -61,6 +61,10 @@ the application, by its pipeline, or by EHOS when it expires:
    It drops data only when the environment's object says it is ephemeral and the database role was
    made to be dropped. A resource binding keeps the schema's name until the data is gone.
 
+An ephemeral environment made before ephemeral environments belonged to an application, or by the
+release command, belongs to none. It is removed by someone holding `ehos.environment.manage` for the
+whole platform, only once nothing names it, and it never expires.
+
 Production's data is guarded by EHOS's code twice: the governance plane never asks for it to be
 dropped, and the operator refuses to drop it. The drop itself is a job the operator runs, as the
 schema's owner role, which no admission policy sees; an admission policy refuses only deleting a
@@ -76,7 +80,7 @@ by name, so a new environment of the same name accepts it until it expires, at m
   application was ever deployed can therefore never be removed
   ([#537](https://github.com/EmpoweredHouse/eh-os/issues/537)).
 - **`ehosctl` cannot remove an environment yet**: it does not send the name to be typed, so EHOS
-  refuses it ([EmpoweredHouse/ehos-tools#224](https://github.com/EmpoweredHouse/ehos-tools/issues/224)).
+  refuses it ([EmpoweredHouse/ehos-tools#256](https://github.com/EmpoweredHouse/ehos-tools/pull/256), open).
 - **One cluster.** Every environment is in the installation's own cluster; how one in another
   cluster would be realised is not designed ([G-22](../../ADR.md#g-22)).
 
