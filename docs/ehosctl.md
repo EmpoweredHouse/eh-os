@@ -55,9 +55,9 @@ words, starting with "None:".
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
-| POST | /api/v1/environments | `ehosctl env create` |
-| DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends the name typed as `confirm` from EmpoweredHouse/ehos-tools#224 (D-100) |
-| POST | /api/v1/environments/:name/extend | EmpoweredHouse/ehos-tools#224 |
+| POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98) |
+| DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
+| POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
 | GET | /api/v1/environments/:name | `ehosctl env show` |
 | GET | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
 | POST | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
