@@ -38,8 +38,9 @@ one's own activity is never refused.
 ```
 
 - `actor` is who acted, an agent's name saying whose agent it is, or null: a release command
-  (`via: release`) or nobody signed in.
-- `via` is the surface the decision came through: `console`, `api` or `release`.
+  (`via: release`), EHOS itself (`via: governance`), or nobody signed in.
+- `via` is the surface the decision came through: `console`, `api`, `release`, or `governance` for
+  what EHOS decided on its own, such as an expiry, a withdrawal or a secret's rotation.
 - `reason` is the code of a refusal, as [refusals.md](refusals.md) names it, or null for one
   allowed.
 - `application` and `environment` say where it was decided; null for the whole platform.

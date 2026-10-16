@@ -2,11 +2,77 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-03](../../ADR.md#d-03), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)
+**Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#61-what-gets-recorded).
+Two records, kept apart: **EHOS's audit record** of every decision EHOS takes, and **each
+application's own record** of what happened in it. Neither reads the other's ([D-03](../../ADR.md#d-03)).
+
+## EHOS's audit record
+
+Every decision EHOS takes is one row: who asked, through which surface, what was asked, which
+capability it needed, whether it was allowed and, if not, why ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). An allowed change is
+written in the same transaction as the change, so neither stands without the other; a refusal is
+written after the change is rolled back. What EHOS does on its own, an expiry, a withdrawal, a
+rotation, is recorded under no principal, and so is what the installation administrator does from
+the server; a pipeline's acts name the pipeline and the person it acted for.
+
+Reads are recorded when they are refused, and reading logs is recorded either way. Text a caller
+sent is cut to a short length, and a row keeps no email address its reader was not given ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)).
+Where refusals could come in a flood, from a pipeline's token exchanges for example, they are
+counted and recorded as one row a minute, with the count
+([where a permission stops something](../authority/enforcement-points.md#what-is-recorded), which
+also lists what is refused without a record).
+
+**Who reads it.** `ehos.audit.read`, within the scopes where it is held: the administrator of the
+whole platform, an application's administrators, and the platform operator role. Every person sees
+their own acts, and their agents', on their activity page, which needs no capability.
+
+**How it is protected.** EHOS's running server connects to its database as a role that may add rows
+and never change or delete them, and triggers refuse it again ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). That is all: the database's
+owner can drop the triggers and rewrite rows, and nothing afterwards would show it ([G-21](../../ADR.md#g-21)). Every
+start of EHOS's image runs its migrations as that owner
+([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)), and whoever can reach the database
+with the cluster's own access can too.
+
+**How long it is kept.** For as long as the governance database is: nothing deletes a row, and
+nothing backs the database up yet.
+
+## An application's own record
+
+Inside the application, in its own database, eh-os-contract keeps:
+
+- **its log of facts**, every fact with the command that caused it, who acted, and the version of
+  the contract that recorded it, written in the same transaction as the change ([D-03](../../ADR.md#d-03)); the log
+  refuses being changed;
+- **what became of each command**: accepted, refused by a rule, or failed;
+- **each decision on a call** to it, allowed or refused, with the capability and the contract's
+  version, written before the call goes on ([D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
+
+The log is also what the application publishes from: the facts other applications may read are read
+from it, with no separate table for them.
+
+Personal data in a fact is sealed per person, and erasing a person destroys the key, so the fact
+stays and its personal fields cannot be read.
+
+## Where what runs falls short
+
+- **No tamper evidence.** Neither record has a chain or a signature that would show a row changed
+  ([G-21](../../ADR.md#g-21)).
+- **An application's command and decision rows can be changed** by its own running code; only its
+  log refuses it
+  ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
+- **What the cluster does is recorded nowhere**: no installation keeps the cluster's audit log
+  ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
+- **A person's activity page leaves out what a pipeline did for them**
+  ([#555](https://github.com/EmpoweredHouse/eh-os/issues/555)).
+- **The log as the source of what is published** is the shape of D-41, which is proposed, not of
+  D-03's separate outbox.
+
+## Where the detail is
+
+Reading the audit record: [audit-api.md](../../audit-api.md). What a refusal says:
+[refusals.md](../../refusals.md). The application's tables: eh-os-contract's own documentation.
 
 Part of [Evidence](../evidence.md).

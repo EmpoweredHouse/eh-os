@@ -1,10 +1,69 @@
 # What a contract declares
 
-**Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](../../evidence/stage-6.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-15](../../ADR.md#d-15), [D-18](../../ADR.md#d-18), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)
+**Records:** [D-15](../../ADR.md#d-15), [D-18](../../ADR.md#d-18), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#12-what-the-contract-declares).
+**Known gaps:** [G-9](../../ADR.md#g-9), [G-16](../../ADR.md#g-16)
+
+A contract is written in eh-os-contract's language, inside the application, and says what the
+business agreed in a form code can be held to. EHOS reads one thing from it: what may be granted.
+
+## What it says
+
+- **The domain**: its parts, the people and systems that act in it, the personal data it holds, the
+  outside systems it depends on. The domain's name is the application's name in EHOS.
+- **What decides.** Units that hold state and the rules that guard it: each **command** a unit
+  accepts, who may issue it, the **facts** it records, and the reasons it refuses; the invariants
+  that must always hold, each with an example of a refusal; the states a thing moves through.
+- **What reacts.** Policies, effects on outside systems, and longer-running reactions to facts.
+- **What is read.** Read models and the **queries** over them, with who may ask.
+- **What is observed.** A **recording**: a fact a person observed rather than decided, and who may
+  enter it ([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)).
+- **What crosses to another application.** Facts published under the domain's name, and
+  subscriptions to another application's.
+- **Examples**: scenarios, each a history and the outcome it must give, which become tests.
+
+A **process** is declared in a module of its own: the stages it runs through, across one or several
+contracts, the promises it keeps and by when, and the role accountable for it
+([who gets told](../evidence/who-gets-told.md)).
+
+## What EHOS takes from it
+
+EHOS takes the **capabilities** and **roles**, through the
+[application manifest](application-manifest.md):
+
+- **A capability for each declaration a person may act on**: a command, a query or a recording whose
+  declaration names a human actor, named `<application>.<declaration>` ([D-15](../../ADR.md#d-15), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). It is
+  derived, never written by hand.
+- **A role for each human actor**, holding the capabilities that actor may use.
+- **Only under its own name.** An application declares only within its own namespace; the engine
+  refuses anything else when it compiles, and EHOS refuses a manifest whose names are not the
+  application's.
+
+Who may then use them is decided in EHOS, by role bindings, and enforced in the application, by the
+engine, from the credential ([where a permission stops something](../authority/enforcement-points.md),
+[D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
+
+## What EHOS does not check
+
+- **That a capability stands for a real declaration.** EHOS checks a manifest's names and shape,
+  not that a contract declares them; that rests on the generator
+  ([roles and capabilities](../authority/roles-and-capabilities.md)).
+- **Which kind of principal a declaration names.** A capability says which kinds of actor may use it;
+  EHOS shows that and enforces nothing of it.
+
+## Where what runs falls short
+
+- **Narrowing to rows is declared but not granted.** A command or query a contract narrows to some
+  rows is refused through EHOS, because EHOS issues no grant that carries the narrowing
+  ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
+- **Subscriptions reach no one.** The engine derives a subscription's capability, and EHOS takes
+  none; nothing enforces who may subscribe ([G-16](../../ADR.md#g-16)).
+
+## Where the detail is
+
+The contract's language: eh-os-contract's own documentation. The manifest it becomes:
+[manifest.md](../../manifest.md).
 
 Part of [The agreement](../agreement.md).

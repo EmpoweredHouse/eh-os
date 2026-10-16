@@ -65,37 +65,34 @@ concepts:
     area: agreement
     title: Where a contract comes from
     badge: open
-    records: [D-11, D-17]
+    records: [D-06, D-11, D-17]
     gaps: [G-11]
-    legacy: 11-where-the-contract-comes-from
   contract-declarations:
     area: agreement
     title: What a contract declares
     badge: built
-    records: [D-15, D-18, D-73]
-    stages: [4, 5]
-    legacy: 12-what-the-contract-declares
+    records: [D-15, D-18, D-43, D-73]
+    stages: [4, 5, 6]
+    gaps: [G-9, G-16]
   generated-outputs:
     area: agreement
     title: What is generated from a contract
     badge: built
     records: [D-11, D-12, D-17]
-    stages: [5]
-    legacy: 13-what-comes-out-of-it
+    stages: [6]
   application-manifest:
     area: agreement
     title: The application manifest
     badge: built
-    records: [D-32, D-38, D-52, D-75, D-76]
-    stages: [4, 5]
-    legacy: 13-what-comes-out-of-it
+    records: [D-32, D-38, D-52, D-75, D-76, D-112]
+    stages: [4, 5, 6, 11]
+    gaps: [G-17]
   contract-version:
     area: agreement
     title: A contract's versions and their approval
     badge: open
-    records: [D-17, D-105]
+    records: [D-06, D-17, D-105]
     gaps: [G-17]
-    legacy: contract-version
 
   # The application
   workload-kinds:
@@ -290,31 +287,27 @@ concepts:
     area: evidence
     title: What gets recorded
     badge: built
-    records: [D-03, D-39, D-46]
+    records: [D-03, D-34, D-39, D-43, D-46]
     stages: [4]
     gaps: [G-21]
-    legacy: 61-what-gets-recorded
   conformance:
     area: evidence
     title: Declared against observed
     badge: open
     records: [D-05, D-06, D-13]
-    gaps: [G-12, G-18]
-    legacy: 62-declared-against-observed
+    gaps: [G-7, G-12, G-18]
   who-gets-told:
     area: evidence
     title: Who gets told
     badge: decided
-    records: [D-18, D-06]
-    legacy: 63-who-gets-told
+    records: [D-06, D-18]
   when-something-breaks:
     area: evidence
     title: When something breaks
     badge: built
-    records: [D-14, D-34, D-65]
-    stages: [5]
+    records: [D-14, D-34, D-65, D-99]
+    stages: [4, 5, 9, 10, 15]
     gaps: [G-20]
-    legacy: 64-when-something-breaks
 
   # Across the areas
   where-state-lives:

@@ -329,7 +329,7 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 - **Logs**: what EHOS and the applications write is kept for seven days on the server's disk; past
   80% of the disk, the oldest days go first
   ([D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).
-  Reading them through EHOS is not built yet: until then, `kubectl logs` through the tunnel.
+  They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
