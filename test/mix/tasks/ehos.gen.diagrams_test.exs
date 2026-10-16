@@ -1,0 +1,88 @@
+defmodule Mix.Tasks.Ehos.Gen.DiagramsTest do
+  # Replaces the Mix shell, which is global.
+  use ExUnit.Case, async: false
+
+  alias Mix.Tasks.Ehos.Gen.Diagrams
+
+  @moduletag evidence: "D-107"
+  @moduletag :tmp_dir
+
+  setup %{tmp_dir: dir} do
+    Mix.shell(Mix.Shell.Process)
+    on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
+
+    sources = Path.join(dir, "diagrams")
+    out = Path.join(dir, "img")
+    File.mkdir_p!(sources)
+    File.cp!("docs/architecture/diagrams/context.svg", Path.join(sources, "context.svg"))
+
+    %{sources: sources, out: out, args: ["--sources", sources, "--out", out, "--skip-pages"]}
+  end
+
+  test "--check passes on the committed outputs, and writing them changes nothing" do
+    before = File.read!("docs/architecture/img/context.svg")
+
+    Diagrams.run(["--check"])
+    assert_received {:mix_shell, :info, ["1 diagrams in docs/architecture/img are up to date"]}
+
+    Diagrams.run([])
+    assert File.read!("docs/architecture/img/context.svg") == before
+  end
+
+  test "writes an output and the fonts' licences beside it", %{out: out, args: args} do
+    Diagrams.run(args)
+
+    assert File.read!(Path.join(out, "context.svg")) ==
+             File.read!("docs/architecture/img/context.svg")
+
+    assert File.exists?(Path.join(out, "OFL-albert-sans.txt"))
+    assert File.exists?(Path.join(out, "OFL-jetbrains-mono.txt"))
+  end
+
+  test "--check fails on an output edited by hand, and writing puts it back", %{
+    out: out,
+    args: args
+  } do
+    Diagrams.run(args)
+    output = Path.join(out, "context.svg")
+    committed = File.read!(output)
+    File.write!(output, String.replace(committed, "Governance plane", "Control plane"))
+
+    assert_raise Mix.Error, ~r/differ from their sources/, fn ->
+      Diagrams.run(["--check" | args])
+    end
+
+    Diagrams.run(args)
+    assert File.read!(output) == committed
+  end
+
+  test "fails on a source that holds what is refused", %{sources: sources, args: args} do
+    source = Path.join(sources, "context.svg")
+
+    File.write!(
+      source,
+      String.replace(File.read!(source), "</svg>", "<script>alert(1)</script></svg>")
+    )
+
+    assert_raise Mix.Error, ~r/context.svg holds the element <script>/, fn ->
+      Diagrams.run(args)
+    end
+  end
+
+  test "--check fails on an output with no source, and writing removes it", %{
+    out: out,
+    args: args
+  } do
+    Diagrams.run(args)
+    gone = Path.join(out, "gone.svg")
+    File.write!(gone, "")
+
+    assert_raise Mix.Error, ~r/gone.svg has no source/, fn ->
+      Diagrams.run(["--check" | args])
+    end
+
+    Diagrams.run(args)
+    refute File.exists?(gone)
+    Diagrams.run(["--check" | args])
+  end
+end

@@ -1,31 +1,60 @@
 defmodule Ehos.CITest do
   # D-74: CI skips the code jobs for a pull request of prose alone, and a page under docs/ that the
   # code reads is not prose. The workflow lists those pages by hand; this keeps the list whole.
+  # D-107: the architecture's pages, diagrams and records are listed apart, and start Check alone.
   use ExUnit.Case, async: true
 
   @workflow ".github/workflows/ci.yml"
 
   test "every page under docs/ that the code or its tests read is code to CI's filter" do
+    globs = listed_globs()
+
     assert read_pages() != []
-    assert read_pages() -- listed_pages() == []
+
+    assert Enum.reject(read_pages(), fn page -> Enum.any?(globs, &Regex.match?(&1, page)) end) ==
+             []
   end
 
-  # The pages named in `read_by_tests`: plain paths, or a brace pattern of two or more,
-  # docs/{ehos-yaml,manifest}.md. picomatch expands no brace without a comma.
-  defp listed_pages do
+  test "the architecture's files start the Check job, and not the jobs after it" do
+    %{"jobs" => jobs} = YamlElixir.read_from_file!(@workflow)
+
+    assert jobs["check"]["if"] =~ "needs.changes.outputs.architecture == 'true'"
+
+    for job <- ~w(conformance image cluster),
+        do: refute(jobs[job]["if"] =~ "outputs.architecture")
+  end
+
+  # The patterns in `read_by_tests` and `architecture`, each a plain path or one brace pattern of
+  # two or more: picomatch expands no brace without a comma, and with `predicate-quantifier:
+  # every` a file must match each pattern of a filter, so a filter holds one.
+  defp listed_globs do
     %{"jobs" => %{"changes" => %{"steps" => [%{"with" => %{"filters" => filters}}]}}} =
       YamlElixir.read_from_file!(@workflow)
 
-    %{"read_by_tests" => patterns} = YamlElixir.read_from_string!(filters)
+    filters = YamlElixir.read_from_string!(filters)
 
-    Enum.flat_map(patterns, &expand/1)
+    for name <- ~w(read_by_tests architecture),
+        pattern <- Map.fetch!(filters, name),
+        path <- expand(pattern),
+        do: glob(path)
   end
 
   defp expand(pattern) do
-    case Regex.run(~r/^docs\/\{([^}]+,[^}]+)\}\.md$/, pattern) do
-      [_, names] -> for name <- String.split(names, ","), do: Path.join("docs", name <> ".md")
+    case Regex.run(~r/^(.*)\{([^}]+,[^}]+)\}(.*)$/, pattern) do
+      [_, before, names, rest] -> for name <- String.split(names, ","), do: before <> name <> rest
       nil -> [pattern]
     end
+  end
+
+  # `**` is any path below, `*` any name; a path the code names may be a directory the glob covers.
+  defp glob(pattern) do
+    body =
+      pattern
+      |> Regex.escape()
+      |> String.replace("/\\*\\*", "(/.*)?")
+      |> String.replace("\\*", "[^/]*")
+
+    Regex.compile!("^" <> body <> "$")
   end
 
   # Every docs/ path a string literal in the code starts with, the applications under test/apps

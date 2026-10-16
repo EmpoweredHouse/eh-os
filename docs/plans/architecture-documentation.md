@@ -12,7 +12,7 @@ opened when the step starts. Everything the track opens goes under the
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, and the records that decide the method | ☑ D-106 and D-107 accepted by the user on 16 October 2026; the track's milestone opened | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519); PR #521 |
-| 1 · The diagram pipeline | ☐ | — |
+| 1 · The diagram pipeline | ◐ in review | [#522](https://github.com/EmpoweredHouse/eh-os/issues/522); PR #525; follow-up #526 |
 | 2 · The top page, the glossary, the maturity file, the area skeleton | ☐ | — |
 | 3 · Platform and ecosystem | ☐ | — |
 | 4 · Authority | ☐ | — |
@@ -24,11 +24,11 @@ opened when the step starts. Everything the track opens goes under the
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
 
-**Current:** step 0 is done. D-106 and D-107 are accepted, and the answers to the five questions
-are on [#519](https://github.com/EmpoweredHouse/eh-os/issues/519).
+**Current:** step 1, the diagram pipeline, on
+[#522](https://github.com/EmpoweredHouse/eh-os/issues/522). D-106 and D-107 are accepted, and the
+answers to the five questions are on [#519](https://github.com/EmpoweredHouse/eh-os/issues/519).
 
-**Next:** step 1, the diagram pipeline. Open its issue under the milestone first, by the
-`ehos-dev:stage-issue` skill.
+**Next:** step 2, the top page, the glossary and the skeleton.
 
 ## Context
 

@@ -1,0 +1,930 @@
+defmodule Ehos.Dev.Diagrams do
+  @moduledoc """
+  The architecture's diagrams (D-107): hand-laid SVG sources in `docs/architecture/diagrams/`,
+  written into `docs/architecture/img/` in `ehos_design`'s colours and fonts, light and dark.
+
+  A source is data, never code. It is refused before it is parsed when it is not UTF-8, carries a
+  DTD or holds a processing instruction, so it cannot pull a file from the machine that generates
+  it. After parsing it is held to a list of elements, attributes, classes and local references, to
+  the connector rules and to the budget. Its header names its title, its description, the glossary
+  words its parts' names use, and the names that are technical rather than words of the glossary:
+
+      <!-- title: EHOS runs beside the client's applications -->
+      <!-- desc: One sentence about what the diagram shows. -->
+      <!-- words: application, governance plane, operator -->
+      <!-- technical: Kubernetes, eh_os_contract -->
+      <svg viewBox="0 0 1000 680" xmlns="http://www.w3.org/2000/svg"> … </svg>
+
+  The output is written here, with every value escaped, never copied from the source as text.
+  """
+
+  require Record
+
+  Record.defrecordp(
+    :element,
+    :xmlElement,
+    Record.extract(:xmlElement, from_lib: "xmerl/include/xmerl.hrl")
+  )
+
+  Record.defrecordp(
+    :attribute,
+    :xmlAttribute,
+    Record.extract(:xmlAttribute, from_lib: "xmerl/include/xmerl.hrl")
+  )
+
+  Record.defrecordp(
+    :text,
+    :xmlText,
+    Record.extract(:xmlText, from_lib: "xmerl/include/xmerl.hrl")
+  )
+
+  @sources "docs/architecture/diagrams"
+  @outputs "docs/architecture/img"
+  @glossary "docs/ARCHITECTURE.md"
+  @licences ~w(OFL-albert-sans.txt OFL-jetbrains-mono.txt)
+
+  @elements ~w(svg g defs marker path line polyline polygon rect circle ellipse text tspan use)
+  @attributes ~w(class id x y x1 y1 x2 y2 cx cy r rx ry width height d points transform viewBox
+                 text-anchor marker-start marker-mid marker-end markerWidth markerHeight refX refY
+                 orient href xlink:href xmlns xmlns:xlink)
+  @references ~w(href xlink:href)
+  @marker_references ~w(marker-start marker-mid marker-end)
+
+  # The skin: each class, the tokens it takes, and the face its text is set in. A class not here is
+  # refused, so a part's look comes from its class alone.
+  @skin %{
+    "bg" => {"fill: var(--canvas)", nil},
+    "mask" => {"fill: var(--canvas)", nil},
+    "knock" => {"fill: var(--canvas)", nil},
+    "zone" => {"fill: var(--surface-1); stroke: var(--border-soft); stroke-width: 0.8", nil},
+    "zlabel" => {"fill: var(--text-tertiary); letter-spacing: 0.08em", {:mono, 500, 8}},
+    "n-focal" => {"fill: var(--accent-soft); stroke: var(--accent-ink); stroke-width: 1.2", nil},
+    "n-back" => {"fill: var(--surface-3); stroke: var(--text-primary); stroke-width: 1", nil},
+    "n-store" =>
+      {"fill: var(--border-faint); stroke: var(--text-secondary); stroke-width: 1", nil},
+    "n-shared" => {"fill: var(--surface-1); stroke: var(--text-tertiary); stroke-width: 1", nil},
+    "n-ext" => {"fill: var(--border-faint); stroke: var(--border-strong); stroke-width: 1", nil},
+    "chip" => {"fill: var(--surface-3); stroke: var(--border-soft); stroke-width: 1", nil},
+    "tag" => {"fill: none; stroke: var(--border-strong); stroke-width: 0.8", nil},
+    "tag-focal" => {"fill: none; stroke: var(--accent-ink); stroke-width: 0.8", nil},
+    "tagt" => {"fill: var(--text-tertiary); letter-spacing: 0.08em", {:mono, 500, 7}},
+    "tagt-focal" => {"fill: var(--accent-ink); letter-spacing: 0.08em", {:mono, 500, 7}},
+    "name" => {"fill: var(--text-primary); letter-spacing: -0.01em", {:sans, 500, 13}},
+    "chipt" => {"fill: var(--text-primary)", {:sans, 400, 11}},
+    "sub" => {"fill: var(--text-secondary)", {:mono, 400, 9.5}},
+    "arr" => {"fill: none; stroke: var(--text-secondary); stroke-width: 1.2", nil},
+    "uses" =>
+      {"fill: none; stroke: var(--text-tertiary); stroke-width: 1; stroke-dasharray: 4 3", nil},
+    "ring" => {"fill: none; stroke: var(--text-secondary); stroke-width: 1.2", nil},
+    "head" => {"fill: var(--text-secondary)", nil},
+    "lbl" => {"fill: var(--text-secondary); letter-spacing: 0.06em", {:mono, 500, 8.5}},
+    "badge" => {"fill: var(--text-primary)", nil},
+    "badget" => {"fill: var(--canvas)", {:mono, 500, 8}},
+    "rule" => {"stroke: var(--border-soft); stroke-width: 0.8", nil},
+    "keyt" => {"fill: var(--text-primary)", {:sans, 400, 11.5}},
+    "legt" => {"fill: var(--text-secondary)", {:sans, 400, 10}},
+    "eyes" => {"fill: var(--text-tertiary); letter-spacing: 0.08em", {:mono, 500, 8}},
+    "legend" => {"", nil},
+    "key" => {"", nil},
+    # Maturity (D-106) is a part's outline, never a connector's: a connector's dashes mean optional
+    # or asynchronous.
+    "m-building" => {"", nil},
+    "m-decided" => {"", nil},
+    "m-planned" => {"stroke-dasharray: 5 4", nil},
+    "m-idea" => {"stroke-dasharray: 2 4", nil},
+    "m-open" => {"stroke: var(--text-muted)", nil}
+  }
+
+  @parts ~w(n-focal n-back n-store n-shared n-ext)
+  @connectors ~w(arr uses ring)
+  @max_parts 9
+  @max_connectors 12
+
+  @faces %{
+    {:sans, 400} => {"Albert Sans", "albert-sans-latin-400-normal.woff2"},
+    {:sans, 500} => {"Albert Sans", "albert-sans-latin-500-normal.woff2"},
+    {:mono, 400} => {"JetBrains Mono", "jetbrains-mono-latin-400-normal.woff2"},
+    {:mono, 500} => {"JetBrains Mono", "jetbrains-mono-latin-500-normal.woff2"}
+  }
+
+  @tokens ~w(canvas surface-1 surface-3 text-primary text-secondary text-tertiary text-muted
+             border-faint border-soft border-strong accent-ink accent-soft sans mono)
+
+  @typedoc """
+  What the skin is made of: the tokens of each theme, each face base64-encoded once, and the
+  directory of the fonts' licences.
+  """
+  @type design :: %{light: map(), dark: map(), faces: map(), fonts: Path.t()}
+
+  @doc "Where the sources are."
+  @spec sources() :: Path.t()
+  def sources, do: @sources
+
+  @doc "Where the outputs are written."
+  @spec outputs() :: Path.t()
+  def outputs, do: @outputs
+
+  @doc "The licence files copied beside the outputs."
+  @spec licences() :: [String.t()]
+  def licences, do: @licences
+
+  @doc """
+  The skin from `ehos_design`: its light and dark tokens from `colors_and_type.css`, and the
+  directory of its fonts and their licences (D-72).
+  """
+  @spec design() :: design()
+  # The files read are ehos_design's own, in its priv directory, never a path from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  def design do
+    priv = :ehos_design |> :code.priv_dir() |> to_string()
+    css = File.read!(Path.join(priv, "css/colors_and_type.css"))
+
+    fonts = Path.join(priv, "static/ehos_design/fonts")
+
+    %{
+      light: tokens(css, :light),
+      dark: tokens(css, :dark),
+      faces: Map.new(@faces, fn {face, {_name, file}} -> {face, encode(fonts, file)} end),
+      fonts: fonts
+    }
+  end
+
+  @doc """
+  The tokens of one theme in `colors_and_type.css`, each `var(…)` resolved. Dark is the
+  stylesheet's `:root`; light is that with its `prefers-color-scheme: light` block over it.
+  """
+  @spec tokens(String.t(), :light | :dark) :: %{String.t() => String.t()}
+  def tokens(css, theme) do
+    css = String.replace(css, ~r{/\*.*?\*/}s, "")
+    [_, root] = Regex.run(~r/(?<!\S):root\s*\{([^}]*)\}/, css)
+    dark = declarations(root)
+
+    vars =
+      case theme do
+        :dark ->
+          dark
+
+        :light ->
+          [_, light] =
+            Regex.run(
+              ~r/@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root\s*\{([^}]*)\}/,
+              css
+            )
+
+          Map.merge(dark, declarations(light))
+      end
+
+    Map.new(@tokens, fn name -> {name, resolve(vars, name)} end)
+  end
+
+  defp declarations(block) do
+    ~r/--([\w-]+)\s*:\s*([^;]+);/
+    |> Regex.scan(block, capture: :all_but_first)
+    |> Map.new(fn [name, value] -> {name, String.trim(value)} end)
+  end
+
+  defp resolve(vars, name) do
+    value = Map.fetch!(vars, name)
+
+    Regex.replace(~r/var\(--([\w-]+)\)/, value, fn _, other -> resolve(vars, other) end)
+  end
+
+  @doc "The glossary's words, from the table of ARCHITECTURE.md's \"The words it uses\"."
+  @spec glossary(Path.t()) :: [String.t()]
+  # This repository's top page, or a test's copy, never a path from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  def glossary(page \\ @glossary) do
+    section =
+      case Regex.split(~r/^### The words it uses$/m, File.read!(page), parts: 2) do
+        [_before, section] ->
+          section
+
+        _missing ->
+          raise "#{page} has no section \"### The words it uses\" to read the glossary from"
+      end
+
+    [section | _after] = String.split(section, ~r/^#/m, parts: 2)
+
+    ~r/^\| \*\*([^*]+)\*\*/m
+    |> Regex.scan(section, capture: :all_but_first)
+    |> Enum.map(fn [word] -> word |> String.replace("`", "") |> String.downcase() end)
+  end
+
+  @doc """
+  The output for a source: `{:ok, svg}`, or `{:error, reasons}` naming each thing the source may
+  not hold or breaks.
+  """
+  @spec render(String.t(), String.t(), design(), [String.t()]) ::
+          {:ok, String.t()} | {:error, [String.t()]}
+  def render(source, id, design, glossary) do
+    with :ok <- named(id),
+         :ok <- readable(source),
+         {:ok, header, body} <- header(source),
+         {:ok, svg} <- parse(body) do
+      case problems(svg, id, header, glossary) do
+        [] -> {:ok, write(svg, id, header, design)}
+        problems -> {:error, problems}
+      end
+    end
+  end
+
+  # The id names the file, scopes the stylesheet and prefixes every id inside, so it must be a
+  # selector a browser reads as one id.
+  defp named(id) do
+    if id =~ ~r/^[a-z][a-z0-9-]*$/ and not String.contains?(id, "--"),
+      do: :ok,
+      else: {:error, ["a file name that is not lowercase letters, digits and single hyphens"]}
+  end
+
+  @max_bytes 256 * 1024
+
+  # Refused before parsing, in this order: what a parser would act on rather than read. Each is a
+  # test of the source and what it holds when the test is true.
+  @unreadable [
+    {&__MODULE__.too_large?/1, "more than #{@max_bytes} bytes"},
+    {&__MODULE__.byte_order_mark?/1, "a byte-order mark"},
+    {&__MODULE__.not_utf8?/1, "text that is not UTF-8"},
+    {&__MODULE__.doctype?/1, "a DOCTYPE"},
+    {&__MODULE__.entity?/1, "an ENTITY"},
+    {&__MODULE__.processing_instruction?/1, "a processing instruction"},
+    {&__MODULE__.other_encoding?/1, "an encoding other than UTF-8"}
+  ]
+
+  defp readable(source) do
+    case Enum.find(@unreadable, fn {test, _reason} -> test.(source) end) do
+      nil -> :ok
+      {_test, reason} -> {:error, [reason]}
+    end
+  end
+
+  @doc false
+  def too_large?(source), do: byte_size(source) > @max_bytes
+  @doc false
+  def byte_order_mark?(source), do: String.starts_with?(source, <<0xEF, 0xBB, 0xBF>>)
+  # UTF-16 of plain text is valid UTF-8, with a NUL beside every character.
+  @doc false
+  def not_utf8?(source), do: not String.valid?(source) or String.contains?(source, <<0>>)
+  @doc false
+  def doctype?(source), do: source =~ ~r/<!DOCTYPE/i
+  @doc false
+  def entity?(source), do: source =~ ~r/<!ENTITY/i
+  @doc false
+  # An XML declaration belongs at the start and nowhere else; anything else that opens with <? is a
+  # processing instruction.
+  def processing_instruction?(source),
+    do: source |> String.replace(~r/\A<\?xml\s[^>?]*\?>/, "") |> String.contains?("<?")
+
+  @doc false
+  def other_encoding?(source), do: declared_encoding(source) not in [nil, "utf-8"]
+
+  defp declared_encoding(source) do
+    case Regex.run(~r/\A<\?xml\s[^>?]*encoding\s*=\s*["']([^"']+)["']/, source) do
+      [_, encoding] -> String.downcase(encoding)
+      nil -> nil
+    end
+  end
+
+  defp header(source) do
+    case String.split(source, ~r/<svg[\s>]/, parts: 2, include_captures: true) do
+      [head, open, rest] ->
+        fields =
+          ~r/<!--\s*([a-z]+):\s*(.*?)\s*-->/s
+          |> Regex.scan(head, capture: :all_but_first)
+          |> Map.new(fn [key, value] -> {key, value} end)
+
+        missing = for key <- ~w(title desc), Map.get(fields, key, "") == "", do: key
+
+        if missing == [] do
+          {:ok,
+           %{
+             title: fields["title"],
+             desc: fields["desc"],
+             words: list(fields["words"]),
+             technical: list(fields["technical"])
+           }, open <> rest}
+        else
+          {:error, Enum.map(missing, &"no #{&1} in its header")}
+        end
+
+      _no_svg ->
+        {:error, ["no <svg> element"]}
+    end
+  end
+
+  defp list(nil), do: []
+
+  defp list(value),
+    do: value |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
+
+  defp parse(body) do
+    {svg, _rest} = :xmerl_scan.string(:binary.bin_to_list(body), quiet: true, encoding: ~c"utf-8")
+    {:ok, svg}
+  catch
+    :exit, reason -> {:error, ["XML that does not parse: #{inspect(reason, limit: 5)}"]}
+  end
+
+  # Everything the source breaks, in the order a reader would fix it.
+  defp problems(svg, id, header, glossary) do
+    nodes = walk(svg, :root, false)
+
+    Enum.concat([
+      root(hd(nodes)),
+      shape(nodes),
+      references(nodes),
+      identifiers(nodes, id),
+      connectors(nodes),
+      masks(nodes),
+      budget(nodes),
+      words(nodes, header, glossary)
+    ])
+  end
+
+  # Every element in document order, with its parent elements' classes and whether it or one of
+  # them is transformed, which moves it out of the coordinates the checks read. Only text and
+  # tspan elements carry their text.
+  defp walk(element(name: name, attributes: attrs, content: content), ancestors, transformed) do
+    name = Atom.to_string(name)
+    attrs = Enum.map(attrs, &pair/1)
+    inside = if ancestors == :root, do: [], else: ancestors
+
+    node = %{
+      name: name,
+      attrs: attrs,
+      text: if(name in ~w(text tspan), do: text_of(content), else: ""),
+      inside: inside,
+      root?: ancestors == :root,
+      transformed?: transformed or List.keymember?(attrs, "transform", 0)
+    }
+
+    [
+      node
+      | Enum.flat_map(content, fn
+          element() = child -> walk(child, classes(node) ++ inside, node.transformed?)
+          _other -> []
+        end)
+    ]
+  end
+
+  defp pair(attribute(name: name, value: value)), do: {Atom.to_string(name), to_string(value)}
+
+  defp text_of(content) do
+    content
+    |> Enum.flat_map(fn
+      text(value: value) -> [List.to_string(value)]
+      element(content: inner) -> [text_of(inner)]
+      _other -> []
+    end)
+    |> Enum.join()
+    |> String.trim()
+  end
+
+  defp attr(node, name), do: List.keyfind(node.attrs, name, 0, {name, nil}) |> elem(1)
+  defp classes(node), do: (attr(node, "class") || "") |> String.split()
+  defp number(node, name), do: node |> attr(name) |> to_float()
+
+  # A number every browser reads, whole: "10", "-.5", "1e+3". Anything else is nil: "10px", "1."
+  # (a trailing dot, which SVG 1.1 allows in a path but not in an attribute, and browsers may not
+  # draw), and a number too large for a float.
+  @number ~r/[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?/
+
+  defp to_float(nil), do: nil
+
+  defp to_float(value) do
+    value = String.trim(value)
+
+    if Regex.match?(~r/^#{@number.source}$/, value) do
+      # Float.parse/1 does not read ".5"; it gives :error for a number too large for a float.
+      case value |> String.replace(~r/^([-+]?)\./, "\\g{1}0.") |> Float.parse() do
+        {float, ""} -> float
+        _too_large -> nil
+      end
+    end
+  end
+
+  defp numbers(text), do: @number |> Regex.scan(text) |> Enum.map(fn [n] -> to_float(n) end)
+
+  defp shape(nodes) do
+    Enum.flat_map(nodes, fn node ->
+      elements = if node.name in @elements, do: [], else: ["the element <#{node.name}>"]
+
+      attributes =
+        for {name, value} <- node.attrs, problem = attribute_problem(name, value), do: problem
+
+      unknown =
+        for class <- classes(node), not Map.has_key?(@skin, class), do: "the class #{class}"
+
+      elements ++ attributes ++ unknown ++ placement(node)
+    end)
+    |> Enum.uniq()
+  end
+
+  @namespaces %{
+    "xmlns" => "http://www.w3.org/2000/svg",
+    "xmlns:xlink" => "http://www.w3.org/1999/xlink"
+  }
+
+  # What is allowed only in one place: the namespaces on the root, a part's class on a <rect>, and
+  # a transform on nothing the checks read coordinates from.
+  defp placement(node) do
+    namespaces =
+      for {name, value} <- node.attrs,
+          Map.has_key?(@namespaces, name),
+          not node.root? or value != @namespaces[name],
+          do: "the namespace #{name}=\"#{value}\""
+
+    parts =
+      if node.name != "rect" and Enum.any?(classes(node), &(&1 in @parts)),
+        do: ["a part's class on <#{node.name}>, where a <rect> belongs"],
+        else: []
+
+    moved =
+      if node.transformed? and
+           Enum.any?(classes(node), &(&1 in (~w(arr uses mask lbl) ++ @parts))),
+         do: ["a transform on a connector, a label, a mask or a part: #{describe(node)}"],
+         else: []
+
+    namespaces ++ parts ++ moved
+  end
+
+  defp attribute_problem(name, value) do
+    cond do
+      name not in @attributes ->
+        "the attribute #{name}"
+
+      name in @references and not (value =~ ~r/^#[A-Za-z][\w-]*$/) ->
+        "the reference #{value}"
+
+      name in @marker_references and not (value =~ ~r/^url\(#[A-Za-z][\w-]*\)$/) ->
+        "the reference #{value}"
+
+      true ->
+        nil
+    end
+  end
+
+  # An id is prefixed with the diagram's, so two diagrams inlined in one page cannot share one.
+  defp identifiers(nodes, id) do
+    for node <- nodes,
+        value = attr(node, "id"),
+        not String.starts_with?(value, id <> "-"),
+        do: "the id #{value}, which does not start with #{id}-"
+  end
+
+  defp connectors(nodes) do
+    for node <- nodes,
+        Enum.any?(classes(node), &(&1 in ~w(arr uses))),
+        not orthogonal?(node),
+        do: "a connector that is not orthogonal: #{describe(node)}"
+  end
+
+  defp orthogonal?(%{name: "line"} = node),
+    do: number(node, "x1") == number(node, "x2") or number(node, "y1") == number(node, "y2")
+
+  defp orthogonal?(%{name: name} = node) when name in ~w(polyline polygon) do
+    text = attr(node, "points") || ""
+    values = numbers(text)
+
+    if only_separators_left?(text, @number) and values != [] and rem(length(values), 2) == 0 do
+      points = values |> Enum.chunk_every(2) |> Enum.map(&List.to_tuple/1)
+      points = if name == "polygon", do: points ++ Enum.take(points, 1), else: points
+      points |> Enum.chunk_every(2, 1, :discard) |> Enum.all?(fn [a, b] -> axis?(a, b) end)
+    else
+      false
+    end
+  end
+
+  defp orthogonal?(%{name: "path"} = node), do: path_orthogonal?(attr(node, "d") || "")
+  defp orthogonal?(_node), do: false
+
+  defp axis?({x1, y1}, {x2, y2}), do: x1 == x2 or y1 == y2
+
+  # Every character is read as a token or is a separator, so nothing a browser would stop at, such
+  # as "1." or "#", is skipped silently.
+  defp only_separators_left?(text, tokens),
+    do: text |> String.replace(tokens, " ") |> String.match?(~r/^[\s,]*$/)
+
+  # Only moves, horizontal and vertical runs, and quadratic corners: a corner turns a run by a right
+  # angle, its control point where the two runs would meet, at most 16 units each way.
+  defp path_orthogonal?(d) do
+    if only_separators_left?(d, ~r/[MmLlHhVvQqZz]|#{@number.source}/) do
+      tokens = ~r/[MmLlHhVvQqZz]|#{@number.source}/ |> Regex.scan(d) |> List.flatten()
+      segments(tokens, nil, {0.0, 0.0}, {0.0, 0.0}) == :ok
+    else
+      false
+    end
+  end
+
+  defp segments([], _command, _point, _start), do: :ok
+
+  defp segments([token | rest], _command, point, start) when token in ~w(M m L l H h V v Q q Z z),
+    do: segments_after(token, rest, point, start)
+
+  # Numbers after Z belong to no command.
+  defp segments(_numbers, command, _point, _start) when command in ["Z", "z"], do: :error
+
+  defp segments(numbers, command, point, start) when is_binary(command),
+    do: segments_after(implicit(command), numbers, point, start)
+
+  defp segments(_tokens, _command, _point, _start), do: :error
+
+  defp implicit("M"), do: "L"
+  defp implicit("m"), do: "l"
+  defp implicit(command), do: command
+
+  defp segments_after(command, rest, point, start) do
+    relative? = command == String.downcase(command)
+
+    arity =
+      %{"m" => 2, "l" => 2, "h" => 1, "v" => 1, "q" => 4, "z" => 0}[String.downcase(command)]
+
+    {numbers, rest} = Enum.split(rest, arity)
+
+    with true <- length(numbers) == arity,
+         {:ok, values} <- floats(numbers),
+         {:ok, next} <- step(String.downcase(command), values, relative?, point, start) do
+      start = if String.downcase(command) == "m", do: next, else: start
+      segments(rest, command, next, start)
+    else
+      _broken -> :error
+    end
+  end
+
+  defp floats(numbers) do
+    values = Enum.map(numbers, &to_float/1)
+    if Enum.all?(values), do: {:ok, values}, else: :error
+  end
+
+  defp step("m", [dx, dy], relative?, point, _start), do: {:ok, at(point, dx, dy, relative?)}
+
+  defp step("l", [dx, dy], relative?, point, _start) do
+    next = at(point, dx, dy, relative?)
+    if axis?(point, next), do: {:ok, next}, else: :error
+  end
+
+  defp step("h", [v], relative?, {x, y}, _start),
+    do: {:ok, {if(relative?, do: x + v, else: v), y}}
+
+  defp step("v", [v], relative?, {x, y}, _start),
+    do: {:ok, {x, if(relative?, do: y + v, else: v)}}
+
+  defp step("q", [cx, cy, ex, ey], relative?, {x, y} = point, _start) do
+    {cx, cy} = at(point, cx, cy, relative?)
+    {ex, ey} = at(point, ex, ey, relative?)
+    {dx, dy} = {abs(ex - x), abs(ey - y)}
+
+    corner? =
+      dx > 0 and dy > 0 and dx <= 16 and dy <= 16 and
+        ({cx, cy} == {ex, y} or {cx, cy} == {x, ey})
+
+    if corner?, do: {:ok, {ex, ey}}, else: :error
+  end
+
+  defp step("z", [], _relative?, point, start),
+    do: if(axis?(point, start), do: {:ok, start}, else: :error)
+
+  defp at({x, y}, dx, dy, true), do: {x + dx, y + dy}
+  defp at(_point, x, y, false), do: {x, y}
+
+  # Every connector label sits on a mask drawn before it, and no part is drawn over a mask.
+  defp masks(nodes) do
+    indexed = Enum.with_index(nodes)
+    masks = for {node, i} <- indexed, "mask" in classes(node), do: {box(node), i}
+
+    unplaced =
+      for node <- nodes,
+          "lbl" in classes(node),
+          number(node, "x") == nil or number(node, "y") == nil,
+          do: "a label with no x and y of its own: #{node.text}"
+
+    unmasked =
+      for {node, i} <- indexed,
+          "lbl" in classes(node),
+          number(node, "x") != nil and number(node, "y") != nil,
+          not Enum.any?(masks, fn {box, j} -> j < i and inside?(box, node) end),
+          do: "a label with no mask under it: #{node.text}"
+
+    covered =
+      for {node, i} <- indexed,
+          part?(node),
+          {box, j} <- masks,
+          j < i and overlap?(box, box(node)),
+          do: "a part drawn over a label's mask: #{describe(node)}"
+
+    unplaced ++ unmasked ++ Enum.uniq(covered)
+  end
+
+  defp box(node),
+    do:
+      {number(node, "x") || 0.0, number(node, "y") || 0.0, number(node, "width") || 0.0,
+       number(node, "height") || 0.0}
+
+  defp inside?({x, y, w, h}, node) do
+    {tx, ty} = {number(node, "x"), number(node, "y")}
+    tx >= x and tx <= x + w and ty >= y and ty <= y + h
+  end
+
+  defp overlap?({x1, y1, w1, h1}, {x2, y2, w2, h2}),
+    do: x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1
+
+  defp part?(node), do: node.name == "rect" and Enum.any?(classes(node), &(&1 in @parts))
+  defp in_legend?(node), do: Enum.any?(node.inside, &(&1 in ~w(legend key)))
+
+  # The root is an <svg> with a viewBox of four numbers, which the output's size comes from.
+  defp root(%{name: "svg"} = node) do
+    if view_box(attr(node, "viewBox")), do: [], else: ["no viewBox of four numbers on its <svg>"]
+  end
+
+  defp root(node), do: ["a root <#{node.name}> where <svg> belongs"]
+
+  defp view_box(nil), do: nil
+
+  defp view_box(value) do
+    numbers = String.split(value, ~r/[\s,]+/, trim: true)
+
+    with [_x, _y, width, height] <- numbers,
+         values = Enum.map(numbers, &to_float/1),
+         true <- Enum.all?(values),
+         true <- to_float(width) > 0 and to_float(height) > 0 do
+      numbers
+    else
+      _not_four_numbers -> nil
+    end
+  end
+
+  # Every local reference points at an id the source holds.
+  defp references(nodes) do
+    ids = for node <- nodes, id = attr(node, "id"), into: MapSet.new(), do: id
+
+    for node <- nodes,
+        {name, value} <- node.attrs,
+        name in @references or name in @marker_references,
+        [_, id] <- [Regex.run(~r/^(?:url\()?#([A-Za-z][\w-]*)\)?$/, value)],
+        not MapSet.member?(ids, id),
+        do: "a reference to #{value}, which no element holds"
+  end
+
+  defp budget(nodes) do
+    drawn = Enum.reject(nodes, &in_legend?/1)
+    parts = Enum.count(drawn, &part?/1)
+    connectors = Enum.count(drawn, fn node -> Enum.any?(classes(node), &(&1 in @connectors)) end)
+
+    Enum.concat([
+      if(parts > @max_parts, do: ["#{parts} parts, more than #{@max_parts}"], else: []),
+      if(connectors > @max_connectors,
+        do: ["#{connectors} connectors, more than #{@max_connectors}"],
+        else: []
+      )
+    ])
+  end
+
+  # A part's name is a glossary word or a technical name, and no text says "binding" alone, which
+  # the glossary forbids: a person reads "role binding" or "resource binding".
+  defp words(nodes, header, glossary) do
+    unknown = for word <- header.words, String.downcase(word) not in glossary, do: word
+
+    names =
+      for node <- nodes,
+          "name" in classes(node),
+          node.text not in header.technical,
+          not Enum.any?(header.words, &(node.text =~ ~r/(?<!\w)#{Regex.escape(&1)}s?(?!\w)/iu)),
+          do: "the name #{node.text}, which is neither a word of its header nor technical"
+
+    alone =
+      for text <- [header.title, header.desc | Enum.map(nodes, & &1.text)],
+          text =~ ~r/(?<!role |resource )\bbindings?\b/i,
+          do: "\"binding\" alone in: #{text}"
+
+    Enum.map(unknown, &"the word #{&1}, which is not in the glossary") ++
+      names ++ Enum.uniq(alone)
+  end
+
+  defp describe(node),
+    do: "<#{node.name} #{Enum.map_join(node.attrs, " ", fn {k, v} -> "#{k}=\"#{v}\"" end)}>"
+
+  ## Writing
+
+  defp write(element(attributes: attrs, content: content), id, header, design) do
+    view_box = attrs |> Enum.map(&pair/1) |> List.keyfind("viewBox", 0) |> elem(1)
+    [_, _, width, height] = String.split(view_box, ~r/[\s,]+/, trim: true)
+    used = used_classes(content)
+
+    xlink =
+      if IO.iodata_to_binary(Enum.map(content, &serialize(&1, 0))) =~ " xlink:href=",
+        do: [{"xmlns:xlink", @namespaces["xmlns:xlink"]}],
+        else: []
+
+    root =
+      [{"xmlns", @namespaces["xmlns"]}] ++
+        xlink ++
+        [
+          {"id", id},
+          {"viewBox", view_box},
+          {"width", width},
+          {"height", height},
+          {"role", "img"},
+          {"aria-labelledby", "#{id}-title #{id}-desc"}
+        ]
+
+    IO.iodata_to_binary([
+      ~s(<?xml version="1.0" encoding="UTF-8"?>\n),
+      "<!-- Generated by `mix ehos.gen.diagrams` from #{@sources}/#{id}.svg (D-107). Do not edit. ",
+      "The fonts are Albert Sans and JetBrains Mono, under the SIL Open Font License 1.1: ",
+      "see OFL-albert-sans.txt and OFL-jetbrains-mono.txt beside this file. -->\n",
+      "<svg",
+      attributes(root),
+      ">\n",
+      ~s(  <title id="#{id}-title">#{escape(header.title)}</title>\n),
+      ~s(  <desc id="#{id}-desc">#{escape(header.desc)}</desc>\n),
+      "  <defs><style>",
+      escape_text(stylesheet(id, used, design)),
+      "</style></defs>\n",
+      Enum.map(content, &serialize(&1, 1)),
+      "</svg>\n"
+    ])
+  end
+
+  defp used_classes(content) do
+    content
+    |> Enum.flat_map(fn
+      element() = child -> walk(child, [], false)
+      _other -> []
+    end)
+    |> Enum.flat_map(&classes/1)
+    |> MapSet.new()
+  end
+
+  defp stylesheet(id, used, design) do
+    scope = "#" <> id
+    classes = used |> Enum.sort() |> Enum.filter(&Map.has_key?(@skin, &1))
+
+    faces =
+      classes
+      |> Enum.flat_map(fn class ->
+        case @skin[class] do
+          {_rule, {family, weight, _size}} -> [{family, weight}]
+          _no_text -> []
+        end
+      end)
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    [
+      "#{scope}{#{variables(design.light)}}",
+      "@media (prefers-color-scheme: dark){#{scope}{#{variables(design.dark)}}}",
+      Enum.map(faces, &font_face(&1, design.faces)),
+      Enum.map(classes, &rule(scope, &1))
+    ]
+    |> List.flatten()
+    |> Enum.join("\n")
+  end
+
+  defp variables(tokens),
+    do: tokens |> Enum.sort() |> Enum.map_join(";", fn {name, value} -> "--#{name}:#{value}" end)
+
+  # Reads a font this module names, from ehos_design's priv directory.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp encode(fonts, file), do: fonts |> Path.join(file) |> File.read!() |> Base.encode64()
+
+  defp font_face({family, weight}, faces) do
+    {name, _file} = @faces[{family, weight}]
+    data = Map.fetch!(faces, {family, weight})
+
+    "@font-face{font-family:\"#{name}\";font-weight:#{weight};font-style:normal;" <>
+      "src:url(data:font/woff2;base64,#{data}) format(\"woff2\")}"
+  end
+
+  defp rule(scope, class) do
+    {declarations, font} = @skin[class]
+
+    font =
+      case font do
+        {family, weight, size} -> "font: #{weight} #{size}px var(--#{family})"
+        nil -> nil
+      end
+
+    body = [declarations, font] |> Enum.reject(&(&1 in [nil, ""])) |> Enum.join("; ")
+    "#{scope} .#{class}{#{body}}"
+  end
+
+  defp serialize(element(name: name, attributes: attrs, content: content), depth) do
+    indent = String.duplicate("  ", depth)
+    open = [indent, "<", Atom.to_string(name), attributes(Enum.map(attrs, &pair/1))]
+    children = for element() = child <- content, do: child
+    text = text_of(content)
+
+    close = ["</", Atom.to_string(name), ">\n"]
+
+    cond do
+      children == [] and text == "" ->
+        [open, "/>\n"]
+
+      children == [] ->
+        [open, ">", escape(text), close]
+
+      # Text beside elements, as in a <text> with a <tspan>, keeps its order on one line.
+      Enum.any?(content, &text_node?/1) ->
+        [open, ">", Enum.map(content, &inline/1), close]
+
+      true ->
+        [open, ">\n", Enum.map(children, &serialize(&1, depth + 1)), indent, close]
+    end
+  end
+
+  defp serialize(_text_or_comment, _depth), do: []
+
+  defp text_node?(text(value: value)), do: String.trim(List.to_string(value)) != ""
+  defp text_node?(_other), do: false
+
+  defp inline(element(name: name, attributes: attrs, content: content)) do
+    tag = Atom.to_string(name)
+
+    [
+      "<",
+      tag,
+      attributes(Enum.map(attrs, &pair/1)),
+      ">",
+      Enum.map(content, &inline/1),
+      "</",
+      tag,
+      ">"
+    ]
+  end
+
+  defp inline(text(value: value)), do: escape(List.to_string(value))
+  defp inline(_comment), do: []
+
+  defp attributes(pairs),
+    do: Enum.map(pairs, fn {name, value} -> [" ", name, "=\"", escape(value), "\""] end)
+
+  # A stylesheet is text: its quotes stay, so it reads the same inlined into an HTML page.
+  defp escape_text(value) do
+    value
+    |> String.replace("&", "&amp;")
+    |> String.replace("<", "&lt;")
+    |> String.replace(">", "&gt;")
+  end
+
+  @doc "Text and attribute values escaped for XML."
+  @spec escape(String.t()) :: String.t()
+  def escape(value) do
+    value
+    |> String.replace("&", "&amp;")
+    |> String.replace("<", "&lt;")
+    |> String.replace(">", "&gt;")
+    |> String.replace("\"", "&quot;")
+  end
+
+  ## The pages
+
+  @doc """
+  What the pages get wrong about the diagrams: an image a page links that does not exist, an
+  output no page links, a Mermaid block in any page but the top one, which keeps its own until
+  it is rewritten.
+  """
+  @spec page_problems([Path.t()], Path.t()) :: [String.t()]
+  # This repository's pages and outputs, or a test's, never a path from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  def page_problems(pages, outputs) do
+    linked =
+      for page <- pages,
+          target <- images(File.read!(page)),
+          not (target =~ ~r/^[a-z][a-z0-9+.-]*:/i),
+          do: {page, Path.expand(target, Path.dirname(page))}
+
+    missing =
+      for {page, target} <- linked,
+          not File.exists?(target),
+          do: "#{page} links #{Path.relative_to_cwd(target)}, which does not exist"
+
+    linked_targets = MapSet.new(linked, &elem(&1, 1))
+
+    unlinked =
+      for output <- outputs |> Path.join("*.svg") |> Path.wildcard() |> Enum.sort(),
+          not MapSet.member?(linked_targets, Path.expand(output)),
+          do: "#{output} is linked from no page"
+
+    mermaid =
+      for page <- pages,
+          page != @glossary,
+          File.read!(page) =~ ~r/^```mermaid/m,
+          do: "#{page} holds a Mermaid block (D-107)"
+
+    missing ++ unlinked ++ mermaid
+  end
+
+  # The SVG images a page shows, as Markdown (with or without a title) or as <img>, without the
+  # fragment GitHub reads for a theme (#gh-dark-mode-only).
+  defp images(page) do
+    markdown = Regex.scan(~r/!\[(?:[^\]\\]|\\.)*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/, page)
+    html = Regex.scan(~r/<img\b[^>]*\bsrc=["']([^"']+)["']/i, page)
+
+    for [_, target] <- markdown ++ html,
+        path = target |> String.split(["#", "?"]) |> hd(),
+        String.ends_with?(path, ".svg"),
+        do: path
+  end
+
+  @doc "The pages that may link diagrams: the top page and every page under `docs/architecture/`."
+  @spec pages() :: [Path.t()]
+  def pages, do: [@glossary | Path.wildcard("docs/architecture/**/*.md")]
+end

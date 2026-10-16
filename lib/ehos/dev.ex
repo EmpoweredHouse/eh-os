@@ -12,6 +12,7 @@ defmodule Ehos.Dev do
     exports: [
       Chart,
       Cluster,
+      Diagrams,
       Doctor,
       EhosYamlDoc,
       Ledger,

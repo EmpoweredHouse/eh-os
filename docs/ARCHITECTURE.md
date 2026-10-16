@@ -126,35 +126,7 @@ with their own repositories, releases and data, and EHOS never reads their datab
 about data and traffic, not about who starts them: EHOS decides what runs, and the cluster it runs
 on starts it (§5.8).
 
-```mermaid
-flowchart TB
-    subgraph proj["The client's project — their code, their data"]
-        OTP["One process per business process<br/>contract · own tables · own event log"]
-        PNS["ehos-contract, a library inside it:<br/>compiles the contract, writes the log,<br/>compares them, verifies callers"]
-        OTP --- PNS
-    end
-
-    subgraph ehos["EHOS — one image, two roles, in ehos-system"]
-        GOV["Governance plane<br/>console · API · agents · identity ·<br/>registry · grants · desired state"]
-        OP["Operator<br/>turns desired state into<br/>cluster objects, reports status"]
-        GOV -->|"EhosEnvironment · EhosApplication ·<br/>EhosDeployment"| OP
-    end
-
-    subgraph shared["Shared services, bound per environment"]
-        ST["Stream"]
-        DS["Data services"]
-        SEC["Secret backend"]
-        TEL["Telemetry collector"]
-    end
-
-    K["Kubernetes: runs everything and keeps it running"]
-
-    proj -->|"artifact + contracts + ehos.yaml + evidence"| GOV
-    GOV -->|"identity · bindings · grants"| proj
-    OP --> K
-    proj --- shared
-    ehos --- shared
-```
+![EHOS runs beside the client's applications: the client's application, with the eh_os_contract library inside it, beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath](architecture/img/context.svg)
 
 Six blocks. The first two are the client's, the next two are EHOS proper and never share a process
 ([D-26](adr/0026-one-image-two-roles.md)), and the last two are what both stand on.
@@ -162,7 +134,7 @@ Six blocks. The first two are the client's, the next two are EHOS proper and nev
 | Block | Runs as | Responsible for | Holds |
 | --- | --- | --- | --- |
 | A client application | Its own workload: one container, one runtime | Business work under its contract; recording facts; authorizing its own commands and queries | Its tables, event log (which is also its outbox, [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)), relay checkpoint, inbox and receipts, in its own schema |
-| `ehos-contract` | A library inside each application | Compiling the contract, writing the log in the state-changing transaction, producing the conformance report, verifying callers' credentials locally | Nothing of its own |
+| `eh_os_contract` | A library inside each application | Compiling the contract, writing the log in the state-changing transaction, producing the conformance report, verifying callers' credentials locally | Nothing of its own |
 | Governance plane | One EHOS workload in `ehos-system` | Console, API and MCP; the registry of contracts and deployments; people, roles and their bindings; issuing credentials; writing desired state | The governance database (PostgreSQL) |
 | Operator | One EHOS workload in `ehos-system`; several copies may run, but a lease lets one act at a time | Translating EHOS objects into the cluster's, reporting actual state back | Nothing; the cluster's objects are the state |
 | Shared services | EHOS workloads, or services bound from outside | The stream, data services, the secret backend, the telemetry collector | Each its own; see [Where the state lives](#where-the-state-lives) |
