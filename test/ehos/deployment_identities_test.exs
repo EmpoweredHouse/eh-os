@@ -155,7 +155,19 @@ defmodule Ehos.DeploymentIdentitiesTest do
         {%{"environments" => ["pre\nview"]}, :environments},
         {%{"environments" => [String.duplicate("e", 256)]}, :environments},
         {%{"workflow" => "deploy.yml"}, :workflow},
-        {%{"workflow" => ".github/workflows/../x.yml"}, :workflow}
+        {%{"workflow" => ".github/workflows/../x.yml"}, :workflow},
+        {%{"workflow" => ".github/workflows/#{String.duplicate("w", 300)}.yml"}, :workflow},
+        {%{"refs" => [nil]}, :refs},
+        {%{"refs" => [String.duplicate("\u0301", 128) |> then(&"refs/heads/a#{&1}")]}, :refs},
+        {%{"refs" => ["refs/heads/a\u202Eb"]}, :refs},
+        # The namespace is named, so a warning can see a trust accepts pull requests or tags.
+        {%{"refs" => ["refs/*/*"]}, :refs},
+        {%{"refs" => ["refs/*/*/merge"]}, :refs},
+        {%{"environments" => [nil]}, :environments},
+        {%{"environments" => ["pre\u0085view"]}, :environments},
+        {%{"environments" => ["pre\u200Fview"]}, :environments},
+        {%{"repository_id" => 9_223_372_036_854_775_808}, :repository_id},
+        {%{"repository_owner_id" => 99_999_999_999_999_999_999}, :repository_owner_id}
       ]
 
       for {changed, field} <- cases do
@@ -183,6 +195,44 @@ defmodule Ehos.DeploymentIdentitiesTest do
       assert trust.environments == ["preview"]
       assert trust.ref_protected
       assert trust.workflow == ".github/workflows/preview.yml"
+    end
+  end
+
+  describe "what a trust is given" do
+    test "a null where a default fits means the default", %{admin: admin, name: name} do
+      attrs = Map.merge(@trust, %{"environments" => nil, "ref_protected" => nil})
+      assert {:ok, trust} = DeploymentIdentities.trust(admin, name, attrs)
+      assert trust.environments == []
+      refute trust.ref_protected
+    end
+
+    test "an environment is named once whatever its case, as GitHub compares them", %{
+      admin: admin,
+      name: name
+    } do
+      attrs = Map.put(@trust, "environments", ["Preview", "preview", "PREVIEW", "staging"])
+      assert {:ok, trust} = DeploymentIdentities.trust(admin, name, attrs)
+      assert trust.environments == ["Preview", "staging"]
+    end
+
+    test "an application has at most 50 trusts in force, refused past them and recorded", %{
+      admin: admin,
+      name: name
+    } do
+      for id <- 1..50 do
+        assert {:ok, _} =
+                 DeploymentIdentities.trust(admin, name, %{@trust | "repository_id" => id})
+      end
+
+      assert {:error, :too_many_trusts} =
+               DeploymentIdentities.trust(admin, name, %{@trust | "repository_id" => 51})
+
+      assert [%Event{reason: "too_many_trusts"}] =
+               Enum.filter(rows("deployment_identity.trust"), &(&1.outcome == :refused))
+
+      {:ok, [first | _]} = DeploymentIdentities.list(admin, name)
+      {:ok, _} = DeploymentIdentities.untrust(admin, name, first.id)
+      assert {:ok, _} = DeploymentIdentities.trust(admin, name, %{@trust | "repository_id" => 51})
     end
   end
 
@@ -266,6 +316,35 @@ defmodule Ehos.DeploymentIdentitiesTest do
 
       assert {:ok, all} = DeploymentIdentities.list(developer, name, removed: true)
       assert Enum.map(all, & &1.id) |> Enum.sort() == Enum.sort([first.id, second.id])
+    end
+
+    test "the removed ones listed are the newest hundred", %{
+      admin: admin,
+      name: name,
+      application: app
+    } do
+      now = DateTime.utc_now(:second)
+
+      for n <- 1..101 do
+        principal = Repo.insert!(%Principal{kind: :deployment_identity})
+
+        Repo.insert!(%DeploymentIdentity{
+          id: principal.id,
+          application_id: app.id,
+          repository_owner_id: 1,
+          repository_id: n,
+          repository: "o/r",
+          refs: ["refs/heads/main"],
+          created_by_id: admin.person.id,
+          removed_by_id: admin.person.id,
+          removed_at: now,
+          inserted_at: DateTime.add(now, -n, :second)
+        })
+      end
+
+      assert {:ok, listed} = DeploymentIdentities.list(admin, name, removed: true)
+      assert length(listed) == 100
+      refute Enum.any?(listed, &(&1.repository_id == 101))
     end
 
     test "someone with no role on the application is refused, recorded", %{name: name} do

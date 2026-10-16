@@ -27,9 +27,10 @@ A trust names:
   made again under the same name does not keep the ids, so it is a stranger to the trust. EHOS
   makes no call to GitHub; `gh api repos/OWNER/NAME --jq '.owner.id, .id'` prints the ids;
 - **`refs`**, one to twenty refs it accepts, each exact (`refs/heads/main`) or with `*` for one
-  whole path segment (`refs/heads/release/*`, `refs/pull/*/merge`);
-- **`environments`**, at most twenty GitHub environments. When there are any, a token must also name
-  one of them. GitHub makes an environment a workflow names if none exists, with no protection
+  whole path segment (`refs/heads/release/*`, `refs/pull/*/merge`). The segment after `refs/` is
+  always named (`heads`, `tags`, `pull`), so the warnings below see what a trust accepts;
+- **`environments`**, at most twenty GitHub environments, each named once whatever its case, as
+  GitHub compares them. When there are any, a token must also name one of them. GitHub makes an environment a workflow names if none exists, with no protection
   rules, so an environment only narrows the refs;
 - **`ref_protected`**, `true` to accept only a ref GitHub reports protected;
 - **`workflow`**, optionally the one workflow it accepts, as `.github/workflows/<file>.yml`. It
@@ -37,7 +38,7 @@ A trust names:
 
 A trust is never edited: a change is a removal and a new trust. It is never deleted either: a
 removed trust keeps its row, which the audit record names, and its repository may be trusted again.
-One trust in force per application and repository.
+One trust in force per application and repository, and at most 50 in force per application.
 
 An answer carries `warnings`:
 
@@ -66,8 +67,8 @@ someone who holds either capability somewhere; anyone else is answered 403.
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/v1/applications/:name/deployment-trusts` | 200 `{"application", "trusts": [trust]}`, those in force, newest first; with `?removed=true`, every one |
-| `POST /api/v1/applications/:name/deployment-trusts` with `{"repository", "repository_owner_id", "repository_id", "refs", "environments", "ref_protected", "workflow"}` | 201 `{"trust": trust}`. 422 `invalid` with `fields` for a field that does not fit, `repository_id` among them when the repository is already trusted for the application |
+| `GET /api/v1/applications/:name/deployment-trusts` | 200 `{"application", "trusts": [trust]}`, those in force, newest first; with `?removed=true`, then the 100 newest removed ones |
+| `POST /api/v1/applications/:name/deployment-trusts` with `{"repository", "repository_owner_id", "repository_id", "refs", "environments", "ref_protected", "workflow"}` | 201 `{"trust": trust}`. 422 `invalid` with `fields` for a field that does not fit, `repository_id` among them when the repository is already trusted for the application. 409 `too_many_trusts` when the application already has 50 in force |
 | `DELETE /api/v1/applications/:name/deployment-trusts/:id` | 200 `{"trust": trust}`, with `removed_at` and `removed_by_id` set. 404 `not_found` for a trust not in force |
 
 A trust is `{"id", "repository", "repository_owner_id", "repository_id", "refs", "environments",

@@ -12,12 +12,13 @@ defmodule Ehos.DeploymentIdentities do
 
   A trust is never edited: a change is a removal and a new trust. It is never deleted either; a
   removed one keeps its row and its principal, which the record names, and frees its repository
-  for a new trust of the same application.
+  for a new trust of the same application. An application has at most 50 trusts in
+  force.
   """
 
   import Ecto.Query
 
-  alias Ehos.Accounts.{Principal, Scope}
+  alias Ehos.Accounts.{Person, Principal, Scope}
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit
@@ -28,13 +29,16 @@ defmodule Ehos.DeploymentIdentities do
   @bindings "ehos.role_binding.manage"
   @deploy "ehos.application.deploy"
   @manage [@bindings, @deploy]
+  # The most trusts in force for one application, and the most removed ones a list shows.
+  @max_in_force 50
+  @max_listed_removed 100
 
   @typedoc "Why a call was refused: a changeset for what the trust's fields break."
-  @type refusal :: :forbidden | :not_found | Ecto.Changeset.t()
+  @type refusal :: :forbidden | :not_found | :too_many_trusts | Ecto.Changeset.t()
 
   @doc """
-  The trusts of `application` in force, the newest first, or with `removed: true` every one, each
-  with who set it and who removed it, as `labels` maps their ids.
+  The trusts of `application` in force, the newest first, and with `removed: true` also the
+  #{@max_listed_removed} newest removed ones.
   """
   @spec list(Scope.t() | nil, String.t(), keyword()) ::
           {:ok, [DeploymentIdentity.t()]} | {:error, refusal()}
@@ -100,15 +104,6 @@ defmodule Ehos.DeploymentIdentities do
   def listable?(scope, %Application{id: id}),
     do: Enum.any?(@manage, &Authority.allowed?(principal(scope), &1, {:application, id}))
 
-  @doc "The deployment identity whose principal is `id`, removed or not, or nil."
-  @spec fetch(term()) :: DeploymentIdentity.t() | nil
-  def fetch(id) do
-    case Ecto.UUID.cast(id) do
-      {:ok, id} -> Repo.get(DeploymentIdentity, id)
-      :error -> nil
-    end
-  end
-
   @doc "How each deployment identity of `ids` is shown: `GitHub Actions in <owner/name> for <application>`."
   @spec labels([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => String.t()}
   def labels(ids) do
@@ -123,11 +118,13 @@ defmodule Ehos.DeploymentIdentities do
     end)
   end
 
-  # Under D-47's lock, shared, so the setter's own bindings cannot change while it decides.
+  # Under D-47's lock, shared, so the setter's own bindings cannot change while it decides, and
+  # the application's row, so two setters count its trusts one after the other.
   defp trusted(scope, app, at, attrs) do
     :ok = Authority.lock_bindings(:shared)
 
     with :ok <- manager(scope, at),
+         :ok <- room(app),
          {:ok, identity} <- inserted(scope, app, attrs) do
       {:ok, identity, subject_id: identity.id, details: described(identity)}
     end
@@ -143,14 +140,43 @@ defmodule Ehos.DeploymentIdentities do
     end
   end
 
-  defp trusts(%Application{id: id}, removed?) do
-    query =
-      from d in DeploymentIdentity,
-        where: d.application_id == ^id,
-        order_by: [desc: d.inserted_at, desc: d.id]
+  defp room(%Application{id: id}) do
+    _ = Repo.one!(from a in Application, where: a.id == ^id, select: a.id, lock: "FOR UPDATE")
 
-    query = if removed?, do: query, else: from(d in query, where: is_nil(d.removed_at))
-    Repo.all(query)
+    in_force =
+      Repo.aggregate(
+        from(d in DeploymentIdentity, where: d.application_id == ^id and is_nil(d.removed_at)),
+        :count
+      )
+
+    if in_force < @max_in_force,
+      do: :ok,
+      else: {:error, :too_many_trusts, details: %{"limit" => @max_in_force}}
+  end
+
+  defp trusts(%Application{id: id}, removed?) do
+    newest = [desc: :inserted_at, desc: :id]
+
+    in_force =
+      Repo.all(
+        from d in DeploymentIdentity,
+          where: d.application_id == ^id and is_nil(d.removed_at),
+          order_by: ^newest
+      )
+
+    removed =
+      if removed? do
+        Repo.all(
+          from d in DeploymentIdentity,
+            where: d.application_id == ^id and not is_nil(d.removed_at),
+            order_by: ^newest,
+            limit: @max_listed_removed
+        )
+      else
+        []
+      end
+
+    in_force ++ removed
   end
 
   defp inserted(scope, app, attrs) do
@@ -250,7 +276,7 @@ defmodule Ehos.DeploymentIdentities do
   end
 
   # Inside the decision: both capabilities, and a person, since only a person sets a trust.
-  defp manager(%Scope{person: %{id: _}} = scope, at) do
+  defp manager(%Scope{person: %Person{}} = scope, at) do
     case Enum.reject(@manage, &Authority.allowed?(scope.person, &1, at)) do
       [] -> :ok
       [missing | _] -> {:error, :missing_capability, capability: missing}

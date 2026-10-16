@@ -52,11 +52,28 @@ defmodule Ehos.Repo.Migrations.CreateDeploymentIdentities do
              name: :deployment_identities_in_force_index
            )
 
-    # The exchange looks a token's repository up among the trusts in force.
+    # The exchange looks a token's repository up among the trusts in force; a list reads an
+    # application's newest first, the removed ones included.
     create index(:deployment_identities, [:repository_id], where: "removed_at IS NULL")
+    create index(:deployment_identities, [:application_id, :inserted_at])
   end
 
+  # The audit record is never cut: once it names a deployment identity, the rollback stops and says
+  # so, as D-81's does for a workload.
   def down do
+    execute """
+    DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM audit_events e JOIN principals p ON p.id IN (e.actor_id, e.subject_id)
+        WHERE p.kind = 'deployment_identity'
+      ) THEN
+        RAISE EXCEPTION 'the audit record names a deployment identity, so D-110 cannot be rolled back';
+      END IF;
+    END
+    $$
+    """
+
     drop table(:deployment_identities)
     execute "DELETE FROM principals WHERE kind = 'deployment_identity'"
     drop constraint(:principals, :kind_is_known)

@@ -83,6 +83,15 @@ defmodule EhosWeb.DeploymentTrustController do
     )
   end
 
+  defp refused(conn, :too_many_trusts, application) do
+    refuse(
+      conn,
+      :conflict,
+      :too_many_trusts,
+      "#{application} has as many trusts in force as it may have; remove one first."
+    )
+  end
+
   defp refused(conn, :not_found, application) do
     refuse(
       conn,

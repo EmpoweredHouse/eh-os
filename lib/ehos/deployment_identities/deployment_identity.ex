@@ -20,15 +20,22 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
 
   @max_refs 20
   @max_environments 20
-  @max_length 255
+  # A column's length, in bytes, so it holds in code points too.
+  @max_bytes 255
+  # PostgreSQL's bigint, which GitHub's ids fit.
+  @max_id 9_223_372_036_854_775_807
 
   # GitHub's rules for an owner's login and a repository's name.
   @repository ~r/\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}\z/
-  # A ref under refs/, each segment a name git allows or `*`, which matches one whole segment.
-  @segment "(?:\\*|[^/\\x00-\\x20\\x7f~^:?*\\[\\\\]+)"
-  @ref Regex.compile!("\\Arefs(?:/#{@segment})+\\z")
+  # A ref under refs/<namespace>/, its namespace named (heads, tags, pull…) so a warning can see
+  # what it accepts, and each later segment a name git allows or `*`, one whole segment.
+  @name "[^/\\x00-\\x20\\x7f~^:?*\\[\\\\]+"
+  @ref Regex.compile!("\\Arefs/#{@name}(?:/(?:\\*|#{@name}))+\\z")
   # A workflow is a file in .github/workflows.
   @workflow ~r/\A\.github\/workflows\/[A-Za-z0-9._-]+\.ya?ml\z/
+  # Control and formatting characters, bidirectional overrides among them, which would let one name
+  # read as another.
+  @invisible ~r/[\p{Cc}\p{Cf}]/u
 
   # D-37: the id is its principal's, set by Ehos.DeploymentIdentities when both are inserted.
   @primary_key {:id, :binary_id, autogenerate: false}
@@ -49,14 +56,11 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
     timestamps(type: :utc_datetime, updated_at: false)
   end
 
-  @doc "The most refs, and the most environments, a trust may name."
-  @spec limits() :: %{refs: pos_integer(), environments: pos_integer(), length: pos_integer()}
-  def limits, do: %{refs: @max_refs, environments: @max_environments, length: @max_length}
-
   @doc """
   A changeset that makes a trust from what its setter gave: `repository`, `repository_owner_id`,
   `repository_id`, `refs`, `environments`, `ref_protected` and `workflow`. Its id, application and
-  creator are set by the caller, never cast.
+  creator are set by the caller, never cast. An environment is named once, whatever its case, as
+  GitHub compares them.
   """
   @spec create_changeset(t(), map()) :: Ecto.Changeset.t()
   def create_changeset(identity, attrs) do
@@ -70,13 +74,15 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
       :ref_protected,
       :workflow
     ])
-    |> update_change(:refs, &tidy/1)
-    |> update_change(:environments, &tidy/1)
+    |> defaulted(:environments, [])
+    |> defaulted(:ref_protected, false)
+    |> update_change(:refs, &tidy(&1, fn ref -> ref end))
+    |> update_change(:environments, &tidy(&1, fn name -> String.downcase(name) end))
     |> update_change(:workflow, &blank_to_nil/1)
     |> validate_required([:repository, :repository_owner_id, :repository_id, :refs])
     |> validate_format(:repository, @repository, message: "must be owner/name, as on GitHub")
-    |> validate_number(:repository_owner_id, greater_than: 0)
-    |> validate_number(:repository_id, greater_than: 0)
+    |> validate_number(:repository_owner_id, greater_than: 0, less_than_or_equal_to: @max_id)
+    |> validate_number(:repository_id, greater_than: 0, less_than_or_equal_to: @max_id)
     |> validate_length(:refs,
       min: 1,
       max: @max_refs,
@@ -88,6 +94,7 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
       message: "must name at most #{@max_environments} environments"
     )
     |> validate_each(:environments, &environment_error/1)
+    |> validate_length(:workflow, max: @max_bytes, count: :bytes)
     |> validate_format(:workflow, @workflow,
       message: "must be a file in .github/workflows, ending in .yml or .yaml"
     )
@@ -100,34 +107,47 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
   @doc """
   What a console shows beside a trust before it is set or while it holds (D-110): that a
   repository's setting must stay off when it accepts pull requests, and that a tag is anyone's to
-  push when the trust does not require a protected ref.
+  push when the trust does not require a protected ref. A ref names its namespace (`heads`,
+  `tags`, `pull`), so its first segment says which it accepts.
   """
   @spec warnings(t() | Ecto.Changeset.t()) :: [:pull_requests | :tags]
   def warnings(%Ecto.Changeset{} = changeset) do
+    refs = get_field(changeset, :refs)
+
     warnings(%__MODULE__{
-      refs: get_field(changeset, :refs) || [],
-      ref_protected: get_field(changeset, :ref_protected) || false
+      refs: if(is_list(refs), do: Enum.filter(refs, &is_binary/1), else: []),
+      ref_protected: get_field(changeset, :ref_protected) == true
     })
   end
 
   def warnings(%__MODULE__{refs: refs, ref_protected: protected}) do
-    refs = refs || []
+    namespaces = Enum.map(refs || [], &namespace/1)
 
     [
-      Enum.any?(refs, &String.starts_with?(&1, "refs/pull/")) && :pull_requests,
-      (not protected and Enum.any?(refs, &String.starts_with?(&1, "refs/tags/"))) && :tags
+      "pull" in namespaces && :pull_requests,
+      (not protected and "tags" in namespaces) && :tags
     ]
     |> Enum.filter(& &1)
   end
 
-  defp tidy(values) when is_list(values) do
+  defp namespace("refs/" <> rest), do: rest |> String.split("/", parts: 2) |> hd()
+  defp namespace(_ref), do: nil
+
+  # An explicit null for a field the table cannot hold empty means its default.
+  defp defaulted(changeset, field, default) do
+    if is_nil(get_field(changeset, field)),
+      do: put_change(changeset, field, default),
+      else: changeset
+  end
+
+  defp tidy(values, key) when is_list(values) do
     values
     |> Enum.map(fn value -> if is_binary(value), do: String.trim(value), else: value end)
     |> Enum.reject(&(&1 == ""))
-    |> Enum.uniq()
+    |> Enum.uniq_by(fn value -> if is_binary(value), do: key.(value), else: value end)
   end
 
-  defp tidy(values), do: values
+  defp tidy(values, _key), do: values
 
   defp blank_to_nil(value) when is_binary(value) do
     case String.trim(value) do
@@ -140,16 +160,20 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
 
   defp validate_each(changeset, field, error) do
     validate_change(changeset, field, fn ^field, values ->
-      case Enum.find_value(values, error) do
+      case Enum.find_value(values, &each_error(&1, error)) do
         nil -> []
         message -> [{field, message}]
       end
     end)
   end
 
+  defp each_error(value, error) when is_binary(value), do: error.(value)
+  defp each_error(_value, _error), do: "must each be text"
+
   defp ref_error(ref) do
     cond do
-      String.length(ref) > @max_length -> "each must be at most #{@max_length} characters"
+      byte_size(ref) > @max_bytes -> "each must be at most #{@max_bytes} bytes"
+      Regex.match?(@invisible, ref) -> "must not hold control or formatting characters"
       String.contains?(ref, "..") or not Regex.match?(@ref, ref) -> "#{ref} is not a ref"
       true -> nil
     end
@@ -157,8 +181,8 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
 
   defp environment_error(name) do
     cond do
-      String.length(name) > @max_length -> "each must be at most #{@max_length} characters"
-      String.match?(name, ~r/[\x00-\x1f\x7f]/) -> "must not hold control characters"
+      byte_size(name) > @max_bytes -> "each must be at most #{@max_bytes} bytes"
+      Regex.match?(@invisible, name) -> "must not hold control or formatting characters"
       true -> nil
     end
   end

@@ -72,6 +72,14 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
     assert Repo.aggregate(DeploymentIdentity, :count) == 0
   end
 
+  test "a null inside a list is told as a field that does not fit, never a crash", c do
+    for body <- [%{@trust | "refs" => [nil]}, Map.put(@trust, "environments", [nil])] do
+      conn = build_conn() |> as(c.administrator) |> post(path(c.application), Jason.encode!(body))
+      assert %{"error" => "invalid", "fields" => fields} = json_response(conn, 422)
+      assert [_field] = Map.keys(fields)
+    end
+  end
+
   test "an id or an application the caller cannot set is refused", c do
     deployer = person_fixture()
     bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})

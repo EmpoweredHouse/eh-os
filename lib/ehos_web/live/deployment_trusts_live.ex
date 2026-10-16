@@ -37,25 +37,25 @@ defmodule EhosWeb.DeploymentTrustsLive do
         </:subtitle>
       </.header>
 
-      <p :if={is_nil(@trusts)} id="trusts-unseen" class="text-sm">
+      <p :if={not @listable?} id="trusts-unseen" class="text-sm">
         Seeing {@application.name}'s trusts needs ehos.role_binding.manage or
         ehos.application.deploy on the whole application.
       </p>
 
-      <section :if={@trusts} id="trusts" class="space-y-3">
+      <section :if={@listable?} id="trusts" class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Trusted repositories</h2>
-        <p :if={@trusts == []} id="no-trusts" class="text-sm text-fg-tertiary">
+        <p :if={@trusts_count == 0} id="no-trusts" class="text-sm text-fg-tertiary">
           No repository is trusted: {@application.name} is deployed only by people.
         </p>
-        <.table :if={@trusts != []} id="trusts-list" rows={@trusts} row_id={&"trust-#{&1.id}"}>
-          <:col :let={trust} label="Repository">
+        <.table :if={@trusts_count > 0} id="trusts-list" rows={@streams.trusts}>
+          <:col :let={{_id, trust}} label="Repository">
             <span class="font-mono">{trust.repository}</span>
             <span class="text-fg-tertiary">({trust.repository_id})</span>
           </:col>
-          <:col :let={trust} label="Accepts">
+          <:col :let={{_id, trust}} label="Accepts">
             <span :for={ref <- trust.refs} class="block font-mono text-xs">{ref}</span>
-            <span :if={trust.environments != []} class="block text-xs">
-              in {Enum.join(trust.environments, ", ")}
+            <span :for={environment <- trust.environments} class="block text-xs">
+              in GitHub environment <span class="font-mono">{environment}</span>
             </span>
             <span :if={trust.ref_protected} class="block text-xs">protected refs only</span>
             <span :if={trust.workflow} class="block font-mono text-xs">{trust.workflow}</span>
@@ -67,10 +67,10 @@ defmodule EhosWeb.DeploymentTrustsLive do
               {warned(warning)}
             </span>
           </:col>
-          <:col :let={trust} label="Set">
+          <:col :let={{_id, trust}} label="Set">
             {at(trust.inserted_at)}{if by = @labels[trust.created_by_id], do: " by #{by}"}
           </:col>
-          <:col :let={trust} :if={@manage?} label="">
+          <:col :let={{_id, trust}} :if={@manage?} label="">
             <.button
               id={"untrust-#{trust.id}"}
               phx-click="untrust"
@@ -140,7 +140,12 @@ defmodule EhosWeb.DeploymentTrustsLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, socket |> assign(:form, blank_form()) |> assign(:warnings, []) |> load()}
+    {:ok,
+     socket
+     |> assign(:form, blank_form())
+     |> assign(:warnings, [])
+     |> stream_configure(:trusts, dom_id: &"trust-#{&1.id}")
+     |> load()}
   end
 
   @impl true
@@ -172,42 +177,49 @@ defmodule EhosWeb.DeploymentTrustsLive do
          |> assign(:warnings, DeploymentIdentity.warnings(changeset))}
 
       {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, said(reason)) |> load()}
+        {:noreply, socket |> put_flash(:error, said(reason, :trust)) |> load()}
     end
   end
 
-  def handle_event("untrust", %{"id" => id}, socket) when is_binary(id) do
+  def handle_event("untrust", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    case DeploymentIdentities.untrust(scope, application.name, id) do
+    case DeploymentIdentities.untrust(scope, application.name, params["id"]) do
       {:ok, trust} ->
         {:noreply,
          socket |> put_flash(:info, "#{trust.repository} is no longer trusted.") |> load()}
 
       {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, said(reason)) |> load()}
+        {:noreply, socket |> put_flash(:error, said(reason, :untrust)) |> load()}
     end
   end
 
+  # EhosWeb.Authorize let in whoever holds either capability anywhere within the application; the
+  # list is read only for those who may see it, so a page open to the others records nothing.
   defp load(socket) do
     %{current_scope: scope, application: application} = socket.assigns
+    listable? = DeploymentIdentities.listable?(scope, application)
 
     trusts =
-      case DeploymentIdentities.list(scope, application.name) do
-        {:ok, trusts} -> trusts
-        {:error, _reason} -> nil
+      with true <- listable?,
+           {:ok, trusts} <- DeploymentIdentities.list(scope, application.name) do
+        trusts
+      else
+        _refused -> []
       end
 
     labels =
-      (trusts || [])
+      trusts
       |> Enum.map(& &1.created_by_id)
       |> Accounts.principal_labels()
       |> Map.new(fn {id, %{label: label}} -> {id, label} end)
 
     socket
-    |> assign(:trusts, trusts)
+    |> assign(:listable?, listable?)
+    |> assign(:trusts_count, length(trusts))
     |> assign(:labels, labels)
     |> assign(:manage?, DeploymentIdentities.manageable?(scope, application))
+    |> stream(:trusts, trusts, reset: true)
   end
 
   defp blank_form, do: to_form(%{}, as: :trust)
@@ -227,10 +239,14 @@ defmodule EhosWeb.DeploymentTrustsLive do
   defp lines(text) when is_binary(text), do: String.split(text, ["\r\n", "\n"], trim: true)
   defp lines(_text), do: []
 
-  defp said(:forbidden),
+  defp said(:forbidden, _action),
     do: "Setting and removing trusts needs ehos.role_binding.manage and ehos.application.deploy."
 
-  defp said(:not_found), do: "That trust is no longer in force."
+  defp said(:too_many_trusts, _action),
+    do: "The application has as many trusts in force as it may have; remove one first."
+
+  defp said(:not_found, :untrust), do: "That trust is no longer in force."
+  defp said(:not_found, :trust), do: "The application is no longer there."
 
   defp warned(:pull_requests),
     do: "Keep \"Send write tokens to workflows from fork pull requests\" off in the repository."

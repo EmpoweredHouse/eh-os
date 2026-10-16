@@ -4,6 +4,7 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
   # warned when the trust accepts pull requests or tags, and removes it; a deployer only sees them.
   use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -92,6 +93,25 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     assert has_element?(view, "#trust-#{trust.id}")
     refute has_element?(view, "#untrust-#{trust.id}")
     refute has_element?(view, "#trust-form")
+  end
+
+  test "someone who may deploy in one environment only sees no list, and nothing is recorded",
+       c do
+    environment = environment_fixture(%{type: "production"})
+    deployer = person_fixture()
+
+    bind_role(
+      deployer,
+      "ehos.platform_operator",
+      {:application, c.application.id, environment.id}
+    )
+
+    {:ok, view, _html} = live(log_in_person(c.conn, deployer), path(c.application))
+
+    assert has_element?(view, "#trusts-unseen")
+    refute has_element?(view, "#trusts")
+
+    refute Repo.exists?(from e in Ehos.Audit.Event, where: e.action == "deployment_identity.read")
   end
 
   test "the application's page links to it for whoever may see the trusts", c do
