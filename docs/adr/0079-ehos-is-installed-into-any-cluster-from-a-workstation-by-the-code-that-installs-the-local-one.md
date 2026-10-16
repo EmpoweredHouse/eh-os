@@ -7,6 +7,9 @@ consulted: []
 
 # D-79 · EHOS is installed into any cluster from a workstation, by the code that installs the local one, through a kubeconfig context
 
+*Amended by [D-109](0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md) (accepted, 16 October 2026):* where this record says "operator" for
+a person, read "installation administrator"; "operator" names only EHOS's role.
+
 ## Context and problem statement
 
 Installing EHOS is two steps, the prerequisite releases and then the distribution chart

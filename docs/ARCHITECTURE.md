@@ -1,5 +1,14 @@
 # EHOS architecture
 
+> **Being rewritten top-down** ([D-106](adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)).
+> The [glossary](architecture/glossary.md) is now the normative list of words, and the areas are
+> [platform and ecosystem](architecture/platform.md), [the agreement](architecture/agreement.md),
+> [the application](architecture/application.md), [the system of applications](architecture/system.md),
+> [authority](architecture/authority.md), [operation](architecture/operation.md),
+> [evidence](architecture/evidence.md) and [across the areas](architecture/cross-cutting.md), each
+> concept marked with [how real it is](architecture/glossary.md#how-real-a-part-is). Until an area
+> is written, this document still holds its material.
+
 **Status: the target design, with the skeleton, identity and the first deployment built.** This
 document says how the platform is shaped: what the parts are, what each owns, where the boundaries
 lie, how the parts interact, and which properties hold everywhere. It does not argue for the
@@ -81,12 +90,9 @@ flowchart LR
 
 ### The words it uses
 
-This table is the normative glossary. When another document in this repository uses one of these
-words, it means this, and the console and `ehosctl` print these words and no others for these
-things. Words a person can confuse are never shown alone: a person reads "role binding" or
-"resource binding", never "binding", and "installation administrator", never "administrator" for the
-person who runs an installation. What a refusal says to a person is in
-[refusals.md](refusals.md).
+The normative glossary is now [glossary.md](architecture/glossary.md), which the console, `ehosctl`
+and the diagrams follow. This table is kept, as it was, until the areas below are rewritten; where
+the two differ, glossary.md is right.
 
 | Word | What it means here |
 | --- | --- |
@@ -948,7 +954,7 @@ browser. Both go through the EHOS API, which is also open to a customer's own sy
 through MCP. None of them has a private path: whatever the console can do, the CLI can do, and an
 agent reaches the same decision a person does (P-4).
 
-`ehosctl` is also the operator's tool, and each of its commands belongs to one of two planes
+`ehosctl` is also the installation administrator's tool, and each of its commands belongs to one of two planes
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
 The governed plane acts only as the person who signed in, through the API above, and
 reaching an application's database or port belongs to it: EHOS decides and records it. The platform

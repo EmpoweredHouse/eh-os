@@ -13,7 +13,7 @@ opened when the step starts. Everything the track opens goes under the
 | --- | --- | --- |
 | 0 · This plan, and the records that decide the method | ☑ D-106 and D-107 accepted by the user on 16 October 2026; the track's milestone opened | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519); PR #521 |
 | 1 · The diagram pipeline | ☑ merged on 16 October 2026 (`e08a2aa0`) | [#522](https://github.com/EmpoweredHouse/eh-os/issues/522); PR #525; follow-up #526 |
-| 2 · The top page, the glossary, the maturity file, the area skeleton | ☐ | — |
+| 2 · The top page, the glossary, the maturity file, the area skeleton | ◐ 2a in review | [#528](https://github.com/EmpoweredHouse/eh-os/issues/528); PR #529 |
 | 3 · Platform and ecosystem | ☐ | — |
 | 4 · Authority | ☐ | — |
 | 5 · Operation | ☐ | — |
@@ -28,7 +28,7 @@ opened when the step starts. Everything the track opens goes under the
 look, and the context diagram replaces its Mermaid block. Step 2 is under way on
 [#528](https://github.com/EmpoweredHouse/eh-os/issues/528).
 
-**Next:** step 2a, the glossary, `maturity.yml` and the area skeleton.
+**Next:** 2a is in review as #529; then 2b, the top page.
 
 ## Context
 
@@ -142,16 +142,29 @@ The pilot from #519 becomes the first source.
 
 ### 2 · The top page, the glossary, the maturity file, the skeleton
 
-- Write the new top page from scratch, not by cutting the old one, with its three diagrams.
-- Move the glossary to `glossary.md` and reconcile it, by the answers on #519. "Operator" is EHOS's
-  role only, and a short record amends D-79 and D-87, which use it for the installation
-  administrator.
-- Write `maturity.yml` and its test, and add it to what `.claude/review.md` reviews.
-- Create the area pages, each concept a stub that links its records and the old document's
+Two pull requests under one issue. It depends on step 1's pipeline.
+
+**2a · The structure.**
+
+- `docs/architecture/glossary.md` holds the words: those of "The words it uses", reconciled by the
+  answers on #519, plus the missing ones (template, interface, secret, agreement, workload
+  principal, ephemeral environment, governed and platform plane, candidate, promotion).
+  - "Operator" is EHOS's role only. A short record amends D-79 and D-87, which use the word for the
+    installation administrator.
+- `docs/architecture/maturity.yml` holds each concept's badge, its links and its records.
+  - A test holds it to D-106's checks.
+  - The diagram checks read the glossary and the badges from these two files (#526).
+  - `.claude/review.md` reviews `maturity.yml` like code.
+- The eight area pages and their concept stubs: each stub links its records and the old document's
   section.
-- The old `ARCHITECTURE.md` moves to `docs/architecture/ARCHITECTURE-legacy.md`. Its banner lists
-  the claims the audits found wrong that are still in it, so no reader relies on them while the
-  areas are rewritten.
+- The old document stays where it is, with a note linking the glossary and the areas: 136 links
+  across the repository, accepted records among them, point into its sections.
+
+**2b · The top page.** Written from scratch, not by cutting the old one, with three diagrams: the
+loop of the six areas, the context (step 1's), and the life of a change. The old document moves to
+`docs/architecture/ARCHITECTURE-legacy.md`, with a banner listing the claims the audits found wrong
+that are still in it, and the links into it are repointed; how links in accepted records are
+repointed is the user's call.
 
 **Done when:** a reader can get from the top page to every concept, and every concept is written
 or says where its material still is.

@@ -21,8 +21,9 @@ see a push to an open pull request.
 Markdown, and images beside it, that no code reads and that sets no rule a review or an agent
 follows: `README.md`; `docs/` except `docs/adr/README.md`, the pages the test suite reads
 (`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, kept whole by `test/ci_test.exs`) and the
-architecture's diagram sources in `docs/architecture/diagrams/`, which are reviewed like code
-(D-107); the Markdown templates in `.github/`; and `.github/assets/`.
+whole of `docs/architecture/`, which holds what the architecture's checks hold others to: its
+glossary, its badges in `maturity.yml`, its pages' Maturity lines and its diagram sources (D-106,
+D-107); the Markdown templates in `.github/`; and `.github/assets/`.
 
 Everything else is reviewed, though CI's Changes job (D-74) runs no code job for some of it: "CI
 skips its code jobs" is a different question from "needs no review". That is anything not Markdown

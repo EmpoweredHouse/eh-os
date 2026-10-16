@@ -278,7 +278,8 @@ defmodule Ehos.Dev.DiagramsTest do
       for body <- [
             ~s(<path class="arr" d="m 1,1 h 10 q 8,0 8,8 v 20"/>),
             ~s(<path class="arr" d="M 0,0 10,0 10,10"/>),
-            ~s(<polyline class="arr" points="0,0 10,0 10,10"/>)
+            ~s(<polyline class="arr" points="0,0 10,0 10,10"/>),
+            ~s(<line class="arr" x1="0" y1="0" y2="10"/>)
           ] do
         assert {:ok, _svg} = render(source(body), design), body
       end
@@ -359,6 +360,11 @@ defmodule Ehos.Dev.DiagramsTest do
       assert refused(source(unplaced), design) =~ "a label with no x and y of its own"
     end
 
+    test "a line whose ends are not numbers is named so", %{design: design} do
+      assert refused(source(~s(<line class="arr" x1="a" y1="0" x2="b" y2="10"/>)), design) =~
+               "a line whose ends are not numbers"
+    end
+
     test "a part's class belongs on a <rect>", %{design: design} do
       assert refused(source(~s(<path class="n-store" d="M 0,0 H 10"/>)), design) =~
                "a part's class on <path>"
@@ -409,7 +415,10 @@ defmodule Ehos.Dev.DiagramsTest do
       for body <- [
             ~s(<path class="arr" d="M0,0 H10 # 20"/>),
             ~s(<polyline class="arr" points="0,.5 10,.7"/>),
-            ~s(<polyline class="arr" points="0,0 10"/>)
+            ~s(<polyline class="arr" points="0,0 10"/>),
+            ~s(<line class="arr" x1="a" y1="0" x2="b" y2="10"/>),
+            ~s(<line class="arr" x1="1" y1="1" y2="9"/>),
+            ~s(<line class="arr" x1="" y1="0" x2="0" y2="9"/>)
           ] do
         assert {:error, _reasons} = render(source(body), design), body
       end
@@ -507,13 +516,13 @@ defmodule Ehos.Dev.DiagramsTest do
       page = Path.join(dir, "page.txt")
 
       File.write!(page, """
-      ### The words it uses
+      ## The words
 
       | Word | What it means here |
       | --- | --- |
       | **Grant** | A capability given. |
 
-      ### Something else
+      ## How real a part is
 
       | **Widget** | Not a word. |
       """)
@@ -525,12 +534,12 @@ defmodule Ehos.Dev.DiagramsTest do
       page = Path.join(dir, "page.txt")
       File.write!(page, "No glossary here. The words it uses are elsewhere.\n")
 
-      assert_raise RuntimeError, ~r/has no section "### The words it uses"/, fn ->
+      assert_raise RuntimeError, ~r/has no section "## The words"/, fn ->
         Diagrams.glossary(page)
       end
     end
 
-    test "read the glossary's words from the top page" do
+    test "read the glossary's words from glossary.md" do
       words = Diagrams.glossary()
 
       assert "governance plane" in words

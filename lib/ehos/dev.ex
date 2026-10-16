@@ -16,6 +16,7 @@ defmodule Ehos.Dev do
       Doctor,
       EhosYamlDoc,
       Ledger,
+      Maturity,
       Review,
       Tofu
     ]
