@@ -28,6 +28,7 @@ defmodule Ehos.Dev.Maturity do
     "open" => "Open"
   }
   @lists ~w(records stages pulls releases plans gaps)
+  @name ~r/^[a-z][a-z0-9-]*$/
 
   @doc "The file the badges are kept in."
   @spec path() :: Path.t()
@@ -45,20 +46,37 @@ defmodule Ehos.Dev.Maturity do
   # This repository's file, or a test's copy, never a path from a request.
   # sobelow_skip ["Traversal.FileModule"]
   def read(file \\ @file_path) do
-    text = File.read!(file)
-
-    if text =~ ~r/(?:^|[\s:\[,-])[&*][A-Za-z]/m do
-      {:error, "#{file} uses a YAML anchor or alias, which this file may not"}
+    with {:ok, text} <- File.read(file),
+         false <- aliased?(text),
+         {:ok, %{"concepts" => concepts, "areas" => areas} = yaml}
+         when is_map(concepts) and is_map(areas) <- YamlElixir.read_from_string(text) do
+      {:ok, yaml}
     else
-      case YamlElixir.read_from_string!(text) do
-        %{"concepts" => concepts, "areas" => areas} = yaml
-        when is_map(concepts) and is_map(areas) ->
-          {:ok, yaml}
+      {:error, %YamlElixir.ParsingError{} = error} ->
+        {:error, "#{file} is not YAML: #{Exception.message(error)}"}
 
-        _other ->
-          {:error, "#{file} has no mapping of areas and of concepts"}
-      end
+      {:error, reason} ->
+        {:error, "#{file} cannot be read: #{inspect(reason)}"}
+
+      true ->
+        {:error, "#{file} uses a YAML anchor or alias, which this file may not"}
+
+      _other ->
+        {:error, "#{file} has no mapping of areas and of concepts"}
     end
+  end
+
+  # An anchor (&name) or an alias (*name) where YAML reads one: at the start of a value, after an
+  # indicator, outside comments and quoted text, whatever the name starts with.
+  defp aliased?(text) do
+    text
+    |> String.split("\n")
+    |> Enum.map(fn line ->
+      line
+      |> String.replace(~r/"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'/, "\"\"")
+      |> String.replace(~r/(?:^|\s)#.*$/, "")
+    end)
+    |> Enum.any?(&(&1 =~ ~r/(?:^|[\s:\[\]{},-])[&*][^\s,\[\]{}]/))
   end
 
   @doc """
@@ -74,6 +92,11 @@ defmodule Ehos.Dev.Maturity do
     areas = yaml["areas"]
     concepts = Enum.sort(yaml["concepts"])
 
+    {areas, bad_areas} =
+      Enum.split_with(areas, fn {area, _title} -> is_binary(area) and area =~ @name end)
+
+    areas = Map.new(areas)
+
     {shaped, misshapen} =
       Enum.split_with(concepts, fn {id, concept} -> shape(id, concept, areas) == [] end)
 
@@ -85,6 +108,7 @@ defmodule Ehos.Dev.Maturity do
     }
 
     Enum.concat([
+      Enum.map(bad_areas, fn {area, _title} -> "#{inspect(area)} is not an area's name" end),
       Enum.flat_map(misshapen, fn {id, concept} -> shape(id, concept, areas) end),
       Enum.flat_map(shaped, fn {id, concept} -> concept_problems(id, concept, context) end),
       Enum.flat_map(shaped, fn {id, concept} ->
@@ -101,7 +125,7 @@ defmodule Ehos.Dev.Maturity do
   # An id and an area are names, not paths, and each list holds names.
   defp shape(id, concept, areas) do
     cond do
-      not (is_binary(id) and id =~ ~r/^[a-z][a-z0-9-]*$/) ->
+      not (is_binary(id) and id =~ @name) ->
         ["#{inspect(id)} is not a concept's name: lowercase letters, digits and hyphens"]
 
       not is_map(concept) ->
@@ -121,10 +145,37 @@ defmodule Ehos.Dev.Maturity do
   end
 
   defp list_problems(id, concept) do
-    for field <- @lists,
-        value = concept[field],
-        not (is_list(value) and Enum.all?(value, &(is_binary(&1) or is_integer(&1)))),
-        do: "#{id}'s #{field} is not a list"
+    lists =
+      for field <- @lists,
+          value = concept[field],
+          not (is_list(value) and Enum.all?(value, &(is_binary(&1) or is_integer(&1)))),
+          do: "#{id}'s #{field} is not a list"
+
+    names =
+      for {field, pattern} <- [
+            {"stages", ~r/^\d+$/},
+            {"pulls", ~r/^\d+$/},
+            {"plans", ~r/^[a-z0-9][a-z0-9._-]*\.md$/}
+          ],
+          is_list(concept[field]),
+          value <- concept[field],
+          not (to_string(value) =~ pattern),
+          do:
+            "#{id}'s #{field} holds #{inspect(value)}, which is not a #{String.trim_trailing(field, "s")}'s name"
+
+    strings =
+      for field <- ~w(roadmap legacy),
+          Map.has_key?(concept, field),
+          not (is_binary(concept[field]) and concept[field] =~ ~r/^[a-z0-9][a-z0-9-]*$/),
+          do: "#{id}'s #{field} is not an anchor"
+
+    flags =
+      for field <- ~w(interim),
+          Map.has_key?(concept, field),
+          not is_boolean(concept[field]),
+          do: "#{id}'s #{field} is not true or false"
+
+    lists ++ names ++ strings ++ flags
   end
 
   defp concept_problems(id, concept, context) do
@@ -192,8 +243,13 @@ defmodule Ehos.Dev.Maturity do
           do: "#{id} is decided, but #{record} is #{status}"
   end
 
-  defp badge_problems(badge, id, concept, context) when badge in ~w(planned idea),
-    do: plan_problems(id, concept, context, true)
+  # Planned is described by a plan, ROADMAP or a proposed record; Idea only by a plan or ROADMAP.
+  defp badge_problems("planned", id, concept, context) do
+    proposed? = Enum.any?(concept["records"] || [], &(context.statuses[&1] == "proposed"))
+    if proposed?, do: [], else: plan_problems(id, concept, context, true)
+  end
+
+  defp badge_problems("idea", id, concept, context), do: plan_problems(id, concept, context, true)
 
   defp badge_problems("open", id, concept, _context) do
     if (concept["gaps"] || []) == [], do: ["#{id} is open and cites no gap"], else: []
@@ -221,14 +277,16 @@ defmodule Ehos.Dev.Maturity do
         else: []
 
     none =
-      if plans == [] and roadmap == nil,
-        do: [
-          "#{id} is #{concept["badge"]} and names no plan#{if roadmap?, do: " or ROADMAP section"}"
-        ],
-        else: []
+      if plans == [] and roadmap == nil, do: [unnamed(id, concept["badge"], roadmap?)], else: []
 
     none ++ missing ++ anchor
   end
+
+  defp unnamed(id, "planned", _roadmap?),
+    do: "#{id} is planned and names no plan or ROADMAP section or proposed record"
+
+  defp unnamed(id, badge, true), do: "#{id} is #{badge} and names no plan or ROADMAP section"
+  defp unnamed(id, badge, false), do: "#{id} is #{badge} and names no plan"
 
   # A page shows its badge on a line of its own: **Maturity:** Built.
   # Paths under this repository's docs/, or a test's copy, never from a request.
@@ -238,8 +296,8 @@ defmodule Ehos.Dev.Maturity do
 
     case File.read(page) do
       {:ok, text} ->
-        case Regex.run(~r/^\*\*Maturity:\*\* \[?(\w+)/m, text) do
-          [_, ^expected] -> []
+        case Regex.run(~r/^\*\*Maturity:\*\* \[?(\w+)[^\n]*/m, text) do
+          [line, ^expected] -> detail_problems(page, line, text, concept)
           [_, other] -> ["#{page} shows #{other}, and maturity.yml says #{expected}"]
           nil -> ["#{page} shows no Maturity line"]
         end
@@ -247,6 +305,23 @@ defmodule Ehos.Dev.Maturity do
       {:error, _reason} ->
         ["#{page} does not exist"]
     end
+  end
+
+  # The Maturity line says interim when the file does, and a page lists the gaps the file cites.
+  defp detail_problems(page, line, text, concept) do
+    interim =
+      if line =~ ~r/\binterim\b/ != (concept["interim"] == true),
+        do: ["#{page} and maturity.yml disagree on whether it is interim"],
+        else: []
+
+    shown = ~r/\bG-\d+\b/ |> Regex.scan(text) |> List.flatten() |> MapSet.new()
+
+    gaps =
+      for gap <- concept["gaps"] || [],
+          not MapSet.member?(shown, gap),
+          do: "#{page} does not show #{gap}, which maturity.yml cites"
+
+    interim ++ gaps
   end
 
   # An area page's table shows each of its concepts with the file's badge:
@@ -293,7 +368,9 @@ defmodule Ehos.Dev.Maturity do
           page
           |> File.read!()
           |> String.replace(~r/\[[^\]]*\]\([^)]*\)/, "")
-          |> String.replace(~r/\[[^\]]*\]\[[^\]]*\]/, ""),
+          |> String.replace(~r/\[[^\]]*\]\[[^\]]*\]/, "")
+          |> String.replace(~r/^\s{0,3}\[[^\]]+\]:\s*\S+.*$/m, "")
+          |> String.replace(~r/\[[^\]]*\]/, ""),
         text =~ ~r/\bstages?[ -]\d+/i,
         do: "#{page} names a stage outside a link"
   end
@@ -348,7 +425,10 @@ defmodule Ehos.Dev.Maturity do
     for [_, number, rest] <-
           Regex.scan(~r/<a id="g-(\d+)"><\/a>([^\n]*)/, File.read!(Path.join(docs, "ADR.md"))),
         into: %{} do
-      state = if rest =~ ~r/^\s*(?:G-\d+\s*)?\|\s*~~/, do: :closed, else: :open
+      # A closed gap's id is struck through, as in `~~[G-4](#g-4)~~ | ~~Title.~~ Closed by ...`.
+      state =
+        if rest =~ ~r/^\s*~~/ or rest =~ ~r/^\s*(?:G-\d+\s*)?\|\s*~~/, do: :closed, else: :open
+
       {"G-#{number}", state}
     end
   end
@@ -394,12 +474,18 @@ defmodule Ehos.Dev.Maturity do
     |> MapSet.new()
   end
 
+  # A fence closes only on the character that opened it, at least as long.
   defp heading(line, {fenced, headings}) do
-    cond do
-      line =~ ~r/^\s*(```|~~~)/ ->
-        {not fenced, headings}
+    fence = Regex.run(~r/^\s{0,3}(`{3,}|~{3,})/, line)
 
-      fenced ->
+    cond do
+      fenced == false and fence != nil ->
+        {Enum.at(fence, 1), headings}
+
+      fenced != false and fence != nil and closes?(Enum.at(fence, 1), fenced) ->
+        {false, headings}
+
+      fenced != false ->
         {fenced, headings}
 
       match = Regex.run(~r/^\#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/, line) ->
@@ -409,6 +495,9 @@ defmodule Ehos.Dev.Maturity do
         {fenced, headings}
     end
   end
+
+  defp closes?(fence, opened),
+    do: String.first(fence) == String.first(opened) and byte_size(fence) >= byte_size(opened)
 
   @doc "GitHub's anchor for a heading's text."
   @spec slug(String.t()) :: String.t()

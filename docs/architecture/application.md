@@ -9,7 +9,7 @@ A concept not yet written links the section of the old [ARCHITECTURE.md](../ARCH
 
 | Concept | Maturity |
 | --- | --- |
-| [Kinds of workload](application/workload-kinds.md) | Built |
+| [Kinds of workload](application/workload-kinds.md) | Decided |
 | [What a workload owns, and its schema](application/ownership-and-schema.md) | Built |
 | [How a command runs](application/how-a-command-runs.md) | Built |
 | [What a workload is given at start](application/given-at-start.md) | Built |

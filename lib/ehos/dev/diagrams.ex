@@ -475,8 +475,16 @@ defmodule Ehos.Dev.Diagrams do
     for node <- nodes,
         Enum.any?(classes(node), &(&1 in ~w(arr uses))),
         not orthogonal?(node),
-        do: "a connector that is not orthogonal: #{describe(node)}"
+        do: connector_problem(node)
   end
+
+  defp connector_problem(%{name: "line"} = node) do
+    if Enum.all?(~w(x1 y1 x2 y2), &(attr(node, &1) == nil or number(node, &1) != nil)),
+      do: "a connector that is not orthogonal: #{describe(node)}",
+      else: "a line whose ends are not numbers: #{describe(node)}"
+  end
+
+  defp connector_problem(node), do: "a connector that is not orthogonal: #{describe(node)}"
 
   # Each end is two numbers, a missing one 0 as SVG has it; one that is not a number is refused,
   # where two would otherwise compare equal.

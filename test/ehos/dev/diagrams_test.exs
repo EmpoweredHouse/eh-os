@@ -360,6 +360,11 @@ defmodule Ehos.Dev.DiagramsTest do
       assert refused(source(unplaced), design) =~ "a label with no x and y of its own"
     end
 
+    test "a line whose ends are not numbers is named so", %{design: design} do
+      assert refused(source(~s(<line class="arr" x1="a" y1="0" x2="b" y2="10"/>)), design) =~
+               "a line whose ends are not numbers"
+    end
+
     test "a part's class belongs on a <rect>", %{design: design} do
       assert refused(source(~s(<path class="n-store" d="M 0,0 H 10"/>)), design) =~
                "a part's class on <path>"

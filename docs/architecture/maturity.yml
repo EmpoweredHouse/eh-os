@@ -104,9 +104,8 @@ concepts:
   workload-kinds:
     area: application
     title: Kinds of workload
-    badge: built
+    badge: decided
     records: [D-19, D-22]
-    stages: [5]
     legacy: 21-what-a-workload-is
   ownership-and-schema:
     area: application
@@ -143,8 +142,9 @@ concepts:
     area: system
     title: Commands, facts and queries
     badge: built
-    records: [D-03, D-04, D-73]
+    records: [D-03, D-73]
     stages: [4, 5]
+    gaps: [G-14, G-16]
     legacy: 31-three-ways-things-talk
   fact-delivery:
     area: system
@@ -300,6 +300,7 @@ concepts:
     badge: built
     records: [D-03, D-39, D-46]
     stages: [4]
+    gaps: [G-21]
     legacy: 61-what-gets-recorded
   conformance:
     area: evidence
@@ -344,7 +345,7 @@ concepts:
     badge: built
     records: [D-14, D-55]
     stages: [3, 4, 5]
-    gaps: [G-20, G-21, G-23]
+    gaps: [G-20, G-23]
     legacy: what-holds-across-all-six-areas
   replaceable-seams:
     area: cross-cutting
