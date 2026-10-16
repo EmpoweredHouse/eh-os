@@ -6,8 +6,10 @@ Actions gives it for a ten-minute credential that reaches only that application'
 environments, on behalf of the person whose GitHub account started the run
 ([D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)).
 These calls set, list and remove the trusts, through the same functions as the application's
-console page, with the same capabilities and the same audit record. `ehosctl trust` is built on
-them ([EmpoweredHouse/ehos-tools#247](https://github.com/EmpoweredHouse/ehos-tools/issues/247)).
+console page, with the same capabilities and the same audit record. `ehosctl trust`,
+`ehosctl github` and `ehosctl people github` call them, and in a GitHub Actions job `ehosctl`
+makes the exchange at the installation `EHOSCTL_URL` names
+([T-18](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0018-in-a-github-actions-job-ehosctl-talks-to-the-installation-ehosctl-url-names-and-exchanges-the-job-s-token-for-each-credential-keeping-nothing.md)).
 Set by Stage 8's step 5 ([#530](https://github.com/EmpoweredHouse/eh-os/issues/530)).
 
 ## Calling it
