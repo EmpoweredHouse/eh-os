@@ -116,7 +116,8 @@ application accepts it.
 Every refusal answers 400 `invalid_grant` with no detail, so a caller learns nothing a reader of
 the audit record does not. Every request of a trusted repository counts toward its limit, 60 a
 minute, refused or not. Past it the answer is 429 `slow_down`, as for the token endpoint's other
-grants, and only the first refusal in the minute is a row; the rest are counted. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
+grants, and at most one refusal a minute per repository on each node is a row; the rest are
+counted. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
 `invalid_target`.
 
 **What is recorded.**

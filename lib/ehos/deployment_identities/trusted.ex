@@ -97,6 +97,10 @@ defmodule Ehos.DeploymentIdentities.Trusted do
           )
 
           @retry_ms
+      catch
+        kind, _reason ->
+          Logger.warning("The trusted repositories could not be read: #{kind}")
+          @retry_ms
       end
 
     %{state | timer: Process.send_after(self(), :refresh, next)}

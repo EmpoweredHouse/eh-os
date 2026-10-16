@@ -23,7 +23,7 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   scope, the trust its subject, with what the token said. Every refusal answers `invalid_grant`
   with no detail. From step 3, at most 60 exchanges a minute per trusted repository are taken, by
   default; past them the answer is 429 `slow_down`, as for the token endpoint's other grants, and
-  only the first in a window is a row.
+  at most one a minute per repository on each node is a row, the rest counted.
   """
 
   import Ecto.Query, only: [from: 2]
@@ -188,8 +188,8 @@ defmodule Ehos.DeploymentIdentities.Exchange do
     end
   end
 
-  # From step 3, every request of a trusted repository counts, refused or not; past the limit, the
-  # first refusal in a window is a row, and the rest are counted, so a loop writes no row each.
+  # From step 3, every request of a trusted repository counts, refused or not; past the limit, at
+  # most one refusal a minute is a row, and the rest are counted, so a loop writes no row each.
   defp within_rate([{identity, application} | _] = _trusts, claims) do
     %{limit: limit, window_ms: window_ms} = limits()
 
@@ -344,8 +344,11 @@ defmodule Ehos.DeploymentIdentities.Exchange do
         :ok = Authority.lock_bindings(:shared)
 
         cond do
-          not held?(identity, person, claims) ->
+          not trust_held?(identity) ->
             {:error, :no_trust}
+
+          not link_held?(person, claims) ->
+            {:error, :actor_unknown}
 
           not Authority.allowed?(person, @deploy, {:application, application.id}) ->
             {:error, :actor_not_permitted}
@@ -371,22 +374,20 @@ defmodule Ehos.DeploymentIdentities.Exchange do
     end
   end
 
-  defp held?(identity, person, claims) do
-    trust_held =
-      Repo.exists?(
-        from d in DeploymentIdentity,
-          where: d.id == ^identity.id and is_nil(d.removed_at),
-          lock: "FOR SHARE"
-      )
+  defp trust_held?(identity) do
+    Repo.exists?(
+      from d in DeploymentIdentity,
+        where: d.id == ^identity.id and is_nil(d.removed_at),
+        lock: "FOR SHARE"
+    )
+  end
 
-    link_held =
-      Repo.exists?(
-        from [g, p] in linked_query(claims.actor_id),
-          where: p.id == ^person.id,
-          lock: "FOR SHARE"
-      )
-
-    trust_held and link_held
+  defp link_held?(person, claims) do
+    Repo.exists?(
+      from [g, p] in linked_query(claims.actor_id),
+        where: p.id == ^person.id,
+        lock: "FOR SHARE"
+    )
   end
 
   defp refuse(identity, application, claims, reason, person) do

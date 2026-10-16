@@ -51,12 +51,13 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
   defp fetched(server, kid) do
     case GenServer.call(server, {:fetch, kid}, @timeout_ms * 2) do
       {:ok, set} -> answer(set, kid)
-      :none -> {:error, :keys_unavailable}
     end
   catch
     # The process away, or a fetch past its bound: no key, never a crash of the exchange.
     :exit, _reason -> {:error, :keys_unavailable}
   end
+
+  defp answer(%{fetched_at: nil}, _kid), do: {:error, :keys_unavailable}
 
   defp answer(set, kid) do
     cond do
@@ -96,13 +97,12 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     # Another lookup may have fetched while this one waited: one fetch a minute, whatever asks.
     state = if due?(state.set, kid, now), do: refreshed(state, now), else: state
 
-    reply = if state.set.fetched_at, do: {:ok, state.set}, else: :none
-    {:reply, reply, state}
+    {:reply, {:ok, state.set}, state}
   end
 
   @impl true
   def handle_info({:EXIT, _pid, _reason}, state), do: {:noreply, state}
-  def handle_info({ref, _result}, state) when is_reference(ref), do: {:noreply, state}
+  def handle_info(_stray, state), do: {:noreply, state}
 
   @impl true
   def terminate(_reason, _state) do
@@ -127,8 +127,9 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
       end
       |> Map.put(:tried_at, now)
 
-    # A set never fetched is not kept for lookups to read; they ask, and are told within a minute.
-    _ = if set.fetched_at, do: :persistent_term.put({__MODULE__, self()}, set)
+    # Kept for lookups to read even when nothing was ever fetched, so they wait for no call within
+    # the minute and are told no keys.
+    :ok = :persistent_term.put({__MODULE__, self()}, set)
     %{state | set: set}
   end
 

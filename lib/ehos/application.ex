@@ -69,9 +69,8 @@ defmodule Ehos.Application do
       {Task.Supervisor, name: Ehos.Deployments.Rotations, max_children: 8},
       # D-110: GitHub's OIDC keys, and the exchanges refused before a trust is known, counted.
       Ehos.DeploymentIdentities.GitHubKeys,
-      Ehos.DeploymentIdentities.Refusals,
-      EhosWeb.Endpoint
-    ] ++ health_server() ++ poller() ++ expirer() ++ pruner() ++ trusted()
+      Ehos.DeploymentIdentities.Refusals
+    ] ++ trusted() ++ [EhosWeb.Endpoint] ++ health_server() ++ poller() ++ expirer() ++ pruner()
   end
 
   def children(:operator), do: [Ehos.Operator]
@@ -110,8 +109,9 @@ defmodule Ehos.Application do
     if Pruner.enabled?(), do: [Pruner], else: []
   end
 
-  # D-110: the trusted repositories in memory; the tests, whose rows are each test's own, ask the
-  # database instead.
+  # D-110: the trusted repositories in memory, read before the endpoint takes a request; the tests,
+  # whose rows are each test's own, ask the database instead. Trusted.enabled?/0 says the same, but
+  # is not the boundary's to export.
   defp trusted do
     config = Application.get_env(:ehos, Ehos.DeploymentIdentities.Trusted, [])
 

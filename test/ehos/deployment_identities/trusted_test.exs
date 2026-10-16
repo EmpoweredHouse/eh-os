@@ -31,14 +31,15 @@ defmodule Ehos.DeploymentIdentities.TrustedTest do
   end
 
   test "a repository is trusted from memory, and the set is read again when a trust changes", c do
-    _pid = start(c)
+    pid = start(c)
 
     assert Trusted.trusted?(2002, c.table)
     refute Trusted.trusted?(3003, c.table)
 
     Agent.update(c.ids, fn _ -> {:ok, [3003]} end)
     :ok = Trusted.changed()
-    Process.sleep(50)
+    # The message reaches it before this request does: one process, in order.
+    _ = :sys.get_state(pid)
 
     refute Trusted.trusted?(2002, c.table)
     assert Trusted.trusted?(3003, c.table)
