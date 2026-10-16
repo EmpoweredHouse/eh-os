@@ -75,6 +75,14 @@ config :ehos, Ehos.Cluster.SecretStore,
   token_file: Path.expand("../test/support/secrets-token", __DIR__),
   req_options: [plug: {Req.Test, Ehos.Cluster.SecretStore}]
 
+# D-110: GitHub's OIDC keys are Req.Test's; the trusted repositories are asked of the database,
+# whose rows are each test's own, and refused exchanges are written only when a test flushes them.
+config :ehos, Ehos.DeploymentIdentities.GitHubKeys,
+  req_options: [plug: {Req.Test, Ehos.DeploymentIdentities.GitHubKeys}]
+
+config :ehos, Ehos.DeploymentIdentities.Trusted, enabled: false
+config :ehos, Ehos.DeploymentIdentities.Refusals, interval_ms: nil
+
 # #464: the log store is Req.Test's, with a password of the tests' own.
 config :ehos, Ehos.Telemetry,
   url: "http://store.test:9428",

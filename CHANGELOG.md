@@ -18,8 +18,18 @@ GitHub (`docs/releases.md`).
   through `/api/v1/applications/:name/deployment-trusts` (`docs/deployment-identity-api.md`).
   Setting and removing a trust need `ehos.role_binding.manage` and `ehos.application.deploy`;
   either lets one see them. Each change is recorded as `deployment_identity.trust` or
-  `deployment_identity.untrust`. A trust warns when it accepts pull requests or tags. Nothing is
-  exchanged for a trust yet: that comes next (D-110, #530).
+  `deployment_identity.untrust`. A trust warns when it accepts pull requests or tags (D-110, #530).
+  - **The token exchange.** A GitHub Actions job exchanges its OIDC token at `/oauth/token`
+    (RFC 8693, `client_id=github-actions`) for a ten-minute credential of the trust's deployment
+    identity, on behalf of the person whose linked GitHub account started the run.
+    - **Checked:** the token is verified against GitHub's keys and used once; only `pull_request`,
+      `push` and `workflow_dispatch` are accepted; the trust's refs, environments, protection and
+      workflow are matched; the person must not be disabled and must hold
+      `ehos.application.deploy`.
+    - **Recorded:** each exchange of a trusted repository, as `deployment_identity.exchange`.
+      Refusals that match no trust are counted, one row a minute per reason.
+    - **Not yet:** linking a GitHub account to a person, and what the credential may call, come
+      next, so every exchange is refused for now.
 
 - **Promotion to production.** A candidate is a deployment that is active in an ephemeral
   environment of its application. It is promoted to a production environment through

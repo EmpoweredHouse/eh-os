@@ -23,7 +23,7 @@ defmodule Ehos.DeploymentIdentities do
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.DeploymentIdentities.{DeploymentIdentity, Trusted}
   alias Ehos.Repo
 
   @bindings "ehos.role_binding.manage"
@@ -70,6 +70,7 @@ defmodule Ehos.DeploymentIdentities do
       scope
       |> Audit.decide("deployment_identity.trust", entry, fn -> trusted(scope, app, at, attrs) end)
       |> forbidden()
+      |> told()
     end
   end
 
@@ -91,6 +92,7 @@ defmodule Ehos.DeploymentIdentities do
         untrusted(scope, app, at, id)
       end)
       |> forbidden()
+      |> told()
     end
   end
 
@@ -232,6 +234,14 @@ defmodule Ehos.DeploymentIdentities do
       "workflow" => identity.workflow
     }
   end
+
+  # Once a change has committed, every node reads the trusted repositories again.
+  defp told({:ok, _identity} = changed) do
+    :ok = Trusted.changed()
+    changed
+  end
+
+  defp told(refused), do: refused
 
   # The record keeps why a decision was refused; the caller is told only that it was.
   defp forbidden({:error, :missing_capability}), do: {:error, :forbidden}

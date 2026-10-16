@@ -29,6 +29,7 @@ defmodule Ehos.Credentials do
   alias Ehos.Audit
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials.Keys
+  alias Ehos.DeploymentIdentities.{DeploymentIdentity, Exchange}
   alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Environments.Environment
@@ -357,6 +358,20 @@ defmodule Ehos.Credentials do
       issued = sign(workload, @ehos, [], %{"client_id" => client_id})
       {:ok, issued, details: details(issued)}
     end)
+  end
+
+  @doc """
+  Issues the credential of an application's deployment identity acting for `person` (D-110):
+  D-33's for the audience `ehos`, ten minutes, its subject the identity, an empty `cap`, the
+  `client_id` `github-actions`, and `ehos_on_behalf_of`, the person's id. No application accepts
+  the audience `ehos` (FM-17). Not recorded here: the exchange that issues it records it.
+  """
+  @spec issue_for_deployment_identity(DeploymentIdentity.t(), Person.t()) :: issued()
+  def issue_for_deployment_identity(%DeploymentIdentity{} = identity, %Person{} = person) do
+    sign(identity, @ehos, [], %{
+      "client_id" => Exchange.client_id(),
+      "ehos_on_behalf_of" => person.id
+    })
   end
 
   @doc """

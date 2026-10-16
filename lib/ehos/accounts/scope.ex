@@ -17,21 +17,26 @@ defmodule Ehos.Accounts.Scope do
   """
 
   alias Ehos.Accounts.Person
+  alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Workloads.Workload
 
   @typedoc """
   The person acting, if any, and how the decision was asked for, which the audit record keeps
   (D-39): `:console` from the console, `:release` from a release command, and `:api` from EHOS's
   API, authenticated by a credential (D-33). Or, with no person, an application's workload calling
-  EHOS's API as itself (D-81), which holds nothing a role gives.
+  EHOS's API as itself (D-81), which holds nothing a role gives. Or, with no person either, an
+  application's deployment identity acting for the person in `on_behalf_of` (D-110): never in
+  `person`, so a check that reads only `person` refuses it.
   """
   @type t :: %__MODULE__{
           person: Person.t() | nil,
           workload: Workload.t() | nil,
+          deployment_identity: DeploymentIdentity.t() | nil,
+          on_behalf_of: Person.t() | nil,
           via: :console | :release | :api | :governance
         }
 
-  defstruct person: nil, workload: nil, via: :console
+  defstruct person: nil, workload: nil, deployment_identity: nil, on_behalf_of: nil, via: :console
 
   @doc """
   Creates a scope for the given person.
@@ -58,6 +63,15 @@ defmodule Ehos.Accounts.Scope do
   """
   @spec workload(Workload.t()) :: t()
   def workload(%Workload{} = workload), do: %__MODULE__{workload: workload, via: :api}
+
+  @doc """
+  The scope of an application's deployment identity acting for `person` (D-110), who may be nil
+  while the exchange has not found them. It has no `person`, so a check that reads only `person`
+  refuses it; the person is read by name, from `on_behalf_of`, where D-110 allows it.
+  """
+  @spec deployment_identity(DeploymentIdentity.t(), Person.t() | nil) :: t()
+  def deployment_identity(%DeploymentIdentity{} = identity, person),
+    do: %__MODULE__{deployment_identity: identity, on_behalf_of: person, via: :api}
 
   @doc "The scope of a release command run in the governance plane's container, where nobody signed in."
   @spec release() :: t()

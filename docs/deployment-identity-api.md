@@ -8,8 +8,7 @@ environments, on behalf of the person whose GitHub account started the run
 These calls set, list and remove the trusts, through the same functions as the application's
 console page, with the same capabilities and the same audit record. `ehosctl trust` is built on
 them ([EmpoweredHouse/ehos-tools#247](https://github.com/EmpoweredHouse/ehos-tools/issues/247)).
-Set by Stage 8's step 5 ([#530](https://github.com/EmpoweredHouse/eh-os/issues/530)); the
-exchange itself comes in a later part of it.
+Set by Stage 8's step 5 ([#530](https://github.com/EmpoweredHouse/eh-os/issues/530)).
 
 ## Calling it
 
@@ -75,3 +74,64 @@ A trust is `{"id", "repository", "repository_owner_id", "repository_id", "refs",
 "ref_protected", "workflow", "warnings", "created_by_id", "created_at", "removed_by_id",
 "removed_at"}`. Its `id` is its deployment identity's principal, which the audit record names when
 it acts.
+
+## The exchange
+
+A job with `permissions: id-token: write` asks GitHub for a token whose audience is EHOS's issuer
+URL, then sends it to `POST /oauth/token` as a form (RFC 8693):
+
+| Parameter | Value |
+| --- | --- |
+| `grant_type` | `urn:ietf:params:oauth:grant-type:token-exchange` |
+| `client_id` | `github-actions`, a name EHOS reserves; no client authentication is sent |
+| `subject_token` | GitHub's token |
+| `subject_token_type` | `urn:ietf:params:oauth:token-type:id_token` |
+| `audience` | `ehos` |
+| `resource` | `<EHOS>/api/v1/applications/<name>`, which of the repository's trusts is meant; it may be left out when one application trusts the repository |
+
+It answers 200 `{"access_token", "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+"token_type": "Bearer", "expires_in": 600}`, with no refresh token: a job that runs longer asks
+GitHub for a new token. The credential is EHOS's own for the audience `ehos`
+([D-33](adr/0033-credential-format-and-keys.md)); its `sub` is the trust's deployment identity,
+`client_id` is `github-actions`, and `ehos_on_behalf_of` names the person it acts for. No
+application accepts it.
+
+**What is checked, in order.**
+
+1. GitHub's token verifies:
+   - its issuer is `https://token.actions.githubusercontent.com`;
+   - its audience is EHOS's issuer URL, never GitHub's default;
+   - `RS256`, against GitHub's published keys, which each node fetches and keeps;
+   - its expiry, with a minute's leeway.
+2. A trust in force names its repository's id and its owner's id. A repository transferred to
+   another owner keeps its id, and is a stranger to the trust.
+3. That trust is the one `resource` names, or the repository's only one.
+4. The trust accepts its ref, and its environment, protection and workflow where the trust names
+   them.
+5. Its event is `pull_request`, `push` or `workflow_dispatch`.
+6. It has not been exchanged before. Its `jti` is kept until two minutes past its expiry.
+7. Its actor is a GitHub account linked to a person who is not disabled.
+8. That person holds `ehos.application.deploy` on the application.
+
+Every refusal answers 400 `invalid_grant` with no detail, so a caller learns nothing a reader of
+the audit record does not. Every request of a trusted repository counts toward its limit, 60 a
+minute, refused or not. Past it the answer is 429 `slow_down`, as for the token endpoint's other
+grants, and at most one refusal a minute per repository on each node is a row; the rest are
+counted. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
+`invalid_target`.
+
+**What is recorded.**
+
+- **Exchanges of a trusted repository**, from step 3 on: each is a `deployment_identity.exchange`
+  row, accepted or refused, in the application's scope with the trust as its subject. A request
+  that names no application, for a repository several applications trust, is a row in each. The row
+  keeps the repository, ref, event, environment, workflow, commit, run and its attempt, and the
+  GitHub account, each cut to 255 bytes. When accepted, it also keeps the person and the
+  credential's `jti`.
+- **Refusals before that**, which anyone can send, are counted on each node. They are written once
+  a minute as one `deployment_identity.exchange_refused` row per reason, with the count and a
+  sample of key and repository ids
+  ([D-39](adr/0039-audit-record-of-platform-decisions.md), as D-110 amends it).
+
+A GitHub account is linked to a person in a later part of step 5. Until then every exchange is
+refused as `actor_unknown`, and those rows are what a person will claim their account from.

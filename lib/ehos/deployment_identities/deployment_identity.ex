@@ -59,8 +59,8 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
   @doc """
   A changeset that makes a trust from what its setter gave: `repository`, `repository_owner_id`,
   `repository_id`, `refs`, `environments`, `ref_protected` and `workflow`. Its id, application and
-  creator are set by the caller, never cast. An environment is named once, whatever its case, as
-  GitHub compares them.
+  creator are set by the caller, never cast. An environment is named once, whatever its case in
+  ASCII, as GitHub compares them.
   """
   @spec create_changeset(t(), map()) :: Ecto.Changeset.t()
   def create_changeset(identity, attrs) do
@@ -77,7 +77,7 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
     |> defaulted(:environments, [])
     |> defaulted(:ref_protected, false)
     |> update_change(:refs, &tidy(&1, fn ref -> ref end))
-    |> update_change(:environments, &tidy(&1, fn name -> String.downcase(name) end))
+    |> update_change(:environments, &tidy(&1, fn name -> String.downcase(name, :ascii) end))
     |> update_change(:workflow, &blank_to_nil/1)
     |> validate_required([:repository, :repository_owner_id, :repository_id, :refs])
     |> validate_format(:repository, @repository, message: "must be owner/name, as on GitHub")

@@ -56,6 +56,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
+  alias Ehos.DeploymentIdentities.Exchange
   alias Ehos.Deployments
   alias Ehos.Repo
   alias Ehos.SignIn
@@ -83,7 +84,8 @@ defmodule Ehos.SignIn.Token do
 
   @doc """
   The client authentication methods EHOS accepts, and the algorithms it accepts assertions in:
-  `private_key_jwt` for a workload's pages (D-64), and `none` for the terminal alone (D-89).
+  `private_key_jwt` for a workload's pages (D-64), and `none` for the terminal (D-89) and for the
+  token exchange, whose proof is GitHub's token (D-110).
   """
   @spec authentication() :: {[String.t()], [String.t()]}
   def authentication, do: {["private_key_jwt", "none"], @assertion_algs}
@@ -91,9 +93,14 @@ defmodule Ehos.SignIn.Token do
   @doc "Serves a token request, its form's parameters as `params`."
   @spec token(map()) :: response()
   def token(params) when is_map(params) do
-    with :ok <- served(),
-         {:ok, client} <- authenticate(params) do
-      grant(client, params["grant_type"], params)
+    # D-110: GitHub's token is the proof; no client authenticates.
+    if params["grant_type"] == Exchange.grant_type() do
+      with :ok <- served(), do: Exchange.exchange(params)
+    else
+      with :ok <- served(),
+           {:ok, client} <- authenticate(params) do
+        grant(client, params["grant_type"], params)
+      end
     end
   end
 
