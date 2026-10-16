@@ -14,7 +14,7 @@ opened when the step starts. Everything the track opens goes under the
 | 0 · This plan, and the records that decide the method | ☑ D-106 and D-107 accepted by the user on 16 October 2026; the track's milestone opened | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519); PR #521 |
 | 1 · The diagram pipeline | ☑ merged on 16 October 2026 (`e08a2aa0`) | [#522](https://github.com/EmpoweredHouse/eh-os/issues/522); PR #525; follow-up #526 |
 | 2 · The top page, the glossary, the maturity file, the area skeleton | ☑ merged on 16 October 2026 (`d34914ea`, `acfeba81`, `3be4fd91`) | [#528](https://github.com/EmpoweredHouse/eh-os/issues/528); PRs #529, #531, #535; follow-ups #532, #534 |
-| 3 · Platform and ecosystem | ◐ | [#542](https://github.com/EmpoweredHouse/eh-os/issues/542) |
+| 3 · Platform and ecosystem | ☑ merged on 16 October 2026 (`23cc4f1d`); D-111 accepted | [#542](https://github.com/EmpoweredHouse/eh-os/issues/542); PR #545; follow-up #543 |
 | 4 · Authority | ☐ | — |
 | 5 · Operation | ☐ | — |
 | 6 · Agreement and Evidence | ☐ | — |
@@ -24,13 +24,12 @@ opened when the step starts. Everything the track opens goes under the
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
 
-**Current:** step 2 is done: the new top page with three diagrams, the glossary, `maturity.yml`
-and its checks, the eight area pages with their concept stubs, and the old document kept as
-`docs/architecture/ARCHITECTURE-legacy.md`. A diagram's badges come from `maturity.yml` and its
-words from the glossary.
+**Current:** step 3 is done: the platform area and its five concepts describe EHOS's components
+across its three repositories, how they are released, installed and used, with a diagram of the
+components and the interfaces between them. D-111 records where the `ehos.yaml` schema's copies
+are.
 
-**Next:** step 3, Platform and ecosystem, under way on
-[#542](https://github.com/EmpoweredHouse/eh-os/issues/542).
+**Next:** step 4, Authority. Its issue is opened when it starts.
 
 ## Context
 
