@@ -43,12 +43,14 @@ concepts:
     area: platform
     title: Installation and upgrade
     badge: built
+    interim: true
     records: [D-77, D-79, D-83, D-84, D-92]
     stages: [10, 13]
   ehosctl-planes:
     area: platform
     title: "`ehosctl` and its two planes"
     badge: built
+    interim: true
     records: [D-87, D-89]
     stages: [7, 13]
   application-template:

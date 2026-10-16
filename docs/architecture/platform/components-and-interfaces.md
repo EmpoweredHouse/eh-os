@@ -8,7 +8,7 @@ EHOS is several components, kept in three repositories and released on their own
 through each other's internals. Each one produces or accepts named, versioned **interfaces**, and
 that is the whole of what joins them.
 
-![The components across their repositories: in ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS; in a client's repository, an application with eh_os_contract inside it; numbered connectors for the interfaces between them](../img/platform.svg)
+![The components across their repositories: in ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS; in a client's repository, an application with eh_os_contract inside it; numbered connectors for what crosses between them](../img/platform.svg)
 
 ## The components
 
@@ -39,9 +39,9 @@ carries its version in its address
 | `ehos.manifest` | `eh_os_contract` | EHOS | What an application offers: its capabilities and roles |
 | `ehos.credential` | EHOS | `eh_os_contract` | Who is calling, and what their roles grant |
 | `eh_os_contract.api` | `eh_os_contract` | `ehosctl` | A command or a query called from the terminal |
-| `ehos.release` | Every component's release | `ehosctl` | What a release is, and what it produces and accepts |
 
-An installation describes itself at `GET /api/v1`, from the code that runs: what it produces and
+Each release also describes itself, in a `release.json` that `ehosctl` and the installation code
+read ([releases and compatibility](releases-and-compatibility.md)). An installation describes itself at `GET /api/v1`, from the code that runs: what it produces and
 accepts, and which routes it serves. Nothing in it is a number kept by hand, except the oldest
 `ehosctl` it requires and the versions of the two interfaces that carry none on the wire.
 
@@ -51,8 +51,8 @@ accepts, and which routes it serves. Nothing in it is a number kept by hand, exc
   needs nothing from the others.
 - What an installation accepts is read from the installation, never assumed from a version number
   ([releases and compatibility](releases-and-compatibility.md)).
-- An application's code never comes into EHOS. EHOS reads only its declarations: `ehos.yaml`, the
-  manifest and the image's digest.
+- EHOS never inspects an application's code. It reads the application's declarations and its
+  image's digest, and runs the image without looking inside it.
 
 ## Where the detail is
 

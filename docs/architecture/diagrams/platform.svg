@@ -92,11 +92,11 @@
   <!-- A client's application, with eh_os_contract inside it -->
   <rect class="knock" x="584" y="332" width="352" height="120" rx="6"/>
   <rect id="platform-client" class="n-back" x="584" y="332" width="352" height="120" rx="6"/>
-  <text class="name" x="700" y="356" text-anchor="middle">Client application</text>
+  <text class="name" x="700" y="356" text-anchor="middle">Application</text>
 
   <rect id="platform-library" class="n-store" x="600" y="380" width="320" height="56" rx="6"/>
   <text class="name" x="760" y="404" text-anchor="middle">eh_os_contract</text>
-  <text class="sub" x="760" y="422" text-anchor="middle">writes the manifest · checks credentials</text>
+  <text class="sub" x="760" y="422" text-anchor="middle">from eh-os-contract · the manifest · credentials</text>
 
   <!-- Key: the numbered connectors in words -->
   <g class="key">

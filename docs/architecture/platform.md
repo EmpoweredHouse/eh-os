@@ -9,7 +9,7 @@ server and installs EHOS on it with the same `ehosctl`, through the installation
 and every application share one look, from the design system. Each of these is released on its own,
 from one of three repositories: eh-os, ehos-tools and eh-os-contract.
 
-![The components across their repositories: in ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS; in a client's repository, an application with eh_os_contract inside it; numbered connectors for the interfaces between them](img/platform.svg)
+![The components across their repositories: in ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS; in a client's repository, an application with eh_os_contract inside it; numbered connectors for what crosses between them](img/platform.svg)
 
 ## How the parts meet
 
