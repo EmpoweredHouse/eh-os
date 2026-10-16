@@ -159,6 +159,8 @@ defmodule Ehos.Dev.Maturity do
           ],
           is_list(concept[field]),
           value <- concept[field],
+          # Anything else in the list is reported by the check above.
+          is_binary(value) or is_integer(value),
           not (to_string(value) =~ pattern),
           do:
             "#{id}'s #{field} holds #{inspect(value)}, which is not a #{String.trim_trailing(field, "s")}'s name"

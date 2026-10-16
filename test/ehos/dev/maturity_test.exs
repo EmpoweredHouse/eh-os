@@ -170,7 +170,8 @@ defmodule Ehos.Dev.MaturityTest do
       "stage" => %{"area" => "x", "badge" => "built", "stages" => ["../x"]},
       "roadmap" => %{"area" => "x", "badge" => "planned", "roadmap" => ["x"]},
       "legacy" => %{"area" => "x", "badge" => "built", "pulls" => [1], "legacy" => 5},
-      "flag" => %{"area" => "x", "badge" => "built", "pulls" => [1], "interim" => "yes"}
+      "flag" => %{"area" => "x", "badge" => "built", "pulls" => [1], "interim" => "yes"},
+      "nested" => %{"area" => "x", "badge" => "built", "stages" => [%{"n" => 5}]}
     }
 
     found = problems(concepts, dir)
@@ -180,6 +181,7 @@ defmodule Ehos.Dev.MaturityTest do
     assert found =~ "roadmap's roadmap is not an anchor"
     assert found =~ "legacy's legacy is not an anchor"
     assert found =~ "flag's interim is not true or false"
+    assert found =~ "nested's stages is not a list"
 
     bad_areas =
       Maturity.problems(%{"areas" => %{1 => "X", "../.." => "Up"}, "concepts" => %{}}, dir)
