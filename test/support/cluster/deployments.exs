@@ -7,7 +7,9 @@
 #
 # - `"deploy"`, with `environment`, `image` and `manifest`: deploys the image there with the
 #   manifest as an administrator, through `Ehos.Deployments.deploy/5` as the console does, in an
-#   environment served by `shared` (environment.exs). Prints the deployment.
+#   ephemeral environment of no application served by `trial` (environment.exs): what is tested is
+#   how a deployment moves, which is the same in production, where only a promotion deploys
+#   (D-105). Prints the deployment.
 # - `"abandon"`, with the same: decides the deployment as `"deploy"` does, then its writer dies
 #   before it writes anything, so the deployment stays pending and its objects unwritten until the
 #   poller finds it (D-65). Prints the deployment, pending.
@@ -116,7 +118,7 @@ end
 
       deciding when deciding in ["deploy", "abandon"] ->
         admin = Scope.for_person(administrator.())
-        there = served_by_shared.(admin, given.environment)
+        there = served_by_trial.(admin, given.environment)
 
         if deciding == "abandon",
           do: Application.put_env(:ehos, :deployments_cluster, Ehos.ClusterTest.DyingWriter)

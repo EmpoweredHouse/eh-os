@@ -25,9 +25,9 @@ defmodule EhosWeb.DeploymentControllerTest do
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
-    %{administrator: administrator, production: production}
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+    %{administrator: administrator, target: target}
   end
 
   defp credential(person) do
@@ -55,7 +55,7 @@ defmodule EhosWeb.DeploymentControllerTest do
   test "deploys the image, and answers with the deployment and its digests", c do
     cluster_takes_it()
 
-    conn = deploy(c.conn, c.administrator, %{environment: c.production.name, image: @image})
+    conn = deploy(c.conn, c.administrator, %{environment: c.target.name, image: @image})
 
     assert %{
              "deployment" => _id,
@@ -69,13 +69,23 @@ defmodule EhosWeb.DeploymentControllerTest do
              Repo.all(from e in Event, where: e.action == "deployment.deploy")
   end
 
+  @tag evidence: "D-105"
+  test "is 409 promotion_required for a production environment, and records it", c do
+    production = environment_fixture(%{type: "production"})
+    conn = deploy(c.conn, c.administrator, %{environment: production.name, image: @image})
+
+    assert %{"error" => "promotion_required", "message" => message} = json_response(conn, 409)
+    assert message =~ "promoting a candidate"
+    assert [%Event{reason: "promotion_required"}] = refusals()
+  end
+
   test "is 403 for a caller who may not deploy there, and records it", c do
-    conn = deploy(c.conn, person_fixture(), %{environment: c.production.name, image: @image})
+    conn = deploy(c.conn, person_fixture(), %{environment: c.target.name, image: @image})
 
     assert json_response(conn, 403) == %{
              "error" => "forbidden",
              "message" =>
-               "Deploying this application to #{c.production.name} needs " <>
+               "Deploying this application to #{c.target.name} needs " <>
                  "ehos.application.deploy for it there, and ehos.application.register as well " <>
                  "for a manifest that puts another authority in force."
            }
@@ -98,13 +108,13 @@ defmodule EhosWeb.DeploymentControllerTest do
   end
 
   test "is 422 for an image by tag, or a manifest refused, with its reasons", c do
-    by_tag = deploy(c.conn, c.administrator, %{environment: c.production.name, image: "x:1"})
+    by_tag = deploy(c.conn, c.administrator, %{environment: c.target.name, image: "x:1"})
 
     assert %{"error" => "invalid_image", "message" => "Name the image by digest: " <> _} =
              json_response(by_tag, 422)
 
     refused =
-      deploy(build_conn(), c.administrator, %{environment: c.production.name, image: @image}, "{")
+      deploy(build_conn(), c.administrator, %{environment: c.target.name, image: @image}, "{")
 
     assert %{
              "error" => "invalid",
@@ -145,7 +155,7 @@ defmodule EhosWeb.DeploymentControllerTest do
       Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
     end)
 
-    query = %{environment: c.production.name, image: @image}
+    query = %{environment: c.target.name, image: @image}
     conn = deploy(c.conn, c.administrator, query, declaring_a_secret())
 
     assert %{
@@ -162,7 +172,7 @@ defmodule EhosWeb.DeploymentControllerTest do
        c do
     Req.Test.stub(Ehos.Cluster.SecretStore, &Req.Test.transport_error(&1, :econnrefused))
 
-    query = %{environment: c.production.name, image: @image}
+    query = %{environment: c.target.name, image: @image}
     conn = deploy(c.conn, c.administrator, query, declaring_a_secret())
 
     assert %{"error" => "secrets_unavailable"} = json_response(conn, 503)
@@ -172,7 +182,7 @@ defmodule EhosWeb.DeploymentControllerTest do
     too_large = String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)
 
     conn =
-      deploy(c.conn, c.administrator, %{environment: c.production.name, image: @image}, too_large)
+      deploy(c.conn, c.administrator, %{environment: c.target.name, image: @image}, too_large)
 
     assert %{"error" => "too_large", "message" => "The document is larger than " <> _} =
              json_response(conn, 413)
@@ -184,7 +194,7 @@ defmodule EhosWeb.DeploymentControllerTest do
     ClusterMock
     |> stub(:apply_application, fn _name -> {:error, :timeout} end)
 
-    conn = deploy(c.conn, c.administrator, %{environment: c.production.name, image: @image})
+    conn = deploy(c.conn, c.administrator, %{environment: c.target.name, image: @image})
 
     assert %{
              "error" => "cluster_refused",
@@ -204,13 +214,25 @@ defmodule EhosWeb.DeploymentControllerTest do
       |> post("/api/v1/deployments/preview?" <> URI.encode_query(query), document)
     end
 
+    # D-105: the preview says what the deployment would, which a production environment refuses.
+    @tag evidence: "D-105"
+    test "is 409 promotion_required for a production environment, as the deployment is", c do
+      production = environment_fixture(%{type: "production"})
+      conn = preview(c.conn, c.administrator, %{environment: production.name})
+
+      assert %{"error" => "promotion_required"} = json_response(conn, 409)
+
+      assert [%Event{reason: "promotion_required"}] =
+               Repo.all(from e in Event, where: e.action == "deployment.preview")
+    end
+
     defp preview_refusals do
       Repo.all(from e in Event, where: e.action == "deployment.preview" and e.outcome == :refused)
     end
 
     test "answers what deploying the manifest would do, as the deploy page shows it, and writes nothing",
          c do
-      conn = preview(c.conn, c.administrator, %{environment: c.production.name})
+      conn = preview(c.conn, c.administrator, %{environment: c.target.name})
 
       assert %{
                "application" => application,
@@ -227,7 +249,7 @@ defmodule EhosWeb.DeploymentControllerTest do
                "refusals" => []
              } = json_response(conn, 200)
 
-      assert environment == c.production.name
+      assert environment == c.target.name
       assert Enum.all?(needs, &match?(%{"need" => _, "engine" => _, "bound" => _}, &1))
       assert Repo.aggregate(Ehos.Deployments.Deployment, :count) == 0
       assert Ehos.Applications.get_application_by_name(application) == nil
@@ -255,16 +277,16 @@ defmodule EhosWeb.DeploymentControllerTest do
       before = preview_refusals()
 
       assert {:error, :forbidden} =
-               Ehos.Deployments.preview(Scope.for_person(stranger), c.production, document)
+               Ehos.Deployments.preview(Scope.for_person(stranger), c.target, document)
 
       [console] = preview_refusals() -- before
 
-      conn = preview(build_conn(), stranger, %{environment: c.production.name}, document)
+      conn = preview(build_conn(), stranger, %{environment: c.target.name}, document)
 
       assert json_response(conn, 403) == %{
                "error" => "forbidden",
                "message" =>
-                 "Deploying this application to #{c.production.name} needs " <>
+                 "Deploying this application to #{c.target.name} needs " <>
                    "ehos.application.deploy for it there, and ehos.application.register as well " <>
                    "for a manifest that puts another authority in force."
              }
@@ -298,7 +320,7 @@ defmodule EhosWeb.DeploymentControllerTest do
       assert %{"error" => "invalid", "message" => "A deployment's preview needs" <> _} =
                json_response(conn, 422)
 
-      conn = preview(build_conn(), c.administrator, %{environment: c.production.name}, "{")
+      conn = preview(build_conn(), c.administrator, %{environment: c.target.name}, "{")
 
       assert %{
                "error" => "invalid",
@@ -334,18 +356,18 @@ defmodule EhosWeb.DeploymentControllerTest do
       cluster_takes_it()
       scope = Scope.for_person(c.administrator)
       document = File.read!(@v2)
-      {:ok, first} = Ehos.Deployments.deploy(scope, c.production, @image, document)
+      {:ok, first} = Ehos.Deployments.deploy(scope, c.target, @image, document)
 
       ClusterMock |> stub(:apply_deployment, fn _ -> {:error, {:invalid, "spec.image: no"}} end)
 
       {:error, {:cluster_refused, failed}} =
-        Ehos.Deployments.deploy(scope, c.production, @other_image, document)
+        Ehos.Deployments.deploy(scope, c.target, @other_image, document)
 
       # A manifest that needs no database, where ledger used one, is refused (D-54).
       without_needs = document |> Jason.decode!() |> Map.delete("needs") |> Jason.encode!()
 
       {:error, :database_kept} =
-        Ehos.Deployments.deploy(scope, c.production, @image, without_needs)
+        Ehos.Deployments.deploy(scope, c.target, @image, without_needs)
 
       {first, failed}
     end
@@ -362,11 +384,11 @@ defmodule EhosWeb.DeploymentControllerTest do
                "before" => [refused, listed]
              } =
                c.conn
-               |> history(c.administrator, "ledger", c.production.name)
+               |> history(c.administrator, "ledger", c.target.name)
                |> json_response(200)
 
-      assert environment == c.production.name
-      assert address =~ "https://ledger.#{c.production.name}."
+      assert environment == c.target.name
+      assert address =~ "https://ledger.#{c.target.name}."
 
       assert %{
                "kind" => "deployment",
@@ -396,7 +418,7 @@ defmodule EhosWeb.DeploymentControllerTest do
                "at" => _
              } = refused
 
-      assert why == "ledger used a database in #{c.production.name}, which stays bound"
+      assert why == "ledger used a database in #{c.target.name}, which stays bound"
 
       # An allowed read is not recorded.
       assert read_refusals() == []
@@ -407,10 +429,10 @@ defmodule EhosWeb.DeploymentControllerTest do
       _deployed = deployed(c)
       stranger = person_fixture()
 
-      assert json_response(history(c.conn, stranger, "ledger", c.production.name), 403) == %{
+      assert json_response(history(c.conn, stranger, "ledger", c.target.name), 403) == %{
                "error" => "forbidden",
                "message" =>
-                 "Reading ledger's deployments in #{c.production.name} needs " <>
+                 "Reading ledger's deployments in #{c.target.name} needs " <>
                    "ehos.application.deploy or ehos.application.register for it there."
              }
 
@@ -426,13 +448,13 @@ defmodule EhosWeb.DeploymentControllerTest do
 
       assert row.actor_id == stranger.id
       assert row.application_id == application.id
-      assert row.environment_id == c.production.id
+      assert row.environment_id == c.target.id
     end
 
     test "is 404 for an unknown name only to someone who could read every application's", c do
       _deployed = deployed(c)
 
-      for {name, environment} <- [{"nothing-here", c.production.name}, {"ledger", "nowhere"}] do
+      for {name, environment} <- [{"nothing-here", c.target.name}, {"ledger", "nowhere"}] do
         assert %{"error" => "not_found"} =
                  build_conn()
                  |> history(c.administrator, name, environment)
@@ -446,7 +468,7 @@ defmodule EhosWeb.DeploymentControllerTest do
 
       assert %{"error" => "forbidden"} =
                c.conn
-               |> history(stranger, "nothing-here", c.production.name)
+               |> history(stranger, "nothing-here", c.target.name)
                |> json_response(403)
 
       assert [row] = read_refusals()
@@ -454,7 +476,7 @@ defmodule EhosWeb.DeploymentControllerTest do
 
       assert row.details == %{
                "application" => "nothing-here",
-               "environment" => c.production.name
+               "environment" => c.target.name
              }
     end
 
@@ -462,11 +484,11 @@ defmodule EhosWeb.DeploymentControllerTest do
       _deployed = deployed(c)
       ledger = Ehos.Applications.get_application_by_name("ledger")
       deployer = person_fixture()
-      bind_role(deployer, "ehos.platform_operator", {:application, ledger.id, c.production.id})
+      bind_role(deployer, "ehos.platform_operator", {:application, ledger.id, c.target.id})
 
       assert %{"in_force" => %{"state" => "activating"}} =
                c.conn
-               |> history(deployer, "ledger", c.production.name)
+               |> history(deployer, "ledger", c.target.name)
                |> json_response(200)
 
       assert read_refusals() == []
@@ -491,7 +513,7 @@ defmodule EhosWeb.DeploymentControllerTest do
       bind_role(
         here,
         "ehos.application_administrator",
-        {:application, ledger.id, c.production.id}
+        {:application, ledger.id, c.target.id}
       )
 
       assert %{"error" => "forbidden"} =
@@ -511,23 +533,23 @@ defmodule EhosWeb.DeploymentControllerTest do
       without_needs = File.read!(@v2) |> Jason.decode!() |> Map.delete("needs") |> Jason.encode!()
 
       {:error, :database_kept} =
-        Ehos.Deployments.deploy(scope, c.production, @image, without_needs)
+        Ehos.Deployments.deploy(scope, c.target, @image, without_needs)
 
       assert %{"before" => [_, _, _]} =
                c.conn
-               |> history(c.administrator, "ledger", c.production.name)
+               |> history(c.administrator, "ledger", c.target.name)
                |> json_response(200)
 
       assert %{"before" => before, "in_force" => %{}} =
                build_conn()
-               |> history(c.administrator, "ledger", c.production.name, %{limit: 1})
+               |> history(c.administrator, "ledger", c.target.name, %{limit: 1})
                |> json_response(200)
 
       assert before |> Enum.map(& &1["kind"]) |> Enum.sort() == ["deployment", "refused"]
 
       for limit <- ["0", "51", "1.5", "x", ""] do
         assert build_conn()
-               |> history(c.administrator, "ledger", c.production.name, %{limit: limit})
+               |> history(c.administrator, "ledger", c.target.name, %{limit: limit})
                |> json_response(422) == %{
                  "error" => "invalid",
                  "message" => "limit is a whole number from 1 to 50."

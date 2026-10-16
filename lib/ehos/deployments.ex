@@ -115,9 +115,14 @@ defmodule Ehos.Deployments do
   would. Only an `ehos.manifest/v2` or later can be deployed: a v1 says nothing about the workload.
   """
   @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
-          {:ok, preview()} | {:error, :forbidden} | {:error, [String.t()]}
+          {:ok, preview()}
+          | {:error, :forbidden | :promotion_required}
+          | {:error, [String.t()]}
   def preview(scope, %Environment{} = environment, document) when is_binary(document) do
+    about = %{"environment" => environment.name}
+
     with :ok <- deploys_there(scope, environment, "deployment.preview"),
+         :ok <- not_production(scope, environment, about, "deployment.preview"),
          {:ok, parsed} <- deployable(Manifest.parse(document)) do
       application = Applications.get_application_by_name(parsed.manifest.application)
       at = authority_scope(application, environment)
@@ -333,8 +338,8 @@ defmodule Ehos.Deployments do
 
       {:error, {:across_the_line, resource}} ->
         {:refused,
-         "#{resource.name}, bound in #{name}, does not serve #{Resources.serves(environment)} " <>
-           "environments"}
+         "#{resource.name}, bound in #{name}, does not serve " <>
+           "#{String.replace(to_string(Resources.serves(environment)), "_", "-")} environments"}
 
       {:error, {:schema_taken, schema}} ->
         {:refused, "the schema #{schema} is another binding's"}
@@ -359,6 +364,7 @@ defmodule Ehos.Deployments do
           :forbidden
           | :not_found
           | :invalid_image
+          | :promotion_required
           | [String.t()]
           | :unbound
           | :name_taken
@@ -387,6 +393,8 @@ defmodule Ehos.Deployments do
     forbidden: "the deployment needs a capability the deployer does not hold there",
     not_found: "the environment was removed",
     invalid_image: "the image is not named by digest",
+    promotion_required:
+      "production is reached only by promoting a candidate tried in an ephemeral environment",
     not_its_environment:
       "the environment is an ephemeral one that belongs to another application",
     secret_unresolved:
@@ -449,6 +457,7 @@ defmodule Ehos.Deployments do
     about = %{"environment" => environment.name}
 
     with :ok <- deploys_there(scope, environment, "deployment.deploy"),
+         :ok <- not_production(scope, environment, about, "deployment.deploy"),
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
          :ok <- secrets_available(scope, parsed, about) do
@@ -467,6 +476,20 @@ defmodule Ehos.Deployments do
       with {:ok, deployment} <- decided, do: realised(deployment)
     end
   end
+
+  # D-105: production is reached only by promoting a candidate, the first time included. The
+  # decision `decide_promoted/6` makes from an approved promotion is the only one made there.
+  defp not_production(scope, %Environment{type: :production}, about, action) do
+    _ =
+      Audit.refused(scope, action, :promotion_required,
+        capability: @deploy,
+        details: about
+      )
+
+    {:error, :promotion_required}
+  end
+
+  defp not_production(_scope, _environment, _about, _action), do: :ok
 
   defp pinned(scope, image, about) do
     if Ehos.Cluster.pinned?(image) do
@@ -1518,14 +1541,16 @@ defmodule Ehos.Deployments do
 
   @doc """
   The environments `scope` may deploy to, in the order of their names: those its
-  `ehos.application.deploy` reaches. Whether it may deploy a manifest's application there is for
-  `preview/3` to say, once the manifest names it.
+  `ehos.application.deploy` reaches, but production, which is reached only by promotion (D-105).
+  Whether it may deploy a manifest's application there is for `preview/3` to say, once the
+  manifest names it.
   """
   @spec environments(Scope.t() | nil) :: [Environment.t()]
   def environments(scope) do
     held = Authority.scopes(principal(scope), @deploy)
 
     for environment <- Environments.list_environments(),
+        environment.type != :production,
         Enum.any?(held, &reaches?(&1, environment)),
         do: environment
   end

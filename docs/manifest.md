@@ -55,8 +55,9 @@ console does ([versions-api.md](versions-api.md)).
 ## Deploying with one
 
 From Stage 5 an `ehos.manifest/v2` or later goes with an image to an environment in one decision, a
-deployment ([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md),
-[D-53](adr/0053-stage-5-deploys-to-production-without-a-trial.md)). It needs
+deployment ([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). A production
+environment is refused, `promotion_required`: production is reached only by promoting a candidate
+deployed elsewhere ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [promotions-api.md](promotions-api.md)). It needs
 `ehos.application.deploy` in the environment, and `ehos.application.register` there as well when
 the manifest's authority digest is not the one in force: a new image, a port or a health path
 changes no one's authority. The deployment keeps the manifest as a version and puts it in force,

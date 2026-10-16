@@ -33,11 +33,11 @@ defmodule Ehos.DeploymentSecretsTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = Applications.activate(admin, version, target)
 
     openbao()
     test = self()
@@ -49,7 +49,7 @@ defmodule Ehos.DeploymentSecretsTest do
       :ok
     end)
 
-    %{admin: admin, production: production}
+    %{admin: admin, target: target}
   end
 
   # OpenBao as the governance plane meets it: each path's versions numbered from 1.
@@ -122,13 +122,13 @@ defmodule Ehos.DeploymentSecretsTest do
 
   describe "a deployment that declares secrets" do
     test "carries each as the environment's path and newest version, sorted, never a value", c do
-      :ok = set(c, {:environment, c.production.name}, "smtp_password", 2)
-      :ok = set(c, {:environment, c.production.name}, "api_key")
+      :ok = set(c, {:environment, c.target.name}, "smtp_password", 2)
+      :ok = set(c, {:environment, c.target.name}, "api_key")
 
       assert {:ok, deployment} =
                deploy(
                  c.admin,
-                 c.production,
+                 c.target,
                  declaring([%{"name" => "smtp_password"}, %{"name" => "api_key"}])
                )
 
@@ -140,13 +140,13 @@ defmodule Ehos.DeploymentSecretsTest do
       assert Enum.map(written["secrets"], &Map.delete(&1, "versionId")) == [
                %{
                  "name" => "api_key",
-                 "path" => "environments/#{c.production.name}/ledger/api_key",
+                 "path" => "environments/#{c.target.name}/ledger/api_key",
                  "version" => 1,
                  "pinned" => false
                },
                %{
                  "name" => "smtp_password",
-                 "path" => "environments/#{c.production.name}/ledger/smtp_password",
+                 "path" => "environments/#{c.target.name}/ledger/smtp_password",
                  "version" => 2,
                  "pinned" => false
                }
@@ -158,12 +158,12 @@ defmodule Ehos.DeploymentSecretsTest do
 
     test "is given a pinned version while EHOS keeps it, and refused once it does not (FM-25)",
          c do
-      :ok = set(c, {:environment, c.production.name}, "smtp_password", 3)
+      :ok = set(c, {:environment, c.target.name}, "smtp_password", 3)
 
       assert {:ok, deployment} =
                deploy(
                  c.admin,
-                 c.production,
+                 c.target,
                  declaring([%{"name" => "smtp_password", "version" => 2}])
                )
 
@@ -172,19 +172,19 @@ defmodule Ehos.DeploymentSecretsTest do
       assert {:error, :secret_unresolved} =
                deploy(
                  c.admin,
-                 c.production,
+                 c.target,
                  declaring([%{"name" => "smtp_password", "version" => 7}])
                )
     end
 
     test "is refused, and the refusal recorded, while a secret has no value there", c do
-      :ok = set(c, {:environment, c.production.name}, "api_key")
+      :ok = set(c, {:environment, c.target.name}, "api_key")
       before = Repo.aggregate(Deployment, :count)
 
       assert {:error, :secret_unresolved} =
                deploy(
                  c.admin,
-                 c.production,
+                 c.target,
                  declaring([%{"name" => "api_key"}, %{"name" => "smtp_password"}])
                )
 
@@ -195,18 +195,18 @@ defmodule Ehos.DeploymentSecretsTest do
     end
 
     test "is refused while OpenBao does not answer, before anything is decided (FM-29)", c do
-      :ok = set(c, {:environment, c.production.name}, "api_key")
+      :ok = set(c, {:environment, c.target.name}, "api_key")
       Req.Test.stub(SecretStore, &Req.Test.transport_error(&1, :econnrefused))
 
       assert {:error, :secrets_unavailable} =
-               deploy(c.admin, c.production, declaring([%{"name" => "api_key"}]))
+               deploy(c.admin, c.target, declaring([%{"name" => "api_key"}]))
 
       assert [_event] = refusals("secrets_unavailable")
     end
 
     test "does not ask OpenBao when it declares none", c do
       Req.Test.stub(SecretStore, fn _conn -> flunk("OpenBao was asked") end)
-      assert {:ok, deployment} = deploy(c.admin, c.production, declaring([]))
+      assert {:ok, deployment} = deploy(c.admin, c.target, declaring([]))
       refute Map.has_key?(deployment.spec, "secrets")
     end
 
@@ -214,7 +214,7 @@ defmodule Ehos.DeploymentSecretsTest do
       assert {:ok, preview} =
                Deployments.preview(
                  c.admin,
-                 c.production,
+                 c.target,
                  Jason.encode!(declaring([%{"name" => "smtp_password"}]))
                )
 
@@ -222,13 +222,13 @@ defmodule Ehos.DeploymentSecretsTest do
     end
 
     test "keeps its secrets from deletion while it may be in force (D-103)", c do
-      :ok = set(c, {:environment, c.production.name}, "api_key")
+      :ok = set(c, {:environment, c.target.name}, "api_key")
 
       assert {:ok, deployment} =
-               deploy(c.admin, c.production, declaring([%{"name" => "api_key"}]))
+               deploy(c.admin, c.target, declaring([%{"name" => "api_key"}]))
 
       assert {:error, {:in_use, [id]}} =
-               Secrets.delete(c.admin, "ledger", {:environment, c.production.name}, "api_key")
+               Secrets.delete(c.admin, "ledger", {:environment, c.target.name}, "api_key")
 
       assert id == deployment.id
     end
@@ -263,12 +263,13 @@ defmodule Ehos.DeploymentSecretsTest do
              ] = deployment.spec["secrets"]
     end
 
-    test "of production never resolves to a template's default (FM-23)", c do
+    test "of an environment made from no template never resolves to a template's default (FM-23)",
+         c do
       {:ok, _template} = Templates.create(c.admin, %{"name" => "sandbox"})
       :ok = set(c, {:template, "sandbox"}, "smtp_password")
 
       assert {:error, :secret_unresolved} =
-               deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+               deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
     end
   end
 
@@ -289,15 +290,15 @@ defmodule Ehos.DeploymentSecretsTest do
 
   describe "a rotation (D-99, FM-25)" do
     test "moves a deployment given the secret unpinned to the new version, recorded", c do
-      :ok = set(c, {:environment, c.production.name}, "smtp_password")
-      {:ok, first} = deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+      {:ok, first} = deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
       assert_received {:deployment, _first}
 
       assert {:ok, %{version: 2, rotated: [rotated]}} =
                Secrets.set(
                  c.admin,
                  "ledger",
-                 {:environment, c.production.name},
+                 {:environment, c.target.name},
                  "smtp_password",
                  @value
                )
@@ -318,16 +319,16 @@ defmodule Ehos.DeploymentSecretsTest do
 
     test "leaves a deployment given the secret pinned in the version it pinned, recording nothing",
          c do
-      :ok = set(c, {:environment, c.production.name}, "smtp_password")
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
 
       {:ok, pinned} =
-        deploy(c.admin, c.production, declaring([%{"name" => "smtp_password", "version" => 1}]))
+        deploy(c.admin, c.target, declaring([%{"name" => "smtp_password", "version" => 1}]))
 
       assert {:ok, %{version: 2, rotated: []}} =
                Secrets.set(
                  c.admin,
                  "ledger",
-                 {:environment, c.production.name},
+                 {:environment, c.target.name},
                  "smtp_password",
                  @value
                )
@@ -376,8 +377,8 @@ defmodule Ehos.DeploymentSecretsTest do
     end
 
     test "moves the deployment in force though a later one failed", c do
-      :ok = set(c, {:environment, c.production.name}, "smtp_password")
-      {:ok, running} = deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+      {:ok, running} = deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
       assert_received {:deployment, _running}
 
       # A later deployment the cluster refused leaves the running one's objects.
@@ -386,7 +387,7 @@ defmodule Ehos.DeploymentSecretsTest do
       |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
 
       {:error, {:cluster_refused, _failed}} =
-        deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+        deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
 
       test = self()
 
@@ -399,7 +400,7 @@ defmodule Ehos.DeploymentSecretsTest do
                Secrets.set(
                  c.admin,
                  "ledger",
-                 {:environment, c.production.name},
+                 {:environment, c.target.name},
                  "smtp_password",
                  @value
                )
@@ -410,8 +411,8 @@ defmodule Ehos.DeploymentSecretsTest do
 
     test "that a setting did not finish is finished by the poller's pass, as EHOS's own decision",
          c do
-      :ok = set(c, {:environment, c.production.name}, "smtp_password")
-      {:ok, first} = deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+      {:ok, first} = deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
       assert_received {:deployment, _first}
 
       # The new version, as a setting whose process died before it moved anything leaves it.
@@ -436,8 +437,8 @@ defmodule Ehos.DeploymentSecretsTest do
     end
 
     test "that failed is not decided again until the secret is set again", c do
-      :ok = set(c, {:environment, c.production.name}, "smtp_password")
-      {:ok, _running} = deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+      {:ok, _running} = deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
       assert_received {:deployment, _running}
 
       # The cluster refuses the rotation's write.
@@ -449,7 +450,7 @@ defmodule Ehos.DeploymentSecretsTest do
                Secrets.set(
                  c.admin,
                  "ledger",
-                 {:environment, c.production.name},
+                 {:environment, c.target.name},
                  "smtp_password",
                  @value
                )
@@ -465,15 +466,15 @@ defmodule Ehos.DeploymentSecretsTest do
 
     test "of one environment's secret moves none in another, which the governance plane's pass does",
          c do
-      staging = environment_fixture(%{type: "production"})
-      default_binding_fixture(staging, resource_fixture(serves: :production))
-      :ok = set(c, {:environment, c.production.name}, "smtp_password")
+      staging = environment_fixture()
+      default_binding_fixture(staging, resource_fixture(serves: :non_production))
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
       :ok = set(c, {:environment, staging.name}, "smtp_password")
-      {:ok, production} = deploy(c.admin, c.production, declaring([%{"name" => "smtp_password"}]))
+      {:ok, target} = deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
       assert_received {:deployment, _production}
 
       # Production lags, as a setting whose rotation was cut short leaves it.
-      secret = Repo.one!(from s in Secrets.Secret, where: s.environment_id == ^c.production.id)
+      secret = Repo.one!(from s in Secrets.Secret, where: s.environment_id == ^c.target.id)
 
       Repo.insert!(%Secrets.Version{
         secret_id: secret.id,
@@ -493,18 +494,18 @@ defmodule Ehos.DeploymentSecretsTest do
                )
 
       assert [rotated] = Deployments.rotate_lagging()
-      assert rotated.environment_id == production.environment_id
+      assert rotated.environment_id == target.environment_id
       written_by_rotation(rotated)
     end
 
     test "keeps a pinned secret as it is given, though its version is no longer kept", c do
-      :ok = set(c, {:environment, c.production.name}, "api_key")
-      :ok = set(c, {:environment, c.production.name}, "smtp_password")
+      :ok = set(c, {:environment, c.target.name}, "api_key")
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
 
       {:ok, first} =
         deploy(
           c.admin,
-          c.production,
+          c.target,
           declaring([%{"name" => "api_key", "version" => 1}, %{"name" => "smtp_password"}])
         )
 
@@ -523,7 +524,7 @@ defmodule Ehos.DeploymentSecretsTest do
                Secrets.set(
                  c.admin,
                  "ledger",
-                 {:environment, c.production.name},
+                 {:environment, c.target.name},
                  "smtp_password",
                  @value
                )

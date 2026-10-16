@@ -873,7 +873,7 @@ tests:
             - name: EHOS_EPHEMERAL
               value: '{"ceiling":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"},"defaultHours":24,"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"1Gi"},"type":"Container"}],"maxHours":168,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
             - name: EHOS_DATA_RESOURCES
-              value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18}]'
+              value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -1246,12 +1246,12 @@ tests:
           path: spec.template.spec.initContainers[0].env
           content:
             name: EHOS_DATA_RESOURCES
-            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18}]'
+            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_DATA_RESOURCES
-            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18}]'
+            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
 
   - it: gives an empty list when no data resource is listed
     documentSelector:

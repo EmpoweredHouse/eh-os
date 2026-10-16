@@ -1436,7 +1436,7 @@ rule.
 
 | Rule | Enforced by | Test |
 | --- | --- | --- |
-| Nothing is verified in production | Verification runs in a throwaway environment created for the candidate, and `activating` is reachable only from `approved` ([D-16](ADR.md#d-16)). Until Stage 8, deployments go to production directly ([D-53](adr/0053-stage-5-deploys-to-production-without-a-trial.md)) | [TESTING.md](TESTING.md) A.2 |
+| Nothing is verified in production | Verification runs in a throwaway environment created for the candidate ([D-16](ADR.md#d-16)), and production's deployment is decided only from an approved promotion of a candidate ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). Until D-16's build stage exists, the candidate is tried, not verified | [TESTING.md](TESTING.md) A.2 |
 | An image is pulled by digest, never by tag | The `EhosDeployment` schema, validated by the API server ([D-28](adr/0028-cluster-api.md)) | `test/cluster`, [evidence/stage-3.md](evidence/stage-3.md) |
 | Promotion moves a digest, not a version | The governance plane compares digests at promotion | [FM-26](TESTING.md#environments-and-promotion) |
 | A test environment cannot reach production's facts | Per-environment stream namespace and credentials, refused by the transport | [FM-22](TESTING.md#environments-and-promotion) |

@@ -1,5 +1,5 @@
 # Read before a script the cluster tests run in the governance pod, after administrator.exs
-# (first_deployment.exs, deployments.exs). It binds one function, which needs the repository the
+# (first_deployment.exs, deployments.exs). It binds the functions below, which need the repository the
 # script opens:
 #
 # - `served_by_shared.(admin, name)` is the environment `name`, of the type production, with the
@@ -7,6 +7,31 @@
 #   there to another instance. `shared` is classified to serve production (D-57) unless it is
 #   already; an instance classified otherwise stops the script, since a class is set once. What a
 #   cluster has already, from an earlier run, is used again.
+# The ephemeral environments these make count against the installation's six (D-98): `unbound`
+# and `staging` (deployments.exs, ledger_credentials.exs), `moves` (served_by_trial), and one
+# candidate environment per application (ledger, journal), leaving room for isolation's.
+#
+# - `served_by_trial.(admin, name)` is the environment `name`, ephemeral and of no application, as
+#   only the release command makes one (D-98), with `trial` as its default database: where the
+#   tests of how a deployment moves deploy, since only a promotion deploys to production (D-105).
+# - `candidate.(admin, manifest, image)` is a candidate of the manifest's application (D-105): the
+#   image deployed with it in the ephemeral environment `<application>-candidate`, made from the
+#   template `candidates`, whose default PostgreSQL is the chart's instance `trial`, classified to
+#   serve non-production environments unless it is already (D-108), and seen active. The
+#   application is registered first. An environment and a candidate an earlier run left are used
+#   again while the candidate runs the same image and manifest.
+# - `candidate_environment.(admin, manifest)` is that environment and the manifest's version, made
+#   as `candidate` makes them, for a candidate deployed by other means (ehosctl_test.exs); and
+#   `active.(deployment)` that deployment once it is active.
+# - `approved.(admin, candidate, production)` is a promotion of `candidate`, as `promoted` asks for
+#   and approves it.
+# - `promoted.(admin, production, image, manifest)` is a deployment to production by the only path
+#   D-105 leaves: a candidate, a
+#   promotion `admin` asks for, and its approval by a process owner, `process-owner@ehos.test`,
+#   bound `ehos.process_owner` and `ehos.application_administrator` (which holds
+#   `ehos.application.register`, for an authority that changes) on the application, invited on
+#   the first run. `{:ok, deployment}`, the production deployment whatever the cluster did with it
+#   (its state says), or `{:error, reason}` when the request or the approval was refused.
 
 served_by_shared = fn admin, name ->
   alias Ehos.Environments
@@ -56,4 +81,179 @@ served_by_shared = fn admin, name ->
       do: raise("ledger has a binding of its own in #{name}, to #{other}")
 
   environment
+end
+
+classified_trial = fn admin ->
+  alias Ehos.Resources
+
+  case Resources.get_resource_by_name("trial") do
+    %{serves: nil} = unclassified ->
+      {:ok, classified} = Resources.classify(admin, unclassified, :non_production)
+      classified
+
+    %{serves: :non_production} = classified ->
+      classified
+
+    nil ->
+      raise "the chart registered no resource trial (D-108)"
+
+    other ->
+      raise "the resource trial serves #{other.serves}, not non-production, and a class is set once"
+  end
+end
+
+served_by_trial = fn admin, name ->
+  alias Ehos.Accounts.Scope
+  alias Ehos.Environments
+  alias Ehos.Resources
+
+  trial = classified_trial.(admin)
+
+  environment =
+    case Environments.get_environment_by_name(name) do
+      nil ->
+        # D-98: one that belongs to no application, as only the release command makes.
+        {:ok, created} = Environments.create(Scope.release(), %{name: name, type: "ephemeral"})
+        created
+
+      %{type: :ephemeral, application_id: nil} = existing ->
+        existing
+
+      other ->
+        raise "the environment #{name} is #{other.type} of #{inspect(other.application_id)}; " <>
+                "remove it: these tests now deploy only to an ephemeral one of no application"
+    end
+
+  bindings = for b <- Resources.bindings(environment), b.kind == trial.kind, do: b
+
+  case Enum.find(bindings, &is_nil(&1.application_id)) do
+    nil -> {:ok, _bound} = Resources.bind_default(admin, environment, trial)
+    %{resource_id: id} when id == trial.id -> :ok
+    other -> raise "#{name}'s default #{other.kind} is #{other.resource.name}, not trial"
+  end
+
+  environment
+end
+
+candidate_environment = fn admin, manifest ->
+  alias Ehos.Applications
+  alias Ehos.Environments
+  alias Ehos.Environments.Templates
+  alias Ehos.Repo
+
+  trial = classified_trial.(admin)
+
+  template =
+    Templates.get_template_by_name("candidates") ||
+      case Templates.create(admin, %{"name" => "candidates"}) do
+        {:ok, template} -> template
+        {:error, reason} -> raise "the template candidates was refused: #{inspect(reason)}"
+      end
+
+  {:ok, _binding} = Templates.bind(admin, template, trial)
+
+  {:ok, version, _created_or_known} = Applications.submit_manifest(admin, manifest)
+  application = Repo.get!(Applications.Application, version.application_id)
+  name = "#{application.name}-candidate"
+
+  environment =
+    case Environments.get_environment_by_name(name) do
+      %{type: :ephemeral} = existing ->
+        existing
+
+      nil ->
+        case Environments.create_ephemeral(admin, %{
+               "name" => name,
+               "application" => application.name,
+               "template" => template.name
+             }) do
+          {:ok, created} -> created
+          {:error, reason} -> raise "#{name} was refused: #{inspect(reason)}"
+        end
+    end
+
+  {environment, version}
+end
+
+active = fn deployment ->
+  alias Ehos.Deployments.Deployment
+
+  # The governance plane's poller moves it from the operator's status (D-65).
+  Enum.reduce_while(1..150, nil, fn _try, _ ->
+    case Ehos.Repo.reload!(deployment) do
+      %Deployment{state: :active} = active ->
+        {:halt, active}
+
+      %Deployment{state: state} = moved when state in [:failed, :superseded, :withdrawn] ->
+        raise "the candidate is #{state}: #{inspect(moved.failure)}"
+
+      _moving ->
+        Process.sleep(2_000)
+        {:cont, nil}
+    end
+  end) || raise "the candidate #{deployment.id} was not active after five minutes"
+end
+
+candidate = fn admin, manifest, image ->
+  import Ecto.Query, only: [from: 2]
+
+  alias Ehos.Deployments
+  alias Ehos.Deployments.Deployment
+
+  {environment, version} = candidate_environment.(admin, manifest)
+  [_repository, digest] = String.split(image, "@", parts: 2)
+
+  running =
+    Ehos.Repo.one(
+      from d in Deployment,
+        where:
+          d.environment_id == ^environment.id and d.state == :active and
+            d.image_digest == ^digest and d.manifest_digest == ^version.digest,
+        limit: 1
+    )
+
+  running ||
+    case Deployments.deploy(admin, environment, image, manifest) do
+      {:ok, deployment} -> active.(deployment)
+      {:error, reason} -> raise "the candidate was refused: #{inspect(reason)}"
+    end
+end
+
+approved = fn admin, candidate, production ->
+  alias Ehos.Accounts
+  alias Ehos.Accounts.Scope
+  alias Ehos.Promotions
+  alias Ehos.RoleBindings
+
+  # The process owner approves, with ehos.application.register too, which an approval of a version
+  # that changes the authority in force needs (D-52, P-6) and no role grants alone; four eyes holds,
+  # since `admin` deployed the candidate and asked. A `.test` address, which no mail reaches, so
+  # nobody signs in as them; `mix ehos.server.check` leaves them on its server, as it leaves the
+  # clerk and the auditor.
+  email = "process-owner@ehos.test"
+  owner = Accounts.get_person_by_email(email) || invite.(email)
+
+  for role <- ["ehos.process_owner", "ehos.application_administrator"] do
+    case RoleBindings.bind(admin, owner.id, role, {:application, candidate.application_id}) do
+      {:ok, _binding} -> :ok
+      {:error, :already_bound} -> :ok
+    end
+  end
+
+  application = Ehos.Repo.get!(Ehos.Applications.Application, candidate.application_id)
+
+  case Promotions.request(admin, application.name, candidate.id, production.name) do
+    {:ok, promotion} ->
+      case Promotions.approve(Scope.for_person(owner), promotion.id) do
+        {:ok, approved} -> {:ok, approved.deployment}
+        {:error, reason} -> {:error, reason}
+      end
+
+    {:error, reason} ->
+      {:error, reason}
+  end
+end
+
+promoted = fn admin, production, image, manifest ->
+  approved.(admin, candidate.(admin, manifest, image), production)
 end

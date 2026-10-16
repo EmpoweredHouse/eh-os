@@ -248,6 +248,21 @@ dataResources:
           memory: 256Mi
         limits:
           memory: 512Mi
+    # D-108: the instance candidates' databases live on, classified by the installer to serve
+    # non-production environments (D-57), so the first promotion is possible (D-105). An
+    # installation that needs none removes it.
+    - name: trial
+      version: 18
+      imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+      instances: 1
+      storageSize: 1Gi
+      storageClass: ""
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          memory: 256Mi
   ca:
     # -- The namespace cert-manager keeps the data CA's key in: never ehos-data (D-59). It must be
     # cert-manager's cluster resource namespace, where the ClusterIssuer reads its CA, and

@@ -293,12 +293,20 @@ defmodule EhosWeb.ApplicationLive do
           In force in {@environment.name}
         </h2>
         <.button
-          :if={@deploy?}
+          :if={@deploy? and @environment.type != :production}
           id="deploy"
           variant="primary"
           navigate={~p"/deploy?#{[environment: @environment.name]}"}
         >
           Deploy
+        </.button>
+        <%!-- D-105: production is reached only by promoting a candidate. --%>
+        <.button
+          :if={@deploy? and @environment.type == :production}
+          id="promote"
+          navigate={~p"/applications/#{@application.name}/promotions"}
+        >
+          Promote a candidate
         </.button>
       </div>
 

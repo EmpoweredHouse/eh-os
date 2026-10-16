@@ -31,14 +31,14 @@ defmodule EhosWeb.AgreementControllerTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
     |> stub(:apply_deployment, fn _spec -> :ok end)
 
-    %{admin: admin, administrator: administrator, production: production}
+    %{admin: admin, administrator: administrator, target: target}
   end
 
   defp credential(person) do
@@ -57,7 +57,7 @@ defmodule EhosWeb.AgreementControllerTest do
   end
 
   defp deploy!(c, document),
-    do: {:ok, _} = Deployments.deploy(c.admin, c.production, @image, Jason.encode!(document))
+    do: {:ok, _} = Deployments.deploy(c.admin, c.target, @image, Jason.encode!(document))
 
   defp refusals(action),
     do: Repo.all(from e in Event, where: e.action == ^action and e.outcome == :refused)
@@ -94,14 +94,14 @@ defmodule EhosWeb.AgreementControllerTest do
       bind_role(
         tax_side,
         "ehos.application_administrator",
-        {:application, tax.id, c.production.id}
+        {:application, tax.id, c.target.id}
       )
 
       %{tax: tax, tax_side: tax_side}
     end
 
     test "lists a request, agrees to it and withdraws it, as the environment tab does", c do
-      base = "/api/v1/applications/tax/environments/#{c.production.name}/sign-in"
+      base = "/api/v1/applications/tax/environments/#{c.target.name}/sign-in"
 
       assert %{"requests" => [%{"client" => "ledger", "asks" => true, "agreed" => false}]} =
                c.conn |> call(c.tax_side, :get, base) |> json_response(200)
@@ -125,7 +125,7 @@ defmodule EhosWeb.AgreementControllerTest do
       stranger = person_fixture()
 
       assert {:error, :forbidden} =
-               SignIn.Agreements.agree(Scope.for_person(stranger), "ledger", c.tax, c.production)
+               SignIn.Agreements.agree(Scope.for_person(stranger), "ledger", c.tax, c.target)
 
       [console] = refusals("sign_in.agree")
 
@@ -134,7 +134,7 @@ defmodule EhosWeb.AgreementControllerTest do
           c.conn,
           stranger,
           :post,
-          "/api/v1/applications/tax/environments/#{c.production.name}/sign-in/ledger"
+          "/api/v1/applications/tax/environments/#{c.target.name}/sign-in/ledger"
         )
 
       assert %{"error" => "forbidden", "message" => "Only someone who may deploy tax in " <> _} =
@@ -147,7 +147,7 @@ defmodule EhosWeb.AgreementControllerTest do
 
     test "is 409 not_requested for a client that does not ask, 404 for an agreement not given, both recorded",
          c do
-      base = "/api/v1/applications/tax/environments/#{c.production.name}/sign-in"
+      base = "/api/v1/applications/tax/environments/#{c.target.name}/sign-in"
 
       assert %{"error" => "not_requested"} =
                c.conn |> call(c.tax_side, :post, base <> "/nobody") |> json_response(409)
@@ -166,7 +166,7 @@ defmodule EhosWeb.AgreementControllerTest do
       stranger = person_fixture()
 
       for path <- [
-            "/api/v1/applications/nothing/environments/#{c.production.name}/sign-in/ledger",
+            "/api/v1/applications/nothing/environments/#{c.target.name}/sign-in/ledger",
             "/api/v1/applications/tax/environments/nowhere/sign-in/ledger"
           ] do
         assert %{"error" => "forbidden", "message" => "Only someone who may deploy " <> _} =
@@ -176,8 +176,8 @@ defmodule EhosWeb.AgreementControllerTest do
                  build_conn() |> call(c.administrator, :post, path) |> json_response(404)
       end
 
-      real = "/api/v1/applications/tax/environments/#{c.production.name}/sign-in/ledger"
-      made_up = "/api/v1/applications/taz/environments/#{c.production.name}/sign-in/ledger"
+      real = "/api/v1/applications/tax/environments/#{c.target.name}/sign-in/ledger"
+      made_up = "/api/v1/applications/taz/environments/#{c.target.name}/sign-in/ledger"
 
       real_message = build_conn() |> call(stranger, :post, real) |> json_response(403)
       made_up_message = build_conn() |> call(stranger, :post, made_up) |> json_response(403)
@@ -189,7 +189,7 @@ defmodule EhosWeb.AgreementControllerTest do
                |> call(
                  stranger,
                  :get,
-                 "/api/v1/applications/taz/environments/#{c.production.name}/sign-in"
+                 "/api/v1/applications/taz/environments/#{c.target.name}/sign-in"
                )
                |> json_response(403)
     end
@@ -208,7 +208,7 @@ defmodule EhosWeb.AgreementControllerTest do
     end
 
     test "lists a request, agrees to it and withdraws it, as the people page does", c do
-      path = "/api/v1/applications/ledger/environments/#{c.production.name}/people"
+      path = "/api/v1/applications/ledger/environments/#{c.target.name}/people"
 
       assert %{"requests" => [%{"application" => "ledger", "asks" => true, "agreed" => false}]} =
                c.conn
@@ -233,7 +233,7 @@ defmodule EhosWeb.AgreementControllerTest do
       ledger = Applications.get_application_by_name("ledger")
 
       assert {:error, :forbidden} =
-               People.Agreements.agree(Scope.for_person(operator), ledger.id, c.production.id)
+               People.Agreements.agree(Scope.for_person(operator), ledger.id, c.target.id)
 
       [console] = refusals("people.agree")
 
@@ -242,7 +242,7 @@ defmodule EhosWeb.AgreementControllerTest do
           c.conn,
           operator,
           :post,
-          "/api/v1/applications/ledger/environments/#{c.production.name}/people"
+          "/api/v1/applications/ledger/environments/#{c.target.name}/people"
         )
 
       assert %{"error" => "forbidden", "message" => "Agreeing that an application may read" <> _} =
@@ -262,7 +262,7 @@ defmodule EhosWeb.AgreementControllerTest do
     test "a name that is none is refused 403 to a stranger and 404 to a manager, both recorded",
          c do
       stranger = person_fixture()
-      path = "/api/v1/applications/nothing/environments/#{c.production.name}/people"
+      path = "/api/v1/applications/nothing/environments/#{c.target.name}/people"
 
       assert %{"error" => "forbidden"} =
                c.conn |> call(stranger, :post, path) |> json_response(403)
@@ -278,7 +278,7 @@ defmodule EhosWeb.AgreementControllerTest do
                |> call(
                  c.administrator,
                  :delete,
-                 "/api/v1/applications/ledger/environments/#{c.production.name}/people"
+                 "/api/v1/applications/ledger/environments/#{c.target.name}/people"
                )
                |> json_response(404)
 

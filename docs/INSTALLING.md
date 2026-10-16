@@ -204,22 +204,37 @@ ehos-tools' [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main
 which has these steps from their side, with what each prints and what to do when it does not
 work.
 
-## 5 · Prepare an environment
+## 5 · Prepare the environments
+
+A version reaches production only by **promotion**
+([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+It is first deployed as a **candidate** to an ephemeral environment of its application, where it
+can be tried. Then it is promoted to production, which takes another person's approval. So the
+installation needs two places for data
+([D-108](adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)):
+
+- the chart's PostgreSQL instance `shared`, for production;
+- the instance `trial`, for what is tried.
 
 In the console, or with `ehosctl`:
 
-1. **Environments**: create `production`, of type *production*
+1. **Resources**: set **Serves** to *production* for `shared`
+   (`ehosctl resources classify shared production`), and to *non-production* for `trial`
+   (`ehosctl resources classify trial non_production`). A resource serves production environments
+   or the others, never both, and one not set serves none.
+2. **Environments**: create `production`, of type *production*
    (`ehosctl env create production --type production`).
-2. **Resources**: the PostgreSQL instance `shared` is there; set **Serves** to *production*
-   (`ehosctl resources classify shared production`). A resource serves production environments or
-   the others, never both, and one not set serves none.
 3. **Environments → production**, section *Resources*: choose `shared` as the default for
    postgres and **Bind** (`ehosctl env bind production shared`).
+4. **Templates**: create `sandbox` as the default template, and choose `trial` as its postgres. This
+   is console only until EmpoweredHouse/ehos-tools#224. An ephemeral environment made from it
+   gets its database on `trial`.
 
 `ehosctl env show production` then lists `postgres shared default`.
 
-Skip step 3 and every deployment that needs a database is refused with
-`needs.database: production has no resource bound for a postgres database`.
+Skip step 3 and every promotion of an application that needs a database is refused with
+`needs.database: production has no resource bound for a postgres database`. Skip step 4 and its
+candidate is refused the same way in its ephemeral environment.
 
 ## 6 · Deploy an application
 
@@ -231,24 +246,54 @@ both architectures and the manifest EHOS reads, as the artifact `ehos-deployment
 gh run download <run> -R EmpoweredHouse/<application> -n ehos-deployment -D ~/.ehos/trial/<application>
 ```
 
-In the console, **Deploy**: the environment, the image as `ghcr.io/empoweredhouse/<application>@sha256:…`
-from `image`, and the manifest file. **Preview** shows what EHOS would do and why it would refuse;
-nothing changes until you confirm. Then EHOS makes the application's database schema and roles,
-grants them, runs its migrations and starts it, in about a minute and a half. It answers at
-`https://<application>.<environment>.ehos.<a-b-c-d>.sslip.io`.
+**Who approves.** A promotion is approved by the application's process owner: someone bound
+`ehos.process_owner` on it, in **Bindings**. Four eyes holds by default: neither whoever deployed
+the candidate nor whoever asked for the promotion may approve it.
 
-Or from the terminal, where `deploy` waits until the deployment is active and says so, or says
-why it failed:
+- **An installation of one person** turns four eyes off when it is installed, with the chart's
+  `governance.promotion.fourEyes: false`. Each approval is then recorded as a self-approval.
+- **Otherwise**, invite the process owner (step 4) and bind them.
+
+**1 · Register the application.** In the console, **Applications**, upload the manifest file; or
+`ehosctl apps register` with the same file.
+
+**2 · Make its ephemeral environment.** In **Environments**, make one of type *ephemeral* for the
+application, for example `<application>-try`. It is made from `sandbox` and expires in a day
+unless it is extended.
+
+**3 · Deploy the candidate there.** In the console, **Deploy**: the ephemeral environment, the
+image as `ghcr.io/empoweredhouse/<application>@sha256:…` from `image`, and the manifest file.
+
+- **Preview** shows what EHOS would do and why it would refuse. Nothing changes until you confirm.
+- EHOS then makes the application's database schema and roles on `trial`, grants them, runs its
+  migrations and starts it, in about a minute and a half.
+- It answers at `https://<application>.<application>-try.ehos.<a-b-c-d>.sslip.io`. Try it there.
+
+Or from the terminal, where `deploy` waits until the deployment is active and says so, or says why
+it failed:
 
 ```bash
-ehosctl deploy <application> --env production --manifest ~/.ehos/trial/<application>/ehos.manifest.json --preview
-ehosctl deploy <application> --env production \
+ehosctl deploy <application> --env <application>-try \
   --image "$(cat ~/.ehos/trial/<application>/image)" --manifest ~/.ehos/trial/<application>/ehos.manifest.json
 ```
 
+**4 · Promote it to production.**
+
+1. On the application's page, **Candidates and promotions** lists the candidate. Choose **Promote
+   to production**.
+2. The process owner finds it under **Promotions**. They review what the approval binds to (the
+   image, the manifest, the authority it changes, and what production would refuse) and choose
+   **Approve**.
+3. Production's deployment is then decided from the same image and manifest, against production's
+   own data and secrets, and moves as any deployment does. Through the API it is
+   `POST /api/v1/applications/<application>/promotions`, then
+   `POST /api/v1/promotions/<id>/approve` (`ehosctl promote` and `ehosctl approve` come with
+   EmpoweredHouse/ehos-tools#246).
+
+`ehosctl deploy --env production` is refused (`promotion_required`), the first time included.
 `ehosctl apps show <application>` says, later, which version is in force in each environment and
-whether it is active. A later index of the same application is deployed the same way, over the
-first; its data is kept.
+whether it is active. A later version is tried and promoted the same way, and production's data is
+kept.
 
 ## 7 · Let people in
 

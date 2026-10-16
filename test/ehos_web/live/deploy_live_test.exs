@@ -26,13 +26,13 @@ defmodule EhosWeb.DeployLiveTest do
   setup %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     %{
       conn: log_in_person(conn, administrator),
       admin: Scope.for_person(administrator),
-      production: production
+      target: target
     }
   end
 
@@ -61,9 +61,14 @@ defmodule EhosWeb.DeployLiveTest do
 
   test "offers the environments a person may deploy to, the one named first", c do
     staging = environment_fixture()
+    production = environment_fixture(%{type: "production"})
     {:ok, view, _html} = live(c.conn, ~p"/deploy?environment=#{staging.name}")
 
-    assert has_element?(view, "#deploy-form option[value='#{c.production.name}']")
+    # D-105: production is reached only by promotion, which the page says.
+    refute has_element?(view, "#deploy-form option[value='#{production.name}']")
+    assert has_element?(view, "#production-by-promotion")
+
+    assert has_element?(view, "#deploy-form option[value='#{c.target.name}']")
     assert has_element?(view, "#deploy-form option[value='#{staging.name}'][selected]")
   end
 
@@ -71,7 +76,7 @@ defmodule EhosWeb.DeployLiveTest do
     cluster_takes_it()
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
-    preview(view, c.production, %{image: @image, manifest: v2()})
+    preview(view, c.target, %{image: @image, manifest: v2()})
 
     assert has_element?(view, "#deploy-preview", "ledger")
     assert has_element?(view, "#deploy-new-application")
@@ -92,7 +97,7 @@ defmodule EhosWeb.DeployLiveTest do
       view
       |> element("#confirm-deploy")
       |> render_click()
-      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=#{c.production.name}")
+      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=#{c.target.name}")
 
     assert has_element?(tab, "#flash-info", "activating")
     assert has_element?(tab, "#in-force-image", @image)
@@ -103,7 +108,7 @@ defmodule EhosWeb.DeployLiveTest do
   # and what a new role grants.
   test "says a capability that changes kind, as a warning, and what a new role grants", c do
     cluster_takes_it()
-    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, v2())
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, v2())
 
     changed =
       v2()
@@ -124,7 +129,7 @@ defmodule EhosWeb.DeployLiveTest do
       |> Jason.encode!()
 
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
-    preview(view, c.production, %{image: @image, manifest: changed})
+    preview(view, c.target, %{image: @image, manifest: changed})
 
     kind = ~s(#deploy-grants-changed .redescribed[data-name="ledger.flag_entry"])
     assert has_element?(view, kind <> ~s( .now), ~r/^\s*Flag an entry\s*$/)
@@ -141,7 +146,7 @@ defmodule EhosWeb.DeployLiveTest do
   # #185: another kind of principal may use a capability under the same name.
   test "says a capability whose principals change, as a warning", c do
     cluster_takes_it()
-    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, v2())
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, v2())
 
     changed =
       v2()
@@ -150,7 +155,7 @@ defmodule EhosWeb.DeployLiveTest do
       |> Jason.encode!()
 
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
-    preview(view, c.production, %{image: @image, manifest: changed})
+    preview(view, c.target, %{image: @image, manifest: changed})
 
     changed = ~s(#deploy-grants-changed .redescribed[data-name="ledger.flag_entry"])
     assert has_element?(view, changed <> " .was-principals", ~r/^\s*human\s*$/)
@@ -161,7 +166,7 @@ defmodule EhosWeb.DeployLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
     view
-    |> form("#deploy-form", deployment: %{environment: c.production.name, image: @image})
+    |> form("#deploy-form", deployment: %{environment: c.target.name, image: @image})
     |> render_change()
 
     manifest =
@@ -189,14 +194,14 @@ defmodule EhosWeb.DeployLiveTest do
   test "refuses an image not named by digest, or no manifest, before any preview", c do
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
-    preview(view, c.production, %{image: "ghcr.io/empoweredhouse/ledger:latest", manifest: v2()})
+    preview(view, c.target, %{image: "ghcr.io/empoweredhouse/ledger:latest", manifest: v2()})
     assert has_element?(view, "#deploy-refused", "by digest")
     refute has_element?(view, "#deploy-preview")
 
-    preview(view, c.production, %{image: @image, manifest: "  "})
+    preview(view, c.target, %{image: @image, manifest: "  "})
     assert has_element?(view, "#deploy-refused", "Paste the manifest")
 
-    preview(view, c.production, %{image: @image, manifest: "{}"})
+    preview(view, c.target, %{image: @image, manifest: "{}"})
     assert has_element?(view, "#deploy-refused")
     refute has_element?(view, "#deploy-preview")
   end
@@ -204,10 +209,10 @@ defmodule EhosWeb.DeployLiveTest do
   test "asks for a new preview when the version in force changed after it", c do
     cluster_takes_it()
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
-    preview(view, c.production, %{image: @image, manifest: v2()})
+    preview(view, c.target, %{image: @image, manifest: v2()})
 
     # Someone else deploys it meanwhile.
-    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, v2())
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, v2())
 
     view |> element("#confirm-deploy") |> render_click()
 
@@ -226,12 +231,12 @@ defmodule EhosWeb.DeployLiveTest do
       |> update_in(["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
       |> Jason.encode!()
 
-    preview(view, c.production, %{image: @image, manifest: with_api})
+    preview(view, c.target, %{image: @image, manifest: with_api})
     assert has_element?(view, "#confirm-deploy")
 
     # ledger-api's web takes the name ledger's api would have (D-55).
     ledger_api = String.replace(v2(), "\"ledger", "\"ledger-api")
-    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, ledger_api)
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, ledger_api)
 
     view |> element("#confirm-deploy") |> render_click()
 
@@ -246,13 +251,13 @@ defmodule EhosWeb.DeployLiveTest do
     |> stub(:apply_deployment, fn _deployment -> {:error, {:invalid, "spec.image: no"}} end)
 
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
-    preview(view, c.production, %{image: @image, manifest: v2()})
+    preview(view, c.target, %{image: @image, manifest: v2()})
 
     {:ok, tab, _html} =
       view
       |> element("#confirm-deploy")
       |> render_click()
-      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=#{c.production.name}")
+      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=#{c.target.name}")
 
     assert has_element?(tab, "#flash-error", "did not take")
     assert [%Deployment{id: id, state: :failed}] = Repo.all(Deployment)
@@ -266,14 +271,14 @@ defmodule EhosWeb.DeployLiveTest do
     bind_role(
       owner,
       "ehos.application_administrator",
-      {:application, version.application_id, c.production.id}
+      {:application, version.application_id, c.target.id}
     )
 
     other = String.replace(v2(), "\"ledger", "\"other")
     conn = log_in_person(c.conn, owner)
     {:ok, view, _html} = live(conn, ~p"/deploy")
 
-    preview(view, c.production, %{image: @image, manifest: other})
+    preview(view, c.target, %{image: @image, manifest: other})
 
     assert has_element?(view, "#deploy-refused", "needs ehos.application.deploy")
     assert Repo.get_by(Event, action: "deployment.preview", outcome: :refused)
@@ -285,7 +290,7 @@ defmodule EhosWeb.DeployLiveTest do
     render_click(view, "deploy", %{})
     assert Repo.all(Deployment) == []
 
-    preview(view, c.production, %{image: @image, manifest: v2()})
+    preview(view, c.target, %{image: @image, manifest: v2()})
     view |> element("#cancel-deploy") |> render_click()
 
     refute has_element?(view, "#deploy-preview")
@@ -297,7 +302,7 @@ defmodule EhosWeb.DeployLiveTest do
     bind_role(owner, "ehos.application_administrator")
 
     {:ok, view, _html} = live(log_in_person(c.conn, owner), ~p"/deploy")
-    preview(view, c.production, %{image: @image, manifest: v2()})
+    preview(view, c.target, %{image: @image, manifest: v2()})
     assert has_element?(view, "#confirm-deploy")
 
     Repo.delete_all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^owner.id)
@@ -309,9 +314,9 @@ defmodule EhosWeb.DeployLiveTest do
 
   test "says the environment was removed after the preview", c do
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
-    preview(view, c.production, %{image: @image, manifest: v2()})
+    preview(view, c.target, %{image: @image, manifest: v2()})
 
-    Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^c.production.id),
+    Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^c.target.id),
       set: [removed_at: DateTime.utc_now()]
     )
 
@@ -341,12 +346,12 @@ defmodule EhosWeb.DeployLiveTest do
 
   test "drops a preview once the form changes, so what is confirmed is what was shown", c do
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
-    preview(view, c.production, %{image: @image, manifest: v2()})
+    preview(view, c.target, %{image: @image, manifest: v2()})
     assert has_element?(view, "#confirm-deploy")
 
     view
     |> form("#deploy-form",
-      deployment: %{environment: c.production.name, image: @image <> "b", manifest: v2()}
+      deployment: %{environment: c.target.name, image: @image <> "b", manifest: v2()}
     )
     |> render_change()
 
@@ -359,7 +364,7 @@ defmodule EhosWeb.DeployLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
     view
-    |> form("#deploy-form", deployment: %{environment: c.production.name, image: @image})
+    |> form("#deploy-form", deployment: %{environment: c.target.name, image: @image})
     |> render_change()
 
     upload = fn name ->

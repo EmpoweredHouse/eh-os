@@ -7,7 +7,8 @@ defmodule Ehos.Cluster.EhosctlTest do
   #    the browser's part is played over HTTP with a cookie jar (Ehos.ClusterBrowser), from the
   #    address an `xdg-open` of the test's, first on the terminal's PATH, is handed;
   # 2. `roles` lists the developer's roles;
-  # 3. `deploy` deploys ehos-ledger's image by digest, with its manifest, to `production`;
+  # 3. `deploy` deploys ehos-ledger's image by digest, with its manifest, as a candidate in its
+  #    ephemeral environment, which is then promoted to `production` (D-105);
   # 4. `call` sends ledger a command as the developer, which is accepted;
   # 5. the colleague, an auditor of ledger, whose roles do not grant that command, is refused the
   #    same call by ledger, and ledger's record of the refusal is the one the same call through
@@ -110,23 +111,38 @@ defmodule Ehos.Cluster.EhosctlTest do
       colleague: login!(colleague_terminal, url, colleague)
     }
 
-    # 3. deploy
-    deployed =
+    # 3. deploy: a candidate, by the developer's ehosctl, in ledger's ephemeral environment, since
+    # production is reached only by promotion (D-105); then promoted and approved through the
+    # console's functions, until ehosctl promotes (EmpoweredHouse/ehos-tools#246).
+    %{"environment" => candidates} =
+      governance_eval!(@script, @marker,
+        action: "candidate_environment",
+        manifest: File.read!(@manifest)
+      )
+
+    candidate =
       json!(developer_terminal, [
         "deploy",
         "ledger",
         "--env",
-        @environment,
+        candidates,
         "--image",
         @image,
         "--manifest",
         Path.expand(@manifest)
       ])
 
-    if not is_binary(deployed["deployment"]),
-      do: flunk("ehosctl deploy printed no deployment: #{inspect(Map.keys(deployed))}")
+    if not is_binary(candidate["deployment"]),
+      do: flunk("ehosctl deploy printed no deployment: #{inspect(Map.keys(candidate))}")
 
-    await_deployment(%{"id" => deployed["deployment"]}, "active", 600)
+    await_deployment(%{"id" => candidate["deployment"]}, "active", 600)
+
+    %{"deployment" => production} =
+      governance_eval!(@script, @marker, action: "promote", candidate_id: candidate["deployment"])
+
+    # What the developer's `ehosctl deploy` printed, of the candidate.
+    deployed = candidate
+    await_deployment(%{"id" => production}, "active", 600)
 
     # Active is its pods ready; its route and certificate may take a moment more. A call with no
     # credential is refused before anything is decided, so nothing is recorded.

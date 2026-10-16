@@ -55,7 +55,7 @@ given = Map.new(binding())
         "deploy" ->
           environment = served_by_shared.(admin, given.production)
 
-          case Deployments.deploy(admin, environment, given.image, given.manifest) do
+          case promoted.(admin, environment, given.image, given.manifest) do
             {:ok, deployment} -> %{deployment: Map.take(deployment, [:id, :state, :object])}
             {:error, reason} -> raise "ledger's deployment was refused: #{inspect(reason)}"
           end

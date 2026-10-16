@@ -49,20 +49,14 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
     assert deployment["object"] == "ledger-#{@environment}"
   end
 
-  # D-65: the governance plane's poller reads the operator's status. Deploying the same image again
-  # is a new decision, whose spec differs only by its id, so nothing rolls out.
+  # D-65: the governance plane's poller reads the operator's status. Promoting the same candidate
+  # again is a new decision (D-105), whose spec differs only by its id, so nothing rolls out.
   @tag evidence: "D-65"
   test "the deployment becomes active once its pods run its digest, and the next one supersedes it",
        %{deployment: deployment} do
     await_deployment(deployment, "active", 60)
 
-    again =
-      governance_eval!(@deployments, "DEPLOYMENTS",
-        action: "deploy",
-        environment: @environment,
-        image: @image,
-        manifest: File.read!(@manifest)
-      )
+    %{deployment: again} = Ehos.FirstDeployment.deploy!()
 
     await_deployment(again, "active", 60)
     assert deployment_states([deployment])[deployment["id"]]["state"] == "superseded"
