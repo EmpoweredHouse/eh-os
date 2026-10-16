@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-16
-decision-makers: []
+decision-makers: [Emil]
 consulted: [docs/architecture/glossary.md; the audits recorded on #519]
 ---
 
@@ -54,4 +54,4 @@ Chosen option: **"The glossary wins"**, the direction the user chose on #519. Th
 
 ## More information
 
-The direction was chosen by the user under #519 on 16 October 2026. The record is written under #528 and waits for the user's acceptance.
+The direction was chosen by the user under #519 on 16 October 2026. The record was written under #528 and accepted by the user on #529 the same day.
