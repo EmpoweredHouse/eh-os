@@ -402,7 +402,7 @@ defmodule Ehos.Dev.DiagramsTest do
     end
 
     test "numbers are SVG's own, whole", %{design: design} do
-      for d <- ["M.5,1 H9", "M-.5,1 h1e+1", "M1e1,0 V10"] do
+      for d <- ["M.5,1 H9", "M-.5,1 h1e+1", "M1e1,0 V10", "M1.,0 H9", "M1.e1,0 V10"] do
         assert {:ok, _svg} = render(source(~s(<path class="arr" d="#{d}"/>)), design), d
       end
 
@@ -440,6 +440,11 @@ defmodule Ehos.Dev.DiagramsTest do
       {micros, result} = :timer.tc(fn -> render(flood, design) end)
       assert {:error, ["a processing instruction"]} = result
       assert micros < 1_000_000
+    end
+
+    test "a number with a trailing dot in an attribute is read, not a crash", %{design: design} do
+      body = ~s(<rect class="n-back" x="1." y="1" width="10." height="10"/>)
+      assert {:ok, _svg} = render(source(body), design)
     end
 
     test "a header word is matched whole, even when it ends in a sign", %{design: design} do

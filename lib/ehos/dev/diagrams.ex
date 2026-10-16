@@ -391,7 +391,13 @@ defmodule Ehos.Dev.Diagrams do
     value = String.trim(value)
 
     if Regex.match?(~r/^#{@number.source}$/, value) do
-      {float, ""} = value |> String.replace(~r/^([-+]?)\./, "\\g{1}0.") |> Float.parse()
+      # Float.parse/1 reads neither ".5" nor "1.", which SVG allows.
+      {float, ""} =
+        value
+        |> String.replace(~r/^([-+]?)\./, "\\g{1}0.")
+        |> String.replace(~r/\.(?=$|[eE])/, ".0")
+        |> Float.parse()
+
       float
     end
   end
