@@ -15,7 +15,8 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   4. the trust accepts its ref, environment, protection and workflow;
   5. its event is `pull_request`, `push` or `workflow_dispatch`;
   6. it is used once, its issuer and `jti` kept until two minutes past its expiry;
-  7. its actor is a GitHub account linked, confirmed, to a person who is not disabled;
+  7. its actor is a GitHub account linked, confirmed, to a person (`actor_unknown` otherwise), who
+     is not disabled (`actor_not_permitted` otherwise);
   8. that person holds `ehos.application.deploy` on the application.
 
   A refusal before step 3 is counted (`Ehos.DeploymentIdentities.Refusals`); from step 3 on, every
@@ -312,9 +313,12 @@ defmodule Ehos.DeploymentIdentities.Exchange do
     end
   end
 
-  # D-110, step 7: a link confirmed and not removed, to a person who is not disabled.
+  # D-110: a link confirmed and not removed, to a person who is not disabled. A person linked but
+  # disabled is refused as not permitted, as "When the exchange is refused" says, so the refusal
+  # names them and is no run to claim an account from; a bot is never linked.
   defp linked(%Person{disabled_at: nil}), do: :ok
-  defp linked(_none_or_disabled), do: {:error, :actor_unknown}
+  defp linked(%Person{}), do: {:error, :actor_not_permitted}
+  defp linked(nil), do: {:error, :actor_unknown}
 
   defp linked_person(claims) do
     Repo.one(linked_query(claims.actor_id))

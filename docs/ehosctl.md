@@ -125,15 +125,15 @@ when an action has no row, a row names no action, or a route named here is not t
 | environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
 | environment.extend | `POST /api/v1/environments/:name/extend` |
 | environment.expire | None: the governance plane's own decision when an ephemeral environment's expiry passes, which no person takes (D-100) |
-| github_account.claim | `POST /api/v1/me/github-accounts` |
-| github_account.confirm | `POST /api/v1/github-accounts/:id/confirm` |
-| github_account.remove | `DELETE /api/v1/me/github-accounts/:id`, or `DELETE /api/v1/github-accounts/:id` by a people manager |
 | environment.remove | `DELETE /api/v1/environments/:name` |
 | environment_template.bind | `POST /api/v1/environment-templates/:name/bindings` |
 | environment_template.create | `POST /api/v1/environment-templates` |
 | environment_template.remove | `DELETE /api/v1/environment-templates/:name` |
 | environment_template.unbind | `DELETE /api/v1/environment-templates/:name/bindings/:kind` |
 | environment_template.update | `PATCH /api/v1/environment-templates/:name` |
+| github_account.claim | `POST /api/v1/me/github-accounts` |
+| github_account.confirm | `POST /api/v1/github-accounts/:id/confirm` |
+| github_account.remove | `DELETE /api/v1/me/github-accounts/:id`, or `DELETE /api/v1/github-accounts/:id` by a people manager |
 | installation.read | `GET /api/v1/installation` |
 | manifest.activate | `POST /api/v1/applications/:name/versions/:digest/activate` |
 | manifest.read | `GET /api/v1/applications/:name/versions` |

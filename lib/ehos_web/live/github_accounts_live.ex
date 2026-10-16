@@ -13,7 +13,6 @@ defmodule EhosWeb.GitHubAccountsLive do
 
   use EhosWeb, :live_view
 
-  alias Ehos.Authority
   alias Ehos.DeploymentIdentities.GitHubAccounts
 
   @impl true
@@ -69,9 +68,7 @@ defmodule EhosWeb.GitHubAccountsLive do
             <span class="font-mono">{run.login}</span>
             <span class="text-fg-tertiary">({run.github_id})</span>
           </:col>
-          <:col :let={{_id, run}} label="Run">
-            <span class="font-mono text-xs">{run.repository} {run.ref}</span>
-          </:col>
+          <:col :let={{_id, run}} label="Run"><.run run={run} /></:col>
           <:col :let={{_id, run}} label="When">{at(run.at)}</:col>
           <:col :let={{_id, run}} label="">
             <.button
@@ -91,13 +88,23 @@ defmodule EhosWeb.GitHubAccountsLive do
 
       <section :if={@manager?} id="waiting" class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Waiting for you</h2>
+        <p class="text-sm">
+          A login is whatever its owner chose. Check the run with the person, outside EHOS, before
+          you confirm: from then on that account's runs deploy on their behalf.
+        </p>
         <.table id="waiting-claims" rows={@streams.waiting}>
-          <:col :let={{_id, account}} label="Person">{account.person.email}</:col>
-          <:col :let={{_id, account}} label="Claims">
+          <:col :let={{_id, %{account: account}}} label="Person">{account.person.email}</:col>
+          <:col :let={{_id, %{account: account, contested: contested}}} label="Claims">
             <span class="font-mono">{account.login}</span>
             <span class="text-fg-tertiary">({account.github_id})</span>
+            <.badge :if={contested} id={"contested-#{account.id}"} kind={:error}>
+              claimed by another person too
+            </.badge>
           </:col>
-          <:col :let={{_id, account}} label="">
+          <:col :let={{_id, %{run: run}}} label="From the run">
+            <.run :if={run} run={run} />
+          </:col>
+          <:col :let={{_id, %{account: account}}} label="">
             <.button
               :if={account.person_id != @current_scope.person.id}
               id={"confirm-#{account.id}"}
@@ -125,11 +132,33 @@ defmodule EhosWeb.GitHubAccountsLive do
     """
   end
 
+  attr :run, :map, required: true
+
+  # What GitHub signed of the run: where, which ref, what started it, the commit, and its page.
+  defp run(assigns) do
+    ~H"""
+    <span class="block font-mono text-xs">{@run.repository} {@run.ref}</span>
+    <span class="block text-xs text-fg-tertiary">
+      {@run.event_name} {@run.sha && String.slice(@run.sha, 0, 12)}
+    </span>
+    <a
+      :if={@run.run_url}
+      href={@run.run_url}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="text-xs underline"
+    >
+      the run on GitHub
+    </a>
+    """
+  end
+
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
      socket
      |> stream_configure(:claimable, dom_id: &"run-#{&1.exchange}")
+     |> stream_configure(:waiting, dom_id: &"waiting-#{&1.account.id}")
      |> load()}
   end
 
@@ -169,12 +198,11 @@ defmodule EhosWeb.GitHubAccountsLive do
 
   defp load(socket) do
     scope = socket.assigns.current_scope
-    manager? = Authority.allowed?(scope.person, "ehos.people.manage", :platform)
 
-    waiting =
-      case manager? && GitHubAccounts.waiting(scope) do
-        {:ok, waiting} -> waiting
-        _none -> []
+    {manager?, waiting} =
+      case GitHubAccounts.waiting(scope) do
+        {:ok, waiting} -> {true, waiting}
+        {:error, :forbidden} -> {false, []}
       end
 
     socket

@@ -81,7 +81,13 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     assert GitHubAccounts.claimable(c.grace) == []
 
     assert {:ok, [waiting]} = GitHubAccounts.waiting(c.admin)
-    assert waiting.id == claim.id
+    assert waiting.account.id == claim.id
+    refute waiting.contested
+    # What a people manager judges by: the run GitHub signed, not a login its owner chose.
+    assert waiting.run.repository == "EmpoweredHouse/ledger"
+    assert waiting.run.ref == "refs/pull/7/merge"
+    assert waiting.run.event_name == "pull_request"
+    assert waiting.run.run_url == "https://github.com/EmpoweredHouse/ledger/actions/runs/40001"
 
     assert {:ok, linked} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
     assert linked.confirmed_by_id == c.admin.person.id
@@ -162,5 +168,76 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     assert removed.removed_at
     assert {:error, 400, "invalid_grant", _} = exchange(c)
     assert {:error, :not_found} = GitHubAccounts.remove(c.grace, claim.id)
+  end
+
+  test "a bot's account is never offered or claimed", c do
+    {:error, 400, _, _} = exchange(c)
+
+    claims =
+      claims(%{
+        "repository_id" => to_string(c.repository_id),
+        "actor_id" => "49699333",
+        "actor" => "dependabot[bot]"
+      })
+
+    {:error, 400, _, _} =
+      SignIn.token(%{
+        "grant_type" => "urn:ietf:params:oauth:grant-type:token-exchange",
+        "client_id" => "github-actions",
+        "subject_token" => token(claims),
+        "subject_token_type" => "urn:ietf:params:oauth:token-type:id_token",
+        "audience" => "ehos"
+      })
+
+    assert [%{login: "grace-gh"}] = GitHubAccounts.claimable(c.grace)
+
+    [bot_run] =
+      Repo.all(
+        from e in Event,
+          where:
+            e.action == "deployment_identity.exchange" and
+              fragment("?->>'actor'", e.details) == "dependabot[bot]"
+      )
+
+    assert {:error, :not_claimable} = GitHubAccounts.claim(c.grace, bot_run.id)
+  end
+
+  test "a person claims an account once, and a second claimant is flagged to the confirmer", c do
+    {:error, 400, _, _} = exchange(c)
+    [%{exchange: exchange}] = GitHubAccounts.claimable(c.grace)
+
+    assert {:ok, _} = GitHubAccounts.claim(c.grace, String.upcase(exchange))
+    assert {:error, :not_claimable} = GitHubAccounts.claim(c.grace, exchange)
+
+    mallory = person_fixture()
+    bind_role(mallory, "ehos.platform_operator", {:application, c.application.id})
+    {:ok, _} = GitHubAccounts.claim(Scope.for_person(mallory), exchange)
+
+    assert {:ok, waiting} = GitHubAccounts.waiting(c.admin)
+    assert length(waiting) == 2
+    assert Enum.all?(waiting, & &1.contested)
+  end
+
+  test "a GitHub id that is not one is the claim changed, never a crash", c do
+    {:error, 400, _, _} = exchange(c)
+    [%{exchange: exchange}] = GitHubAccounts.claimable(c.grace)
+    {:ok, claim} = GitHubAccounts.claim(c.grace, exchange)
+
+    for forged <- [%{}, [-1], "12a", nil, -1, 1.5, "99999999999999999999"] do
+      assert {:error, :changed} = GitHubAccounts.confirm(c.admin, claim.id, forged)
+    end
+  end
+
+  test "a people manager's removal of someone else's account is recorded with the capability",
+       c do
+    {:error, 400, _, _} = exchange(c)
+    [%{exchange: exchange, github_id: github_id}] = GitHubAccounts.claimable(c.grace)
+    {:ok, claim} = GitHubAccounts.claim(c.grace, exchange)
+    {:ok, _} = GitHubAccounts.confirm(c.admin, claim.id, github_id)
+
+    assert {:ok, _} = GitHubAccounts.remove(c.admin, claim.id)
+
+    assert [%Event{outcome: :allowed, capability: "ehos.people.manage"}] =
+             rows("github_account.remove")
   end
 end

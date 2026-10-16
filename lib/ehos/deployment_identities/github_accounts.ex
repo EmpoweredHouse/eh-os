@@ -6,17 +6,21 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   Linking takes two people, and nobody types an id or a login:
 
-  1. **The person claims it** from one of their own refused exchanges: `claimable/1` lists recent
-     exchanges refused as `actor_unknown` in the applications the person may deploy, each with the
-     GitHub id and login GitHub signed, and the person picks theirs (`claim/2`).
+  1. **The person claims it** from one of their own refused runs: `claimable/1` lists the recent
+     exchanges refused as `actor_unknown` in the applications the person may deploy, anywhere in
+     them, each with the GitHub id and login GitHub signed and the run's repository, ref, event,
+     commit and address, and the person picks theirs (`claim/2`). The claim keeps the run.
   2. **A people manager confirms it**, someone holding `ehos.people.manage` who is not that
-     person (`confirm/3`). The confirmation names the exact claim and GitHub id, and is refused if
-     the claim was withdrawn or another person has the account linked.
-  3. **Either may remove it** (`remove/2`), and the next call of a credential it was issued for is
-     refused.
+     person (`confirm/3`), shown the run the claim was made from and whether someone else claims
+     the same account; a login alone proves nothing, since its owner chose it. The confirmation
+     names the exact claim and GitHub id, and is refused if the claim was withdrawn or another
+     person has the account linked.
+  3. **Either may remove it** (`remove/2`); the account's next run is refused.
 
-  Only a confirmed link holds the account's id, so a claim cannot block a colleague's. Each step is
-  recorded as `github_account.claim`, `.confirm` or `.remove`, with both principals.
+  A bot's account (a login GitHub ends in `[bot]`) is never offered or linked: its runs are refused,
+  as D-110 says. Only a confirmed link holds the account, so a claim cannot block a colleague's; a
+  person claims an account once while the claim holds. Each step is recorded as
+  `github_account.claim`, `.confirm` or `.remove`, with both principals.
   """
 
   import Ecto.Query
@@ -30,19 +34,27 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   @manage "ehos.people.manage"
   @deploy "ehos.application.deploy"
-  # How far back a refused run may be claimed from, and how many are offered.
+  # How far back a refused run may be claimed from, and how many accounts are offered.
   @claimable_days 7
   @claimable 20
+  # PostgreSQL's bigint, which GitHub's ids fit.
+  @max_id 9_223_372_036_854_775_807
 
-  @typedoc "A refused run a person may claim their account from."
-  @type claimable :: %{
+  @typedoc "A refused run, as a person claims an account from it and a people manager is shown it."
+  @type run :: %{
           exchange: Ecto.UUID.t(),
           github_id: pos_integer(),
           login: String.t(),
           repository: String.t() | nil,
           ref: String.t() | nil,
+          event_name: String.t() | nil,
+          sha: String.t() | nil,
+          run_url: String.t() | nil,
           at: DateTime.t()
         }
+
+  @typedoc "A claim waiting for a people manager: its account and person, its run, and whether another person claims the same account."
+  @type waiting :: %{account: GitHubAccount.t(), run: run() | nil, contested: boolean()}
 
   @typedoc "Why a call was refused."
   @type refusal :: :forbidden | :not_found | :not_claimable | :already_linked | :changed | :self
@@ -50,34 +62,24 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   @doc """
   The runs `scope`'s person may claim a GitHub account from: exchanges refused as
   `actor_unknown` in the last #{@claimable_days} days, in applications where they hold
-  `ehos.application.deploy`, one per GitHub account, the newest first, at most #{@claimable},
-  leaving out accounts already linked to someone or already claimed by this person.
+  `ehos.application.deploy` anywhere, one per GitHub account, the newest first, at most
+  #{@claimable} accounts, leaving out bots, accounts linked to someone, and accounts this person
+  already claimed.
   """
-  @spec claimable(Scope.t() | nil) :: [claimable()]
+  @spec claimable(Scope.t() | nil) :: [run()]
   def claimable(%Scope{person: %Person{} = person}) do
-    applications = deployable(person)
-    since = DateTime.add(DateTime.utc_now(), -@claimable_days, :day)
+    newest_per_account =
+      from e in unlinked_runs(person),
+        distinct: fragment("(?->>'actor_id')", e.details),
+        order_by: [desc: e.occurred_at]
 
-    taken =
-      from g in GitHubAccount,
-        where: is_nil(g.removed_at) and (not is_nil(g.confirmed_at) or g.person_id == ^person.id),
-        select: g.github_id
-
-    taken = MapSet.new(Repo.all(taken))
-
-    from(e in Event,
-      where:
-        e.action == "deployment_identity.exchange" and e.outcome == :refused and
-          e.reason == "actor_unknown" and e.application_id in ^applications and
-          e.occurred_at > ^since,
-      order_by: [desc: e.occurred_at],
-      limit: 200
+    Repo.all(
+      from e in subquery(newest_per_account),
+        order_by: [desc: e.occurred_at],
+        limit: @claimable
     )
-    |> Repo.all()
-    |> Enum.map(&claimable_row/1)
-    |> Enum.reject(&(is_nil(&1) or MapSet.member?(taken, &1.github_id)))
-    |> Enum.uniq_by(& &1.github_id)
-    |> Enum.take(@claimable)
+    |> Enum.map(&run/1)
+    |> Enum.reject(&is_nil/1)
   end
 
   def claimable(_scope), do: []
@@ -95,46 +97,51 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   def mine(_scope), do: []
 
   @doc """
-  Claims the GitHub account a refused run of `exchange` names, for `scope`'s person: it must be
-  one `claimable/1` lists for them.
+  Claims the GitHub account the refused run `exchange` names, for `scope`'s person: it must be a
+  run `claimable/1` would offer them. The claim keeps the run.
   """
   @spec claim(Scope.t() | nil, term()) :: {:ok, GitHubAccount.t()} | {:error, refusal()}
   def claim(scope, exchange) do
     given = %{"exchange" => Audit.given(exchange)}
 
-    Audit.decide(scope, "github_account.claim", [details: given], fn ->
-      with %Person{} = person <- person(scope) || {:error, :forbidden},
-           %{} = run <-
-             Enum.find(claimable(scope), &(&1.exchange == exchange)) ||
-               {:error, :not_claimable} do
-        account =
-          Repo.insert!(%GitHubAccount{
-            person_id: person.id,
-            github_id: run.github_id,
-            login: run.login,
-            claimed_at: DateTime.utc_now(:second)
-          })
-
-        {:ok, account,
-         subject_id: person.id, details: %{"github_id" => run.github_id, "login" => run.login}}
-      end
-    end)
+    scope
+    |> Audit.decide("github_account.claim", [details: given], fn -> claimed(scope, exchange) end)
+    |> forbidden()
   end
 
   @doc """
-  The claims waiting for a people manager, the oldest first, each with its person preloaded; for
-  someone holding `ehos.people.manage`, and nothing for anyone else.
+  The claims waiting for a people manager, the oldest first, each with its person, the run it was
+  claimed from, and whether another person claims the same account; for someone holding
+  `ehos.people.manage`, and refused for anyone else.
   """
-  @spec waiting(Scope.t() | nil) :: {:ok, [GitHubAccount.t()]} | {:error, :forbidden}
+  @spec waiting(Scope.t() | nil) :: {:ok, [waiting()]} | {:error, :forbidden}
   def waiting(scope) do
     if manager?(scope) do
+      accounts =
+        Repo.all(
+          from g in GitHubAccount,
+            where: is_nil(g.confirmed_at) and is_nil(g.removed_at),
+            order_by: [asc: g.claimed_at],
+            preload: :person
+        )
+
+      runs =
+        accounts
+        |> Enum.map(& &1.exchange_id)
+        |> Enum.reject(&is_nil/1)
+        |> then(&Repo.all(from e in Event, where: e.id in ^&1))
+        |> Map.new(&{&1.id, run(&1)})
+
+      claims = Enum.frequencies_by(accounts, & &1.github_id)
+
       {:ok,
-       Repo.all(
-         from g in GitHubAccount,
-           where: is_nil(g.confirmed_at) and is_nil(g.removed_at),
-           order_by: [asc: g.claimed_at],
-           preload: :person
-       )}
+       Enum.map(accounts, fn account ->
+         %{
+           account: account,
+           run: runs[account.exchange_id],
+           contested: claims[account.github_id] > 1
+         }
+       end)}
     else
       {:error, :forbidden}
     end
@@ -158,7 +165,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   @doc """
   Removes the GitHub account `id`: by its person, or by a people manager. Its runs are no longer
-  attributed to anyone, and a credential issued for them is refused at its next call.
+  attributed to anyone, and the next of them is refused.
   """
   @spec remove(Scope.t() | nil, term()) :: {:ok, GitHubAccount.t()} | {:error, refusal()}
   def remove(scope, id) do
@@ -169,6 +176,68 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
     |> forbidden()
   end
 
+  ## Claiming
+
+  # The refused runs of unlinked accounts in the applications `person` may deploy, of the last
+  # week, leaving out bots, accounts linked to anyone and accounts `person` already claimed.
+  defp unlinked_runs(person) do
+    since = DateTime.add(DateTime.utc_now(), -@claimable_days, :day)
+
+    from(e in Event,
+      as: :run,
+      where:
+        e.action == "deployment_identity.exchange" and e.outcome == :refused and
+          e.reason == "actor_unknown" and e.occurred_at > ^since,
+      where: not like(fragment("?->>'actor'", e.details), "%[bot]"),
+      where: not exists(taken(person.id))
+    )
+    |> in_applications(deployable(person))
+  end
+
+  # An account linked to anyone, or claimed by `person_id`, for the run being looked at.
+  defp taken(person_id) do
+    from g in GitHubAccount,
+      where: g.github_id == fragment("(?->>'actor_id')::bigint", parent_as(:run).details),
+      where: is_nil(g.removed_at),
+      where: not is_nil(g.confirmed_at) or g.person_id == ^person_id
+  end
+
+  defp in_applications(query, :all), do: query
+
+  defp in_applications(query, application_ids),
+    do: from(e in query, where: e.application_id in ^application_ids)
+
+  defp claimed(scope, exchange) do
+    with %Person{} = person <- person(scope) || {:error, :missing_person},
+         {:ok, exchange} <- Ecto.UUID.cast(exchange) |> ok_or(:not_claimable),
+         %Event{} = event <-
+           Repo.one(from e in unlinked_runs(person), where: e.id == ^exchange) ||
+             {:error, :not_claimable},
+         %{} = run <- run(event) || {:error, :not_claimable} do
+      %GitHubAccount{
+        person_id: person.id,
+        github_id: run.github_id,
+        login: run.login,
+        claimed_at: DateTime.utc_now(:second),
+        exchange_id: event.id
+      }
+      |> Ecto.Changeset.change()
+      |> Ecto.Changeset.unique_constraint(:github_id, name: :github_accounts_claimed_index)
+      |> Repo.insert()
+      |> case do
+        {:ok, account} ->
+          {:ok, account,
+           subject_id: person.id, details: %{"github_id" => run.github_id, "login" => run.login}}
+
+        # The same person claimed the same account a moment before.
+        {:error, _changeset} ->
+          {:error, :not_claimable}
+      end
+    end
+  end
+
+  ## Confirming
+
   defp confirmed(scope, id, github_id) do
     :ok = Authority.lock_bindings(:shared)
 
@@ -176,6 +245,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
          %GitHubAccount{} = account <- locked(id) || {:error, :not_found},
          :ok <- same_claim(account, github_id),
          :ok <- if(account.person_id == scope.person.id, do: {:error, :self}, else: :ok),
+         :ok <- if(bot?(account.login), do: {:error, :changed}, else: :ok),
          :ok <- free(account) do
       account
       |> Ecto.Changeset.change(
@@ -197,13 +267,25 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
     end
   end
 
+  # The GitHub id the confirmer was shown, as a number or its digits; anything else is not it.
   defp same_claim(%GitHubAccount{} = account, github_id) do
     cond do
       not is_nil(account.confirmed_at) or not is_nil(account.removed_at) -> {:error, :changed}
-      to_string(account.github_id) != to_string(github_id) -> {:error, :changed}
+      github_id(github_id) != account.github_id -> {:error, :changed}
       true -> :ok
     end
   end
+
+  defp github_id(id) when is_integer(id) and id > 0 and id <= @max_id, do: id
+
+  defp github_id(id) when is_binary(id) and byte_size(id) in 1..19 do
+    case Integer.parse(id) do
+      {id, ""} -> github_id(id)
+      _other -> nil
+    end
+  end
+
+  defp github_id(_id), do: nil
 
   # Another person's confirmed link holds the account; the unique index is the last word.
   defp free(%GitHubAccount{github_id: github_id, person_id: person_id}) do
@@ -218,26 +300,41 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
     if linked, do: {:error, :already_linked}, else: :ok
   end
 
+  ## Removing
+
+  # Under D-47's lock, shared, as a confirmation is, so a people manager's capability holds while
+  # their removal of someone else's account commits.
   defp removed(scope, id) do
-    with %Person{} = person <- person(scope) || {:error, :forbidden},
+    :ok = Authority.lock_bindings(:shared)
+
+    with %Person{} = person <- person(scope) || {:error, :missing_person},
          %GitHubAccount{} = account <- locked(id) || {:error, :not_found},
          true <- is_nil(account.removed_at) || {:error, :not_found},
-         :ok <- remover(account, person, scope) do
+         {:ok, as} <- remover(account, person, scope) do
       account =
         account
         |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second))
         |> Repo.update!()
 
       {:ok, account,
-       subject_id: account.person_id,
-       details: %{"github_id" => account.github_id, "login" => account.login}}
+       as ++
+         [
+           subject_id: account.person_id,
+           details: %{"github_id" => account.github_id, "login" => account.login}
+         ]}
     end
   end
 
-  defp remover(%GitHubAccount{person_id: id}, %Person{id: id}, _scope), do: :ok
+  # One's own, or, recorded with the capability that allowed it, anyone's as a people manager.
+  defp remover(%GitHubAccount{person_id: id}, %Person{id: id}, _scope), do: {:ok, []}
 
-  defp remover(_account, _person, scope),
-    do: if(manager?(scope), do: :ok, else: {:error, :missing_capability})
+  defp remover(_account, _person, scope) do
+    if manager?(scope),
+      do: {:ok, [capability: @manage]},
+      else: {:error, :missing_capability}
+  end
+
+  ## Shared
 
   defp locked(id) do
     case Ecto.UUID.cast(id) do
@@ -246,39 +343,57 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
     end
   end
 
-  # The applications where `person` may deploy, anywhere within them or on the whole platform.
+  # The applications where `person` may deploy anywhere, or all of them on the whole platform. A
+  # refused run names only its application, since the environment is decided later, so a deployer
+  # of one environment of it sees the application's.
   defp deployable(person) do
     scopes = Authority.scopes(person, @deploy)
 
-    if :platform in scopes do
-      Repo.all(from a in Ehos.Applications.Application, select: a.id)
-    else
-      scopes |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
-    end
+    if :platform in scopes,
+      do: :all,
+      else: scopes |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
   end
 
-  defp claimable_row(%Event{id: id, occurred_at: at, details: details}) do
+  defp run(%Event{id: id, occurred_at: at, details: details}) do
     with github_id when is_integer(github_id) and github_id > 0 <- details["actor_id"],
-         login when is_binary(login) <- details["actor"] do
+         login when is_binary(login) <- details["actor"],
+         false <- bot?(login) do
       %{
         exchange: id,
         github_id: github_id,
         login: login,
         repository: details["repository"],
         ref: details["ref"],
+        event_name: details["event_name"],
+        sha: details["sha"],
+        run_url: run_url(details["repository"], details["run_id"]),
         at: at
       }
     else
-      _incomplete -> nil
+      _incomplete_or_a_bot -> nil
     end
   end
+
+  # GitHub's page of the run, from what GitHub signed: its repository and run id.
+  defp run_url(repository, run_id) when is_binary(repository) and is_integer(run_id),
+    do: "https://github.com/#{repository}/actions/runs/#{run_id}"
+
+  defp run_url(_repository, _run_id), do: nil
+
+  # GitHub ends an app's login in `[bot]`, which a person's login cannot hold.
+  defp bot?(login), do: String.ends_with?(login, "[bot]")
 
   defp manager?(scope), do: Authority.allowed?(person(scope), @manage, :platform)
 
   defp person(%Scope{person: %Person{} = person}), do: person
   defp person(_scope), do: nil
 
+  defp ok_or({:ok, value}, _reason), do: {:ok, value}
+  defp ok_or(:error, reason), do: {:error, reason}
+
   # The record keeps why; the caller is told only that they may not.
-  defp forbidden({:error, :missing_capability}), do: {:error, :forbidden}
+  defp forbidden({:error, reason}) when reason in [:missing_capability, :missing_person],
+    do: {:error, :forbidden}
+
   defp forbidden(result), do: result
 end

@@ -8,7 +8,8 @@ defmodule EhosWeb.GitHubAccountController do
   - `POST /api/v1/me/github-accounts` with `{"exchange": id}` claims the account a refused run
     names;
   - `DELETE /api/v1/me/github-accounts/:id` removes one's own;
-  - `GET /api/v1/github-accounts` lists the claims waiting, for a people manager;
+  - `GET /api/v1/github-accounts` lists the claims waiting, each with the run it was claimed
+    from and whether another person claims the same account, for a people manager;
   - `POST /api/v1/github-accounts/:id/confirm` with `{"github_id": id}` confirms one, as a
     people manager who is not its person;
   - `DELETE /api/v1/github-accounts/:id` removes one, as a people manager.
@@ -33,21 +34,32 @@ defmodule EhosWeb.GitHubAccountController do
   @doc false
   def claim(conn, _params) do
     case GitHubAccounts.claim(conn.assigns.current_scope, conn.body_params["exchange"]) do
-      {:ok, account} -> conn |> put_status(:created) |> json(%{account: shown(account)})
-      {:error, reason} -> refused(conn, reason)
+      {:ok, account} ->
+        conn |> put_status(:created) |> json(%{account: shown(account)})
+
+      {:error, :forbidden} ->
+        refuse(conn, :forbidden, :forbidden, "Only a person claims a GitHub account.")
+
+      {:error, reason} ->
+        refused(conn, reason)
     end
   end
 
   @doc false
   def waiting(conn, _params) do
     case GitHubAccounts.waiting(conn.assigns.current_scope) do
-      {:ok, accounts} ->
+      {:ok, waiting} ->
         json(conn, %{
           accounts:
-            Enum.map(
-              accounts,
-              &Map.put(shown(&1), :person, %{id: &1.person.id, email: &1.person.email})
-            )
+            Enum.map(waiting, fn %{account: account, run: run, contested: contested} ->
+              account
+              |> shown()
+              |> Map.merge(%{
+                person: %{id: account.person.id, email: account.person.email},
+                run: run,
+                contested: contested
+              })
+            end)
         })
 
       {:error, reason} ->
@@ -90,7 +102,8 @@ defmodule EhosWeb.GitHubAccountController do
         conn,
         :forbidden,
         :forbidden,
-        "Confirming a person's GitHub account, or removing another's, needs ehos.people.manage."
+        "Seeing the claims waiting, confirming one, or removing another person's GitHub " <>
+          "account needs ehos.people.manage."
       )
 
   defp refused(conn, :not_found),

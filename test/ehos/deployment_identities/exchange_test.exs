@@ -217,12 +217,13 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
       assert row.details["person"] == c.grace.id
     end
 
-    test "a disabled person is no one the account is linked to (D-110, step 7)", c do
+    test "a disabled person is not permitted, as D-110's \"When the exchange is refused\" says",
+         c do
       Repo.update_all(from(p in Ehos.Accounts.Person, where: p.id == ^c.grace.id),
         set: [disabled_at: DateTime.utc_now(:second)]
       )
 
-      row = refused_as(c, %{claims: %{}, reason: "actor_unknown"})
+      row = refused_as(c, %{claims: %{}, reason: "actor_not_permitted"})
       assert row.details["person"] == c.grace.id
     end
 
