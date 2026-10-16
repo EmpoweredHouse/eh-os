@@ -15,9 +15,9 @@ anyone can send that match no trust are counted into one row a minute (see *What
 Only a person deploys to EHOS today. The template's CI builds the image and pushes it by digest,
 and then a person runs `ehosctl deploy` by hand. [D-89](0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)
 signs a person in from a terminal, says that "machines still never sign in", and leaves pipelines
-to "Stage 8's deployment identity". Before this record, [ARCHITECTURE.md](../ARCHITECTURE.md#25-how-it-is-reached)
-said that CI "authenticates as its own deployment identity", which "has no record". This is that
-record.
+to "Stage 8's deployment identity". The architecture's
+[old document](../architecture/ARCHITECTURE-legacy.md#25-how-it-is-reached) says that CI
+"authenticates as its own deployment identity", which "has no record". This is that record.
 
 Stage 8 needs it for step 6: a pull request opens an ephemeral environment, a candidate is deployed
 there, and the environment is removed when the pull request closes, all from the application's CI
@@ -40,7 +40,7 @@ with no secret stored in the repository. Four earlier records constrain what the
 
 [FM-17](../TESTING.md#authority) asks that "a deployment credential used as a runtime credential,
 and the reverse" be refused, so an application that is compromised cannot deploy a new version of
-itself ([ARCHITECTURE.md](../ARCHITECTURE.md#41-who-can-act)).
+itself ([the old document, §4.1](../architecture/ARCHITECTURE-legacy.md#41-who-can-act)).
 
 GitHub Actions gives a job that asks for it (`permissions: id-token: write`) an OpenID Connect token
 signed by `https://token.actions.githubusercontent.com`. The token names:
