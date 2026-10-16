@@ -18,19 +18,18 @@ opened when the step starts. Everything the track opens goes under the
 | 4 · Authority | ☑ merged on 16 October 2026 (`5038762d`) | [#549](https://github.com/EmpoweredHouse/eh-os/issues/549); PR #552; follow-ups #551, EmpoweredHouse/eh-os-contract#323 |
 | 5 · Operation | ☑ merged on 16 October 2026 (`367b8724`) | [#558](https://github.com/EmpoweredHouse/eh-os/issues/558); PR #565; follow-ups #559, #560, #561, #562, #563 |
 | 6 · Agreement and Evidence | ☑ merged on 17 October 2026 (`ed78bbff`) | [#568](https://github.com/EmpoweredHouse/eh-os/issues/568); PR #572; follow-ups #569, #570, #571, EmpoweredHouse/eh-os-contract#334, EmpoweredHouse/eh-os-contract#335, EmpoweredHouse/eh-os-contract#336 |
-| 7 · Application and System of applications | ◐ started on 17 October 2026 | [#573](https://github.com/EmpoweredHouse/eh-os/issues/573) |
+| 7 · Application and System of applications | ☑ merged on 17 October 2026 (`cc17c5f4`) | [#573](https://github.com/EmpoweredHouse/eh-os/issues/573); PR #580; follow-ups #574, #575, #576, #577, #578, #579, EmpoweredHouse/ehos-tools#259 |
 | 8 · Cross-cutting | ☐ | — |
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☐ | — |
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
 
-**Current:** step 6 is done: the agreement area says where a contract comes from, what it declares
-and what is generated from it, the application manifest, and that no approval of a contract version
-is kept; the evidence area says what EHOS and each application record and who can rewrite it, that
-conformance runs only inside an application on request, that nobody is told yet, and what keeps
-running when a part of EHOS fails, with a diagram from what was agreed to what is recorded.
+**Current:** step 7 is done: the application area says what an application owns and is given,
+how a command runs in it and how it is reached, and that EHOS deploys only applications; the system
+area says that applications talk today only as a person, that no fact crosses between them yet, and
+what collisions EHOS catches, with a diagram of how a command runs inside an application.
 
-**Next:** step 7, Application and System of applications (#573), in progress.
+**Next:** step 8, Cross-cutting. Its issue is opened when it starts.
 
 ## Context
 
