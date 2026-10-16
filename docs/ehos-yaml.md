@@ -14,7 +14,7 @@ application manifest, which keeps every key of this file at the same path with t
 ## An example
 
 ```yaml
-# yaml-language-server: $schema=deps/eh_os_contract_auth/priv/schemas/ehos.yaml/v3.json
+# yaml-language-server: $schema=deps/eh_os_contract_auth/packages/eh_os_contract_auth/priv/schemas/ehos.yaml/v3.json
 schema: ehos.yaml/v3
 needs:
   database:
