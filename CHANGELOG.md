@@ -92,6 +92,13 @@ GitHub (`docs/releases.md`).
   object that moves from production to ephemeral or back, since the operator seeds and drops data
   only where an environment says it is ephemeral (D-98, #468).
 
+### Fixed
+
+- An application's deployment history (its page, and
+  `/api/v1/applications/:name/environments/:environment/deployments`) could list a deployment
+  refused just after another one as if it came first: the two times came from two clocks. Both now
+  come from the database's (#413).
+
 ## [0.8.0] - 2026-10-15
 
 ### Added

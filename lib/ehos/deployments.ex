@@ -1717,9 +1717,13 @@ defmodule Ehos.Deployments do
     %{
       in_force: in_force && listed(in_force, labels),
       addresses: addresses(in_force, application, environment),
-      before: Enum.sort_by(before, & &1.at, {:desc, DateTime})
+      # Both times come from the database's clock; an id settles the same microsecond.
+      before: Enum.sort_by(before, &{DateTime.to_unix(&1.at, :microsecond), listed_id(&1)}, :desc)
     }
   end
+
+  defp listed_id(%{deployment: %Deployment{id: id}}), do: id
+  defp listed_id(%{id: id}), do: id
 
   # D-39: what the decision refused once it knew the application. An environment of the same name
   # removed before this one was created is not this one.

@@ -113,6 +113,30 @@ defmodule Ehos.DeploymentHistoryTest do
       assert refused.digest =~ "sha256:"
     end
 
+    test "order a deployment and a refusal by the database's clock, which records both" do
+      # The application's clock can run milliseconds apart from the database's. A refusal's time
+      # is the database's (Ehos.Audit.Event), so a deployment's is too: the application never sets
+      # it, and the database writes it, by the same clock.
+      refute :inserted_at in Deployment.__schema__(:autogenerate_fields)
+      assert :inserted_at in Deployment.__schema__(:read_after_writes)
+
+      # In UTC whatever the session's time zone, as each column holds UTC without a zone.
+      for {table, column, default} <- [
+            {"deployments", "inserted_at", "timezone('UTC'::text, clock_timestamp())"},
+            {"audit_events", "occurred_at", "timezone('UTC'::text, clock_timestamp())"},
+            {"sign_in_revoked_families", "revoked_at", "timezone('UTC'::text, now())"}
+          ] do
+        assert %{rows: [[^default]]} =
+                 Repo.query!(
+                   """
+                   SELECT column_default FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2
+                   """,
+                   [table, column]
+                 )
+      end
+    end
+
     test "list a refusal decided before the application existed, by the names it recorded", c do
       staging = environment_fixture()
       assert deploy(c.admin, staging, v2()) == {:error, :unbound}
