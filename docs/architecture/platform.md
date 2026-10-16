@@ -13,23 +13,23 @@ from one of three repositories: eh-os, ehos-tools and eh-os-contract.
 
 ## How the parts meet
 
-- **Only through interfaces.** A component produces or accepts named, versioned formats and APIs, and
-  nothing else joins it to the others
+- **Only through interfaces.** A component produces or accepts named, versioned formats and APIs,
+  and nothing else joins it to the others
   ([D-91](../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
   An installation says at `GET /api/v1` what it produces and accepts.
 - **Each released alone, judged together.** A developer's tool, an application's libraries and an
   installation are at different versions. Whether they still work together is read from the
   installation, never assumed from a version number.
-- **Two planes for one tool.** `ehosctl` does most of its work through EHOS, as the person signed in,
-  decided and recorded like the console. Making a server and installing EHOS are done with the
+- **Two planes for one tool.** `ehosctl` does most of its work through EHOS, as the person signed
+  in, decided and recorded like the console. Making a server and installing EHOS are done with the
   cloud's or the cluster's own access, on a plane of their own
   ([D-87](../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
 - **One installer for a laptop and a server.** The code that brings EHOS up on a developer's machine
   installs it on a server too, from the release being installed
   ([D-79](../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md),
   [D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
-- **The application template is kept, not copied.** What EHOS expects of an application lives in
-  the application template, and a project takes a later version by running its installer again.
+- **The application template is kept, not copied.** What EHOS expects of an application lives in the
+  application template, and a project takes a later version by running its installer again.
 
 ## Concepts
 

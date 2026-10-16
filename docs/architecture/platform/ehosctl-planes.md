@@ -7,22 +7,23 @@
 `ehosctl` is one tool for two kinds of work
 ([D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
 Most of what it does goes through EHOS, as the person signed in. Making a server and installing EHOS
-cannot, because EHOS is not there yet. The two never mix: each command belongs to one plane, and
-the boundary is checked in ehos-tools' tests.
+cannot, because EHOS is not there yet. The two never mix: each command belongs to one plane, and the
+boundary is checked in ehos-tools' tests.
 
 ## The governed plane
 
 A **governed plane** command calls EHOS's API, or an application's own routes, as the person signed
 in. EHOS decides and records each call to its API as it does the same action in the console, so the
-terminal is no back door. An application's routes are reached with a credential EHOS issued, and
-the application's own `eh_os_contract` decides the call. A route of EHOS's API names the command that calls it in
-[ehosctl.md](../../ehosctl.md), and a test holds that page to the router.
+terminal is no back door. An application's routes are reached with a credential EHOS issued, and the
+application's own `eh_os_contract` decides the call. A route of EHOS's API names the command that
+calls it in [ehosctl.md](../../ehosctl.md), and a test holds that page to the router.
 
-A person signs in from the terminal through EHOS, with a fresh password each time ([D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)).
-What `ehosctl` keeps is a refresh token, never a long access credential: it lasts seven days at
-most and three idle, kept in the system's keychain, and each ten-minute credential it renews is
-decided again from the person's role bindings. The console lists each terminal signed in,
-and it can be signed out from there.
+A person signs in from the terminal through EHOS, with a fresh password each time
+([D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)).
+What `ehosctl` keeps is a refresh token, never a long access credential: it lasts seven days at most
+and three idle, kept in the system's keychain where there is one, or else in a file only the person
+can read, and each ten-minute credential it renews is decided again from the person's role bindings.
+The console lists each terminal signed in, and it can be signed out from there.
 
 Machines never sign in this way. A deployment from CI will carry an identity of its own
 ([operation's deployment identity](../operation/deployment-identity.md)).
@@ -31,7 +32,8 @@ Machines never sign in this way. A deployment from CI will carry an identity of 
 
 A **platform plane** command acts with the cloud's, the server's or the cluster's own access: making
 or resizing the server, opening the tunnel to it, installing and upgrading EHOS. Most of it works
-while EHOS is down; inviting the first person runs inside EHOS. It holds no credential of EHOS's,
+while EHOS is down; inviting a person, or signing one back in, runs inside EHOS and is recorded
+there. It holds no credential of EHOS's,
 and no command of it reads or writes an application's data
 ([installation and upgrade](installation-and-upgrade.md)).
 

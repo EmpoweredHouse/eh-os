@@ -5,8 +5,8 @@
 **Records:** [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)
 
 An **installation** is one EHOS for one company. Its **installation administrator** makes it from a
-workstation, with `ehosctl`, in three layers. Each layer is made by its own means, and nothing runs on
-the server but the cluster, EHOS and the applications EHOS deploys.
+workstation, with `ehosctl`, in three layers. Each layer is made by its own means, and nothing runs
+on the server but the cluster, EHOS and the applications EHOS deploys.
 
 ## The three layers
 
@@ -52,9 +52,6 @@ What runs today departs from this in places:
 - The installation's state is kept on the installation administrator's workstation, encrypted, and
   is not shared
   ([D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
-- The installation administrator still holds the cluster's own access, and with it every
-  application's database, outside EHOS and unrecorded, until EHOS offers a governed way in
-  ([D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
 
 The rest of what is not built yet, backups among it, is in
 [INSTALLING.md](../../INSTALLING.md#what-it-does-not-do-yet).
@@ -67,7 +64,10 @@ The rest of what is not built yet, backups among it, is in
   checksum.
 - The installation administrator acts with the cloud's, the server's or the cluster's own access,
   never with a role in EHOS. No command of `ehosctl`'s platform plane reads or writes an
-  application's data ([`ehosctl`'s platform plane](ehosctl-planes.md)).
+  application's data ([`ehosctl`'s platform plane](ehosctl-planes.md)), but that access reaches
+  every application's database, outside EHOS and unrecorded; narrowing it is left to a record of its
+  own
+  ([D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
 
 ## Where the detail is
 

@@ -69,10 +69,10 @@
   <circle class="badge" cx="598" cy="257" r="6"/>
   <text class="badget" x="598" y="260" text-anchor="middle">4</text>
   <text class="lbl" x="610" y="260">ehos.manifest</text>
-  <rect class="mask" x="752" y="268" width="128" height="14" rx="2"/>
+  <rect class="mask" x="752" y="268" width="104" height="14" rx="2"/>
   <circle class="badge" cx="762" cy="275" r="6"/>
   <text class="badget" x="762" y="278" text-anchor="middle">5</text>
-  <text class="lbl" x="774" y="278">ehos.credential/v1</text>
+  <text class="lbl" x="774" y="278">ehos.credential</text>
   <rect class="knock" x="64" y="104" width="352" height="64" rx="6"/>
   <rect id="platform-ehosctl" class="n-back" x="64" y="104" width="352" height="64" rx="6"/>
   <text class="name" x="240" y="132" text-anchor="middle">ehosctl</text>

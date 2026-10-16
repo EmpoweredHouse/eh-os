@@ -37,7 +37,7 @@ concepts:
     area: platform
     title: Releases and compatibility
     badge: built
-    records: [D-78, D-91, D-95]
+    records: [D-78, D-91, D-92, D-95]
     stages: [13]
   installation-and-upgrade:
     area: platform
@@ -57,7 +57,7 @@ concepts:
     area: platform
     title: The application template
     badge: built
-    records: [D-51, D-56]
+    records: [D-51, D-56, D-72]
     stages: [6]
 
   # The agreement

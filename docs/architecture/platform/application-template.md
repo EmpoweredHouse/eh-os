@@ -4,8 +4,8 @@
 
 **Records:** [D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-56](../../adr/0056-what-a-workload-is-given-at-start.md), [D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md), ehos-tools' [T-02](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0002-a-project-takes-a-later-ehos-app-by-running-the-installer-again.md)
 
-A new application starts from the **application template**, `ehos_app` in ehos-tools, which
-`ehosctl init` runs. The application keeps it. So what EHOS expects of an application is written once, in the
+A new application starts from the **application template**, `ehos_app` in ehos-tools, which `ehosctl
+init` runs. The application keeps it. So what EHOS expects of an application is written once, in the
 application template, rather than copied by hand into each project, and a project takes a later
 version by running its installer again.
 
@@ -16,17 +16,20 @@ version by running its installer again.
 - `eh_os_contract`, which generates the application manifest from the contracts, checks each
   caller's credential, and serves the application's routes.
 - A runtime configuration that reads exactly what EHOS gives a workload when it starts
-  ([D-56](../../adr/0056-what-a-workload-is-given-at-start.md)), and listens where its `ehos.yaml` says.
-- A CI that builds the image, pinned by its digest, and keeps the manifest beside it, ready to deploy.
+  ([D-56](../../adr/0056-what-a-workload-is-given-at-start.md)), and listens where its `ehos.yaml`
+  says.
+- A CI that builds the image, pinned by its digest, and keeps the manifest beside it, ready to
+  deploy.
 - The design system, so its pages look like the console.
 
 ## Taking a later version
 
-The project points at a later release of the application template and runs its installer again.
-The installer decides from what the project already has. It adds what is missing, never overwrites
-a file it created before, and leaves a file the developer changed alone, saying so; a second run
-changes nothing. `ehosctl versions` shows a newer release of it, from the project's lockfile
-([releases and compatibility](releases-and-compatibility.md)).
+The project points at a later release of the application template and runs its installer again. The
+installer decides from what the project already has. It adds what is missing, rewrites the sections
+it marks as its own and the files an earlier version wrote that nobody has changed since, and leaves
+a file the developer changed alone, saying so; a second run changes nothing. `ehosctl versions`
+shows a newer release of it, from the project's lockfile ([releases and
+compatibility](releases-and-compatibility.md)).
 
 ## What holds
 
@@ -37,9 +40,10 @@ changes nothing. `ehosctl versions` shows a newer release of it, from the projec
 
 ## Where the detail is
 
-The application template's files and options: ehos-tools'
-[`ehos_app` documentation](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_app).
-The path from a new application to production: the
-[golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md). `ehos.yaml`'s fields: [ehos-yaml.md](../../ehos-yaml.md).
+The application template's files and options: ehos-tools' [`ehos_app`
+documentation](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_app). The path
+from a new application to production: the [golden
+path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md). `ehos.yaml`'s
+fields: [ehos-yaml.md](../../ehos-yaml.md).
 
 Part of [Platform and ecosystem](../platform.md).

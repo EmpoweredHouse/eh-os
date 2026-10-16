@@ -22,7 +22,8 @@ that is the whole of what joins them.
 | `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier and the application's routes | Inside every application's workload |
 
 EHOS depends on two of the others, `ehos_platform` and `ehos_design`, by a released version. None of
-them depends on EHOS ([D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
+them depends on EHOS
+([D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
 The console and the applications share one look because both take it from `ehos_design`
 ([D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)).
 
@@ -41,9 +42,10 @@ carries its version in its address
 | `eh_os_contract.api` | `eh_os_contract` | `ehosctl` | A command or a query called from the terminal |
 
 Each release also describes itself, in a `release.json` that `ehosctl` and the installation code
-read ([releases and compatibility](releases-and-compatibility.md)). An installation describes itself at `GET /api/v1`, from the code that runs: what it produces and
-accepts, and which routes it serves. Nothing in it is a number kept by hand, except the oldest
-`ehosctl` it requires and the versions of the two interfaces that carry none on the wire.
+read ([releases and compatibility](releases-and-compatibility.md)). An installation describes itself
+at `GET /api/v1`, from the code that runs: what it produces and accepts, and which routes it serves.
+Nothing in it is a number kept by hand, except the oldest `ehosctl` it requires and the versions of
+the two interfaces that carry none on the wire.
 
 ## What holds
 

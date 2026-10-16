@@ -1,7 +1,7 @@
 <!-- title: EHOS's components, across their repositories -->
 <!-- desc: In ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS; in a client's repository, an application with eh_os_contract inside it. ehosctl calls EHOS's API, the installation code installs EHOS from a release, the application template makes the application, which submits its manifest to EHOS, and EHOS issues the credentials eh_os_contract checks. -->
 <!-- words: application template, application, governance plane, operator -->
-<!-- technical: ehosctl, ehos_platform, ehos_design, ehos, eh_os_contract, ehos.api/v1, ehos.manifest, ehos.credential/v1 -->
+<!-- technical: ehosctl, ehos_platform, ehos_design, ehos, eh_os_contract, ehos.api/v1, ehos.manifest, ehos.credential -->
 <!-- verbs: installs, makes -->
 <!-- parts: ehosctl = ehosctl-planes, platform = installation-and-upgrade, template = application-template, design = components-and-interfaces, ehos = components-and-interfaces, client = how-a-command-runs, library = components-and-interfaces -->
 <svg viewBox="0 0 1000 720" xmlns="http://www.w3.org/2000/svg">
@@ -53,10 +53,10 @@
   <text class="badget" x="598" y="260" text-anchor="middle">4</text>
   <text class="lbl" x="610" y="260">ehos.manifest</text>
 
-  <rect class="mask" x="752" y="268" width="128" height="14" rx="2"/>
+  <rect class="mask" x="752" y="268" width="104" height="14" rx="2"/>
   <circle class="badge" cx="762" cy="275" r="6"/>
   <text class="badget" x="762" y="278" text-anchor="middle">5</text>
-  <text class="lbl" x="774" y="278">ehos.credential/v1</text>
+  <text class="lbl" x="774" y="278">ehos.credential</text>
 
   <!-- ehosctl -->
   <rect class="knock" x="64" y="104" width="352" height="64" rx="6"/>
