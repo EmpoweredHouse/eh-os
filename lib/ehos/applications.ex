@@ -324,7 +324,9 @@ defmodule Ehos.Applications do
   the manifest it deploys (D-52). It checks no capability and records nothing itself.
   """
   @spec record_version(Scope.t(), Manifest.parsed()) :: ManifestVersion.t()
-  def record_version(%Scope{person: %Person{} = person}, parsed) do
+  def record_version(%Scope{} = scope, parsed) do
+    # D-110: a pipeline's deployment records it as the person it acts for.
+    %Person{} = person = Scope.acting_person(scope)
     {:ok, {version, _outcome}} = record(person, parsed.manifest.application, parsed)
     version
   end
@@ -341,11 +343,8 @@ defmodule Ehos.Applications do
   """
   @spec put_version_in_force(Scope.t(), ManifestVersion.t(), Environment.t()) ::
           {:ok, map()} | {:error, :not_found}
-  def put_version_in_force(
-        %Scope{person: %Person{} = person},
-        %ManifestVersion{} = version,
-        %Environment{} = env
-      ) do
+  def put_version_in_force(%Scope{} = scope, %ManifestVersion{} = version, %Environment{} = env) do
+    %Person{} = person = Scope.acting_person(scope)
     # As an activation is: serialised per application, and never past a removal (D-58).
     %Application{} = lock_application(version.application_id)
 

@@ -24,6 +24,8 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 | 401 | `expired`, `wrong_audience`, `wrong_issuer`, `unknown_key`, `bad_signature`, `malformed` | A credential this installation does not accept for its API, with `error="invalid_token"` in the challenge | No |
 | 401 | `unknown_principal` | The credential names nobody this installation knows | No |
 | 401 | `disabled` | The person was disabled after the credential was issued | Yes, a refused `api.call` |
+| 401 | `revoked` | A pipeline's credential whose trust was removed, or whose person was disabled, unlinked from the GitHub account or lost `ehos.application.deploy` ([deployment-identity-api.md](deployment-identity-api.md)) | Yes, a refused `api.call`, at most 60 a minute of one credential and 60 of its identity's |
+| 403 | `deployment_identity` | A pipeline's credential on any route but those of [deployment-identity-api.md](deployment-identity-api.md), "What the credential may call" | Yes, a refused `api.call`, at most 60 a minute of one credential and 60 of its identity's |
 | 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)): every route but `GET /api/v1/people`, `GET /api/v1/people/:id` and `GET /api/v1`, and, through 0.5, `GET /api/people` and `GET /api/people/:id` | Yes, a refused `api.call` |
 | 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds; counted on each node of the governance plane, in fixed windows that start at its first call | No |
 

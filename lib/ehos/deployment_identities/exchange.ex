@@ -376,7 +376,7 @@ defmodule Ehos.DeploymentIdentities.Exchange do
             {:error, :actor_not_permitted}
 
           true ->
-            issued = Credentials.issue_for_deployment_identity(identity, person)
+            issued = Credentials.issue_for_deployment_identity(identity, person, claims.actor_id)
             {:ok, issued, details: %{"credential_jti" => issued.jti}}
         end
       end)

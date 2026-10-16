@@ -59,7 +59,7 @@ defmodule EhosWeb.DeploymentController do
     conn = fetch_query_params(conn)
 
     with {:ok, name, image} <- parameters(conn.query_params),
-         {:ok, environment} <- environment(name) do
+         {:ok, environment} <- environment(conn, name) do
       conn.assigns.current_scope
       |> Deployments.deploy(environment, image, conn.private.ehos_raw_body)
       |> respond(conn, environment)
@@ -73,7 +73,7 @@ defmodule EhosWeb.DeploymentController do
     conn = fetch_query_params(conn)
 
     with {:ok, name} <- preview_parameters(conn.query_params),
-         {:ok, environment} <- environment(name) do
+         {:ok, environment} <- environment(conn, name) do
       case Deployments.preview(
              conn.assigns.current_scope,
              environment,
@@ -227,8 +227,9 @@ defmodule EhosWeb.DeploymentController do
       {:error, :unprocessable_entity, :invalid,
        "A deployment needs the parameters environment and image."}
 
-  defp environment(name) do
-    case Environments.get_environment_by_name(name) do
+  # D-110: a pipeline names only its application's ephemeral environments; any other is none to it.
+  defp environment(conn, name) do
+    case Environments.visible_named(conn.assigns.current_scope, name) do
       nil -> {:error, :not_found, :not_found, "There is no environment of that name."}
       environment -> {:ok, environment}
     end

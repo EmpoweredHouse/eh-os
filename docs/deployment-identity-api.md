@@ -161,3 +161,63 @@ A run is `{"exchange", "github_id", "login", "repository", "ref", "event_name", 
 
 An account is `{"id", "person_id", "github_id", "login", "claimed_at", "confirmed_at",
 "confirmed_by_id", "removed_at"}`. Once an account is removed, its next run is refused.
+
+## What the credential may call
+
+A pipeline's credential is admitted only on these routes, each also open to a person's credential
+as before:
+
+| Route | What the pipeline does with it |
+| --- | --- |
+| `POST /api/v1/environments` with `"type": "ephemeral"` | makes an ephemeral environment of its application from a template |
+| `POST /api/v1/environments/:name/extend` | extends one |
+| `DELETE /api/v1/environments/:name` | removes one, with its name as `confirm` |
+| `GET /api/v1/environments/:name` | reads one |
+| `POST /api/v1/deployments`, `POST /api/v1/deployments/preview` | deploys a candidate there, or previews it |
+| `GET /api/v1/applications/:name/environments/:environment/deployments` | follows its deployments there |
+| `GET /api/v1` | what this EHOS offers |
+
+On every one of them, an environment that is not an ephemeral one of its application is no
+environment to it: its name answers `not_found`, the same as a name that is no environment's, so
+it learns no other's. It may read them from its first run, before any exists. The deprecated `/api/…`
+paths of the same routes admit it too, until 0.6 removes them.
+
+Every other route of `/api/v1` answers 403 `deployment_identity`, and the refusal is an `api.call`
+row naming the identity and the person it acts for, at most 60 a minute of one credential and 60
+of all its identity's; past them it is refused all the same, unrecorded. At `/oauth` it is no
+person's.
+
+**The names it makes.** Environment names are the installation's, one each, so a pipeline makes
+only names that start with its application's name and a dash, `ledger-pr-12` for `ledger`
+(`name_not_its_own` otherwise): whether a name is taken then tells it only of its own
+application's.
+
+**Two locks.** The router admits it on those routes alone. On them, `Ehos.Authority` allows a
+deployment identity only `ehos.application.deploy`, and `ehos.application.register` for a first
+deployment's authority (D-52), only on its application and in its application's ephemeral
+environments, and only while the person it acts for holds the same there. Its scopes are those
+environments alone, so none contains production or another application.
+
+**Checked on each call.** The identity, its trust, its person and the GitHub account the credential
+names are read together, then the person's `ehos.application.deploy` on the application. It is
+refused at once, 401 `revoked` and recorded, when:
+
+- its trust is removed;
+- its person is disabled;
+- the GitHub account is unlinked;
+- the person no longer holds `ehos.application.deploy` there.
+
+It is limited to 600 calls a minute per credential, since every job of a repository acts as one
+identity, and to 2400 a minute per identity, so fresh credentials do not multiply it without end.
+Every job of a repository shares those, and the 60 exchanges a minute: one job that loops can make
+its siblings wait a minute, which is the cost of counting per repository.
+
+A trust removed, or a person unlinked, while a call is already deciding does not stop that call:
+the check is the call's first step, and the next call is refused.
+
+**What it leaves.**
+
+- A deployment it makes has `deployed_by` = the person and `deployed_through` = the identity.
+- An ephemeral environment it makes is the person's.
+- Every row it causes names the identity as its actor and the person as `on_behalf_of`.
+- Four eyes then keeps that person from approving the candidate's promotion (D-105).

@@ -103,6 +103,17 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.RateLimit, name: :people_api, limit: 600, window_ms: 60_000
   end
 
+  # D-110: the routes a pipeline's credential may call, and only these: making, extending and
+  # removing an ephemeral environment of its application, deploying there, and reading them. A
+  # person's credential is admitted as on every route; Ehos.Authority keeps the pipeline in its
+  # application's ephemeral environments. No other route shares this pipeline.
+  pipeline :deployment_identity_api do
+    plug :accepts, ["json"]
+    plug EhosWeb.Plugs.APIAuth, deployment_identities: true
+    plug EhosWeb.Plugs.DeprecatedAPI
+    plug EhosWeb.Plugs.RateLimit, name: :deployment_identity_api, limit: 600, window_ms: 60_000
+  end
+
   # D-81: reading the people admits an application's workload too, while its agreement holds; every
   # other route of the API refuses it.
   pipeline :api_reading_people do
@@ -116,7 +127,7 @@ defmodule EhosWeb.Router do
   # a minute per principal.
   pipeline :discovery_api do
     plug :accepts, ["json"]
-    plug EhosWeb.Plugs.APIAuth, workloads: true
+    plug EhosWeb.Plugs.APIAuth, workloads: true, deployment_identities: true
     plug EhosWeb.Plugs.RateLimit, name: :discovery_api, limit: 600, window_ms: 60_000
   end
 
@@ -135,6 +146,11 @@ defmodule EhosWeb.Router do
 
       post "/applications/manifests", ManifestController, :create
       post "/ehos-yaml/check", EhosYamlController, :check
+    end
+
+    scope prefix, EhosWeb do
+      pipe_through :deployment_identity_api
+
       post "/deployments", DeploymentController, :create
 
       # P-4 (#373): what a deployment would do, as the deploy page shows it before it is confirmed.
@@ -142,13 +158,23 @@ defmodule EhosWeb.Router do
     end
 
     scope prefix, EhosWeb do
-      pipe_through [:api, :platform_api]
+      pipe_through [:deployment_identity_api, :platform_api]
 
-      get "/environments", EnvironmentController, :index
       post "/environments", EnvironmentController, :create
       get "/environments/:name", EnvironmentController, :show
       delete "/environments/:name", EnvironmentController, :delete
       post "/environments/:name/extend", EnvironmentController, :extend
+
+      # #413: an application's deployments in an environment, as its page's tab shows them.
+      get "/applications/:name/environments/:environment/deployments",
+          DeploymentController,
+          :history
+    end
+
+    scope prefix, EhosWeb do
+      pipe_through [:api, :platform_api]
+
+      get "/environments", EnvironmentController, :index
       post "/environments/:name/bindings", EnvironmentController, :bind
       delete "/environments/:name/bindings/:id", EnvironmentController, :unbind
       # Stage 8, step 1 (#468, D-98): the templates ephemeral environments are made from.
@@ -189,11 +215,6 @@ defmodule EhosWeb.Router do
       post "/promotions/:id/approve", PromotionController, :approve
       post "/promotions/:id/refuse", PromotionController, :refuse
       post "/promotions/:id/withdraw", PromotionController, :withdraw
-
-      # #413: an application's deployments in an environment, as its page's tab shows them.
-      get "/applications/:name/environments/:environment/deployments",
-          DeploymentController,
-          :history
 
       get "/people-agreements", AgreementController, :people_requests
 
