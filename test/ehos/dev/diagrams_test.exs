@@ -305,7 +305,7 @@ defmodule Ehos.Dev.DiagramsTest do
 
       source =
         String.replace(
-          source(body),
+          source(body, parts: "a = -"),
           ~s(xmlns="http://www.w3.org/2000/svg">),
           ~s(xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">)
         )
@@ -368,7 +368,7 @@ defmodule Ehos.Dev.DiagramsTest do
         ~s{<g transform="translate(10,0)"><rect class="mask" x="1" y="1" width="40" height="14"/><text class="lbl" x="2" y="10">SUBMITS</text></g>}
 
       assert refused(source(moved), design) =~
-               "a transform on a connector, a label, a mask or a part"
+               "a transform on a connector, a label, a mask, a part, a chip or a tag"
 
       unplaced = ~s(<text class="lbl"><tspan class="sub" x="2" y="10">SUBMITS</tspan></text>)
       assert refused(source(unplaced), design) =~ "a label with no x and y of its own"
@@ -448,7 +448,7 @@ defmodule Ehos.Dev.DiagramsTest do
         ~s{<g transform="translate(5,5)"><rect class="n-back" x="1" y="1" width="10" height="10"/></g>}
 
       assert refused(source(moved), design) =~
-               "a transform on a connector, a label, a mask or a part"
+               "a transform on a connector, a label, a mask, a part, a chip or a tag"
     end
 
     test "an XML declaration is read only at the start, and a flood of them is refused fast", %{
@@ -514,7 +514,7 @@ defmodule Ehos.Dev.DiagramsTest do
       design: design
     } do
       unnamed = String.replace(@part, ~s(id="test-client" ), "")
-      assert refused(source(unnamed), design) =~ "a part its header's parts do not name"
+      assert refused(source(unnamed), design) =~ "a part or chip its header's parts do not name"
 
       assert refused(source(@part, parts: "client = nowhere"), design) =~
                "the part client, whose concept nowhere maturity.yml does not hold"
@@ -541,6 +541,59 @@ defmodule Ehos.Dev.DiagramsTest do
                  source(@part <> "\n" <> inner, parts: "client = built-one, inner = open-one"),
                  design
                )
+    end
+
+    test "a tag is placed by its own x and y, inside a part or a chip", %{design: design} do
+      spanned = ~s(<text class="tagt"><tspan x="44" y="50">OPEN</tspan></text>)
+      assert refused(source(@part <> "\n" <> spanned), design) =~ "a tag placed by a <tspan>"
+      assert refused(source(@part <> "\n" <> spanned), design) =~ "a tag with no x and y"
+
+      outside = ~s(<text class="tagt" x="300" y="180">OPEN</text>)
+      assert refused(source(@part <> "\n" <> outside), design) =~ "a tag in no part or chip"
+
+      moved = ~s|<g transform="translate(5 5)"><text class="tagt" x="44" y="50">OPEN</text></g>|
+      assert refused(source(@part <> "\n" <> moved), design) =~ "a transform on a connector"
+    end
+
+    test "a chip stands for its concept like a part", %{design: design} do
+      chip = ~s(<rect id="test-stream" class="chip m-open" x="50" y="70" width="60" height="24"/>
+<text class="tagt" x="54" y="78">OPEN</text>)
+
+      assert {:ok, _svg} =
+               render(
+                 source(@part <> "\n" <> chip, parts: "client = built-one, stream = open-one"),
+                 design
+               )
+
+      assert refused(
+               source(@part <> "\n" <> chip, parts: "client = built-one, stream = built-one"),
+               design
+             ) =~
+               "the part stream, whose outline is not built"
+    end
+
+    test "the legend and the key are one each and hold only swatches", %{design: design} do
+      hidden =
+        ~s(<g class="legend"><rect class="n-back m-open" x="40" y="120" width="120" height="60"/></g>)
+
+      assert refused(source(@part <> "\n" <> hidden), design) =~ "larger than a swatch"
+
+      two = ~s(<g class="key"><text class="keyt" x="1" y="190">a</text></g>
+<g class="key"><text class="keyt" x="1" y="195">b</text></g>)
+      assert refused(source(@part <> "\n" <> two), design) =~ "2 groups of class key"
+    end
+
+    test "a header names a part once, and a source draws it once", %{design: design} do
+      assert refused(source(@part, parts: "client = built-one, client = -"), design) =~
+               "the part client twice in its header"
+
+      again = ~s(<rect id="test-client" class="n-back" x="200" y="40" width="60" height="60"/>)
+      assert refused(source(@part <> "\n" <> again), design) =~ "the part client drawn 2 times"
+
+      doubled =
+        source(@part) |> String.replace("<!-- verbs:", "<!-- words: operator -->\n<!-- verbs:")
+
+      assert refused(doubled, design) =~ "two words lines in its header"
     end
 
     test "a chip and a connector's label are words of the header, technical or its verbs", %{
@@ -590,6 +643,19 @@ defmodule Ehos.Dev.DiagramsTest do
                {"agreement", ["sign-in agreement", "the agreement"]}
              ]
 
+      File.write!(page, """
+      - "role binding", never "binding" or "bindings alone";
+      - "installation administrator",
+        never "administrator" for a person.
+
+      ## The words
+      """)
+
+      assert Diagrams.alone(page) == [
+               {"binding", ["role binding"]},
+               {"administrator", ["installation administrator"]}
+             ]
+
       File.write!(page, "Nothing here.\n\n## The words\n")
 
       assert_raise RuntimeError, ~r/lists no word a person never reads alone/, fn ->
@@ -615,9 +681,13 @@ defmodule Ehos.Dev.DiagramsTest do
       assert_raise RuntimeError, fn -> Diagrams.vocabulary(glossary, maturity) end
     end
 
-    test "of this repository holds every concept the diagrams name" do
-      assert %{badges: badges} = Diagrams.vocabulary()
-      assert badges["conformance"] == "open"
+    test "of this repository is maturity.yml's badges and the glossary's four words never alone" do
+      assert {:ok, %{"concepts" => concepts}} = Ehos.Dev.Maturity.read()
+      %{badges: badges, alone: alone} = Diagrams.vocabulary()
+
+      assert map_size(badges) == map_size(concepts)
+      assert Enum.map(alone, &elem(&1, 0)) == ~w(binding administrator template agreement)
+      assert {"agreement", ["sign-in agreement", "people agreement", "the agreement"]} in alone
     end
   end
 

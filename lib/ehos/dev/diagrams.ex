@@ -52,14 +52,6 @@ defmodule Ehos.Dev.Diagrams do
   @top "docs/ARCHITECTURE.md"
   @legacy "docs/architecture/ARCHITECTURE-legacy.md"
   @glossary "docs/architecture/glossary.md"
-  @treatments %{
-    "built" => nil,
-    "building" => "m-building",
-    "decided" => "m-decided",
-    "planned" => "m-planned",
-    "idea" => "m-idea",
-    "open" => "m-open"
-  }
   @licences ~w(OFL-albert-sans.txt OFL-jetbrains-mono.txt)
 
   @elements ~w(svg g defs marker path line polyline polygon rect circle ellipse text tspan use)
@@ -240,12 +232,25 @@ defmodule Ehos.Dev.Diagrams do
   def alone(page \\ @glossary) do
     [opening | _words] = String.split(File.read!(page), ~r/^## The words$/m, parts: 2)
 
+    # A bullet with its continuation lines, so a rule survives the text being reflowed.
+    bullets =
+      ~r/^- .*(?:\n[ \t]+\S.*)*/m
+      |> Regex.scan(opening)
+      |> Enum.map(fn [bullet] -> String.replace(bullet, ~r/\s+/, " ") end)
+
     rules =
-      for [line] <- Regex.scan(~r/^- .*\bnever "[^"]+".*$/m, opening),
-          [allowed, forbidden] = String.split(line, ~r/\bnever (?=")/, parts: 2) do
-        [[word] | rest] = Regex.scan(~r/"([^"]+)"/, forbidden, capture: :all_but_first)
-        quoted = Regex.scan(~r/"([^"]+)"/, allowed, capture: :all_but_first) ++ rest
-        {String.downcase(word), Enum.map(quoted, fn [phrase] -> String.downcase(phrase) end)}
+      for bullet <- bullets,
+          [allowed, rest] <- [String.split(bullet, ~r/\bnever (?=")/, parts: 2)] do
+        # The word is the first quote after "never"; a quote after a later ";" is allowed again.
+        [rule | later] = String.split(rest, ";")
+        [[word] | _qualifier] = Regex.scan(~r/"([^"]+)"/, rule, capture: :all_but_first)
+
+        phrases =
+          for text <- [allowed | later],
+              [phrase] <- Regex.scan(~r/"([^"]+)"/, text, capture: :all_but_first),
+              do: String.downcase(phrase)
+
+        {String.downcase(word), phrases}
       end
 
     if rules == [],
@@ -355,31 +360,46 @@ defmodule Ehos.Dev.Diagrams do
   defp header(source) do
     case String.split(source, ~r/<svg[\s>]/, parts: 2, include_captures: true) do
       [head, open, rest] ->
-        fields =
-          ~r/<!--\s*([a-z]+):\s*(.*?)\s*-->/s
-          |> Regex.scan(head, capture: :all_but_first)
-          |> Map.new(fn [key, value] -> {key, value} end)
+        scanned = Regex.scan(~r/<!--\s*([a-z]+):\s*(.*?)\s*-->/s, head, capture: :all_but_first)
+        fields = Map.new(scanned, fn [key, value] -> {key, value} end)
+        twice = scanned |> Enum.map(&hd/1) |> duplicates()
+
+        named =
+          fields["parts"]
+          |> list()
+          |> Enum.map(&(&1 |> String.split("=") |> hd() |> String.trim()))
 
         missing = for key <- ~w(title desc), Map.get(fields, key, "") == "", do: key
 
-        if missing == [] do
-          {:ok,
-           %{
-             title: fields["title"],
-             desc: fields["desc"],
-             words: list(fields["words"]),
-             technical: list(fields["technical"]),
-             verbs: list(fields["verbs"]),
-             parts: parts(fields["parts"])
-           }, open <> rest}
-        else
-          {:error, Enum.map(missing, &"no #{&1} in its header")}
+        cond do
+          missing != [] ->
+            {:error, Enum.map(missing, &"no #{&1} in its header")}
+
+          twice != [] ->
+            {:error, Enum.map(twice, &"two #{&1} lines in its header")}
+
+          duplicates(named) != [] ->
+            {:error, Enum.map(duplicates(named), &"the part #{&1} twice in its header")}
+
+          true ->
+            {:ok,
+             %{
+               title: fields["title"],
+               desc: fields["desc"],
+               words: list(fields["words"]),
+               technical: list(fields["technical"]),
+               verbs: list(fields["verbs"]),
+               parts: parts(fields["parts"])
+             }, open <> rest}
         end
 
       _no_svg ->
         {:error, ["no <svg> element"]}
     end
   end
+
+  defp duplicates(values),
+    do: values |> Enum.frequencies() |> Enum.filter(&(elem(&1, 1) > 1)) |> Enum.map(&elem(&1, 0))
 
   defp list(nil), do: []
 
@@ -521,8 +541,13 @@ defmodule Ehos.Dev.Diagrams do
 
     moved =
       if node.transformed? and
-           Enum.any?(classes(node), &(&1 in (~w(arr uses mask lbl) ++ @parts))),
-         do: ["a transform on a connector, a label, a mask or a part: #{describe(node)}"],
+           Enum.any?(
+             classes(node),
+             &(&1 in (~w(arr uses mask lbl chip tagt tagt-focal) ++ @parts))
+           ),
+         do: [
+           "a transform on a connector, a label, a mask, a part, a chip or a tag: #{describe(node)}"
+         ],
          else: []
 
     namespaces ++ parts ++ moved
@@ -815,34 +840,91 @@ defmodule Ehos.Dev.Diagrams do
     text =~ ~r/(?<!\w)#{Regex.escape(word)}s?(?!\w)/u
   end
 
-  # Each part outside the legend has an id its header names, with the concept it stands for or
-  # "-"; its outline is the concept's badge, and a tag inside it names a badge only when it is not
-  # built (D-106, D-107).
+  # Each part and chip outside the legend has an id its header names, with the concept it stands
+  # for or "-"; its outline is the concept's badge, and a tag inside it names a badge only when it
+  # is not built (D-106, D-107). A tag is placed by its own x and y, inside a part or a chip, and
+  # the legend and the key are one each and hold only swatches, so none is a way around this.
   defp maturity(nodes, id, header, badges) do
     drawn = Enum.reject(nodes, &in_legend?/1)
-    parts = Enum.filter(drawn, &part?/1)
-    tags = Enum.filter(drawn, &Enum.any?(classes(&1), fn c -> c in ~w(tagt tagt-focal) end))
+    holders = Enum.filter(drawn, &holder?/1)
+    tags = Enum.filter(drawn, &tag?/1)
 
-    named = for part <- parts, do: {part, part_name(part, id)}
+    named = for holder <- holders, do: {holder, part_name(holder, id)}
 
     unknown =
-      for {part, name} <- named,
+      for {holder, name} <- named,
           not Map.has_key?(header.parts, name),
-          do: "a part its header's parts do not name: #{describe(part)}"
+          do: "a part or chip its header's parts do not name: #{describe(holder)}"
 
     stale =
       for {name, _concept} <- header.parts,
-          not Enum.any?(named, fn {_part, drawn} -> drawn == name end),
+          not Enum.any?(named, fn {_holder, drawn} -> drawn == name end),
           do: "the part #{name} in its header, which it does not draw"
 
+    twice =
+      for {name, count} <- named |> Enum.map(&elem(&1, 1)) |> Enum.frequencies(),
+          name != nil and count > 1,
+          do: "the part #{name} drawn #{count} times"
+
     wrong =
-      for {part, name} <- named,
+      for {holder, name} <- named,
           Map.has_key?(header.parts, name),
           problem <-
-            part_maturity(part, name, header.parts[name], badges, own_tags(part, parts, tags)),
+            part_maturity(
+              holder,
+              name,
+              header.parts[name],
+              badges,
+              own_tags(holder, holders, tags)
+            ),
           do: problem
 
-    unknown ++ stale ++ wrong
+    unknown ++ stale ++ twice ++ wrong ++ loose_tags(nodes, holders, tags) ++ legends(nodes)
+  end
+
+  defp holder?(node), do: part?(node) or (node.name == "rect" and "chip" in classes(node))
+  defp tag?(node), do: Enum.any?(classes(node), &(&1 in ~w(tagt tagt-focal)))
+
+  defp loose_tags(nodes, holders, tags) do
+    positioned =
+      for node <- nodes,
+          node.name == "tspan",
+          Enum.any?(node.inside, &(&1 in ~w(tagt tagt-focal))),
+          attr(node, "x") != nil or attr(node, "y") != nil,
+          do: "a tag placed by a <tspan>: #{node.text}"
+
+    unplaced =
+      for tag <- tags,
+          number(tag, "x") == nil or number(tag, "y") == nil,
+          do: "a tag with no x and y of its own: #{tag.text}"
+
+    outside =
+      for tag <- tags,
+          number(tag, "x") != nil and number(tag, "y") != nil,
+          smallest(holders, tag) == nil,
+          do: "a tag in no part or chip: #{tag.text}"
+
+    positioned ++ unplaced ++ outside
+  end
+
+  @swatch 20
+
+  defp legends(nodes) do
+    groups =
+      for kind <- ~w(legend key),
+          count = Enum.count(nodes, &(&1.name == "g" and kind in classes(&1))),
+          count > 1,
+          do: "#{count} groups of class #{kind}, where one belongs"
+
+    large =
+      for node <- nodes,
+          in_legend?(node),
+          holder?(node),
+          {_x, _y, w, h} = box(node),
+          w > @swatch or h > @swatch,
+          do: "a part in the legend or the key larger than a swatch: #{describe(node)}"
+
+    groups ++ large
   end
 
   defp part_name(part, id) do
@@ -852,32 +934,35 @@ defmodule Ehos.Dev.Diagrams do
     end
   end
 
-  # The tags whose anchor lies in this part and in no smaller part inside it.
-  defp own_tags(part, parts, tags) do
+  # The tags whose anchor lies in this part or chip and in no smaller one inside it.
+  defp own_tags(holder, holders, tags) do
     for tag <- tags,
         number(tag, "x") != nil and number(tag, "y") != nil,
-        holder = smallest(parts, tag),
-        holder == part,
-        do: tag.text |> String.upcase()
+        smallest(holders, tag) == holder,
+        do: String.upcase(tag.text)
   end
 
-  defp smallest(parts, node) do
-    parts
+  defp smallest(holders, node) do
+    holders
     |> Enum.filter(&inside?(box(&1), node))
     |> Enum.min_by(
-      fn part ->
-        {_x, _y, w, h} = box(part)
+      fn holder ->
+        {_x, _y, w, h} = box(holder)
         w * h
       end,
       fn -> nil end
     )
   end
 
-  @badge_words ~w(BUILT BUILDING DECIDED PLANNED IDEA OPEN)
-
   defp part_maturity(part, name, concept, badges, tags) do
     shown = Enum.filter(classes(part), &String.starts_with?(&1, "m-"))
-    tagged = for tag <- tags, word <- @badge_words, tag =~ ~r/\b#{word}\b/, do: word
+
+    tagged =
+      for tag <- tags,
+          word <- Enum.map(Maturity.badges(), &String.upcase/1),
+          tag =~ ~r/\b#{word}\b/,
+          do: word
+
     shows(name, concept, badges[concept], shown, tagged)
   end
 
@@ -896,7 +981,7 @@ defmodule Ehos.Dev.Diagrams do
     word = String.upcase(badge)
 
     cond do
-      shown != List.wrap(@treatments[badge]) ->
+      shown != if(badge == "built", do: [], else: ["m-" <> badge]) ->
         ["the part #{name}, whose outline is not #{badge}, the badge of #{concept}"]
 
       badge == "built" and tagged != [] ->
