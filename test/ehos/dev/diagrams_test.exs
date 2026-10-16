@@ -674,7 +674,7 @@ defmodule Ehos.Dev.DiagramsTest do
       embedded = ~s(<text class="sub" x="60" y="90">its xrole binding</text>)
       assert refused(source(@part <> "\n" <> embedded), design) =~ ~s("binding" alone in)
 
-      plural = ~s(<text class="sub" x="60" y="90">two resource bindings</text>)
+      plural = ~s(<text class="sub" x="60" y="90">two Resource Bindings</text>)
       assert {:ok, _svg} = render(source(@part <> "\n" <> plural), design)
     end
   end

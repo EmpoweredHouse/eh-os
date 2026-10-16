@@ -888,7 +888,8 @@ defmodule Ehos.Dev.Diagrams do
       labels ++ Enum.uniq(alone)
   end
 
-  # A word or phrase, whole, in any case, perhaps plural. The header bounds its length.
+  # A word or phrase, whole, in any case, perhaps plural. The header bounds the length of its own
+  # entries; the glossary's words and phrases are this repository's.
   defp whole(word), do: Regex.compile!("(?<!\\w)#{Regex.escape(word)}s?(?!\\w)", "iu")
 
   # An allowed phrase counts only whole, so "xrole binding" still shows "binding" alone.
