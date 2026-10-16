@@ -296,8 +296,8 @@ Tightened on 16 October 2026, when it started.
   - the credential refused production, promotion, approval and secrets;
   - a candidate deployed by it is not approved by the person it is attributed to.
 - **A pull request from a fork gets no environment** (decided on 14 October 2026): its workflow has
-  no token to exchange, and the record says what EHOS refuses on its own when a repository's
-  settings would give it one.
+  no token to exchange. EHOS cannot tell a fork's run from a token alone, so the record says what
+  still holds when a private repository's settings give one a token, and the console warns.
 - **Depends on** steps 1 and 4, both merged.
 - **Ends with** a GitHub Actions job deploying a candidate to an ephemeral environment with no
   stored secret, and the same credential refused production.

@@ -2,30 +2,37 @@
 status: proposed
 date: 2026-10-16
 decision-makers: []
-consulted: [D-31, D-33, D-37, D-39, D-47, D-81, D-89, D-98, D-100, D-103, D-105, "#530"]
+consulted: [D-31, D-33, D-37, D-39, D-47, D-52, D-81, D-89, D-98, D-100, D-103, D-105, "#530"]
 ---
 
 # D-110 · A pipeline deploys as its application's deployment identity, trusted per GitHub repository, exchanging GitHub Actions' token for a credential that reaches only that application's ephemeral environments, on behalf of the person whose GitHub account started the run
+
+Amends [D-39](0039-audit-record-of-platform-decisions.md) for one kind of refusal: exchanges
+anyone can send that match no trust are counted into one row a minute (see *What is recorded*).
 
 ## Context and problem statement
 
 Only a person deploys to EHOS today. The template's CI builds the image and pushes it by digest,
 and then a person runs `ehosctl deploy` by hand. [D-89](0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)
 signs a person in from a terminal, says that "machines still never sign in", and leaves pipelines
-to "Stage 8's deployment identity". [ARCHITECTURE.md](../ARCHITECTURE.md#25-how-it-is-reached) says
-CI "authenticates as its own deployment identity" and that it "has no record". This is that record.
+to "Stage 8's deployment identity". Before this record, [ARCHITECTURE.md](../ARCHITECTURE.md#25-how-it-is-reached)
+said that CI "authenticates as its own deployment identity", which "has no record". This is that
+record.
 
 Stage 8 needs it for step 6: a pull request opens an ephemeral environment, a candidate is deployed
 there, and the environment is removed when the pull request closes, all from the application's CI
-with no secret stored in the repository. Three earlier records constrain what the identity may do:
+with no secret stored in the repository. Four earlier records constrain what the identity may do:
 
 - [D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md):
   an ephemeral environment belongs to one application and is made by whoever holds
   `ehos.application.deploy` on it;
+- [D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md): a deployment that puts another
+  authority in force, a first one in an environment included, also needs
+  `ehos.application.register` there;
 - [D-103](0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md):
   the CI identity "will hold `ehos.application.deploy`" and not `ehos.secret.manage`. This record
-  keeps the second half. On the first it differs in form: the identity holds no role and deploys
-  through a person's `ehos.application.deploy` (see *The deployment identity*);
+  keeps the second half. On the first it differs in form: the identity holds no role, and is allowed
+  deploying only while the person it acts for holds it (see *The deployment identity*);
 - [D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md):
   production is reached only by promotion, and "when step 5's deployment identity deployed the
   candidate, its record names the person a deployment by it is attributed to, and four eyes
@@ -58,9 +65,11 @@ What EHOS has today:
   - It is built on Attesto 2.1.0, which offers no token-exchange grant on the server's side.
 - principals of three kinds, `person`, `agent` and `workload` (`Ehos.Accounts.Principal`), and a
   scope with a `person`, a `workload` or neither (`Ehos.Accounts.Scope`). Every context authorizes
-  on `scope.person`;
-- `EhosWeb.Plugs.APIAuth`, which admits a person's credential on every route of `/api/v1`, and a
-  workload's only where a pipeline says `workloads: true` (D-81);
+  `scope.person` through `Ehos.Authority.allowed?/3`. An agent is allowed only what its owner also
+  holds (D-47);
+- `EhosWeb.Plugs.APIAuth`, which admits a person's credential on every route of `/api/v1`. It admits
+  a workload's only where a pipeline says `workloads: true` (D-81), and elsewhere answers 403,
+  recorded;
 - `deployments.deployed_by_id` and `promotions.requested_by_id`, which reference `principals`,
   not `people`;
 - `Ehos.Deployments.deploy/5`, which reaches `Applications.record_version/2`, which needs
@@ -78,13 +87,13 @@ What EHOS has today:
 3. **Four eyes holds through CI as it holds by hand.** The person a CI deployment is attributed to
    cannot approve its promotion, exactly as the person who deploys by hand cannot (D-105).
 4. **Deployment and runtime credentials stay apart** (FM-17), in both directions.
-5. **What the pipeline may do is stated once, where a call enters.** It must not depend on every
-   context remembering a new kind of scope.
+5. **Fail closed.** A check written before this record, or one that forgets it, must refuse the
+   pipeline, never take it for a person.
 6. **Standards, and community-proven verification.** A grant an engineer can look up, and tokens
    verified with the JOSE library EHOS already uses ([D-33](0033-credential-format-and-keys.md)).
 7. **Every exchange is accounted for**, accepted or refused, with enough to find the run that asked
-   ([D-39](0039-audit-record-of-platform-decisions.md), [FM-21](../TESTING.md#authority)). The
-   record must not grow without bound from requests anyone can send.
+   ([D-39](0039-audit-record-of-platform-decisions.md), [FM-21](../TESTING.md#authority)). Neither
+   the record nor a rate limit can be used up by requests anyone can send.
 
 ## Considered options
 
@@ -99,7 +108,7 @@ The questions inside option 1 are under "Pros and cons", each with the options w
 
 - the grant;
 - who a deployment is attributed to, and how a GitHub account is linked to a person;
-- the principal's kind, and how the credential names the person;
+- the principal's kind, and where the person it acts for is kept;
 - who sets a trust.
 
 ## Decision outcome
@@ -116,14 +125,18 @@ people who start its runs. It holds:
 - the application;
 - the repository, by its immutable `repository_owner_id` and `repository_id`, with its
   `owner/name` kept for display. A repository renamed, transferred, or deleted and made again under
-  the same name is then a different repository. One trust per application and repository, held by a
-  unique index;
+  the same name is then a different repository;
 - **the refs it accepts**, each an exact ref (`refs/heads/main`) or a pattern whose `*` matches one
   path segment (`refs/heads/release/*`, `refs/pull/*/merge`);
 - **the GitHub environments it accepts**, by name, possibly none;
 - **whether it requires a protected ref** (the token's `ref_protected`);
 - **optionally, the workflow** it accepts, by its path in the repository (from `job_workflow_ref`);
 - who set it and when, and who removed it and when.
+
+A trust is not edited. A change is a removal and a new trust. At most one trust that is not removed
+exists per application and repository, held by a unique index on the rows not removed. An
+application may have several, a second repository's. A repository may be trusted by several
+applications, a monorepo's.
 
 **A token is accepted when** all of these hold:
 
@@ -134,9 +147,9 @@ people who start its runs. It holds:
 
 A trust with no ref accepts nothing. An environment never widens the refs. A workflow names its
 environment itself, and GitHub creates one with no protection rules if it does not exist. EHOS
-cannot see those rules, so an environment only narrows a trust. A pinned workflow narrows `push`
-and `workflow_dispatch`. It narrows little on `pull_request`, whose workflow file comes from the
-pull request's own merge commit.
+cannot see those rules, so an environment only narrows a trust. A pinned workflow narrows only on a
+protected ref. On any other ref, someone with write access can change the pinned file on a branch
+or call it from a new workflow.
 
 **The console warns** on a trust that accepts `refs/pull/*/merge` that the repository's "Send write
 tokens to workflows from fork pull requests" must stay off. It warns on one that accepts
@@ -171,12 +184,12 @@ the application, in practice its administrator.
     seconds at most, the body at most 64 KiB. It keeps only RSA keys whose `use` is `sig`. One fetch
     runs at a time on a node.
   - **Refreshing.** They are fetched again every hour, or sooner if the response's `Cache-Control`
-    says so. A token whose `kid` is unknown makes the node fetch again, at most once a minute.
+    says so, but never more than once a minute. A token whose `kid` is unknown makes the node fetch
+    again, within the same once a minute.
   - **Replacing.** A successful fetch replaces the set, so a key GitHub withdrew stops being
     accepted within the hour.
   - **When GitHub cannot be reached**, the last set is kept for up to six hours. Past that, an
-    exchange is refused as `keys_unavailable`.
-  - Restarting the governance plane clears the cache.
+    exchange is refused as `keys_unavailable`. Restarting the governance plane clears the cache.
 - **Verified with JOSE**, as EHOS's own credentials are. `joken_jwks`, which would fetch the keys,
   depends on Tesla and hackney, which this repository does not use (`AGENTS.md`). Fetching one
   fixed URL with Req and caching it is a few dozen lines, tested here.
@@ -184,11 +197,6 @@ the application, in practice its administrator.
   that audience. GitHub's default audience, the repository owner's URL, is refused, so a token minted
   for another service is never accepted here.
 - **Time**: `exp`, `nbf` and `iat`, with sixty seconds' leeway.
-- **Once only**: a token's `jti` is kept in PostgreSQL until sixty seconds past its `exp`. The insert
-  is atomic and refuses a `jti` already there, so a second exchange of the same token, on any node,
-  is refused as `replayed`. This is how `sign_in_client_assertions` already works. It makes a token
-  copied from a log worth nothing once used. It does not stop code running in the job from asking
-  GitHub for a fresh one (see *Consequences*).
 - **Events: an allow-list.** Only `pull_request`, `push` and `workflow_dispatch` are accepted. Every
   other event is refused as `event_refused`, whatever the trust says:
   - `pull_request_target`, `workflow_run`, `issue_comment` and the other events that run the base
@@ -205,6 +213,8 @@ the application, in practice its administrator.
 - `subject_token`, GitHub's token, and
   `subject_token_type=urn:ietf:params:oauth:token-type:id_token`;
 - `audience=ehos`, the only audience it issues for;
+- `resource`, the application's address in EHOS's API (`<EHOS>/api/v1/applications/<name>`), which
+  says which of a repository's trusts is meant;
 - `client_id=github-actions` and no client authentication. GitHub's token is the proof, as at
   Google's and AWS's federation endpoints. `Ehos.SignIn.Token` changes for this: `none` is accepted
   for the terminal and for this grant, and for nothing else. `github-actions` is a name reserved by
@@ -214,86 +224,128 @@ The response is `access_token`, `issued_token_type=urn:ietf:params:oauth:token-t
 `token_type=Bearer` and `expires_in=600`, with no refresh token. A job that runs longer exchanges a
 new token from GitHub. Discovery lists the grant in `grant_types_supported`.
 
-Before issuing, the exchange checks, in order:
+**The checks, in order.** Nothing before step 3 touches the database.
 
-1. the token verifies;
-2. a trust that is not removed names its repository's ids and accepts it (*A trust*);
-3. its event is on the allow-list;
-4. the GitHub account that started the run (`actor_id`) is linked to an EHOS person who is not
-   disabled (see *Who a deployment is attributed to*);
-5. that person holds `ehos.application.deploy` on the trust's application.
+1. **The token verifies** (*Verifying GitHub's token*), the cheap checks first.
+2. **Its repository is trusted.** Its `repository_id` is in an in-memory set of the repository ids
+   that a trust not removed names, refreshed when a trust changes. Otherwise it is refused as
+   `no_trust`.
+3. **The trust is the one the request names.** The trust for its repository and the `resource`'s
+   application exists and is not removed. Otherwise it is refused as `no_trust`, or as
+   `ambiguous_application` when `resource` is missing and the repository has several trusts.
+4. **The trust accepts it**, or it is refused as one of:
+   - `ref_not_accepted`;
+   - `environment_not_accepted`;
+   - `ref_not_protected`;
+   - `workflow_not_accepted`.
+5. **Its event is on the allow-list**, or it is refused as `event_refused`.
+6. **It is used once.** Its issuer and `jti` are inserted into PostgreSQL, kept until sixty seconds
+   past its `exp`. The insert is atomic and refuses a pair already there, so a second exchange of
+   the same token, on any node, is refused as `replayed`. This is how `sign_in_client_assertions`
+   already works. A token copied from a log is then worth nothing once used. It does not stop code
+   running in the job from asking GitHub for a fresh one (see *Consequences*).
+7. **Its actor is linked.** The GitHub account that started the run (`actor_id`) is linked to an
+   EHOS person who is not disabled, or the exchange is refused as `actor_unknown`.
+8. **The person may deploy.** That person holds `ehos.application.deploy` on the trust's application,
+   or the exchange is refused as `actor_not_permitted`.
 
-Each failure is refused with its own reason. The token endpoint answers `invalid_grant` with no
-detail, so a caller learns nothing from a refusal that a reader of the record does not.
+The token endpoint answers `invalid_grant` with no detail, so a caller learns nothing from a refusal
+that a reader of the record does not.
 
 **Rate limits.**
 
-- A loose limit for the whole installation is counted before verification. GitHub's hosted runners
-  share addresses, so a limit per address would let anyone's jobs use up everyone's.
-- A limit per repository id is counted only after the signature verifies, so a forged token naming a
-  repository cannot use up that repository's allowance. This is how the endpoint already counts
-  per client, after the client's key is proved.
+- **No limit before the trust is known.** Verifying a token costs a parse, three comparisons and
+  one RSA check in memory, so nothing before step 2 is worth protecting with a bucket anyone could
+  empty. A limit shared by every caller would let anyone, with junk tokens, stop every
+  application's CI.
+- **A limit per trusted repository**, counted from step 3, so only that repository's own runs use
+  its allowance. Refused as `rate_limited`, recorded.
+- **On the API**, the identity's calls are limited per credential (its `jti`), not per principal.
+  Every job of a repository shares one identity, and twenty pull requests whose jobs follow their
+  deployments would otherwise use up each other's allowance.
 
 ### The deployment identity
 
 A principal of a fourth kind, **`deployment_identity`**: one per trust, made with it, its id shared
 with the trust's row ([D-37](0037-principals-share-one-key.md)).
 
-- **Its credential** is D-33's for the audience `ehos`: ten minutes, `sub` the identity's id, `cap`
-  empty, `client_id` `github-actions`. It also carries **`ehos_on_behalf_of`**, the id of the
-  person it acts for.
-  - **Why not RFC 8693's own shape** (`sub` the person, `act.sub` the identity). Every check in EHOS
-    reads `sub` as the caller. A check that never learned about `act` would then take the pipeline
-    for the person, with all of the person's authority, production included. With `sub` the
-    identity, such a check finds no person and refuses (driver 5).
-  - **Recorded at issuance.** The person is in the exchange's audit row too, keyed by the
-    credential's `jti`.
-- **No application accepts it.** Its audience is `ehos`, so an application refuses it before
-  anything else. That is FM-17's first direction.
-- **No role is bound to it.** A binding naming it is refused. What it may do is fixed by its kind,
-  so no administrator can widen it.
+**Its credential** is D-33's for the audience `ehos`:
+
+- ten minutes, `sub` the identity's id, `cap` empty, `client_id` `github-actions`;
+- **`ehos_on_behalf_of`**, the id of the person it acts for, which EHOS signs, so nobody can change
+  it;
+- recorded at issuance in the exchange's audit row, with the person and the credential's `jti`.
+
+**No application accepts it.** Its audience is `ehos`, so an application refuses it before anything
+else. That is FM-17's first direction.
+
+**No role is bound to it.** A binding naming it is refused. What it may do is fixed by its kind,
+so no administrator can widen it.
+
+**The person is never the scope's `person`.** A call by the identity has a scope whose
+`deployment_identity` is the identity and its person. Its `person` is empty (driver 5).
+
+- **Every check refuses by default.** A check that reads `scope.person`, which is every check
+  written before this record, finds no person and refuses. The pipeline is never taken for the
+  person, by RFC 8693's `act` or by any other shape.
+- **Where it is allowed, one central rule decides.** `Ehos.Authority.allowed?/3` allows a
+  deployment identity, as it allows an agent within its owner's holdings, only all of these at once:
+  - `ehos.application.deploy`, and `ehos.application.register` (which D-52 asks of a first
+    deployment in an environment);
+  - at an ephemeral environment of the identity's application, never anywhere else;
+  - only while the person it acts for holds that capability there too.
+- **Where the person is needed, it is read by name.** `record_version/2`, `deployed_by_id` and an
+  ephemeral environment's creator read the person from `deployment_identity`, explicitly, in the
+  functions the identity reaches.
 
 ### What the credential may do
 
-**At the plug, by an allow-list** (driver 5). `EhosWeb.Plugs.APIAuth` admits a deployment
-identity's credential only where its pipeline says `deployment_identities: true`, as it admits a
-workload's only where it says `workloads: true` (D-81). Those routes are:
+**Two locks**, each enough to keep the pipeline out of production on its own:
 
-- `POST /api/v1/environments` for an ephemeral environment of the identity's application, its
-  extension, and `DELETE /api/v1/environments/:name` for such an environment
+1. the plug admits the credential only on the routes it may use;
+2. `Ehos.Authority` refuses it everywhere except an ephemeral environment of its application.
+
+**The plug.** `EhosWeb.Plugs.APIAuth` admits a deployment identity's credential only in a pipeline
+of its own in the router, `:deployment_identity_api`, which lists exactly these routes:
+
+- `POST /api/v1/environments`, its extension, and `DELETE /api/v1/environments/:name`
   (D-98, [D-100](0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md));
-- `POST /api/v1/deployments` and `POST /api/v1/deployments/preview` to such an environment;
-- reading those environments and their deployments, which `ehosctl deploy` follows.
+- `POST /api/v1/deployments` and `POST /api/v1/deployments/preview`;
+- reading those environments and their deployments, which `ehosctl deploy` follows;
+- `GET /api/v1`, which says what this EHOS offers (D-91), so `ehosctl` explains a route it lacks.
 
-Every other route of `/api/v1` answers 401, before any context runs. That covers:
+It is not added to a pipeline another route shares.
 
-- production and every other application;
-- promotions and their approval, and secrets;
+**Everywhere else**, as a workload's credential is today, the plug answers 403 `forbidden` and
+writes a refused `api.call` row with the identity and its person, before any context runs. That
+covers:
+
+- promotions and their approval;
+- secrets;
 - role bindings, trusts and people;
+- templates and bindings;
 - the routes that admit workloads.
 
 At `/oauth`, it is refused at renewal, userinfo, revocation and sign-in.
 
-**Checked on each call.** The plug loads the identity and refuses the credential as `revoked`
-when:
+**On the routes it may use**, the context decides through `Ehos.Authority`. A production
+environment, or another application's environment, is refused there as `forbidden`, recorded as
+every refused deployment is.
+
+**Checked on each call.** One query loads the identity with its trust, its person and the person's
+bindings. The credential is refused as `revoked`, recorded, when:
 
 - its trust is removed;
 - the person it acts for is disabled;
+- the person's GitHub account is unlinked;
 - the person no longer holds `ehos.application.deploy` on the application.
 
-Removing a trust or disabling a person then takes effect at once, not ten minutes later.
-
-**The scope.** `Ehos.Accounts.Scope` gains `deployment_identity`, beside `person`, which is the
-person it acts for. A context then decides as for that person: the person must hold what the action
-needs. On the routes above it also refuses an environment that is not an ephemeral one of the
-identity's application. So the plug's list and the contexts' checks are two locks, and either one
-alone keeps the pipeline out of production.
+Each takes effect at once, not ten minutes later.
 
 **FM-17's other direction.** A workload's credential
 ([D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md))
-is refused on every route the identity uses, since those routes do not admit workloads. A deployment
-credential is refused on the routes that admit workloads, since those do not admit deployment
-identities.
+is refused on every route of `:deployment_identity_api`, which admits no workload. A deployment
+credential is refused on the routes that admit workloads, which admit no deployment identity.
 
 ### Who a deployment is attributed to
 
@@ -301,31 +353,43 @@ identities.
 
 **What that person is.**
 
-- On `pull_request`, the account whose push or action caused the event, usually the pull request's
-  author.
+- On `pull_request`, the account whose push or action caused the event: its author on `opened`,
+  whoever pushed on `synchronize`, whoever reopened it on `reopened`, whoever labelled it on
+  `labeled`.
 - On `push`, the account that pushed. For a merge, that is whoever merged.
 - On `workflow_dispatch`, whoever dispatched it.
 - On a re-run, still the first run's actor. GitHub's token does not name who re-ran it. The record
   keeps `run_attempt`, so a re-run is visible.
 
-**What four eyes then covers.** It excludes that person from approving, as it excludes the person
-who deploys by hand. It does not prove who wrote the code. A process owner whose pull request
-someone else merges is not excluded from approving a candidate built from that merge. The review of
-the code itself is the repository's: GitHub's branch protection, which EHOS cannot see. EHOS's four
-eyes keeps the person who put a version on trial from also approving it.
+**What four eyes then covers.** Four eyes keeps the person the run is attributed to from approving,
+as it keeps the person who deploys by hand. It does not prove who wrote the code. Two cases fall
+outside it:
 
-Step 6's template deploys a candidate on `pull_request` only, so its candidate is attributed to the
-account that pushed to the pull request.
+- a process owner whose pull request someone else merged, or re-ran;
+- a process owner whose pull request someone else reopened.
 
-**How a GitHub account is linked to a person.** By a numeric id, with the login kept for display.
+The review of the code itself is the repository's: GitHub's branch protection, which EHOS cannot
+see.
 
-- The person enters their GitHub account on their own page, and someone holding
-  `ehos.people.manage` confirms it. Either may remove it.
-- Until both have acted, there is no link. Neither a people manager nor the person can link an
-  account alone. A people manager cannot attach their own GitHub account to a developer to deploy as
-  them, and a person cannot claim someone else's.
-- An account is linked to at most one person, held by a unique index.
-- Each step is recorded with both principals.
+**Step 6's template** deploys a candidate on `pull_request` with `types: [opened, synchronize,
+reopened]` only, so its candidate is attributed to the account that opened or pushed to the pull
+request, or reopened it.
+
+**How a GitHub account is linked to a person.** By its numeric id, with the login kept for display.
+Linking takes two people, and neither the id nor the login is typed:
+
+1. **The person claims it** from one of their own refused exchanges. Their page lists recent
+   `actor_unknown` refusals with the GitHub id and login that GitHub signed, and the person picks
+   theirs.
+2. **A people manager confirms it**, someone holding `ehos.people.manage` who is not that person.
+   - Confirming names the exact person and GitHub id it confirms. It is refused if the claim
+     changed or was withdrawn meanwhile.
+   - It is refused when another person has that account linked. The conflict is shown.
+3. **Either may remove it.** Removing it refuses the next call (*Checked on each call*).
+
+Only a confirmed link holds the unique index on the GitHub id, so a claim cannot block a colleague.
+A people manager cannot link an account to anyone alone, themselves included. A person cannot claim
+an account GitHub did not sign as having started a run. Each step is recorded with both principals.
 
 **When the exchange is refused.**
 
@@ -342,16 +406,13 @@ account that pushed to the pull request.
 - An ephemeral environment it creates is the person's, made through it.
 - The audit record names both.
 
-**What needs no change.**
-
-- `Ehos.Promotions` already compares the approver with `deployed_by_id`.
-- `Applications.record_version/2`, and `Ehos.Deployments`' own decision, get a scope with a person,
-  as they do today.
+**What needs no change:** `Ehos.Promotions` already compares the approver with `deployed_by_id`.
 
 ### What is recorded
 
-**An exchange that matched a trust** is a row, `deployment_identity.exchange`, accepted or refused,
-in the application's scope with the trust as subject. Its details:
+**An exchange whose repository is trusted** (from step 3 on) is a row,
+`deployment_identity.exchange`, accepted or refused, in the application's scope with the trust as
+subject. These are bounded by that repository's own runs and its rate limit. Its details:
 
 - the repository by name and ids;
 - `ref`, `ref_protected`, `event_name`, `environment`, `job_workflow_ref`, `sha`, `run_id` and
@@ -359,17 +420,32 @@ in the application's scope with the trust as subject. Its details:
 - the actor's id and login;
 - the person, when linked;
 - GitHub's `jti`, and the issued credential's `jti`;
-- the reason, when refused: `event_refused`, `replayed`, `actor_unknown` or `actor_not_permitted`.
+- the reason, when refused:
+  - `ambiguous_application`;
+  - `ref_not_accepted`, `environment_not_accepted`, `ref_not_protected`, `workflow_not_accepted`;
+  - `event_refused`, `replayed`;
+  - `actor_unknown`, `actor_not_permitted`;
+  - `rate_limited`.
 
-**An exchange that matched no trust** is refused before a trust is known, as `malformed`,
-`unknown_key`, `bad_signature`, `wrong_issuer`, `wrong_audience`, `expired`, `keys_unavailable`,
-`no_trust` or `ref_not_accepted`.
+**An exchange refused before its repository is known to be trusted** is counted, not written row by
+row. Its reasons are:
 
-- **Counted, not written per request.** Anyone can send one, and any GitHub user can mint a valid
-  token for this installation's public issuer URL. So these are counted, and written as one row a
-  minute per reason and repository id (or `unverified`), with the count.
-- **Unsigned claims are not written.** A token that does not verify is recorded with its reason and
-  its `kid` alone.
+- `malformed`, `unknown_key`, `bad_signature`, `wrong_issuer`, `wrong_audience`, `expired`,
+  `keys_unavailable`;
+- `no_trust`.
+
+Anyone can send these, and any GitHub user can mint a valid token for this installation's public
+issuer URL from as many repositories as they make.
+
+- **How they are counted.** Each governance node keeps a count in memory per reason, and once a
+  minute inserts one row per reason: `deployment_identity.exchange_refused`, with the count and a
+  sample of at most ten `kid`s and repository ids, each cut to 255 characters.
+- **Bounded growth.** Rows grow by at most one per node and reason each minute, whatever arrives.
+  The count is never updated in place, since D-39's record is append-only.
+- **Lost on restart.** A count a node holds when it stops is lost. That is the cost of not writing a
+  row for each request anyone sends.
+- **The amendment to D-39.** Its "every platform decision is one row" becomes, for these refusals
+  alone, one row per minute and reason. They decide nothing about a principal EHOS knows.
 
 **Every claim written is bounded and checked.** A signed claim is still a string an outsider chose:
 the ref, the environment, the workflow, the login. Each is cut to 255 characters, and refused as
@@ -378,11 +454,13 @@ the ref, the environment, the workflow, the login. Each is cut to 255 characters
 ### Consequences
 
 - Good, because nothing secret is stored in the repository, its settings or EHOS. A GitHub token
-  copied from a log was already used once. A credential expires in ten minutes, or as soon as its
-  trust is removed or its person disabled (driver 1).
+  copied from a log was already used once. A credential expires in ten minutes, or at once when its
+  trust, its person or the person's link goes (driver 1).
 - Good, because a pipeline does at most what the person it acts for could do. It does that only in
-  ephemeral environments of one application. No administrator can widen it, and two locks hold it
-  there (drivers 2 and 5).
+  ephemeral environments of one application. Two locks hold it there, either enough alone, and no
+  administrator can widen it (drivers 2 and 5).
+- Good, because a check that does not know the new kind refuses it. Forgetting the identity
+  somewhere costs a refusal, never production.
 - Good, because four eyes holds through CI with the rule it already has. The candidate's deployer is
   a person, as D-105 assumed (driver 3).
 - Good, because a repository is matched by ids, so a name freed and taken again is a stranger.
@@ -394,14 +472,18 @@ the ref, the environment, the workflow, the login. Each is cut to 255 characters
     never to the job that builds and tests;
   - what that code reaches is one application's ephemeral environments, with their templates'
     sandbox secrets.
-- Bad, because four eyes covers who triggered the run, not who wrote the code. Mitigated: the
-  template deploys on `pull_request`, whose actor is usually the author. The code's own review stays
-  with the repository's branch protection, and this record says so where the approver reads it.
+- Bad, because four eyes covers who caused the run, not who wrote the code: a merge, a re-run or a
+  reopen by someone else falls outside it. Mitigated: the template deploys on `opened`,
+  `synchronize` and `reopened`, whose actor is usually the author. The code's own review stays with
+  the repository's branch protection, and this record says so where the approver reads it.
 - Bad, because every developer whose pushes should deploy needs a GitHub account linked, by
-  themselves and a people manager, and a run by someone unlinked is refused. Mitigated: the refusal
-  is recorded with the GitHub login, and `ehosctl` gets both halves of the link.
-- Bad, because a re-run is attributed to the first run's actor, whoever clicked it. Mitigated:
-  `run_attempt` is recorded, and the first actor must still be linked and permitted.
+  themselves from a refused run and by a people manager. Their first run is refused, by design.
+  Mitigated: the refusal is what they claim from, and `ehosctl` gets both halves of the link.
+- Bad, because a first deployment in an ephemeral environment needs `ehos.application.register` as
+  well (D-52), through the pipeline as by hand. A developer holding only `ehos.application.deploy`
+  cannot deploy a candidate to a new environment either way. This record changes nothing there.
+  Step 6 must say so, and whether D-52 should treat an ephemeral environment differently is a
+  question for its own record.
 - Bad, because a private repository with "Send write tokens to workflows from fork pull requests"
   turned on gives a fork's `pull_request` a token, and its claims do not say it is from a fork.
   Mitigated:
@@ -411,8 +493,11 @@ the ref, the environment, the workflow, the login. Each is cut to 255 characters
 - Bad, because EHOS now depends on GitHub's keys being reachable to deploy a candidate. Mitigated:
   six hours of the last keys, and production does not depend on it (a promotion is a person's).
 - Bad, because a compromised GitHub signing key, or GitHub itself, could deploy candidates as any
-  linked developer of a trusted repository. It still reaches only ephemeral environments, and the
+  linked developer of a trusted repository. Someone who also blocks EHOS's way to GitHub keeps a key
+  GitHub withdrew usable for up to six hours. It still reaches only ephemeral environments, and the
   record of each exchange shows what it did.
+- Bad, because refusals that match no trust are counted, not each recorded, and a node's count is
+  lost when it stops (the amendment to D-39).
 - Neutral: an application's CI on another provider has no identity until a record adds that
   provider. The plan's "Not in this stage" says so.
 - Neutral: D-89's "machines still never sign in" holds. `ehosctl` in CI signs nobody in: it
@@ -420,40 +505,50 @@ the ref, the environment, the workflow, the login. Each is cut to 255 characters
 
 ### Confirmation
 
-Tests of the exchange, `EhosWeb.Plugs.APIAuth`, `Ehos.Deployments`, `Ehos.Environments`,
-`Ehos.Promotions` and the trust's context, in the step's pull requests
+Tests of the exchange, `EhosWeb.Plugs.APIAuth`, `Ehos.Authority`, `Ehos.Deployments`,
+`Ehos.Environments`, `Ehos.Promotions` and the trust's context, in the step's pull requests
 ([#530](https://github.com/EmpoweredHouse/eh-os/issues/530)). They use tokens signed by a test key
 served as GitHub's keys.
 
 - [FM-17](../TESTING.md#authority), tagged `evidence: "FM-17"`:
   - the deployment credential is refused by an application's verifier;
   - it is refused on the routes that admit workloads, and at renewal, userinfo and revocation;
-  - a workload's credential is refused on each route the identity uses.
+  - a workload's credential is refused on each route of `:deployment_identity_api`.
 - **Refused, each recorded with its reason:**
   - a token from another repository, or another repository under the same name;
   - a ref the trust does not accept, an environment it does not name, a ref not protected where
-    one is required;
-  - a forged signature, an expired token, a token for another audience, a token exchanged twice
-    (also on two nodes at once);
+    one is required, another workflow than the pinned one;
+  - a forged signature, an expired token, a token for another audience;
+  - a token exchanged twice, also on two nodes at once;
   - an event off the allow-list, `issue_comment` and `pull_request_target` among them;
-  - an actor not linked, or linked to a person without `ehos.application.deploy`;
-  - a GitHub account linked by a people manager alone, or by the person alone.
-- **The credential refused, each with 401 at the plug:**
-  - a production environment, another application's environment;
-  - a promotion's request and its approval;
-  - secrets, role bindings, trusts.
+  - an exchange without `resource` for a repository two applications trust;
+  - an actor not linked, or linked to a person without `ehos.application.deploy`.
+- **Linking refused:**
+  - a confirmation by the person themselves;
+  - a claim of an account no signed refusal names;
+  - a confirmation after the claim changed;
+  - a second person's link to an account already linked.
+- **The credential refused at the plug, with 403 and a row:**
+  - promotions and their approval;
+  - secrets, role bindings, trusts, templates;
+  - every route that admits workloads.
+- **The credential refused by `Ehos.Authority`, recorded:** a production environment, and another
+  application's environment, on the routes it may use.
+- **Fail closed:** a scope with a `deployment_identity` passed to a function that checks only
+  `scope.person` is refused, for every capability `Ehos.Authority` knows.
 - **The credential refused at once, not after ten minutes:**
   - after its trust is removed;
   - after its person is disabled;
+  - after its person's GitHub account is unlinked;
   - after its person loses `ehos.application.deploy`.
 - **Accepted:** an exchange creates an ephemeral environment, deploys a candidate there and removes
   it, each recorded with the person and the identity.
 - **Four eyes:** the person a candidate deployed through the identity is attributed to is refused as
   `self_approval` when approving its promotion.
-- **Keys:** a key GitHub withdraws stops being accepted after the next fetch; unknown `kid`s
-  arriving in a stream fetch at most once a minute.
-- **Bounded record:** a stream of refusals that match no trust writes one row a minute per reason
-  and repository, with its count.
+- **Keys:** a key GitHub withdraws stops being accepted after the next fetch. Unknown `kid`s
+  arriving in a stream fetch at most once a minute, and so does `Cache-Control: max-age=0`.
+- **Bounded:** a stream of tokens that match no trust, from many repositories, writes one row a
+  minute per reason on each node, and does not slow a trusted repository's exchange.
 
 Stage 8's closing test deploys a pull request's candidate from a GitHub Actions job with no stored
 secret, and sees the same credential refused production.
@@ -483,7 +578,8 @@ secret, and sees the same credential refused production.
 ### The grant
 
 - **RFC 8693 token exchange at `/oauth/token` (proposed).** The standard for trading one token for
-  another, used by Google's security token service. Its parameters say what is exchanged for what.
+  another, used by Google's security token service. Its parameters say what is exchanged for what,
+  and `resource` which application is meant.
 - **The JWT bearer grant (RFC 7523 §2.1).** Lost: also standard and a little shorter, but it is a
   client's assertion grant. It would make GitHub's token a client authentication, which it is not.
 - **An endpoint of EHOS's own** (`/api/v1/ci/sign-in`, as PyPI's trusted publishing has). Lost: it
@@ -492,8 +588,8 @@ secret, and sees the same credential refused production.
 ### Who a deployment is attributed to
 
 - **The GitHub account that started the run, linked to a person (proposed).** Four eyes excludes the
-  person whose push or action put the candidate on trial, as by hand. A person who leaves stops
-  deploying. Costs a link per developer.
+  person the run is attributed to, as by hand. A person who leaves stops deploying. Costs a link per
+  developer.
 - **The person who set the trust.** Lost: four eyes would then exclude the administrator, who did
   not push. The person who pushed, a process owner included, could approve their own candidate.
 - **No person: the identity alone**, four eyes excluding the promotion's requester only. Lost: a
@@ -502,23 +598,29 @@ secret, and sees the same credential refused production.
 
 ### How a GitHub account is linked to a person
 
-- **The person enters it and a people manager confirms it (proposed).** Neither can link an account
-  alone, so neither can deploy as someone else. No integration with GitHub beyond its tokens.
+- **Claimed by the person from a run GitHub signed, confirmed by a people manager who is not them
+  (proposed).** Neither can link an account alone, and the pair confirmed is one GitHub signed. No
+  integration with GitHub beyond its tokens.
+- **Typed by the person, confirmed by a people manager.** Lost: the confirmer would see a login the
+  person typed beside an id it may not belong to.
 - **A people manager alone.** Lost: a people manager with write access to a trusted repository
   could link their own GitHub account to a developer and deploy as them.
-- **The person alone.** Lost: a person could claim someone else's GitHub account first, and have
-  that person's pushes attributed to the claimant.
+- **The person alone.** Lost: a person could claim someone else's account from a run of theirs
+  that the person saw refused.
 - **Proved through a sign-in with GitHub.** The strongest proof that the account is the person's.
   Lost for now: every installation would register an OAuth application with GitHub and keep its
-  secret, for a link that two people confirming already makes hard to forge. A later record may add
-  it.
+  secret, for a link that two people confirming a signed pair already makes hard to forge. A later
+  record may add it.
 
-### The principal's kind, and how the credential names the person
+### The principal's kind, and where the person it acts for is kept
 
-- **A kind of its own, one per trust, `sub` the identity and the person in a claim of EHOS's own
-  (proposed).** Nobody can bind it a role. A check that knows nothing of it refuses it.
+- **A kind of its own, one per trust, `sub` the identity, the person in a claim and in a field of
+  the scope that no existing check reads (proposed).** Every check written before it refuses it,
+  and one rule in `Ehos.Authority` allows it where it may act (driver 5).
 - **RFC 8693's `sub` the person and `act` the identity.** Lost: the standard shape, but every
-  existing check would take the pipeline for the person.
+  existing check reads `sub` as the caller and would take the pipeline for the person.
+- **The person in the scope's `person`, with the identity beside it.** Lost: every context that was
+  not taught the new field would decide as for the person, with all of the person's authority.
 - **A workload of the application.** Lost: the runtime and the deployment credential would share a
   principal, against FM-17.
 - **An agent of the person** ([D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)).
@@ -538,7 +640,7 @@ secret, and sees the same credential refused production.
 ## More information
 
 Decided under [#530](https://github.com/EmpoweredHouse/eh-os/issues/530), Stage 8's step 5. The
-questions this record answers, who answered each, and the review that changed it are comments
+questions this record answers, who answered each, and the reviews that changed it are comments
 there.
 
 - GitHub's description of the token and its claims:
