@@ -25,7 +25,7 @@ gives the quota and what is requested against it.
 Until now the governance plane has read nothing from the cluster but EHOS objects.
 [D-26](0026-one-image-two-roles.md) gives it a service account that "may write only EHOS objects".
 [D-55](0055-operator-realises-environments-and-deployments.md) narrows its `Role` to the three EHOS
-kinds in `ehos-system`. [ARCHITECTURE.md](../ARCHITECTURE.md) states it as a property: "The
+kinds in `ehos-system`. [ARCHITECTURE.md](../architecture/ARCHITECTURE-legacy.md) states it as a property: "The
 governance plane touches no infrastructure". The governance plane is the part facing the world. It
 serves the console, the API and agents, so whatever its token may do, a compromise of it may do
 too. Showing usage means someone reads the cluster. This record decides who, and what the governance

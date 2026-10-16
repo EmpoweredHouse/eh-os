@@ -23,7 +23,7 @@ which is arm64 only, so the published image cannot run there at all. And develop
 silicon already run an arm64 image: `mix ehos.cluster deploy` builds with plain `docker build`, so
 the local cluster gets the host's architecture, which is not the one CI tests and publishes.
 
-The image is identified by digest everywhere ([ARCHITECTURE.md §5.5](../ARCHITECTURE.md),
+The image is identified by digest everywhere ([ARCHITECTURE.md §5.5](../architecture/ARCHITECTURE-legacy.md),
 [D-28](0028-cluster-api.md), [D-53](0053-stage-5-deploys-to-production-without-a-trial.md)), so how
 two architectures share one identity has to be decided, not left to the build tool's defaults.
 

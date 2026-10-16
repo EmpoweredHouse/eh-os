@@ -94,15 +94,18 @@ Nothing is tried in production first. Someone who may deploy the application dep
 **ephemeral environment** that belongs to the application, made from an **environment template**
 and taken down whole when it expires
 ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)).
-EHOS decides each **deployment** before it happens: whether the application asks for more than it
-may have, and whether it collides with what is already in force. There it runs as a **candidate**,
-and EHOS hands back a link to try it.
+EHOS decides each **deployment** before it happens, and records the decision either way: whether
+the person may deploy there, whether a manifest that asks for new authority is also registered by
+someone who may, whether each of its needs is met by a **resource binding**, and whether its names
+and addresses are its own. There it runs as a **candidate**, and EHOS hands back a link to try it.
 
 Production is reached only by **promotion**
 ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)):
 the same digest and manifest as a candidate, requested by someone who may deploy and approved by the
 application's process owner, who by default may be neither the candidate's deployer nor its
-requester. Rolling back is promoting a candidate built from the earlier version.
+requester. Rolling back is promoting a candidate built from the earlier version. Promotion is
+being built: production already refuses a deployment that is not a promotion, and CI does not
+yet deploy with an identity of its own.
 [Operation](architecture/operation.md) holds the rest: environments, resources, secrets, the
 operator, and the identity CI will deploy with.
 
@@ -204,6 +207,7 @@ banner listing what in it is known to be wrong.
 | What a word means | [glossary.md](architecture/glossary.md) |
 | Why a choice was made, and what it beat | [adr/](adr/README.md) from D-24, [ADR.md](ADR.md#decisions) for D-01 to D-23 |
 | What is still undecided, and what it blocks | [ADR.md](ADR.md#known-gaps) |
+| What could turn out to be untrue | [ADR.md](ADR.md#bets) |
 | The product, its users and their jobs | [VISION.md](VISION.md) |
 | What must be true to deliver it | [REQUIREMENTS.md](REQUIREMENTS.md) |
 | How each property and requirement is proven | [TESTING.md](TESTING.md), and [evidence/](evidence/) for what has been |

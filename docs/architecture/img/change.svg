@@ -39,7 +39,8 @@
   </defs>
   <rect class="bg" width="100%" height="100%"/>
   <rect class="zone" x="40" y="40" width="960" height="84" rx="8"/>
-  <text class="zlabel" x="52" y="60">DEVELOPER</text>
+  <text class="zlabel" x="52" y="60">DEVELOPER, OR</text>
+  <text class="zlabel" x="52" y="72">WHOEVER MAY DEPLOY</text>
   <rect class="zone" x="40" y="130" width="960" height="84" rx="8"/>
   <text class="zlabel" x="52" y="150">CI</text>
   <rect class="zone" x="40" y="220" width="960" height="84" rx="8"/>
@@ -112,7 +113,7 @@
     <text class="keyt" x="60" y="474">CI builds the image from that commit and pins it by its digest.</text>
     <circle class="badge" cx="46" cy="492" r="6"/>
     <text class="badget" x="46" y="495" text-anchor="middle">3</text>
-    <text class="keyt" x="60" y="496">Someone who may deploy deploys it to the application's ephemeral environment.</text>
+    <text class="keyt" x="60" y="496">EHOS decides its deployment to the application's ephemeral environment.</text>
     <circle class="badge" cx="46" cy="514" r="6"/>
     <text class="badget" x="46" y="517" text-anchor="middle">4</text>
     <text class="keyt" x="60" y="518">It runs there as a candidate, and EHOS hands back a link to try it.</text>

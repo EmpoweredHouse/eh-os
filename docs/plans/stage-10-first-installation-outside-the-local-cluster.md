@@ -222,7 +222,7 @@ What changes:
 A virtual machine on AWS or GCP is still one server, with k3s and everything EHOS needs running on
 it: PostgreSQL through CloudNativePG, Kubernetes Secrets, cert-manager, Traefik. The architecture
 also allows a cloud's managed services in their place ([D-23](../ADR.md#d-23): "a managed cluster
-in a cloud"; [ARCHITECTURE.md](../ARCHITECTURE.md), the runtime provider "differing only in
+in a cloud"; [ARCHITECTURE.md](../architecture/ARCHITECTURE-legacy.md), the runtime provider "differing only in
 bindings"), one at a time, each a resource of the same OpenTofu module. For GCP, which the user
 knows best (7 October 2026), how far each is today:
 

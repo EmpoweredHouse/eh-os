@@ -9,7 +9,7 @@ consulted: [the pilot context diagram recorded on #519; the diagram-design skill
 
 ## Context and problem statement
 
-[ARCHITECTURE.md](../ARCHITECTURE.md) holds 20 Mermaid diagrams. GitHub renders them, and their
+[ARCHITECTURE.md](../architecture/ARCHITECTURE-legacy.md) holds 20 Mermaid diagrams. GitHub renders them, and their
 source is text, but:
 
 - **Mermaid's renderer chooses the layout.** The context diagram in "Where the pieces physically

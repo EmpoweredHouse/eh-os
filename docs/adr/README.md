@@ -38,8 +38,8 @@ template and reads the section below for what is this repository's.
 - **What a Confirmation cites.** A test by its ID in [TESTING.md](../TESTING.md) (`FM-xx`, `P-x`)
   where it has one.
 - **How to link.** Relative paths within the repository (`../ADR.md#d-07`,
-  `../ARCHITECTURE.md#64-when-something-breaks`, `../TESTING.md#authority`); another repository by
-  its GitHub URL.
+  `../architecture/evidence/when-something-breaks.md`, `../TESTING.md#authority`); another
+  repository by its GitHub URL.
 - **What follows a new record.** A row in "The records" below; a row in the decisions table of
   [ADR.md](../ADR.md#decisions), after the last `D-xx` row, linking the file; and every relative
   link in the record and in both rows checked before the pull request, since `mix ehos.docs.check`

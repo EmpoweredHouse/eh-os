@@ -897,8 +897,8 @@ defmodule Ehos.Dev.Diagrams do
 
   @doc """
   What the pages get wrong about the diagrams: an image a page links that does not exist, an
-  output no page links, a Mermaid block in any page but the top one, which keeps its own until
-  it is rewritten.
+  output no page links, a Mermaid block in any page but the old document,
+  `docs/architecture/ARCHITECTURE-legacy.md`, which keeps its own until it is retired.
   """
   @spec page_problems([Path.t()], Path.t()) :: [String.t()]
   # This repository's pages and outputs, or a test's, never a path from a request.
