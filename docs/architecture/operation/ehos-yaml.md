@@ -39,7 +39,8 @@ application manifest, keeping every key and its value, and the deployment carrie
 | Reading the people directory | A workload principal EHOS makes for it, which reads only while a people agreement stands ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | — |
 | A seed | Run in an ephemeral environment only, after the migrations ([ephemeral environments](ephemeral-environments.md)) | Never: elsewhere EHOS leaves it out, and the operator refuses a deployment that carries one |
 
-Every refusal here happens when the deployment is decided, before anything reaches the cluster
+EHOS's refusals here happen when the deployment is decided, before anything reaches the cluster; the
+operator's refusal of a seed is a second guard behind them
 ([a deployment and its lifecycle](deployment-lifecycle.md)).
 
 ## Its versions

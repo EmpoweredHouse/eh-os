@@ -73,7 +73,7 @@ the environment template's defaults among them ([secrets](secrets.md)).
 - **`ehosctl` cannot make one from an environment template, extend one, remove one, or keep
   environment templates**; the console and EHOS's API can
   ([EmpoweredHouse/ehos-tools#224](https://github.com/EmpoweredHouse/ehos-tools/issues/224), and
-  EmpoweredHouse/ehos-tools#256, open, for making, extending and removing one).
+  [EmpoweredHouse/ehos-tools#256](https://github.com/EmpoweredHouse/ehos-tools/pull/256), open, for making, extending and removing one).
 - **The `trial` instance's pods can reach the production instance's**, inside the data's namespace;
   the line between them holds by credentials alone there
   ([#523](https://github.com/EmpoweredHouse/eh-os/issues/523)).

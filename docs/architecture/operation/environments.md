@@ -47,7 +47,7 @@ refused, an expiry included.
 **A production environment** is removed only by someone holding `ehos.environment.remove_production`,
 which only the administrator of the whole platform holds ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)), and only once nothing names it:
 no role binding, no version of a manifest in force, no resource binding, no deployment that may be in
-force ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)), no secret, and no promotion waiting ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+force ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)), no secret ([#503](https://github.com/EmpoweredHouse/eh-os/issues/503)), and no promotion waiting ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
 
 **An application's ephemeral environment** is taken down whole ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)), by a person who may deploy
 the application, by its pipeline, or by EHOS when it expires:
@@ -56,7 +56,8 @@ the application, by its pipeline, or by EHOS when it expires:
    its role bindings, sign-in and people agreements, versions in force and secrets' rows are
    deleted, its environment object is deleted, and its row is marked removed.
 2. After that commits, its deployments' objects are deleted, each found by the deployment it names,
-   never by a name that may come back, and its secrets' values are purged from OpenBao ([D-101](../../adr/0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md)).
+   never by a name that may come back ([D-101](../../adr/0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md)), and its secrets' values are purged from OpenBao
+   ([#503](https://github.com/EmpoweredHouse/eh-os/issues/503)).
 3. The operator drops its data: each application's schema and roles on the non-production resource.
    It drops data only when the environment's object says it is ephemeral and the database role was
    made to be dropped. A resource binding keeps the schema's name until the data is gone.
@@ -67,8 +68,8 @@ whole platform, only once nothing names it, and it never expires.
 
 Production's data is guarded by EHOS's code twice: the governance plane never asks for it to be
 dropped, and the operator refuses to drop it. The drop itself is a job the operator runs, as the
-schema's owner role, which no admission policy sees; an admission policy refuses only deleting a
-database role not made to be dropped.
+schema's owner role, which no admission policy sees; admission policies refuse only deleting a
+database role not made to be dropped, and asking CloudNativePG to drop a schema.
 
 **What stays.** A removed environment keeps its row, so the record keeps naming it, and its name is
 free again once its objects are gone ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)). A credential issued for the old environment names it

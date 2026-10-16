@@ -85,7 +85,7 @@ at once instead, as the chart's README says
 
 Each then holds a credential of the same kind, ten minutes long, for EHOS's API
 ([who can act](principals.md)). EHOS's API admits a deployment identity's credential only on the
-routes that make, read, extend and remove an environment, deploy to it and list what was deployed
+routes that make, read, extend and remove an environment, preview and make a deployment there, list what was deployed
 there, and `GET /api/v1`, which says which EHOS this is and what it accepts. On them it reaches only its application's
 ephemeral environments. Every other route refuses it as a pipeline's
 ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)).

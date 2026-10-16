@@ -110,7 +110,7 @@ requester. Rolling back is promoting a candidate built from the earlier version.
 the trial: nothing yet checks that the image serves what its manifest declares. A pipeline may
 deploy candidates as its application's **deployment identity**, with no stored secret
 ([D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)),
-though `ehosctl` and the application template do not use it yet.
+though the application template's pipeline does not use it yet.
 [Operation](architecture/operation.md) holds the rest: environments, resources, secrets, the
 operator, logs and certificates.
 

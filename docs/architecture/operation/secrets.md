@@ -65,7 +65,7 @@ rotation in production needs no promotion: it keeps the promoted image and chang
 | The operator | Every value of every application, in OpenBao and in every environment's namespace |
 | A compromised governance plane | Every value, by deploying a workload that is given it ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)); it can also overwrite or delete any value |
 | The installation administrator | Every value: they hold OpenBao's seal key and its administration, and the cluster's own access |
-| Whoever holds a backup | Every value in it: of the cluster's store, or of OpenBao's volume with its seal key |
+| Whoever holds a backup | Every value in it: of the cluster's store, with k3s's key on a server, or of OpenBao's volume with its seal key |
 | Whoever may read an application's logs | A value the application writes to its output; only keys shaped like credentials are dropped ([logs and telemetry](logs-and-telemetry.md)) |
 
 ## What is recorded

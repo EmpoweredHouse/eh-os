@@ -64,8 +64,8 @@ environment a pod belongs to.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
-- **The governance plane and the operator have no network rule of their own.** They reach
-  anything, and any pod whose traffic is not denied reaches the governance plane's ports directly
+- **The governance plane and the operator have no network rule of their own.** Nothing
+  limits what they reach out to, and any pod whose traffic is not denied reaches the governance plane's ports directly
   ([#128](https://github.com/EmpoweredHouse/eh-os/issues/128)).
 
 ## What a compromised one reaches
@@ -75,7 +75,7 @@ environment a pod belongs to.
   application's data and secrets ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record, and no installation
   keeps the cluster's audit log that would show them
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
-- **A compromised operator** reads every secret and every database password, in OpenBao and in
+- **A compromised operator** reads every secret and every application's database password, in OpenBao and in
   every environment's namespace, and so reads, changes or drops every application's data,
   production's included. It can remove every environment's namespace. Admission does not check
   what its network rules, workloads or jobs inside an environment do, nor which password secret a

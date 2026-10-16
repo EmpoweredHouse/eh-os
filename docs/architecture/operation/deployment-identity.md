@@ -11,9 +11,9 @@ ephemeral environments ([D-110](../../adr/0110-a-pipeline-deploys-as-its-applica
 ([who can act](../authority/principals.md#a-pipeline-that-deploys)).
 
 What runs today: everything on EHOS's side, from the trust to the API admitting the credential.
-`ehosctl` cannot yet set a trust or run the exchange, and the application template's pipeline does
-not use one
-([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)).
+`ehosctl`'s commands for trusts, GitHub accounts and the exchange in a job are merged and in no
+release yet ([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)); the application template's pipeline
+does not use them yet, and no pipeline has yet deployed this way to a real installation.
 
 ## A trust
 
@@ -23,7 +23,7 @@ ids, so a repository moved to another owner, or deleted and made again under the
 stranger to it; a renamed one keeps its ids, and its trust. It may narrow what it accepts: the refs, GitHub's environments, only protected refs, one
 workflow. A trust is never edited, only removed and set again, and a removed one keeps its row.
 
-Setting a trust needs more than binding a role does, because it decides which code acts for everyone who
+Setting a trust needs deploying as well as managing role bindings, because it decides which code acts for everyone who
 pushes to that repository.
 
 ## The exchange
@@ -49,7 +49,8 @@ person who manages people, not they, confirms the claim. Either may remove the l
   secret's value through the API, or a role binding. Where its person holds
   `ehos.application.register`, it may also put a changed authority in force with a deployment
   there. The environments it makes are named after the application; a name being taken can still
-  tell it of another application's whose name starts the same way
+  tell it of any environment whose name begins with its application's, another application's or a
+  production one
   ([#563](https://github.com/EmpoweredHouse/eh-os/issues/563)).
 - **Never beyond its person.** On each call EHOS checks again that the trust stands, that the person
   is not disabled, is still linked to the account and still may deploy the application. The first

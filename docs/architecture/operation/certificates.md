@@ -19,8 +19,8 @@ others are mounted from where they are kept ([D-59](../../adr/0059-cert-manager-
 | **The installation's own** | The console's address, and each application's address in each environment ([D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)) | People's browsers and `ehosctl`, once they trust it; workloads, which are given it |
 | **The data authority** | The certificate of each PostgreSQL instance that holds applications' data ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)) | Workloads, which verify their database with it |
 | **OpenBao's own** | OpenBao's server certificate | The governance plane and the operator |
-| **CloudNativePG's** | EHOS's own database's server certificate, when the chart runs it ([D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md)) | The governance plane |
-| **CloudNativePG's client authority**, one per data instance | The replication certificate, which the instance admits and which reaches all of its data | The instance; its key is kept in the data's namespace |
+| **CloudNativePG's**, for EHOS's own database when the chart runs it | Its server certificate, and the replication certificate it admits, which reaches all of EHOS's data ([D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md)) | The governance plane; its key is kept in EHOS's namespace |
+| **CloudNativePG's**, one per data instance | The replication certificate the instance admits, which reaches all of its data | The instance; its key is kept in the data's namespace |
 
 The installation's own authority is constrained by name: it may sign only names under the
 installation's own, and no address by number. A policy in the cluster narrows it again: the console's
@@ -41,18 +41,22 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
 
 - The authorities' private keys are Kubernetes secrets, in cert-manager's namespace, EHOS's own or
   the data's. Neither the governance plane nor the operator reads them; cert-manager's controller
-  reads every one of them, and cert-manager and trust-manager the keys in cert-manager's namespace
+  reads every one of them, cert-manager and trust-manager the keys in cert-manager's namespace, and
+  CloudNativePG's operator the keys of the authorities it made
   ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)). The client authority's key alone reaches all of an instance's data.
 - Anyone the cluster lets make an issuer in cert-manager's namespace, or an issuer for the whole
   cluster, can sign with the data authority, or with the installation's own within its name
-  constraint but outside the policy that narrows it; nothing but the cluster's own permissions guards that.
+  constraint but outside the policy that narrows it. Anyone who may ask for a certificate in EHOS's
+  namespace can have one signed by OpenBao's, which no policy narrows, and anyone who may in the
+  data's namespace by the data authority. Nothing but the cluster's own permissions guards that.
 - The installation administrator holds all of them, with the cluster's own access.
 
 ## What is not TLS
 
 TLS ends at the ingress controller. From there to each workload and to the console, from a workload
-to the log collector, and from the collector and the governance plane to the log store, traffic is
-plain HTTP inside the cluster, the log store's password included. On one server it never leaves the
+to the log collector, from the collector and the governance plane to the log store, and from the
+collector to a destination for traces bound inside the cluster over HTTP, traffic is plain HTTP, the
+log store's password and the destination's credential included. On one server it never leaves the
 machine; on several it would cross the network
 ([#562](https://github.com/EmpoweredHouse/eh-os/issues/562)).
 
@@ -65,7 +69,7 @@ machine; on several it would cross the network
   ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
 
 Which workloads are reachable from outside is decided by their public entries, one address each
-([D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)); what carries a caller's identity to a command, and any gateway in front of it, is still
+([D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)); what carries a caller's identity to a command, and any gateway in front of it, is still
 open ([G-19](../../ADR.md#g-19)).
 
 ## Where the detail is

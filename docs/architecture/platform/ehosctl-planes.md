@@ -26,7 +26,7 @@ can read, and each ten-minute credential it renews is decided again from the per
 The console lists each terminal signed in, and it can be signed out from there.
 
 Machines never sign in this way. A pipeline deploys as its application's deployment identity
-instead, which `ehosctl` does not use yet
+instead, through `ehosctl` in its job, from `ehosctl`'s next release
 ([a deployment's own identity](../operation/deployment-identity.md)).
 
 ## The platform plane
