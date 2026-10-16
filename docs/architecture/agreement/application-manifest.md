@@ -26,7 +26,7 @@ application is deployed, or alone, to register a version ahead of a deployment.
   from the sender ([D-38](../../adr/0038-manifest-schema-and-digest.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)):
   - the **manifest digest**, of the whole document, which names the version;
   - the **authority digest**, of its authority as a review shows it: the application's name, its
-    capabilities and its roles, with their labels. Two versions that differ only in what the
+    capabilities and its roles, as a review lists them. Two versions that differ only in what the
     workload runs with, its ports, its health or its database, share it.
 - **Keeps every version.** A version is never deleted, so the record keeps naming what was in force.
 - **Puts one version in force in each environment.** A deployment puts its manifest's version in
@@ -39,8 +39,8 @@ application is deployed, or alone, to register a version ahead of a deployment.
 Submitting a version needs `ehos.application.register` on the application, or on the whole
 platform for a new application. Putting a version in force needs it in that environment, and so does
 a deployment whose authority digest differs from the one in force, a first one included. The
-application's administrators and the administrator of the whole platform hold it; the platform
-operator role does not, and a pipeline holds it in its application's ephemeral environments while
+application's administrators and the administrator role hold it; the platform operator role does
+not, and a pipeline holds it in its application's ephemeral environments while
 its person does. A deployment that keeps the authority digest stores its version and puts it in
 force with `ehos.application.deploy` alone.
 

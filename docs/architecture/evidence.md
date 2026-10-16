@@ -25,9 +25,9 @@ its own log. Whom a finding is for is declared with each process; delivering it 
   happened" apart from "not yet" and from "failing" ([D-13](../ADR.md#d-13)).
 - **A finding goes to a role, never a build.** Each process names the role accountable for it
   ([D-06](../ADR.md#d-06), [D-18](../ADR.md#d-18)).
-- **What runs keeps running.** When the governance plane, the operator or OpenBao stops, running
-  applications keep serving; a person already signed in keeps working until their credential
-  expires, and signing in and every change stop ([D-14](../ADR.md#d-14)).
+- **What runs keeps running.** When a part of EHOS stops, running applications keep serving. When
+  the governance plane stops, signing in and every change stop too, and a person already signed in
+  keeps what their credential grants until it expires ([D-14](../ADR.md#d-14)).
 
 ## What it does not protect against
 
@@ -37,13 +37,13 @@ its own log. Whom a finding is for is declared with each process; delivering it 
 - **What the cluster does.** No installation keeps the cluster's audit log, so a change made there,
   outside EHOS, is recorded nowhere ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **Rows added in someone's name.** EHOS's running server may add any row, so whoever runs code in
-  it can record an act under any person.
+  it can record an act under any person ([#571](https://github.com/EmpoweredHouse/eh-os/issues/571)).
 - **A person's data kept for good.** EHOS keeps every person's address and every act of theirs, and
   has no way to erase them; an application can erase a person's personal fields from its facts
   ([#570](https://github.com/EmpoweredHouse/eh-os/issues/570)).
 - **An application's log rewritten.** Its triggers refuse the running code, but every start runs the
   application's migrations, from its own image, as the schema's owner, who can drop them; so can
-  anyone who may deploy it
+  any image deployed there, in production only through an approved promotion
   ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
 - **A loss.** Nothing backs up EHOS's database or an application's yet
   ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); a lost server is a lost record.

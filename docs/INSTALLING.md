@@ -318,8 +318,8 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   the tunnel. Do not *stop* the instance in Oracle's console: starting it again needs free capacity,
   as making it does.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
-  in until their credential expires, at most about ten minutes; nobody can sign in again, and
-  nothing can be deployed until it is back.
+  in, for what their credential grants until it expires; nobody can sign in again, and nothing can
+  be deployed until it is back.
 - **Upgrades**: EHOS with `ehosctl upgrade`, to the newest release or `--to <version>`. It prints
   the notes of every release on the way first, refuses to go back to an older version without
   `--allow-downgrade`, since migrations do not run backwards, and asks before a release that changes

@@ -24,9 +24,9 @@ reads the contract itself.
   the manifest, and checks their names; who holds them is EHOS's to decide, and refusing a call is
   the application's ([what a contract declares](agreement/contract-declarations.md)).
 - **What grants is kept apart from the rest.** A manifest's authority digest covers only what a
-  review shows of its authority: its name, capabilities and roles, with their labels. Submitting a
+  review shows of its authority: its name, capabilities and roles, with their labels and principals. Submitting a
   version, or putting one in force, needs `ehos.application.register`; a deployment needs it beside
-  deploying only when that digest changes ([D-76](../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)).
+  deploying only when that digest changes ([D-52](../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-76](../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)).
 - **A person is the gate.** The target is that the process owner approves what was agreed before it
   is built ([D-06](../ADR.md#d-06)); what runs today records only their approval of a promotion.
 

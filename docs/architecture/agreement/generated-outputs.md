@@ -28,7 +28,7 @@ Computed from the compiled contract while the application runs:
 - **its API's description**, as OpenAPI, and the facts it publishes, as AsyncAPI;
 - **the model and its graph**, for tools that draw the process.
 
-The contract is also written as pages when a developer asks for them: for developers, and for the
+The contract is also written as pages, the one output made only when a developer asks: for developers, and for the
 process owner in their own words.
 
 The routes a command, a query and a recording are reached at are derived from the contract too.
@@ -54,8 +54,8 @@ specifications with its manifest yet, which is the verification a promotion stil
 ## Where what runs falls short
 
 - **Regenerating is not checked in an application.** Nothing derived is committed, so there is
-  nothing to compare; eh-os-contract can check its pages are current, and an application from the
-  template does not ask it to.
+  nothing to compare; eh-os-contract can check its pages are current, and an application made by
+  the application template does not ask it to.
 - **The application template does not serve the API descriptions**; an application that wants them
   mounts eh-os-contract's web package itself.
 

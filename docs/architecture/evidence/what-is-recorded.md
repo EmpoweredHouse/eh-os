@@ -12,8 +12,9 @@ reads the other's ([D-39](../../adr/0039-audit-record-of-platform-decisions.md),
 
 ## EHOS's audit record
 
-Every decision EHOS takes is one row, but for a fault that answers with an error before its row is
-written ([#57](https://github.com/EmpoweredHouse/eh-os/issues/57),
+Each decision EHOS records is one row ([what it leaves out](../authority/enforcement-points.md#what-is-recorded),
+a fault that answers before its row is written among it,
+[#57](https://github.com/EmpoweredHouse/eh-os/issues/57),
 [#518](https://github.com/EmpoweredHouse/eh-os/issues/518)): who asked, through which surface, what was asked, which
 capability it needed, whether it was allowed and, if not, why ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). An allowed change is
 written in the same transaction as the change, so neither stands without the other; a refusal is
@@ -22,11 +23,13 @@ rotation, is recorded under no principal, and so is what the installation admini
 the server; a pipeline's acts name the pipeline and the person it acted for.
 
 Reads are recorded when they are refused, and reading logs is recorded either way. Text a caller
-sent is cut to a short length, and a row stores no email address; it is shown with the current
-address of each person it names ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)).
+sent is cut to a short length, and a row keeps no address from an email change or a sign-in, though
+an invitation's row keeps the address invited; a row is shown with the current address of each
+person it names ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)).
 Where refusals could come in a flood, from a pipeline's token exchanges for example, each governance
 node counts them and records one row a minute for each reason, with the count; a pipeline's
-credential refused on a route past a limit a minute is neither recorded nor counted. Other refusals
+credential refused on a route it may not call is a row up to a limit a minute, and past it is
+neither recorded nor counted. Other refusals
 are not bounded so: some write a row for every call
 ([#236](https://github.com/EmpoweredHouse/eh-os/issues/236))
 ([where a permission stops something](../authority/enforcement-points.md#what-is-recorded), which
@@ -37,8 +40,10 @@ their own acts, and their agents', on their activity page, which needs no capabi
 
 **How it is protected.** EHOS's running server connects to its database as a role that may add rows
 and never change or delete them, and triggers refuse it again ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). That is all: the database's
-owner can drop the triggers and rewrite rows, and nothing afterwards would show it; and since the
-server may add any row, whoever runs code in it can record an act under any person ([G-21](../../ADR.md#g-21)). Every
+owner can drop the triggers and rewrite rows, and nothing afterwards would show it
+([G-21](../../ADR.md#g-21)); and since the
+server may add any row, whoever runs code in it can record an act under any person
+([#571](https://github.com/EmpoweredHouse/eh-os/issues/571)). Every
 start of a governance plane pod runs its migrations, from the same image, as that owner
 ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)), and whoever can reach the database
 with the cluster's own access can too.
@@ -54,7 +59,8 @@ Inside the application, in its own database, eh-os-contract keeps:
 - **its log of facts**, every fact with the command that caused it, who acted, and the version of
   the contract that recorded it, written in the same transaction as the change ([D-03](../../ADR.md#d-03)); its
   triggers refuse a change to it from the application's running code, though every start runs the
-  application's migrations, from its own image, as the schema's owner, who can drop them;
+  application's migrations, from its own image, as the schema's owner, who can drop them, and so can
+  any image deployed there, in production only through an approved promotion;
 - **what became of each command**: accepted, refused by a rule, or failed;
 - **each decision on a call** to it from a caller whose credential it verified, allowed or refused,
   with the capability and the contract's version, written before the call goes on; a credential that

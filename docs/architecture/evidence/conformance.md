@@ -28,8 +28,9 @@ For a contract or a process, over a period, from the application's own database:
 - **for a process**: each run, how long it took against its deadline, and each promise as kept,
   broken, still open, or suspended because an outside system it depends on was down.
 
-Each report says which version of the engine computed it, and a contract's report which versions of
-the contract its facts came from, so two reports can be told apart ([G-12](../../ADR.md#g-12)).
+Each report says which version of the engine computed it, and a contract's report the contract's
+version in force and how many of its facts came from earlier versions, so two reports can be told
+apart ([G-12](../../ADR.md#g-12)).
 
 ## Where it runs
 
