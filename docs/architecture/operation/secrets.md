@@ -50,8 +50,7 @@ written to EHOS's record. Listing a secret's name and versions needs that capabi
 2. **The operator reads those versions** from OpenBao and writes them into one cluster secret,
    which is never changed, in the environment's namespace.
 3. **The workload gets each value as an environment variable at start**, its migrations and seed
-   included. A running workload keeps
-   its values while OpenBao is down.
+   included. A running workload keeps its values while OpenBao is down.
 
 **Setting a new value rolls the deployments that use it.** A version can be pinned instead. A
 rotation in production needs no promotion: it keeps the promoted image and changes only the value

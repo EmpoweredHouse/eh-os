@@ -7,9 +7,11 @@
 **Known gaps:** [G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3), [G-9](../../ADR.md#g-9)
 
 A command is decided entirely inside the application, by eh-os-contract's engine, from the
-credential the caller presents. EHOS issued that credential and never sees the command.
+credential the caller presents. EHOS issued that credential and takes no part in deciding; what the
+application logs of a request reaches the log store EHOS keeps
+([logs and telemetry](../operation/logs-and-telemetry.md)).
 
-![Inside an application: a request with a credential is checked against EHOS's keys, the engine decides who may and records the decision, the hand-written decision checks the contract's rules, and the facts are written to the application's log in one transaction; reactions follow after it commits; numbered connectors for each step](../img/command.svg)
+![Inside an application: a request with a credential is checked against EHOS's keys, the engine decides who may and records the decision, the hand-written decision checks the contract's rules, and the facts are written to the application's log in one transaction; reactions run in the transaction or after it commits; numbered connectors for each step](../img/command.svg)
 
 ## From a request to a fact
 
@@ -20,20 +22,22 @@ credential the caller presents. EHOS issued that credential and never sees the c
    without a record ([D-34](../../adr/0034-verifier-in-ehos-contract.md); [credentials and keys](../authority/credentials-and-keys.md)).
 3. **Who may.** The engine asks whether the credential grants this capability, and narrows it to
    rows where the contract says so. Every answer, allowed or refused, is a row in the application's
-   own record before anything else happens ([D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)). The engine checks the answer again, so the
-   application's code can narrow a grant but never widen it.
+   own record, written by eh-os-contract's verifier, before anything else happens ([D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)). The engine checks the answer again, so the
+   authorizer the application configures can narrow a grant but never widen it.
 4. **What the fields say.** The fields are checked against the contract; a command that creates
-   something must carry a key that makes repeating it safe, and a repeat returns the first outcome.
+   something with an identity the engine generates must carry a key that makes repeating it safe,
+   and a repeat of an accepted command returns its first outcome.
 5. **What the rules say.** The engine reads the unit's history, folds it into its state, and calls
    the decision a person wrote. The decision returns the facts it would record, or the rule that
    refuses the command. A fact the command does not declare, or a rule the contract does not name, is
-   a defect: nothing is written.
+   a defect: nothing is appended.
 6. **One transaction.** The facts are appended to the application's log, each with the command that
    caused it, who acted and the contract's version, and what became of the command is recorded with
    them ([D-03](../../ADR.md#d-03)). Two commands on the same thing at once cannot both win: the second is tried again.
-7. **After it commits**, the reactions the contract declares run: read models are updated, policies
-   issue further commands, effects on outside systems are queued and retried, and what the
-   application publishes is handed to the relay.
+7. **Reactions.** Those the contract runs in the transaction run before it commits: read models
+   updated, policies issuing further commands, effects whose failure undoes everything. The rest run
+   after it commits: effects on outside systems retried as jobs, reactions that follow the log, and
+   what the application publishes, handed to the relay.
 
 A command refused for who is calling, or by a rule, changes nothing. A command that fails on a
 defect leaves a record that it failed, never its message.
@@ -59,7 +63,7 @@ row.
   ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
 - **A credential copied.** It is a bearer token: whoever holds it acts as its person, in that
   application and environment, until it expires.
-- **A flood of commands.** Nothing limits how many a caller sends.
+- **A flood of commands.** Nothing limits how many a caller sends ([G-19](../../ADR.md#g-19)).
 
 ## Where what runs falls short
 
@@ -70,7 +74,7 @@ row.
   not designed beyond pages using that person's own credential ([G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3)).
 - **What is published reaches nowhere** outside the application yet
   ([how a fact crosses a boundary](../system/fact-delivery.md)).
-- **The log as what is published from** is the shape of
+- **The application's log as what is published from** is the shape of
   [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed, not of
   D-03's separate outbox.
 

@@ -2,7 +2,7 @@
 
 **Maturity:** [Open](../../ADR.md#g-16) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** none yet
+**Records:** none yet; [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed, assesses the candidates
 
 **Gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
 
@@ -27,7 +27,7 @@ EHOS holds everywhere:
 - **The transport.** Two remain: calls between the applications' relays over HTTP, which needs an
   identity for one application calling another ([G-2](../../ADR.md#g-2)) and the work a broker does written by hand,
   or NATS JetStream, which brings durable subscriptions, recognises repeats and refuses by account,
-  at the cost of one more stateful part in the installation. Each waits for a record of its own.
+  at the cost of one more stateful part in the installation. The choice waits for a record of its own.
 - **Where a run across applications is seen.** Each application keeps its own log, and a run across
   several is followed by its correlation; how EHOS would assemble that view without any application's
   data crossing to it is open ([G-14](../../ADR.md#g-14)).

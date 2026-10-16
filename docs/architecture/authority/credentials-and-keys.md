@@ -80,8 +80,9 @@ at once instead, as the chart's README says
 
 - **A person** signs in through EHOS, in a browser or from `ehosctl`.
 - **A workload principal** proves itself with a private key of its own, which the operator makes
-  for it and gives to its serving container; the governance plane knows only the public half, and
-  the operator and the installation administrator can read the private one.
+  for it and gives to its serving container; the governance plane knows only the public half; the
+  operator, the installation administrator and the controllers that read every secret in the cluster
+  can read the private one ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)).
 - **A deployment identity** presents a token GitHub Actions signed for its run.
 
 Each then holds a credential of the same kind, ten minutes long, for EHOS's API

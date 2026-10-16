@@ -15,8 +15,8 @@ fact crosses between two applications on EHOS.
 ## The design proposed
 
 - **Publishing.** A contract declares each fact it publishes, under a name that starts with the
-  application's and carries a version, with the fields that make a repeat recognisable. Nothing
-  personal is published.
+  application's and carries a version, with the fields, if any, that make a repeat recognisable.
+  No field declared personal is published.
 - **Subscribing.** Another application's contract declares the name it subscribes to and the policy
   that reacts to it.
 - **What EHOS keeps.** The manifest says what an application publishes and subscribes to; a
@@ -37,7 +37,7 @@ eh-os-contract has the application's half:
 - **the inbox**: a fact received is written, its policy run and the result committed together, and a
   repeat is dropped by its key; a foreign fact never enters the receiving application's log;
 - **the transport's contract**, which any adapter must meet, and an adapter that works only inside
-  one running program, for tests.
+  one running program, for tests and development.
 
 ## What is not built
 

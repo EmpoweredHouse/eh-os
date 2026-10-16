@@ -4,12 +4,13 @@ One application, from the inside: what kind of workload it is, what it owns, wha
 starts, how a command runs in it, and how it is reached.
 
 An application is the company's own software, built from its contract with eh-os-contract and
-deployed by EHOS. It owns a schema in each environment and keeps its own log of what happened. It is
-given what it needs when it starts, so it runs without asking EHOS. It decides every call itself,
-from the credential the caller carries, and records each decision. EHOS makes it reachable and never
-sees what it does.
+deployed by EHOS. It owns a schema in each environment and keeps its own log of what happened. What it
+needs is given when it starts, and EHOS's public keys are fetched once and kept, so a running
+application checks calls without EHOS; signing in and renewing a credential still need it. It decides every call itself,
+from the credential the caller carries, and records each decision. EHOS makes it reachable, collects
+what it logs, and never reads its data or decides its calls.
 
-![Inside an application: a request with a credential is checked against EHOS's keys, the engine decides who may and records the decision, the hand-written decision checks the contract's rules, and the facts are written to the application's log in one transaction; reactions follow after it commits; numbered connectors for each step](img/command.svg)
+![Inside an application: a request with a credential is checked against EHOS's keys, the engine decides who may and records the decision, the hand-written decision checks the contract's rules, and the facts are written to the application's log in one transaction; reactions run in the transaction or after it commits; numbered connectors for each step](img/command.svg)
 
 ## How it holds together
 
@@ -19,10 +20,11 @@ sees what it does.
   who may, then what the rules allow ([D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
 - **What happened is written with the change.** The facts a command records and the change are one
   transaction, in the application's own log ([D-03](../ADR.md#d-03)).
-- **It is given, not fetched.** What it needs to run is given when it starts, so a running
-  application does not depend on EHOS being up ([D-56](../adr/0056-what-a-workload-is-given-at-start.md)).
+- **It is given what it needs.** What it needs to run is given when it starts, and the keys it
+  checks credentials with are kept once fetched, so a running application decides calls while EHOS
+  is down, until the credentials it holds expire ([D-56](../adr/0056-what-a-workload-is-given-at-start.md)).
 - **It is reached by name, not by place.** Each public entry has one address under its environment,
-  with its own certificate ([D-55](../adr/0055-operator-realises-environments-and-deployments.md)).
+  with its own certificate ([D-55](../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)).
 
 ## What it does not protect against
 
@@ -32,8 +34,10 @@ sees what it does.
   [what it owns](application/ownership-and-schema.md)).
 - **Anyone who can reach the installation.** Every public entry is open to them, and an application
   is the only thing that refuses a call ([reachability](application/reachability.md)).
-- **Its neighbours.** Within an environment every workload reaches every other on the network.
-- **A copied credential**, honoured until it expires.
+- **Its neighbours.** Within an environment every workload reaches every other on the network, and
+  applications on one database instance can stall each other ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)).
+- **A copied credential**, honoured until it expires, and a copied session, honoured until the
+  sign-in ends at EHOS.
 
 ## Concepts
 

@@ -21,10 +21,11 @@ included ([D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-an
 - **Its migrations.** They run at every start of the workload, before it serves, from the
   application's own image, as the owner role.
 - **eh-os-contract's tables**, made by those migrations: the application's log of facts, its command
-  and decision records, its sign-in sessions, the keys it checks credentials with, and the work its
+  and decision records, its sign-in sessions, the keys it checks credentials with, which its running code can change, and
+  the work its
   reactions still have to do ([what gets recorded](../evidence/what-is-recorded.md)).
 
-The data outlives a deployment: removing one keeps the schema and its roles. Only taking down an
+The data outlives a deployment: a new deployment takes over the schema and its roles. Only taking down an
 ephemeral environment drops them ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).
 
 ## What it must not touch, and what stops it
@@ -34,21 +35,24 @@ ephemeral environment drops them ([D-100](../../adr/0100-an-ephemeral-environmen
 | Another application's schema | Its roles have no rights there; the database refuses |
 | EHOS's own database | A network rule on that database lets only the governance plane reach it ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)) |
 | The cluster | Its pods carry no credential for the cluster's API, and its network rules give no way to it |
-| Another environment | Its network rules deny it, and its credentials name only its own environment |
+| Another environment | Its network rules deny it, but not public addresses, nor a database instance it shares with other environments, where only the roles' passwords stand; and its credentials name only its own environment |
 
 ## What it shares
 
 Applications on one database instance share one database, so its catalogue, notification channels,
 extensions, connections and locks ([resources and schemas](../operation/resources-and-schemas.md)).
-eh-os-contract keeps its own locks per schema, and its notifications carry no data, so another
-application listening learns when something happened, not what. A new pod is reachable for a moment
-before its network rules hold ([G-23](../../ADR.md#g-23)).
+None of these needs a right on another's schema: a neighbour can hold the lock eh-os-contract
+appends under, stalling another application's commands, or signal its job queue to pause and its
+jobs to stop ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)). Applications on one instance trust each other not to. For a moment after a pod starts, its network rules do not hold:
+its migrations and seed, which run first, can reach any database instance and pods in other
+namespaces ([G-23](../../ADR.md#g-23)).
 
 ## What it does not protect against
 
 - **The application's own image.** The owner role guards the schema against the running code, not
   against the image's author: every start runs the image's migrations, and its seed in an ephemeral
-  environment, as the owner. In production only an image a process owner approved gets there.
+  environment, as the owner. In production only an image whose promotion was approved gets there.
+- **Its neighbours on its database instance**, which can stall it or pause its jobs ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)).
 - **Its neighbours on the network.** Within an environment every workload reaches every other; the
   database stands between applications by their passwords alone.
 

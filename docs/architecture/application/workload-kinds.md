@@ -10,19 +10,19 @@ deployed ([D-19](../../ADR.md#d-19)):
 | Kind | What it is | Contract | What EHOS gives it |
 | --- | --- | --- | --- |
 | **Business application** | The company's own process, built from its contract | Required | Everything: identity, deployment, environments, data, secrets, logs, and conformance |
-| **Utility service** | A converter, a mail sender, an application's frontend; any language | None | Identity, deployment, environments, secrets and logs, and nothing that needs a contract |
+| **Utility service** | A converter, a mail sender, an application's frontend; any language | None | Identity, deployment, environments, secrets, observability and egress, and nothing that needs a contract |
 | **External system** | Something EHOS does not deploy, such as another product | None | A registered identity and grants |
 
 The line between them is the contract: publishing a fact needs one, serving requests does not. A
 utility that starts recording facts has stopped being a utility ([D-19](../../ADR.md#d-19)).
 
-A **frontend** is a utility. While it serves one application it lives inside that application's
+A **frontend** is a utility. While it serves one application it may live inside that application's
 workload; when it serves several it becomes a workload of its own, registered like any other, and
 shares the look of the others through the design system ([D-22](../../ADR.md#d-22)).
 
 What runs today: EHOS deploys only business applications. A deployment needs an application manifest
 that offers at least one capability and one role, which eh-os-contract generates from contracts, so
-a workload with no contract can be deployed only by writing a manifest by hand, and EHOS cannot tell
+a workload with no contract can be deployed only by writing an application manifest by hand, and EHOS cannot tell
 it from an application.
 
 ## What is not built
@@ -35,8 +35,8 @@ it from an application.
   workload without a contract ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md);
   [signing in to an application](../authority/application-sign-in.md)).
 - **A check that a utility records no fact.** Nothing would stop one.
-- **External systems.** None is registered; an application cannot reach one yet
-  ([what a workload asks for](../operation/ehos-yaml.md)).
+- **External systems.** None can be registered, so none has an identity to call an application with.
+  An application reaching out to one is a separate gap ([G-1](../../ADR.md#g-1)).
 
 The application template makes one kind: a business application with eh-os-contract, the design
 system, and an `ehos.yaml` that serves pages and signs people in

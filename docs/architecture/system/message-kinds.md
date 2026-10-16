@@ -16,18 +16,20 @@ Applications, and the people using them, talk in four ways, each declared in the
 | **Query** | A request for current state | No |
 | **Fact** | Something that already happened, kept in the owner's log | It is one |
 
-A command, a recording and a query are each a **capability** EHOS can grant, and nothing else is
+A command, a recording and a query are each a **capability** of an application EHOS can grant, and
+nothing else of an application is
 ([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). A fact is never granted as a capability today: reading another application's facts is a
 subscription, which is not carried to EHOS ([G-16](../../ADR.md#g-16)).
 
 ## What crosses between applications today
 
 - **Commands, recordings and queries, as a person.** An application's pages call another
-  application with the credential EHOS issues the signed-in person for it, once that application's
-  side has agreed in that environment, over HTTP to its public address ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)). The other
+  application with the credential EHOS issues the signed-in person for it, once the calling application
+  names it, a person who may deploy it has given a sign-in agreement in that environment, and the
+  person holds a role there, over HTTP to its public address ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)). The other
   application decides as it decides any call
   ([how a command runs](../application/how-a-command-runs.md)).
-- **Nothing as an application.** No application holds a credential for another; its own key reaches
+- **Nothing as an application.** No application holds a credential of its own for another; its own key reaches
   only EHOS's API.
 - **No facts.** An application can declare what it publishes, and its relay is ready to hand it on,
   but nothing carries a fact to another application
@@ -39,14 +41,16 @@ subscription, which is not carried to EHOS ([G-16](../../ADR.md#g-16)).
   its history by asking the owner, never by reading its database ([D-03](../../ADR.md#d-03)).
 - **A command goes to its owner.** No application decides another's rule; it can only ask.
 - **What runs across applications is correlated, not merged.** Each fact carries a correlation that
-  a later view could follow across applications; where such a view would be kept is open
+  a later view could follow across applications; how EHOS would assemble it without any
+  application's data crossing to it is open
   ([G-14](../../ADR.md#g-14)).
 
 ## Where what runs falls short
 
-- **A command narrowed to rows is refused across applications** as within one, because EHOS issues
-  no grant that carries the narrowing ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94)).
-- **An agreement covers everything the person may do.** Once the other application agrees, the
+- **A command or query narrowed to rows is refused across applications** as within one, because EHOS issues
+  no grant that carries the narrowing ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94),
+  [G-9](../../ADR.md#g-9)).
+- **A sign-in agreement covers everything the person may do.** Once it is given, the
   calling application's server can use every capability the person holds there, not only what its
   pages need.
 

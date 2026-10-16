@@ -154,8 +154,12 @@ concepts:
   dependencies-and-collisions:
     area: system
     title: Dependencies, versions and collisions
-    badge: idea
-    roadmap: after-that-in-rough-order
+    badge: built
+    interim: true
+    records: [D-16, D-105]
+    stages: [5]
+    pulls: [527]
+    gaps: [G-10, G-16]
 
   # Authority
   principals:

@@ -1,5 +1,5 @@
 <!-- title: How a command runs inside an application -->
-<!-- desc: A person, or a page they use, presents a credential EHOS issued. The application checks it with EHOS's keys, which it keeps, so EHOS sees nothing of the call. eh-os-contract's engine decides who may and records each answer, the decision checks the contract's rules, and the facts are written to the application's log in one transaction. -->
+<!-- desc: A person, or a page they use, presents a credential EHOS issued. The application checks it with EHOS's keys, which it keeps, so EHOS decides nothing of the call. eh-os-contract's engine decides who may and records each answer, the decision checks the contract's rules, and the facts are written to the application's log in one transaction. -->
 <!-- words: person, contract, fact, governance plane -->
 <!-- technical: eh_os_contract_auth, eh_os_contract, JWKS -->
 <!-- verbs: presents, asks, checks, records -->
@@ -73,7 +73,7 @@
   <rect class="knock" x="540" y="104" width="160" height="80" rx="6"/>
   <rect id="command-engine" class="n-focal" x="540" y="104" width="160" height="80" rx="6"/>
   <text class="name" x="620" y="138" text-anchor="middle">eh_os_contract</text>
-  <text class="sub" x="620" y="156" text-anchor="middle">who may: a row each</text>
+  <text class="sub" x="620" y="156" text-anchor="middle">decides who may</text>
 
   <!-- The contract's rules -->
   <rect class="knock" x="540" y="248" width="160" height="80" rx="6"/>
@@ -93,8 +93,8 @@
   <rect class="knock" x="800" y="104" width="140" height="80" rx="6"/>
   <rect id="command-governance" class="n-focal" x="800" y="104" width="140" height="80" rx="6"/>
   <text class="name" x="870" y="138" text-anchor="middle">Governance plane</text>
-  <text class="sub" x="870" y="156" text-anchor="middle">issued it, and sees</text>
-  <text class="sub" x="870" y="170" text-anchor="middle">nothing of the call</text>
+  <text class="sub" x="870" y="156" text-anchor="middle">issued it; takes no</text>
+  <text class="sub" x="870" y="170" text-anchor="middle">part in the call</text>
 
   <!-- Key: the numbered connectors in words -->
   <g class="key">
@@ -109,14 +109,14 @@
   <text class="keyt" x="60" y="452">The application checks it with EHOS's keys, which it keeps.</text>
   <circle class="badge" cx="46" cy="472" r="6"/>
   <text class="badget" x="46" y="475" text-anchor="middle">3</text>
-  <text class="keyt" x="60" y="476">The engine decides who may, and records each answer.</text>
+  <text class="keyt" x="60" y="476">The engine asks who may; each answer is recorded.</text>
   <circle class="badge" cx="546" cy="424" r="6"/>
   <text class="badget" x="546" y="427" text-anchor="middle">4</text>
   <text class="keyt" x="560" y="428">The decision checks the contract's rules.</text>
   <circle class="badge" cx="546" cy="448" r="6"/>
   <text class="badget" x="546" y="451" text-anchor="middle">5</text>
-  <text class="keyt" x="560" y="452">The facts are written to the log in one transaction.</text>
-  <text class="keyt" x="560" y="476">Reactions run after it commits.</text>
+  <text class="keyt" x="560" y="452">The facts go to the application's log in one transaction.</text>
+  <text class="keyt" x="560" y="476">Reactions run in it, or after it commits.</text>
   </g>
 
   <!-- Legend strip -->
