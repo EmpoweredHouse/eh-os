@@ -69,6 +69,7 @@ defmodule Ehos.Environments do
           | :no_application
           | :no_template
           | :not_ephemeral
+          | :name_not_its_own
           | :expiry_too_long
           | :invalid_expiry
           | :too_many_for_application
@@ -164,6 +165,7 @@ defmodule Ehos.Environments do
 
       with {:ok, application} <- application_given(scope, attrs["application"], application),
            :ok <- deploys(scope, application),
+           :ok <- named_for(scope, application, attrs["name"]),
            {:ok, template} <- template_named(attrs["template"]),
            {:ok, quota, limits} <- resources_from(template),
            {:ok, expires_at} <- Ephemeral.expires_at(now, attrs["expires_in"]),
@@ -231,6 +233,19 @@ defmodule Ehos.Environments do
     do: Ehos.Applications.get_application_by_name(name)
 
   defp application_named(_name), do: nil
+
+  # D-110: a pipeline names what it makes `<application>-…`, so whether a name is taken tells it
+  # only of its own application's names, never another's or production's.
+  defp named_for(%Scope{deployment_identity: %{}}, application, name) when is_binary(name) do
+    if String.starts_with?(name, application.name <> "-"),
+      do: :ok,
+      else: {:error, :name_not_its_own}
+  end
+
+  defp named_for(%Scope{deployment_identity: %{}}, _application, _name),
+    do: {:error, :name_not_its_own}
+
+  defp named_for(_scope, _application, _name), do: :ok
 
   # A person, or a deployment identity, which Ehos.Authority allows only its own application (D-110).
   defp deploys(scope, application) do
@@ -936,6 +951,14 @@ defmodule Ehos.Environments do
     end
   end
 
+  # D-110: a pipeline reads environments while it may make one of its application's, which its
+  # first run does before any exists; which it may then see is visible_named/2's to say.
+  defp reads_environments?(%Scope{deployment_identity: %{application_id: app}} = scope, _caps),
+    do: Authority.allowed?(Scope.principal(scope), @deploy, {:application, app})
+
+  defp reads_environments?(scope, capabilities),
+    do: Authority.holds_any?(Scope.principal(scope), capabilities)
+
   @doc """
   The environment named `name`, not removed, as `scope` may name it: any for a person, and for a
   deployment identity only an ephemeral one of its application, so it learns no other's name
@@ -961,7 +984,7 @@ defmodule Ehos.Environments do
   def may_read(scope, action) do
     [first | others] = capabilities = Authority.platform_capabilities()
 
-    if Authority.holds_any?(Scope.principal(scope), capabilities) do
+    if reads_environments?(scope, capabilities) do
       :ok
     else
       _ =

@@ -124,7 +124,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   end
 
   defp ephemeral(c, name \\ nil) do
-    name = name || "pr-#{System.unique_integer([:positive])}"
+    name = name || "#{c.application.name}-pr-#{System.unique_integer([:positive])}"
 
     conn =
       build_conn()
@@ -207,9 +207,8 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
 
       assert json_response(deploy(c, production), 404)
 
-      # Refused or none, never production: with no ephemeral environment yet it may read none.
       read = build_conn() |> as(c.credential) |> get(~p"/api/v1/environments/#{production}")
-      assert read.status in [403, 404]
+      assert json_response(read, 404)
 
       history =
         build_conn()
@@ -218,14 +217,14 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
           ~p"/api/v1/applications/#{c.application.name}/environments/#{production}/deployments"
         )
 
-      assert history.status in [403, 404]
+      assert json_response(history, 404)
 
       removed =
         build_conn()
         |> as(c.credential)
         |> delete(~p"/api/v1/environments/#{production}?confirm=#{production}")
 
-      assert removed.status in [403, 404]
+      assert json_response(removed, 404)
       assert Repo.get!(Environment, c.production.id).removed_at == nil
     end
 
@@ -330,24 +329,38 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   describe "what it may not see" do
     test "no environment but its application's ephemeral ones has a name to it", c do
       {_conn, own} = ephemeral(c)
-      production = c.production.name
       document = File.read!(@v2)
 
-      for {method, path} <- [
-            {:get, ~p"/api/v1/environments/#{production}"},
-            {:post, ~p"/api/v1/environments/#{production}/extend"},
-            {:delete, ~p"/api/v1/environments/#{production}?confirm=#{production}"},
-            {:post,
-             "/api/v1/deployments?" <> URI.encode_query(%{environment: production, image: @image})},
-            {:post,
-             "/api/v1/deployments/preview?" <> URI.encode_query(%{environment: production})},
-            {:get,
-             ~p"/api/v1/applications/#{c.application.name}/environments/#{production}/deployments"}
-          ] do
-        conn = build_conn() |> as(c.credential) |> dispatch(@endpoint, method, path, document)
-        assert conn.status in [403, 404], "#{method} #{path}: #{conn.status}"
-        refute conn.status == 200
-      end
+      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "other"))
+      other = Repo.get!(Ehos.Applications.Application, other.application_id)
+
+      {:ok, others} =
+        Environments.create_ephemeral(c.admin, %{
+          "name" => "other-pr-1",
+          "application" => other.name,
+          "template" => c.template
+        })
+
+      answers =
+        for name <- [c.production.name, others.name, "nothing-by-this-name"] do
+          for {method, path} <- [
+                {:get, ~p"/api/v1/environments/#{name}"},
+                {:post, ~p"/api/v1/environments/#{name}/extend"},
+                {:delete, ~p"/api/v1/environments/#{name}?confirm=#{name}"},
+                {:post,
+                 "/api/v1/deployments?" <> URI.encode_query(%{environment: name, image: @image})},
+                {:post, "/api/v1/deployments/preview?" <> URI.encode_query(%{environment: name})},
+                {:get,
+                 ~p"/api/v1/applications/#{c.application.name}/environments/#{name}/deployments"}
+              ] do
+            conn = build_conn() |> as(c.credential) |> dispatch(@endpoint, method, path, document)
+            assert conn.status == 404, "#{method} #{path}: #{conn.status}"
+            {method, conn.status, Jason.decode!(conn.resp_body)["error"]}
+          end
+        end
+
+      # Production, another application's and none at all answer alike.
+      assert [same, same, same] = answers
 
       # Its own environment, the same calls answer.
       extended =
@@ -366,39 +379,21 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
       assert Repo.get!(Environment, c.production.id).removed_at == nil
     end
 
-    test "a manifest of another application is not deployed into its environment", c do
-      {_conn, own} = ephemeral(c)
+    test "it makes only names after its application, so a taken name tells it of no other's", c do
+      {conn, _name} = ephemeral(c, c.production.name)
+      assert %{"error" => "name_not_its_own"} = json_response(conn, 422)
 
-      document =
-        manifest_fixture()
-        |> rename_manifest("other")
-        |> Jason.encode!()
-
-      conn =
-        build_conn()
-        |> as(c.credential)
-        |> post(
-          "/api/v1/deployments?" <> URI.encode_query(%{environment: own, image: @image}),
-          document
-        )
-
-      refute conn.status in [200, 201]
+      {conn, _name} = ephemeral(c, "staging")
+      assert %{"error" => "name_not_its_own"} = json_response(conn, 422)
     end
 
-    test "a looping refused credential writes at most 60 rows a minute, then is told to wait",
+    test "looping refused credentials write at most 60 rows a minute of their identity, and stay refused",
          c do
-      for _ <- 1..60 do
-        assert build_conn()
-               |> as(c.credential)
-               |> get(~p"/api/v1/promotions")
-               |> json_response(403)
-      end
+      second = credential(c)
 
-      assert %{"error" => "too_many_calls"} =
-               build_conn()
-               |> as(c.credential)
-               |> get(~p"/api/v1/promotions")
-               |> json_response(429)
+      for credential <- [c.credential, second], _ <- 1..40 do
+        assert build_conn() |> as(credential) |> get(~p"/api/v1/promotions") |> json_response(403)
+      end
 
       assert length(api_calls(c)) == 60
     end

@@ -178,12 +178,19 @@ as before:
 | `GET /api/v1` | what this EHOS offers |
 
 On every one of them, an environment that is not an ephemeral one of its application is no
-environment to it: its name answers `not_found`, so it learns no other's. The deprecated `/api/…`
+environment to it: its name answers `not_found`, the same as a name that is no environment's, so
+it learns no other's. It may read them from its first run, before any exists. The deprecated `/api/…`
 paths of the same routes admit it too, until 0.6 removes them.
 
 Every other route of `/api/v1` answers 403 `deployment_identity`, and the refusal is an `api.call`
-row naming the identity and the person it acts for, at most 60 a minute of one credential; past
-them it answers 429 `too_many_calls`, unrecorded. At `/oauth` it is no person's.
+row naming the identity and the person it acts for, at most 60 a minute of one credential and 60
+of all its identity's; past them it is refused all the same, unrecorded. At `/oauth` it is no
+person's.
+
+**The names it makes.** Environment names are the installation's, one each, so a pipeline makes
+only names that start with its application's name and a dash, `ledger-pr-12` for `ledger`
+(`name_not_its_own` otherwise): whether a name is taken then tells it only of its own
+application's.
 
 **Two locks.** The router admits it on those routes alone. On them, `Ehos.Authority` allows a
 deployment identity only `ehos.application.deploy`, and `ehos.application.register` for a first
@@ -202,6 +209,8 @@ refused at once, 401 `revoked` and recorded, when:
 
 It is limited to 600 calls a minute per credential, since every job of a repository acts as one
 identity, and to 2400 a minute per identity, so fresh credentials do not multiply it without end.
+Every job of a repository shares those, and the 60 exchanges a minute: one job that loops can make
+its siblings wait a minute, which is the cost of counting per repository.
 
 A trust removed, or a person unlinked, while a call is already deciding does not stop that call:
 the check is the call's first step, and the next call is refused.

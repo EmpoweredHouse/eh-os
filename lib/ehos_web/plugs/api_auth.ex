@@ -49,12 +49,6 @@ defmodule EhosWeb.Plugs.APIAuth do
       {:error, reason} when reason in [:workload, :deployment_identity] ->
         forbidden(conn, reason)
 
-      {:error, :too_many_calls} ->
-        conn
-        |> put_resp_header("retry-after", "60")
-        |> put_status(:too_many_requests)
-        |> refusal(:too_many_calls)
-
       {:error, reason} ->
         refuse(conn, reason)
     end
@@ -107,28 +101,35 @@ defmodule EhosWeb.Plugs.APIAuth do
     do: refused_identity(conn, claims, identity, :revoked, :revoked)
 
   # A refusal names the person the credential acts for, from its claims when the person is no
-  # longer theirs to load. At most 60 a minute of one credential are rows; past them it is answered
-  # as a call over its limit, unrecorded, so a looping credential cannot fill the record.
+  # longer theirs to load. At most 60 a minute of one credential, and 60 of all its identity's,
+  # are rows; past them the call is refused all the same, unrecorded, so credentials looping on a
+  # route they may not call cannot fill the record.
   defp refused_identity(conn, claims, identity, reason, refusal) do
-    case Ehos.RateLimit.hit("api_refused:credential:#{claims["jti"]}", 60_000, 60) do
-      {:allow, _count} ->
-        person = identity.on_behalf_of || claimed_person(claims)
+    _ = record_refusal(conn, claims, identity, reason)
+    {:error, refusal}
+  end
 
-        _ =
-          Audit.refused(
-            Scope.deployment_identity(%{identity | on_behalf_of: nil}, person),
-            "api.call",
-            reason,
-            scope: {:application, identity.application_id},
-            subject_id: identity.id,
-            details: request(conn, claims)
-          )
+  defp record_refusal(conn, claims, identity, reason) do
+    if recordable?(claims, identity) do
+      person = identity.on_behalf_of || claimed_person(claims)
 
-        {:error, refusal}
-
-      {:deny, _retry_after_ms} ->
-        {:error, :too_many_calls}
+      _ =
+        Audit.refused(
+          Scope.deployment_identity(%{identity | on_behalf_of: nil}, person),
+          "api.call",
+          reason,
+          scope: {:application, identity.application_id},
+          subject_id: identity.id,
+          details: request(conn, claims)
+        )
     end
+  end
+
+  defp recordable?(claims, identity) do
+    Enum.all?(
+      ["api_refused:credential:#{claims["jti"]}", "api_refused:identity:#{identity.id}"],
+      &match?({:allow, _count}, Ehos.RateLimit.hit(&1, 60_000, 60))
+    )
   end
 
   defp claimed_person(claims) do
@@ -234,8 +235,6 @@ defmodule EhosWeb.Plugs.APIAuth do
     do:
       "A pipeline's credential may only make, deploy to and remove its application's ephemeral " <>
         "environments."
-
-  defp message(:too_many_calls), do: "Too many calls. Try again in 60 seconds."
 
   defp message(:revoked),
     do:

@@ -804,7 +804,9 @@ defmodule Ehos.Deployments do
       state: :pending,
       spec: Map.put(spec, "deployment", id),
       deployed_by_id: deployed_by(scope, latest, spec),
-      deployed_through_id: deployed_through(scope, latest, spec)
+      # D-110: the governance plane's own pass keeps the identity a pipeline deployed through; a
+      # person's rotation is that person's, made directly.
+      deployed_through_id: if(is_nil(scope.person), do: latest.deployed_through_id)
     })
   end
 
@@ -823,12 +825,6 @@ defmodule Ehos.Deployments do
         limit: 1,
         select: v.set_by_id
     ) || latest.deployed_by_id
-  end
-
-  # D-110: a rotation keeps the identity a pipeline deployed through when it keeps its person.
-  defp deployed_through(scope, latest, spec) do
-    if deployed_by(scope, latest, spec) == latest.deployed_by_id,
-      do: latest.deployed_through_id
   end
 
   # D-99: each secret the workload declares, resolved where it is deployed, or the deployment is
@@ -1667,6 +1663,9 @@ defmodule Ehos.Deployments do
 
   # A name that is none: told to someone who could read whatever it named, and otherwise refused,
   # for the application when it is one, or with the names alone.
+  # D-110: to a pipeline, any environment not its own is none.
+  defp unknown(%Scope{deployment_identity: %{}}, _application, _given), do: {:error, :not_found}
+
   defp unknown(scope, application, given) do
     {at, entry} =
       if application,

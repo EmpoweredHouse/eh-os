@@ -40,6 +40,8 @@ GitHub (`docs/releases.md`).
       unlinked, or their deploy binding gone refuses it at once (401 `revoked`). A deployment it
       makes is the person's (`deployed_by`), through the identity (`deployed_through`), so four
       eyes keeps that person from approving its promotion.
+    - **`POST /api/v1/deployments` and `/deployments/preview` are now limited** to 600 calls a
+      minute per principal, as the other routes are.
 
 - **Promotion to production.** A candidate is a deployment that is active in an ephemeral
   environment of its application. It is promoted to a production environment through

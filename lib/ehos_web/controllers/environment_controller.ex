@@ -281,7 +281,8 @@ defmodule EhosWeb.EnvironmentController do
               :expiry_too_long,
               :invalid_expiry,
               :confirmation_required,
-              :not_ephemeral
+              :not_ephemeral,
+              :name_not_its_own
             ],
        do: :unprocessable_entity
 
