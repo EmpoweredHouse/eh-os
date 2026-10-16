@@ -168,45 +168,40 @@ concepts:
     area: authority
     title: Who can act
     badge: built
-    records: [D-07, D-37, D-47, D-81]
+    records: [D-07, D-37, D-47, D-81, D-110]
     stages: [4, 11]
     gaps: [G-3]
-    legacy: 41-who-can-act
   roles-and-capabilities:
     area: authority
     title: Roles, capabilities and role bindings
     badge: built
-    records: [D-15, D-31, D-73, D-82]
+    records: [D-15, D-31, D-73, D-82, D-102, D-103, D-105]
     stages: [4]
-    legacy: 42-capabilities-and-grants
   credentials-and-keys:
     area: authority
     title: Credentials and the keys that sign them
     badge: built
-    records: [D-24, D-33, D-34, D-43, D-44]
+    records: [D-24, D-33, D-34, D-43, D-44, D-104]
     stages: [4]
-    legacy: 41-who-can-act
   application-sign-in:
     area: authority
     title: Signing in to an application
     badge: built
     records: [D-64, D-66, D-68, D-69, D-70, D-71, D-88, D-89]
     stages: [9]
-    legacy: who-is-calling
   people-directory:
     area: authority
     title: The people directory
     badge: built
     records: [D-80, D-81, D-82]
     stages: [11]
-    legacy: 41-who-can-act
   enforcement-points:
     area: authority
     title: Where a permission stops something
     badge: built
-    records: [D-31, D-39, D-55, D-102]
+    records: [D-31, D-39, D-43, D-46, D-55, D-94, D-99, D-102, D-104]
     stages: [4, 5, 15]
-    legacy: 44-where-a-permission-actually-stops-something
+    gaps: [G-1, G-20, G-21, G-23]
 
   # Operation
   ehos-yaml:
@@ -256,7 +251,8 @@ concepts:
   deployment-identity:
     area: operation
     title: A deployment's own identity
-    badge: planned
+    badge: building
+    records: [D-110]
     plans: [stage-8-environments-and-promotion.md]
     legacy: 55-how-a-change-reaches-production
   deployment-lifecycle:

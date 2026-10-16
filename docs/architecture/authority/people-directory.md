@@ -4,7 +4,59 @@
 
 **Records:** [D-80](../../adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#41-who-can-act).
+EHOS keeps the one list of an installation's people: who has been invited, who has joined, who is
+disabled. Applications need it too, to show who a task can be assigned to, for example. They read
+it from EHOS rather than keep a copy.
+
+## Who may read and manage it
+
+Two platform capabilities govern it, both held only at the whole platform
+([D-80](../../adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)):
+
+- **`ehos.people.read`** lists people and reads one. It is held by the platform's administrator and
+  by a role that does nothing else, for whoever needs only to read.
+- **`ehos.people.manage`** also invites a person, renames them, disables and enables them, and
+  signs their terminals out. It includes reading.
+
+A person in the directory is their id, email address, name, and whether they are invited, joined
+or disabled. The directory says nothing about their roles. Through the API the list leaves out
+disabled people unless a person who manages people asks for them, and the console shows them to
+such a person; reading one person by id returns them whatever
+their state.
+
+Nobody deletes a person, and nobody changes another person's email address. Every change is
+recorded, and so is a read refused for want of a capability; an allowed read is not.
+
+The console and EHOS's API offer the same reads and changes, and `ehosctl` offers them from the
+terminal. The console hands over an invitation's sign-in link only where the installation sends no
+mail, and the API never returns one; the command on the server prints one
+([who can act](principals.md)). Whoever manages role bindings anywhere, every application's administrator included, also
+sees the email of every person who is not disabled, to choose whom to bind.
+
+## An application reading it
+
+An application reads the directory as itself, as a **workload principal**, never with a person's
+credential ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)):
+
+1. Its `ehos.yaml` asks to read people.
+2. A person who manages people gives a **people agreement** for that application in that
+   environment. It lasts until it is withdrawn, and only while the deployment in force still asks.
+3. The workload proves itself with its own key and takes a ten-minute credential for EHOS's API,
+   which grants nothing by itself.
+4. EHOS decides each read at the moment it is made: there must be a people agreement, and the running
+   deployment must ask for it.
+
+A withdrawn people agreement refuses the next read. Of EHOS's API, the workload principal reaches
+only the directory's reads and the description the API gives of itself.
+
+Since nothing is copied, a page that lists people needs EHOS to be up.
+
+## Who sees the platform
+
+What a person sees in the console follows from what they hold ([D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)). Every person sees
+their own roles, credentials, activity and settings. The installation's environments and resources
+are shown only to those who hold a platform capability that registers or deploys an application,
+approves a promotion or runs the platform, at any scope; holding one at one application shows the
+whole installation's.
 
 Part of [Authority](../authority.md).

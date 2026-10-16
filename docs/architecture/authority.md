@@ -1,9 +1,54 @@
 # Authority
 
-Who may do what: people, agents and applications, the roles they are bound, the credentials they carry, and where a refusal happens.
+Who may do what in EHOS: the principals that act, the roles they are bound, the credentials they
+carry, and where a request that is not allowed is refused.
 
-This page and its concepts are being written from the records, the plans and the code ([D-106](../adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)).
-A concept not yet written links the section of the old document, [ARCHITECTURE-legacy.md](ARCHITECTURE-legacy.md), that holds its material.
+A company that runs its applications on EHOS decides access in one place. Each application says
+what can be done in it, as capabilities and roles generated from its contract. People who may decide
+access bind those roles to people, for one application in one environment. Everyone signs in
+through EHOS, and every application decides each call from a short credential EHOS signed, without
+asking EHOS again.
+
+![Who acts, on the left: a person, a deployment identity and a workload principal; EHOS's governance plane in the middle, with its OpenID Connect provider issuing credentials, the role bindings, and its console and API; an application on the right, whose eh_os_contract_auth checks the credential; numbered connectors for what each one presents to which](img/authority.svg)
+
+## How it holds together
+
+- **Authority comes from role bindings, never from the caller.** A request never says what it may
+  do. EHOS works it out from the role bindings in force: at each call for its own console and API,
+  and when it issues a credential for an application
+  ([D-31](../adr/0031-roles-and-the-union-credential.md)).
+- **An application decides alone.** A credential names one application in one environment and the
+  capabilities its holder has there. The application checks it with EHOS's public key and refuses
+  in its engine what it does not allow, so it keeps deciding while EHOS is down, until the
+  credentials it holds expire
+  ([D-34](../adr/0034-verifier-in-ehos-contract.md),
+  [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
+- **A credential is short, and renewed.** It lasts ten minutes, and each renewal is decided again.
+  That, give or take the application's clock, is how long a removed role binding may still be
+  honoured by an application
+  ([D-33](../adr/0033-credential-format-and-keys.md)).
+- **Nobody gains through someone else.** An agent never holds beyond its owner, an inviter in the
+  console hands out nothing they could not bind, a platform role is bound only by someone who holds
+  what it grants, and changes to role bindings are made one at a time
+  ([D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)).
+- **Machines are principals too, with narrow reach.** An application acting as itself reads only
+  the people directory, and a pipeline, once its credential is admitted, deploys only to its
+  application's ephemeral environments. Neither can be bound a role.
+- **What EHOS decides is recorded.** Every change, allowed or refused, and the reads it refuses,
+  under the principal that asked ([D-39](../adr/0039-audit-record-of-platform-decisions.md)).
+
+## What it does not protect against
+
+The governance plane holds the key that signs every credential. A governance plane that is
+compromised can act in any application as any person
+([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)),
+and so can whoever reads that key from the cluster. The installation administrator, who holds the
+cluster's own access, can do the same, and can sign in from the server as any person not disabled.
+Only the invitation is recorded, under no principal; what they then do is recorded as that person
+([who can act](authority/principals.md)).
+Nothing on the network refuses one application calling another; the call is decided where it
+arrives. [Where a permission stops something](authority/enforcement-points.md) lists each place a
+refusal happens and what none of them covers.
 
 ## Concepts
 
@@ -16,4 +61,12 @@ A concept not yet written links the section of the old document, [ARCHITECTURE-l
 | [The people directory](authority/people-directory.md) | Built |
 | [Where a permission stops something](authority/enforcement-points.md) | Built |
 
-What each badge means is in the [glossary](glossary.md#how-real-a-part-is).
+What each badge means is in the [glossary](glossary.md#how-real-a-part-is). Where what runs today
+falls short of a concept, its page says how.
+
+## Where the rest is
+
+- What a refusal says to a person: [refusals.md](../refusals.md).
+- The people API: [people-api.md](../people-api.md).
+- `ehosctl`'s commands for people, role bindings and signing in: [ehosctl.md](../ehosctl.md).
+- The verifier inside an application: eh-os-contract's `eh_os_contract_auth`.

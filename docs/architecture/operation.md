@@ -15,7 +15,7 @@ A concept not yet written links the section of the old document, [ARCHITECTURE-l
 | [Resources, resource bindings and schemas](operation/resources-and-schemas.md) | Built |
 | [Secrets](operation/secrets.md) | Built |
 | [Promotion to production](operation/promotion.md) | Building |
-| [A deployment's own identity](operation/deployment-identity.md) | Planned |
+| [A deployment's own identity](operation/deployment-identity.md) | Building |
 | [A deployment and its lifecycle](operation/deployment-lifecycle.md) | Built |
 | [The operator and EHOS's cluster objects](operation/operator-and-cluster-objects.md) | Built |
 | [Logs and telemetry](operation/logs-and-telemetry.md) | Built |
