@@ -80,8 +80,6 @@ by name, so a new environment of the same name accepts it until it expires, at m
 - **Nothing withdraws an application from production.** A production environment where any
   application was ever deployed can therefore never be removed
   ([#537](https://github.com/EmpoweredHouse/eh-os/issues/537)).
-- **`ehosctl` cannot remove an environment yet**: it does not send the name to be typed, so EHOS
-  refuses it ([EmpoweredHouse/ehos-tools#256](https://github.com/EmpoweredHouse/ehos-tools/pull/256), open).
 - **One cluster.** Every environment is in the installation's own cluster; how one in another
   cluster would be realised is not designed ([G-22](../../ADR.md#g-22)).
 

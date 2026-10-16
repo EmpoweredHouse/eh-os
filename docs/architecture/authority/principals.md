@@ -79,9 +79,8 @@ never holds what they do not
 ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)). How it deploys is
 [a deployment's own identity](../operation/deployment-identity.md).
 
-What runs today departs from this outside EHOS only: `ehosctl`'s commands for it are in no release
-yet ([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)), and the application template's pipeline
-does not use one.
+What runs today departs from this outside EHOS only: the application template's pipeline does not
+use one yet.
 
 ## What holds
 

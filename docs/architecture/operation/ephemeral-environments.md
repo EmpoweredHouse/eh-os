@@ -70,10 +70,8 @@ the environment template's defaults among them ([secrets](secrets.md)).
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).
-- **`ehosctl` cannot make one from an environment template, extend one, remove one, or keep
-  environment templates**; the console and EHOS's API can
-  ([EmpoweredHouse/ehos-tools#224](https://github.com/EmpoweredHouse/ehos-tools/issues/224), and
-  [EmpoweredHouse/ehos-tools#256](https://github.com/EmpoweredHouse/ehos-tools/pull/256), open, for making, extending and removing one).
+- **`ehosctl` cannot keep environment templates yet**; the console and EHOS's API can
+  ([EmpoweredHouse/ehos-tools#224](https://github.com/EmpoweredHouse/ehos-tools/issues/224)).
 - **The `trial` instance's pods can reach the production instance's**, inside the data's namespace;
   the line between them holds by credentials alone there
   ([#523](https://github.com/EmpoweredHouse/eh-os/issues/523)).
