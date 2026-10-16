@@ -1,0 +1,352 @@
+# How real each concept of the architecture is (D-106).
+#
+# One entry per concept page, docs/architecture/<area>/<concept>.md, whose "Maturity" line shows the
+# same badge. `mix ehos.gen.diagrams --check` holds this file to the repository:
+#   built     names a merged pull request, a stage's evidence or a release (`pulls`, `stages`,
+#             `releases`); `interim: true` also cites the record that names the departure
+#   building  names the plan whose step is under way (`plans`)
+#   decided   cites records, every one accepted (`records`)
+#   planned   names a plan or a ROADMAP section (`plans`, `roadmap`)
+#   idea      names a plan or a ROADMAP section (`plans`, `roadmap`)
+#   open      cites gaps that ADR.md holds (`gaps`)
+# `legacy` is the section of the old ARCHITECTURE.md that still holds the concept's material until
+# its page is written.
+
+areas:
+  platform: Platform and ecosystem
+  agreement: The agreement
+  application: The application
+  system: The system of applications
+  authority: Authority
+  operation: Operation
+  evidence: Evidence
+  cross-cutting: Across the areas
+
+concepts:
+  # Platform and ecosystem
+  components-and-interfaces:
+    area: platform
+    title: Components and interfaces
+    badge: built
+    records: [D-72, D-91, D-92]
+    stages: [7, 13]
+    legacy: where-the-pieces-physically-are
+  releases-and-compatibility:
+    area: platform
+    title: Releases and compatibility
+    badge: built
+    records: [D-78, D-91, D-95]
+    stages: [13]
+    legacy: how-ehos-is-delivered
+  installation-and-upgrade:
+    area: platform
+    title: Installation and upgrade
+    badge: built
+    records: [D-77, D-79, D-83, D-84, D-92]
+    stages: [10, 13]
+    legacy: how-ehos-is-delivered
+  ehosctl-planes:
+    area: platform
+    title: "`ehosctl` and its two planes"
+    badge: built
+    records: [D-87, D-89]
+    stages: [7, 13]
+    legacy: 57-how-the-platform-itself-is-operated
+  application-template:
+    area: platform
+    title: The application template
+    badge: built
+    records: [D-51, D-56]
+    stages: [6]
+    legacy: where-the-pieces-physically-are
+
+  # The agreement
+  contract-origin:
+    area: agreement
+    title: Where a contract comes from
+    badge: open
+    records: [D-11, D-17]
+    gaps: [G-11, G-17]
+    legacy: 11-where-the-contract-comes-from
+  contract-declarations:
+    area: agreement
+    title: What a contract declares
+    badge: built
+    records: [D-15, D-18, D-73]
+    stages: [4, 5]
+    legacy: 12-what-the-contract-declares
+  generated-outputs:
+    area: agreement
+    title: What is generated from a contract
+    badge: built
+    records: [D-11, D-12, D-17]
+    stages: [5]
+    legacy: 13-what-comes-out-of-it
+  application-manifest:
+    area: agreement
+    title: The application manifest
+    badge: built
+    records: [D-32, D-38, D-52, D-75, D-76]
+    stages: [4, 5]
+    legacy: 13-what-comes-out-of-it
+  contract-version:
+    area: agreement
+    title: A contract's versions and their approval
+    badge: open
+    records: [D-10, D-17]
+    gaps: [G-12, G-17]
+    legacy: contract-version
+
+  # The application
+  workload-kinds:
+    area: application
+    title: Kinds of workload
+    badge: decided
+    records: [D-19, D-22]
+    legacy: 21-what-a-workload-is
+  ownership-and-schema:
+    area: application
+    title: What a workload owns, and its schema
+    badge: built
+    records: [D-02, D-54, D-60, D-63]
+    stages: [5]
+    legacy: 22-what-it-owns-and-what-it-must-not-touch
+  how-a-command-runs:
+    area: application
+    title: How a command runs
+    badge: built
+    records: [D-03, D-43]
+    stages: [4]
+    legacy: 23-how-a-command-runs
+  given-at-start:
+    area: application
+    title: What a workload is given at start
+    badge: built
+    records: [D-56, D-68, D-99]
+    stages: [5, 9]
+    pulls: [512]
+    legacy: what-the-operator-makes-of-each-concept
+  reachability:
+    area: application
+    title: Reachability and exposure
+    badge: open
+    records: [D-55, D-62, D-69]
+    gaps: [G-19]
+    legacy: 25-how-it-is-reached
+
+  # The system of applications
+  message-kinds:
+    area: system
+    title: Commands, facts and queries
+    badge: decided
+    records: [D-03, D-04, D-73]
+    legacy: 31-three-ways-things-talk
+  fact-delivery:
+    area: system
+    title: How a fact crosses a boundary
+    badge: planned
+    records: [D-41]
+    roadmap: after-that-in-rough-order
+    legacy: 32-how-a-fact-crosses-a-boundary
+  the-stream:
+    area: system
+    title: What carries the facts
+    badge: open
+    gaps: [G-14, G-16]
+    legacy: 33-what-carries-the-facts
+  dependencies-and-collisions:
+    area: system
+    title: Dependencies, versions and collisions
+    badge: idea
+    roadmap: after-that-in-rough-order
+    legacy: 35-what-collides-and-when-it-is-caught
+
+  # Authority
+  principals:
+    area: authority
+    title: Who can act
+    badge: built
+    records: [D-07, D-37, D-47, D-81]
+    stages: [4, 11]
+    legacy: 41-who-can-act
+  roles-and-capabilities:
+    area: authority
+    title: Roles, capabilities and role bindings
+    badge: built
+    records: [D-15, D-31, D-73, D-82]
+    stages: [4]
+    legacy: 42-capabilities-and-grants
+  credentials-and-keys:
+    area: authority
+    title: Credentials and the keys that sign them
+    badge: built
+    records: [D-24, D-33, D-34, D-43, D-44]
+    stages: [4]
+    legacy: 41-who-can-act
+  application-sign-in:
+    area: authority
+    title: Signing in to an application
+    badge: built
+    records: [D-64, D-66, D-68, D-69, D-70, D-71, D-88, D-89]
+    stages: [9]
+    legacy: who-is-calling
+  people-directory:
+    area: authority
+    title: The people directory
+    badge: built
+    records: [D-80, D-81, D-82]
+    stages: [11]
+    legacy: 41-who-can-act
+  enforcement-points:
+    area: authority
+    title: Where a permission stops something
+    badge: built
+    records: [D-31, D-39, D-55, D-102]
+    stages: [4, 5, 15]
+    legacy: 44-where-a-permission-actually-stops-something
+
+  # Operation
+  ehos-yaml:
+    area: operation
+    title: What a workload asks for
+    badge: built
+    records: [D-51, D-69, D-81, D-98, D-99]
+    stages: [5]
+    pulls: [512]
+    legacy: 51-what-a-workload-asks-for
+  environments:
+    area: operation
+    title: Environments, and taking one down
+    badge: built
+    records: [D-57, D-58, D-100, D-101]
+    stages: [5]
+    pulls: [497]
+    legacy: 52-environments-and-what-satisfies-a-need
+  ephemeral-environments:
+    area: operation
+    title: Ephemeral environments and their templates
+    badge: built
+    records: [D-98]
+    pulls: [472, 477, 484, 488]
+    legacy: 52-environments-and-what-satisfies-a-need
+  resources-and-schemas:
+    area: operation
+    title: Resources, resource bindings and schemas
+    badge: built
+    records: [D-54, D-57, D-61, D-63]
+    stages: [5]
+    legacy: 54-what-the-platform-already-provides
+  secrets:
+    area: operation
+    title: Secrets
+    badge: built
+    records: [D-99, D-103, D-104]
+    pulls: [475, 511, 512]
+    legacy: 51-what-a-workload-asks-for
+  promotion:
+    area: operation
+    title: Promotion to production
+    badge: building
+    records: [D-105]
+    plans: [stage-8-environments-and-promotion.md]
+    legacy: 55-how-a-change-reaches-production
+  deployment-identity:
+    area: operation
+    title: A deployment's own identity
+    badge: planned
+    plans: [stage-8-environments-and-promotion.md]
+    legacy: 55-how-a-change-reaches-production
+  deployment-lifecycle:
+    area: operation
+    title: A deployment and its lifecycle
+    badge: built
+    records: [D-52, D-55, D-65, D-67]
+    stages: [5]
+    legacy: deployment
+  operator-and-cluster-objects:
+    area: operation
+    title: The operator and EHOS's cluster objects
+    badge: built
+    records: [D-23, D-26, D-28, D-55, D-90]
+    stages: [3, 5]
+    legacy: 58-where-it-physically-runs
+  logs-and-telemetry:
+    area: operation
+    title: Logs and telemetry
+    badge: built
+    records: [D-93, D-94, D-96, D-97, D-102]
+    stages: [15]
+    legacy: 54-what-the-platform-already-provides
+  certificates:
+    area: operation
+    title: Certificates inside an installation
+    badge: built
+    records: [D-30, D-45, D-59, D-61, D-62]
+    stages: [5]
+    legacy: 58-where-it-physically-runs
+
+  # Evidence
+  what-is-recorded:
+    area: evidence
+    title: What gets recorded
+    badge: built
+    records: [D-03, D-39, D-46]
+    stages: [4]
+    legacy: 61-what-gets-recorded
+  conformance:
+    area: evidence
+    title: Declared against observed
+    badge: open
+    records: [D-05, D-06, D-13]
+    gaps: [G-18]
+    legacy: 62-declared-against-observed
+  who-gets-told:
+    area: evidence
+    title: Who gets told
+    badge: idea
+    roadmap: after-that-in-rough-order
+    legacy: 63-who-gets-told
+  when-something-breaks:
+    area: evidence
+    title: When something breaks
+    badge: built
+    records: [D-14, D-34, D-65]
+    stages: [5]
+    legacy: 64-when-something-breaks
+
+  # Across the areas
+  where-state-lives:
+    area: cross-cutting
+    title: Where the state lives
+    badge: built
+    records: [D-02, D-54, D-60, D-99]
+    stages: [5]
+    legacy: where-the-state-lives
+  lifecycles:
+    area: cross-cutting
+    title: The things with a lifecycle
+    badge: built
+    records: [D-58, D-65, D-67, D-105]
+    stages: [5]
+    legacy: the-four-things-with-a-lifecycle
+  properties:
+    area: cross-cutting
+    title: What holds everywhere, and where it is enforced
+    badge: built
+    records: [D-14, D-55]
+    stages: [3, 4, 5]
+    legacy: what-holds-across-all-six-areas
+  replaceable-seams:
+    area: cross-cutting
+    title: What must stay replaceable
+    badge: decided
+    records: [D-23]
+    legacy: what-must-stay-replaceable
+  governance-plane-trust:
+    area: cross-cutting
+    title: The governance plane's trust boundary
+    badge: built
+    records: [D-26, D-55, D-90, D-99, D-104]
+    stages: [3, 5]
+    pulls: [512]
+    legacy: one-image-two-roles

@@ -7,6 +7,9 @@ consulted: []
 
 # D-87 · `ehosctl` is one tool for the developer and the operator, with a governed plane through EHOS's API and a platform plane outside it
 
+*Amended by [D-109](0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md) (accepted, 16 October 2026):* where this record says "operator" for
+a person, read "installation administrator"; "operator" names only EHOS's role.
+
 Extends [D-79](0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md):
 the installation code it chose moves behind `ehosctl` in a later stage, and the Mix tasks that only
 an operator runs go, rather than stay beside it.

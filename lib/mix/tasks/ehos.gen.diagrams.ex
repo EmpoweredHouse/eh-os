@@ -20,6 +20,7 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
   use Boundary, classify_to: Ehos.Dev
 
   alias Ehos.Dev.Diagrams
+  alias Ehos.Dev.Maturity
 
   @impl Mix.Task
   def run(args) do
@@ -46,7 +47,12 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
     if opts[:check], do: check(wanted), else: write(wanted, out, orphans)
     orphans = if opts[:check], do: orphans, else: []
 
-    pages = if opts[:skip_pages], do: [], else: Diagrams.page_problems(Diagrams.pages(), out)
+    # The pages, and the badges they show (D-106), unless a test renders elsewhere.
+    pages =
+      if opts[:skip_pages],
+        do: [],
+        else:
+          Diagrams.page_problems(Diagrams.pages(), out) ++ Maturity.problems(Maturity.concepts())
 
     case Enum.map(orphans, &"#{&1} has no source") ++ pages do
       [] -> Mix.shell().info("#{map_size(rendered)} diagrams in #{out} are up to date")

@@ -40,7 +40,8 @@ defmodule Ehos.Dev.Diagrams do
 
   @sources "docs/architecture/diagrams"
   @outputs "docs/architecture/img"
-  @glossary "docs/ARCHITECTURE.md"
+  @top "docs/ARCHITECTURE.md"
+  @glossary "docs/architecture/glossary.md"
   @licences ~w(OFL-albert-sans.txt OFL-jetbrains-mono.txt)
 
   @elements ~w(svg g defs marker path line polyline polygon rect circle ellipse text tspan use)
@@ -189,18 +190,18 @@ defmodule Ehos.Dev.Diagrams do
     Regex.replace(~r/var\(--([\w-]+)\)/, value, fn _, other -> resolve(vars, other) end)
   end
 
-  @doc "The glossary's words, from the table of ARCHITECTURE.md's \"The words it uses\"."
+  @doc "The glossary's words, from the table under `glossary.md`'s \"The words\"."
   @spec glossary(Path.t()) :: [String.t()]
-  # This repository's top page, or a test's copy, never a path from a request.
+  # This repository's glossary, or a test's copy, never a path from a request.
   # sobelow_skip ["Traversal.FileModule"]
   def glossary(page \\ @glossary) do
     section =
-      case Regex.split(~r/^### The words it uses$/m, File.read!(page), parts: 2) do
+      case Regex.split(~r/^## The words$/m, File.read!(page), parts: 2) do
         [_before, section] ->
           section
 
         _missing ->
-          raise "#{page} has no section \"### The words it uses\" to read the glossary from"
+          raise "#{page} has no section \"## The words\" to read the glossary from"
       end
 
     [section | _after] = String.split(section, ~r/^#/m, parts: 2)
@@ -905,7 +906,7 @@ defmodule Ehos.Dev.Diagrams do
 
     mermaid =
       for page <- pages,
-          page != @glossary,
+          page != @top,
           File.read!(page) =~ ~r/^```mermaid/m,
           do: "#{page} holds a Mermaid block (D-107)"
 
@@ -926,5 +927,5 @@ defmodule Ehos.Dev.Diagrams do
 
   @doc "The pages that may link diagrams: the top page and every page under `docs/architecture/`."
   @spec pages() :: [Path.t()]
-  def pages, do: [@glossary | Path.wildcard("docs/architecture/**/*.md")]
+  def pages, do: [@top | Path.wildcard("docs/architecture/**/*.md")]
 end

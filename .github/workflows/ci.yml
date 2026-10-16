@@ -33,8 +33,9 @@ jobs:
   # job's own configuration. A path listed nowhere counts as code, so a new directory is checked
   # until it is listed. Other events skip this job, and the jobs gated on it then run, as they do
   # when it fails: a filter that cannot answer skips nothing. D-107: the architecture's pages and
-  # diagrams, which `mix ehos.gen.diagrams --check` reads, and the records, whose statuses the
-  # pages' maturity badges are checked against (D-106), start the Check job alone, not Cluster.
+  # diagrams, which `mix ehos.gen.diagrams --check` reads, and what their maturity badges are
+  # checked against (D-106): the records and gaps, ROADMAP, the plans and the stages' evidence. They
+  # start the Check job alone, not Cluster.
   changes:
     name: Changes
     if: github.event_name == 'pull_request'
@@ -65,7 +66,7 @@ jobs:
             read_by_tests:
               - 'docs/{ehos-yaml,manifest,ehosctl}.md'
             architecture:
-              - 'docs/{ARCHITECTURE.md,architecture/**,adr/**}'
+              - 'docs/{ARCHITECTURE.md,ADR.md,ROADMAP.md,architecture/**,adr/**,evidence/**,plans/**}'
 
   check:
     name: Check

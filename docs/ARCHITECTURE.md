@@ -1,5 +1,14 @@
 # EHOS architecture
 
+> **Being rewritten top-down** ([D-106](adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)).
+> The [glossary](architecture/glossary.md) is now the normative list of words, and the areas are
+> [platform and ecosystem](architecture/platform.md), [the agreement](architecture/agreement.md),
+> [the application](architecture/application.md), [the system of applications](architecture/system.md),
+> [authority](architecture/authority.md), [operation](architecture/operation.md),
+> [evidence](architecture/evidence.md) and [across the areas](architecture/cross-cutting.md), each
+> concept marked with [how real it is](architecture/glossary.md#how-real-a-part-is). Until an area
+> is written, this document still holds its material.
+
 **Status: the target design, with the skeleton, identity and the first deployment built.** This
 document says how the platform is shaped: what the parts are, what each owns, where the boundaries
 lie, how the parts interact, and which properties hold everywhere. It does not argue for the

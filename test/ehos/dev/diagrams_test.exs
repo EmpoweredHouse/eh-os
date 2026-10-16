@@ -507,13 +507,13 @@ defmodule Ehos.Dev.DiagramsTest do
       page = Path.join(dir, "page.txt")
 
       File.write!(page, """
-      ### The words it uses
+      ## The words
 
       | Word | What it means here |
       | --- | --- |
       | **Grant** | A capability given. |
 
-      ### Something else
+      ## How real a part is
 
       | **Widget** | Not a word. |
       """)
@@ -525,12 +525,12 @@ defmodule Ehos.Dev.DiagramsTest do
       page = Path.join(dir, "page.txt")
       File.write!(page, "No glossary here. The words it uses are elsewhere.\n")
 
-      assert_raise RuntimeError, ~r/has no section "### The words it uses"/, fn ->
+      assert_raise RuntimeError, ~r/has no section "## The words"/, fn ->
         Diagrams.glossary(page)
       end
     end
 
-    test "read the glossary's words from the top page" do
+    test "read the glossary's words from glossary.md" do
       words = Diagrams.glossary()
 
       assert "governance plane" in words
