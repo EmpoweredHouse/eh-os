@@ -57,22 +57,37 @@ them `dataResources.apiServer`, any address on 6443 unless you name the API serv
 EHOS signs credentials with `current.pem` and publishes the public halves of `current.pem` and
 `previous.pem` at `/.well-known/jwks.json`, and ignores any other key in the secret. An application
 then verifies a credential signed with `previous.pem` until it expires, ten minutes after it was
-issued. Rotation is manual (D-33). With the generated secret, `ehos-governance-signing-keys`, or
-the one named in `governance.signingKeys.existingSecret`:
+issued. Rotation is manual (D-33).
 
-1. Make the current key the previous one, and add a new current key (OpenSSL 1.1.1 or later). The
-   secret is patched, not applied, so no copy of a key is left in its `last-applied-configuration`
-   annotation:
+The steps need OpenSSL 1.1.1 or later; macOS's own `openssl` is LibreSSL, which cannot make an
+Ed25519 key, so use Homebrew's `openssl@3` there. Each block runs in a subshell that stops at the
+first failure, keeps the keys in a private directory it removes, and hands them to `kubectl` in a
+file, never on its command line. Set `secret` to the secret the chart mounts: the generated
+`ehos-governance-signing-keys`, or the one named in `governance.signingKeys.existingSecret`.
+
+1. Make the current key the previous one, and add a new current key. The secret is patched, not
+   applied, so no copy of a key is kept in its `last-applied-configuration` annotation, and one
+   left there by an earlier `kubectl apply` is removed:
 
    ```bash
-   umask 077
-   dir=$(mktemp -d)
-   kubectl -n ehos-system get secret ehos-governance-signing-keys \
-     -o jsonpath='{.data.current\.pem}' | base64 -d > "$dir/previous.pem"
-   test -s "$dir/previous.pem"   # stop here if the current key was not read
-   openssl genpkey -algorithm ed25519 -out "$dir/current.pem"
-   kubectl -n ehos-system patch secret ehos-governance-signing-keys --type merge -p \
-     "{\"data\": {\"current.pem\": \"$(base64 < "$dir/current.pem" | tr -d '\n')\", \"previous.pem\": \"$(base64 < "$dir/previous.pem" | tr -d '\n')\"}}"
+   (
+     set -eu -o pipefail
+     umask 077
+     secret=ehos-governance-signing-keys
+     dir=$(mktemp -d)
+     trap 'rm -rf "$dir"' EXIT
+     kubectl -n ehos-system get secret "$secret" \
+       -o jsonpath='{.data.current\.pem}' | base64 -d > "$dir/previous.pem"
+     test -s "$dir/previous.pem"
+     openssl genpkey -algorithm ed25519 -out "$dir/current.pem"
+     test -s "$dir/current.pem"
+     printf '{"data": {"current.pem": "%s", "previous.pem": "%s"}}' \
+       "$(base64 < "$dir/current.pem" | tr -d '\n')" \
+       "$(base64 < "$dir/previous.pem" | tr -d '\n')" > "$dir/patch.json"
+     kubectl -n ehos-system patch secret "$secret" --type merge --patch-file "$dir/patch.json"
+     kubectl -n ehos-system annotate secret "$secret" \
+       kubectl.kubernetes.io/last-applied-configuration- || true
+   )
    ```
 
 2. Roll the governance plane out, so that it signs with the new key:
@@ -83,13 +98,13 @@ the one named in `governance.signingKeys.existingSecret`:
    ```
 
 3. Ten minutes after the rollout has finished, every credential signed with the previous key has
-   expired. Remove it, roll out again, and delete the local files:
+   expired. Remove it, and roll out again:
 
    ```bash
-   kubectl -n ehos-system patch secret ehos-governance-signing-keys --type json \
+   secret=ehos-governance-signing-keys
+   kubectl -n ehos-system patch secret "$secret" --type json \
      -p '[{"op": "remove", "path": "/data/previous.pem"}]'
    kubectl -n ehos-system rollout restart deployment/ehos-governance
-   rm -r "$dir"
    ```
 
 An upgrade in the middle of a rotation keeps both keys: the chart copies back every key the secret
@@ -99,30 +114,42 @@ holds.
 
 A rotation keeps the leaked key published for ten minutes more, and anyone holding it signs
 credentials every application accepts meanwhile (D-104). Drop it at once instead: set a new current
-key and remove the previous one, whichever the leak touched, and roll out. Use the secret the chart
-mounts, `ehos-governance-signing-keys` or the one named in `governance.signingKeys.existingSecret`;
-where a GitOps tool owns that secret, make the same change through it, or it puts the leaked key
-back.
+key, remove the previous one, whichever the leak touched, and roll out. Where a GitOps tool owns
+the secret, make the same change through it, or it puts the leaked key back.
+
+First note the key ids `https://<console address>/.well-known/jwks.json` lists now. Then:
 
 ```bash
-umask 077
-dir=$(mktemp -d)
-openssl genpkey -algorithm ed25519 -out "$dir/current.pem"
-kubectl -n ehos-system patch secret ehos-governance-signing-keys --type merge -p \
-  "{\"data\": {\"current.pem\": \"$(base64 < "$dir/current.pem" | tr -d '\n')\", \"previous.pem\": null}}"
-kubectl -n ehos-system rollout restart deployment/ehos-governance
-kubectl -n ehos-system rollout status deployment/ehos-governance
-rm -r "$dir"
+(
+  set -eu -o pipefail
+  umask 077
+  secret=ehos-governance-signing-keys
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  openssl genpkey -algorithm ed25519 -out "$dir/current.pem"
+  test -s "$dir/current.pem"
+  printf '{"data": {"current.pem": "%s", "previous.pem": null}}' \
+    "$(base64 < "$dir/current.pem" | tr -d '\n')" > "$dir/patch.json"
+  kubectl -n ehos-system patch secret "$secret" --type merge --patch-file "$dir/patch.json"
+  kubectl -n ehos-system annotate secret "$secret" \
+    kubectl.kubernetes.io/last-applied-configuration- || true
+  kubectl -n ehos-system rollout restart deployment/ehos-governance
+  kubectl -n ehos-system rollout status deployment/ehos-governance
+)
 ```
 
-Then check that `https://<console address>/.well-known/jwks.json` lists one key, the new one.
+Then check that the JWKS lists one key, and that its id is none of those noted before.
 
 EHOS's API refuses a credential signed with the leaked key as soon as the rollout ends. An
 application refuses it once it fetches the keys again: within about five minutes, sooner once it
 sees a credential signed with the new key. It keeps accepting it for as long as it cannot reach
-EHOS. Every credential issued before the rollout ended is refused with it, until its holder gets a
-new one. Until people sign in again, signing out from an application shows EHOS's refusal page,
-since the ID token it presents was signed with the dropped key; they sign out in the console.
+EHOS. Every credential signed with the dropped key is refused, until its holder gets a new one.
+Until people sign in again, signing out from an application shows EHOS's refusal page, since the
+ID token it presents was signed with the dropped key; they sign out in the console.
+
+Helm keeps a copy of the secret in each revision of its release history (`sh.helm.release.v1.*`),
+so the leaked key stays there: never `helm rollback` to a revision from before the drop, and delete
+those revisions once a later one is in place.
 
 A leaked key usually means the governance plane, or the cluster's secrets, were read: what else
 that reaches is in `docs/architecture/cross-cutting/governance-plane-trust.md`.
