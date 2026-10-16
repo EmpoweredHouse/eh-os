@@ -57,7 +57,7 @@ EHOS satisfies all of them today.
    same TLS certificate as its keys.
 3. A leaked signing key gains nothing. The bound comes from a channel that key does not control.
 4. The application still decides alone while EHOS is down
-   ([§6.4](../ARCHITECTURE.md#64-when-something-breaks), [FM-19](../TESTING.md#authority)). What it
+   ([§6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks), [FM-19](../TESTING.md#authority)). What it
    learned last stays in force.
 5. Standard formats where one fits, and no claim to be something EHOS is not.
 

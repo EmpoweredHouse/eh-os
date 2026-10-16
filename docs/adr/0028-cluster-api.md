@@ -55,7 +55,7 @@ realises them (Stage 5).
 - **The schemas are minimal and validated by the API server**: an environment's `type`
   (`production` or `ephemeral`); an application's `displayName`; a deployment's `application`,
   `environment` and `image`, where the image must be pinned by digest
-  ([ARCHITECTURE.md §5.5](../ARCHITECTURE.md#55-how-a-change-reaches-production)). Fields are
+  ([ARCHITECTURE.md §5.5](../architecture/ARCHITECTURE-legacy.md#55-how-a-change-reaches-production)). Fields are
   added when a stage needs them, never in advance.
 - **The definitions live in code** (`Ehos.Cluster`, as bonny `Bonny.API.Version` modules). The YAML
   the distribution installs is generated from them by `mix ehos.gen.crds`, and CI fails when the two

@@ -7,6 +7,6 @@
 **Known gaps:** [G-21](../../ADR.md#g-21)
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#61-what-gets-recorded).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#61-what-gets-recorded).
 
 Part of [Evidence](../evidence.md).

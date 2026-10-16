@@ -20,7 +20,7 @@ declares ("How a value reaches a workload").
 ## Context and problem statement
 
 An application often needs a credential for a system outside the installation: an SMTP password, a
-payment provider's key. [ARCHITECTURE §5.1](../ARCHITECTURE.md#51-what-a-workload-asks-for) says
+payment provider's key. [ARCHITECTURE §5.1](../architecture/ARCHITECTURE-legacy.md#51-what-a-workload-asks-for) says
 how such a secret behaves. `ehos.yaml` names it and may pin a version. It is scoped by organization,
 environment, application and name, so production's `smtp_password` and an ephemeral environment's
 are two secrets ([FM-23](../TESTING.md#environments-and-promotion)). Rotating it makes a new

@@ -119,7 +119,7 @@ This file, D-87, Stage 7 in `docs/ROADMAP.md` with the two stages D-87 moves out
 ### 1 · The words
 
 The roadmap sets the terminal's words as the product's, and G-8 leaves terminology open. The
-normative glossary already exists, [ARCHITECTURE.md, "The words it uses"](../ARCHITECTURE.md#the-words-it-uses);
+normative glossary already exists, [ARCHITECTURE.md, "The words it uses"](../architecture/ARCHITECTURE-legacy.md#the-words-it-uses);
 this step brings it up to date and makes it what the CLI and the console print:
 
 - Entries that decisions have overtaken: a query is declared and grants a capability (D-40, D-73),

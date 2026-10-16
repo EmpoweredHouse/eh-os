@@ -60,7 +60,7 @@ nothing but capability names travels:
 - the credential's `cap` is a flat list, and the verifier checks membership.
 
 Something in EHOS has to hold "reception, for clinic 7", and something has to carry it to an
-application that verifies alone ([§6.4](../ARCHITECTURE.md#64-when-something-breaks)).
+application that verifies alone ([§6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks)).
 
 ## Decision drivers
 

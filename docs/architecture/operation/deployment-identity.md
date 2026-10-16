@@ -5,6 +5,6 @@
 **Records:** none yet
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#55-how-a-change-reaches-production).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#55-how-a-change-reaches-production).
 
 Part of [Operation](../operation.md).

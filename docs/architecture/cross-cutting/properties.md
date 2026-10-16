@@ -7,6 +7,6 @@
 **Known gaps:** [G-20](../../ADR.md#g-20), [G-23](../../ADR.md#g-23)
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#what-holds-across-all-six-areas).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#what-holds-across-all-six-areas).
 
 Part of [Across the areas](../cross-cutting.md).

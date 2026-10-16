@@ -5,6 +5,6 @@
 **Records:** [D-11](../../ADR.md#d-11), [D-12](../../ADR.md#d-12), [D-17](../../ADR.md#d-17)
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#13-what-comes-out-of-it).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#13-what-comes-out-of-it).
 
 Part of [The agreement](../agreement.md).

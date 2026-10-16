@@ -7,6 +7,6 @@
 **Gaps:** [G-17](../../ADR.md#g-17)
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#contract-version).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#contract-version).
 
 Part of [The agreement](../agreement.md).

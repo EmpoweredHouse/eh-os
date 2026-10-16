@@ -7,6 +7,6 @@
 **Gaps:** [G-12](../../ADR.md#g-12), [G-18](../../ADR.md#g-18)
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#62-declared-against-observed).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#62-declared-against-observed).
 
 Part of [Evidence](../evidence.md).

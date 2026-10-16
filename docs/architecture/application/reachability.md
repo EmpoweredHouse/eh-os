@@ -7,6 +7,6 @@
 **Gaps:** [G-19](../../ADR.md#g-19)
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#25-how-it-is-reached).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#25-how-it-is-reached).
 
 Part of [The application](../application.md).

@@ -10,7 +10,7 @@ Superseded by [D-30](0030-distribution-chart-waits-and-encrypts.md).
 
 ## Context and problem statement
 
-[ARCHITECTURE.md §5.8](../ARCHITECTURE.md#58-where-it-physically-runs) makes the EHOS distribution
+[ARCHITECTURE.md §5.8](../architecture/ARCHITECTURE-legacy.md#58-where-it-physically-runs) makes the EHOS distribution
 one versioned package: the definitions of EHOS's cluster objects, the governance plane, the operator
 and the data services, installed once and upgraded by EHOS version. Stage 3 builds that package as
 a Helm chart (`deploy/charts/ehos`). Three choices in it are costly to reverse once an installation

@@ -7,6 +7,6 @@
 **Known gaps:** [G-3](../../ADR.md#g-3)
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#41-who-can-act).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#41-who-can-act).
 
 Part of [Authority](../authority.md).

@@ -7,6 +7,6 @@
 **Known gaps:** [G-20](../../ADR.md#g-20)
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#64-when-something-breaks).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#64-when-something-breaks).
 
 Part of [Evidence](../evidence.md).

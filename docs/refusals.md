@@ -2,7 +2,7 @@
 
 What EHOS and an application built on `eh_os_contract` say to a person when they do not do what was
 asked: in the console, in `ehosctl`, and in the body of an API's answer. The words are the
-[glossary's](ARCHITECTURE.md#the-words-it-uses). Set by Stage 7's step 1
+[glossary's](architecture/ARCHITECTURE-legacy.md#the-words-it-uses). Set by Stage 7's step 1
 ([#314](https://github.com/EmpoweredHouse/eh-os/issues/314)).
 
 ## The rules

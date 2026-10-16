@@ -508,6 +508,18 @@ defmodule Ehos.Dev.DiagramsTest do
       refute Enum.any?(problems, &(&1 =~ "remote.svg"))
     end
 
+    test "leave the old document's Mermaid alone, and only its", %{tmp_dir: dir} do
+      out = Path.join(dir, "img")
+      File.mkdir_p!(out)
+      block = "```mermaid\nflowchart LR\n```\n"
+      legacy = Path.join(dir, "ARCHITECTURE-legacy.md")
+      top = Path.join(dir, "ARCHITECTURE.md")
+      File.write!(legacy, block)
+      File.write!(top, block)
+
+      assert Diagrams.page_problems([legacy, top], out) == ["#{top} holds a Mermaid block (D-107)"]
+    end
+
     test "of this repository hold nothing wrong" do
       assert Diagrams.page_problems(Diagrams.pages(), Diagrams.outputs()) == []
     end
