@@ -120,13 +120,21 @@ defmodule Ehos.DeploymentHistoryTest do
       refute :inserted_at in Deployment.__schema__(:autogenerate_fields)
       assert :inserted_at in Deployment.__schema__(:read_after_writes)
 
-      # In UTC whatever the session's time zone, as the column holds UTC without a zone.
-      assert %{rows: [["timezone('UTC'::text, clock_timestamp())"]]} =
-               Repo.query!("""
-               SELECT column_default FROM information_schema.columns
-               WHERE table_schema = current_schema()
-                 AND table_name = 'deployments' AND column_name = 'inserted_at'
-               """)
+      # In UTC whatever the session's time zone, as each column holds UTC without a zone.
+      for {table, column, default} <- [
+            {"deployments", "inserted_at", "timezone('UTC'::text, clock_timestamp())"},
+            {"audit_events", "occurred_at", "timezone('UTC'::text, clock_timestamp())"},
+            {"sign_in_revoked_families", "revoked_at", "timezone('UTC'::text, now())"}
+          ] do
+        assert %{rows: [[^default]]} =
+                 Repo.query!(
+                   """
+                   SELECT column_default FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2
+                   """,
+                   [table, column]
+                 )
+      end
     end
 
     test "list a refusal decided before the application existed, by the names it recorded", c do
