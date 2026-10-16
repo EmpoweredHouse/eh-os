@@ -113,6 +113,20 @@ defmodule Ehos.DeploymentHistoryTest do
       assert refused.digest =~ "sha256:"
     end
 
+    test "order a deployment and a refusal by the database's clock, which records both" do
+      # The application's clock can run milliseconds apart from the database's. A refusal's time
+      # is the database's (Ehos.Audit.Event), so a deployment's is too: the application never sets
+      # it, and the database writes it, by the same clock.
+      refute :inserted_at in Deployment.__schema__(:autogenerate_fields)
+      assert :inserted_at in Deployment.__schema__(:read_after_writes)
+
+      assert %{rows: [["clock_timestamp()"]]} =
+               Repo.query!("""
+               SELECT column_default FROM information_schema.columns
+               WHERE table_name = 'deployments' AND column_name = 'inserted_at'
+               """)
+    end
+
     test "list a refusal decided before the application existed, by the names it recorded", c do
       staging = environment_fixture()
       assert deploy(c.admin, staging, v2()) == {:error, :unbound}

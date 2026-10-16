@@ -54,7 +54,10 @@ defmodule Ehos.Deployments.Deployment do
     # D-105: a production deployment decided from an approved promotion names it.
     has_one :promotion, Ehos.Promotions.Promotion, foreign_key: :deployment_id
 
-    timestamps(type: :utc_datetime_usec)
+    # Set by the database's clock, which an audit event's time also comes from, so a deployment
+    # and a refusal are ordered by one clock in an application's history.
+    field :inserted_at, :utc_datetime_usec, read_after_writes: true
+    timestamps(type: :utc_datetime_usec, inserted_at: false)
   end
 
   # A deployment the cluster has, or is being given: the latest of these is the one in force. One
