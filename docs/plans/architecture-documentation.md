@@ -16,7 +16,7 @@ opened when the step starts. Everything the track opens goes under the
 | 2 · The top page, the glossary, the maturity file, the area skeleton | ☑ merged on 16 October 2026 (`d34914ea`, `acfeba81`, `3be4fd91`) | [#528](https://github.com/EmpoweredHouse/eh-os/issues/528); PRs #529, #531, #535; follow-ups #532, #534 |
 | 3 · Platform and ecosystem | ☑ merged on 16 October 2026 (`23cc4f1d`); D-111 accepted | [#542](https://github.com/EmpoweredHouse/eh-os/issues/542); PR #545; follow-up #543 |
 | 4 · Authority | ☑ merged on 16 October 2026 (`5038762d`) | [#549](https://github.com/EmpoweredHouse/eh-os/issues/549); PR #552; follow-ups #551, EmpoweredHouse/eh-os-contract#323 |
-| 5 · Operation | ◐ started on 16 October 2026 | [#558](https://github.com/EmpoweredHouse/eh-os/issues/558) |
+| 5 · Operation | ☑ merged on 16 October 2026 (`367b8724`) | [#558](https://github.com/EmpoweredHouse/eh-os/issues/558); PR #565; follow-ups #559, #560, #561, #562, #563 |
 | 6 · Agreement and Evidence | ☐ | — |
 | 7 · Application and System of applications | ☐ | — |
 | 8 · Cross-cutting | ☐ | — |
@@ -24,12 +24,13 @@ opened when the step starts. Everything the track opens goes under the
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
 
-**Current:** step 4 is done: the authority area and its six concepts say who can act, where their
-roles and capabilities come from, what a credential says and what signs it, how a person signs in
-to an application, who reads the people directory, and where each refusal happens, with a diagram
-of who presents what to whom.
+**Current:** step 5 is done: the operation area and its eleven concepts say what a workload asks
+for, the environments it runs in and how one is taken down, its data and secrets and who can reach
+them, how a change reaches production by promotion, how a pipeline deploys as its deployment
+identity, what the operator makes in the cluster and what it may touch, where logs go, and which
+certificates an installation issues, with a diagram of what the operator makes of what EHOS decides.
 
-**Next:** step 5, Operation (#558), in progress.
+**Next:** step 6, Agreement and Evidence. Its issue is opened when it starts.
 
 ## Context
 
