@@ -19,8 +19,6 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
   @moduletag evidence: "D-110"
 
   setup do
-    :ok = serve_keys()
-
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
@@ -150,7 +148,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
       other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "other"))
       other = Repo.get!(Application, other.application_id)
 
-      {:ok, _} =
+      {:ok, other_trust} =
         DeploymentIdentities.trust(c.admin, other.name, %{
           "repository" => "EmpoweredHouse/ledger",
           "repository_owner_id" => 101,
@@ -160,8 +158,10 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
 
       bind_role(c.grace, "ehos.platform_operator", {:application, other.id})
 
+      # Each application that trusts the repository sees that a request named neither.
       assert {:error, 400, "invalid_grant", _} = exchange(token(claims_for(c)))
       assert [%Event{reason: "ambiguous_application"}] = rows(c)
+      assert [%Event{reason: "ambiguous_application"}] = rows(%{trust: other_trust})
 
       resource = "https://ehos.test/api/v1/applications/#{c.application.name}"
 
@@ -211,18 +211,27 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
       refused_as(c, %{claims: %{}, reason: "actor_unknown"})
     end
 
-    test "a person who may not deploy the application, or is disabled", c do
+    test "a person who may not deploy the application", c do
       Repo.delete_all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.grace.id)
       row = refused_as(c, %{claims: %{}, reason: "actor_not_permitted"})
       assert row.details["person"] == c.grace.id
     end
 
-    test "a disabled person", c do
+    test "a disabled person is no one the account is linked to (D-110, step 7)", c do
       Repo.update_all(from(p in Ehos.Accounts.Person, where: p.id == ^c.grace.id),
         set: [disabled_at: DateTime.utc_now(:second)]
       )
 
-      refused_as(c, %{claims: %{}, reason: "actor_not_permitted"})
+      row = refused_as(c, %{claims: %{}, reason: "actor_unknown"})
+      assert row.details["person"] == c.grace.id
+    end
+
+    test "a link removed is none", c do
+      Repo.update_all(from(g in GitHubAccount, where: g.person_id == ^c.grace.id),
+        set: [removed_at: DateTime.utc_now(:second)]
+      )
+
+      refused_as(c, %{claims: %{}, reason: "actor_unknown"})
     end
   end
 
@@ -286,6 +295,61 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
     end
   end
 
+  describe "what a token names" do
+    test "a repository transferred to another owner, which keeps its id, is a stranger", c do
+      assert {:error, 400, "invalid_grant", _} =
+               exchange(token(claims_for(c, %{"repository_owner_id" => "999"})))
+
+      assert rows(c) == []
+    end
+
+    test "a long branch is matched whole, and kept cut in the row", c do
+      {:ok, _} = DeploymentIdentities.untrust(c.admin, c.application.name, c.trust.id)
+
+      {:ok, trust} =
+        DeploymentIdentities.trust(c.admin, c.application.name, %{
+          "repository" => "EmpoweredHouse/ledger",
+          "repository_owner_id" => 101,
+          "repository_id" => c.repository_id,
+          "refs" => ["refs/heads/*"]
+        })
+
+      branch = "refs/heads/" <> String.duplicate("b", 240)
+
+      claims =
+        claims_for(c, %{
+          "event_name" => "push",
+          "ref" => branch,
+          "job_workflow_ref" => "EmpoweredHouse/ledger/.github/workflows/preview.yml@" <> branch
+        })
+
+      assert {:ok, _} = exchange(token(claims))
+      assert [row] = rows(%{trust: trust})
+      assert row.details["ref"] == branch
+      assert byte_size(row.details["job_workflow_ref"]) == 255
+    end
+
+    test "an environment that Unicode folds into the trust's is not it", c do
+      {:ok, _} = DeploymentIdentities.untrust(c.admin, c.application.name, c.trust.id)
+
+      {:ok, trust} =
+        DeploymentIdentities.trust(c.admin, c.application.name, %{
+          "repository" => "EmpoweredHouse/ledger",
+          "repository_owner_id" => 101,
+          "repository_id" => c.repository_id,
+          "refs" => ["refs/pull/*/merge"],
+          "environments" => ["k8s"]
+        })
+
+      # The Kelvin sign, U+212A, which String.downcase/1 makes a "k".
+      assert {:error, 400, "invalid_grant", _} =
+               exchange(token(claims_for(c, %{"environment" => "\u212A8s"})))
+
+      assert [%Event{reason: "environment_not_accepted"}] = rows(%{trust: trust})
+      assert {:ok, _} = exchange(token(claims_for(c, %{"environment" => "K8S"})))
+    end
+  end
+
   describe "refused before its repository is known to be trusted" do
     test "a forged, expired, foreign or untrusted token leaves no row of its own", c do
       other_key = JOSE.JWK.generate_key({:rsa, 2048})
@@ -323,11 +387,22 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
     end
   end
 
-  test "a repository's exchanges past sixty a minute are refused and recorded", c do
+  test "a repository's exchanges past sixty a minute are refused, the first of them recorded",
+       c do
     for _ <- 1..60, do: assert({:ok, _} = exchange(token(claims_for(c))))
 
-    assert {:error, 429, "slow_down", _} = exchange(token(claims_for(c)))
-    assert Enum.any?(rows(c), &(&1.reason == "rate_limited"))
+    for _ <- 1..5,
+        do: assert({:error, 429, "slow_down", _} = exchange(token(claims_for(c))))
+
+    assert [_one] = Enum.filter(rows(c), &(&1.reason == "rate_limited"))
+  end
+
+  test "refused requests count toward the limit, so a loop of them writes no row each", c do
+    token = token(claims_for(c, %{"ref" => "refs/heads/main"}))
+
+    for _ <- 1..70, do: exchange(token)
+
+    assert length(rows(c)) == 61
   end
 
   test "discovery lists the grant", _c do

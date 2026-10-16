@@ -3,8 +3,8 @@ defmodule Ehos.GitHubTokenFixtures do
   GitHub Actions' OIDC tokens as the tests sign them (D-110): one RSA key for the whole run, served
   as GitHub's keys through Req.Test, and claims as a job in `EmpoweredHouse/ledger` sends them.
 
-  The node's key cache (`Ehos.DeploymentIdentities.GitHubKeys`) is one process for every test, so
-  every test serves the same key: whichever test's stub it fetched from, the key it keeps is this.
+  The node's key cache (`Ehos.DeploymentIdentities.GitHubKeys`) is one process for every test,
+  served by `test/test_helper.exs` for the whole run, with the same key a test's own cache gets.
   """
 
   alias Ehos.Credentials
@@ -12,7 +12,10 @@ defmodule Ehos.GitHubTokenFixtures do
 
   @kid "ehos-test-github-key"
 
-  @doc "The key the tests sign GitHub's tokens with, made once per run."
+  @doc """
+  The key the tests sign GitHub's tokens with, made once per run by `test/test_helper.exs`, before
+  any test, so two tests made at once never make two.
+  """
   def key do
     case :persistent_term.get({__MODULE__, :key}, nil) do
       nil ->
@@ -40,13 +43,12 @@ defmodule Ehos.GitHubTokenFixtures do
   end
 
   @doc """
-  Serves `jwks/0` to the node's key cache, and to `server` when a test starts one of its own.
+  Serves `jwks/0` to a key cache a test started, `server`. The node's own is served by
+  `test/test_helper.exs`, for the whole run.
   """
-  def serve_keys(server \\ GitHubKeys) do
+  def serve_keys(server) when is_pid(server) do
     Req.Test.stub(GitHubKeys, &serve_jwks/1)
-    pid = if is_pid(server), do: server, else: Process.whereis(server)
-    _ = if pid, do: Req.Test.allow(GitHubKeys, self(), pid)
-    :ok
+    Req.Test.allow(GitHubKeys, self(), server)
   end
 
   @doc "Answers as GitHub does, its keys cacheable for an hour (Plug's own default is `max-age=0`)."

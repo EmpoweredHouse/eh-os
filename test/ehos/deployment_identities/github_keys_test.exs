@@ -112,6 +112,12 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     assert {:error, :keys_unavailable} = GitHubKeys.key(kid(), keys)
   end
 
+  test "a lookup with the process away is no key, never a crash", _c do
+    {:ok, keys} = GitHubKeys.start_link(name: nil)
+    GenServer.stop(keys)
+    assert {:error, :keys_unavailable} = GitHubKeys.key(kid(), keys)
+  end
+
   test "a redirect, a body past 64 KiB or what is no key set gives no keys", c do
     for respond <- [
           fn conn ->
@@ -129,7 +135,7 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     end
   end
 
-  test "only RSA keys for signing are kept", c do
+  test "only RSA keys for signing are kept, and one that is no key is left out", c do
     %{"keys" => [rsa]} = jwks()
 
     serve(c, fn conn ->
@@ -137,6 +143,7 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
         "keys" => [
           %{rsa | "kid" => "encrypting", "use" => "enc"},
           %{"kty" => "oct", "kid" => "symmetric", "k" => "c2VjcmV0"},
+          %{"kty" => "RSA", "kid" => "broken", "n" => "not base64url!", "e" => 1},
           rsa
         ]
       })
@@ -146,5 +153,6 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     assert {:ok, _} = GitHubKeys.key(kid(), keys)
     assert {:error, :unknown_key} = GitHubKeys.key("encrypting", keys)
     assert {:error, :unknown_key} = GitHubKeys.key("symmetric", keys)
+    assert {:error, :unknown_key} = GitHubKeys.key("broken", keys)
   end
 end

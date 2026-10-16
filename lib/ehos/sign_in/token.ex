@@ -92,15 +92,15 @@ defmodule Ehos.SignIn.Token do
 
   @doc "Serves a token request, its form's parameters as `params`."
   @spec token(map()) :: response()
-  def token(%{"grant_type" => "urn:ietf:params:oauth:grant-type:token-exchange"} = params) do
-    # D-110: GitHub's token is the proof; no client authenticates.
-    with :ok <- served(), do: Exchange.exchange(params)
-  end
-
   def token(params) when is_map(params) do
-    with :ok <- served(),
-         {:ok, client} <- authenticate(params) do
-      grant(client, params["grant_type"], params)
+    # D-110: GitHub's token is the proof; no client authenticates.
+    if params["grant_type"] == Exchange.grant_type() do
+      with :ok <- served(), do: Exchange.exchange(params)
+    else
+      with :ok <- served(),
+           {:ok, client} <- authenticate(params) do
+        grant(client, params["grant_type"], params)
+      end
     end
   end
 

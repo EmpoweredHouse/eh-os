@@ -103,26 +103,30 @@ application accepts it.
    - its audience is EHOS's issuer URL, never GitHub's default;
    - `RS256`, against GitHub's published keys, which each node fetches and keeps;
    - its expiry, with a minute's leeway.
-2. A trust in force names its repository's id.
+2. A trust in force names its repository's id and its owner's id. A repository transferred to
+   another owner keeps its id, and is a stranger to the trust.
 3. That trust is the one `resource` names, or the repository's only one.
 4. The trust accepts its ref, and its environment, protection and workflow where the trust names
    them.
 5. Its event is `pull_request`, `push` or `workflow_dispatch`.
-6. It has not been exchanged before.
+6. It has not been exchanged before. Its `jti` is kept until two minutes past its expiry.
 7. Its actor is a GitHub account linked to a person who is not disabled.
 8. That person holds `ehos.application.deploy` on the application.
 
 Every refusal answers 400 `invalid_grant` with no detail, so a caller learns nothing a reader of
-the audit record does not. Past 60 exchanges a minute for one trusted repository it answers 429
-`slow_down`. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
+the audit record does not. Every request of a trusted repository counts toward its limit, 60 a
+minute, refused or not. Past it the answer is 429 `slow_down`, as for the token endpoint's other
+grants, and only the first refusal in the minute is a row; the rest are counted. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
 `invalid_target`.
 
 **What is recorded.**
 
 - **Exchanges of a trusted repository**, from step 3 on: each is a `deployment_identity.exchange`
-  row, accepted or refused, in the application's scope with the trust as its subject. The row
+  row, accepted or refused, in the application's scope with the trust as its subject. A request
+  that names no application, for a repository several applications trust, is a row in each. The row
   keeps the repository, ref, event, environment, workflow, commit, run and its attempt, and the
-  GitHub account. When accepted, it also keeps the person and the credential's `jti`.
+  GitHub account, each cut to 255 bytes. When accepted, it also keeps the person and the
+  credential's `jti`.
 - **Refusals before that**, which anyone can send, are counted on each node. They are written once
   a minute as one `deployment_identity.exchange_refused` row per reason, with the count and a
   sample of key and repository ids

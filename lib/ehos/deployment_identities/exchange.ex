@@ -14,14 +14,16 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   3. the trust is the one `resource` names, or the repository's only one;
   4. the trust accepts its ref, environment, protection and workflow;
   5. its event is `pull_request`, `push` or `workflow_dispatch`;
-  6. it is used once, its issuer and `jti` kept until a minute past its expiry;
-  7. its actor is a GitHub account linked to a person who is not disabled;
+  6. it is used once, its issuer and `jti` kept until two minutes past its expiry;
+  7. its actor is a GitHub account linked, confirmed, to a person who is not disabled;
   8. that person holds `ehos.application.deploy` on the application.
 
   A refusal before step 3 is counted (`Ehos.DeploymentIdentities.Refusals`); from step 3 on, every
   exchange, accepted or refused, is a `deployment_identity.exchange` row in the application's
   scope, the trust its subject, with what the token said. Every refusal answers `invalid_grant`
-  with no detail. From step 3, at most #{60} exchanges a minute per trusted repository are taken.
+  with no detail. From step 3, at most 60 exchanges a minute per trusted repository are taken, by
+  default; past them the answer is 429 `slow_down`, as for the token endpoint's other grants, and
+  only the first in a window is a row.
   """
 
   import Ecto.Query, only: [from: 2]
@@ -43,8 +45,6 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   @events ["pull_request", "push", "workflow_dispatch"]
   @deploy "ehos.application.deploy"
   @action "deployment_identity.exchange"
-  # A used token is kept a minute past its expiry, more than the leeway its expiry is read with.
-  @kept_after_expiry_seconds 60
   @limit 60
   @window_ms 60_000
 
@@ -134,40 +134,47 @@ defmodule Ehos.DeploymentIdentities.Exchange do
 
   defp refused, do: {:error, 400, "invalid_grant", "the token was not accepted"}
 
-  ## From the trust on: a row each
+  ## From the trust on: a row each, within the repository's limit
 
-  # The repository's trusts in force, and the one `resource` names, or its only one.
+  # The repository's trusts in force, by both its ids, so a repository transferred to another
+  # owner, which keeps its id, is a stranger (D-110, "A trust").
   defp trust(claims, resource) do
     trusts =
       Repo.all(
         from d in DeploymentIdentity,
           join: a in assoc(d, :application),
-          where: d.repository_id == ^claims.repository_id and is_nil(d.removed_at),
+          where:
+            d.repository_id == ^claims.repository_id and
+              d.repository_owner_id == ^claims.repository_owner_id and is_nil(d.removed_at),
+          order_by: [a.name, d.id],
           select: {d, a}
       )
 
-    case {trusts, named(resource)} do
-      {[], _named} ->
-        counted(:no_trust, nil, claims.repository_id)
-
-      {[{identity, application}], nil} ->
-        within_rate(identity, application, claims)
-
-      {_several, nil} ->
-        {identity, application} = hd(trusts)
-        refuse(identity, application, claims, :ambiguous_application, nil)
-
-      {_trusts, name} ->
-        trusts
-        |> Enum.find(fn {_identity, application} -> application.name == name end)
-        |> named_trust(claims)
+    with {:ok, trusts} <- known(trusts, claims),
+         :ok <- within_rate(trusts, claims) do
+      named_trust(trusts, named(resource), claims)
     end
   end
 
-  defp named_trust({identity, application}, claims),
-    do: within_rate(identity, application, claims)
+  defp known([], claims), do: counted(:no_trust, nil, claims.repository_id)
+  defp known(trusts, _claims), do: {:ok, trusts}
 
-  defp named_trust(nil, claims), do: counted(:no_trust, nil, claims.repository_id)
+  defp named_trust([{identity, application}], nil, _claims), do: {:ok, identity, application}
+
+  # Every application that trusts the repository sees that a request named none of them.
+  defp named_trust(trusts, nil, claims) do
+    for {identity, application} <- trusts,
+        do: _ = refuse(identity, application, claims, :ambiguous_application, nil)
+
+    refused()
+  end
+
+  defp named_trust(trusts, name, claims) do
+    case Enum.find(trusts, fn {_identity, application} -> application.name == name end) do
+      {identity, application} -> {:ok, identity, application}
+      nil -> counted(:no_trust, nil, claims.repository_id)
+    end
+  end
 
   # `<EHOS>/api/v1/applications/<name>`, its name; anything else names none.
   defp named(nil), do: nil
@@ -175,32 +182,55 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   defp named(resource) do
     prefix = Credentials.issuer() <> "/api/v1/applications/"
 
-    case String.split_at(resource, String.length(prefix)) do
-      {^prefix, name} -> if Applications.name?(name), do: name, else: :none
+    case resource do
+      ^prefix <> name -> if Applications.name?(name), do: name, else: :none
       _other -> :none
     end
   end
 
-  defp within_rate(identity, application, claims) do
-    case Ehos.RateLimit.hit("exchange:#{claims.repository_id}", @window_ms, @limit) do
+  # From step 3, every request of a trusted repository counts, refused or not; past the limit, the
+  # first refusal in a window is a row, and the rest are counted, so a loop writes no row each.
+  defp within_rate([{identity, application} | _] = _trusts, claims) do
+    %{limit: limit, window_ms: window_ms} = limits()
+
+    case Ehos.RateLimit.hit("exchange:#{claims.repository_id}", window_ms, limit) do
       {:allow, _count} ->
-        {:ok, identity, application}
+        :ok
 
       {:deny, _retry_after_ms} ->
-        _ = refuse(identity, application, claims, :rate_limited, nil)
+        _ =
+          case Ehos.RateLimit.hit("exchange_limited:#{claims.repository_id}", window_ms, 1) do
+            {:allow, _count} -> refuse(identity, application, claims, :rate_limited, nil)
+            {:deny, _retry_after_ms} -> Refusals.count(:rate_limited, nil, claims.repository_id)
+          end
+
         {:error, 429, "slow_down", "too many token exchanges for this repository"}
     end
   end
 
+  # At most 60 a minute per repository; the application's environment, `:ehos, :rate_limits,
+  # :exchange`, may set another, as for the token endpoint's other grants.
+  defp limits do
+    Map.merge(
+      %{limit: @limit, window_ms: @window_ms},
+      :ehos
+      |> Elixir.Application.get_env(:rate_limits, %{})
+      |> Map.new()
+      |> Map.get(:exchange, %{})
+      |> Map.new()
+    )
+  end
+
   defp decided(identity, application, claims) do
+    person = linked_person(claims)
+
     with :ok <- accepted(identity, claims),
          :ok <- event(claims),
          :ok <- once(claims),
-         {:ok, person} <- linked(claims) do
+         :ok <- linked(person) do
       issued(identity, application, person, claims)
     else
-      {:error, reason} ->
-        refuse(identity, application, claims, reason, linked_person(claims))
+      {:error, reason} -> refuse(identity, application, claims, reason, person)
     end
   end
 
@@ -240,9 +270,12 @@ defmodule Ehos.DeploymentIdentities.Exchange do
       end)
   end
 
-  # GitHub compares environments' names regardless of case.
+  # GitHub compares environments' names regardless of case, in ASCII, as the trust keeps them; a
+  # character Unicode folds into an ASCII letter (the Kelvin sign) is not that letter.
   defp same_environment?(_name, nil), do: false
-  defp same_environment?(name, given), do: String.downcase(name) == String.downcase(given)
+
+  defp same_environment?(name, given),
+    do: String.downcase(name, :ascii) == String.downcase(given, :ascii)
 
   # `job_workflow_ref` is `<owner/name>/<path>@<ref>`: the path, when the workflow is the
   # repository's own, and nil for one called from elsewhere.
@@ -254,18 +287,24 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   end
 
   defp own_path(called, prefix) do
-    if String.starts_with?(called, prefix),
-      do: binary_part(called, byte_size(prefix), byte_size(called) - byte_size(prefix))
+    case called do
+      ^prefix <> path -> path
+      _elsewhere -> nil
+    end
   end
 
   defp event(%{event_name: event}) when event in @events, do: :ok
   defp event(_claims), do: {:error, :event_refused}
 
   # D-110: a token is exchanged once, on every node, as a client's assertion is used once (D-64).
+  # Kept as if it expired a leeway later, so the pruner's minute past that is two minutes past
+  # its own expiry: more than the leeway it is read with, and room for the nodes' clocks.
   defp once(claims) do
+    kept_until = claims.exp + GitHubToken.leeway_seconds()
+
     case Repo.insert_all(
            SignIn.ClientAssertion,
-           [%{client_id: GitHubToken.issuer(), jti: claims.jti, expires_at: claims.exp}],
+           [%{client_id: GitHubToken.issuer(), jti: claims.jti, expires_at: kept_until}],
            on_conflict: :nothing
          ) do
       {1, _rows} -> :ok
@@ -273,34 +312,23 @@ defmodule Ehos.DeploymentIdentities.Exchange do
     end
   end
 
-  @doc """
-  How long past its expiry a used token's `jti` is kept: pruned with the clients' assertions by
-  `Ehos.SignIn.Token.prune_client_assertions/0`, whose margin is the same minute.
-  """
-  @spec kept_after_expiry_seconds() :: pos_integer()
-  def kept_after_expiry_seconds, do: @kept_after_expiry_seconds
-
-  defp linked(claims) do
-    case linked_person(claims) do
-      %Person{disabled_at: nil} = person -> {:ok, person}
-      %Person{} -> {:error, :actor_not_permitted}
-      nil -> {:error, :actor_unknown}
-    end
-  end
+  # D-110, step 7: a link confirmed and not removed, to a person who is not disabled.
+  defp linked(%Person{disabled_at: nil}), do: :ok
+  defp linked(_none_or_disabled), do: {:error, :actor_unknown}
 
   defp linked_person(claims) do
-    Repo.one(
-      from g in GitHubAccount,
-        join: p in assoc(g, :person),
-        where:
-          g.github_id == ^claims.actor_id and not is_nil(g.confirmed_at) and
-            is_nil(g.removed_at),
-        select: p
-    )
+    Repo.one(linked_query(claims.actor_id))
   end
 
-  # Decided under D-47's lock, shared, as a credential is: the person's bindings cannot change
-  # while the credential is issued.
+  defp linked_query(actor_id) do
+    from g in GitHubAccount,
+      join: p in assoc(g, :person),
+      where: g.github_id == ^actor_id and not is_nil(g.confirmed_at) and is_nil(g.removed_at),
+      select: p
+  end
+
+  # Decided under D-47's lock, shared, as a credential is, with the trust and the link read again
+  # and held, so a removal of either, or a change to the person's bindings, waits or is seen.
   defp issued(identity, application, person, claims) do
     scope = Scope.deployment_identity(identity, person)
 
@@ -308,19 +336,23 @@ defmodule Ehos.DeploymentIdentities.Exchange do
       capability: @deploy,
       scope: {:application, application.id},
       subject_id: identity.id,
-      details: described(claims)
+      details: Map.put(described(claims), "person", person.id)
     ]
 
     result =
       Audit.decide(scope, @action, entry, fn ->
         :ok = Authority.lock_bindings(:shared)
 
-        if Authority.allowed?(person, @deploy, {:application, application.id}) do
-          issued = Credentials.issue_for_deployment_identity(identity, person)
+        cond do
+          not held?(identity, person, claims) ->
+            {:error, :no_trust}
 
-          {:ok, issued, details: %{"person" => person.id, "credential_jti" => issued.jti}}
-        else
-          {:error, :actor_not_permitted, details: %{"person" => person.id}}
+          not Authority.allowed?(person, @deploy, {:application, application.id}) ->
+            {:error, :actor_not_permitted}
+
+          true ->
+            issued = Credentials.issue_for_deployment_identity(identity, person)
+            {:ok, issued, details: %{"credential_jti" => issued.jti}}
         end
       end)
 
@@ -337,6 +369,24 @@ defmodule Ehos.DeploymentIdentities.Exchange do
       {:error, _reason} ->
         refused()
     end
+  end
+
+  defp held?(identity, person, claims) do
+    trust_held =
+      Repo.exists?(
+        from d in DeploymentIdentity,
+          where: d.id == ^identity.id and is_nil(d.removed_at),
+          lock: "FOR SHARE"
+      )
+
+    link_held =
+      Repo.exists?(
+        from [g, p] in linked_query(claims.actor_id),
+          where: p.id == ^person.id,
+          lock: "FOR SHARE"
+      )
+
+    trust_held and link_held
   end
 
   defp refuse(identity, application, claims, reason, person) do
@@ -356,23 +406,36 @@ defmodule Ehos.DeploymentIdentities.Exchange do
     refused()
   end
 
-  # What a row keeps of a token: each claim GitHubToken bounded and checked.
+  # What a row keeps of a token: each claim GitHubToken checked, and cut to 255 bytes.
   defp described(claims) do
     %{
       "repository" => claims.repository,
       "repository_id" => claims.repository_id,
       "repository_owner_id" => claims.repository_owner_id,
-      "ref" => claims.ref,
+      "ref" => cut(claims.ref),
       "ref_protected" => claims.ref_protected,
-      "event_name" => claims.event_name,
-      "environment" => claims.environment,
-      "job_workflow_ref" => claims.job_workflow_ref,
-      "sha" => claims.sha,
+      "event_name" => cut(claims.event_name),
+      "environment" => claims.environment && cut(claims.environment),
+      "job_workflow_ref" => cut(claims.job_workflow_ref),
+      "sha" => cut(claims.sha),
       "run_id" => claims.run_id,
       "run_attempt" => claims.run_attempt,
-      "actor" => claims.actor,
+      "actor" => cut(claims.actor),
       "actor_id" => claims.actor_id,
-      "github_jti" => claims.jti
+      "github_jti" => cut(claims.jti)
     }
+  end
+
+  # At most 255 bytes, whole code points.
+  defp cut(text) when byte_size(text) <= 255, do: text
+
+  defp cut(text) do
+    text
+    |> String.codepoints()
+    |> Enum.reduce_while("", fn point, kept ->
+      if byte_size(kept) + byte_size(point) > 255,
+        do: {:halt, kept},
+        else: {:cont, kept <> point}
+    end)
   end
 end

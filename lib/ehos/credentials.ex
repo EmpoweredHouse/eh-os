@@ -29,7 +29,7 @@ defmodule Ehos.Credentials do
   alias Ehos.Audit
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials.Keys
-  alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.DeploymentIdentities.{DeploymentIdentity, Exchange}
   alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Environments.Environment
@@ -368,13 +368,10 @@ defmodule Ehos.Credentials do
   """
   @spec issue_for_deployment_identity(DeploymentIdentity.t(), Person.t()) :: issued()
   def issue_for_deployment_identity(%DeploymentIdentity{} = identity, %Person{} = person) do
-    issued =
-      sign(identity, @ehos, [], %{
-        "client_id" => "github-actions",
-        "ehos_on_behalf_of" => person.id
-      })
-
-    %{issued | described: %{}}
+    sign(identity, @ehos, [], %{
+      "client_id" => Exchange.client_id(),
+      "ehos_on_behalf_of" => person.id
+    })
   end
 
   @doc """

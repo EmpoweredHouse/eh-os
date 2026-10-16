@@ -14,7 +14,6 @@ defmodule Ehos.DeploymentIdentities.RefusalsTest do
   @moduletag evidence: "D-110"
 
   setup do
-    :ok = serve_keys()
     # Whatever an earlier module left counted.
     _ = :sys.replace_state(Refusals, fn _counts -> %{} end)
     :ok

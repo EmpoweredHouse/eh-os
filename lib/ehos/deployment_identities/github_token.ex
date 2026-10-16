@@ -17,13 +17,19 @@ defmodule Ehos.DeploymentIdentities.GitHubToken do
   @alg "RS256"
   @leeway_seconds 60
   @max_bytes 255
+  # A ref, and a workflow's `<owner/name>/<path>@<ref>`, may be long: they are matched whole, and
+  # cut only where a row keeps them.
+  @max_matched_bytes 1_024
+  # PostgreSQL's bigint, which GitHub's ids fit.
+  @max_id 9_223_372_036_854_775_807
   @max_token_bytes 16_384
   @invisible ~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]/u
 
   # What EHOS reads of a token, each a string GitHub always sends; `environment` only when the job
   # names one.
   @ids [:repository_id, :repository_owner_id, :actor_id, :run_id, :run_attempt]
-  @strings [:jti, :repository, :ref, :event_name, :actor, :sha, :job_workflow_ref]
+  @strings [:jti, :repository, :event_name, :actor, :sha]
+  @matched [:ref, :job_workflow_ref]
 
   @typedoc "What a token says, as EHOS reads it."
   @type claims :: %{
@@ -53,6 +59,10 @@ defmodule Ehos.DeploymentIdentities.GitHubToken do
           | :keys_unavailable
           | :bad_signature
           | :expired
+
+  @doc "How far past its expiry, or before its start, a token is still taken, in seconds."
+  @spec leeway_seconds() :: pos_integer()
+  def leeway_seconds, do: @leeway_seconds
 
   @doc "GitHub Actions' issuer."
   @spec issuer() :: String.t()
@@ -147,12 +157,14 @@ defmodule Ehos.DeploymentIdentities.GitHubToken do
 
   defp read(payload) do
     with {:ok, ids} <- each(@ids, payload, &id/1),
-         {:ok, strings} <- each(@strings, payload, &text/1),
+         {:ok, strings} <- each(@strings, payload, &text(&1, @max_bytes)),
+         {:ok, matched} <- each(@matched, payload, &text(&1, @max_matched_bytes)),
          {:ok, environment} <- optional_text(payload["environment"]),
          {:ok, protected} <- protected(payload["ref_protected"]) do
       {:ok,
        ids
        |> Map.merge(strings)
+       |> Map.merge(matched)
        |> Map.merge(%{exp: payload["exp"], environment: environment, ref_protected: protected})}
     end
   end
@@ -169,27 +181,28 @@ defmodule Ehos.DeploymentIdentities.GitHubToken do
   # GitHub sends its ids as strings of digits.
   defp id(value) when is_binary(value) and byte_size(value) in 1..19 do
     case Integer.parse(value) do
-      {id, ""} when id > 0 -> {:ok, id}
+      {id, ""} when id > 0 and id <= @max_id -> {:ok, id}
       _not_an_id -> :error
     end
   end
 
-  defp id(value) when is_integer(value) and value > 0, do: {:ok, value}
+  defp id(value) when is_integer(value) and value > 0 and value <= @max_id, do: {:ok, value}
   defp id(_value), do: :error
 
-  defp text(value) when is_binary(value) and byte_size(value) in 1..@max_bytes do
+  defp text(value, max_bytes)
+       when is_binary(value) and byte_size(value) > 0 and byte_size(value) <= max_bytes do
     if String.valid?(value) and not Regex.match?(@invisible, value),
       do: {:ok, value},
       else: :error
   end
 
-  defp text(_value), do: :error
+  defp text(_value, _max_bytes), do: :error
 
   defp optional_text(nil), do: {:ok, nil}
   defp optional_text(""), do: {:ok, nil}
 
   defp optional_text(value) do
-    case text(value) do
+    case text(value, @max_bytes) do
       {:ok, value} -> {:ok, value}
       :error -> {:error, :malformed}
     end

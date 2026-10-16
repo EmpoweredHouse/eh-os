@@ -42,6 +42,7 @@ defmodule Ehos.SignIn do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
+  alias Ehos.DeploymentIdentities.Exchange
   alias Ehos.Repo
 
   alias Ehos.SignIn.{
@@ -124,7 +125,7 @@ defmodule Ehos.SignIn do
         "authorization_code",
         "refresh_token",
         "client_credentials",
-        "urn:ietf:params:oauth:grant-type:token-exchange"
+        Exchange.grant_type()
       ],
       "subject_types_supported" => ["public"],
       # D-64: Ed25519 only; RFC 9864's name, as the JWKS and credentials say (D-66).

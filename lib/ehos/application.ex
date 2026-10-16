@@ -113,13 +113,11 @@ defmodule Ehos.Application do
   # D-110: the trusted repositories in memory; the tests, whose rows are each test's own, ask the
   # database instead.
   defp trusted do
-    if Keyword.get(
-         Application.get_env(:ehos, Ehos.DeploymentIdentities.Trusted, []),
-         :enabled,
-         true
-       ),
-       do: [Ehos.DeploymentIdentities.Trusted],
-       else: []
+    config = Application.get_env(:ehos, Ehos.DeploymentIdentities.Trusted, [])
+
+    if Keyword.get(config, :enabled, true),
+      do: [Ehos.DeploymentIdentities.Trusted],
+      else: []
   end
 
   # Tells Phoenix to update the endpoint configuration whenever the application is updated.
