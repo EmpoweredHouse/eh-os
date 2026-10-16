@@ -11,6 +11,10 @@ consulted: [ehos-tools packages/ehos_app/priv/templates/ehos_app.install/ehos.ya
 2026):* a new version of `ehos.yaml` gains a key naming the other applications a workload's pages
 get a signed-in person's credentials for.
 
+*Amended by [D-111](0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md) (accepted, 16 October 2026):* an EHOS release does not attach the schema, and
+the application template keeps no copy in `.ehos/`; a project's editor and CI use the copy
+`eh_os_contract_auth` carries, pinned by its SHA-256, and each installation still serves it.
+
 ## Context and problem statement
 
 `ehos.yaml` is how a developer says what their workload needs in order to run

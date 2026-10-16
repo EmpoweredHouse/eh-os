@@ -14,7 +14,7 @@ opened when the step starts. Everything the track opens goes under the
 | 0 · This plan, and the records that decide the method | ☑ D-106 and D-107 accepted by the user on 16 October 2026; the track's milestone opened | [#519](https://github.com/EmpoweredHouse/eh-os/issues/519); PR #521 |
 | 1 · The diagram pipeline | ☑ merged on 16 October 2026 (`e08a2aa0`) | [#522](https://github.com/EmpoweredHouse/eh-os/issues/522); PR #525; follow-up #526 |
 | 2 · The top page, the glossary, the maturity file, the area skeleton | ☑ merged on 16 October 2026 (`d34914ea`, `acfeba81`, `3be4fd91`) | [#528](https://github.com/EmpoweredHouse/eh-os/issues/528); PRs #529, #531, #535; follow-ups #532, #534 |
-| 3 · Platform and ecosystem | ☐ | — |
+| 3 · Platform and ecosystem | ◐ | [#542](https://github.com/EmpoweredHouse/eh-os/issues/542) |
 | 4 · Authority | ☐ | — |
 | 5 · Operation | ☐ | — |
 | 6 · Agreement and Evidence | ☐ | — |
@@ -29,7 +29,8 @@ and its checks, the eight area pages with their concept stubs, and the old docum
 `docs/architecture/ARCHITECTURE-legacy.md`. A diagram's badges come from `maturity.yml` and its
 words from the glossary.
 
-**Next:** step 3, Platform and ecosystem. Its issue is opened when it starts.
+**Next:** step 3, Platform and ecosystem, under way on
+[#542](https://github.com/EmpoweredHouse/eh-os/issues/542).
 
 ## Context
 
@@ -189,6 +190,11 @@ Each page is written from the records, the plans and the code, not from the old 
 - It links the reference and how-to it hands off to.
 - A contradiction with a record goes on the step's issue. One that needs a decision goes to the
   user.
+
+Step 3, Platform and ecosystem, writes `platform.md` and its five concepts from D-72, D-77 to D-79,
+D-83, D-84, D-87, D-89, D-91, D-92 and D-95, ehos-tools' records and code, with a diagram of the
+components across the repositories and the interfaces between them. It ends when no platform
+concept sends a reader to the old document.
 
 The governance plane's trust boundary states both halves of D-104: what no interface returns, and
 what a compromised governance plane reaches. Containing that plane (#513) gets its own badge.

@@ -33,35 +33,32 @@ concepts:
     badge: built
     records: [D-72, D-91, D-92]
     stages: [7, 13]
-    legacy: where-the-pieces-physically-are
   releases-and-compatibility:
     area: platform
     title: Releases and compatibility
     badge: built
-    records: [D-78, D-91, D-95]
+    records: [D-78, D-91, D-92, D-95]
     stages: [13]
-    legacy: how-ehos-is-delivered
   installation-and-upgrade:
     area: platform
     title: Installation and upgrade
     badge: built
+    interim: true
     records: [D-77, D-79, D-83, D-84, D-92]
     stages: [10, 13]
-    legacy: how-ehos-is-delivered
   ehosctl-planes:
     area: platform
     title: "`ehosctl` and its two planes"
     badge: built
+    interim: true
     records: [D-87, D-89]
     stages: [7, 13]
-    legacy: 57-how-the-platform-itself-is-operated
   application-template:
     area: platform
     title: The application template
     badge: built
-    records: [D-51, D-56]
+    records: [D-51, D-56, D-72, D-111]
     stages: [6]
-    legacy: where-the-pieces-physically-are
 
   # The agreement
   contract-origin:
@@ -216,7 +213,7 @@ concepts:
     area: operation
     title: What a workload asks for
     badge: built
-    records: [D-51, D-69, D-81, D-98, D-99]
+    records: [D-51, D-69, D-81, D-98, D-99, D-111]
     stages: [5]
     pulls: [512]
     legacy: 51-what-a-workload-asks-for

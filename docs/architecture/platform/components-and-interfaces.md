@@ -4,7 +4,64 @@
 
 **Records:** [D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md), [D-91](../../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#where-the-pieces-physically-are).
+EHOS is several components, kept in three repositories and released on their own. They never meet
+through each other's internals. Each one produces or accepts named, versioned **interfaces**, and
+that is the whole of what joins them.
+
+![The components across their repositories: in ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS; in a client's repository, an application with eh_os_contract inside it; numbered connectors for what crosses between them](../img/platform.svg)
+
+## The components
+
+| Component | Repository | What it is | Who uses it |
+| --- | --- | --- | --- |
+| `ehos` | eh-os | One image in two roles, the **governance plane** and the **operator**, and the chart that installs them | People in the console; `ehosctl`; each application's workload |
+| `ehosctl` | ehos-tools | The command line: one binary for the developer and the **installation administrator** | Developers and installation administrators |
+| `ehos_platform` | ehos-tools | The code that makes a server and installs or upgrades EHOS on a cluster | `ehosctl`; eh-os's own local cluster and tests |
+| `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with | Developers, through `ehosctl init` |
+| `ehos_design` | ehos-tools | The design system: colours, type, components | The console and every application |
+| `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier and the application's routes | Inside every application's workload |
+
+EHOS depends on two of the others, `ehos_platform` and `ehos_design`, by a released version. None of
+them depends on EHOS
+([D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
+The console and the applications share one look because both take it from `ehos_design`
+([D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)).
+
+## The interfaces
+
+An interface is named `<name>/vN`. A document carries its name and version inside it, and an API
+carries its version in its address
+([D-91](../../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
+
+| Interface | Produced by | Accepted by | What crosses |
+| --- | --- | --- | --- |
+| `ehos.api` | EHOS | `ehosctl`, an application's workload | Everything a person does outside the console, and a workload's reading of the people directory |
+| `ehos.yaml` | The developer, from the application template | EHOS | What a workload needs in order to run |
+| `ehos.manifest` | `eh_os_contract` | EHOS | What an application offers: its capabilities and roles |
+| `ehos.credential` | EHOS | `eh_os_contract` | Who is calling, and what their roles grant |
+| `eh_os_contract.api` | `eh_os_contract` | `ehosctl` | A command or a query called from the terminal |
+
+Each release also describes itself, in a `release.json` that `ehosctl` and the installation code
+read ([releases and compatibility](releases-and-compatibility.md)). An installation describes itself
+at `GET /api/v1`, from the code that runs: what it produces and accepts, and which routes it serves.
+Nothing in it is a number kept by hand, except the oldest `ehosctl` it requires and the versions of
+the two interfaces that carry none on the wire.
+
+## What holds
+
+- A component reaches another only through an interface. A change to one that keeps its interfaces
+  needs nothing from the others.
+- What an installation accepts is read from the installation, never assumed from a version number
+  ([releases and compatibility](releases-and-compatibility.md)).
+- EHOS never inspects an application's code. It reads the application's declarations and its
+  image's digest, and runs the image without looking inside it.
+
+## Where the detail is
+
+- The interfaces' versions and their fields: [releases.md](../../releases.md#interfaces),
+  [ehos-yaml.md](../../ehos-yaml.md), [manifest.md](../../manifest.md).
+- Each component's own documentation, in
+  [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools) and
+  [eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract).
 
 Part of [Platform and ecosystem](../platform.md).
