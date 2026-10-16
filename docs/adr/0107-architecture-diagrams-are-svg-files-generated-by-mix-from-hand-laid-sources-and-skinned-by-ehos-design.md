@@ -282,10 +282,11 @@ above. The steps are in
 [the plan](../plans/architecture-documentation.md).
 
 How the header gives "the maturity of each part", as built under #526 (16 October 2026): it names
-each part's concept in `maturity.yml`, or `-` for a part that is no concept, and the check takes the
-badge from there and refuses a part whose outline or tag shows another. It also lists the verbs a
-connector's label may use, and every label, chip and text is held to the glossary's words and to
-its list of words never read alone.
+the concept in `maturity.yml` that each part and chip stands for, or `-` for one that is no concept,
+and the check takes the badge from there and refuses an outline or a tag that shows another. A
+part's name, a chip and a connector's label are held to the header's glossary words, its technical
+names or, for a connector, its verbs; a sublabel is a phrase and is not. Every text is held to the
+glossary's list of words a person never reads alone.
 
 Revisit if:
 
