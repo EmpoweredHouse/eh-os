@@ -9,7 +9,7 @@ consulted: [six read-only audits of docs/ARCHITECTURE.md, D-01–D-104, the rest
 
 ## Context and problem statement
 
-[ARCHITECTURE.md](../ARCHITECTURE.md), as audited at `04d7e78a`, was 1510 lines in one file doing
+[ARCHITECTURE.md](../architecture/ARCHITECTURE-legacy.md), as audited at `04d7e78a`, was 1510 lines in one file doing
 five jobs at once:
 
 - **Mechanism**, about 45%.

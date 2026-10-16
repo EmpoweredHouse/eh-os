@@ -41,6 +41,7 @@ defmodule Ehos.Dev.Diagrams do
   @sources "docs/architecture/diagrams"
   @outputs "docs/architecture/img"
   @top "docs/ARCHITECTURE.md"
+  @legacy "docs/architecture/ARCHITECTURE-legacy.md"
   @glossary "docs/architecture/glossary.md"
   @licences ~w(OFL-albert-sans.txt OFL-jetbrains-mono.txt)
 
@@ -896,8 +897,8 @@ defmodule Ehos.Dev.Diagrams do
 
   @doc """
   What the pages get wrong about the diagrams: an image a page links that does not exist, an
-  output no page links, a Mermaid block in any page but the top one, which keeps its own until
-  it is rewritten.
+  output no page links, a Mermaid block in any page but the old document,
+  `docs/architecture/ARCHITECTURE-legacy.md`, which keeps its own until it is retired.
   """
   @spec page_problems([Path.t()], Path.t()) :: [String.t()]
   # This repository's pages and outputs, or a test's, never a path from a request.
@@ -921,9 +922,10 @@ defmodule Ehos.Dev.Diagrams do
           not MapSet.member?(linked_targets, Path.expand(output)),
           do: "#{output} is linked from no page"
 
+    # The old document keeps its Mermaid until its areas are rewritten and it is retired (D-107).
     mermaid =
       for page <- pages,
-          page != @top,
+          not String.ends_with?(Path.expand(page), "/" <> @legacy),
           File.read!(page) =~ ~r/^```mermaid/m,
           do: "#{page} holds a Mermaid block (D-107)"
 

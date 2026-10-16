@@ -3,7 +3,7 @@
 Applications working together: the kinds of message between them, how a fact crosses from one to another, and what collides.
 
 This page and its concepts are being written from the records, the plans and the code ([D-106](../adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)).
-A concept not yet written links the section of the old [ARCHITECTURE.md](../ARCHITECTURE.md) that holds its material.
+A concept not yet written links the section of the old document, [ARCHITECTURE-legacy.md](ARCHITECTURE-legacy.md), that holds its material.
 
 ## Concepts
 

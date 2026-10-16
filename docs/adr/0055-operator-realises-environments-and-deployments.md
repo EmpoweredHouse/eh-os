@@ -15,7 +15,7 @@ Extends [D-26](0026-one-image-two-roles.md) and [D-28](0028-cluster-api.md). Giv
 
 Since Stage 3 the operator only observes `EhosEnvironment` objects, and the governance plane's pods
 carry no service account token at all, because nothing writes yet
-([ARCHITECTURE.md §5.8](../ARCHITECTURE.md#58-where-it-physically-runs)). Stage 5 makes both real.
+([ARCHITECTURE.md §5.8](../architecture/ARCHITECTURE-legacy.md#58-where-it-physically-runs)). Stage 5 makes both real.
 The governance plane writes the spec of environments, applications and deployments. The operator
 turns them into a namespace with a quota and default-deny network rules, and a workload pinned to
 the image digest with readiness checks and a stable address. It reports status back, undoes a
@@ -74,7 +74,7 @@ which the API server bounds what the operator reads as well as what it writes.
 - the namespace `ehos-env-production`, labelled `app.kubernetes.io/managed-by: ehos-operator` and
   `ehos.empowered.house/environment: production`, with Pod Security Admission `restricted`
   enforced. So nothing privileged and nothing mounted from the host runs there
-  ([§5.8](../ARCHITECTURE.md#58-where-it-physically-runs), admission). An environment's name
+  ([§5.8](../architecture/ARCHITECTURE-legacy.md#58-where-it-physically-runs), admission). An environment's name
   therefore has at most 54 characters;
 - the `RoleBinding` that gives the operator its rights there (below);
 - a `ResourceQuota` and a `LimitRange`, from the chart's defaults in Stage 5, sized for a rollout's

@@ -5,6 +5,6 @@
 **Records:** none yet
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#35-what-collides-and-when-it-is-caught).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#35-what-collides-and-when-it-is-caught).
 
 Part of [The system of applications](../system.md).

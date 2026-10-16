@@ -44,14 +44,14 @@ address, and its database. Stage 4's `ledger` receives them from a manifest writ
 `ehos-tools` reads them. That makes their names a public interface between EHOS and every client
 application. Changing them later means changing every application.
 
-G-20 says the list has never been enumerated. [ARCHITECTURE.md §6.4](../ARCHITECTURE.md#64-when-something-breaks)
+G-20 says the list has never been enumerated. [ARCHITECTURE.md §6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks)
 names the two properties a workload needs to survive an outage: credentials verified locally
 against a held key, and grants carried in the credential.
 
 ## Decision drivers
 
 1. The application never knows it runs on Kubernetes, and needs no EHOS library to start
-   ([§5.4](../ARCHITECTURE.md#54-what-the-platform-already-provides)).
+   ([§5.4](../architecture/ARCHITECTURE-legacy.md#54-what-the-platform-already-provides)).
 2. Nothing it is given needs the governance plane while it runs (P-7, FM-11).
 3. The serving code holds the runtime role, never the owner
    ([D-54](0054-resources-bindings-and-a-schema-with-two-roles.md)).

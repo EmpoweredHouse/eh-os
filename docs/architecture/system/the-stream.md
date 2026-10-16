@@ -7,6 +7,6 @@
 **Gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#33-what-carries-the-facts).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#33-what-carries-the-facts).
 
 Part of [The system of applications](../system.md).

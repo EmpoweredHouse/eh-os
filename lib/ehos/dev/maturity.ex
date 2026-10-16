@@ -116,7 +116,7 @@ defmodule Ehos.Dev.Maturity do
       end),
       area_problems(root, areas, Map.new(shaped)),
       orphans(root, areas, yaml["concepts"]),
-      stages_named(root)
+      stages_named(docs, root)
     ])
   end
 
@@ -360,12 +360,19 @@ defmodule Ehos.Dev.Maturity do
   end
 
   # Status lives in the plans and ROADMAP: a page names a stage only inside a link, inline or by
-  # reference. The old document, kept while the areas are rewritten, is left out.
+  # reference: the top page and every page under docs/architecture/. The old document, kept while
+  # the areas are rewritten, is left out.
   # Paths under this repository's docs/, or a test's copy, never from a request.
   # sobelow_skip ["Traversal.FileModule"]
-  defp stages_named(root) do
-    for page <- root |> Path.join("**/*.md") |> Path.wildcard() |> Enum.sort(),
-        Path.basename(page) != "ARCHITECTURE-legacy.md",
+  defp stages_named(docs, root) do
+    legacy = Path.join(root, "ARCHITECTURE-legacy.md")
+
+    pages =
+      Path.wildcard(Path.join(docs, "ARCHITECTURE.md")) ++
+        Path.wildcard(Path.join(root, "**/*.md"))
+
+    for page <- Enum.sort(pages),
+        page != legacy,
         text =
           page
           |> File.read!()

@@ -7,6 +7,6 @@
 **Known gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
 
 Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE.md](../../ARCHITECTURE.md#31-three-ways-things-talk).
+[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#31-three-ways-things-talk).
 
 Part of [The system of applications](../system.md).

@@ -10,7 +10,7 @@ consulted: []
 Superseded by [D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md): production is reached only by promoting a candidate.
 
 A deliberate, temporary deviation from [D-16](../ADR.md#d-16) and from the rule "Nothing is
-verified in production" ([ARCHITECTURE.md, Rules](../ARCHITECTURE.md#rules-and-where-each-is-enforced)).
+verified in production" ([ARCHITECTURE.md, Rules](../architecture/ARCHITECTURE-legacy.md#rules-and-where-each-is-enforced)).
 
 ## Context and problem statement
 

@@ -11,9 +11,9 @@
 #   open      cites gaps that ADR.md holds (`gaps`)
 # `gaps` on a concept of another badge names what is known to be missing from it; its page says
 # so. `interim: true` qualifies built: what runs departs from the target, and a cited record says
-# how. `legacy` is the section of the old ARCHITECTURE.md that still holds the concept's material
-# until its page is written. Anchors and aliases are refused: YamlElixir resolves an alias to a
-# list wrongly.
+# how. `legacy` is the section of the old document, ARCHITECTURE-legacy.md, that still holds the
+# concept's material until its page is written. Anchors and aliases are refused: YamlElixir
+# resolves an alias to a list wrongly.
 
 areas:
   platform: Platform and ecosystem
