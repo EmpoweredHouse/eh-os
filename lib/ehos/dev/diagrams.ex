@@ -41,7 +41,7 @@ defmodule Ehos.Dev.Diagrams do
   @sources "docs/architecture/diagrams"
   @outputs "docs/architecture/img"
   @top "docs/ARCHITECTURE.md"
-  @legacy "ARCHITECTURE-legacy.md"
+  @legacy "docs/architecture/ARCHITECTURE-legacy.md"
   @glossary "docs/architecture/glossary.md"
   @licences ~w(OFL-albert-sans.txt OFL-jetbrains-mono.txt)
 
@@ -925,7 +925,7 @@ defmodule Ehos.Dev.Diagrams do
     # The old document keeps its Mermaid until its areas are rewritten and it is retired (D-107).
     mermaid =
       for page <- pages,
-          Path.basename(page) != @legacy,
+          not String.ends_with?(Path.expand(page), "/" <> @legacy),
           File.read!(page) =~ ~r/^```mermaid/m,
           do: "#{page} holds a Mermaid block (D-107)"
 

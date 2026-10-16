@@ -512,12 +512,19 @@ defmodule Ehos.Dev.DiagramsTest do
       out = Path.join(dir, "img")
       File.mkdir_p!(out)
       block = "```mermaid\nflowchart LR\n```\n"
-      legacy = Path.join(dir, "ARCHITECTURE-legacy.md")
-      top = Path.join(dir, "ARCHITECTURE.md")
-      File.write!(legacy, block)
-      File.write!(top, block)
+      legacy = Path.join(dir, "docs/architecture/ARCHITECTURE-legacy.md")
+      namesake = Path.join(dir, "docs/architecture/operation/ARCHITECTURE-legacy.md")
+      top = Path.join(dir, "docs/ARCHITECTURE.md")
 
-      assert Diagrams.page_problems([legacy, top], out) == ["#{top} holds a Mermaid block (D-107)"]
+      for page <- [legacy, namesake, top] do
+        File.mkdir_p!(Path.dirname(page))
+        File.write!(page, block)
+      end
+
+      assert Diagrams.page_problems([legacy, namesake, top], out) == [
+               "#{namesake} holds a Mermaid block (D-107)",
+               "#{top} holds a Mermaid block (D-107)"
+             ]
     end
 
     test "of this repository hold nothing wrong" do
