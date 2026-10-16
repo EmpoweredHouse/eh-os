@@ -90,12 +90,9 @@ flowchart LR
 
 ### The words it uses
 
-This table is the normative glossary. When another document in this repository uses one of these
-words, it means this, and the console and `ehosctl` print these words and no others for these
-things. Words a person can confuse are never shown alone: a person reads "role binding" or
-"resource binding", never "binding", and "installation administrator", never "administrator" for the
-person who runs an installation. What a refusal says to a person is in
-[refusals.md](refusals.md).
+The normative glossary is now [glossary.md](architecture/glossary.md), which the console, `ehosctl`
+and the diagrams follow. This table is kept, as it was, until the areas below are rewritten; where
+the two differ, glossary.md is right.
 
 | Word | What it means here |
 | --- | --- |
@@ -957,7 +954,7 @@ browser. Both go through the EHOS API, which is also open to a customer's own sy
 through MCP. None of them has a private path: whatever the console can do, the CLI can do, and an
 agent reaches the same decision a person does (P-4).
 
-`ehosctl` is also the operator's tool, and each of its commands belongs to one of two planes
+`ehosctl` is also the installation administrator's tool, and each of its commands belongs to one of two planes
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
 The governed plane acts only as the person who signed in, through the API above, and
 reaching an application's database or port belongs to it: EHOS decides and records it. The platform

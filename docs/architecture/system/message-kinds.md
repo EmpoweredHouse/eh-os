@@ -1,6 +1,6 @@
 # Commands, facts and queries
 
-**Maturity:** [Decided](../../ADR.md#d-03) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-03](../../ADR.md#d-03), [D-04](../../ADR.md#d-04), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)
 

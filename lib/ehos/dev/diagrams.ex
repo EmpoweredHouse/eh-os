@@ -478,9 +478,10 @@ defmodule Ehos.Dev.Diagrams do
         do: "a connector that is not orthogonal: #{describe(node)}"
   end
 
-  # Each end is two numbers; two missing ones would otherwise compare equal.
+  # Each end is two numbers, a missing one 0 as SVG has it; one that is not a number is refused,
+  # where two would otherwise compare equal.
   defp orthogonal?(%{name: "line"} = node) do
-    case Enum.map(~w(x1 y1 x2 y2), &number(node, &1)) do
+    case Enum.map(~w(x1 y1 x2 y2), &if(attr(node, &1), do: number(node, &1), else: 0.0)) do
       [x1, y1, x2, y2] when is_float(x1) and is_float(y1) and is_float(x2) and is_float(y2) ->
         x1 == x2 or y1 == y2
 

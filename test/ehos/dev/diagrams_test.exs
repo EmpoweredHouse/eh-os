@@ -278,7 +278,8 @@ defmodule Ehos.Dev.DiagramsTest do
       for body <- [
             ~s(<path class="arr" d="m 1,1 h 10 q 8,0 8,8 v 20"/>),
             ~s(<path class="arr" d="M 0,0 10,0 10,10"/>),
-            ~s(<polyline class="arr" points="0,0 10,0 10,10"/>)
+            ~s(<polyline class="arr" points="0,0 10,0 10,10"/>),
+            ~s(<line class="arr" x1="0" y1="0" y2="10"/>)
           ] do
         assert {:ok, _svg} = render(source(body), design), body
       end
@@ -411,7 +412,8 @@ defmodule Ehos.Dev.DiagramsTest do
             ~s(<polyline class="arr" points="0,.5 10,.7"/>),
             ~s(<polyline class="arr" points="0,0 10"/>),
             ~s(<line class="arr" x1="a" y1="0" x2="b" y2="10"/>),
-            ~s(<line class="arr" x1="1" y1="1" y2="9"/>)
+            ~s(<line class="arr" x1="1" y1="1" y2="9"/>),
+            ~s(<line class="arr" x1="" y1="0" x2="0" y2="9"/>)
           ] do
         assert {:error, _reasons} = render(source(body), design), body
       end

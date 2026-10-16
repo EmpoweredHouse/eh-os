@@ -9,7 +9,7 @@ A concept not yet written links the section of the old [ARCHITECTURE.md](../ARCH
 
 | Concept | Maturity |
 | --- | --- |
-| [Commands, facts and queries](system/message-kinds.md) | Decided |
+| [Commands, facts and queries](system/message-kinds.md) | Built |
 | [How a fact crosses a boundary](system/fact-delivery.md) | Planned |
 | [What carries the facts](system/the-stream.md) | Open |
 | [Dependencies, versions and collisions](system/dependencies-and-collisions.md) | Idea |

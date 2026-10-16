@@ -6,8 +6,11 @@ defmodule Ehos.Dev.MaturityTest do
   @moduletag evidence: "D-106"
   @moduletag :tmp_dir
 
-  # A repository of its own: two records, a gap, a stage's evidence, a plan, ROADMAP and the old
-  # document, so each badge can be shown true and false.
+  @areas %{"x" => "X", "operation" => "Operation", "system" => "System", "agreement" => "A"}
+
+  # A repository of its own, in the shapes the real files have: early records in ADR.md, one with a
+  # status, one superseded; a closed gap and an open one; a stage's evidence; a plan; ROADMAP; and
+  # the old document with a fenced heading and a repeated one.
   setup %{tmp_dir: dir} do
     write = fn path, text ->
       path = Path.join(dir, path)
@@ -16,19 +19,37 @@ defmodule Ehos.Dev.MaturityTest do
     end
 
     write.("docs/ADR.md", """
+    # Records
+
+    <a id="d-01"></a>**D-01 · Queries are not in the contract.** *Superseded by D-40 (proposed).*
+
     <a id="d-07"></a>**D-07 · Five kinds of principal.** One path.
 
-    <a id="d-23"></a>**D-23 · Kubernetes runs it.** *Status: proposed.*
+    <a id="d-23"></a>**D-23 · Kubernetes runs it.** *Status: Proposed.*
 
+    | <a id="g-4"></a>G-4 | ~~**Closed.**~~ Closed by D-31. |
     | <a id="g-17"></a>G-17 | **An approval has no store.** |
     """)
 
     write.("docs/adr/0041-integration-events.md", "---\nstatus: proposed\n---\n")
     write.("docs/adr/0105-promotion.md", "---\nstatus: accepted\n---\n")
-    write.("docs/evidence/stage-5.md", "Done.\n")
-    write.("docs/plans/stage-8.md", "Plan.\n")
-    write.("docs/ROADMAP.md", "## After that, in rough order\n")
-    write.("docs/ARCHITECTURE.md", "## 5.5 How a change reaches production\n")
+    write.("docs/evidence/stage-5.md", "# Stage 5\n")
+    write.("docs/plans/stage-8.md", "# Plan\n")
+    write.("docs/ROADMAP.md", "# Roadmap\n\n## After that, in rough order\n")
+
+    write.("docs/ARCHITECTURE.md", """
+    # Architecture
+
+    ## 5.5 How a change reaches production
+
+    ```
+    # not-a-heading
+    ```
+
+    ### Deployment
+
+    ### Deployment
+    """)
 
     page = fn area, id, badge ->
       write.("docs/architecture/#{area}/#{id}.md", "# #{id}\n\n**Maturity:** [#{badge}](x)\n")
@@ -37,31 +58,46 @@ defmodule Ehos.Dev.MaturityTest do
     %{dir: dir, page: page, write: write}
   end
 
-  defp problems(concepts, dir), do: Enum.join(Maturity.problems(concepts, dir), "\n")
+  defp yaml(concepts), do: %{"areas" => @areas, "concepts" => concepts}
+  defp problems(concepts, dir), do: Enum.join(Maturity.problems(yaml(concepts), dir), "\n")
+
+  defp pages(concepts, page) do
+    for {id, concept} <- concepts, label = Maturity.label(concept["badge"]), label != nil do
+      page.(concept["area"], id, label)
+    end
+  end
 
   test "a badge that names what makes it true holds", %{dir: dir, page: page} do
     concepts = %{
       "a" => %{"area" => "operation", "badge" => "built", "stages" => [5]},
-      "b" => %{"area" => "operation", "badge" => "built", "pulls" => [512]},
+      "b" => %{
+        "area" => "operation",
+        "badge" => "built",
+        "pulls" => [512],
+        "interim" => true,
+        "records" => ["D-105"],
+        "gaps" => ["G-17"]
+      },
       "c" => %{"area" => "operation", "badge" => "building", "plans" => ["stage-8.md"]},
       "d" => %{"area" => "operation", "badge" => "decided", "records" => ["D-105", "D-07"]},
-      "e" => %{
-        "area" => "system",
-        "badge" => "idea",
-        "roadmap" => "after-that-in-rough-order"
-      },
+      "e" => %{"area" => "system", "badge" => "idea", "roadmap" => "after-that-in-rough-order"},
       "f" => %{
         "area" => "agreement",
         "badge" => "open",
         "gaps" => ["G-17"],
         "legacy" => "55-how-a-change-reaches-production"
+      },
+      "g" => %{
+        "area" => "operation",
+        "badge" => "open",
+        "gaps" => ["G-17"],
+        "legacy" => "deployment-1"
       }
     }
 
-    for {id, concept} <- concepts,
-        do: page.(concept["area"], id, Maturity.label(concept["badge"]))
+    pages(concepts, page)
 
-    assert Maturity.problems(concepts, dir) == []
+    assert Maturity.problems(yaml(concepts), dir) == []
   end
 
   test "a badge that names nothing, or something that is not there, is refused", %{
@@ -74,33 +110,61 @@ defmodule Ehos.Dev.MaturityTest do
       "interim" => %{"area" => "x", "badge" => "built", "pulls" => [1], "interim" => true},
       "proposed" => %{"area" => "x", "badge" => "decided", "records" => ["D-41"]},
       "early" => %{"area" => "x", "badge" => "decided", "records" => ["D-23"]},
+      "superseded" => %{"area" => "x", "badge" => "decided", "records" => ["D-01"]},
       "nothing" => %{"area" => "x", "badge" => "planned"},
       "gone" => %{"area" => "x", "badge" => "planned", "plans" => ["stage-0.md"]},
       "heading" => %{"area" => "x", "badge" => "idea", "roadmap" => "nowhere"},
       "gap" => %{"area" => "x", "badge" => "open", "gaps" => ["G-99"]},
+      "closed" => %{"area" => "x", "badge" => "open", "gaps" => ["G-4"]},
       "record" => %{"area" => "x", "badge" => "open", "gaps" => ["G-17"], "records" => ["D-999"]},
       "legacy" => %{"area" => "x", "badge" => "open", "gaps" => ["G-17"], "legacy" => "no-such"},
-      "odd" => %{"area" => "x", "badge" => "maybe"}
+      "fenced" => %{
+        "area" => "x",
+        "badge" => "open",
+        "gaps" => ["G-17"],
+        "legacy" => "not-a-heading"
+      }
     }
 
-    for {id, concept} <- concepts,
-        concept["badge"] != "maybe",
-        do: page.("x", id, Maturity.label(concept["badge"]))
+    pages(concepts, page)
+    found = problems(concepts, dir)
+
+    for expected <- [
+          "built is built and names no pull request, stage or release",
+          "unproven names stage 99, which has no evidence",
+          "interim is interim and cites no record",
+          "proposed is decided, but D-41 is proposed",
+          "early is decided, but D-23 is proposed",
+          "superseded is decided, but D-01 is superseded",
+          "nothing is planned and names no plan or ROADMAP section",
+          "gone names the plan stage-0.md, which does not exist",
+          "heading names ROADMAP.md#nowhere, which has no such heading",
+          "gap cites G-99, which ADR.md does not hold",
+          "closed cites G-4, which ADR.md has closed",
+          "record cites D-999, which no record holds",
+          "legacy names the old section #no-such",
+          "fenced names the old section #not-a-heading"
+        ] do
+      assert found =~ expected
+    end
+  end
+
+  test "an entry of the wrong shape is reported, never a crash", %{dir: dir} do
+    concepts = %{
+      "typo" => %{"area" => "x", "badge" => "buildt"},
+      "nowhere" => %{"area" => "../../etc", "badge" => "built"},
+      "scalar" => %{"area" => "x", "badge" => "decided", "records" => "D-07"},
+      "flat" => "built",
+      "../up" => %{"area" => "x", "badge" => "built"}
+    }
 
     found = problems(concepts, dir)
 
-    assert found =~ "built is built and names no pull request, stage or release"
-    assert found =~ "unproven names stage 99, which has no evidence"
-    assert found =~ "interim is interim and cites no record"
-    assert found =~ "proposed is decided, but D-41 is proposed"
-    assert found =~ "early is decided, but D-23 is proposed"
-    assert found =~ "nothing is planned and names no plan or ROADMAP section"
-    assert found =~ "gone names the plan stage-0.md, which does not exist"
-    assert found =~ "heading names ROADMAP.md#nowhere, which has no such heading"
-    assert found =~ "gap cites G-99, which ADR.md does not hold"
-    assert found =~ "record cites D-999, which no record holds"
-    assert found =~ "legacy names the old section #no-such"
-    assert found =~ ~s(odd has the badge "maybe")
+    assert found =~ ~s(typo has the badge "buildt", which is none of)
+    assert found =~ ~s(nowhere is in the area "../../etc", which areas: does not list)
+    assert found =~ "scalar's records is not a list"
+    assert found =~ "flat is not a mapping"
+    assert found =~ ~s("../up" is not a concept's name)
   end
 
   test "a page that shows another badge, no badge, or is missing, is refused", %{
@@ -116,34 +180,88 @@ defmodule Ehos.Dev.MaturityTest do
 
     page.("x", "other", "Planned")
     write.("docs/architecture/x/bare.md", "# bare\n")
+    write.("docs/architecture/x/stray.md", "# stray\n\n**Maturity:** Built\n")
+
+    write.("docs/architecture/x.md", """
+    | Concept | Maturity |
+    | --- | --- |
+    | [Other](x/other.md) | Built |
+    | [Bare](x/bare.md) | Planned |
+    | [Stray](x/stray.md) | Built |
+    """)
 
     found = problems(concepts, dir)
 
     assert found =~ "other.md shows Planned, and maturity.yml says Built"
     assert found =~ "bare.md shows no Maturity line"
     assert found =~ "missing.md does not exist"
+    assert found =~ "x.md shows bare as Planned, and maturity.yml says Built"
+    assert found =~ "x.md lists stray, which maturity.yml does not"
+    assert found =~ "stray.md has no entry in maturity.yml"
   end
 
   test "a page names a stage only in a link, the old document aside", %{dir: dir, write: write} do
     write.("docs/architecture/a.md", "Built in Stage 8.\n")
     write.("docs/architecture/b.md", "Built in [Stage 8](../plans/stage-8.md).\n")
+    write.("docs/architecture/c.md", "Built in stages 8 and 9.\n")
+    write.("docs/architecture/d.md", "Built in [Stage 8][plan].\n")
     write.("docs/architecture/ARCHITECTURE-legacy.md", "Stage 5 closed.\n")
 
     found = problems(%{}, dir)
 
     assert found =~ "a.md names a stage outside a link"
+    assert found =~ "c.md names a stage outside a link"
     refute found =~ "b.md"
+    refute found =~ "d.md"
     refute found =~ "legacy"
   end
 
-  test "GitHub's anchor of a heading" do
+  test "a file with a YAML anchor or alias is refused before it is read", %{dir: dir} do
+    file = Path.join(dir, "maturity.yml")
+
+    File.write!(
+      file,
+      "areas: {x: X}\nshared: &r [D-07]\nconcepts:\n  a: {area: x, records: *r}\n"
+    )
+
+    assert {:error, reason} = Maturity.read(file)
+    assert reason =~ "anchor or alias"
+
+    File.write!(file, "areas: {x: X}\n")
+    assert {:error, _no_concepts} = Maturity.read(file)
+  end
+
+  test "GitHub's anchors: headings outside fences, links as text, repeats numbered", %{dir: dir} do
+    page = Path.join(dir, "page.txt")
+
+    File.write!(page, """
+    # `ehosctl` and its two planes
+
+    ## A [linked](x.md) heading ##
+
+    ```
+    # fenced
+    ```
+
+    ## Twice
+    ## Twice
+    #not-a-heading
+    """)
+
+    anchors = Maturity.anchors(page)
+
+    for anchor <- ~w(ehosctl-and-its-two-planes a-linked-heading twice twice-1),
+        do: assert(MapSet.member?(anchors, anchor), anchor)
+
+    refute MapSet.member?(anchors, "fenced")
+    refute MapSet.member?(anchors, "not-a-heading")
+
     assert Maturity.slug("5.5 How a change reaches production") ==
              "55-how-a-change-reaches-production"
-
-    assert Maturity.slug("`ehosctl` and its two planes") == "ehosctl-and-its-two-planes"
   end
 
   test "this repository's badges hold" do
-    assert Maturity.problems(Maturity.concepts()) == []
+    assert {:ok, yaml} = Maturity.read()
+    assert Maturity.problems(yaml) == []
   end
 end

@@ -1,8 +1,8 @@
 # A contract's versions and their approval
 
-**Maturity:** [Open](../../ADR.md#g-12) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Open](../../ADR.md#g-17) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-10](../../ADR.md#d-10), [D-17](../../ADR.md#d-17)
+**Records:** [D-17](../../ADR.md#d-17), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
 
 Not written yet. Until it is, its material is in the old document:
 [ARCHITECTURE.md](../../ARCHITECTURE.md#contract-version).

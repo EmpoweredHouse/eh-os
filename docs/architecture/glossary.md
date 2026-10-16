@@ -12,7 +12,7 @@ A word a person can confuse is never shown alone:
 - "environment template" or "application template", never "template";
 - "sign-in agreement" or "people agreement", never "agreement" for either.
 
-"The agreement", alone, is the first of the six areas: what the business decided.
+"The agreement", alone, is the area of what the business decided.
 
 What a refusal says to a person is in [refusals.md](../refusals.md).
 
@@ -27,7 +27,7 @@ What a refusal says to a person is in [refusals.md](../refusals.md).
 | **Query** | A request for current state. Declared in the contract beside the commands, so reading is granted like acting ([D-73](../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)); it changes nothing and creates no fact. |
 | **Recording** | A fact a person observed rather than decided, such as a visitor arriving, declared in the contract and entered by whoever its declaration names ([D-73](../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). |
 | **Fact** (event) | Something that already happened, recorded in the application's own log in the same transaction that changed the state. |
-| **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it serves, whether people sign in to it. It declares intent, never a grant and never a hostname ([D-51](../adr/0051-ehos-yaml-is-defined-by-ehos.md)). Its fields are in [ehos-yaml.md](../ehos-yaml.md). |
+| **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it serves, whether people sign in to it, what it publishes. It declares intent, never a grant and never a hostname ([D-51](../adr/0051-ehos-yaml-is-defined-by-ehos.md)). Not called a manifest: an OCI image manifest and the application manifest already use that word. Its fields are in [ehos-yaml.md](../ehos-yaml.md). |
 | **Application manifest** | The document an application submits to say what it offers: its capabilities and its roles, generated from its contracts, never edited by hand. Each environment runs one version of it ([D-32](../adr/0032-application-manifest.md)). Its schema is [manifest.md](../manifest.md). |
 | **Interface** | A named, versioned format or API that one component produces and another accepts, such as `ehos.api/v1`, `ehos.yaml`, `ehos.manifest`, `ehos.credential/v1` or `eh_os_contract.api/v1`. Each release says which it produces and accepts ([D-91](../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)). |
 | **Capability** | A grantable permission over one command, query, recording or subscription of an application, named `<application>.<name>`. Derived from the declaration, never written by hand ([D-73](../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). |
@@ -56,7 +56,7 @@ What a refusal says to a person is in [refusals.md](../refusals.md).
 | **Resource** | Something real that satisfies a kind of need, such as a PostgreSQL instance, registered in EHOS and serving either production or non-production environments ([D-54](../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)). |
 | **Resource binding** | Which resource an environment uses for a kind of need, by default or for one application, from which EHOS gives the application its own schema with an owner and a runtime role ([D-54](../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)). Never called just a binding. |
 | **Secret** | A value an application needs that a person supplies, such as an SMTP password, declared by name in `ehos.yaml`, kept in OpenBao in the installation, and given to the workload that resolves it; no interface of EHOS returns one ([D-99](../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-103](../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). |
-| **Governance plane** | The EHOS role that serves the console, the API and agents, holds the governance database, signs people in, and writes EHOS's cluster objects. It writes nothing in the cluster but those objects and secrets' values ([D-26](../adr/0026-one-image-two-roles.md), [D-90](../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)). |
+| **Governance plane** | The EHOS role that serves the console, the API and agents, holds the governance database, signs people in, and writes EHOS's cluster objects. It holds no permission over infrastructure: in the cluster it writes only those objects, and it writes secrets' values to OpenBao without reading them ([D-26](../adr/0026-one-image-two-roles.md), [D-90](../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)). |
 | **Operator** | The EHOS role that reads those objects and produces the cluster's own: namespaces, workloads, addresses, network rules, secrets. It opens no port. Never a person: the person who runs an installation is its installation administrator, and `ehos.platform_operator` is a role a person is bound, called "the platform operator role" ([D-109](../adr/0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md)). |
 | **Governed plane** | What `ehosctl` does through EHOS's API, as the person signed in, decided and recorded by EHOS like the console ([D-87](../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)). |
 | **Platform plane** | What `ehosctl` does outside EHOS's API, with the cloud's, the server's or the cluster's own access: making a server, installing and upgrading EHOS. It never reaches an application's data ([D-87](../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)). |
@@ -73,7 +73,10 @@ Each concept and each part of a diagram carries one of these badges
 | **Built** | Runs today: all of its work is merged. |
 | **Building** | Under way: a plan's step is in progress, and some of it may be merged. |
 | **Decided** | An accepted record decides it; nothing of it is built yet. |
-| **Planned** | A plan or ROADMAP describes it; no record decides it yet. |
-| **Idea** | Only mentioned: ROADMAP's "After that", or a plan's open questions. |
+| **Planned** | Its design is described, in a plan, a ROADMAP section or a proposed record, but no accepted record decides it. |
+| **Idea** | Only mentioned, with no design yet: a line in ROADMAP or a plan's open questions. |
 | **Open** | A known gap, G-xx in [ADR.md](../ADR.md). |
 | **Interim** | Qualifies Built: what runs today departs from the target, and a record names how. |
+
+A concept of any badge may also cite gaps (G-xx): what is known to be missing from it, which its
+page says.

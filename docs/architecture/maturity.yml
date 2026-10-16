@@ -9,8 +9,11 @@
 #   planned   names a plan or a ROADMAP section (`plans`, `roadmap`)
 #   idea      names a plan or a ROADMAP section (`plans`, `roadmap`)
 #   open      cites gaps that ADR.md holds (`gaps`)
-# `legacy` is the section of the old ARCHITECTURE.md that still holds the concept's material until
-# its page is written.
+# `gaps` on a concept of another badge names what is known to be missing from it; its page says
+# so. `interim: true` qualifies built: what runs departs from the target, and a cited record says
+# how. `legacy` is the section of the old ARCHITECTURE.md that still holds the concept's material
+# until its page is written. Anchors and aliases are refused: YamlElixir resolves an alias to a
+# list wrongly.
 
 areas:
   platform: Platform and ecosystem
@@ -66,7 +69,7 @@ concepts:
     title: Where a contract comes from
     badge: open
     records: [D-11, D-17]
-    gaps: [G-11, G-17]
+    gaps: [G-11]
     legacy: 11-where-the-contract-comes-from
   contract-declarations:
     area: agreement
@@ -93,16 +96,17 @@ concepts:
     area: agreement
     title: A contract's versions and their approval
     badge: open
-    records: [D-10, D-17]
-    gaps: [G-12, G-17]
+    records: [D-17, D-105]
+    gaps: [G-17]
     legacy: contract-version
 
   # The application
   workload-kinds:
     area: application
     title: Kinds of workload
-    badge: decided
+    badge: built
     records: [D-19, D-22]
+    stages: [5]
     legacy: 21-what-a-workload-is
   ownership-and-schema:
     area: application
@@ -138,8 +142,9 @@ concepts:
   message-kinds:
     area: system
     title: Commands, facts and queries
-    badge: decided
+    badge: built
     records: [D-03, D-04, D-73]
+    stages: [4, 5]
     legacy: 31-three-ways-things-talk
   fact-delivery:
     area: system
@@ -168,6 +173,7 @@ concepts:
     badge: built
     records: [D-07, D-37, D-47, D-81]
     stages: [4, 11]
+    gaps: [G-3]
     legacy: 41-who-can-act
   roles-and-capabilities:
     area: authority
@@ -220,14 +226,14 @@ concepts:
     badge: built
     records: [D-57, D-58, D-100, D-101]
     stages: [5]
-    pulls: [497]
+    pulls: [484]
     legacy: 52-environments-and-what-satisfies-a-need
   ephemeral-environments:
     area: operation
     title: Ephemeral environments and their templates
     badge: built
     records: [D-98]
-    pulls: [472, 477, 484, 488]
+    pulls: [472, 477, 484, 488, 497, 500]
     legacy: 52-environments-and-what-satisfies-a-need
   resources-and-schemas:
     area: operation
@@ -241,7 +247,7 @@ concepts:
     title: Secrets
     badge: built
     records: [D-99, D-103, D-104]
-    pulls: [475, 511, 512]
+    pulls: [475, 507, 512]
     legacy: 51-what-a-workload-asks-for
   promotion:
     area: operation
@@ -260,7 +266,8 @@ concepts:
     area: operation
     title: A deployment and its lifecycle
     badge: built
-    records: [D-52, D-55, D-65, D-67]
+    interim: true
+    records: [D-52, D-53, D-55, D-65, D-67]
     stages: [5]
     legacy: deployment
   operator-and-cluster-objects:
@@ -281,6 +288,7 @@ concepts:
     area: operation
     title: Certificates inside an installation
     badge: built
+    interim: true
     records: [D-30, D-45, D-59, D-61, D-62]
     stages: [5]
     legacy: 58-where-it-physically-runs
@@ -298,13 +306,13 @@ concepts:
     title: Declared against observed
     badge: open
     records: [D-05, D-06, D-13]
-    gaps: [G-18]
+    gaps: [G-12, G-18]
     legacy: 62-declared-against-observed
   who-gets-told:
     area: evidence
     title: Who gets told
-    badge: idea
-    roadmap: after-that-in-rough-order
+    badge: decided
+    records: [D-18, D-06]
     legacy: 63-who-gets-told
   when-something-breaks:
     area: evidence
@@ -312,6 +320,7 @@ concepts:
     badge: built
     records: [D-14, D-34, D-65]
     stages: [5]
+    gaps: [G-20]
     legacy: 64-when-something-breaks
 
   # Across the areas
@@ -326,7 +335,7 @@ concepts:
     area: cross-cutting
     title: The things with a lifecycle
     badge: built
-    records: [D-58, D-65, D-67, D-105]
+    records: [D-58, D-65, D-67]
     stages: [5]
     legacy: the-four-things-with-a-lifecycle
   properties:
@@ -335,6 +344,7 @@ concepts:
     badge: built
     records: [D-14, D-55]
     stages: [3, 4, 5]
+    gaps: [G-20, G-21, G-23]
     legacy: what-holds-across-all-six-areas
   replaceable-seams:
     area: cross-cutting

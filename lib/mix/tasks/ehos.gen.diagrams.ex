@@ -51,8 +51,7 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
     pages =
       if opts[:skip_pages],
         do: [],
-        else:
-          Diagrams.page_problems(Diagrams.pages(), out) ++ Maturity.problems(Maturity.concepts())
+        else: Diagrams.page_problems(Diagrams.pages(), out) ++ maturity()
 
     case Enum.map(orphans, &"#{&1} has no source") ++ pages do
       [] -> Mix.shell().info("#{map_size(rendered)} diagrams in #{out} are up to date")
@@ -103,5 +102,12 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
     for output <- out |> Path.join("*.svg") |> Path.wildcard() |> Enum.sort(),
         not Map.has_key?(rendered, output),
         do: output
+  end
+
+  defp maturity do
+    case Maturity.read() do
+      {:ok, yaml} -> Maturity.problems(yaml)
+      {:error, reason} -> [reason]
+    end
   end
 end

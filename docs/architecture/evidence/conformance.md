@@ -1,6 +1,6 @@
 # Declared against observed
 
-**Maturity:** [Open](../../ADR.md#g-18) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Open](../../ADR.md#g-12) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-05](../../ADR.md#d-05), [D-06](../../ADR.md#d-06), [D-13](../../ADR.md#d-13)
 

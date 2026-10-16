@@ -1,7 +1,7 @@
 ---
-status: accepted
+status: proposed
 date: 2026-10-16
-decision-makers: [Emil]
+decision-makers: []
 consulted: [docs/architecture/glossary.md; the audits recorded on #519]
 ---
 
@@ -34,7 +34,7 @@ The glossary noted that D-79 and D-87 still say otherwise. The audits on #519 fo
 
 ## Decision outcome
 
-Chosen option: **"The glossary wins"**, decided by the user on #519. The role is what the code, the chart, the diagrams and most records already call the operator. The person already has a name in the glossary that nothing else uses.
+Chosen option: **"The glossary wins"**, the direction the user chose on #519. The role is what the code, the chart, the diagrams and most records already call the operator. The person already has a name in the glossary that nothing else uses.
 
 - Wherever D-79 and D-87 say "operator" for a person, read **installation administrator**. Their decisions do not change.
 - New documents, pages, the console and `ehosctl` say "installation administrator" for the person. The governance plane, the operator, and the platform operator role keep their names.
@@ -54,4 +54,4 @@ Chosen option: **"The glossary wins"**, decided by the user on #519. The role is
 
 ## More information
 
-Decided under #519, by the user, on 16 October 2026. Written under #528.
+The direction was chosen by the user under #519 on 16 October 2026. The record is written under #528 and waits for the user's acceptance.

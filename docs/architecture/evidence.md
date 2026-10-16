@@ -11,7 +11,7 @@ A concept not yet written links the section of the old [ARCHITECTURE.md](../ARCH
 | --- | --- |
 | [What gets recorded](evidence/what-is-recorded.md) | Built |
 | [Declared against observed](evidence/conformance.md) | Open |
-| [Who gets told](evidence/who-gets-told.md) | Idea |
+| [Who gets told](evidence/who-gets-told.md) | Decided |
 | [When something breaks](evidence/when-something-breaks.md) | Built |
 
 What each badge means is in the [glossary](glossary.md#how-real-a-part-is).
