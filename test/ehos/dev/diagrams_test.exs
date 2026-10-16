@@ -409,7 +409,9 @@ defmodule Ehos.Dev.DiagramsTest do
       for body <- [
             ~s(<path class="arr" d="M0,0 H10 # 20"/>),
             ~s(<polyline class="arr" points="0,.5 10,.7"/>),
-            ~s(<polyline class="arr" points="0,0 10"/>)
+            ~s(<polyline class="arr" points="0,0 10"/>),
+            ~s(<line class="arr" x1="a" y1="0" x2="b" y2="10"/>),
+            ~s(<line class="arr" x1="1" y1="1" y2="9"/>)
           ] do
         assert {:error, _reasons} = render(source(body), design), body
       end

@@ -478,8 +478,16 @@ defmodule Ehos.Dev.Diagrams do
         do: "a connector that is not orthogonal: #{describe(node)}"
   end
 
-  defp orthogonal?(%{name: "line"} = node),
-    do: number(node, "x1") == number(node, "x2") or number(node, "y1") == number(node, "y2")
+  # Each end is two numbers; two missing ones would otherwise compare equal.
+  defp orthogonal?(%{name: "line"} = node) do
+    case Enum.map(~w(x1 y1 x2 y2), &number(node, &1)) do
+      [x1, y1, x2, y2] when is_float(x1) and is_float(y1) and is_float(x2) and is_float(y2) ->
+        x1 == x2 or y1 == y2
+
+      _not_numbers ->
+        false
+    end
+  end
 
   defp orthogonal?(%{name: name} = node) when name in ~w(polyline polygon) do
     text = attr(node, "points") || ""
