@@ -874,10 +874,14 @@ defmodule Ehos.Dev.Diagrams do
           ),
           do: "the #{@label_kinds[class]} #{node.text}, which is #{@label_rules[class]}"
 
+    rules =
+      for {word, phrases} <- vocabulary.alone,
+          do: {word, whole(word), Enum.map(phrases, &whole/1)}
+
     alone =
       for text <- [header.title, header.desc | Enum.map(nodes, & &1.text)],
-          {word, phrases} <- vocabulary.alone,
-          alone?(text, word, phrases),
+          {word, pattern, phrases} <- rules,
+          alone?(text, pattern, phrases),
           do: "\"#{word}\" alone in: #{text}"
 
     Enum.map(unknown, &"the word #{&1}, which is not in the glossary") ++
@@ -887,11 +891,12 @@ defmodule Ehos.Dev.Diagrams do
   # A word or phrase, whole, in any case, perhaps plural. The header bounds its length.
   defp whole(word), do: Regex.compile!("(?<!\\w)#{Regex.escape(word)}s?(?!\\w)", "iu")
 
-  defp alone?(text, word, phrases) do
-    text = String.downcase(text)
-    text = Enum.reduce(phrases, text, &String.replace(&2, &1, " "))
-    text =~ ~r/(?<!\w)#{Regex.escape(word)}s?(?!\w)/u
-  end
+  # An allowed phrase counts only whole, so "xrole binding" still shows "binding" alone.
+  defp alone?(text, pattern, phrases),
+    do:
+      phrases
+      |> Enum.reduce(text, &Regex.replace(&1, &2, " "))
+      |> then(&Regex.match?(pattern, &1))
 
   # Each part and chip outside the legend has an id its header names, with the concept it stands
   # for or "-"; its outline is the concept's badge, and a tag inside it names a badge only when it

@@ -670,6 +670,12 @@ defmodule Ehos.Dev.DiagramsTest do
 
       qualified = ~s(<text class="sub" x="60" y="90">made from an environment template</text>)
       assert {:ok, _svg} = render(source(@part <> "\n" <> qualified), design)
+
+      embedded = ~s(<text class="sub" x="60" y="90">its xrole binding</text>)
+      assert refused(source(@part <> "\n" <> embedded), design) =~ ~s("binding" alone in)
+
+      plural = ~s(<text class="sub" x="60" y="90">two resource bindings</text>)
+      assert {:ok, _svg} = render(source(@part <> "\n" <> plural), design)
     end
   end
 
