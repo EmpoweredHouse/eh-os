@@ -16,19 +16,19 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 2 · OpenBao in the chart | ☑ chart merged on 14 October 2026 (`086a4e55`); run on a 6 GB server on 15 October 2026 (`taxvision`, upgraded to 0.8.0) | [#469](https://github.com/EmpoweredHouse/eh-os/issues/469); PR #475 |
 | 3 · Secrets held by name and scope | ☑ merged on 15 October 2026 (`eaa31dc4`), started on 15 October 2026; D-103 accepted; part 1 (setting values) merged (`7fab0d87`); part 2 (values reach workloads) merged (`eaa31dc4`), after Bandit's advisory skip (PR #511, #510); D-104 amends D-99 | [#503](https://github.com/EmpoweredHouse/eh-os/issues/503); PR #507, PR #511, PR #512 |
 | 4 · A candidate, its approval and its promotion | ☑ merged on 16 October 2026 (`307f1c5a`), started on 15 October 2026; D-105 accepted (PR #516), amended by D-108 (a second PostgreSQL instance, `trial`); 4a promotions and API merged (`737f2f8c`); 4b the console merged (`1b59fd30`); 4c production only by promotion merged (`307f1c5a`) | [#515](https://github.com/EmpoweredHouse/eh-os/issues/515); PR #516, PR #517, PR #520, PR #527 |
-| 5 · A deployment identity for CI | ☐ | |
+| 5 · A deployment identity for CI | ◐ started on 16 October 2026; its record proposed | [#530](https://github.com/EmpoweredHouse/eh-os/issues/530) |
 | 6 · The template deploys a pull request and removes it (ehos-tools) | ☐ | |
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 5, not started. Steps 1 (#468), 2 (#469), 3 (#503) and 4 (#515) are done. Step 4 is merged: D-105 (PR #516) and D-108; promotions, the process owner and the API (PR #517), the console (PR #520), and production reached only by promotion, with `trial` for candidates (PR #527). D-53 is superseded. Its follow-ups are #518, #523, #524, and EmpoweredHouse/ehos-tools#246 for `ehosctl promote` and `approve`. Step 3 is merged: PR #507 (setting secrets, D-103) and PR #512 (giving them to workloads, D-99), with D-104 correcting what D-99 said a compromised console can reach (#508, PR #514, merged `a7204943`); its follow-ups are #504–#506, #509, #510 (Bandit 1.13, waiting for elixir-plug/plug#1331) and #513 (secrets only for signed images). Step 1 is merged: PR #472 (templates), PR #477 (ephemeral environments), PR #484 (D-100's teardown, in D-101's order), PR #488 (the quota per template), PR #497 (the isolation test) and PR #500 (the seed, `ehos.yaml/v4` and `ehos.manifest/v4`). An application sends a seed once eh-os-contract's generator writes `ehos.manifest/v4` (EmpoweredHouse/eh-os-contract#306); the template's own seed is step 6's (EmpoweredHouse/ehos-tools#244). The reviews' follow-ups are #479–#483, #486, #499, #501 and #502.
+**Current:** step 5 (#530), started on 16 October 2026: its record is proposed, and its code waits for it. Steps 1 (#468), 2 (#469), 3 (#503) and 4 (#515) are done. Step 4 is merged: D-105 (PR #516) and D-108; promotions, the process owner and the API (PR #517), the console (PR #520), and production reached only by promotion, with `trial` for candidates (PR #527). D-53 is superseded. Its follow-ups are #518, #523, #524, and EmpoweredHouse/ehos-tools#246 for `ehosctl promote` and `approve`. Step 3 is merged: PR #507 (setting secrets, D-103) and PR #512 (giving them to workloads, D-99), with D-104 correcting what D-99 said a compromised console can reach (#508, PR #514, merged `a7204943`); its follow-ups are #504–#506, #509, #510 (Bandit 1.13, waiting for elixir-plug/plug#1331) and #513 (secrets only for signed images). Step 1 is merged: PR #472 (templates), PR #477 (ephemeral environments), PR #484 (D-100's teardown, in D-101's order), PR #488 (the quota per template), PR #497 (the isolation test) and PR #500 (the seed, `ehos.yaml/v4` and `ehos.manifest/v4`). An application sends a seed once eh-os-contract's generator writes `ehos.manifest/v4` (EmpoweredHouse/eh-os-contract#306); the template's own seed is step 6's (EmpoweredHouse/ehos-tools#244). The reviews' follow-ups are #479–#483, #486, #499, #501 and #502.
 
 Step 2 (#469) is done: OpenBao is in the chart (PR #475, D-99) and ran on a 6 GB server, where it
 came back unsealed after a restart and the application kept serving while it was stopped.
 
 **Next:**
 
-1. Step 5, a deployment identity for CI: tighten it in the plan, open its issue (`ehos-dev:stage-issue`), then its record (trusting GitHub Actions' OIDC tokens per application). The person a CI deployment is attributed to is the one four eyes keeps from approving (D-105).
+1. Step 5 (#530): the user accepts its record or changes it, then the code, pull request by pull request, and the ehos-tools issue for `ehosctl`'s sign-in in CI.
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
@@ -262,22 +262,45 @@ Tightened on 15 October 2026, when it started.
 
 ### 5 · A deployment identity for CI
 
-- The record first (the roadmap asks for it).
-- A trust per application: a GitHub repository, and the refs or GitHub environments it accepts,
-  set by the application's administrator; EHOS verifies GitHub Actions' OIDC token against GitHub's
-  published keys, and exchanges it (RFC 8693 token exchange, or the grant the record chooses) for a
-  short-lived deployment credential.
-- The credential is a principal of its own kind, with an audience no application accepts (FM-17),
-  and may create an ephemeral environment, deploy a candidate there and remove it, for that
-  application only; it may never approve, and never deploy to production.
-- `ehosctl` signs in with it non-interactively in CI; the route's row and the command in ehos-tools.
-- Every exchange recorded, refused or accepted, with the repository and ref.
-- Tests: FM-17 both ways; a token from another repository, a forged one and an expired one refused;
-  the credential refused production and approval.
-- A pull request from a fork gets no environment (decided on 14 October 2026): its workflow has no
-  token to exchange, and none is accepted for it.
-- Depends on steps 1 and 4. Ends with a GitHub Actions job deploying a candidate with no stored
-  secret.
+Tightened on 16 October 2026, when it started.
+
+- **The record first**, proposed to the user (the roadmap asks for it). It answers:
+  - what a trust is: an application, a GitHub repository named by its immutable owner and
+    repository ids, and the refs or GitHub environments it accepts; who sets it, under which
+    capability, and through which interfaces;
+  - how GitHub Actions' OIDC token is verified: its issuer, GitHub's published keys and how they
+    are fetched and cached, the audience EHOS requires, which claims are matched, and which events
+    are refused whatever the trust says;
+  - the exchange: RFC 8693 token exchange at EHOS's token endpoint, or another grant, and what the
+    short-lived credential it returns may do — create, deploy to and remove an ephemeral
+    environment of that application only; never approve, never deploy to production, never manage
+    secrets (D-103);
+  - the principal's kind, and FM-17: an audience no application accepts, and a workload's
+    credential refused where the deployment credential is accepted;
+  - who a deployment by it is attributed to: D-105 has four eyes exclude that person, and
+    `Ehos.Promotions` compares `deployed_by` and `requested_by` today;
+  - what is recorded for each exchange, accepted or refused.
+- **The trust**, set by the application's administrator in the console, `/api/v1` and `ehosctl`,
+  each change recorded.
+- **The exchange**: GitHub's token verified and matched against the application's trusts, then a
+  ten-minute credential of the new principal's kind (D-33).
+- **What the credential may do**: `env create`, `deploy` and `env remove` for an ephemeral
+  environment of its application; production, promotion, approval, secrets and every other
+  application refused.
+- **`ehosctl`** signs in with it non-interactively in CI: an issue in ehos-tools, and each route's
+  row in `docs/ehosctl.md`.
+- **Tests**:
+  - FM-17 both ways;
+  - a token from another repository, another ref, a forged one, an expired one and one for another
+    audience refused, each recorded;
+  - the credential refused production, promotion, approval and secrets;
+  - a candidate deployed by it is not approved by the person it is attributed to.
+- **A pull request from a fork gets no environment** (decided on 14 October 2026): its workflow has
+  no token to exchange, and the record says what EHOS refuses on its own when a repository's
+  settings would give it one.
+- **Depends on** steps 1 and 4, both merged.
+- **Ends with** a GitHub Actions job deploying a candidate to an ephemeral environment with no
+  stored secret, and the same credential refused production.
 
 ### 6 · The template deploys a pull request and removes it (ehos-tools)
 
