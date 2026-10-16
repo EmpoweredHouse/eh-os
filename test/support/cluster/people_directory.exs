@@ -50,7 +50,7 @@ given = Map.new(binding())
           environment = served_by_shared.(admin, given.environment)
 
           deployment =
-            case Deployments.deploy(admin, environment, given.image, given.manifest) do
+            case promoted.(admin, environment, given.image, given.manifest) do
               {:ok, deployment} -> deployment
               {:error, reason} -> raise "the deployment was refused: #{inspect(reason)}"
             end

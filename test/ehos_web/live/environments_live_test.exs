@@ -315,14 +315,15 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       refute has_element?(view, "#remove-environment")
     end
 
-    # D-53: what is deployed there, to whom its application's page would show it.
+    # D-53, D-105: what is deployed there, to whom its application's page would show it. An
+    # ephemeral environment, since production is reached by promotion.
     test "shows what is deployed there to those who may see it, and to no one else",
          %{conn: conn} do
-      production = environment_fixture(%{type: "production"})
+      environment = environment_fixture()
 
       default_binding_fixture(
-        production,
-        resource_fixture(serves: :production)
+        environment,
+        resource_fixture(serves: :non_production)
       )
 
       stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
@@ -336,21 +337,24 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, _} =
         Deployments.deploy(
           Scope.for_person(admin()),
-          production,
+          environment,
           image,
           File.read!("test/support/fixtures/manifests/ledger.v2.json")
         )
 
-      {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+      {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
       assert has_element?(view, "#deployed-ledger", image)
 
       assert has_element?(
                view,
-               "#deployed-ledger a[href='/applications/ledger?environment=#{production.name}']"
+               "#deployed-ledger a[href='/applications/ledger?environment=#{environment.name}']"
              )
 
       {:ok, view, _html} =
-        live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/#{production.name}")
+        live(
+          log_in_person(conn, platform_viewer_fixture()),
+          ~p"/environments/#{environment.name}"
+        )
 
       refute has_element?(view, "#deployed-ledger")
       assert has_element?(view, "#deployed_empty:only-child #nothing-deployed")
@@ -358,8 +362,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
     # D-65: a deployment there moved, by the poller, while the page was open.
     test "reads what is deployed there again when a deployment there moves", %{conn: conn} do
-      production = environment_fixture(%{type: "production"})
-      default_binding_fixture(production, resource_fixture(serves: :production))
+      environment = environment_fixture()
+      default_binding_fixture(environment, resource_fixture(serves: :non_production))
       stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
 
       Deployments.ClusterMock
@@ -371,12 +375,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, deployment} =
         Deployments.deploy(
           Scope.for_person(admin()),
-          production,
+          environment,
           image,
           File.read!("test/support/fixtures/manifests/ledger.v2.json")
         )
 
-      {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+      {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
       assert has_element?(view, "#deployed-ledger-state", "activating")
 
       status = %{

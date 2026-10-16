@@ -137,11 +137,11 @@ defmodule EhosWeb.MyRolesLiveTest do
     end
 
     defp active(c, sign_in?) do
-      environment = environment_fixture(%{type: "production"})
+      environment = environment_fixture()
 
       Ehos.ResourcesFixtures.default_binding_fixture(
         environment,
-        Ehos.ResourcesFixtures.resource_fixture(serves: :production)
+        Ehos.ResourcesFixtures.resource_fixture(serves: :non_production)
       )
 
       manifest =

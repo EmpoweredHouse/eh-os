@@ -28,9 +28,9 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
-    production = environment_fixture(%{type: "production"})
+    target = environment_fixture()
     staging = environment_fixture()
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
@@ -39,13 +39,13 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
       _deployment -> :ok
     end)
 
-    {:ok, in_force} = Deployments.deploy(admin, production, @image, File.read!(@v2))
-    {:error, {:cluster_refused, failed}} = Deployments.deploy(admin, production, @failing, v2())
+    {:ok, in_force} = Deployments.deploy(admin, target, @image, File.read!(@v2))
+    {:error, {:cluster_refused, failed}} = Deployments.deploy(admin, target, @failing, v2())
     {:error, :unbound} = Deployments.deploy(admin, staging, @image, v2())
 
     %{
       admin: admin,
-      production: production,
+      target: target,
       staging: staging,
       in_force: in_force,
       failed: failed,
@@ -67,29 +67,41 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     refute has_element?(view, "#tab-versions")
     refute has_element?(view, "#versions-tab")
     # The environments are in the order of their names.
-    [first, second] = Enum.sort_by([c.production, c.staging], & &1.name)
+    [first, second] = Enum.sort_by([c.target, c.staging], & &1.name)
     assert has_element?(view, "#tab-#{first.name}[aria-current='page']")
     assert has_element?(view, "#tab-#{second.name}")
 
-    render_patch(view, ~p"/applications/ledger?environment=#{c.production.name}")
+    render_patch(view, ~p"/applications/ledger?environment=#{c.target.name}")
 
     assert has_element?(view, "#in-force-image", @image)
     assert has_element?(view, "#in-force-manifest", c.in_force.manifest_digest)
     assert has_element?(view, "#in-force-state", "activating")
-    assert has_element?(view, "#in-force-address-0", "https://ledger.#{c.production.name}.")
+    assert has_element?(view, "#in-force-address-0", "https://ledger.#{c.target.name}.")
     assert has_element?(view, "#deployment-#{c.failed.id}-state", "failed")
     assert has_element?(view, "#deployment-#{c.failed.id}-failure", "spec.image")
 
     assert has_element?(
              view,
-             "#deploy[href='/deploy?environment=#{c.production.name}']"
+             "#deploy[href='/deploy?environment=#{c.target.name}']"
            )
+  end
+
+  # D-105: production's tab offers a promotion, never a deployment.
+  @tag evidence: "D-105"
+  test "offers production's tab a promotion of a candidate, not Deploy", c do
+    production = environment_fixture(%{type: "production"})
+
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{production.name}")
+
+    refute has_element?(view, "#deploy")
+    assert has_element?(view, "#promote[href='/applications/ledger/promotions']")
   end
 
   # D-65: the deployment in force moved, by the poller, while its tab was open.
   test "reads the open tab again when one of the application's deployments there moves", c do
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.production.name}")
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.target.name}")
 
     assert has_element?(view, "#in-force-state", "activating")
 
@@ -128,8 +140,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#versions-tab")
     refute has_element?(view, "#deployments")
 
-    view |> element("#tab-#{c.production.name}") |> render_click()
-    assert_patch(view, ~p"/applications/ledger?environment=#{c.production.name}")
+    view |> element("#tab-#{c.target.name}") |> render_click()
+    assert_patch(view, ~p"/applications/ledger?environment=#{c.target.name}")
     assert has_element?(view, "#in-force-image", @image)
     refute has_element?(view, "#versions-tab")
   end
@@ -140,17 +152,17 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     bind_role(
       bound,
       "ehos.application_administrator",
-      {:application, c.application.id, c.production.id}
+      {:application, c.application.id, c.target.id}
     )
 
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, bound),
-        ~p"/applications/ledger?environment=#{c.production.name}"
+        ~p"/applications/ledger?environment=#{c.target.name}"
       )
 
     assert has_element?(view, "#tab-versions")
-    assert has_element?(view, "#tab-#{c.production.name}")
+    assert has_element?(view, "#tab-#{c.target.name}")
     refute has_element?(view, "#tab-#{c.staging.name}")
     assert has_element?(view, "#deploy")
   end
@@ -190,17 +202,15 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
       |> update_in(["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002, "public" => true}]))
       |> Jason.encode!()
 
-    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, with_api)
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, with_api)
 
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.production.name}")
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.target.name}")
 
     # The manifest's canonical form orders its entries.
     for host <- ["ledger", "ledger-api"],
         do:
-          assert(
-            has_element?(view, "#in-force-addresses a", "https://#{host}.#{c.production.name}.")
-          )
+          assert(has_element?(view, "#in-force-addresses a", "https://#{host}.#{c.target.name}."))
 
     assert has_element?(view, "#in-force-address-0")
     assert has_element?(view, "#in-force-address-1")
@@ -213,10 +223,10 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
       |> put_in(["serves"], [%{"name" => "web", "port" => 4000, "public" => false}])
       |> Jason.encode!()
 
-    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, private)
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, private)
 
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.production.name}")
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.target.name}")
 
     assert has_element?(view, "#no-address")
     refute has_element?(view, "#in-force-address-0")

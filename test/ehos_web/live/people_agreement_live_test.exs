@@ -27,8 +27,8 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
   setup %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
@@ -43,17 +43,17 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
       |> Jason.encode!()
 
     {:ok, _} =
-      Deployments.deploy(Scope.for_person(administrator), production, @image, document)
+      Deployments.deploy(Scope.for_person(administrator), target, @image, document)
 
     %{
       conn: conn,
       administrator: administrator,
-      production: production,
+      target: target,
       ledger: Applications.get_application_by_name("ledger")
     }
   end
 
-  defp key(c), do: "#{c.ledger.id}-#{c.production.id}"
+  defp key(c), do: "#{c.ledger.id}-#{c.target.id}"
 
   describe "the people page" do
     test "a people manager agrees and withdraws", c do
@@ -79,21 +79,21 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
       refute has_element?(view, "#reading-requests")
 
       # A crafted event is refused by the decision itself.
-      render_hook(view, "agree", %{"application" => c.ledger.id, "environment" => c.production.id})
+      render_hook(view, "agree", %{"application" => c.ledger.id, "environment" => c.target.id})
 
       assert {:ok, [%{agreement: nil}]} = Agreements.requests(Scope.for_person(c.administrator))
     end
   end
 
   test "the application's tab shows the request and its state", c do
-    tab = ~p"/applications/ledger?environment=#{c.production.name}"
+    tab = ~p"/applications/ledger?environment=#{c.target.name}"
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
 
     assert has_element?(view, "#people-reading-state", "asks, not agreed")
     refute has_element?(view, "#people-reading button")
 
     {:ok, _} =
-      Agreements.agree(Scope.for_person(c.administrator), c.ledger.id, c.production.id)
+      Agreements.agree(Scope.for_person(c.administrator), c.ledger.id, c.target.id)
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
     assert has_element?(view, "#people-reading-state", "agreed")
@@ -102,13 +102,13 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
 
   test "the application's tab says when it no longer asks", c do
     {:ok, _} =
-      Agreements.agree(Scope.for_person(c.administrator), c.ledger.id, c.production.id)
+      Agreements.agree(Scope.for_person(c.administrator), c.ledger.id, c.target.id)
 
     document = File.read!(@v2)
     later = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
 
     {:ok, _} =
-      Deployments.deploy(Scope.for_person(c.administrator), c.production, later, document)
+      Deployments.deploy(Scope.for_person(c.administrator), c.target, later, document)
 
     # Asked while the first deployment is in force; no longer once only the later one is, as the
     # poller leaves them once the later one is active (Ehos.People.AgreementsTest drives that).
@@ -117,7 +117,7 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
       set: [state: :superseded]
     )
 
-    tab = ~p"/applications/ledger?environment=#{c.production.name}"
+    tab = ~p"/applications/ledger?environment=#{c.target.name}"
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
     assert has_element?(view, "#people-reading-state", "agreed, no longer asked")
     assert has_element?(view, "#people-reading-why", "no longer asks")

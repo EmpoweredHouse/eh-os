@@ -1,7 +1,8 @@
 # The deployments API
 
 A deployment is decided at once, and becomes `active` only once the operator has realised it in the
-cluster, or `failed` with why ([D-53](adr/0053-stage-5-deploys-to-production-without-a-trial.md)).
+cluster, or `failed` with why. In production it is decided only from an approved promotion
+([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [promotions-api.md](promotions-api.md)).
 This call reads what an application's page shows of an environment, the deployment in force and
 those before it, through the same function, with the same check, so that a terminal can tell
 whether a deployment became active. `ehosctl deploy` is to follow its deployment through it

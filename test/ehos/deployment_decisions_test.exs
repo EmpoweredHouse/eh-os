@@ -11,6 +11,7 @@ defmodule Ehos.DeploymentDecisionsTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.Applications.Manifest
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
@@ -30,12 +31,12 @@ defmodule Ehos.DeploymentDecisionsTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
-    production = environment_fixture(%{type: "production"})
-    resource = resource_fixture(serves: :production)
-    default_binding_fixture(production, resource)
+    target = environment_fixture()
+    resource = resource_fixture(serves: :non_production)
+    default_binding_fixture(target, resource)
 
     {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
-    {:ok, _} = Applications.activate(admin, version, production)
+    {:ok, _} = Applications.activate(admin, version, target)
 
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
@@ -43,7 +44,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     %{
       admin: admin,
       operator: Scope.for_person(operator),
-      production: production,
+      target: target,
       resource: resource,
       v1: version
     }
@@ -93,7 +94,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     test "keeps the manifest, puts it in force, binds its database and writes both objects", c do
       cluster_takes_it()
 
-      assert {:ok, %Deployment{} = deployment} = deploy(c.admin, c.production, v2())
+      assert {:ok, %Deployment{} = deployment} = deploy(c.admin, c.target, v2())
 
       assert deployment.state == :activating
       assert deployment.image == @image
@@ -101,18 +102,18 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert deployment.names == ["ledger"]
 
       application = Applications.get_application_by_name("ledger")
-      in_force = Applications.version_in_force(application, c.production)
+      in_force = Applications.version_in_force(application, c.target)
       assert in_force.id == deployment.manifest_version_id
       assert in_force.digest == deployment.manifest_digest
       assert in_force.authority_digest == deployment.authority_digest
 
       # D-54: the application's own binding, with its schema, used from now on.
-      schema = "ehos_ledger_#{String.replace(c.production.name, "-", "_")}"
+      schema = "ehos_ledger_#{String.replace(c.target.name, "-", "_")}"
 
       assert %Binding{resource_id: resource_id, used_at: %DateTime{}} =
                Repo.get_by(Binding,
                  application_id: application.id,
-                 environment_id: c.production.id
+                 environment_id: c.target.id
                )
 
       assert resource_id == c.resource.id
@@ -125,7 +126,7 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       assert written == %{
                "application" => "ledger",
-               "environment" => c.production.name,
+               "environment" => c.target.name,
                "deployment" => deployment.id,
                "image" => @image,
                "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
@@ -145,7 +146,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       cluster_takes_it()
 
       # The v2 offers what the v1 in force offers, so its authority digest is the same (D-52).
-      assert {:ok, %Deployment{}} = deploy(c.operator, c.production, v2())
+      assert {:ok, %Deployment{}} = deploy(c.operator, c.target, v2())
     end
 
     test "of an application EHOS does not know yet creates it, for someone who may at the whole platform",
@@ -153,7 +154,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       cluster_takes_it()
       other = rename_manifest_v2(v2(), "payroll")
 
-      assert {:ok, %Deployment{names: ["payroll"]}} = deploy(c.admin, c.production, other)
+      assert {:ok, %Deployment{names: ["payroll"]}} = deploy(c.admin, c.target, other)
       assert Applications.get_application_by_name("payroll")
       assert_received {:application, "payroll"}
     end
@@ -161,8 +162,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     test "a second time keeps the binding the first made, and records a new deployment", c do
       cluster_takes_it()
 
-      {:ok, first} = deploy(c.admin, c.production, v2())
-      {:ok, second} = deploy(c.admin, c.production, v2(), String.replace(@image, "aaaa", "bbbb"))
+      {:ok, first} = deploy(c.admin, c.target, v2())
+      {:ok, second} = deploy(c.admin, c.target, v2(), String.replace(@image, "aaaa", "bbbb"))
 
       refute first.id == second.id
       assert Repo.aggregate(Binding, :count) == 2
@@ -172,7 +173,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       cluster_takes_it()
       image = "k3d-ehos-registry.localhost:5111/team/ledger@sha256:" <> String.duplicate("b", 64)
 
-      assert {:ok, %Deployment{image: ^image}} = deploy(c.admin, c.production, v2(), image)
+      assert {:ok, %Deployment{image: ^image}} = deploy(c.admin, c.target, v2(), image)
     end
 
     test "whose write timed out but landed is confirmed by reading the object back", c do
@@ -190,11 +191,30 @@ defmodule Ehos.DeploymentDecisionsTest do
         end
       end)
 
-      assert {:ok, %Deployment{}} = deploy(c.admin, c.production, v2())
+      assert {:ok, %Deployment{}} = deploy(c.admin, c.target, v2())
     end
   end
 
   describe "a deployment refused" do
+    # D-105: production is reached only by promoting a candidate, the first time included.
+    @tag evidence: "D-105"
+    test "straight to a production environment, before the document is read, and recorded", c do
+      production = environment_fixture(%{type: "production"})
+      default_binding_fixture(production, resource_fixture(serves: :production))
+
+      assert Deployments.deploy(c.admin, production, @image, "not even a manifest") ==
+               {:error, :promotion_required}
+
+      assert [%Event{reason: "promotion_required", details: %{"environment" => name}}] =
+               Repo.all(
+                 from e in Event,
+                   where: e.action == "deployment.deploy" and e.outcome == :refused
+               )
+
+      assert name == production.name
+      refute Repo.exists?(from d in Deployment, where: d.environment_id == ^production.id)
+    end
+
     @tag evidence: "D-98"
     test "to an ephemeral environment of another application, before anything is bound", c do
       other = Repo.insert!(%Ehos.Applications.Application{name: "other"})
@@ -229,7 +249,7 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     test "for someone who deploys nowhere near the environment, before the document is read", c do
       for scope <- [Scope.for_person(person_fixture()), nil] do
-        assert Deployments.deploy(scope, c.production, @image, "not a manifest") ==
+        assert Deployments.deploy(scope, c.target, @image, "not a manifest") ==
                  {:error, :forbidden}
       end
 
@@ -238,7 +258,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "for an image not pinned by digest, or a document that is no ehos.manifest/v2", c do
-      assert deploy(c.admin, c.production, v2(), "ghcr.io/empoweredhouse/ledger:1") ==
+      assert deploy(c.admin, c.target, v2(), "ghcr.io/empoweredhouse/ledger:1") ==
                {:error, :invalid_image}
 
       # A space PostgreSQL's locale knows and a byte-wise pattern does not, and a registry's name
@@ -251,15 +271,15 @@ defmodule Ehos.DeploymentDecisionsTest do
             "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64) <> "\n",
             "ghcr.io/" <> String.duplicate("a", 200) <> "@sha256:" <> String.duplicate("a", 64)
           ] do
-        assert deploy(c.admin, c.production, v2(), image) == {:error, :invalid_image}, image
+        assert deploy(c.admin, c.target, v2(), image) == {:error, :invalid_image}, image
       end
 
       assert {:error, [reason]} =
-               Deployments.deploy(c.admin, c.production, @image, File.read!(@v1))
+               Deployments.deploy(c.admin, c.target, @image, File.read!(@v1))
 
       assert reason =~ "needs an ehos.manifest/v2"
 
-      assert {:error, [_ | _]} = Deployments.deploy(c.admin, c.production, @image, "{")
+      assert {:error, [_ | _]} = Deployments.deploy(c.admin, c.target, @image, "{")
 
       assert [invalid | _] = events(:refused)
       assert invalid.reason == "invalid_image"
@@ -277,7 +297,7 @@ defmodule Ehos.DeploymentDecisionsTest do
           end
         end)
 
-      assert deploy(c.operator, c.production, grown) == {:error, :forbidden}
+      assert deploy(c.operator, c.target, grown) == {:error, :forbidden}
 
       assert [event] = events(:refused)
       assert event.details["needs"] == "ehos.application.register"
@@ -300,12 +320,12 @@ defmodule Ehos.DeploymentDecisionsTest do
       cluster_takes_it()
 
       # ledger-api's web and ledger's api are both ledger-api (D-55).
-      {:ok, _} = deploy(c.admin, c.production, rename_manifest_v2(v2(), "ledger-api"))
+      {:ok, _} = deploy(c.admin, c.target, rename_manifest_v2(v2(), "ledger-api"))
 
       with_api =
         update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
 
-      assert deploy(c.admin, c.production, with_api) == {:error, :name_taken}
+      assert deploy(c.admin, c.target, with_api) == {:error, :name_taken}
 
       assert [event] = events(:refused)
       assert event.details["names"] == ["ledger-api"]
@@ -320,7 +340,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       |> stub(:apply_deployment, fn _deployment -> {:error, {:invalid, "spec.image: no"}} end)
 
       assert {:error, {:cluster_refused, %Deployment{state: :failed, failure: failure} = failed}} =
-               deploy(c.admin, c.production, v2())
+               deploy(c.admin, c.target, v2())
 
       assert failure =~ "spec.image"
       assert [%Deployment{state: :failed}] = deployments()
@@ -328,7 +348,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       # D-53: the version stays in force, as an activation's does, and the binding is used.
       application = Applications.get_application_by_name("ledger")
 
-      assert Applications.version_in_force(application, c.production).id ==
+      assert Applications.version_in_force(application, c.target).id ==
                failed.manifest_version_id
 
       assert %Binding{used_at: %DateTime{}} = Repo.get_by(Binding, application_id: application.id)
@@ -344,7 +364,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       |> stub(:apply_application, fn _name -> {:error, {:invalid, answer}} end)
 
       assert {:error, {:cluster_refused, %Deployment{failure: failure}}} =
-               deploy(c.admin, c.production, v2())
+               deploy(c.admin, c.target, v2())
 
       assert length(String.codepoints(failure)) == 1024
       refute String.contains?(failure, <<0>>)
@@ -353,7 +373,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     test "decided before a later one of the application there is superseded, and not written",
          c do
       cluster_takes_it()
-      {:ok, first} = deploy(c.admin, c.production, v2())
+      {:ok, first} = deploy(c.admin, c.target, v2())
 
       # A deployment decided after this one's decision, before its objects are written.
       Repo.insert!(%{
@@ -365,7 +385,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       flush_cluster()
 
       assert {:error, {:superseded, %Deployment{state: :superseded}}} =
-               deploy(c.admin, c.production, v2(), String.replace(@image, "aaaa", "cccc"))
+               deploy(c.admin, c.target, v2(), String.replace(@image, "aaaa", "cccc"))
 
       refute_received {:deployment, _objects, _states}
     end
@@ -377,13 +397,13 @@ defmodule Ehos.DeploymentDecisionsTest do
       |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
 
       assert {:error, {:cluster_refused, %Deployment{state: :failed}}} =
-               deploy(c.admin, c.production, v2())
+               deploy(c.admin, c.target, v2())
     end
 
     test "in an environment removed since it was read", c do
-      Repo.update!(Ecto.Changeset.change(c.production, removed_at: DateTime.utc_now(:second)))
+      Repo.update!(Ecto.Changeset.change(c.target, removed_at: DateTime.utc_now(:second)))
 
-      assert deploy(c.admin, c.production, v2()) == {:error, :not_found}
+      assert deploy(c.admin, c.target, v2()) == {:error, :not_found}
     end
   end
 
@@ -398,7 +418,7 @@ defmodule Ehos.DeploymentDecisionsTest do
         |> Map.delete("needs")
         |> update_in(["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
 
-      assert deploy(c.admin, c.production, with_api) == {:error, :name_too_long}
+      assert deploy(c.admin, c.target, with_api) == {:error, :name_too_long}
       assert [%Event{reason: "name_too_long"}] = events(:refused)
     end
 
@@ -406,11 +426,11 @@ defmodule Ehos.DeploymentDecisionsTest do
     test "when another application in another environment has its object's name", c do
       cluster_takes_it()
       # a-b in c and a in b-c are both a-b-c.
-      c_env = environment_fixture(%{name: "c", type: "production"})
-      b_c = environment_fixture(%{name: "b-c", type: "production"})
+      c_env = environment_fixture(%{name: "c"})
+      b_c = environment_fixture(%{name: "b-c"})
 
       for environment <- [c_env, b_c],
-          do: default_binding_fixture(environment, resource_fixture(serves: :production))
+          do: default_binding_fixture(environment, resource_fixture(serves: :non_production))
 
       {:ok, _} = deploy(c.admin, c_env, v2() |> rename_manifest_v2("a-b") |> Map.delete("needs"))
 
@@ -431,7 +451,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     test "held by another application whose latest deployment failed, since its objects stay",
          c do
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, rename_manifest_v2(v2(), "ledger-api"))
+      {:ok, _} = deploy(c.admin, c.target, rename_manifest_v2(v2(), "ledger-api"))
 
       ClusterMock
       |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
@@ -439,18 +459,18 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert {:error, {:cluster_refused, _}} =
                deploy(
                  c.admin,
-                 c.production,
+                 c.target,
                  rename_manifest_v2(v2(), "ledger-api"),
                  String.replace(@image, "aaaa", "dddd")
                )
 
       with_api = update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
-      assert deploy(c.admin, c.production, with_api) == {:error, :name_taken}
+      assert deploy(c.admin, c.target, with_api) == {:error, :name_taken}
     end
 
     test "but not by a pair whose only deployment failed", c do
-      c_env = environment_fixture(%{name: "c", type: "production"})
-      b_c = environment_fixture(%{name: "b-c", type: "production"})
+      c_env = environment_fixture(%{name: "c"})
+      b_c = environment_fixture(%{name: "b-c"})
 
       ClusterMock
       |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
@@ -464,18 +484,18 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     test "when a manifest drops the database the application used there", c do
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, v2())
+      {:ok, _} = deploy(c.admin, c.target, v2())
 
-      assert deploy(c.admin, c.production, Map.delete(v2(), "needs")) == {:error, :database_kept}
+      assert deploy(c.admin, c.target, Map.delete(v2(), "needs")) == {:error, :database_kept}
     end
 
     test "is said by the preview before it is asked for", c do
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, rename_manifest_v2(v2(), "ledger-api"))
+      {:ok, _} = deploy(c.admin, c.target, rename_manifest_v2(v2(), "ledger-api"))
 
       with_api = update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
 
-      assert {:ok, preview} = Deployments.preview(c.admin, c.production, Jason.encode!(with_api))
+      assert {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(with_api))
       assert Enum.any?(preview.refusals, &(&1 =~ "ledger-api is ledger-api's"))
     end
   end
@@ -543,13 +563,19 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert written["seed"] == %{"command" => ["/app/bin/seed"]}
     end
 
+    # D-105: production's deployment is decided only from an approved promotion, by the decision
+    # Ehos.Promotions makes through decide_promoted/6.
     test "is never seeded in production, whatever its manifest says", c do
-      cluster_takes_it()
+      target = environment_fixture(%{type: "production"})
+      default_binding_fixture(target, resource_fixture(serves: :production))
+      {:ok, parsed} = Manifest.parse(Jason.encode!(seeding()))
 
-      assert {:ok, deployment} = deploy(c.admin, c.production, seeding())
-      assert_received {:deployment, written, _states}
-      assert written["migrate"] == ["/app/bin/migrate"]
-      refute Map.has_key?(written, "seed")
+      assert {:ok, {:ok, deployment, _entry}} =
+               Repo.transact(fn ->
+                 {:ok, Deployments.decide_promoted(c.admin, c.admin, target, @image, parsed, nil)}
+               end)
+
+      assert deployment.spec["migrate"] == ["/app/bin/migrate"]
       refute Map.has_key?(deployment.spec, "seed")
     end
   end
@@ -566,18 +592,18 @@ defmodule Ehos.DeploymentDecisionsTest do
     test "is shown in the preview as added, then as kept, and carried in the spec", c do
       cluster_takes_it()
 
-      {:ok, preview} = Deployments.preview(c.admin, c.production, Jason.encode!(reading()))
+      {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
       assert preview.people == %{adds: true}
       assert preview.authority == "unchanged"
 
-      assert {:ok, _deployment} = deploy(c.admin, c.production, reading())
+      assert {:ok, _deployment} = deploy(c.admin, c.target, reading())
       assert_received {:deployment, %{"people" => "read"}, _states}
 
-      {:ok, again} = Deployments.preview(c.admin, c.production, Jason.encode!(reading()))
+      {:ok, again} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
       assert again.people == %{adds: false}
 
       # Dropping it is said too: the authority digest does not show it.
-      {:ok, without} = Deployments.preview(c.admin, c.production, Jason.encode!(v2()))
+      {:ok, without} = Deployments.preview(c.admin, c.target, Jason.encode!(v2()))
       assert without.people == %{removes: true}
     end
   end

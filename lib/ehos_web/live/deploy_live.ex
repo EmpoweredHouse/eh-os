@@ -1,9 +1,11 @@
 defmodule EhosWeb.DeployLive do
   @moduledoc """
   Deploying an application's image, by digest, with its `ehos.manifest/v2` or later, to an
-  environment (D-52, D-53), as `POST /api/v1/deployments` does.
+  environment that is not a production one (D-52), as `POST /api/v1/deployments` does. Production
+  is reached only by promoting a candidate deployed here (D-105, `EhosWeb.PromotionsLive`).
 
-  The person chooses one of the environments their `ehos.application.deploy` reaches, names the
+  The person chooses one of the environments their `ehos.application.deploy` reaches, but
+  production, names the
   image and pastes or uploads the manifest. `Ehos.Deployments.preview/3` then shows what the
   deployment would do: the application, both digests, what its authority adds and takes away
   against the version in force, whether that also needs `ehos.application.register`, each need's
@@ -36,6 +38,11 @@ defmodule EhosWeb.DeployLive do
           docs/manifest.md for the manifest.
         </:subtitle>
       </.header>
+
+      <p id="production-by-promotion" class="text-sm text-fg-secondary">
+        Production is reached only by promotion: deploy a candidate to an ephemeral environment of
+        its application, try it there, then promote it from the application's page (D-105).
+      </p>
 
       <p :if={@environments == []} id="no-environments" class="text-sm">
         There is no environment you may deploy to.

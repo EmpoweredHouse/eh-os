@@ -30,14 +30,14 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
     |> stub(:apply_deployment, fn _spec -> :ok end)
 
-    %{admin: Scope.for_person(administrator), production: production}
+    %{admin: Scope.for_person(administrator), target: target}
   end
 
   # The ledger's manifest in ehos.yaml/v2, signing people in unless told otherwise.
@@ -51,7 +51,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
   end
 
   defp deploy(c, manifest, image \\ @image) do
-    {:ok, deployment} = Deployments.deploy(c.admin, c.production, image, manifest)
+    {:ok, deployment} = Deployments.deploy(c.admin, c.target, image, manifest)
     deployment
   end
 
@@ -98,7 +98,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
 
   defp reconcile(objects), do: Deployments.reconcile(objects, pending_after: 30_000)
 
-  defp client_id(c), do: "ledger/#{c.production.name}"
+  defp client_id(c), do: "ledger/#{c.target.name}"
 
   describe "a deployment that signs people in" do
     test "is a client once active with the key the operator reported, as D-68 derives it", c do
@@ -110,7 +110,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       assert Repo.reload!(deployment).client_key == public
 
       domain = URI.parse(Credentials.issuer()).host
-      address = "https://ledger.#{c.production.name}.#{domain}"
+      address = "https://ledger.#{c.target.name}.#{domain}"
 
       assert FromDeployments.fetch(client_id(c)) ==
                {:ok,
@@ -167,7 +167,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       deployment = deploy(c, manifest())
       reconcile(reported(deployment, public))
 
-      Repo.update_all(from(e in Environment, where: e.id == ^c.production.id),
+      Repo.update_all(from(e in Environment, where: e.id == ^c.target.id),
         set: [removed_at: DateTime.utc_now()]
       )
 
@@ -239,7 +239,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       {:ok, _tax} =
         Deployments.deploy(
           c.admin,
-          c.production,
+          c.target,
           @image,
           @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2("tax") |> Jason.encode!()
         )
@@ -250,7 +250,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       bind_role(
         tax_side,
         "ehos.application_administrator",
-        {:application, tax.id, c.production.id}
+        {:application, tax.id, c.target.id}
       )
 
       domain = URI.parse(Credentials.issuer()).host
@@ -258,8 +258,8 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       %{
         tax: tax,
         tax_side: Scope.for_person(tax_side),
-        tax_address: "https://tax.#{c.production.name}.#{domain}",
-        own_address: "https://ledger.#{c.production.name}.#{domain}"
+        tax_address: "https://tax.#{c.target.name}.#{domain}",
+        own_address: "https://ledger.#{c.target.name}.#{domain}"
       }
     end
 
@@ -276,15 +276,15 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       # Declared is asking: only its own application.
       assert resources(c) == %{c.own_address => client_id(c)}
 
-      {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.production)
+      {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.target)
 
       assert resources(c) == %{
                c.own_address => client_id(c),
-               c.tax_address => "tax/#{c.production.name}"
+               c.tax_address => "tax/#{c.target.name}"
              }
 
       # Withdrawn: gone from the next request.
-      {:ok, _} = Agreements.withdraw(c.tax_side, "ledger", c.tax, c.production)
+      {:ok, _} = Agreements.withdraw(c.tax_side, "ledger", c.tax, c.target)
       assert resources(c) == %{c.own_address => client_id(c)}
     end
 
@@ -292,7 +292,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       {_private, public} = key()
       first = deploy(c, manifest(%{"applications" => ["tax"]}))
       reconcile(reported(first, public))
-      {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.production)
+      {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.target)
 
       later = deploy(c, manifest(%{}), @later)
       reconcile(reported(later, public))
@@ -310,7 +310,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       {_private, public} = key()
       deployment = deploy(c, manifest(%{"applications" => ["tax"]}))
       reconcile(reported(deployment, public))
-      {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.production)
+      {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.target)
       stub(ClientsMock, :fetch, &FromDeployments.fetch/1)
       {:ok, client} = FromDeployments.fetch(client_id(c))
 

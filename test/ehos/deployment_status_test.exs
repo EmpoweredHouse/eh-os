@@ -29,10 +29,10 @@ defmodule Ehos.DeploymentStatusTest do
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    production = environment_fixture(%{type: "production"})
-    default_binding_fixture(production, resource_fixture(serves: :production))
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
 
-    %{admin: Scope.for_person(administrator), production: production}
+    %{admin: Scope.for_person(administrator), target: target}
   end
 
   # The cluster takes every write, and tells the test each deployment's spec it was given.
@@ -48,7 +48,7 @@ defmodule Ehos.DeploymentStatusTest do
   end
 
   defp deploy(c, image \\ @image) do
-    {:ok, deployment} = Deployments.deploy(c.admin, c.production, image, File.read!(@v2))
+    {:ok, deployment} = Deployments.deploy(c.admin, c.target, image, File.read!(@v2))
     assert_received {:written, _spec}
     deployment
   end
@@ -58,7 +58,7 @@ defmodule Ehos.DeploymentStatusTest do
   defp decided_and_abandoned(c, image \\ @image) do
     ClusterMock |> expect(:apply_application, fn _name -> exit(:killed) end)
 
-    assert catch_exit(Deployments.deploy(c.admin, c.production, image, File.read!(@v2))) ==
+    assert catch_exit(Deployments.deploy(c.admin, c.target, image, File.read!(@v2))) ==
              :killed
 
     Repo.one!(from d in Deployment, order_by: [desc: d.inserted_at], limit: 1)
@@ -230,7 +230,7 @@ defmodule Ehos.DeploymentStatusTest do
       ClusterMock |> expect(:apply_deployment, fn _spec -> {:error, {:invalid, "no"}} end)
 
       {:error, {:cluster_refused, refused}} =
-        Deployments.deploy(c.admin, c.production, @later, File.read!(@v2))
+        Deployments.deploy(c.admin, c.target, @later, File.read!(@v2))
 
       assert [%{id: id, state: :active}] = reconcile(object(first, available(first)))
       assert id == first.id
@@ -240,7 +240,7 @@ defmodule Ehos.DeploymentStatusTest do
     test "is broadcast, to the application's and to the environment's subscribers", c do
       deployment = deploy(c)
       :ok = Deployments.subscribe({:application, deployment.application_id})
-      :ok = Deployments.subscribe({:environment, c.production.id})
+      :ok = Deployments.subscribe({:environment, c.target.id})
 
       assert [_active] = reconcile(object(deployment, available(deployment)))
 
@@ -259,7 +259,7 @@ defmodule Ehos.DeploymentStatusTest do
 
     test "move a deployment once, and only the one that moved it broadcasts", c do
       deployment = deploy(c)
-      :ok = Deployments.subscribe({:environment, c.production.id})
+      :ok = Deployments.subscribe({:environment, c.target.id})
       objects = object(deployment, available(deployment))
 
       moved =
@@ -427,7 +427,7 @@ defmodule Ehos.DeploymentStatusTest do
       |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
 
       {:error, {:cluster_refused, late}} =
-        Deployments.deploy(c.admin, c.production, @later, File.read!(@v2))
+        Deployments.deploy(c.admin, c.target, @later, File.read!(@v2))
 
       assert reconcile(object(late, status(late, []))) == []
       assert_received {:written, spec}
@@ -442,8 +442,8 @@ defmodule Ehos.DeploymentStatusTest do
       earlier = deploy(c)
       _in_force = deploy(c, @later)
 
-      elsewhere = environment_fixture(%{type: "production"})
-      default_binding_fixture(elsewhere, resource_fixture(serves: :production))
+      elsewhere = environment_fixture()
+      default_binding_fixture(elsewhere, resource_fixture(serves: :non_production))
       {:ok, there} = Deployments.deploy(c.admin, elsewhere, @image, File.read!(@v2))
 
       # Putting the first object right raises in the cluster's client.
@@ -471,7 +471,7 @@ defmodule Ehos.DeploymentStatusTest do
       deployment = deploy(c)
 
       {1, _} =
-        Repo.update_all(from(e in Environment, where: e.id == ^c.production.id),
+        Repo.update_all(from(e in Environment, where: e.id == ^c.target.id),
           set: [removed_at: DateTime.utc_now(:second)]
         )
 

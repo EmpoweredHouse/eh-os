@@ -11,7 +11,7 @@ defmodule EhosWeb.DeploymentController do
   | 201 | The deployment was decided, its objects are written, and it is `activating` |
   | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force (D-52) |
   | 404 | No environment has that name, or it was removed while the deployment was decided |
-  | 409 | The environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, or a binding that moved meanwhile; or a later deployment of the application there was decided first, and this one is `superseded` |
+  | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (D-105, `POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, or a binding that moved meanwhile; or a later deployment of the application there was decided first, and this one is `superseded` |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
   | 422 | The environment or the image is missing, the image is not pinned by digest, or the manifest is refused, with `reasons` as a submission's |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
@@ -22,7 +22,9 @@ defmodule EhosWeb.DeploymentController do
   would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
   the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the
   environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`,
-  and 404 for a name no environment has, neither of them a decision recorded (P-4, #373).
+  and 404 for a name no environment has, neither of them a decision recorded (P-4, #373); 409
+  `promotion_required`, recorded as `deployment.preview`, for a production environment, which only
+  a promotion reaches (D-105).
 
   `GET /api/v1/applications/:name/environments/:environment/deployments` answers 200 with what the
   application's page shows of the environment (`Ehos.Deployments.history_named/4`, #413): the
@@ -80,6 +82,8 @@ defmodule EhosWeb.DeploymentController do
         {:ok, preview} -> json(conn, previewed(preview))
         {:error, reasons} when is_list(reasons) -> refuse_manifest(conn, reasons)
         {:error, :forbidden} -> respond({:error, :forbidden}, conn, environment)
+        # D-105: production is reached only by promotion, which its preview says first.
+        {:error, :promotion_required} -> respond({:error, :promotion_required}, conn, environment)
       end
     else
       {:error, status, code, message} -> refuse(conn, status, code, message)
