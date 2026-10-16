@@ -63,14 +63,8 @@ defmodule Ehos.DeploymentIdentities do
       at = {:application, app.id}
       entry = [capability: @bindings, scope: at, details: given]
 
-      Audit.decide(scope, "deployment_identity.trust", entry, fn ->
-        :ok = Authority.lock_bindings(:shared)
-
-        with :ok <- manager(scope, at),
-             {:ok, identity} <- inserted(scope, app, attrs) do
-          {:ok, identity, subject_id: identity.id, details: described(identity)}
-        end
-      end)
+      scope
+      |> Audit.decide("deployment_identity.trust", entry, fn -> trusted(scope, app, at, attrs) end)
       |> forbidden()
     end
   end
@@ -88,14 +82,9 @@ defmodule Ehos.DeploymentIdentities do
       at = {:application, app.id}
       entry = [capability: @bindings, scope: at, details: given]
 
-      Audit.decide(scope, "deployment_identity.untrust", entry, fn ->
-        :ok = Authority.lock_bindings(:shared)
-
-        with :ok <- manager(scope, at),
-             %DeploymentIdentity{} = identity <- in_force(app, id) || {:error, :not_found} do
-          removed = removed(scope, identity)
-          {:ok, removed, subject_id: removed.id, details: described(removed)}
-        end
+      scope
+      |> Audit.decide("deployment_identity.untrust", entry, fn ->
+        untrusted(scope, app, at, id)
       end)
       |> forbidden()
     end
@@ -132,6 +121,26 @@ defmodule Ehos.DeploymentIdentities do
     |> Map.new(fn {id, repository, application} ->
       {id, "GitHub Actions in #{repository} for #{application}"}
     end)
+  end
+
+  # Under D-47's lock, shared, so the setter's own bindings cannot change while it decides.
+  defp trusted(scope, app, at, attrs) do
+    :ok = Authority.lock_bindings(:shared)
+
+    with :ok <- manager(scope, at),
+         {:ok, identity} <- inserted(scope, app, attrs) do
+      {:ok, identity, subject_id: identity.id, details: described(identity)}
+    end
+  end
+
+  defp untrusted(scope, app, at, id) do
+    :ok = Authority.lock_bindings(:shared)
+
+    with :ok <- manager(scope, at),
+         %DeploymentIdentity{} = identity <- in_force(app, id) || {:error, :not_found} do
+      removed = removed(scope, identity)
+      {:ok, removed, subject_id: removed.id, details: described(removed)}
+    end
   end
 
   defp trusts(%Application{id: id}, removed?) do
