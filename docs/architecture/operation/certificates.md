@@ -2,9 +2,61 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)
+**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#58-where-it-physically-runs).
+**Known gaps:** [G-19](../../ADR.md#g-19)
+
+Everything inside an installation that is reached over TLS is reached with a certificate the
+installation issued itself, from certificate authorities each kept for one purpose. cert-manager
+issues them, and trust-manager copies each authority's public certificate where it is needed
+([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)).
+
+## The authorities
+
+| Authority | What it signs | Who trusts it |
+| --- | --- | --- |
+| **The installation's own** | The console's address, and each application's address in each environment ([D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)) | People's browsers, once they trust it; workloads, which are given it |
+| **The data authority** | The certificate of each PostgreSQL instance that holds applications' data ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)) | Workloads, which verify their database with it |
+| **OpenBao's own** | OpenBao's server certificate | The governance plane and the operator |
+| **CloudNativePG's** | EHOS's own database's server certificate, when the chart runs it ([D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md)) | The governance plane |
+
+The installation's own authority is constrained by name: it may sign only names under the
+installation's own, and no address by number. A policy in the cluster narrows it again: the console's
+name only in EHOS's own namespace, and an application's address only in its own environment's
+namespace, under that environment's name. Each address gets a certificate of its own.
+
+## Connections to a database
+
+An application's connection to its database is TLS only: the instance refuses anything else. The
+application verifies the instance against the data authority, which its environment is given; the
+application template configures that. EHOS's own database is reached over TLS verified the same way
+by default ([D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md)).
+
+The connection is not bound to the TLS channel: whoever holds the data authority's key and sits on
+the network path can relay an application's login ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
+
+## Who holds the keys
+
+- The authorities' private keys are Kubernetes secrets, in cert-manager's namespace, EHOS's own or
+  the data's. Neither the governance plane nor the operator reads them.
+- Anyone the cluster lets make an issuer in cert-manager's namespace, or an issuer for the whole
+  cluster, can sign with the data authority; nothing but the cluster's own permissions guards that.
+- The installation administrator holds all of them, with the cluster's own access.
+
+## What stays interim
+
+- **A server's addresses warn.** An installation on a server uses its own authority and a name
+  derived from the server's address, so a browser warns until a person trusts that authority.
+  Certificates from a public authority are left to a record of their own ([D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
+- **No channel binding** until the database driver EHOS and its applications use supports it
+  ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
+
+What a workload may expose to the outside, and at what address, has no mechanism yet ([G-19](../../ADR.md#g-19)).
+
+## Where the detail is
+
+Rotating the data authority, and the installation's own: the chart's
+[README](../../../deploy/charts/ehos/README.md#rotating-the-data-resources-ca), and
+[INSTALLING.md](../../INSTALLING.md).
 
 Part of [Operation](../operation.md).

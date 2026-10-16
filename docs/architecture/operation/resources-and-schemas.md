@@ -2,9 +2,94 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)
+**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#54-what-the-platform-already-provides).
+**Known gaps:** [G-23](../../ADR.md#g-23)
+
+An application that asks for a database gets a schema of its own, in each environment, on a
+PostgreSQL instance EHOS knows. Three things make that happen: the **resource**, the **resource
+binding** that says which resource an environment uses, and the **schema** EHOS makes there
+([D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)).
+
+## Resources
+
+A **resource** is something real that satisfies a kind of need. Today there is one kind, a
+PostgreSQL instance that CloudNativePG runs inside the installation. The chart installs two
+([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)):
+
+- `shared`, for production environments;
+- `trial`, for non-production ones, where candidates run.
+
+The chart registers each resource it installs. A person who manages resources then says, once,
+whether it serves production or non-production, and that never changes ([D-57](../../adr/0057-several-production-environments-and-resources-apart.md)). Until it is said, a
+resource serves nothing. `ehos.resource.manage` is held by the administrator of the whole platform
+and by the platform operator role.
+
+## Resource bindings
+
+A **resource binding** says which resource an environment uses for a kind of need: its default, or
+for one application. Two rules hold:
+
+- **Never across the line.** A resource binding from a production environment to a non-production
+  resource, or the reverse, is refused ([D-57](../../adr/0057-several-production-environments-and-resources-apart.md)). An environment template names only non-production
+  resources, and an ephemeral environment gets its resource bindings from it.
+- **It does not move once used.** An application whose database was given in an environment keeps
+  it there; a deployment that would move it is refused.
+
+A deployment whose database need no resource binding meets is refused before anything reaches the
+cluster.
+
+## A schema for each application in each environment
+
+On the resource it is bound to, an application gets a schema named after the application and the
+environment, and two database roles ([D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)):
+
+- an **owner role**, which runs the application's migrations and may change the schema;
+- a **runtime role**, which the running application uses, and which may read and write rows but not
+  change the schema.
+
+The operator makes them through CloudNativePG's own objects, and a short job run as the owner role
+grants the runtime role its rights. The name is checked when either the application or the
+environment is named, so it always fits. The workload gets the runtime role's password and the
+address at start ([what a workload is given at start](../application/given-at-start.md)).
+
+## What keeps one application's data from another's
+
+- **Privileges.** Each role reaches only its own schema. Every application on a resource shares one
+  database, and an instance's superuser is off.
+- **The network.** A workload reaches only the instance its application is bound to, on its database
+  port, by a rule the operator writes for it.
+- **Encryption.** A connection is only over TLS, verified against the installation's data
+  certificate authority ([certificates](certificates.md)).
+
+What they share, because they share an instance ([D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)): the catalogue, so the names of other
+schemas and their functions; the instance's connections; what is running and the locks taken. A new
+pod is reachable, and reaches out, for a moment before its network rules are in place ([G-23](../../ADR.md#g-23)).
+
+## EHOS's own database
+
+EHOS's own database is never a resource and never bound. It is apart from applications' data, and a
+network rule lets only the governance plane reach it ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)).
+
+## What it does not protect against
+
+The installation administrator's access to the cluster reaches every database, outside EHOS and
+unrecorded ([installation and upgrade](../platform/installation-and-upgrade.md#what-holds)).
+
+## Where what runs falls short
+
+- **An instance's connections are not counted.** Each role has a connection limit, and nothing adds
+  them up against what the instance allows, so a full instance stalls a deployment without saying
+  why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)).
+- **`trial`'s pods can reach `shared`'s** inside the data's namespace, so the line between
+  production and non-production holds there by credentials alone
+  ([#523](https://github.com/EmpoweredHouse/eh-os/issues/523)).
+- **Only CloudNativePG.** A database the company already runs cannot be registered as a resource.
+
+## Where the detail is
+
+The resources the chart installs and their settings: the chart's
+[README](../../../deploy/charts/ehos/README.md). Making an installation's resource bindings:
+[INSTALLING.md](../../INSTALLING.md).
 
 Part of [Operation](../operation.md).

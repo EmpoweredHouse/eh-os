@@ -4,7 +4,75 @@
 
 **Records:** [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#55-how-a-change-reaches-production).
+An application's pipeline deploys its candidates with no secret stored anywhere. A run in a GitHub
+repository the application trusts exchanges the token GitHub Actions gives it for a short credential
+of EHOS's, which acts for the person who started the run and reaches only the application's
+ephemeral environments ([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)). That principal is the application's **deployment identity**
+([who can act](../authority/principals.md#a-pipeline-that-deploys)).
+
+What runs today: everything on EHOS's side, from the trust to the API admitting the credential.
+`ehosctl` cannot yet set a trust or run the exchange, and the application template's pipeline does
+not use one
+([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)).
+
+## A trust
+
+A person who may both deploy the application and manage its role bindings trusts one GitHub
+repository for it; an application may trust several. A trust names the repository by GitHub's own
+ids, so a repository renamed, moved, or deleted and made again under the same name is a stranger to
+it. It may narrow what it accepts: the refs, GitHub's environments, only protected refs, one
+workflow. A trust is never edited, only removed and set again, and a removed one keeps its row.
+
+Setting a trust needs what binding a role needs, because it decides which code acts for everyone who
+pushes to that repository.
+
+## The exchange
+
+1. A run asks GitHub for a token naming EHOS, and sends it to EHOS's token endpoint.
+2. EHOS checks GitHub's signature against GitHub's published keys, and that a trust names the
+   repository by both its ids and accepts the ref, the environment and the workflow.
+3. It refuses an event it does not allow, a token used twice, and a run started by a bot.
+4. The account that started the run must be linked to a person who is not disabled and holds
+   `ehos.application.deploy` on the whole application.
+5. EHOS issues a credential for its own API, ten minutes long, acting for that person.
+
+A person links their GitHub account by claiming it from the refused runs their page lists, and a
+person who manages people, not they, confirms the claim. Either may remove the link.
+
+## What the credential may do
+
+- **Only some routes.** EHOS's API admits it only to make, read, extend and remove environments,
+  deploy and read deployments, and say what the installation is. Every other route refuses it as a
+  pipeline's ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)).
+- **Only its application's ephemeral environments.** It never reaches production, a promotion, a
+  secret's value through the API, or a role binding. The environments it makes are named after the
+  application.
+- **Never beyond its person.** On each call EHOS checks again that the trust stands, that the person
+  is not disabled, is still linked to the account and still may deploy the application. The first
+  call after any of these stops holding is refused.
+
+What it deploys is the person's: the deployment names the person as its deployer and the identity it
+came through, and the record names both. A promotion's four eyes counts that person
+([promotion](promotion.md#four-eyes)).
+
+Every exchange is recorded, accepted or refused. One refused before EHOS knows which trust it is for
+is counted, one row a minute for each reason.
+
+## What it does not protect against
+
+- **Code that a trusted ref runs acts for whoever starts the run.** Four eyes covers who started it,
+  not who wrote it. A trust that accepts pull requests is safe only while the repository does not
+  give forks' pull requests tokens that can write.
+- **GitHub, or a key it signs with,** can mint a token EHOS accepts. EHOS keeps GitHub's keys for a
+  while when it cannot fetch them.
+- **Whoever holds EHOS's signing key** can issue such a credential
+  ([credentials and keys](../authority/credentials-and-keys.md)).
+- **Deploying to an ephemeral environment gives its secrets** to the image deployed, and so to the
+  pipeline's code ([secrets](secrets.md)).
+
+## Where the detail is
+
+The trust's fields, the exchange and its refusals:
+[deployment-identity-api.md](../../deployment-identity-api.md), [refusals.md](../../refusals.md).
 
 Part of [Operation](../operation.md).

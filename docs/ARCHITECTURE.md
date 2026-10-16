@@ -106,17 +106,19 @@ Production is reached only by **promotion**
 ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)):
 the same digest and manifest as a candidate, requested by someone who may deploy and approved by the
 application's process owner, who by default may be neither the candidate's deployer nor its
-requester. Rolling back is promoting a candidate built from the earlier version. Promotion is
-being built: production already refuses a deployment that is not a promotion, and CI does not
-yet deploy with an identity of its own.
+requester. Rolling back is promoting a candidate built from the earlier version. What runs trusts
+the trial: nothing yet checks that the image serves what its manifest declares. A pipeline may
+deploy candidates as its application's **deployment identity**, with no stored secret
+([D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)),
+though `ehosctl` and the application template do not use it yet.
 [Operation](architecture/operation.md) holds the rest: environments, resources, secrets, the
-operator, and the identity CI will deploy with.
+operator, logs and certificates.
 
 ## Who may do what
 
 Every action is taken by a **principal**: a person, an agent a person owns, a **workload
-principal** (an application in one environment acting as itself), or a deployment
-([D-07](ADR.md#d-07)). EHOS issues their identities
+principal** (an application in one environment acting as itself), or a **deployment identity** (a
+pipeline deploying its application) ([D-07](ADR.md#d-07)). EHOS issues their identities
 ([D-24](adr/0024-identity-issued-by-ehos.md)), and people sign in to EHOS and, through it, to the
 applications ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)).
 

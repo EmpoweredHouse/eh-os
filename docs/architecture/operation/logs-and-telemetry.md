@@ -4,7 +4,65 @@
 
 **Records:** [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-96](../../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md), [D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#54-what-the-platform-already-provides).
+What every workload writes to its standard output is collected, kept in the installation for a
+while, and read through EHOS by people who may, one application in one environment at a time
+([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). These are log lines, kept apart from an application's own log of facts, which this page
+does not cover.
+
+## Collected
+
+A **log collector** runs on every node. It reads each workload's standard output from the node's own
+files, and takes traces a workload sends to it. It works out which application, environment and
+image a line belongs to from the labels of the pod it came from, never from what the line says: a
+key a workload sets that would claim otherwise is dropped, and only the operator and Kubernetes' own
+controllers may set those labels ([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). Keys shaped like credentials are redacted on the way;
+what an application writes beyond known shapes is the application's to keep out.
+
+Nothing a workload does waits for the collector. Lines in flight are lost when it restarts.
+
+## Kept
+
+The **log store**, VictoriaLogs, keeps lines inside the installation for a set number of days, in
+two tenants ([D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)):
+
+- **applications'**, one stream per application and environment;
+- **EHOS's own**: the governance plane, the operator, OpenBao and EHOS's database.
+
+The database instances that hold applications' data, and the cluster's own components, are not
+collected. Traces are kept only by a destination outside the installation, when one is bound; none
+is kept inside it.
+
+## Read
+
+Only through EHOS: its console, its API and `ehosctl logs`. Only the governance plane and the
+collector reach the store.
+
+- **An application's logs** need `ehos.telemetry.read` on that application in that environment. The
+  application's administrators hold it, and the log reader role, which gives nothing else
+  ([D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)).
+- **EHOS's own logs** need `ehos.platform_telemetry.read` for the whole platform: the administrator
+  of the whole platform and the platform operator role hold it.
+
+Each query is narrowed to the one stream it is allowed, by a filter EHOS adds from the scope it
+checked. Every read is recorded, allowed or refused, without the lines. Following logs as they
+arrive is checked again while it lasts; it ends after an hour, and through the API when the
+credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md)).
+
+## What it does not protect against
+
+- **The separation is a filter, not a wall.** EHOS chooses the filter, so a compromised governance
+  plane reads every application's logs, and the collector's credential reaches every tenant
+  ([D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).
+- **The governance plane can add lines** to any application's logs and to EHOS's own, OpenBao's audit
+  among them, because one credential writes and reads
+  ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
+- **One workload can crowd the others out**: the collector's queue is shared and not rationed
+  ([#458](https://github.com/EmpoweredHouse/eh-os/issues/458)).
+
+## Where the detail is
+
+The calls and their refusals: [refusals.md](../../refusals.md), and `ehosctl logs` in
+[ehosctl.md](../../ehosctl.md). The collector, the store and their settings: the chart's
+[README](../../../deploy/charts/ehos/README.md).
 
 Part of [Operation](../operation.md).

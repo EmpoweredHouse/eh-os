@@ -2,9 +2,87 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)
+**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#58-where-it-physically-runs).
+**Known gaps:** [G-1](../../ADR.md#g-1), [G-20](../../ADR.md#g-20), [G-23](../../ADR.md#g-23)
+
+EHOS is one image that runs in two roles, each under a service account of its own ([D-26](../../adr/0026-one-image-two-roles.md)):
+
+- **the governance plane** decides: it serves the console and the API, holds EHOS's database, and
+  writes what it decided to the cluster as EHOS's own objects;
+- **the operator** makes those objects real: it reads them and makes the cluster's own. It holds no
+  database connection and opens no port.
+
+Neither calls the other. What crosses between them is the objects, in EHOS's namespace.
+
+## EHOS's three kinds of object
+
+| Kind | What it says | What the operator makes of it |
+| --- | --- | --- |
+| **Environment** | Its type, and for an ephemeral one its quota and limits | A namespace with the restricted pod security standard, a quota, limits, network rules that deny by default, what it needs to pull images, and a Kubernetes permission that lets the operator work there |
+| **Application** | Its name as people read it | Nothing |
+| **Deployment** | The image by digest, its environment, what it serves, its database and secrets by reference, whether it signs people in or reads the people directory, its seed | The schema and its roles, a network rule to its database, the Kubernetes secrets it needs, an internal address per entry, an outside address per public entry, and the workload, given no credential for the cluster |
+
+The governance plane writes what an object should be; the operator writes what it is, and keeps the
+last workload that was available ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)). The governance plane reads that back by asking every few
+seconds. An object's fields are the cluster's API, generated from EHOS's code ([D-28](../../adr/0028-cluster-api.md)).
+
+The operator puts back a workload's objects as soon as someone changes them, and an environment's
+own objects at its next periodic pass. While the governance plane is down, the operator keeps what
+the objects say running; what a workload would need from the governance plane meanwhile is G-20's
+open part ([G-20](../../ADR.md#g-20)).
+
+## What each may do in the cluster
+
+- **The governance plane** writes EHOS's objects and nothing else, and lists the nodes, the quotas and
+  the metrics, which it shows on the console's installation page ([D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)).
+- **The operator** works in two tiers ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md)). Across the cluster it reads what is not secret, and
+  makes and removes the namespaces it owns. Inside an environment's namespace it may do everything a
+  workload needs, through a Kubernetes role it grants itself there only. In the data's namespace it makes
+  database roles and schemas, and writes their passwords, which it cannot read back.
+
+**Admission policies** in the cluster hold the operator to that, whatever its code does: it writes
+only in its own namespaces and only the objects it needs; a namespace it makes has exactly EHOS's
+labels; an outside address is one name under its environment, to that application's own internal
+address; no database role it makes can be a superuser. For everyone, not only the operator: a pod in
+an environment runs only an image pinned by digest from a registry the installation allows, and only
+the operator and Kubernetes' own controllers set the labels that say which application and
+environment a pod belongs to.
+
+## The network
+
+- **Denied by default.** In each environment a workload reaches its own namespace, DNS, the ingress
+  controller, the log collector and its own database instance, and nothing else. A call to anything
+  outside the installation is refused ([G-1](../../ADR.md#g-1)).
+- **Not by application.** Inside one environment every workload reaches every other.
+- **Every public address from everywhere.** Through the ingress controller, every environment reaches
+  every address the installation serves publicly.
+- **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
+- **EHOS's own pods are not confined** in what they reach
+  ([#128](https://github.com/EmpoweredHouse/eh-os/issues/128)).
+
+## What a compromised one reaches
+
+- **A compromised governance plane** can write any object: any application, any environment, any
+  allowed image, any secret by reference, any database. Through the operator it reaches every
+  application's data and secrets ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record, and no installation
+  keeps the cluster's audit log that would show them
+  ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
+- **A compromised operator** reads every secret in every environment and in OpenBao, and can remove
+  every environment's namespace; the data instances are kept. Admission does not check what its
+  network rules or workloads inside an environment say, so it could open one; the restricted pod
+  security standard and the image rule still hold.
+
+## Where what runs falls short
+
+- **An environment's type can still be changed on its object**, though production's data is not
+  dropped for it ([#482](https://github.com/EmpoweredHouse/eh-os/issues/482)).
+- **An environment's own objects, changed by hand, come back only at the next pass**, and no test
+  changes them ([#130](https://github.com/EmpoweredHouse/eh-os/issues/130)).
+
+## Where the detail is
+
+The objects' fields: the CRDs in the chart. What the chart installs, and each role's permissions:
+the chart's [README](../../../deploy/charts/ehos/README.md).
 
 Part of [Operation](../operation.md).
