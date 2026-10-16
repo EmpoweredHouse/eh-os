@@ -2,7 +2,7 @@
 
 **Maturity:** [Built](../../evidence/stage-6.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-56](../../adr/0056-what-a-workload-is-given-at-start.md), [D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md), ehos-tools' [T-02](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0002-a-project-takes-a-later-ehos-app-by-running-the-installer-again.md)
+**Records:** [D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-56](../../adr/0056-what-a-workload-is-given-at-start.md), [D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md), [D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md), ehos-tools' [T-02](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0002-a-project-takes-a-later-ehos-app-by-running-the-installer-again.md)
 
 A new application starts from the **application template**, `ehos_app` in ehos-tools, which `ehosctl
 init` runs. The application keeps it. So what EHOS expects of an application is written once, in the
@@ -12,7 +12,9 @@ version by running its installer again.
 ## What the application template gives an application
 
 - An `ehos.yaml`, the file in which the workload says what it needs
-  ([D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md)).
+  ([D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md)), checked as it is typed against EHOS's
+  schema, which the project reads from `eh_os_contract_auth` rather than keeping a copy
+  ([D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)).
 - `eh_os_contract`, which generates the application manifest from the contracts, checks each
   caller's credential, and serves the application's routes.
 - A runtime configuration that reads exactly what EHOS gives a workload when it starts

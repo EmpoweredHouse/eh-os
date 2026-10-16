@@ -14,7 +14,7 @@ application manifest, which keeps every key of this file at the same path with t
 ## An example
 
 ```yaml
-# yaml-language-server: $schema=.ehos/ehos.yaml.v3.json
+# yaml-language-server: $schema=deps/eh_os_contract_auth/priv/schemas/ehos.yaml/v3.json
 schema: ehos.yaml/v3
 needs:
   database:
@@ -46,9 +46,10 @@ and:
 
 - every EHOS installation serves it at `/schemas/ehos.yaml/<version>.json`, to anyone, for an
   editor or a tool that fetches it;
-- every EHOS release carries it as that file, and the template in `ehos-tools` copies the release's
-  file into a project's `.ehos/` unchanged, which the first line of the example points an editor's
-  YAML language server at.
+- `eh_os_contract_auth`, which writes an application's manifest, carries each released version
+  unchanged, pinned by its SHA-256, and a project uses that copy: the first line of the example
+  points an editor's YAML language server at it. An EHOS release does not attach the schema, and a
+  project keeps no copy of its own ([D-111](adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)).
 
 With it, any JSON Schema tool checks a file's structure, its required keys and what depends on what,
 without EHOS: an editor as the file is typed, CI before anything is deployed.
