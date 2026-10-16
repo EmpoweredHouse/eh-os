@@ -18,7 +18,7 @@ opened when the step starts. Everything the track opens goes under the
 | 4 · Authority | ☑ merged on 16 October 2026 (`5038762d`) | [#549](https://github.com/EmpoweredHouse/eh-os/issues/549); PR #552; follow-ups #551, EmpoweredHouse/eh-os-contract#323 |
 | 5 · Operation | ☑ merged on 16 October 2026 (`367b8724`) | [#558](https://github.com/EmpoweredHouse/eh-os/issues/558); PR #565; follow-ups #559, #560, #561, #562, #563 |
 | 6 · Agreement and Evidence | ☑ merged on 17 October 2026 (`ed78bbff`) | [#568](https://github.com/EmpoweredHouse/eh-os/issues/568); PR #572; follow-ups #569, #570, #571, EmpoweredHouse/eh-os-contract#334, EmpoweredHouse/eh-os-contract#335, EmpoweredHouse/eh-os-contract#336 |
-| 7 · Application and System of applications | ☐ | — |
+| 7 · Application and System of applications | ◐ started on 17 October 2026 | [#573](https://github.com/EmpoweredHouse/eh-os/issues/573) |
 | 8 · Cross-cutting | ☐ | — |
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☐ | — |
 | 10 · A reading test with people who were not in the room | ☐ | — |
@@ -30,7 +30,7 @@ is kept; the evidence area says what EHOS and each application record and who ca
 conformance runs only inside an application on request, that nobody is told yet, and what keeps
 running when a part of EHOS fails, with a diagram from what was agreed to what is recorded.
 
-**Next:** step 7, Application and System of applications. Its issue is opened when it starts.
+**Next:** step 7, Application and System of applications (#573), in progress.
 
 ## Context
 
@@ -218,6 +218,13 @@ D-75, D-76 and D-105, eh-os-contract's contract, generator and log, and EHOS's a
 diagram of how a contract becomes what EHOS and the application hold and what each records. Every
 claim about the audit record and what it proves is checked against the code. It ends when no
 agreement or evidence concept sends a reader to the old document.
+
+Step 7, Application and System of applications, writes `application.md` and `system.md` and their
+nine concepts from D-02, D-03, D-19, D-22, D-34, D-41 (proposed), D-43, D-54 to D-56, D-60, D-62,
+D-63, D-68, D-69, D-73, D-81 and D-99, eh-os-contract's engine and verifier and the operator's
+workload, with a diagram of how a command runs inside an application and what crosses to another.
+Every claim about what a workload is given, what it reaches and how a call is authorised is checked
+against the code. It ends when no application or system concept sends a reader to the old document.
 
 The governance plane's trust boundary states both halves of D-104: what no interface returns, and
 what a compromised governance plane reaches. Containing that plane (#513) gets its own badge.

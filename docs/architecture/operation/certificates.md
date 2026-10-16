@@ -53,7 +53,10 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
 
 ## What is not TLS
 
-TLS ends at the ingress controller. From there to each workload and to the console, from a workload
+Every application's public address also answers plain HTTP on port 80, with no redirect or HSTS
+([#578](https://github.com/EmpoweredHouse/eh-os/issues/578)); the console redirects to HTTPS where TLS
+ends at its own Ingress. TLS ends at the ingress controller.
+From there to each workload and to the console, from a workload
 to the log collector, from the collector and the governance plane to the log store, and from the
 collector to a destination for traces bound inside the cluster over HTTP, traffic is plain HTTP, the
 log store's password and the destination's credential included. On one server it never leaves the
@@ -69,8 +72,9 @@ machine; on several it would cross the network
   ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
 
 Which workloads are reachable from outside is decided by their public entries, one address each
-([D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)); what carries a caller's identity to a command, and any gateway in front of it, is still
-open ([G-19](../../ADR.md#g-19)).
+([D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)); a person's credential is checked by the application it is sent to; how one
+application's identity reaches another, and any gateway in front of them, is still open
+([G-19](../../ADR.md#g-19); [reachability](../application/reachability.md)).
 
 ## Where the detail is
 

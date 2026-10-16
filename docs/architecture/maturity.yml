@@ -100,66 +100,66 @@ concepts:
     area: application
     title: Kinds of workload
     badge: decided
-    records: [D-19, D-22]
-    legacy: 21-what-a-workload-is
+    records: [D-19, D-22, D-64]
   ownership-and-schema:
     area: application
     title: What a workload owns, and its schema
     badge: built
-    records: [D-02, D-54, D-60, D-63]
+    records: [D-02, D-54, D-60, D-63, D-100]
     stages: [5]
-    legacy: 22-what-it-owns-and-what-it-must-not-touch
+    gaps: [G-23]
   how-a-command-runs:
     area: application
     title: How a command runs
     badge: built
-    records: [D-03, D-43]
+    records: [D-03, D-34, D-43]
     stages: [4]
-    legacy: 23-how-a-command-runs
+    gaps: [G-2, G-3, G-9]
   given-at-start:
     area: application
     title: What a workload is given at start
     badge: built
-    records: [D-56, D-68, D-99]
-    stages: [5, 9]
-    pulls: [512]
-    legacy: what-the-operator-makes-of-each-concept
+    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99]
+    stages: [5, 9, 11, 15]
+    pulls: [500, 512]
+    gaps: [G-2]
   reachability:
     area: application
     title: Reachability and exposure
-    badge: open
-    records: [D-55, D-62, D-69]
-    gaps: [G-19]
-    legacy: 25-how-it-is-reached
+    badge: built
+    interim: true
+    records: [D-55, D-62, D-69, D-88]
+    stages: [5, 9]
+    gaps: [G-2, G-3, G-19]
 
   # The system of applications
   message-kinds:
     area: system
     title: Commands, facts and queries
     badge: built
-    records: [D-03, D-73]
-    stages: [4, 5]
+    records: [D-03, D-64, D-68, D-73]
+    stages: [4, 5, 9]
     gaps: [G-14, G-16]
-    legacy: 31-three-ways-things-talk
   fact-delivery:
     area: system
     title: How a fact crosses a boundary
     badge: planned
     records: [D-41]
     roadmap: after-that-in-rough-order
-    legacy: 32-how-a-fact-crosses-a-boundary
   the-stream:
     area: system
     title: What carries the facts
     badge: open
     gaps: [G-14, G-16]
-    legacy: 33-what-carries-the-facts
   dependencies-and-collisions:
     area: system
     title: Dependencies, versions and collisions
-    badge: idea
-    roadmap: after-that-in-rough-order
-    legacy: 35-what-collides-and-when-it-is-caught
+    badge: built
+    interim: true
+    records: [D-16, D-105]
+    stages: [5]
+    pulls: [527]
+    gaps: [G-10, G-16]
 
   # Authority
   principals:

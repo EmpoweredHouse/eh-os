@@ -1,12 +1,41 @@
 # What carries the facts
 
-**Maturity:** [Open](../../ADR.md#g-14) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Open](../../ADR.md#g-16) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** none yet
+**Records:** none yet; [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed, assesses the candidates
 
 **Gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#33-what-carries-the-facts).
+Something has to carry a fact from the application that published it to each one that subscribed,
+and refuse it to any that did not. No record has chosen what ([G-16](../../ADR.md#g-16)).
+
+## What it must do
+
+Whatever carries the facts has to meet what eh-os-contract already asks of a transport, and what
+EHOS holds everywhere:
+
+- **hold a fact once it says it does**, and deliver it at least once; no order is promised, and the
+  receiving application drops repeats;
+- **run beside the applications, not in the governance plane**, so a fact keeps moving while EHOS is
+  down, and EHOS configures the path without being on it;
+- **refuse a subscriber that is not granted**, since an adapter that cannot refuse grants every one;
+- **keep environments apart**, so a fact published in one never reaches another;
+- **never be EHOS's own database**, which would put EHOS on the path.
+
+## What is open
+
+- **The transport.** Two remain: calls between the applications' relays over HTTP, which needs an
+  identity for one application calling another ([G-2](../../ADR.md#g-2)) and the work a broker does written by hand,
+  or NATS JetStream, which brings durable subscriptions, recognises repeats and refuses by account,
+  at the cost of one more stateful part in the installation. The choice waits for a record of its own.
+- **Where a run across applications is seen.** Each application keeps its own log, and a run across
+  several is followed by its correlation; how EHOS would assemble that view without any application's
+  data crossing to it is open ([G-14](../../ADR.md#g-14)).
+- **How long a fact is kept**, and what happens to one no subscriber has taken.
+
+## Where the detail is
+
+The two candidates and what each costs: [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed. What a transport must do:
+[eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
 
 Part of [The system of applications](../system.md).

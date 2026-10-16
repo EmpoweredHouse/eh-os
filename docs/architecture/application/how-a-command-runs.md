@@ -2,9 +2,88 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-03](../../ADR.md#d-03), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)
+**Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#23-how-a-command-runs).
+**Known gaps:** [G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3), [G-9](../../ADR.md#g-9)
+
+A command is decided entirely inside the application, by eh-os-contract's engine, from the
+credential the caller presents. EHOS issued that credential and takes no part in deciding; what the
+application logs of a request reaches the log store EHOS keeps
+([logs and telemetry](../operation/logs-and-telemetry.md)).
+
+![Inside an application: a request with a credential is checked against EHOS's keys, the engine decides who may and records the decision, the hand-written decision checks the contract's rules, and the facts are written to the application's log in one transaction; reactions run in the transaction or after it commits; numbered connectors for each step](../img/command.svg)
+
+## From a request to a fact
+
+1. **It arrives** at a route derived from the contract, named by the capability, or from one of the
+   application's own pages for a person signed in.
+2. **Who is calling.** The credential is checked against EHOS's keys, which the application keeps,
+   for its own audience, and for a lifetime it accepts. A credential that does not check is refused
+   without a record ([D-34](../../adr/0034-verifier-in-ehos-contract.md); [credentials and keys](../authority/credentials-and-keys.md)).
+3. **Who may.** The engine asks whether the credential grants this capability, and narrows it to
+   rows where the contract says so. Every answer, allowed or refused, is a row in the application's
+   own record, written by eh-os-contract's verifier, which the application template makes the
+   authorizer, before anything else happens ([D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)). The engine checks an allowed answer again, so an
+   authorizer an application configures instead can narrow a grant but never widen it; it records
+   only what it writes itself.
+4. **What the fields say.** The fields are checked against the contract; a command that creates
+   something with an identity the engine generates must carry a key that makes repeating it safe,
+   and a repeat of an accepted command returns its first outcome.
+5. **What the rules say.** The engine reads the unit's history, folds it into its state, and calls
+   the decision a person wrote. The decision returns the facts it would record, or the rule that
+   refuses the command. A fact the command does not declare, or a rule the contract does not name, is
+   a defect: nothing is appended.
+6. **One transaction.** The facts are appended to the application's log, each with the command that
+   caused it, who acted and the contract's version, and what became of the command is recorded with
+   them ([D-03](../../ADR.md#d-03)). Two commands on the same thing at once cannot both win: the second is tried again.
+7. **Reactions.** Those the contract runs in the transaction run before it commits: read models
+   updated, policies issuing further commands, effects whose failure undoes everything. The rest run
+   after it commits: effects on outside systems retried as jobs, reactions that follow the log, and
+   what the application publishes, handed to the relay.
+
+A command refused for who is calling, or by a rule, changes nothing. A command that fails on a
+defect leaves a record that it failed, never its message.
+
+## Queries and recordings
+
+- **A query** is checked the same way and answered from a read model; it records nothing but the
+  decision. The rows it answers are held to the grant's narrowing.
+- **A recording** is a fact a person observed, entered with no decision of its own: who may enter it
+  is checked, and it is appended.
+
+## What the application's own code may do
+
+A command from the application's own code, a reaction or a system the domain names, is not asked of
+the credential: it is held to what the contract says that actor may issue, and a refusal leaves no
+row.
+
+## What it does not protect against
+
+- **The application's own code.** The engine trusts the caller the host hands it: code inside the
+  application can make up any caller and pass the gate. The decision rows are the application's to
+  change
+  ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
+- **A credential copied.** It is a bearer token: whoever holds it acts as its person, in that
+  application and environment, until it expires.
+- **A flood of commands.** Nothing limits how many a caller sends ([G-19](../../ADR.md#g-19)).
+
+## Where what runs falls short
+
+- **Narrowing to rows is refused through EHOS.** The engine enforces it, and EHOS issues no grant
+  that carries it, so a narrowed command or query is refused
+  ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
+- **No application calls another as itself**, and acting for a person in another application is
+  not designed beyond pages using that person's own credential ([G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3)).
+- **What is published reaches nowhere** outside the application yet
+  ([how a fact crosses a boundary](../system/fact-delivery.md)).
+- **The application's log as what is published from** is the shape of
+  [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed, not of
+  D-03's separate outbox.
+
+## Where the detail is
+
+The engine, its dispatch and its tables:
+[eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). What a
+refusal says: [refusals.md](../../refusals.md).
 
 Part of [The application](../application.md).
