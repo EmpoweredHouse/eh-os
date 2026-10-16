@@ -22,6 +22,8 @@ defmodule Ehos do
       Authority,
       Credentials,
       Credentials.Keys,
+      DeploymentIdentities,
+      DeploymentIdentities.DeploymentIdentity,
       Deployments,
       Deployments.Poller,
       Environments,

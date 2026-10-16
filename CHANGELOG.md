@@ -11,6 +11,16 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- **Trusts of GitHub repositories, for deploying from CI.** An application's administrator trusts
+  GitHub Actions in a repository, named by GitHub's ids, for the refs it accepts and, if wanted,
+  only in some GitHub environments, on protected refs or from one workflow. This is done on the
+  application's new **Deployments from CI** page (`/applications/:name/deployment-trusts`) or
+  through `/api/v1/applications/:name/deployment-trusts` (`docs/deployment-identity-api.md`).
+  Setting and removing a trust need `ehos.role_binding.manage` and `ehos.application.deploy`;
+  either lets one see them. Each change is recorded as `deployment_identity.trust` or
+  `deployment_identity.untrust`. A trust warns when it accepts pull requests or tags. Nothing is
+  exchanged for a trust yet: that comes next (D-110, #530).
+
 - **Promotion to production.** A candidate is a deployment that is active in an ephemeral
   environment of its application. It is promoted to a production environment through
   `/api/v1/applications/:name/promotions` and `/api/v1/promotions/:id/approve`, `/refuse` and

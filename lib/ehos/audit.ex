@@ -106,6 +106,11 @@ defmodule Ehos.Audit do
     "people.agree" => "Agree that an application may read the company's people in an environment",
     "people.withdraw" =>
       "Withdraw an agreement that an application may read the company's people",
+    "deployment_identity.trust" =>
+      "Trust GitHub Actions in a repository to deploy an application's candidates",
+    "deployment_identity.untrust" => "Remove an application's trust of a GitHub repository",
+    "deployment_identity.read" =>
+      "List an application's trusts of GitHub repositories (recorded only when refused)",
     "secret.set" =>
       "Set or rotate an application's secret in an environment, or a template's default, " <>
         "never with its value",

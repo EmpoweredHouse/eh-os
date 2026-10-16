@@ -1,0 +1,257 @@
+defmodule EhosWeb.DeploymentTrustsLive do
+  @moduledoc """
+  An application's trusts of GitHub repositories (D-110), at
+  `/applications/:name/deployment-trusts`: which repositories' GitHub Actions may deploy its
+  candidates to its ephemeral environments, on behalf of the person whose GitHub account started
+  the run, and for which refs.
+
+  The page opens to whoever holds `ehos.role_binding.manage` or `ehos.application.deploy` within
+  the application; the list is for holders of either at the application itself, and setting and
+  removing a trust for holders of both, as `Ehos.DeploymentIdentities` checks and records each, as
+  the API does. The form warns, before a trust is set, when it accepts pull requests or tags.
+  """
+
+  use EhosWeb, :live_view
+
+  use EhosWeb.Authorize,
+    capability: ["ehos.role_binding.manage", "ehos.application.deploy"],
+    scope: :within_application
+
+  alias Ehos.Accounts
+  alias Ehos.DeploymentIdentities
+  alias Ehos.DeploymentIdentities.DeploymentIdentity
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        {@application.name}'s deployments from CI
+        <:subtitle>
+          GitHub Actions in a trusted repository may deploy {@application.name}'s candidates to its
+          ephemeral environments, with no stored secret, on behalf of the person whose GitHub
+          account started the run. Never to production, never an approval.
+          <.link navigate={~p"/applications/#{@application.name}"} class="underline">
+            Back to {@application.name}
+          </.link>
+        </:subtitle>
+      </.header>
+
+      <p :if={not @listable?} id="trusts-unseen" class="text-sm">
+        Seeing {@application.name}'s trusts needs ehos.role_binding.manage or
+        ehos.application.deploy on the whole application.
+      </p>
+
+      <section :if={@listable?} id="trusts" class="space-y-3">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Trusted repositories</h2>
+        <p :if={@trusts_count == 0} id="no-trusts" class="text-sm text-fg-tertiary">
+          No repository is trusted: {@application.name} is deployed only by people.
+        </p>
+        <.table :if={@trusts_count > 0} id="trusts-list" rows={@streams.trusts}>
+          <:col :let={{_id, trust}} label="Repository">
+            <span class="font-mono">{trust.repository}</span>
+            <span class="text-fg-tertiary">({trust.repository_id})</span>
+          </:col>
+          <:col :let={{_id, trust}} label="Accepts">
+            <span :for={ref <- trust.refs} class="block font-mono text-xs">{ref}</span>
+            <span :for={environment <- trust.environments} class="block text-xs">
+              in GitHub environment <span class="font-mono">{environment}</span>
+            </span>
+            <span :if={trust.ref_protected} class="block text-xs">protected refs only</span>
+            <span :if={trust.workflow} class="block font-mono text-xs">{trust.workflow}</span>
+            <span
+              :for={warning <- DeploymentIdentity.warnings(trust)}
+              id={"trust-#{trust.id}-warning-#{warning}"}
+              class="block text-xs text-fg-tertiary"
+            >
+              {warned(warning)}
+            </span>
+          </:col>
+          <:col :let={{_id, trust}} label="Set">
+            {at(trust.inserted_at)}{if by = @labels[trust.created_by_id], do: " by #{by}"}
+          </:col>
+          <:col :let={{_id, trust}} :if={@manage?} label="">
+            <.button
+              id={"untrust-#{trust.id}"}
+              phx-click="untrust"
+              phx-value-id={trust.id}
+              data-confirm={"Stop trusting #{trust.repository}? Its credentials stop working at once."}
+            >
+              Remove
+            </.button>
+          </:col>
+        </.table>
+      </section>
+
+      <section :if={@manage?} id="new-trust" class="space-y-3">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Trust a repository</h2>
+        <p class="text-sm">
+          EHOS names a repository by GitHub's ids, which a rename or a repository made again under
+          the same name does not keep.
+          <code class="font-mono text-xs">gh api repos/OWNER/NAME --jq '.owner.id, .id'</code>
+          prints them.
+        </p>
+
+        <.form
+          for={@form}
+          id="trust-form"
+          phx-change="validate"
+          phx-submit="trust"
+          class="space-y-3"
+        >
+          <.input field={@form[:repository]} type="text" label="Repository (owner/name)" />
+          <div class="flex flex-wrap gap-3">
+            <.input field={@form[:repository_owner_id]} type="text" label="Owner's id" />
+            <.input field={@form[:repository_id]} type="text" label="Repository's id" />
+          </div>
+          <.input
+            field={@form[:refs]}
+            type="textarea"
+            label="Refs it accepts, one a line (refs/pull/*/merge, refs/heads/main)"
+          />
+          <.input
+            field={@form[:environments]}
+            type="textarea"
+            label="Only in these GitHub environments, one a line (optional)"
+          />
+          <.input field={@form[:ref_protected]} type="checkbox" label="Only protected refs" />
+          <.input
+            field={@form[:workflow]}
+            type="text"
+            label="Only this workflow, such as .github/workflows/preview.yml (optional)"
+          />
+
+          <.notice :if={:pull_requests in @warnings} id="warning-pull-requests">
+            It accepts pull requests. Keep the repository's "Send write tokens to workflows from
+            fork pull requests" off: with it on, a fork's pull request gets a token, and its claims
+            do not say it is a fork's.
+          </.notice>
+          <.notice :if={:tags in @warnings} id="warning-tags">
+            It accepts tags without requiring a protected ref: anyone who can write to the
+            repository can push a tag that no ruleset protects.
+          </.notice>
+
+          <.button id="trust" type="submit" variant="primary">Trust</.button>
+        </.form>
+      </section>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    {:ok,
+     socket
+     |> assign(:form, blank_form())
+     |> assign(:warnings, [])
+     |> stream_configure(:trusts, dom_id: &"trust-#{&1.id}")
+     |> load()}
+  end
+
+  @impl true
+  def handle_event("validate", %{"trust" => params}, socket) do
+    changeset = changeset(params)
+
+    {:noreply,
+     socket
+     |> assign(:form, to_form(%{changeset | params: params}, as: :trust, action: :validate))
+     |> assign(:warnings, DeploymentIdentity.warnings(changeset))}
+  end
+
+  def handle_event("trust", %{"trust" => params}, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case DeploymentIdentities.trust(scope, application.name, attrs(params)) do
+      {:ok, trust} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "#{trust.repository} is trusted.")
+         |> assign(:form, blank_form())
+         |> assign(:warnings, [])
+         |> load()}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply,
+         socket
+         |> assign(:form, to_form(%{changeset | params: params}, as: :trust, action: :insert))
+         |> assign(:warnings, DeploymentIdentity.warnings(changeset))}
+
+      {:error, reason} ->
+        {:noreply, socket |> put_flash(:error, said(reason, :trust)) |> load()}
+    end
+  end
+
+  def handle_event("untrust", params, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case DeploymentIdentities.untrust(scope, application.name, params["id"]) do
+      {:ok, trust} ->
+        {:noreply,
+         socket |> put_flash(:info, "#{trust.repository} is no longer trusted.") |> load()}
+
+      {:error, reason} ->
+        {:noreply, socket |> put_flash(:error, said(reason, :untrust)) |> load()}
+    end
+  end
+
+  # EhosWeb.Authorize let in whoever holds either capability anywhere within the application; the
+  # list is read only for those who may see it, so a page open to the others records nothing.
+  defp load(socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+    listable? = DeploymentIdentities.listable?(scope, application)
+
+    trusts =
+      with true <- listable?,
+           {:ok, trusts} <- DeploymentIdentities.list(scope, application.name) do
+        trusts
+      else
+        _refused -> []
+      end
+
+    labels =
+      trusts
+      |> Enum.map(& &1.created_by_id)
+      |> Accounts.principal_labels()
+      |> Map.new(fn {id, %{label: label}} -> {id, label} end)
+
+    socket
+    |> assign(:listable?, listable?)
+    |> assign(:trusts_count, length(trusts))
+    |> assign(:labels, labels)
+    |> assign(:manage?, DeploymentIdentities.manageable?(scope, application))
+    |> stream(:trusts, trusts, reset: true)
+  end
+
+  defp blank_form, do: to_form(%{}, as: :trust)
+
+  defp changeset(params),
+    do: DeploymentIdentity.create_changeset(%DeploymentIdentity{}, attrs(params))
+
+  # The form's lines as lists, and its checkbox as a boolean, as the API takes them.
+  defp attrs(params) do
+    params
+    |> Map.take(~w(repository repository_owner_id repository_id workflow))
+    |> Map.put("refs", lines(params["refs"]))
+    |> Map.put("environments", lines(params["environments"]))
+    |> Map.put("ref_protected", params["ref_protected"] == "true")
+  end
+
+  defp lines(text) when is_binary(text), do: String.split(text, ["\r\n", "\n"], trim: true)
+  defp lines(_text), do: []
+
+  defp said(:forbidden, _action),
+    do: "Setting and removing trusts needs ehos.role_binding.manage and ehos.application.deploy."
+
+  defp said(:too_many_trusts, _action),
+    do: "The application has as many trusts in force as it may have; remove one first."
+
+  defp said(:not_found, :untrust), do: "That trust is no longer in force."
+  defp said(:not_found, :trust), do: "The application is no longer there."
+
+  defp warned(:pull_requests),
+    do: "Keep \"Send write tokens to workflows from fork pull requests\" off in the repository."
+
+  defp warned(:tags), do: "Any tag anyone with write access pushes is accepted."
+
+  defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
+end

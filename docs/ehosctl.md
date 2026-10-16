@@ -27,6 +27,9 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
+| GET | /api/v1/applications/:name/deployment-trusts | EmpoweredHouse/ehos-tools#247, `ehosctl trust list` |
+| POST | /api/v1/applications/:name/deployment-trusts | EmpoweredHouse/ehos-tools#247, `ehosctl trust add` |
+| DELETE | /api/v1/applications/:name/deployment-trusts/:id | EmpoweredHouse/ehos-tools#247, `ehosctl trust remove` |
 | GET | /api/v1/applications/:name/environments/:environment/secrets | EmpoweredHouse/ehos-tools#245, `ehosctl secret list` |
 | PUT | /api/v1/applications/:name/environments/:environment/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret set` |
 | DELETE | /api/v1/applications/:name/environments/:environment/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret delete` |
@@ -107,6 +110,9 @@ when an action has no row, a row names no action, or a route named here is not t
 | deployment.preview | `POST /api/v1/deployments/preview` |
 | deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, the only one that records it: the console never refuses it, since an application's page offers only the environments where the person may read its deployments (`Deployments.visible_environments/2`) |
 | deployment.rotate | None: the consequence of `secret.set` for each deployment given the secret unpinned ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
+| deployment_identity.read | `GET /api/v1/applications/:name/deployment-trusts`, recorded only when refused |
+| deployment_identity.trust | `POST /api/v1/applications/:name/deployment-trusts` |
+| deployment_identity.untrust | `DELETE /api/v1/applications/:name/deployment-trusts/:id` |
 | environment.create | `POST /api/v1/environments` |
 | environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
 | environment.extend | `POST /api/v1/environments/:name/extend` |

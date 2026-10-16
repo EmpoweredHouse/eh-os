@@ -37,6 +37,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
+  alias Ehos.DeploymentIdentities
   alias Ehos.Deployments
   alias Ehos.Environments.Templates
   alias Ehos.People.Agreements, as: PeopleAgreements
@@ -91,6 +92,16 @@ defmodule EhosWeb.ApplicationLive do
         class="inline-flex items-center gap-1 text-sm underline"
       >
         <.icon name="hero-arrow-up-circle" class="size-4" /> Candidates and promotions
+      </.link>
+
+      <%!-- D-110: the repositories whose GitHub Actions deploy its candidates. --%>
+      <.link
+        :if={@trusts?}
+        id="application-deployment-trusts"
+        navigate={~p"/applications/#{@application.name}/deployment-trusts"}
+        class="inline-flex items-center gap-1 text-sm underline"
+      >
+        <.icon name="hero-cog-6-tooth" class="size-4" /> Deployments from CI
       </.link>
 
       <p :if={not @register? and @tabs == []} id="no-tabs" class="text-sm">
@@ -635,6 +646,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:default_form, empty_default_form())
      |> assign_defaults()
      |> assign(:logs?, false)
+     |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      |> load()}
