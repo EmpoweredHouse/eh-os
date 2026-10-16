@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-10-17
+
 ### Added
 
 - **Trusts of GitHub repositories, for deploying from CI.** An application's administrator trusts
