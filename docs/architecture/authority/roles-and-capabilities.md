@@ -2,9 +2,85 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)
+**Records:** [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#42-capabilities-and-grants).
+What a principal may do is never a property of the principal. It is a **grant**: a capability, in
+one application, in one environment, given through a role binding
+([D-31](../../adr/0031-roles-and-the-union-credential.md)). Nobody in EHOS writes a permission by hand. An application declares what can be
+granted, and people decide who holds it.
+
+## Capabilities
+
+A **capability** is the permission to call one command, query or recording of one application,
+named after it: `sales.win_opportunity` for the command `win_opportunity` of `sales`
+([D-15](../../ADR.md#d-15), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). It is derived from the contract when the application manifest is
+generated, never typed separately, and an application declares capabilities only in its own name.
+EHOS checks the names in a manifest it is given; that each one stands for a declaration of the
+contract rests on the generator that wrote the manifest.
+
+A **platform capability** is a permission over EHOS itself, named `ehos.<name>`: registering and
+deploying applications, managing environments, resources, secrets, people and role bindings,
+approving a promotion, reading logs and the audit record. EHOS declares these in its own code,
+versioned with it, since EHOS has no contract of its own.
+
+## Roles
+
+A **role** is a named set of capabilities. An application's roles come from its application
+manifest, beside its capabilities, so they change only with a new version of the manifest. Nobody
+authors a role in the console.
+
+EHOS declares its own platform roles the same way. Each is a set of platform capabilities meant for
+one kind of work, such as administering one application, running the platform, reading one
+application's logs ([D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)), reading the people directory, or approving promotions as an
+application's **process owner** ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). The administrator of the whole platform holds
+every platform capability. Secrets have a capability of their own, held by an application's
+administrators and not by whoever runs the platform ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)). The list of roles and what
+each holds is in the code and the console, not here.
+
+## Role bindings
+
+A **role binding** joins a principal, a role and a scope:
+
+- an **application role** is bound in one application, in one environment, so holding it in a
+  non-production environment gives nothing in production;
+- a **platform role** is bound at the whole platform, at one application, or at one application in
+  one environment.
+
+A role binding to the whole platform holds everywhere, one to an application holds in each of its
+environments, and one to an environment holds only there. A role the version in force no longer
+declares grants nothing; its role binding stays, is shown as such, and grants again if a later
+version declares the role again.
+
+What a principal holds in one application and environment is the **union** of every capability of
+every role bound to it there, worked out when a credential is issued, never chosen per call
+([credentials and keys](credentials-and-keys.md)). Who may see the platform's environments and
+resources at all follows from holding one of the platform capabilities that deploy or run it
+([D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)).
+
+## Who may bind
+
+Binding or removing a role needs `ehos.role_binding.manage` over a scope that contains the role
+binding. For a platform role, the person binding it must also hold, in that scope, every capability
+the role grants, so nobody hands out what they do not hold. An application's roles are bound by
+whoever manages role bindings in that application: its administrator may bind any of its roles, in
+any of its environments, to anyone, themselves included. Each decision, refused or allowed, is
+recorded.
+
+Two limits hold whoever binds:
+
+- an agent is never bound beyond its owner ([who can act](principals.md));
+- a workload principal and a deployment identity are bound no role at all.
+
+Removing a role binding needs only `ehos.role_binding.manage` over its scope. The one role binding
+that cannot be removed is the last one that makes a person administrator of the whole platform.
+
+Approving a promotion is separate from deploying it: by default the person who deployed the
+candidate, or who asked for the promotion, cannot approve it, and an agent never does
+([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). An installation can turn that rule off.
+
+## Where the detail is
+
+- The platform roles and capabilities: `Ehos.Authority`, and the console's role pages.
+- The manifest's roles and capabilities: [manifest.md](../../manifest.md).
 
 Part of [Authority](../authority.md).

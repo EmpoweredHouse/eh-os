@@ -2,9 +2,74 @@
 
 **Maturity:** [Built](../../evidence/stage-15.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)
+**Records:** [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#44-where-a-permission-actually-stops-something).
+**Known gaps:** [G-1](../../ADR.md#g-1), [G-20](../../ADR.md#g-20), [G-21](../../ADR.md#g-21), [G-23](../../ADR.md#g-23)
+
+A grant means something only where a refusal happens. EHOS decides in two kinds of place, and the
+cluster confines what EHOS itself may write. Each place checks something different, at a different
+moment, and records it, or not, somewhere different.
+
+## The places
+
+| Where | What it decides | Against what | When |
+| --- | --- | --- | --- |
+| **EHOS's console and API** | Every action on EHOS: deploying, binding a role, reading the audit record | The role bindings in EHOS's database | At each call; a page is checked when it opens and at each action on it |
+| **Issuing a credential** | Whether a person may use an application in an environment, and with which capabilities | The role bindings in force | At sign-in and at each renewal |
+| **Inside each application** | Whether a call may run a command, a query or a recording | The capabilities in the caller's credential | At each call, in the application's engine, before the command runs ([D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)) |
+| **Reading logs** | Which application's and environment's logs a person reads | Their role bindings, then a filter the log store applies to every query | At each query, and again every fifteen seconds while logs are followed ([D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)) |
+| **Secrets' values** | Who writes a value and who reads one | The secret store's own policy: the governance plane writes and cannot read; the operator reads | At each write and each read ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
+| **The cluster** | What the operator may create, and which images run | Admission policies that refuse anything else | At each write to the cluster ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md)) |
+
+The first two are EHOS's own decisions, from its database. The third is the application's, from the
+credential alone, so it keeps deciding while EHOS is down. The last three hold below EHOS: an
+admission policy refuses the operator what it is not meant to create whatever the operator asks, and
+network rules deny traffic in each environment by default, though a new pod is open for a moment
+before they reach it ([G-23](../../ADR.md#g-23)).
+
+Which application's secrets a deployment receives is decided by EHOS, by the governance plane that
+writes the request and the operator that resolves it, not by the secret store, whose policy knows
+only those two roles.
+
+## How long a removed permission lasts
+
+When a person loses a role binding, or is disabled:
+
+- **EHOS's console and API** refuse the next action. A page already open keeps showing what it
+  loaded until the person acts on it or opens it again, and logs being followed stop within fifteen
+  seconds.
+- **An application** goes on accepting the credential the person already holds until it expires,
+  up to ten minutes later by the application's clock. The next renewal carries only what is left,
+  or is refused.
+- **An application reading the people directory** is refused at its next read once its agreement is
+  withdrawn ([people directory](people-directory.md)).
+
+What runs today departs from this for an application's own grants in another application's
+contract: nothing delivers them, nothing reconciles them afterwards, and nothing bounds how long a
+stale one is honoured ([G-20](../../ADR.md#g-20)).
+
+## What is recorded
+
+Every change EHOS decides is recorded in its audit record, allowed or refused, and so is every read
+it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). EHOS's own role can add to that record and never
+change it; the database's owner still can, and nothing would show it ([G-21](../../ADR.md#g-21)).
+
+Some refusals are recorded elsewhere, or not at all:
+
+- an application records its own decisions in its own database, not in EHOS's;
+- a reading that is allowed, and a page that opens, are not recorded;
+- a credential that does not verify, or that names nobody EHOS knows, is refused without a record
+  ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)), and so is a call over a rate limit;
+- the cluster's refusals stay in the cluster's own audit, if it keeps one, and a dropped packet is
+  recorded nowhere.
+
+## What no place refuses
+
+- **A call from one application to another** on the network: nothing refuses it there. It is
+  governed only where it arrives, by the credential it carries.
+- **A call to anything outside the installation**: no egress is controlled ([G-1](../../ADR.md#g-1)).
+- **A compromised governance plane**: it signs credentials and writes what the operator realises,
+  so it can act in any application as any person and deploy a workload that is given any secret
+  ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
 
 Part of [Authority](../authority.md).
