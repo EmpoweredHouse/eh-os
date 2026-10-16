@@ -34,7 +34,7 @@ asking EHOS again.
 - **Machines are principals too, with narrow reach.** An application acting as itself reads only
   the people directory, and a pipeline, once its credential is admitted, deploys only to its
   application's ephemeral environments. Neither can be bound a role.
-- **What EHOS decides is recorded.** Every change, allowed or refused, and every read it refuses,
+- **What EHOS decides is recorded.** Every change, allowed or refused, and the reads it refuses,
   under the principal that asked ([D-39](../adr/0039-audit-record-of-platform-decisions.md)).
 
 ## What it does not protect against

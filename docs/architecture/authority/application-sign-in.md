@@ -32,8 +32,8 @@ response. A sign-in lasts at most twelve hours from when the person last proved 
 ends sooner after an hour with no renewal. Each renewal is decided again from the person's role
 bindings, so a person who has lost every role in the application is refused at the next one.
 
-The application receives the person's id and their capabilities, in the credential, and their
-email and name, in the ID token. It never receives their roles.
+The application receives the person's id and their capabilities, in the credential, and, in the ID
+token, their email and name when the sign-in asks for them. It never receives their roles.
 
 ## Pages that call another application
 
@@ -45,7 +45,7 @@ each for that application alone, and only with the capabilities the person holds
 ([D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md)).
 
 An application trusted this way acts in the other as every person who signs in to it, with what
-they hold there. That is what the agreement is for, and why the other side gives it.
+they hold there. That is what the sign-in agreement is for, and why the other side gives it.
 
 ## Signing out
 

@@ -19,15 +19,16 @@ Two platform capabilities govern it, both held only at the whole platform
   signs their terminals out. It includes reading.
 
 A person in the directory is their id, email address, name, and whether they are invited, joined
-or disabled. The directory says nothing about their roles. The list leaves out disabled people
-unless a person who manages people asks for them; reading one person by id returns them whatever
+or disabled. The directory says nothing about their roles. Through the API the list leaves out
+disabled people unless a person who manages people asks for them, and the console shows them to
+such a person; reading one person by id returns them whatever
 their state.
 
 Nobody deletes a person, and nobody changes another person's email address. Every change, and every
 refused read, is recorded; an allowed read is not.
 
 The console and EHOS's API offer the same reads and changes, and `ehosctl` offers them from the
-terminal. Whoever manages role bindings anywhere, every application's administrator included, also
+terminal. Only the console can hand over an invitation's sign-in link; the API never returns one. Whoever manages role bindings anywhere, every application's administrator included, also
 sees the email of every person who is not disabled, to choose whom to bind.
 
 ## An application reading it
@@ -40,10 +41,10 @@ credential ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-i
    environment. It lasts until it is withdrawn, and only while the deployment in force still asks.
 3. The workload proves itself with its own key and takes a ten-minute credential for EHOS's API,
    which grants nothing by itself.
-4. EHOS decides each read at the moment it is made: there must be an agreement, and the running
+4. EHOS decides each read at the moment it is made: there must be a people agreement, and the running
    deployment must ask for it.
 
-A withdrawn agreement refuses the next read. Of EHOS's API, the workload principal reaches only the
+A withdrawn people agreement refuses the next read. Of EHOS's API, the workload principal reaches only the
 directory's reads and the description the API gives of itself.
 
 Since nothing is copied, a page that lists people needs EHOS to be up.
@@ -52,7 +53,8 @@ Since nothing is copied, a page that lists people needs EHOS to be up.
 
 What a person sees in the console follows from what they hold ([D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)). Every person sees
 their own roles, credentials, activity and settings. The installation's environments and resources
-are shown only to those who hold a platform capability that deploys or runs the platform, at any
-scope; holding one at one application shows the whole installation's.
+are shown only to those who hold a platform capability that registers or deploys an application,
+approves a promotion or runs the platform, at any scope; holding one at one application shows the
+whole installation's.
 
 Part of [Authority](../authority.md).

@@ -4,8 +4,9 @@
 
 **Records:** [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
 
-What a principal may do is never a property of the principal. It is a **grant**: a capability, in
-one application, in one environment, given through a role binding
+What a principal may do is never a property of the principal. It is a **grant**: a capability given
+through a role binding, for one application in one environment, or for a platform capability at a
+wider scope
 ([D-31](../../adr/0031-roles-and-the-union-credential.md)). Nobody in EHOS writes a permission by hand. An application declares what can be
 granted, and people decide who holds it.
 
@@ -19,8 +20,9 @@ EHOS checks the names in a manifest it is given; that each one stands for a decl
 contract rests on the generator that wrote the manifest.
 
 A **platform capability** is a permission over EHOS itself, named `ehos.<name>`: registering and
-deploying applications, managing environments, resources, secrets, people and role bindings,
-approving a promotion, reading logs and the audit record. EHOS declares these in its own code,
+deploying applications, managing environments, removing a production one, managing resources,
+secrets and role bindings, reading or managing people, approving a promotion, reading logs and the
+audit record. EHOS declares these in its own code,
 versioned with it, since EHOS has no contract of its own.
 
 ## Roles
@@ -36,8 +38,9 @@ application's **process owner** ([D-105](../../adr/0105-production-is-reached-on
 every platform capability. Setting an application's secrets is a capability of its own, held by
 its administrators and not by the platform operator role ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)). Whoever may deploy to an
 environment still reaches its secrets' values, by deploying a workload that is given them; the
-platform operator role may deploy to every ephemeral environment, and production is reached only
-by a promotion its process owner approves ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). The list of roles and what each holds is
+platform operator role, bound at the whole platform, may deploy to every ephemeral environment, and
+production is reached only by a promotion that its process owner, or the platform's administrator,
+approves ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). The list of roles and what each holds is
 in the code and the console, not here.
 
 ## Role bindings
@@ -58,7 +61,8 @@ version declares the role again.
 What a principal holds in one application and environment is the **union** of every capability of
 every role bound to it there, worked out when a credential is issued, never chosen per call
 ([credentials and keys](credentials-and-keys.md)). Who may see the platform's environments and
-resources at all follows from holding one of the platform capabilities that deploy or run it
+resources at all follows from holding one of the platform capabilities that register or deploy an
+application, approve a promotion or run the platform
 ([D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)).
 
 ## Who may bind
@@ -80,7 +84,7 @@ that cannot be removed is the last one that makes a person administrator of the 
 
 Approving a promotion is separate from deploying it: by default the person who deployed the
 candidate, or who asked for the promotion, cannot approve it, and an agent never does
-([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). An installation can turn that rule off.
+([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). An installation can turn off the first rule, never the second.
 
 ## Where the detail is
 

@@ -25,9 +25,8 @@ Roles never appear in it, only the capabilities they grant. EHOS never issues a 
 application that grants nothing there, and records every credential it issues or refuses, without
 the token itself.
 
-A credential is renewed rather than kept. A browser session, `ehosctl` and a workload each ask EHOS
-for a new one before the last expires, and each new one is decided again from the role bindings in
-force ([signing in to an application](application-sign-in.md)). Ten minutes from when EHOS issued
+A credential is renewed rather than kept. A browser session and `ehosctl` ask EHOS for a new one as
+the last runs out, and each new one is decided again from the person's role bindings in force ([signing in to an application](application-sign-in.md)). Ten minutes from when EHOS issued
 it is therefore how long a removed role binding may still be honoured by an application; one whose
 clock lags EHOS's honours it longer, never past fifteen minutes. An issued credential is never
 revoked: it is outlived.
@@ -80,7 +79,8 @@ fetches the keys again, within five minutes, or for as long as it cannot reach E
 - **A deployment identity** presents a token GitHub Actions signed for its run.
 
 Each then holds a credential of the same kind, ten minutes long, for EHOS's API
-([who can act](principals.md)).
+([who can act](principals.md)). What runs today departs from this for a deployment identity: its
+credential is issued, but EHOS's API does not admit it yet.
 
 ## Where the detail is
 
