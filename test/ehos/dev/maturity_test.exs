@@ -250,6 +250,8 @@ defmodule Ehos.Dev.MaturityTest do
   end
 
   test "a page names a stage only in a link, the old document aside", %{dir: dir, write: write} do
+    write.("docs/ARCHITECTURE.md", "Built in Stage 3.\n")
+    write.("docs/architecture/x/ARCHITECTURE-legacy.md", "Stage 4 closed.\n")
     write.("docs/architecture/a.md", "Built in Stage 8.\n")
     write.("docs/architecture/b.md", "Built in [Stage 8](../plans/stage-8.md).\n")
     write.("docs/architecture/c.md", "Built in stages 8 and 9.\n")
@@ -261,10 +263,12 @@ defmodule Ehos.Dev.MaturityTest do
 
     assert found =~ "a.md names a stage outside a link"
     assert found =~ "c.md names a stage outside a link"
+    assert found =~ "docs/ARCHITECTURE.md names a stage outside a link"
+    assert found =~ "x/ARCHITECTURE-legacy.md names a stage outside a link"
     refute found =~ "b.md"
     refute found =~ "d.md"
     refute found =~ "e.md"
-    refute found =~ "legacy"
+    refute found =~ "architecture/ARCHITECTURE-legacy.md names"
   end
 
   test "a file with a YAML anchor or alias is refused before it is read", %{dir: dir} do
