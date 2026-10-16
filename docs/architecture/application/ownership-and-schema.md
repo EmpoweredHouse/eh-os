@@ -41,11 +41,11 @@ ephemeral environment drops them ([D-100](../../adr/0100-an-ephemeral-environmen
 
 Applications on one database instance share one database, so its catalogue, notification channels,
 extensions, connections and locks ([resources and schemas](../operation/resources-and-schemas.md)).
-None of these needs a right on another's schema: a neighbour can hold the lock eh-os-contract
+Using any of these needs no right on another's schema: a neighbour can hold the lock eh-os-contract
 appends under, stalling another application's commands, or signal its job queue to pause and its
-jobs to stop ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)). Applications on one instance trust each other not to. For a moment after a pod starts, its network rules do not hold:
-its migrations and seed, which run first, can reach any database instance and pods in other
-namespaces ([G-23](../../ADR.md#g-23)).
+jobs to stop ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)). Applications on one instance trust each other not to. For a moment after a pod starts, its own network rules do not hold:
+its first container, its migrations when it has them, can reach any applications' database instance
+and pods in other namespaces that no rule of their own guards ([G-23](../../ADR.md#g-23)).
 
 ## What it does not protect against
 

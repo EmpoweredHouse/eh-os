@@ -6,7 +6,7 @@
 
 A workload is given what it needs when it starts: who it is, where to reach its data and EHOS, the
 key it signs with, and the values people set for it. The public keys it checks credentials with it
-fetches from EHOS once and keeps, so it decides calls while EHOS is down; signing in and renewing a
+fetches from EHOS at start and every five minutes, keeping the last set, so it decides calls while EHOS is down; signing in and renewing a
 credential still need EHOS ([D-56](../../adr/0056-what-a-workload-is-given-at-start.md)). The operator writes them into the workload's environment variables and files; the
 image holds none of them.
 
@@ -40,8 +40,10 @@ workload, these can read it:
   cluster's store with its key.
 
 - **controllers that read every secret in the cluster**: the ingress controller k3s brings,
-  cert-manager and CloudNativePG's operator ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)); and the job that grants the runtime role
-  its rights, which runs with the owner's password.
+  cert-manager and CloudNativePG's operator ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)).
+
+EHOS's own jobs that grant the runtime role its rights and drop an ephemeral environment's data are
+given the owner role's password.
 
 The governance plane cannot read them itself, but it decides which image a deployment runs, so a
 compromised one reaches them by deploying a workload that is given them ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)); declared secrets are also kept in OpenBao

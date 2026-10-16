@@ -48,8 +48,9 @@ person beyond their own credential is not designed ([G-3](../../ADR.md#g-3)).
 
 D-55 names how what runs departs from the target: it answers G-19 only for routing inside one
 installation, and leaves exposure outside it, and how a caller's identity travels through the route,
-open with G-2. D-69 records that every environment exposes what a workload asks to, so a public
-entry is exposed as the deployer asked ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).
+open with G-2. D-55 makes an entry public "where the environment allows
+exposure", and no environment refuses it, as D-69 records for the entry people sign in on, so a
+public entry is exposed as the deployer asked ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).
 
 ## Where what runs falls short
 

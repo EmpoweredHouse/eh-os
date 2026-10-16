@@ -22,8 +22,10 @@ application logs of a request reaches the log store EHOS keeps
    without a record ([D-34](../../adr/0034-verifier-in-ehos-contract.md); [credentials and keys](../authority/credentials-and-keys.md)).
 3. **Who may.** The engine asks whether the credential grants this capability, and narrows it to
    rows where the contract says so. Every answer, allowed or refused, is a row in the application's
-   own record, written by eh-os-contract's verifier, before anything else happens ([D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)). The engine checks the answer again, so the
-   authorizer the application configures can narrow a grant but never widen it.
+   own record, written by eh-os-contract's verifier, which the application template makes the
+   authorizer, before anything else happens ([D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)). The engine checks an allowed answer again, so an
+   authorizer an application configures instead can narrow a grant but never widen it; it records
+   only what it writes itself.
 4. **What the fields say.** The fields are checked against the contract; a command that creates
    something with an identity the engine generates must carry a key that makes repeating it safe,
    and a repeat of an accepted command returns its first outcome.

@@ -6,7 +6,7 @@ another, what would carry it, and how a change to one is kept from breaking anot
 Each application decides its own commands and keeps its own history. Another application asks it,
 with a command, a query or a recording, or would learn from the facts it publishes. Today applications talk only
 as a person: an application's pages call another with the person's own credential, once a person
-who may deploy that application has agreed. Facts do not cross between applications yet: the application's half of that is
+who may deploy that application has given a sign-in agreement. Facts do not cross between applications yet: the application's half of that is
 built in eh-os-contract, and EHOS's half is not.
 
 ## How it holds together
@@ -14,12 +14,12 @@ built in eh-os-contract, and EHOS's half is not.
 - **Each application owns its history.** Another learns it by asking the owner, never by reading its
   data ([D-03](../ADR.md#d-03)).
 - **A command goes to its owner.** An application asks another to change something; only the owner
-  decides ([D-15](../ADR.md#d-15)).
+  decides ([D-15](../ADR.md#d-15), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
 - **What crosses is granted.** A call is decided by the credential it carries; a fact would cross
   only along a granted subscription ([D-34](../adr/0034-verifier-in-ehos-contract.md), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed).
 - **EHOS is not in the path, only behind it.** Calls go from one application to another without
-  passing through EHOS, but each carries a credential EHOS issues and renews, so they stop when the
-  credential expires after EHOS does
+  passing through EHOS, but each carries a credential EHOS issues and renews, so once EHOS is down
+  they stop when the credential they carry expires
   ([when something breaks](evidence/when-something-breaks.md)). Whatever carries facts is meant to
   run beside the applications and keep going ([D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed).
 

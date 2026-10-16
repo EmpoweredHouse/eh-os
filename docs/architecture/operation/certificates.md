@@ -53,8 +53,9 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
 
 ## What is not TLS
 
-Every public address also answers plain HTTP on port 80, with no redirect
-([#578](https://github.com/EmpoweredHouse/eh-os/issues/578)). TLS ends at the ingress controller.
+Every application's public address also answers plain HTTP on port 80, with no redirect or HSTS
+([#578](https://github.com/EmpoweredHouse/eh-os/issues/578)); the console redirects to HTTPS where TLS
+ends at its own Ingress. TLS ends at the ingress controller.
 From there to each workload and to the console, from a workload
 to the log collector, from the collector and the governance plane to the log store, and from the
 collector to a destination for traces bound inside the cluster over HTTP, traffic is plain HTTP, the

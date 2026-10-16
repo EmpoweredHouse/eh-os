@@ -9,9 +9,9 @@
 When one application depends on another, a change to one can break the other: a field it reads
 removed, a fact it subscribes to no longer published, a name another already uses. The target is that
 EHOS sees what a change breaks in the applications that depend on it before it is deployed, from a
-graph of who depends on what, and refuses it, naming both sides. D-16 decides the checks, and
-[D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed, designs them for
-published facts ([D-16](../../ADR.md#d-16)).
+graph of who depends on what, and refuses it, naming both sides: [D-16](../../ADR.md#d-16) decides the
+checks, and [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed,
+designs them for published facts.
 
 What runs today: EHOS checks names, addresses and the names of capabilities and roles when a
 deployment is decided, and again when a promotion is approved. It knows no dependency between
@@ -35,8 +35,8 @@ that arose meanwhile is caught there too ([promotion](../operation/promotion.md)
 ## What stays interim
 
 D-105 names how what runs departs from the target: the collision check at a promotion is production's
-decision as it exists, and a reader left on a version no longer published needs the dependency
-graph, which does not exist yet ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [G-16](../../ADR.md#g-16)).
+decision as it exists, and C-3 and C-4, a field a reader uses removed and a reader left on a version
+no longer published, need the dependency graph, which does not exist yet ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [G-16](../../ADR.md#g-16)).
 
 ## What the graph would need
 

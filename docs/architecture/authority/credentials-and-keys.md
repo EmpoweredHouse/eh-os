@@ -39,7 +39,8 @@ One key signs every credential EHOS issues, and the ID tokens of its sign-ins. I
 the installation when EHOS is first installed, unless the installation brings its own, kept across
 upgrades, and mounted into the governance plane alone; the operator cannot read it. It is kept as a
 secret of the cluster, so whoever may read the cluster's secrets in EHOS's namespace holds it too:
-the installation administrator, with the cluster's own access, among them.
+the installation administrator, with the cluster's own access, and the controllers that read every
+secret in the cluster among them ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)).
 
 EHOS publishes the public half of each key it holds, and a description of what it issues, at
 addresses an application reads from EHOS's own origin ([D-44](../../adr/0044-issuer-publishes-credential-metadata.md)). The trust anchor is that
@@ -82,7 +83,8 @@ at once instead, as the chart's README says
 - **A workload principal** proves itself with a private key of its own, which the operator makes
   for it and gives to its serving container; the governance plane knows only the public half; the
   operator, the installation administrator and the controllers that read every secret in the cluster
-  can read the private one ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)).
+  can read the private one ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)), and so can any image deployed for the
+  application in that environment.
 - **A deployment identity** presents a token GitHub Actions signed for its run.
 
 Each then holds a credential of the same kind, ten minutes long, for EHOS's API
