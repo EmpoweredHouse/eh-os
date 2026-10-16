@@ -1,0 +1,102 @@
+defmodule EhosWeb.DeploymentTrustsLiveTest do
+  # D-110 (#530): an application's trusts of GitHub repositories in the console, through
+  # Ehos.DeploymentIdentities as the API goes (P-4): its administrator trusts a repository, is
+  # warned when the trust accepts pull requests or tags, and removes it; a deployer only sees them.
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.DeploymentIdentities
+  alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-110"
+
+  @trust %{
+    "repository" => "EmpoweredHouse/ledger",
+    "repository_owner_id" => "101",
+    "repository_id" => "2002",
+    "refs" => "refs/pull/*/merge\nrefs/heads/main",
+    "environments" => "",
+    "workflow" => ""
+  }
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    version = submit_manifest!(administrator)
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+    %{administrator: administrator, application: application}
+  end
+
+  defp path(application), do: ~p"/applications/#{application.name}/deployment-trusts"
+
+  test "an administrator trusts a repository, warned that it accepts pull requests", c do
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), path(c.application))
+
+    assert has_element?(view, "#no-trusts")
+    refute has_element?(view, "#warning-pull-requests")
+
+    view |> form("#trust-form", trust: @trust) |> render_change()
+    assert has_element?(view, "#warning-pull-requests")
+    refute has_element?(view, "#warning-tags")
+
+    view |> form("#trust-form", trust: @trust) |> render_submit()
+
+    assert [trust] = Repo.all(DeploymentIdentity)
+    assert trust.refs == ["refs/pull/*/merge", "refs/heads/main"]
+    assert trust.repository_id == 2002
+    refute trust.ref_protected
+    assert has_element?(view, "#trust-#{trust.id}")
+    refute has_element?(view, "#warning-pull-requests")
+
+    view |> element("#untrust-#{trust.id}") |> render_click()
+    assert Repo.get!(DeploymentIdentity, trust.id).removed_at
+    assert has_element?(view, "#no-trusts")
+  end
+
+  test "tags without protected refs are warned of, and what does not fit is said", c do
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), path(c.application))
+
+    view
+    |> form("#trust-form", trust: %{@trust | "refs" => "refs/tags/*"})
+    |> render_change()
+
+    assert has_element?(view, "#warning-tags")
+
+    html =
+      view
+      |> form("#trust-form", trust: %{@trust | "refs" => "main", "repository_id" => "0"})
+      |> render_submit()
+
+    assert html =~ "is not a ref"
+    assert Repo.aggregate(DeploymentIdentity, :count) == 0
+  end
+
+  test "a deployer sees the trusts but cannot set or remove one", c do
+    {:ok, trust} =
+      DeploymentIdentities.trust(Scope.for_person(c.administrator), c.application.name, %{
+        @trust
+        | "refs" => ["refs/heads/main"]
+      })
+
+    deployer = person_fixture()
+    bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})
+
+    {:ok, view, _html} = live(log_in_person(c.conn, deployer), path(c.application))
+
+    assert has_element?(view, "#trust-#{trust.id}")
+    refute has_element?(view, "#untrust-#{trust.id}")
+    refute has_element?(view, "#trust-form")
+  end
+
+  test "the application's page links to it for whoever may see the trusts", c do
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.administrator), ~p"/applications/#{c.application.name}")
+
+    assert has_element?(view, "#application-deployment-trusts")
+  end
+end

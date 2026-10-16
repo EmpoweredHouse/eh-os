@@ -227,6 +227,11 @@ defmodule EhosWeb.Router do
              SecretController,
              :delete
 
+      # D-110 (#530): an application's trusts of GitHub repositories, each its deployment identity.
+      get "/applications/:name/deployment-trusts", DeploymentTrustController, :index
+      post "/applications/:name/deployment-trusts", DeploymentTrustController, :create
+      delete "/applications/:name/deployment-trusts/:id", DeploymentTrustController, :delete
+
       # #464: the logs, an application's in an environment and EHOS's own (D-93).
       get "/applications/:name/environments/:environment/logs", LogController, :index
       get "/platform/logs", LogController, :platform
@@ -322,6 +327,8 @@ defmodule EhosWeb.Router do
       live "/applications/:name/logs", LogsLive, :index
       # D-105 (#515): its candidates and their promotions, reviewed and approved there.
       live "/applications/:name/promotions", PromotionsLive, :index
+      # D-110 (#530): the repositories whose GitHub Actions may deploy its candidates.
+      live "/applications/:name/deployment-trusts", DeploymentTrustsLive, :index
       live "/promotions", WaitingPromotionsLive, :index
       live "/deploy", DeployLive, :new
       live "/environments", EnvironmentsLive, :index

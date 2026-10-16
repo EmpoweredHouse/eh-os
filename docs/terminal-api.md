@@ -32,7 +32,7 @@ and the resources ([environments-api.md](environments-api.md)), the audit record
 ([audit-api.md](audit-api.md)), the role bindings
 ([role-bindings-api.md](role-bindings-api.md)), an application's versions
 ([versions-api.md](versions-api.md)) and its deployments in an environment
-([deployments-api.md](deployments-api.md)), its secrets ([secrets-api.md](secrets-api.md)), its promotions ([promotions-api.md](promotions-api.md)), the installation ([installation-api.md](installation-api.md))
+([deployments-api.md](deployments-api.md)), its secrets ([secrets-api.md](secrets-api.md)), its trusts of GitHub repositories ([deployment-identity-api.md](deployment-identity-api.md)), its promotions ([promotions-api.md](promotions-api.md)), the installation ([installation-api.md](installation-api.md))
 and `GET /api/v1` ([releases.md](releases.md)) the last as well. Every route answers its own refusals so too,
 and every route that reads a document its 413 (`too_large`) (#335): the submission at
 `/api/v1/applications/manifests` since Stage 7's step 9 (#340). Errors Phoenix renders itself, such as
