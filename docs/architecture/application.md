@@ -1,9 +1,39 @@
 # The application
 
-One application: what it owns, how a command runs inside it, what it is given to start, and who can reach it.
+One application, from the inside: what kind of workload it is, what it owns, what it is given when it
+starts, how a command runs in it, and how it is reached.
 
-This page and its concepts are being written from the records, the plans and the code ([D-106](../adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)).
-A concept not yet written links the section of the old document, [ARCHITECTURE-legacy.md](ARCHITECTURE-legacy.md), that holds its material.
+An application is the company's own software, built from its contract with eh-os-contract and
+deployed by EHOS. It owns a schema in each environment and keeps its own log of what happened. It is
+given what it needs when it starts, so it runs without asking EHOS. It decides every call itself,
+from the credential the caller carries, and records each decision. EHOS makes it reachable and never
+sees what it does.
+
+![Inside an application: a request with a credential is checked against EHOS's keys, the engine decides who may and records the decision, the hand-written decision checks the contract's rules, and the facts are written to the application's log in one transaction; reactions follow after it commits; numbered connectors for each step](img/command.svg)
+
+## How it holds together
+
+- **It owns its data.** Its schema is its own, and nothing outside it reads it, EHOS included
+  ([D-02](../ADR.md#d-02), [D-54](../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)).
+- **It decides alone.** Every call is decided in the application, by the engine, from the credential:
+  who may, then what the rules allow ([D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
+- **What happened is written with the change.** The facts a command records and the change are one
+  transaction, in the application's own log ([D-03](../ADR.md#d-03)).
+- **It is given, not fetched.** What it needs to run is given when it starts, so a running
+  application does not depend on EHOS being up ([D-56](../adr/0056-what-a-workload-is-given-at-start.md)).
+- **It is reached by name, not by place.** Each public entry has one address under its environment,
+  with its own certificate ([D-55](../adr/0055-operator-realises-environments-and-deployments.md)).
+
+## What it does not protect against
+
+- **Its own code and image.** The engine trusts the caller the application's code hands it, and the
+  image's migrations run as the schema's owner
+  ([how a command runs](application/how-a-command-runs.md),
+  [what it owns](application/ownership-and-schema.md)).
+- **Anyone who can reach the installation.** Every public entry is open to them, and an application
+  is the only thing that refuses a call ([reachability](application/reachability.md)).
+- **Its neighbours.** Within an environment every workload reaches every other on the network.
+- **A copied credential**, honoured until it expires.
 
 ## Concepts
 
@@ -13,6 +43,14 @@ A concept not yet written links the section of the old document, [ARCHITECTURE-l
 | [What a workload owns, and its schema](application/ownership-and-schema.md) | Built |
 | [How a command runs](application/how-a-command-runs.md) | Built |
 | [What a workload is given at start](application/given-at-start.md) | Built |
-| [Reachability and exposure](application/reachability.md) | Open |
+| [Reachability and exposure](application/reachability.md) | Built |
 
-What each badge means is in the [glossary](glossary.md#how-real-a-part-is).
+What each badge means is in the [glossary](glossary.md#how-real-a-part-is). Where what runs today
+falls short of a concept, or departs from it as a record allows, its page says how.
+
+## Where the rest is
+
+- The engine and its language: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+- What a workload asks for: [`ehos.yaml`](operation/ehos-yaml.md).
+- The application template: [the application template](platform/application-template.md).
+- How applications talk to each other: [The system of applications](system.md).

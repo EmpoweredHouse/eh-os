@@ -2,9 +2,69 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)
+**Records:** [D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#22-what-it-owns-and-what-it-must-not-touch).
+**Known gaps:** [G-23](../../ADR.md#g-23)
+
+An application owns its data and nothing else. In each environment it has a schema of its own on a
+database EHOS gives it, and everything it records lives there: its log of facts, what became of each
+command, its decisions on calls, and its own tables. Nothing outside it reads that schema, EHOS
+included ([D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)).
+
+## What it owns
+
+- **A schema in each environment**, named after the application and the environment, on the
+  resource its environment binds it to ([D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md);
+  [resources and schemas](../operation/resources-and-schemas.md)).
+- **Two roles there**: an owner role, which may change the schema, and a runtime role, which may
+  read and write rows but not change the schema. The running application uses the runtime role.
+- **Its migrations.** They run at every start of the workload, before it serves, from the
+  application's own image, as the owner role.
+- **eh-os-contract's tables**, made by those migrations: the application's log of facts, its command
+  and decision records, its sign-in sessions, the keys it checks credentials with, and the work its
+  reactions still have to do ([what gets recorded](../evidence/what-is-recorded.md)).
+
+The data outlives a deployment: removing one keeps the schema and its roles. Only taking down an
+ephemeral environment drops them ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).
+
+## What it must not touch, and what stops it
+
+| What | What stops it |
+| --- | --- |
+| Another application's schema | Its roles have no rights there; the database refuses |
+| EHOS's own database | A network rule on that database lets only the governance plane reach it ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)) |
+| The cluster | Its pods carry no credential for the cluster's API, and its network rules give no way to it |
+| Another environment | Its network rules deny it, and its credentials name only its own environment |
+
+## What it shares
+
+Applications on one database instance share one database, so its catalogue, notification channels,
+extensions, connections and locks ([resources and schemas](../operation/resources-and-schemas.md)).
+eh-os-contract keeps its own locks per schema, and its notifications carry no data, so another
+application listening learns when something happened, not what. A new pod is reachable for a moment
+before its network rules hold ([G-23](../../ADR.md#g-23)).
+
+## What it does not protect against
+
+- **The application's own image.** The owner role guards the schema against the running code, not
+  against the image's author: every start runs the image's migrations, and its seed in an ephemeral
+  environment, as the owner. In production only an image a process owner approved gets there.
+- **Its neighbours on the network.** Within an environment every workload reaches every other; the
+  database stands between applications by their passwords alone.
+
+## Where what runs falls short
+
+- **D-02's levels are out of date.** It describes a process as one OTP application with one contract
+  and its own tables, and one database user per project; a process is now a module across contracts,
+  with no tables, and an application has two roles in each environment. Table ownership between
+  contexts inside one application is not enforced when it compiles
+  ([#575](https://github.com/EmpoweredHouse/eh-os/issues/575)).
+- **An application cannot be withdrawn from production**, so its schema there stays for good
+  ([#537](https://github.com/EmpoweredHouse/eh-os/issues/537)).
+
+## Where the detail is
+
+How the schema and roles are made: [resources and schemas](../operation/resources-and-schemas.md).
+The engine's tables: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
 
 Part of [The application](../application.md).

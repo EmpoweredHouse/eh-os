@@ -4,7 +4,54 @@
 
 **Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#32-how-a-fact-crosses-a-boundary).
+A fact recorded by one application, a visit booked, is something another, billing, may need to act
+on. The design proposed in D-41, not yet accepted, is that the application publishes it under a
+versioned name, another application subscribes to that name, and EHOS lets the fact through only
+where the subscription is granted ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)).
+
+What runs today: the application's half is built in eh-os-contract; EHOS's half is not started, so no
+fact crosses between two applications on EHOS.
+
+## The design proposed
+
+- **Publishing.** A contract declares each fact it publishes, under a name that starts with the
+  application's and carries a version, with the fields that make a repeat recognisable. Nothing
+  personal is published.
+- **Subscribing.** Another application's contract declares the name it subscribes to and the policy
+  that reacts to it.
+- **What EHOS keeps.** The manifest says what an application publishes and subscribes to; a
+  subscription is a capability of the application in an environment, never part of a person's role;
+  putting a version in force, and promoting it, check that what one side reads the other still
+  publishes ([dependencies and collisions](dependencies-and-collisions.md)).
+- **What carries it.** An adapter EHOS runs beside the applications, not in the governance plane,
+  delivers only along granted subscriptions, and keeps doing so while EHOS is down
+  ([what carries the facts](the-stream.md)).
+
+## What runs in an application
+
+eh-os-contract has the application's half:
+
+- **the relay**: for each fact published, it follows the application's log in order and hands each
+  one to the transport, moving on only when the transport has it, so a fact is delivered at least
+  once;
+- **the inbox**: a fact received is written, its policy run and the result committed together, and a
+  repeat is dropped by its key; a foreign fact never enters the receiving application's log;
+- **the transport's contract**, which any adapter must meet, and an adapter that works only inside
+  one running program, for tests.
+
+## What is not built
+
+- **In EHOS**: nothing of it. The manifest carries no publications or subscriptions, EHOS grants no
+  subscription, and no adapter runs. An application's relay that has no transport waits.
+- **Who may publish under a name.** Nothing would stop an application publishing under another's
+  name on a transport ([#96](https://github.com/EmpoweredHouse/eh-os/issues/96),
+  [#201](https://github.com/EmpoweredHouse/eh-os/issues/201)).
+- **How long an inbox keeps what it received**: for good, today.
+
+## Where the detail is
+
+The relay, the inbox and the transport's contract:
+[eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). The
+design: [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md).
 
 Part of [The system of applications](../system.md).

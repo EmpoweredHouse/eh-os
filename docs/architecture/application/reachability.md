@@ -1,12 +1,66 @@
 # Reachability and exposure
 
-**Maturity:** [Open](../../ADR.md#g-19) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)
+**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md)
 
-**Gaps:** [G-19](../../ADR.md#g-19)
+**Known gaps:** [G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3), [G-19](../../ADR.md#g-19)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#25-how-it-is-reached).
+The target is that EHOS decides which workloads are reachable from outside and at what address, and
+that whoever calls carries an identity the target checks ([G-19](../../ADR.md#g-19), [G-2](../../ADR.md#g-2)). What runs today gives each
+entry a workload declares public one address, with its own certificate, and leaves the decision to
+expose it to whoever deploys.
+
+## How a workload is reached
+
+- **Its entries.** `ehos.yaml` names the ports a workload serves, and whether each is public
+  ([what a workload asks for](../operation/ehos-yaml.md)).
+- **Inside its environment**, each entry has an internal address, held by that application alone.
+- **From outside**, each public entry has one address under its environment's name, routed by the
+  installation's ingress controller to that entry alone, with a certificate of its own ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md),
+  [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)). Admission holds the route to that one name. The health port is never reachable through
+  it.
+- **Signing in** is offered only when the workload declares it, and only on a public entry for its
+  pages ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).
+
+## Who can reach it
+
+- **Anyone who can reach the installation** reaches every public entry of every application in every
+  environment. Nothing stands at the edge: whether a call is allowed is the application's to decide,
+  from the credential it carries ([how a command runs](how-a-command-runs.md)). A route the
+  application does not guard is open.
+- **Every workload in the same environment** reaches every entry of every other, public or not, and
+  its health port.
+- **Workloads in other environments** reach it only through its public address, like anyone else;
+  their credentials name their own environment, and it refuses them.
+
+## How one application calls another
+
+Only as a person. An application's pages get the credential EHOS issues the signed-in person for the
+other application, once that application's side has agreed in that environment, and send it to the
+other application's public address ([D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md);
+[signing in to an application](../authority/application-sign-in.md)). The other application decides
+from it as from any credential. No application calls another as itself ([G-2](../../ADR.md#g-2)), and acting for a
+person beyond their own credential is not designed ([G-3](../../ADR.md#g-3)).
+
+## What stays interim
+
+D-55 names how what runs departs from the target: an entry is made public "where the environment
+allows exposure", and no environment refuses it, so a public entry is exposed as the deployer asked;
+and how a caller's identity travels through the route is left to G-2. D-69 says the same of the
+entry pages sign in on ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).
+
+## Where what runs falls short
+
+- **Nothing limits calls** to an application's address: no gateway, no rate limit, no filter.
+- **Plain HTTP from the ingress controller to the workload**
+  ([#562](https://github.com/EmpoweredHouse/eh-os/issues/562)).
+- **No network rule per call**: who may call whom is not reflected in the network.
+
+## Where the detail is
+
+The routes and network rules the operator makes:
+[the operator](../operation/operator-and-cluster-objects.md). The certificates:
+[certificates](../operation/certificates.md).
 
 Part of [The application](../application.md).
