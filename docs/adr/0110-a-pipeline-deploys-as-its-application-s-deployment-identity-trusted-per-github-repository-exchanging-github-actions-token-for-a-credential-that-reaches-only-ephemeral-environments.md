@@ -7,6 +7,10 @@ consulted: [D-31, D-33, D-37, D-39, D-47, D-52, D-81, D-89, D-98, D-100, D-103, 
 
 # D-110 · A pipeline deploys as its application's deployment identity, trusted per GitHub repository, exchanging GitHub Actions' token for a credential that reaches only that application's ephemeral environments, on behalf of the person whose GitHub account started the run
 
+*Amended by [D-114](0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md) (accepted, 16 October 2026):* a disabled person's run is refused as
+`actor_not_permitted`, the plug refuses the credential as `deployment_identity`, and a pipeline
+names the environments it makes `<application>-…`.
+
 Amends [D-39](0039-audit-record-of-platform-decisions.md) for one kind of refusal: exchanges
 anyone can send that match no trust are counted into one row a minute (see *What is recorded*).
 
