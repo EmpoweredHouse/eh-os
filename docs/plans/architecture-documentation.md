@@ -15,7 +15,7 @@ opened when the step starts. Everything the track opens goes under the
 | 1 · The diagram pipeline | ☑ merged on 16 October 2026 (`e08a2aa0`) | [#522](https://github.com/EmpoweredHouse/eh-os/issues/522); PR #525; follow-up #526 |
 | 2 · The top page, the glossary, the maturity file, the area skeleton | ☑ merged on 16 October 2026 (`d34914ea`, `acfeba81`, `3be4fd91`) | [#528](https://github.com/EmpoweredHouse/eh-os/issues/528); PRs #529, #531, #535; follow-ups #532, #534 |
 | 3 · Platform and ecosystem | ☑ merged on 16 October 2026 (`23cc4f1d`); D-111 accepted | [#542](https://github.com/EmpoweredHouse/eh-os/issues/542); PR #545; follow-up #543 |
-| 4 · Authority | ◐ writing the area | [#549](https://github.com/EmpoweredHouse/eh-os/issues/549) |
+| 4 · Authority | ☑ merged on 16 October 2026 (`5038762d`) | [#549](https://github.com/EmpoweredHouse/eh-os/issues/549); PR #552; follow-ups #551, EmpoweredHouse/eh-os-contract#323 |
 | 5 · Operation | ☐ | — |
 | 6 · Agreement and Evidence | ☐ | — |
 | 7 · Application and System of applications | ☐ | — |
@@ -24,12 +24,12 @@ opened when the step starts. Everything the track opens goes under the
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
 
-**Current:** step 3 is done: the platform area and its five concepts describe EHOS's components
-across its three repositories, how they are released, installed and used, with a diagram of the
-components and the interfaces between them. D-111 records where the `ehos.yaml` schema's copies
-are.
+**Current:** step 4 is done: the authority area and its six concepts say who can act, where their
+roles and capabilities come from, what a credential says and what signs it, how a person signs in
+to an application, who reads the people directory, and where each refusal happens, with a diagram
+of who presents what to whom.
 
-**Next:** step 4, Authority. Its issue is opened when it starts.
+**Next:** step 5, Operation. Its issue is opened when it starts.
 
 ## Context
 
