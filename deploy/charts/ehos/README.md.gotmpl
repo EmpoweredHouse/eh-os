@@ -92,11 +92,33 @@ the one named in `governance.signingKeys.existingSecret`:
 An upgrade in the middle of a rotation keeps both keys: the chart copies back every key the secret
 holds.
 
+### When the signing key has leaked
+
+A rotation keeps the leaked key published for ten minutes more, and anyone holding it signs
+credentials every application accepts meanwhile (D-104). Drop it at once instead: replace the secret
+with a new current key and no previous one, and roll out.
+
+```bash
+openssl genpkey -algorithm ed25519 -out current.pem
+kubectl -n ehos-system create secret generic ehos-governance-signing-keys \
+  --from-file=current.pem --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n ehos-system rollout restart deployment/ehos-governance
+kubectl -n ehos-system rollout status deployment/ehos-governance
+rm current.pem
+```
+
+EHOS's API refuses a credential signed with the leaked key as soon as the rollout ends. An
+application refuses it once it fetches the keys again, within five minutes, and keeps accepting it
+for as long as it cannot reach EHOS. Every credential issued before the rollout is refused with
+it, until its holder gets a new one.
+
 ## The longest credential
 
 EHOS publishes, at `/.well-known/ehos-issuer`, the longest credential it issues
-(`credential_max_lifetime`, ten minutes), and applications refuse a credential that would live
-longer (D-44). Both values belong to the release, not to the chart: the lifetime EHOS issues is
+(`credential_max_lifetime`, ten minutes), and applications are to refuse a credential that would
+live longer (D-44). They do not yet: `eh_os_contract_auth` does not read the maximum, and bounds a
+credential by fifteen minutes of its own (EmpoweredHouse/eh-os-contract#323), so a lifetime longer
+than that is refused by every application, and the steps below assume what is not built. Both values belong to the release, not to the chart: the lifetime EHOS issues is
 `Ehos.Credentials.lifetime_seconds/0`, and the maximum it publishes is `max_lifetime` in
 `config/config.exs`. A governance plane whose maximum is shorter than its lifetime does not start,
 and logs why. A change of lifetime takes two releases, each wait counted from the end of the
