@@ -73,6 +73,38 @@ defmodule Ehos.Accounts.Scope do
   def deployment_identity(%DeploymentIdentity{} = identity, person),
     do: %__MODULE__{deployment_identity: identity, on_behalf_of: person, via: :api}
 
+  @doc """
+  The principal a check of a capability asks about: the person, a deployment identity carrying the
+  person it acts for (D-110), or nil. `Ehos.Authority` allows a deployment identity only what its
+  kind may do, so a check written for people refuses it unless it asks this way.
+  """
+  @spec principal(t() | nil) :: Person.t() | Ehos.Agents.Agent.t() | DeploymentIdentity.t() | nil
+  # A person, or an agent, which a scope carries where a person would be (D-31).
+  def principal(%__MODULE__{person: %{} = person}), do: person
+
+  def principal(%__MODULE__{
+        deployment_identity: %DeploymentIdentity{} = identity,
+        on_behalf_of: person
+      }),
+      do: %{identity | on_behalf_of: person}
+
+  def principal(_scope), do: nil
+
+  @doc """
+  The person a decision is the act of: the scope's person, or the person a deployment identity acts
+  for (D-110), who becomes a deployment's `deployed_by` and an environment's creator.
+  """
+  @spec acting_person(t() | nil) :: Person.t() | Ehos.Agents.Agent.t() | nil
+  def acting_person(%__MODULE__{person: %{} = person}), do: person
+
+  def acting_person(%__MODULE__{
+        deployment_identity: %DeploymentIdentity{},
+        on_behalf_of: person
+      }),
+      do: person
+
+  def acting_person(_scope), do: nil
+
   @doc "The scope of a release command run in the governance plane's container, where nobody signed in."
   @spec release() :: t()
   def release, do: %__MODULE__{via: :release}

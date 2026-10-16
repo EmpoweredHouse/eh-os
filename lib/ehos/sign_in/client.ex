@@ -4,7 +4,7 @@ defmodule Ehos.SignIn.Client do
   its manifest declares `sign_in` (D-69), or reads the people as itself, as it asks
   `needs.people: read` (D-81), or both.
 
-  - `client_id` is `<workload>/<environment>`;
+  - `client_id` is `<application>/<environment>` (`Ehos.Operator.Workload.client_id/1`);
   - `redirect_uri` is the one address a sign-in returns to, `https://<address EHOS assigned the
     workload>/auth/ehos/callback`, compared as an exact string;
   - `post_logout_redirect_uri` is where a sign-out returns, derived from the same address;

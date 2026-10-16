@@ -69,6 +69,7 @@ defmodule Ehos.Environments do
           | :no_application
           | :no_template
           | :not_ephemeral
+          | :name_not_its_own
           | :expiry_too_long
           | :invalid_expiry
           | :too_many_for_application
@@ -164,6 +165,7 @@ defmodule Ehos.Environments do
 
       with {:ok, application} <- application_given(scope, attrs["application"], application),
            :ok <- deploys(scope, application),
+           :ok <- named_for(scope, application, attrs["name"]),
            {:ok, template} <- template_named(attrs["template"]),
            {:ok, quota, limits} <- resources_from(template),
            {:ok, expires_at} <- Ephemeral.expires_at(now, attrs["expires_in"]),
@@ -173,7 +175,7 @@ defmodule Ehos.Environments do
              changeset
              |> Ecto.Changeset.put_change(:application_id, application.id)
              |> Ecto.Changeset.put_change(:template_id, template.id)
-             |> Ecto.Changeset.put_change(:created_by_id, scope.person.id)
+             |> Ecto.Changeset.put_change(:created_by_id, Scope.acting_person(scope).id)
              |> Ecto.Changeset.put_change(:expires_at, expires_at)
              |> Ecto.Changeset.put_change(:quota, quota)
              |> Ecto.Changeset.put_change(:limits, limits)
@@ -232,13 +234,31 @@ defmodule Ehos.Environments do
 
   defp application_named(_name), do: nil
 
-  defp deploys(%Scope{person: %{} = person}, application) do
-    if Authority.allowed?(person, @deploy, {:application, application.id}),
+  # D-110: a pipeline names what it makes `<application>-…`, so whether a name is taken tells it
+  # only of its own application's names, never another's or production's.
+  defp named_for(%Scope{deployment_identity: %{}}, application, name) when is_binary(name) do
+    if String.starts_with?(name, application.name <> "-"),
       do: :ok,
-      else: {:error, :forbidden}
+      else: {:error, :name_not_its_own}
   end
 
-  defp deploys(_scope, _application), do: {:error, :forbidden}
+  defp named_for(%Scope{deployment_identity: %{}}, _application, _name),
+    do: {:error, :name_not_its_own}
+
+  defp named_for(_scope, _application, _name), do: :ok
+
+  # A person, or a deployment identity, which Ehos.Authority allows only its own application (D-110).
+  defp deploys(scope, application) do
+    case Scope.principal(scope) do
+      nil ->
+        {:error, :forbidden}
+
+      principal ->
+        if Authority.allowed?(principal, @deploy, {:application, application.id}),
+          do: :ok,
+          else: {:error, :forbidden}
+    end
+  end
 
   # Held to share until the environment is made, so a template removed or changed meanwhile is
   # waited for or seen, and what is copied is what the template holds when it commits.
@@ -924,12 +944,36 @@ defmodule Ehos.Environments do
           {:ok, Environment.t()} | {:error, :forbidden | :not_found}
   def fetch(scope, name) when is_binary(name) do
     with :ok <- may_read(scope, "environment.read") do
-      case get_environment_by_name(name) do
+      case visible_named(scope, name) do
         nil -> {:error, :not_found}
         environment -> {:ok, environment}
       end
     end
   end
+
+  # D-110: a pipeline reads environments while it may make one of its application's, which its
+  # first run does before any exists; which it may then see is visible_named/2's to say.
+  defp reads_environments?(%Scope{deployment_identity: %{application_id: app}} = scope, _caps),
+    do: Authority.allowed?(Scope.principal(scope), @deploy, {:application, app})
+
+  defp reads_environments?(scope, capabilities),
+    do: Authority.holds_any?(Scope.principal(scope), capabilities)
+
+  @doc """
+  The environment named `name`, not removed, as `scope` may name it: any for a person, and for a
+  deployment identity only an ephemeral one of its application, so it learns no other's name
+  (D-110). Nil otherwise. It decides no capability.
+  """
+  @spec visible_named(Scope.t() | nil, term()) :: Environment.t() | nil
+  def visible_named(%Scope{deployment_identity: %{application_id: app}}, name) do
+    case get_environment_by_name(name) do
+      %Environment{type: :ephemeral, application_id: ^app} = environment -> environment
+      _other -> nil
+    end
+  end
+
+  def visible_named(_scope, name) when is_binary(name), do: get_environment_by_name(name)
+  def visible_named(_scope, _name), do: nil
 
   @doc """
   `:ok` when `scope` holds one of D-82's platform capabilities anywhere, which open the platform's
@@ -940,7 +984,7 @@ defmodule Ehos.Environments do
   def may_read(scope, action) do
     [first | others] = capabilities = Authority.platform_capabilities()
 
-    if Authority.holds_any?(scope && scope.person, capabilities) do
+    if reads_environments?(scope, capabilities) do
       :ok
     else
       _ =

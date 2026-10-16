@@ -2,11 +2,99 @@
 
 **Maturity:** [Built](../../evidence/stage-11.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-07](../../ADR.md#d-07), [D-37](../../adr/0037-principals-share-one-key.md), [D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)
+**Records:** [D-07](../../ADR.md#d-07), [D-37](../../adr/0037-principals-share-one-key.md), [D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)
 
 **Known gaps:** [G-3](../../ADR.md#g-3)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#41-who-can-act).
+A **principal** is anything that can act in EHOS and be held to what it did. Every principal is one
+row of one table, under one id, whatever its kind
+([D-37](../../adr/0037-principals-share-one-key.md)). A role binding, a line of the audit record and the subject of a credential all name
+that id, so the record keeps naming who acted after the person has been disabled or the trust
+removed. A principal's kind never changes, and no principal another row refers to is deleted.
+
+## The kinds
+
+| Kind | Who it is | How it comes to exist | What it may do |
+| --- | --- | --- | --- |
+| **Person** | A human known by an email address | Invited by someone who manages people, or by the installation administrator from the server | What their role bindings grant, while they are not disabled |
+| **Agent** | A principal a person owns | Made by its owner, any person signed in | What its own role bindings grant, never beyond what its owner holds at that moment |
+| **Workload principal** | One application in one environment, acting as itself | Made by EHOS with the first deployment in that environment that asks to read the people directory | Read the people directory, while a people agreement stands; it can be bound no role |
+| **Deployment identity** | An application's pipeline in one GitHub repository; an application may trust several | Made with a trust in that repository | Deploy that application to its ephemeral environments, for the person who started the run; it can be bound no role |
+
+A person signs in, to the console, to `ehosctl` and to applications, through EHOS
+([signing in to an application](application-sign-in.md)). The other kinds prove who they are with a
+key or a token of their own ([credentials and keys](credentials-and-keys.md)).
+
+## A person
+
+Nobody joins EHOS by signing up. A person exists because someone invited them: anyone who manages
+people, in the console or through the API, or the installation administrator, with a command run on
+the server ([D-37](../../adr/0037-principals-share-one-key.md)). While nobody administers the whole platform, the first person invited from
+the server becomes it.
+
+The command on the server is not checked against anyone's role bindings ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). It works
+at any time and for anyone not disabled: for a person who has already joined, it prints a link that
+signs in as them. The invitation is recorded, under no principal, as coming from the server; what
+is done through the link is recorded as that person. It is the way back in for an
+installation whose administrators are locked out, and it is the reach the installation
+administrator has over every person. The [people directory](people-directory.md) says who may list and manage them.
+
+A person is **disabled**, never deleted. A disabled person holds nothing: their role bindings stay
+in the record but grant nothing, their sessions in the console end, and EHOS's API refuses their
+next call. Enabling them again restores what the role bindings grant. The last person who administers
+the whole platform can be neither disabled nor unbound.
+
+## An agent
+
+An **agent** is a principal a person owns, bound roles as a person is
+([D-07](../../ADR.md#d-07)). Its rule is that it never gains beyond its owner
+([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). EHOS checks this twice:
+
+- **when a role is bound to it**, which is refused if the role grants what the owner does not hold;
+- **whenever its authority is asked**, so that what the owner loses later, the agent loses with it,
+  and an agent of a disabled owner holds nothing. Its role binding stays, marked as beyond its
+  owner.
+
+What runs today departs from this: no agent is issued a credential yet, so an agent is recorded and
+bound roles but does not act.
+
+## An application acting as itself
+
+A **workload principal** is one application in one environment acting for nobody but itself
+([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)). It is the one principal whose authority does not come from role bindings: no role
+can be bound to it. What it may do is read the people directory, and only while a person who
+manages people agrees, as the [people directory](people-directory.md) describes. It cannot be
+disabled; its people agreement is withdrawn instead.
+
+## A pipeline that deploys
+
+A **deployment identity** lets an application's pipeline deploy without a stored secret
+([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)). A person who may both deploy the application and manage its role bindings trusts
+one GitHub repository; a run in it exchanges GitHub Actions' token for a credential. That credential
+acts for the person who started the run, whose GitHub account is linked to them: they claim it from
+one of their own refused runs, and a person who manages people, not they, confirms it. It reaches
+only the application's ephemeral environments, and only while that person may deploy there, so it
+never holds what they do not. How it deploys is [a deployment's own identity](../operation/deployment-identity.md).
+
+What runs today departs from this: the trust and the exchange are merged, but linking a GitHub
+account and admitting the credential to EHOS's API are not, so no pipeline deploys this way yet.
+
+## What holds
+
+- What a principal does is recorded under that principal's id. What EHOS does on its own, and what
+  the installation administrator does from the server, is recorded under no principal, by the way
+  it came in.
+- Nobody gains through an invitation, an agent or two changes made at once
+  ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)): an inviter in the console, where the installation sends no mail, is handed a person's sign-in link only if they
+  could have bound every role binding that person holds, and every change to role bindings,
+  invitations and disabling waits for the one before it.
+- No principal names itself: who acts is always taken from a credential or a session EHOS issued,
+  never from what a request says.
+
+## What is not designed
+
+When one principal acts for another, a person through an application that calls a second one for
+example, nothing says how that is authorised nor that the record names both
+([G-3](../../ADR.md#g-3)). The deployment identity is the one case decided, for deploying only.
 
 Part of [Authority](../authority.md).

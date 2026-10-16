@@ -82,7 +82,7 @@ defmodule EhosWeb.EnvironmentController do
     scope = conn.assigns.current_scope
 
     with :ok <- Environments.may_read(scope, "environment.remove"),
-         %Environment{} = env <- Environments.get_environment_by_name(name),
+         %Environment{} = env <- Environments.visible_named(scope, name),
          {:ok, removed} <- Environments.remove(scope, env, params["confirm"]) do
       json(conn, %{environment: environment(removed)})
     else
@@ -96,7 +96,7 @@ defmodule EhosWeb.EnvironmentController do
     scope = conn.assigns.current_scope
 
     with :ok <- Environments.may_read(scope, "environment.extend"),
-         %Environment{} = env <- Environments.get_environment_by_name(name),
+         %Environment{} = env <- Environments.visible_named(scope, name),
          {:ok, extended} <- Environments.extend(scope, env, params["expires_in"]) do
       json(conn, %{environment: environment(extended)})
     else
@@ -281,7 +281,8 @@ defmodule EhosWeb.EnvironmentController do
               :expiry_too_long,
               :invalid_expiry,
               :confirmation_required,
-              :not_ephemeral
+              :not_ephemeral,
+              :name_not_its_own
             ],
        do: :unprocessable_entity
 

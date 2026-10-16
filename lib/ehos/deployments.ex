@@ -803,7 +803,10 @@ defmodule Ehos.Deployments do
       object: latest.object,
       state: :pending,
       spec: Map.put(spec, "deployment", id),
-      deployed_by_id: deployed_by(scope, latest, spec)
+      deployed_by_id: deployed_by(scope, latest, spec),
+      # D-110: the governance plane's own pass keeps the identity a pipeline deployed through; a
+      # person's rotation is that person's, made directly.
+      deployed_through_id: if(is_nil(scope.person), do: latest.deployed_through_id)
     })
   end
 
@@ -1058,7 +1061,8 @@ defmodule Ehos.Deployments do
       object: Cluster.name(application.name, environment.name),
       state: :pending,
       spec: spec,
-      deployed_by_id: scope.person.id
+      deployed_by_id: Scope.acting_person(scope).id,
+      deployed_through_id: scope.deployment_identity && scope.deployment_identity.id
     })
   end
 
@@ -1608,12 +1612,19 @@ defmodule Ehos.Deployments do
     at = {:application, application.id, environment.id}
     limit = Keyword.get(opts, :limit, @history_limit)
 
-    if Enum.any?(held(scope), &Authority.contains?(&1, at)) do
+    if reads_history?(scope, at) do
       {:ok, read_history(application, environment, limit)}
     else
       {:error, :forbidden}
     end
   end
+
+  # D-110: a deployment identity reads only where it may deploy, its application's ephemeral
+  # environments, as Ehos.Authority decides, not wherever the person it acts for may.
+  defp reads_history?(%Scope{deployment_identity: %{}} = scope, at),
+    do: Authority.allowed?(principal(scope), @deploy, at)
+
+  defp reads_history?(scope, at), do: Enum.any?(held(scope), &Authority.contains?(&1, at))
 
   @doc "How many deployments, and how many refusals, `history/4` lists at most."
   @spec history_limit() :: pos_integer()
@@ -1638,7 +1649,7 @@ defmodule Ehos.Deployments do
     given = %{"application" => Audit.given(name), "environment" => Audit.given(environment_name)}
 
     case {Applications.get_application_by_name(name),
-          Environments.get_environment_by_name(environment_name)} do
+          Environments.visible_named(scope, environment_name)} do
       {%Application{} = application, %Environment{} = environment} ->
         with {:error, :forbidden} = refused <- history(scope, application, environment, opts) do
           _ = refuse_read(scope, given, scope: {:application, application.id, environment.id})
@@ -1652,6 +1663,9 @@ defmodule Ehos.Deployments do
 
   # A name that is none: told to someone who could read whatever it named, and otherwise refused,
   # for the application when it is one, or with the names alone.
+  # D-110: to a pipeline, any environment not its own is none.
+  defp unknown(%Scope{deployment_identity: %{}}, _application, _given), do: {:error, :not_found}
+
   defp unknown(scope, application, given) do
     {at, entry} =
       if application,
@@ -1873,5 +1887,7 @@ defmodule Ehos.Deployments do
     end
   end
 
-  defp principal(scope), do: scope && scope.person
+  # D-110: a person, or a deployment identity carrying the person it acts for, which Ehos.Authority
+  # allows only its application's ephemeral environments.
+  defp principal(scope), do: Scope.principal(scope)
 end

@@ -24,12 +24,25 @@ GitHub (`docs/releases.md`).
     identity, on behalf of the person whose linked GitHub account started the run.
     - **Checked:** the token is verified against GitHub's keys and used once; only `pull_request`,
       `push` and `workflow_dispatch` are accepted; the trust's refs, environments, protection and
-      workflow are matched; the person must not be disabled and must hold
-      `ehos.application.deploy`.
+      workflow are matched; a run whose actor is no confirmed linked account is refused as
+      `actor_unknown`, and a linked person who is disabled or does not hold
+      `ehos.application.deploy` as `actor_not_permitted`.
     - **Recorded:** each exchange of a trusted repository, as `deployment_identity.exchange`.
       Refusals that match no trust are counted, one row a minute per reason.
-    - **Not yet:** linking a GitHub account to a person, and what the credential may call, come
-      next, so every exchange is refused for now.
+    - **GitHub accounts.** A person claims theirs from one of their own refused runs, and a people
+      manager who is not them confirms it, on the new **GitHub accounts** page (`/github-accounts`,
+      linked from **My roles**) or through `/api/v1/me/github-accounts` and
+      `/api/v1/github-accounts`. Recorded as `github_account.claim`, `.confirm` and `.remove`.
+    - **What the credential may call:** making, extending, removing and reading an ephemeral
+      environment of its application, previewing and deploying there, following its deployments,
+      and `GET /api/v1`. Every other route answers 403, recorded with the identity and the person.
+      Production, another application and every capability but deploying are refused by
+      `Ehos.Authority` too. Each call is checked: a trust removed, the person disabled or
+      unlinked, or their deploy binding gone refuses it at once (401 `revoked`). A deployment it
+      makes is the person's (`deployed_by`), through the identity (`deployed_through`), so four
+      eyes keeps that person from approving its promotion.
+    - **`POST /api/v1/deployments` and `/deployments/preview` are now limited** to 600 calls a
+      minute per principal, as the other routes are.
 
 - **Promotion to production.** A candidate is a deployment that is active in an ephemeral
   environment of its application. It is promoted to a production environment through
@@ -82,6 +95,9 @@ GitHub (`docs/releases.md`).
 - An ephemeral environment keeps the seed profile its template named when it was made, shown as
   `seed_profile` in `/api/v1/environments`; a later change to the template seeds it no differently
   (D-98, #468).
+- **Dropping a leaked signing key at once.** The chart's README says how to replace the key that
+  signs every credential without keeping the old one published, and what is refused afterwards
+  (D-33, D-104, #551).
 
 ### Changed
 

@@ -27,6 +27,12 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
+| GET | /api/v1/me/github-accounts | EmpoweredHouse/ehos-tools#247, `ehosctl github list` |
+| POST | /api/v1/me/github-accounts | EmpoweredHouse/ehos-tools#247, `ehosctl github claim` |
+| DELETE | /api/v1/me/github-accounts/:id | EmpoweredHouse/ehos-tools#247, `ehosctl github remove` |
+| GET | /api/v1/github-accounts | EmpoweredHouse/ehos-tools#247, `ehosctl people github` |
+| POST | /api/v1/github-accounts/:id/confirm | EmpoweredHouse/ehos-tools#247, `ehosctl people github confirm` |
+| DELETE | /api/v1/github-accounts/:id | EmpoweredHouse/ehos-tools#247, `ehosctl people github remove` |
 | GET | /api/v1/applications/:name/deployment-trusts | EmpoweredHouse/ehos-tools#247, `ehosctl trust list` |
 | POST | /api/v1/applications/:name/deployment-trusts | EmpoweredHouse/ehos-tools#247, `ehosctl trust add` |
 | DELETE | /api/v1/applications/:name/deployment-trusts/:id | EmpoweredHouse/ehos-tools#247, `ehosctl trust remove` |
@@ -125,6 +131,9 @@ when an action has no row, a row names no action, or a route named here is not t
 | environment_template.remove | `DELETE /api/v1/environment-templates/:name` |
 | environment_template.unbind | `DELETE /api/v1/environment-templates/:name/bindings/:kind` |
 | environment_template.update | `PATCH /api/v1/environment-templates/:name` |
+| github_account.claim | `POST /api/v1/me/github-accounts` |
+| github_account.confirm | `POST /api/v1/github-accounts/:id/confirm` |
+| github_account.remove | `DELETE /api/v1/me/github-accounts/:id`, or `DELETE /api/v1/github-accounts/:id` by a people manager |
 | installation.read | `GET /api/v1/installation` |
 | manifest.activate | `POST /api/v1/applications/:name/versions/:digest/activate` |
 | manifest.read | `GET /api/v1/applications/:name/versions` |

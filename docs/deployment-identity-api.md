@@ -117,7 +117,8 @@ Every refusal answers 400 `invalid_grant` with no detail, so a caller learns not
 the audit record does not. Every request of a trusted repository counts toward its limit, 60 a
 minute, refused or not. Past it the answer is 429 `slow_down`, as for the token endpoint's other
 grants, and at most one refusal a minute per repository on each node is a row; the rest are
-counted. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
+counted. So is a run of a GitHub account linked to nobody: one a repository and account each ten
+minutes is a row, which a person claims the account from, and the rest are counted. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
 `invalid_target`.
 
 **What is recorded.**
@@ -133,5 +134,90 @@ counted. A request that is not such an exchange answers `invalid_client`, `inval
   sample of key and repository ids
   ([D-39](adr/0039-audit-record-of-platform-decisions.md), as D-110 amends it).
 
-A GitHub account is linked to a person in a later part of step 5. Until then every exchange is
-refused as `actor_unknown`, and those rows are what a person will claim their account from.
+## GitHub accounts
+
+A run is attributed to the person its GitHub account is linked to. Linking takes two people, and
+nobody types an id or a login: the person claims the account from one of their own refused runs,
+whose id and login GitHub signed, and a people manager who is not them confirms it. A login is
+whatever its owner chose, so the people manager is shown the run itself, and whether someone else
+claims the same account, and checks with the person outside EHOS. A bot's account, a login ending
+in `[bot]`, is never offered or linked. Only a confirmed link holds the account, so a claim cannot
+block a colleague's. Each step is recorded as `github_account.claim`, `.confirm` or `.remove`.
+
+The runs one may claim from are those of the applications one may deploy anywhere in them: a
+refused run names only its application, since its environment is decided later.
+
+| Call | Needs | Answer |
+| --- | --- | --- |
+| `GET /api/v1/me/github-accounts` | a person | 200 `{"accounts": [account], "claimable": [run]}`: one's accounts, and the exchanges of the last week refused as `actor_unknown` in the applications one may deploy, one per account, at most 20 |
+| `POST /api/v1/me/github-accounts` with `{"exchange": id}` | a person, and a claimable exchange | 201 `{"account": account}`; 422 `not_claimable` |
+| `DELETE /api/v1/me/github-accounts/:id` | the account's person, or a people manager | 200 `{"account": account}` with `removed_at` |
+| `GET /api/v1/github-accounts` | `ehos.people.manage` | 200 `{"accounts": [account with "person": {"id", "email"}, "run" and "contested"]}`, the claims waiting, the oldest first: `run` is what GitHub signed of the run it was claimed from (repository, ref, event, commit and the run's page on GitHub), and `contested` says another person claims the same account |
+| `POST /api/v1/github-accounts/:id/confirm` with `{"github_id": id}` | `ehos.people.manage`, not the account's person | 200 `{"account": account}`; 409 `changed` when the claim is no longer the one shown, `self` for one's own, `already_linked` when another person has the account |
+| `DELETE /api/v1/github-accounts/:id` | the account's person, or `ehos.people.manage` | 200 `{"account": account}` |
+
+A run is `{"exchange", "github_id", "login", "repository", "ref", "event_name", "sha", "run_url",
+"at"}`, what GitHub signed of it, `run_url` its page on GitHub.
+
+An account is `{"id", "person_id", "github_id", "login", "claimed_at", "confirmed_at",
+"confirmed_by_id", "removed_at"}`. Once an account is removed, its next run is refused.
+
+## What the credential may call
+
+A pipeline's credential is admitted only on these routes, each also open to a person's credential
+as before:
+
+| Route | What the pipeline does with it |
+| --- | --- |
+| `POST /api/v1/environments` with `"type": "ephemeral"` | makes an ephemeral environment of its application from a template |
+| `POST /api/v1/environments/:name/extend` | extends one |
+| `DELETE /api/v1/environments/:name` | removes one, with its name as `confirm` |
+| `GET /api/v1/environments/:name` | reads one |
+| `POST /api/v1/deployments`, `POST /api/v1/deployments/preview` | deploys a candidate there, or previews it |
+| `GET /api/v1/applications/:name/environments/:environment/deployments` | follows its deployments there |
+| `GET /api/v1` | what this EHOS offers |
+
+On every one of them, an environment that is not an ephemeral one of its application is no
+environment to it: its name answers `not_found`, the same as a name that is no environment's, so
+it learns no other's. It may read them from its first run, before any exists. The deprecated `/api/…`
+paths of the same routes admit it too, until 0.6 removes them.
+
+Every other route of `/api/v1` answers 403 `deployment_identity`, and the refusal is an `api.call`
+row naming the identity and the person it acts for, at most 60 a minute of one credential and 60
+of all its identity's; past them it is refused all the same, unrecorded. At `/oauth` it is no
+person's.
+
+**The names it makes.** Environment names are the installation's, one each, so a pipeline makes
+only names that start with its application's name and a dash, `ledger-pr-12` for `ledger`
+(`name_not_its_own` otherwise): whether a name is taken then tells it only of its own
+application's.
+
+**Two locks.** The router admits it on those routes alone. On them, `Ehos.Authority` allows a
+deployment identity only `ehos.application.deploy`, and `ehos.application.register` for a first
+deployment's authority (D-52), only on its application and in its application's ephemeral
+environments, and only while the person it acts for holds the same there. Its scopes are those
+environments alone, so none contains production or another application.
+
+**Checked on each call.** The identity, its trust, its person and the GitHub account the credential
+names are read together, then the person's `ehos.application.deploy` on the application. It is
+refused at once, 401 `revoked` and recorded, when:
+
+- its trust is removed;
+- its person is disabled;
+- the GitHub account is unlinked;
+- the person no longer holds `ehos.application.deploy` there.
+
+It is limited to 600 calls a minute per credential, since every job of a repository acts as one
+identity, and to 2400 a minute per identity, so fresh credentials do not multiply it without end.
+Every job of a repository shares those, and the 60 exchanges a minute: one job that loops can make
+its siblings wait a minute, which is the cost of counting per repository.
+
+A trust removed, or a person unlinked, while a call is already deciding does not stop that call:
+the check is the call's first step, and the next call is refused.
+
+**What it leaves.**
+
+- A deployment it makes has `deployed_by` = the person and `deployed_through` = the identity.
+- An ephemeral environment it makes is the person's.
+- Every row it causes names the identity as its actor and the person as `on_behalf_of`.
+- Four eyes then keeps that person from approving the candidate's promotion (D-105).

@@ -2,9 +2,94 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-24](../../adr/0024-identity-issued-by-ehos.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-44](../../adr/0044-issuer-publishes-credential-metadata.md)
+**Records:** [D-24](../../adr/0024-identity-issued-by-ehos.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-44](../../adr/0044-issuer-publishes-credential-metadata.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#41-who-can-act).
+EHOS is the only issuer of identity for what it runs ([D-24](../../adr/0024-identity-issued-by-ehos.md)). A principal proves who it is
+and what it may do with a **credential**: a token EHOS signs, which the receiver checks with EHOS's
+public key and without asking EHOS. That is what lets an application go on deciding while EHOS is
+down, until the credentials it holds expire: nobody can sign in or renew one meanwhile.
+
+## What a credential says
+
+A credential ([D-33](../../adr/0033-credential-format-and-keys.md)) names:
+
+- **who**: the principal's id;
+- **for what**: exactly one audience, either one application in one environment, or EHOS's own API;
+- **what it may do there**: for an application, the capabilities the principal's role bindings
+  grant in that application and environment, worked out when it is issued; for EHOS's API, none,
+  because EHOS decides each call from its own database
+  ([where a permission stops something](enforcement-points.md));
+- **until when**: ten minutes after it was issued.
+
+Roles never appear in it, only the capabilities they grant. EHOS never issues a credential for an
+application that grants nothing there, and records every credential it issues or refuses, without
+the token itself.
+
+A credential is renewed rather than kept. A browser session and `ehosctl` ask EHOS for a new one as
+the last runs out, and each new one is decided again from the person's role bindings in force
+([signing in to an application](application-sign-in.md)). Ten minutes from when EHOS issued it is
+therefore how long a removed role binding may still be honoured by an application whose clock
+agrees with EHOS's. One whose clock lags honours it longer by as much as the lag; a lag of more than
+five minutes refuses a fresh credential at first and then honours it past fifteen minutes. An
+issued credential is never revoked: it is outlived.
+
+## The keys
+
+One key signs every credential EHOS issues, and the ID tokens of its sign-ins. It is generated in
+the installation when EHOS is first installed, unless the installation brings its own, kept across
+upgrades, and mounted into the governance plane alone; the operator cannot read it. It is kept as a
+secret of the cluster, so whoever may read the cluster's secrets in EHOS's namespace holds it too:
+the installation administrator, with the cluster's own access, among them.
+
+EHOS publishes the public half of each key it holds, and a description of what it issues, at
+addresses an application reads from EHOS's own origin ([D-44](../../adr/0044-issuer-publishes-credential-metadata.md)). The trust anchor is that
+origin's certificate. A second key may be published beside the first while it is rotated, by hand,
+in steps that each restart the governance plane.
+
+## Who checks a credential
+
+- **An application** checks it with `eh_os_contract_auth`, from eh-os-contract
+  ([D-34](../../adr/0034-verifier-in-ehos-contract.md)). The library keeps the last good keys in the application's own database, fetches
+  them again every five minutes, and early when a credential names a key it does not know. A failed
+  fetch keeps the old keys; an application that has never had keys refuses everything. Whether a
+  capability allows a call is then decided inside the application's engine, before the command
+  runs ([D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
+- **EHOS's API** checks it the same way with its own key, then reads who the principal is and what
+  they hold from its database.
+
+What runs today departs from this: the library does not yet read the lifetime EHOS publishes, and
+bounds a credential by a fifteen-minute limit of its own ([D-44](../../adr/0044-issuer-publishes-credential-metadata.md)).
+
+## What the key reaches
+
+Whoever holds the signing key can issue a credential for any principal, any application and any
+capability, and every application accepts it. The governance plane holds it, so a compromised
+governance plane can speak to any application as any person
+([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)),
+and so can anyone who reads the key from the cluster. Nothing contains that yet;
+[the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md) says what else
+such a governance plane reaches.
+
+A key that leaks is replaced by rotating it. The rotation the chart describes keeps the old key
+published until one credential's lifetime after the new one is in use, and an application drops it
+only at its next fetch after that, or never while it cannot reach EHOS. A leaked key is dropped
+at once instead, as the chart's README says
+([when the signing key has leaked](../../../deploy/charts/ehos/README.md#when-the-signing-key-has-leaked)).
+
+## How other principals prove who they are
+
+- **A person** signs in through EHOS, in a browser or from `ehosctl`.
+- **A workload principal** proves itself with a private key of its own, which the operator makes
+  for it and gives to it alone; the governance plane knows only the public half.
+- **A deployment identity** presents a token GitHub Actions signed for its run.
+
+Each then holds a credential of the same kind, ten minutes long, for EHOS's API
+([who can act](principals.md)). What runs today departs from this for a deployment identity: its
+credential is issued, but EHOS's API does not admit it yet.
+
+## Where the detail is
+
+The claims, the key's rotation and the published documents: [D-33](../../adr/0033-credential-format-and-keys.md), [D-44](../../adr/0044-issuer-publishes-credential-metadata.md), and the
+chart's README.
 
 Part of [Authority](../authority.md).

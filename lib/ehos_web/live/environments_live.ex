@@ -338,6 +338,11 @@ defmodule EhosWeb.EnvironmentsLive do
       "There is no template of that name, or the installation has no default template. " <>
         "Templates are kept on the Templates page."
 
+  def refusal(:name_not_its_own),
+    do:
+      "A pipeline names the environments it makes after its application: " <>
+        "<application>-<anything>, such as ledger-pr-12."
+
   def refusal(:not_ephemeral),
     do: "Only an ephemeral environment that belongs to an application expires and is extended."
 
