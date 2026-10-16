@@ -4,7 +4,55 @@
 
 **Records:** [D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md), [D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#57-how-the-platform-itself-is-operated).
+`ehosctl` is one tool for two kinds of work
+([D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
+Most of what it does goes through EHOS, as the person signed in. Making a server and installing EHOS
+cannot, because EHOS is not there yet. The two never mix: each command belongs to one plane, and
+the boundary is checked in ehos-tools' tests.
+
+## The governed plane
+
+A **governed plane** command calls EHOS's API, or an application's own routes, with the credential
+of the person signed in. EHOS decides and records each call as it does the same action in the
+console, so the terminal is no back door. A route of EHOS's API names the command that calls it in
+[ehosctl.md](../../ehosctl.md), and a test holds that page to the router.
+
+A person signs in from the terminal through EHOS, as a public client, with a fresh password each
+time ([D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)).
+What `ehosctl` keeps is a renewal, never a long credential: each ten-minute credential is decided
+again from the person's role bindings when it is renewed. The console lists each terminal signed in,
+and it can be signed out from there.
+
+Machines never sign in this way. A deployment from CI will carry an identity of its own
+([operation's deployment identity](../operation/deployment-identity.md)).
+
+## The platform plane
+
+A **platform plane** command acts with the cloud's, the server's or the cluster's own access: making
+or resizing the server, opening the tunnel to it, installing and upgrading EHOS. It works while EHOS
+is down, holds no credential of EHOS's, and never reaches an application's data
+([installation and upgrade](installation-and-upgrade.md)).
+
+The two planes keep their state apart: the governed plane its sign-ins, the platform plane each
+server's state. They share only the installation's name.
+
+A few commands touch neither: making a new application from the application template, and listing
+the installations `ehosctl` knows.
+
+## What holds
+
+- Whatever a person may do through EHOS, they do the same way in the console and in the terminal,
+  decided and recorded once.
+- Nothing on the platform plane needs EHOS to be up, and nothing on it bypasses EHOS to reach an
+  application.
+
+What runs today departs from this: reaching an application's database or port through EHOS is
+decided but not built, and a few routes of EHOS's API have no command yet;
+[ehosctl.md](../../ehosctl.md) names each.
+
+## Where the detail is
+
+The commands: [ehosctl.md](../../ehosctl.md) and ehos-tools'
+[`ehosctl` documentation](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl).
 
 Part of [Platform and ecosystem](../platform.md).

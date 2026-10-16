@@ -33,35 +33,30 @@ concepts:
     badge: built
     records: [D-72, D-91, D-92]
     stages: [7, 13]
-    legacy: where-the-pieces-physically-are
   releases-and-compatibility:
     area: platform
     title: Releases and compatibility
     badge: built
     records: [D-78, D-91, D-95]
     stages: [13]
-    legacy: how-ehos-is-delivered
   installation-and-upgrade:
     area: platform
     title: Installation and upgrade
     badge: built
     records: [D-77, D-79, D-83, D-84, D-92]
     stages: [10, 13]
-    legacy: how-ehos-is-delivered
   ehosctl-planes:
     area: platform
     title: "`ehosctl` and its two planes"
     badge: built
     records: [D-87, D-89]
     stages: [7, 13]
-    legacy: 57-how-the-platform-itself-is-operated
   application-template:
     area: platform
     title: The application template
     badge: built
     records: [D-51, D-56]
     stages: [6]
-    legacy: where-the-pieces-physically-are
 
   # The agreement
   contract-origin:
