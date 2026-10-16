@@ -19,6 +19,8 @@ decides, and is not recorded, as a request `Plug.Parsers` cannot decode is not.
 2026):* a manifest submission from a caller who may register no application is refused before its
 document is read, and its row keeps nothing from it.
 
+*Amended by [D-110](0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md) (accepted, 16 October 2026):* an exchange of a GitHub Actions token refused before its repository is known to be trusted, which anyone can send, is counted rather than recorded row by row: each governance node inserts one row a minute per reason, with the count and a bounded sample.
+
 ## Context and problem statement
 
 [D-24](0024-identity-issued-by-ehos.md) says every decision is audited, refusals as carefully as
