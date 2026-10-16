@@ -1,5 +1,5 @@
 <!-- title: From what was agreed to what is recorded -->
-<!-- desc: The process owner agrees what a contract says; nothing records that yet. Inside the application, the engine records each fact in the application's own log with the contract's version, and conformance compares the contract with that log. The pipeline generates the application manifest from the contract, and EHOS's governance plane reads only that manifest and keeps its own audit record of every decision it takes. -->
+<!-- desc: The process owner agrees what a contract says; nothing records that yet. Inside the application, the engine records each fact in the application's own log with the contract's version, and conformance compares the contract with that log. The pipeline generates the application manifest from the contract, and EHOS's governance plane reads only that manifest and keeps its own audit record of the decisions it takes. -->
 <!-- words: process owner, contract, fact, conformance, application manifest, governance plane, audit record -->
 <!-- technical: ehos.manifest -->
 <!-- verbs: agrees, records, compares, reads, generates -->
@@ -83,7 +83,7 @@
   <rect id="agreement-facts" class="n-store" x="320" y="232" width="140" height="72" rx="6"/>
   <text class="name" x="390" y="260" text-anchor="middle">Facts</text>
   <text class="sub" x="390" y="278" text-anchor="middle">the application's log</text>
-  <text class="sub" x="390" y="292" text-anchor="middle">only added to</text>
+  <text class="sub" x="390" y="292" text-anchor="middle">written with each change</text>
 
   <!-- Conformance -->
   <rect class="knock" x="540" y="232" width="140" height="72" rx="6"/>

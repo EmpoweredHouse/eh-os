@@ -40,11 +40,11 @@ grants, not a contract version ([D-105](../../adr/0105-production-is-reached-onl
 grants, a new rule or a new promise, reaches production with an approval that does not show it.
 
 The records also differ on when a version would be approved: before anything is built, at the
-workshop ([D-06](../../ADR.md#d-06)), or at promotion, after a trial. Neither is built.
+workshop ([D-06](../../ADR.md#d-06)), or at promotion, after a trial ([G-17](../../ADR.md#g-17)). Neither is built.
 
 ## Where the detail is
 
-How a version is computed and recorded: eh-os-contract's own documentation. Why an approval has no
+How a version is computed and recorded: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). Why an approval has no
 store yet: [G-17](../../ADR.md#g-17).
 
 Part of [The agreement](../agreement.md).

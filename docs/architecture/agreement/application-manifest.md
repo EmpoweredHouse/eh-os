@@ -1,8 +1,8 @@
 # The application manifest
 
-**Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-32](../../adr/0032-application-manifest.md), [D-38](../../adr/0038-manifest-schema-and-digest.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)
+**Records:** [D-32](../../adr/0032-application-manifest.md), [D-38](../../adr/0038-manifest-schema-and-digest.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)
 
 **Known gaps:** [G-17](../../ADR.md#g-17)
 
@@ -20,13 +20,14 @@ application is deployed, or alone, to register a version ahead of a deployment.
 ## What EHOS does with it
 
 - **Reads it strictly.** A key it does not know, a name too long, a label with control characters,
-  or a document too large is refused, with every reason, before anything is stored ([D-38](../../adr/0038-manifest-schema-and-digest.md),
+  or a document too large is refused, with its reasons, before anything is stored ([D-38](../../adr/0038-manifest-schema-and-digest.md),
   [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md)).
 - **Gives it two identities.** EHOS computes them itself, from a canonical form, and never takes them
   from the sender ([D-38](../../adr/0038-manifest-schema-and-digest.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)):
   - the **manifest digest**, of the whole document, which names the version;
-  - the **authority digest**, of only what grants: the application's name, its capabilities and its
-    roles. Two versions that grant the same share it, whatever else changed.
+  - the **authority digest**, of its authority as a review shows it: the application's name, its
+    capabilities and its roles, with their labels. Two versions that differ only in what the
+    workload runs with, its ports, its health or its database, share it.
 - **Keeps every version.** A version is never deleted, so the record keeps naming what was in force.
 - **Puts one version in force in each environment.** A deployment puts its manifest's version in
   force with it; a version can also be put in force alone. What a credential grants in that
@@ -39,21 +40,28 @@ Submitting a version needs `ehos.application.register` on the application, or on
 platform for a new application. Putting a version in force needs it in that environment, and so does
 a deployment whose authority digest differs from the one in force, a first one included. The
 application's administrators and the administrator of the whole platform hold it; the platform
-operator role does not.
+operator role does not, and a pipeline holds it in its application's ephemeral environments while
+its person does. A deployment that keeps the authority digest stores its version and puts it in
+force with `ehos.application.deploy` alone.
 
 In production, a deployment comes only by promotion, approved by the process owner
 ([promotion](../operation/promotion.md)). Putting a version in force without a deployment needs only
 `ehos.application.register`, in production too: it changes what is granted, not the code, and D-105
 leaves it so.
 
+## What stays interim
+
+D-52 and D-105 name how what runs departs from the target, in which the image is booted and checked
+against the manifest before a promotion: until then, nothing checks that a manifest describes the
+image beside it, and the pipeline publishing both from one commit is the only guard.
+
 ## What EHOS cannot check
 
 - **Who wrote it.** A manifest written by hand is accepted as one generated, if it is valid.
-- **That it matches the image.** The pipeline publishes both from one commit; EHOS records the
-  image's digest and both of the manifest's, and checks nothing between them ([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). Promotion
-  approves that pair as it is ([what stays interim](../operation/promotion.md#what-stays-interim)).
-- **What it informs.** The contracts it was made from and the engine's version are carried for
-  people to read, and decide nothing.
+- **That it matches the image.** EHOS records the image's digest and both of the manifest's, and
+  checks nothing between them ([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)); promotion approves that pair as it is.
+- **What it informs.** The engine's version, and the contracts it was made from when a manifest
+  names them, are carried for people to read, and decide nothing.
 
 ## Where what runs falls short
 
@@ -67,8 +75,8 @@ leaves it so.
 
 ## Where the detail is
 
-Its schema, versions and refusals: [manifest.md](../../manifest.md),
-[refusals.md](../../refusals.md). Registering and putting a version in force:
+Its schema, versions, submitting one and its refusals: [manifest.md](../../manifest.md),
+[refusals.md](../../refusals.md). Listing, reviewing and putting a version in force:
 [versions-api.md](../../versions-api.md).
 
 Part of [The agreement](../agreement.md).

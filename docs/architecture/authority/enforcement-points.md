@@ -57,10 +57,9 @@ stale one is honoured ([G-20](../../ADR.md#g-20)).
 Every change EHOS decides is recorded in its audit record, allowed or refused, but for a fault that
 answers with an error before its row is written
 ([#57](https://github.com/EmpoweredHouse/eh-os/issues/57),
-[#518](https://github.com/EmpoweredHouse/eh-os/issues/518)), and so are the reads
-it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). EHOS's own role can add to that record and never
+[#518](https://github.com/EmpoweredHouse/eh-os/issues/518)). So are the reads it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). EHOS's own role can add to that record and never
 change it; the database's owner still can, and nothing would show it ([G-21](../../ADR.md#g-21)), and every start
-of EHOS's image runs as that owner ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)).
+of a governance plane pod runs its migrations, from the same image, as that owner ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)).
 
 Some refusals are recorded elsewhere, or not at all:
 

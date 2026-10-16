@@ -15,8 +15,8 @@ own code to the contract, what other people and systems read, and what EHOS read
   and query that the application's own code must implement. They are never files, so they cannot
   be edited.
 - **The checks.** A contract that breaks its own rules, or reaches into another's, does not compile.
-- **The tests.** Each scenario of a contract becomes a test, and property tests run every history
-  the contract allows against the code.
+- **The tests.** Each scenario of a contract becomes a test, and property tests try histories the
+  contract allows against a unit's code, where the application writes them.
 
 Generated and written code are kept apart: the code a person writes implements what was generated,
 and a decision is written to pass its scenarios ([D-11](../../ADR.md#d-11)).
@@ -26,9 +26,10 @@ and a decision is written to pass its scenarios ([D-11](../../ADR.md#d-11)).
 Computed from the compiled contract while the application runs:
 
 - **its API's description**, as OpenAPI, and the facts it publishes, as AsyncAPI;
-- **the model and its graph**, for tools that draw the process;
-- **renderings for people**: pages for developers, and pages for the process owner in their own
-  words.
+- **the model and its graph**, for tools that draw the process.
+
+The contract is also written as pages when a developer asks for them: for developers, and for the
+process owner in their own words.
 
 The routes a command, a query and a recording are reached at are derived from the contract too.
 
@@ -53,13 +54,14 @@ specifications with its manifest yet, which is the verification a promotion stil
 ## Where what runs falls short
 
 - **Regenerating is not checked in an application.** Nothing derived is committed, so there is
-  nothing to compare, and nothing tests that the generator gives the same output twice.
+  nothing to compare; eh-os-contract can check its pages are current, and an application from the
+  template does not ask it to.
 - **The application template does not serve the API descriptions**; an application that wants them
   mounts eh-os-contract's web package itself.
 
 ## Where the detail is
 
-The generator and its outputs: eh-os-contract's own documentation. What the pipeline runs:
+The generator and its outputs: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). What the pipeline runs:
 [the application template](../platform/application-template.md).
 
 Part of [The agreement](../agreement.md).

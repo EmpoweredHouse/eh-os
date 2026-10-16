@@ -63,7 +63,7 @@ engine, from the credential ([where a permission stops something](../authority/e
 
 ## Where the detail is
 
-The contract's language: eh-os-contract's own documentation. The manifest it becomes:
+The contract's language: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). The manifest it becomes:
 [manifest.md](../../manifest.md).
 
 Part of [The agreement](../agreement.md).

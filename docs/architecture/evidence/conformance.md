@@ -7,7 +7,7 @@
 **Gaps:** [G-7](../../ADR.md#g-7), [G-12](../../ADR.md#g-12), [G-18](../../ADR.md#g-18)
 
 **Conformance** is the comparison of what a contract declared with what the application's log shows
-happened. It is the product: nothing reads the implementation, only the agreement and the record of
+happened. It is the product: nothing reads the implementation, only the contract and the record of
 what was done ([D-05](../../ADR.md#d-05)). A breach found at run time is a finding for a person, never a red build
 ([D-06](../../ADR.md#d-06)).
 
@@ -28,13 +28,13 @@ For a contract or a process, over a period, from the application's own database:
 - **for a process**: each run, how long it took against its deadline, and each promise as kept,
   broken, still open, or suspended because an outside system it depends on was down.
 
-Each report says which version of the contract the facts came from and which version of the engine
-computed it, so two reports can be told apart ([G-12](../../ADR.md#g-12)).
+Each report says which version of the engine computed it, and a contract's report which versions of
+the contract its facts came from, so two reports can be told apart ([G-12](../../ADR.md#g-12)).
 
 ## Where it runs
 
-Inside the application, in its own runtime, reading only its own database: a command prints it, and
-eh-os-contract's web package can serve it. Nothing schedules it or keeps a report.
+Inside the application, in its own runtime, reading only its own database: a developer's command prints
+it, and eh-os-contract's web package can serve it from the running application. Nothing schedules it or keeps a report.
 
 ## Where what runs falls short
 
@@ -42,10 +42,10 @@ eh-os-contract's web package can serve it. Nothing schedules it or keeps a repor
   reads nor draws it
   ([#567](https://github.com/EmpoweredHouse/eh-os/issues/567),
   [#202](https://github.com/EmpoweredHouse/eh-os/issues/202)).
-- **One report per application, at its own engine's version.** A view across a company's
+- **One report per contract or process, at its application's engine's version.** A view across a company's
   applications would need their versions reconciled, and an engine inside EHOS would need their data
   to cross to it, which it must not ([G-18](../../ADR.md#g-18)).
-- **What never started cannot be seen.** The log cannot say which runs should exist; something
+- **What never started cannot be seen.** The application's log cannot say which runs should exist; something
   outside the application would have to ([G-7](../../ADR.md#g-7)).
 - **How often it raises a false alarm** has not been measured on a real log.
 
@@ -54,7 +54,7 @@ The word is used for one more thing, the OpenID conformance suite that tests EHO
 
 ## Where the detail is
 
-The report and its states: eh-os-contract's own documentation. The drift it is meant to catch:
+The report and its states: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). The drift it is meant to catch:
 [TESTING.md](../../TESTING.md).
 
 Part of [Evidence](../evidence.md).

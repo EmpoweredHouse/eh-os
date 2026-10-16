@@ -14,26 +14,39 @@ its own log. Whom a finding is for is declared with each process; delivering it 
 ## How it holds together
 
 - **Two records, kept apart.** EHOS keeps its decisions; each application keeps what happened in
-  it. Neither reads the other's ([D-03](../ADR.md#d-03)).
-- **A record is written with what it records.** An allowed change and its row are one transaction,
-  in EHOS and in an application, so neither stands without the other ([D-39](../adr/0039-audit-record-of-platform-decisions.md)).
+  it, and its own decisions on calls to it. Neither reads the other's ([D-39](../adr/0039-audit-record-of-platform-decisions.md), [D-34](../adr/0034-verifier-in-ehos-contract.md)).
+- **A record is written with what it records.** In EHOS an allowed change and its row are one
+  transaction ([D-39](../adr/0039-audit-record-of-platform-decisions.md)); in an application a fact and the change that produced it are one
+  ([D-03](../ADR.md#d-03)), and the decision to let the call in is a row written before it ([D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
 - **Refusals are records too.** EHOS records what it refuses as well as what it allows, and an
-  application records each call it refuses ([D-39](../adr/0039-audit-record-of-platform-decisions.md), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
-- **The comparison reads the agreement and the log, never the code** ([D-05](../ADR.md#d-05)). It keeps "never
+  application records each decision on a caller whose credential it verified, refusals included
+  ([D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
+- **The comparison reads the contract and the application's log, never the code** ([D-05](../ADR.md#d-05)). It keeps "never
   happened" apart from "not yet" and from "failing" ([D-13](../ADR.md#d-13)).
 - **A finding goes to a role, never a build.** Each process names the role accountable for it
   ([D-06](../ADR.md#d-06), [D-18](../ADR.md#d-18)).
-- **What runs keeps running.** When a part of EHOS stops, running applications keep serving and only
-  changes stop ([D-14](../ADR.md#d-14)).
+- **What runs keeps running.** When the governance plane, the operator or OpenBao stops, running
+  applications keep serving; a person already signed in keeps working until their credential
+  expires, and signing in and every change stop ([D-14](../ADR.md#d-14)).
 
 ## What it does not protect against
 
 - **A record rewritten.** EHOS's running server can only add to its audit record, but the database's
-  owner can rewrite it, and nothing would show it ([G-21](../ADR.md#g-21)); every start of EHOS's image runs as that
-  owner ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)).
+  owner can rewrite it, and nothing would show it ([G-21](../ADR.md#g-21)); every start of a governance plane pod runs
+  its migrations, from the same image, as that owner ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)).
 - **What the cluster does.** No installation keeps the cluster's audit log, so a change made there,
   outside EHOS, is recorded nowhere ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
-- **A loss.** Nothing backs up EHOS's database or an application's; a lost server is a lost record.
+- **Rows added in someone's name.** EHOS's running server may add any row, so whoever runs code in
+  it can record an act under any person.
+- **A person's data kept for good.** EHOS keeps every person's address and every act of theirs, and
+  has no way to erase them; an application can erase a person's personal fields from its facts
+  ([#570](https://github.com/EmpoweredHouse/eh-os/issues/570)).
+- **An application's log rewritten.** Its triggers refuse the running code, but every start runs the
+  application's migrations, from its own image, as the schema's owner, who can drop them; so can
+  anyone who may deploy it
+  ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
+- **A loss.** Nothing backs up EHOS's database or an application's yet
+  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); a lost server is a lost record.
 - **A breach nobody reads.** The comparison runs only when someone asks, inside the application, and
   nothing sends a finding to anyone.
 
@@ -53,5 +66,5 @@ falls short of a concept, its page says how.
 
 - Reading the audit record: [audit-api.md](../audit-api.md).
 - The failure modes and how each is tested: [TESTING.md](../TESTING.md).
-- The report and the application's log: eh-os-contract's own documentation.
+- The report and the application's log: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
 - What the agreement is: [The agreement](agreement.md).
