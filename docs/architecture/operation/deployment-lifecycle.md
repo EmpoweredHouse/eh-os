@@ -1,10 +1,74 @@
 # A deployment and its lifecycle
 
-**Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/527), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-53](../../adr/0053-stage-5-deploys-to-production-without-a-trial.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)
+**Records:** [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#deployment).
+A **deployment** is one image of an application, pinned by its digest, put into one environment with
+one version of its application manifest ([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). EHOS decides it in full before anything reaches
+the cluster, and the operator then makes it run. Its deployer is always a person: when a pipeline
+deployed it, the deployment also names the identity it came through.
+
+## How one is decided
+
+In one transaction, so that two deployments decided at once cannot both pass:
+
+- **Who.** The deployer holds `ehos.application.deploy` there, for the whole platform, the
+  application, or the application in that environment, and `ehos.application.register` too when
+  the manifest's authority differs from what is in force there, a first version included.
+- **Where.** An ephemeral environment takes only its own application. Production is refused: it is
+  reached by [promotion](promotion.md).
+- **What.** The image is pinned by digest; a registry the installation does not allow is refused
+  later, by the cluster, so its workload never starts. Each need of
+  [`ehos.yaml`](ehos-yaml.md) is met or the deployment is refused: a database by a resource binding,
+  every secret by a value. Its names, addresses and cluster objects are free, and its database stays
+  where it was.
+
+Then the manifest's version is put in force and the deployment is recorded, `pending`, with
+everything the operator needs to make it. The decision is recorded, allowed or refused.
+
+## Its states
+
+- **pending → activating** once its object is written to the cluster, or **failed** if the cluster
+  refuses it.
+- **activating → active** once its workload is available; the deployment it replaces becomes
+  **superseded**, and any promotion waiting on that one is withdrawn. A pending deployment overtaken
+  by a later one is superseded too.
+- **activating → failed** only when the operator marks its rollout stalled ([D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)).
+- **withdrawn**, from pending, activating or active, when its ephemeral environment is taken down
+  ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).
+
+The governance plane learns of each move by asking the cluster every few seconds; it does not watch
+([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)). State moves are kept on the deployment; decisions are in the record.
+
+## When a rollout fails
+
+The operator keeps the last workload that was available. When a new one stalls, it puts that one
+back and marks the deployment's object, and EHOS then marks the deployment failed and leaves the
+object alone ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)). The previous version keeps serving.
+
+At each start, a workload's migrations run first, as its schema's owner role, and in an ephemeral
+environment its seed after them ([ephemeral environments](ephemeral-environments.md)).
+
+## What stays interim
+
+The target lifecycle has two more states, **verifying** and **verified**, in which D-16's build
+stage boots a candidate in a throwaway environment and checks it serves what its manifest declares
+([D-16](../../ADR.md#d-16)). Until that exists, a candidate is any deployment running in an ephemeral environment of its
+application, and promotion trusts the trial ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+
+## Where what runs falls short
+
+- **A deployment can stay active while nothing runs**: after a later one that adds a database
+  stalls, the operator scales the workload to nothing ([#108](https://github.com/EmpoweredHouse/eh-os/issues/108)).
+- **Nothing withdraws an application from production**
+  ([#537](https://github.com/EmpoweredHouse/eh-os/issues/537)).
+- **A full database instance stalls a deployment without saying why**
+  ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)).
+
+## Where the detail is
+
+The calls, the states and the refusals: [deployments-api.md](../../deployments-api.md),
+[refusals.md](../../refusals.md).
 
 Part of [Operation](../operation.md).

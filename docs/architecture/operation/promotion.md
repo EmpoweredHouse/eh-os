@@ -1,10 +1,92 @@
 # Promotion to production
 
-**Maturity:** [Building](../../plans/stage-8-environments-and-promotion.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/527), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
+**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#55-how-a-change-reaches-production).
+**Known gaps:** [G-16](../../ADR.md#g-16), [G-17](../../ADR.md#g-17)
+
+Production is reached only by **promotion**, an application's first version included ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). A
+change is deployed to an ephemeral environment of its application first. What runs there is a
+**candidate**, and a promotion takes that same image, by its digest, and that same manifest to a
+production environment once the application's process owner has approved it. A deployment straight
+to production is refused.
+
+## A candidate
+
+A candidate is a deployment that is running in an ephemeral environment that belongs to its
+application. Its data is on a resource that serves non-production, the chart's `trial` instance by
+default ([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)), so trying it touches nothing of production's.
+
+## A promotion
+
+A promotion is a record of its own, with its own states: requested, then approved, refused or
+withdrawn.
+
+1. **Requested** by a person who may deploy the application in that production environment. A
+   pipeline and an agent cannot request one. The request names the candidate and the production
+   environment and records the digest and the manifest. It is refused, with the reasons, when
+   production would refuse that deployment today, the authority it needs aside. A newer request
+   for the same environment withdraws the older one.
+2. **Approved** by a person holding `ehos.release.approve` in that production environment: the
+   process owner role, bound on the application, on that environment or on the whole platform, or
+   the administrator role. Approving decides the deployment to production again, in full: the same digest
+   and manifest, the collision checks with what production runs now, production's own secrets. If
+   the candidate's authority differs from what production has in force, an application's first
+   promotion included, the approver must also hold `ehos.application.register`. The requester must still be able to deploy.
+3. **Refused**, with a reason, by the same people; or **withdrawn** by the requester, by anyone who
+   may deploy there, or by EHOS when its candidate is no longer running.
+
+Each step is recorded under the person who took it, EHOS's own withdrawals under no person, and the
+approval with the deployment it made.
+
+## Four eyes
+
+By default, neither the person who deployed the candidate nor the one who requested the promotion
+may approve it. A pipeline's deployment counts as the person it acted for
+([a deployment's own identity](deployment-identity.md)). An installation may turn this off where it
+is installed; each approval records whether four eyes was on, and whether the approver was the
+deployer or the requester.
+
+Four eyes counts people, not who wrote the code: a run of a pipeline counts as the person who
+started it. A secret the candidate uses, set in its environment or its environment template by someone else,
+makes them its deployer, so
+the original deployer could then approve it
+([#559](https://github.com/EmpoweredHouse/eh-os/issues/559)).
+
+## What is not a promotion
+
+Two changes reach production without one ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)):
+
+- **rotating a secret**, which keeps the promoted image and changes only a value
+  ([secrets](secrets.md));
+- **activating a version of the application manifest without a deployment**, which changes what the
+  application's roles grant, not its code, and needs `ehos.application.register`.
+
+A rollback is a promotion, of a candidate made from the earlier version.
+
+## What stays interim
+
+D-105 names how what runs departs from the target, which is D-16's build stage ([D-16](../../ADR.md#d-16)):
+
+- **A promotion trusts the trial, not a verification.** Nothing checks that the running image serves
+  what its manifest declares; the approval page says so.
+- **The collision check covers what exists.** A reader left on a version no longer produced needs the
+  dependency graph, which does not exist yet ([G-16](../../ADR.md#g-16)).
+- **An approval is of a deployment's digest and authority**, not of a version of a contract, which
+  has no lifecycle of its own yet ([G-17](../../ADR.md#g-17)).
+- **A rollback takes the full path**, through an ephemeral environment and an approval.
+
+## Where what runs falls short
+
+- **`ehosctl` cannot request or approve a promotion yet**; the console and EHOS's API do
+  ([EmpoweredHouse/ehos-tools#246](https://github.com/EmpoweredHouse/ehos-tools/issues/246)).
+- **The process owner role can be bound in a non-production environment**, where it approves nothing
+  ([#554](https://github.com/EmpoweredHouse/eh-os/issues/554)).
+
+## Where the detail is
+
+The calls, their states and refusals: [promotions-api.md](../../promotions-api.md). Who holds which
+platform role: [roles and capabilities](../authority/roles-and-capabilities.md).
 
 Part of [Operation](../operation.md).

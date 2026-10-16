@@ -2,7 +2,7 @@
 
 **Maturity:** [Built](../../evidence/stage-11.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-07](../../ADR.md#d-07), [D-37](../../adr/0037-principals-share-one-key.md), [D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)
+**Records:** [D-07](../../ADR.md#d-07), [D-37](../../adr/0037-principals-share-one-key.md), [D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)
 
 **Known gaps:** [G-3](../../ADR.md#g-3)
 
@@ -72,12 +72,16 @@ A **deployment identity** lets an application's pipeline deploy without a stored
 ([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)). A person who may both deploy the application and manage its role bindings trusts
 one GitHub repository; a run in it exchanges GitHub Actions' token for a credential. That credential
 acts for the person who started the run, whose GitHub account is linked to them: they claim it from
-one of their own refused runs, and a person who manages people, not they, confirms it. It reaches
-only the application's ephemeral environments, and only while that person may deploy there, so it
-never holds what they do not. How it deploys is [a deployment's own identity](../operation/deployment-identity.md).
+the refused runs their page lists, and a person who manages people, not they, confirms it. Nothing
+but that confirmation checks that the run was theirs. It reaches only the application's ephemeral
+environments, and only while that person, not disabled, may deploy the whole application, so it
+never holds what they do not
+([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)). How it deploys is
+[a deployment's own identity](../operation/deployment-identity.md).
 
-What runs today departs from this: the trust and the exchange are merged, but linking a GitHub
-account and admitting the credential to EHOS's API are not, so no pipeline deploys this way yet.
+What runs today departs from this outside EHOS only: `ehosctl`'s commands for it are in no release
+yet ([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)), and the application template's pipeline
+does not use one.
 
 ## What holds
 

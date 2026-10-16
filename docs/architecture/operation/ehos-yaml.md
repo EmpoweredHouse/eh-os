@@ -2,9 +2,75 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)
+**Records:** [D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#51-what-a-workload-asks-for).
+**Known gaps:** [G-1](../../ADR.md#g-1), [G-19](../../ADR.md#g-19)
+
+A workload says what it needs from the platform in one file in its repository, **`ehos.yaml`**. The
+file declares intent. It never grants anything and never names a hostname: each need is met, or
+refused, by people and mechanisms EHOS governs. What an application offers, its capabilities among
+it, does not belong here; that comes from its contract, through the application manifest.
+
+## What it declares
+
+- **A database**, of a kind EHOS knows.
+- **Secrets**, by name only. A value is never in the file.
+- **What it serves**: each entry a port, and whether it is public; and how its health is checked.
+- **Whether people sign in to it**, and which other applications' pages it calls.
+- **Whether it reads the people directory.**
+- **A seed**, the command that fills an ephemeral environment's data.
+
+The file is public. Anyone who reads the repository may read it, because it holds no value.
+
+## How it reaches EHOS
+
+A file is never sent on its own. At deploy, eh-os-contract's generator extends it into the
+application manifest, keeping every key and its value, and the deployment carries the two together
+([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). EHOS decides each deployment from what that copy says.
+
+## What EHOS does with each need
+
+| Need | What meets it | Refused when |
+| --- | --- | --- |
+| A database | The environment's resource binding for that kind, which a person who manages resources sets; EHOS gives the application its own schema there ([resources and schemas](resources-and-schemas.md)) | No resource binding is in force for it |
+| Secrets | Values people who manage the application's secrets set, in this environment or as its environment template's default ([secrets](secrets.md)) | A name has no value |
+| What it serves | An address under the installation's own name for each entry, reachable from outside only when the entry is public ([the operator](operator-and-cluster-objects.md)) | Its names or address would be too long, or are another application's |
+| People signing in | A client EHOS registers for it; pages of another application only once that application's side agrees, in a sign-in agreement ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)) | No public entry `web` serves its pages, or it names itself |
+| Reading the people directory | A workload principal EHOS makes for it, which reads only while a people agreement stands ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | — |
+| A seed | Run in an ephemeral environment only, after the migrations ([ephemeral environments](ephemeral-environments.md)) | Never: elsewhere EHOS leaves it out, and the operator refuses a deployment that carries one |
+
+EHOS's refusals here happen when the deployment is decided, before anything reaches the cluster; the
+operator's refusal of a seed is a second guard behind them
+([a deployment and its lifecycle](deployment-lifecycle.md)).
+
+## Its versions
+
+EHOS alone defines the format, as frozen, versioned schemas ([D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md)). A newer version is added
+beside the older ones; a file in an older version is still accepted and converted, with no change of
+meaning, and a version is retired only by a record. Each installation serves the schemas it accepts
+and says which at `GET /api/v1`, and eh-os-contract carries them, pinned by digest, for a project to
+check its file against before it deploys ([D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)). The console's check page and EHOS's API use one
+validator.
+
+## How it is read
+
+Strictly: no unknown key, no repeated key, no YAML anchor, alias or tag. Its size, its depth and the
+length of its lists are bounded before a validator sees it, also when its keys arrive already
+decoded inside a manifest.
+
+## Where what runs falls short
+
+- **A public entry is never refused.** The file asks, and EHOS decides, but today every public entry
+  gets its address; nothing decides who may expose what ([G-19](../../ADR.md#g-19)).
+- **The check does not show the converted file.** It says which version a file is in and which is
+  the newest, not what an older file means in the newest
+  ([#146](https://github.com/EmpoweredHouse/eh-os/issues/146)).
+- **A system outside the installation cannot be declared.** A workload's outbound traffic is denied
+  by default, and the file has no way to name an outside dependency it needs ([G-1](../../ADR.md#g-1)).
+
+## Where the detail is
+
+The keys and their versions: [ehos-yaml.md](../../ehos-yaml.md). The application manifest that
+carries it: [manifest.md](../../manifest.md).
 
 Part of [Operation](../operation.md).

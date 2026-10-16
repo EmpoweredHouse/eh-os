@@ -6,8 +6,8 @@ values in OpenBao, in the installation, and nobody reads one back, an administra
 ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md),
 [FM-24](TESTING.md#environments-and-promotion)). These calls set, list and delete them, through the
 same functions as the application's page in the console, with the same capabilities and the same
-audit record. `ehosctl secret` is built on them
-([EmpoweredHouse/ehos-tools#245](https://github.com/EmpoweredHouse/ehos-tools/issues/245)). Set
+audit record. `ehosctl secret` will be built on them
+([EmpoweredHouse/ehos-tools#245](https://github.com/EmpoweredHouse/ehos-tools/issues/245), open). Set
 by Stage 8's step 3 ([#503](https://github.com/EmpoweredHouse/eh-os/issues/503)).
 
 ## Calling it

@@ -4,7 +4,95 @@
 
 **Records:** [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#51-what-a-workload-asks-for).
+**Known gaps:** [G-1](../../ADR.md#g-1)
+
+A **secret** is a value an application needs that a person supplies, an SMTP password for example.
+The application names it in its `ehos.yaml`; a person who may sets its value in EHOS; the workload is
+given it when it starts. What the platform makes for a workload itself, its database role's
+password or its sign-in key, is not a secret in this sense
+([what a workload is given at start](../application/given-at-start.md)).
+
+## Where a value lives
+
+In OpenBao, inside the installation ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)). Two parts of EHOS reach it, each with one half of the
+access:
+
+- **the governance plane writes values and deletes them, and cannot read one back.** Its policy in
+  OpenBao holds no read;
+- **the operator reads values**, and writes none.
+
+A network rule lets only those two reach OpenBao. EHOS's database keeps each secret's name, where it
+is set and its versions, never a value, and a deployment carries the names and versions it was
+given, never a value. No page and no call of EHOS returns a value ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
+
+OpenBao unseals itself with a key kept in the installation. It sets itself up at its first start and
+revokes the root token it used, so no person ever holds one.
+
+**While a deployment uses a value, it is also in a Kubernetes secret** in the environment's
+namespace, so in the cluster's own store and its backups. On a server, k3s encrypts that store at
+rest with a key kept on the same server ([D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)); a local cluster does not.
+
+## Who sets one
+
+A person holding `ehos.secret.manage` for the application in that environment
+([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)). The application's administrators and the administrator of the whole platform hold it; the
+platform operator role does not. The same capability on the application sets its defaults for an
+environment template. A value travels in a request's body, never in its address, and is never
+written to EHOS's record. Listing a secret's name and versions needs that capability or
+`ehos.application.deploy`. A secret that a deployment in force uses is not deleted.
+
+## How a workload is given one
+
+1. **When a deployment is decided**, EHOS resolves each name the workload declares: the
+   environment's own value, then, in an ephemeral environment, its environment template's default. A name with
+   neither refuses the deployment, and so does OpenBao not answering, before anything reaches the
+   cluster.
+2. **The operator reads those versions** from OpenBao and writes them into one cluster secret,
+   which is never changed, in the environment's namespace.
+3. **The workload gets each value as an environment variable at start.** A running workload keeps
+   its values while OpenBao is down.
+
+**Setting a new value rolls the deployments that use it.** A version can be pinned instead. A
+rotation in production needs no promotion: it keeps the promoted image and changes only the value
+([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+
+## Who can reach a value
+
+| Who | How far |
+| --- | --- |
+| A person through EHOS's console or API | Nowhere: nothing returns a value |
+| A person who may deploy where the secret is set | Every value given there, by deploying an image that reads it. In production only an image a process owner approved reaches production ([promotion](promotion.md)); in an ephemeral environment any deployer does, the platform operator role and a pipeline included, and the application's defaults for an environment template reach everyone who may deploy the application |
+| The operator | Every value of every application, in OpenBao and in every environment's namespace |
+| A compromised governance plane | Every value, by deploying a workload that is given it ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)); it can also overwrite or delete any value |
+| The installation administrator | Every value: they hold OpenBao's seal key and its administration, and the cluster's own access |
+| Whoever holds a backup | Every value in it: of the cluster's store, with k3s's key on a server, or of OpenBao's volume with its seal key |
+| Whoever may read an application's logs | A value the application writes to its output; only keys shaped like credentials are dropped ([logs and telemetry](logs-and-telemetry.md)) |
+
+## What is recorded
+
+EHOS's record holds each value set, rotated or deleted, with the place and the version, and each
+listing of them it refused; never a value. OpenBao's own audit names every path the operator reads, and its
+lines go to EHOS's own logs ([logs and telemetry](logs-and-telemetry.md)). The governance plane can
+add lines to those logs, so a line there is not proof that OpenBao wrote it
+([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
+
+## Where what runs falls short
+
+- **A secret for a system outside the installation is given to a workload that cannot reach it.**
+  Outbound traffic is denied by default, and no governed way lets a declared outside dependency
+  through ([G-1](../../ADR.md#g-1)).
+- **`ehosctl` has no secret commands yet**; the console and EHOS's API set them
+  ([EmpoweredHouse/ehos-tools#245](https://github.com/EmpoweredHouse/ehos-tools/issues/245)).
+- **Nothing bounds the total size** of a workload's secrets, and the operator's own check accepts any
+  of the application's environment template defaults ([#509](https://github.com/EmpoweredHouse/eh-os/issues/509)).
+- **Only signed images should be given secrets**, which would narrow what a compromised governance
+  plane reaches, if the commands EHOS runs in an image, its migrations and its seed, are bound to
+  the signature too ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)).
+
+## Where the detail is
+
+The calls and their refusals: [secrets-api.md](../../secrets-api.md). OpenBao in the chart, and
+what an installation administrator does with it: the chart's
+[README](../../../deploy/charts/ehos/README.md).
 
 Part of [Operation](../operation.md).

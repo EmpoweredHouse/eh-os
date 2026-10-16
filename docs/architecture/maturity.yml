@@ -168,7 +168,7 @@ concepts:
     area: authority
     title: Who can act
     badge: built
-    records: [D-07, D-37, D-47, D-81, D-110]
+    records: [D-07, D-37, D-47, D-81, D-110, D-114]
     stages: [4, 11]
     gaps: [G-3]
   roles-and-capabilities:
@@ -208,83 +208,82 @@ concepts:
     area: operation
     title: What a workload asks for
     badge: built
-    records: [D-51, D-69, D-81, D-98, D-99, D-111]
-    stages: [5]
-    pulls: [512]
-    legacy: 51-what-a-workload-asks-for
+    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111]
+    stages: [5, 9, 11]
+    pulls: [500, 512]
+    gaps: [G-1, G-19]
   environments:
     area: operation
     title: Environments, and taking one down
     badge: built
-    records: [D-57, D-58, D-100, D-101]
+    records: [D-55, D-57, D-58, D-100, D-101]
     stages: [5]
-    pulls: [484]
-    legacy: 52-environments-and-what-satisfies-a-need
+    pulls: [477, 484]
+    gaps: [G-22]
   ephemeral-environments:
     area: operation
-    title: Ephemeral environments and their templates
+    title: Ephemeral environments and environment templates
     badge: built
-    records: [D-98]
+    records: [D-98, D-100, D-103, D-108, D-114]
     pulls: [472, 477, 484, 488, 497, 500]
-    legacy: 52-environments-and-what-satisfies-a-need
   resources-and-schemas:
     area: operation
     title: Resources, resource bindings and schemas
     badge: built
-    records: [D-54, D-57, D-61, D-63]
+    records: [D-54, D-57, D-60, D-63, D-108]
     stages: [5]
-    legacy: 54-what-the-platform-already-provides
+    pulls: [527]
+    gaps: [G-23]
   secrets:
     area: operation
     title: Secrets
     badge: built
     records: [D-99, D-103, D-104]
     pulls: [475, 507, 512]
-    legacy: 51-what-a-workload-asks-for
+    gaps: [G-1]
   promotion:
     area: operation
     title: Promotion to production
-    badge: building
-    records: [D-105]
-    plans: [stage-8-environments-and-promotion.md]
-    legacy: 55-how-a-change-reaches-production
+    badge: built
+    interim: true
+    records: [D-105, D-108]
+    pulls: [517, 520, 527]
+    gaps: [G-16, G-17]
   deployment-identity:
     area: operation
     title: A deployment's own identity
     badge: building
-    records: [D-110]
+    records: [D-110, D-114]
     plans: [stage-8-environments-and-promotion.md]
-    legacy: 55-how-a-change-reaches-production
   deployment-lifecycle:
     area: operation
     title: A deployment and its lifecycle
     badge: built
     interim: true
-    records: [D-52, D-53, D-55, D-65, D-67]
+    records: [D-52, D-55, D-65, D-67, D-100, D-105]
     stages: [5]
-    legacy: deployment
+    pulls: [484, 527]
   operator-and-cluster-objects:
     area: operation
     title: The operator and EHOS's cluster objects
     badge: built
-    records: [D-23, D-26, D-28, D-55, D-90]
+    records: [D-23, D-26, D-28, D-55, D-65, D-90, D-99, D-104]
     stages: [3, 5]
-    legacy: 58-where-it-physically-runs
+    gaps: [G-1, G-20, G-23]
   logs-and-telemetry:
     area: operation
     title: Logs and telemetry
     badge: built
     records: [D-93, D-94, D-96, D-97, D-102]
     stages: [15]
-    legacy: 54-what-the-platform-already-provides
   certificates:
     area: operation
     title: Certificates inside an installation
     badge: built
     interim: true
-    records: [D-30, D-45, D-59, D-61, D-62]
-    stages: [5]
-    legacy: 58-where-it-physically-runs
+    records: [D-30, D-45, D-59, D-61, D-62, D-79]
+    stages: [5, 10]
+    gaps: [G-19]
 
   # Evidence
   what-is-recorded:

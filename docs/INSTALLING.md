@@ -157,7 +157,8 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   so they can check they have the right one.
 - Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in one
   browser that keeps certificates of its own, such as Firefox, rather than in the whole system,
-  since whoever holds the CA's key could pass for any site to whatever trusts it; or click through
+  since whoever holds the CA's key could pass for any name under the installation's host to
+  whatever trusts it; or click through
   the browser's warning, on a network you trust. `ehosctl login` opens the default browser and
   prints the address it opened, for the browser that trusts the CA when that is another one. A
   made-again server has a new CA.
