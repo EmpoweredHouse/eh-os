@@ -30,6 +30,7 @@ defmodule Ehos.Operator.EnvironmentTest do
                    "ingress" => %{"className" => "", "annotations" => %{}, "tls" => false},
                    "ehosCa" => true,
                    "signIn" => %{"absolute" => 43_200, "idle" => 3_600},
+                   "tmpSizeLimit" => "512Mi",
                    "ephemeral" => %{
                      "quota" => %{"pods" => "6", "requests.cpu" => "500m"},
                      "limits" => [
@@ -279,6 +280,7 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert settings.ehos_ca
       assert settings.pull_credential == nil
       assert settings.sign_in_limits == %{absolute: 43_200, idle: 3_600}
+      assert settings.tmp_size_limit == "512Mi"
     end
 
     test "are refused, saying why, when a key is missing or of the wrong kind" do
@@ -321,7 +323,14 @@ defmodule Ehos.Operator.EnvironmentTest do
             {&put_in(&1, ["signIn", "absolute"], 0),
              "signIn.absolute is missing or not a positive integer"},
             {&put_in(&1, ["signIn", "idle"], 86_400),
-             "signIn.idle (86400) is longer than its absolute (43200)"}
+             "signIn.idle (86400) is longer than its absolute (43200)"},
+            {&Map.delete(&1, "tmpSizeLimit"), "have no tmpSizeLimit"},
+            {&Map.put(&1, "tmpSizeLimit", 536_870_912),
+             "tmpSizeLimit is not a quantity of bytes, such as 512Mi"},
+            {&Map.put(&1, "tmpSizeLimit", "lots"),
+             "tmpSizeLimit is not a quantity of bytes, such as 512Mi"},
+            {&Map.put(&1, "tmpSizeLimit", "500m"),
+             "tmpSizeLimit is not a quantity of bytes, such as 512Mi"}
           ] do
         json = base |> change.() |> Jason.encode!()
         assert {:error, reason} = Environment.settings(json, {"ns", "sa"}, "role", @image)

@@ -12,13 +12,14 @@ defmodule Ehos.Cluster.Quota do
   bound the ceiling sets reaches every ephemeral namespace.
 
   Limits are a `LimitRange`'s `limits`, held to the shape the chart uses: items of type
-  `Container`, with `defaultRequest`, `default`, `max` or `min`, each naming `cpu` or `memory`, each
-  a quantity. They are what the API server takes, `min` ≤ `defaultRequest` ≤ `default` ≤ `max` of
+  `Container`, with `defaultRequest`, `default`, `max` or `min`, each naming `cpu`, `memory` or
+  `ephemeral-storage`, each a quantity. They are what the API server takes, `min` ≤ `defaultRequest` ≤ `default` ≤ `max` of
   each resource; what a container is given or may ask for is within the quota, `default` and `max`
-  within its `limits.*`, `defaultRequest` and `min` within its `requests.*` (or `cpu`, `memory`),
+  within its `limits.*`, `defaultRequest` and `min` within its `requests.*` (or the bare name),
   each as Kubernetes defaults it, a missing default from `max` and a missing default request from
   the default or `min`; and they give a default for each key of those the quota bounds, since the
-  quota refuses a container naming none.
+  quota refuses a container naming none. A resource that limits name nowhere takes the
+  installation's (`filled_limits/2`), as a quota takes the ceiling's keys.
 
   The governance plane refuses a template, and its own settings at start, with these; the operator
   refuses an `EhosEnvironment`'s spec with them again, as a second check.
@@ -33,7 +34,8 @@ defmodule Ehos.Cluster.Quota do
   @type limits :: [map()]
 
   @kinds ~w(defaultRequest default max min)
-  @resources ~w(cpu memory)
+  # #586: ephemeral-storage, the node's disk a container writes to, its scratch volume included.
+  @resources ~w(cpu memory ephemeral-storage)
 
   # More keys than any quota or ceiling has reasons for, and a bound on what is checked.
   @max_keys 16
@@ -68,8 +70,9 @@ defmodule Ehos.Cluster.Quota do
 
   defp normalized_item(item), do: item
 
-  defp normalized_resources(resources) when is_map(resources) and map_size(resources) <= 2,
-    do: normalized(resources)
+  defp normalized_resources(resources)
+       when is_map(resources) and map_size(resources) <= length(@resources),
+       do: normalized(resources)
 
   defp normalized_resources(resources), do: resources
 
@@ -84,6 +87,56 @@ defmodule Ehos.Cluster.Quota do
   """
   @spec filled(quota(), quota()) :: quota()
   def filled(quota, ceiling), do: Map.merge(ceiling, quota)
+
+  @doc """
+  `limits` with each resource they name nowhere given the installation's values for it, from
+  `defaults`, in their first item: a resource added to the installation's limits later, such as
+  `ephemeral-storage` (#586), reaches the limits of a template or an environment made before it,
+  since a quota filled with the ceiling bounds it and refuses a container naming none. A resource
+  `limits` name in any item is theirs alone, and empty limits are the installation's whole. Limits of
+  another shape are left as they are, for `check_limits/2` to refuse.
+  """
+  @spec filled_limits(term(), limits()) :: term()
+  def filled_limits([%{"type" => "Container"} = first | rest] = limits, defaults)
+      when length(limits) <= @max_keys and is_list(defaults) do
+    if Enum.all?(limits, &small?/1) do
+      missing = @resources -- named(limits)
+
+      first =
+        for %{"type" => "Container"} = item <- defaults,
+            {kind, resources} when kind in @kinds and is_map(resources) <- item,
+            {resource, value} <- resources,
+            resource in missing,
+            reduce: first do
+          first -> given(first, kind, resource, value)
+        end
+
+      [first | rest]
+    else
+      limits
+    end
+  end
+
+  def filled_limits([], defaults) when is_list(defaults), do: defaults
+  def filled_limits(limits, _defaults), do: limits
+
+  # Of the shape `check_limits/2` takes, bounded before anything is read as it bounds them.
+  defp small?(item) do
+    is_map(item) and map_size(item) <= @max_item_keys and
+      Enum.all?(item, fn
+        {"type", _type} -> true
+        {_kind, value} -> is_map(value) and map_size(value) <= length(@resources)
+      end)
+  end
+
+  defp named(limits) do
+    for item <- limits,
+        {kind, %{} = resources} <- item,
+        kind != "type",
+        resource <- Map.keys(resources),
+        uniq: true,
+        do: resource
+  end
 
   @doc """
   `:ok` when `quota` names only keys `ceiling` names, each a quantity at most the ceiling's;
@@ -121,7 +174,7 @@ defmodule Ehos.Cluster.Quota do
 
   @doc """
   `:ok` when `limits` are items of type `Container` with only `defaultRequest`, `default`, `max`
-  and `min`, each naming only `cpu` and `memory`, each a quantity, and no container's `max.memory`
+  and `min`, each naming only `cpu`, `memory` and `ephemeral-storage`, each a quantity, and no container's `max.memory`
   is more than `quota`'s `limits.memory`; otherwise `{:error, sentence}`.
   """
   @spec check_limits(term(), quota()) :: :ok | {:error, String.t()}
@@ -151,7 +204,7 @@ defmodule Ehos.Cluster.Quota do
           {:error, "a container's #{kind} is not an object"}
 
         map_size(resources) > length(@resources) ->
-          {:error, "a container's #{kind} names more than cpu and memory"}
+          {:error, "a container's #{kind} names more than #{Enum.join(@resources, ", ")}"}
 
         true ->
           resources_refused(kind, resources)
@@ -165,7 +218,8 @@ defmodule Ehos.Cluster.Quota do
     Enum.find_value(Enum.sort(resources), fn {resource, value} ->
       cond do
         resource not in @resources ->
-          {:error, "a container's #{kind}.#{resource} is not cpu or memory"}
+          {:error,
+           "a container's #{kind}.#{resource} is not one of #{Enum.join(@resources, ", ")}"}
 
         amount(value) == nil ->
           {:error, "a container's #{kind}.#{resource} is not a quantity"}
@@ -178,8 +232,8 @@ defmodule Ehos.Cluster.Quota do
 
   # What a container may be given or ask for is at most what its namespace allows, as Kubernetes
   # defaults it: its default and max within the quota's limits, its default request and min within
-  # its requests. A quota's `cpu` and `memory` bound requests as `requests.cpu` and `requests.memory`
-  # do.
+  # its requests. A quota's bare `cpu`, `memory` and `ephemeral-storage` bound requests as
+  # `requests.cpu`, `requests.memory` and `requests.ephemeral-storage` do.
   @bounded_by [
     {"max", "limits"},
     {"default", "limits"},

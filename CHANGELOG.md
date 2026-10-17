@@ -16,6 +16,20 @@ GitHub (`docs/releases.md`).
   the rotation when their setting made it. A candidate's deployer could approve its promotion with
   four eyes on once someone else had set a secret it uses, which had made them its deployer. An
   application's deployment history now names the original deployer for such a roll (#559).
+- **Breaking:** **A pod can no longer fill the server's disk** (#586). Every workload's and grants
+  Job's `/tmp` is at most `environments.tmpSizeLimit` (512Mi by default), and each environment's
+  `ResourceQuota` and `LimitRange` bound `ephemeral-storage`: by default every container asks for
+  64Mi and may write at most 1Gi, its logs and `/tmp` included, and a production environment's
+  pods 20Gi together (an ephemeral one's 6Gi). A pod that writes more is evicted by the kubelet,
+  alone, and its Deployment starts another. EHOS's own pods, the governance plane, the operator,
+  OpenBao, the unavailable page, the log collector and the log store, get an `ephemeral-storage`
+  request and limit too, which also bounds their `/tmp`. The upgrade restarts every workload, and
+  the operator gives existing environments the new quota and limits within 30 seconds; limits of a
+  template or an ephemeral environment made before it that name no `ephemeral-storage` take the
+  installation's. An installation that sets its own `environments.limits`,
+  `environments.ephemeral.limits` or `environments.ephemeral.ceiling` must add `ephemeral-storage`
+  to them: the chart refuses the upgrade and says which key is missing, rather than leave every new
+  pod refused by its quota.
 
 ## [0.10.0] - 2026-10-17
 

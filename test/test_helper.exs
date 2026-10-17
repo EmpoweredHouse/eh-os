@@ -14,7 +14,15 @@ ephemeral = environments["ephemeral"]
 
 {:ok, environment_settings} =
   environments
-  |> Map.take(["quota", "limits", "ingressController", "dns", "databaseRoles", "ingress"])
+  |> Map.take([
+    "quota",
+    "limits",
+    "ingressController",
+    "dns",
+    "databaseRoles",
+    "ingress",
+    "tmpSizeLimit"
+  ])
   # What the chart derives from governance.host, governance.url and environments.caCertificate,
   # and the ephemeral settings, whose empty ceiling is production's quota (D-98).
   |> Map.merge(%{

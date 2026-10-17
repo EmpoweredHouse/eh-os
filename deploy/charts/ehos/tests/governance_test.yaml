@@ -118,7 +118,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_EPHEMERAL
-            value: '{"ceiling":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"},"defaultHours":12,"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"1Gi"},"type":"Container"}],"maxHours":48,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
+            value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"defaultHours":12,"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"maxHours":48,"perApplication":3,"perInstallation":6,"quota":{"limits.ephemeral-storage":"6Gi","limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.ephemeral-storage":"512Mi","requests.memory":"1Gi"}}'
 
   # D-105: four eyes on promotions is on unless the chart turns it off, and nothing else sets it.
   - it: keeps four eyes on promotions by default (D-105)
@@ -301,8 +301,11 @@ tests:
     set:
       environments.ephemeral.limits:
         - type: Container
+          defaultRequest:
+            ephemeral-storage: 64Mi
           default:
             memory: 512Mi
+            ephemeral-storage: 1Gi
     asserts:
       - failedTemplate:
           errorPattern: "give no default for requests.cpu, which the quota bounds"
@@ -330,7 +333,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
-          pattern: '"requests.cpu":0.5,"requests.memory":1073741824'
+          pattern: '"requests.cpu":0.5,"requests.ephemeral-storage":"512Mi","requests.memory":1073741824'
 
   - it: holds a zero in limits to the order, as the processes do
     set:
@@ -365,6 +368,7 @@ tests:
           max:
             cpu: 100m
             memory: 256Mi
+            ephemeral-storage: 512Mi
     documentSelector:
       path: kind
       value: Deployment
@@ -413,6 +417,8 @@ tests:
             requests.cpu: "1"
             requests.memory: 2Gi
             limits.memory: 4Gi
+            requests.ephemeral-storage: 1Gi
+            limits.ephemeral-storage: 8Gi
             pods: "40"
           quota:
             pods: "40"
@@ -422,7 +428,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
-          pattern: '"ceiling":\{"limits.memory":"4Gi","pods":"40","requests.cpu":"1","requests.memory":"2Gi"\}.*"quota":\{"limits.memory":"2Gi","pods":"40"'
+          pattern: '"ceiling":\{"limits.ephemeral-storage":"8Gi","limits.memory":"4Gi","pods":"40","requests.cpu":"1","requests.ephemeral-storage":"1Gi","requests.memory":"2Gi"\}.*"quota":\{"limits.ephemeral-storage":"6Gi","limits.memory":"2Gi","pods":"40"'
 
   - it: refuses a fraction of an hour
     set:
@@ -523,7 +529,58 @@ tests:
           path: spec.template.spec.volumes
           content:
             name: tmp
-            emptyDir: {}
+            emptyDir:
+              sizeLimit: 512Mi
+
+  # #586: its scratch volume and what it writes to the node's disk are bounded, so a pod that fills
+  # them is evicted rather than fill the server's disk; its migrations are held as it is.
+  - it: bounds its scratch volume by its container's ephemeral-storage limit (#586)
+    set:
+      governance.resources.limits.ephemeral-storage: 300Mi
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.ephemeral-storage
+          value: 64Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.ephemeral-storage
+          value: 300Mi
+      - equal:
+          path: spec.template.spec.initContainers[0].resources.limits.ephemeral-storage
+          value: 300Mi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 300Mi
+
+  - it: bounds its scratch volume even when its resources name no ephemeral-storage (#586)
+    set:
+      governance.resources.limits.ephemeral-storage: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 512Mi
+
+  - it: refuses an ephemeral ceiling of its own that lacks a key the chart's quota names (#586)
+    set:
+      environments.ephemeral.ceiling:
+        requests.cpu: "1"
+        requests.memory: 2Gi
+        limits.memory: 4Gi
+        pods: "40"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.quota.limits.ephemeral-storage is not a key environments.ephemeral.ceiling names"
 
   - it: probes health on the internal port
     documentSelector:
@@ -929,7 +986,7 @@ tests:
             - name: EHOS_INSTALLATION
               value: "{}"
             - name: EHOS_EPHEMERAL
-              value: '{"ceiling":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"},"defaultHours":24,"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"1Gi"},"type":"Container"}],"maxHours":168,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
+              value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"defaultHours":24,"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"maxHours":168,"perApplication":3,"perInstallation":6,"quota":{"limits.ephemeral-storage":"6Gi","limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.ephemeral-storage":"512Mi","requests.memory":"1Gi"}}'
             - name: EHOS_DATA_RESOURCES
               value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
             - name: DATABASE_URL

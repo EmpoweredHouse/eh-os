@@ -95,8 +95,7 @@ spec:
               mountPath: /usr/share/nginx/html/pages
               readOnly: true
       volumes:
-        - name: tmp
-          emptyDir: {}
+        {{- include "ehos.tmpVolume" (dict "resources" .Values.unavailablePage.resources "default" "128Mi") | nindent 8 }}
         - name: configuration
           configMap:
             name: {{ $name }}

@@ -58,7 +58,7 @@ Each piece closes one path, and only together do they contain it:
 - **Logs pushed out.** What it writes to its own output reaches the store through the collector, and
   the store drops its oldest days when its disk fills, OpenBao's audit among them
   ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560),
-  [#586](https://github.com/EmpoweredHouse/eh-os/issues/586)).
+  [#624](https://github.com/EmpoweredHouse/eh-os/issues/624)).
 - **Every log**, which it reads by design.
 - **Mail from EHOS's address**, since the mail server is something it uses.
 - **What the others reach.** The operator, the controllers that read every secret in the cluster,

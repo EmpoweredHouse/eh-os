@@ -146,6 +146,8 @@ defmodule Ehos.Environments.EphemeralTest do
                "requests.cpu" => "500m",
                "requests.memory" => "1Gi",
                "limits.memory" => "2Gi",
+               "requests.ephemeral-storage" => "512Mi",
+               "limits.ephemeral-storage" => "6Gi",
                "pods" => "10"
              }
 
@@ -154,7 +156,7 @@ defmodule Ehos.Environments.EphemeralTest do
     end
 
     @tag evidence: "D-98"
-    test "give a template's limits whole, or the installation's, held to the quota" do
+    test "give a template's limits, or the installation's, held to the quota" do
       {:ok, quota} = Ephemeral.quota(nil)
 
       assert {:ok, [%{"type" => "Container", "max" => %{"memory" => "1Gi"}}]} =
@@ -168,7 +170,18 @@ defmodule Ehos.Environments.EphemeralTest do
         }
       ]
 
-      assert {:ok, ^mine} = Ephemeral.limits(mine, quota)
+      # #586: a resource the template's limits name nowhere takes the installation's for it.
+      assert {:ok,
+              [
+                %{
+                  "defaultRequest" => %{"cpu" => "200m", "ephemeral-storage" => "64Mi"},
+                  "default" => %{"memory" => "256Mi", "ephemeral-storage" => "1Gi"},
+                  "max" => %{"ephemeral-storage" => "1Gi"}
+                }
+              ]} = Ephemeral.limits(mine, quota)
+
+      own = [put_in(hd(mine), ["default", "ephemeral-storage"], "512Mi")]
+      assert {:ok, ^own} = Ephemeral.limits(own, quota)
 
       assert {:error, _} =
                Ephemeral.limits(
@@ -372,15 +385,22 @@ defmodule Ehos.Environments.EphemeralTest do
                "requests.cpu" => "500m",
                "requests.memory" => "1Gi",
                "limits.memory" => "2Gi",
+               "requests.ephemeral-storage" => "512Mi",
+               "limits.ephemeral-storage" => "6Gi",
                "pods" => "10"
              }
 
+      # #586: the template names no ephemeral-storage, which takes the installation's.
       assert environment.limits == [
                %{
                  "type" => "Container",
-                 "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
-                 "default" => %{"memory" => "256Mi"},
-                 "max" => %{"memory" => "512Mi"}
+                 "defaultRequest" => %{
+                   "cpu" => "100m",
+                   "memory" => "128Mi",
+                   "ephemeral-storage" => "64Mi"
+                 },
+                 "default" => %{"memory" => "256Mi", "ephemeral-storage" => "1Gi"},
+                 "max" => %{"memory" => "512Mi", "ephemeral-storage" => "1Gi"}
                }
              ]
 
@@ -406,7 +426,9 @@ defmodule Ehos.Environments.EphemeralTest do
           "pods" => "8",
           "requests.cpu" => "2",
           "requests.memory" => "4Gi",
-          "limits.memory" => "8Gi"
+          "limits.memory" => "8Gi",
+          "requests.ephemeral-storage" => "2Gi",
+          "limits.ephemeral-storage" => "20Gi"
         }
       })
 

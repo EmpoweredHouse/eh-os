@@ -24,7 +24,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
   @quantity %{type: :string, maxLength: 64}
   @resources %{
     type: :object,
-    properties: %{cpu: @quantity, memory: @quantity}
+    properties: %{cpu: @quantity, memory: @quantity, "ephemeral-storage": @quantity}
   }
 
   @impl true

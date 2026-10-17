@@ -24,20 +24,24 @@ defmodule Ehos.Environments.Ephemeral do
       "requests.cpu" => "500m",
       "requests.memory" => "1Gi",
       "limits.memory" => "2Gi",
+      "requests.ephemeral-storage" => "512Mi",
+      "limits.ephemeral-storage" => "6Gi",
       "pods" => "6"
     },
     limits: [
       %{
         "type" => "Container",
-        "defaultRequest" => %{"cpu" => "100m", "memory" => "256Mi"},
-        "default" => %{"memory" => "512Mi"},
-        "max" => %{"memory" => "1Gi"}
+        "defaultRequest" => %{"cpu" => "100m", "memory" => "256Mi", "ephemeral-storage" => "64Mi"},
+        "default" => %{"memory" => "512Mi", "ephemeral-storage" => "1Gi"},
+        "max" => %{"memory" => "1Gi", "ephemeral-storage" => "1Gi"}
       }
     ],
     ceiling: %{
       "requests.cpu" => "2",
       "requests.memory" => "4Gi",
       "limits.memory" => "8Gi",
+      "requests.ephemeral-storage" => "2Gi",
+      "limits.ephemeral-storage" => "20Gi",
       "pods" => "20"
     }
   }
@@ -151,13 +155,19 @@ defmodule Ehos.Environments.Ephemeral do
   end
 
   @doc """
-  The limits an ephemeral environment made from a template gets: the template's whole, or the
+  The limits an ephemeral environment made from a template gets: the template's, with the
+  installation's for each resource they name nowhere (`Ehos.Cluster.Quota.filled_limits/2`), or the
   installation's; `{:error, sentence}` when they are not a container's, within `quota`.
   """
   @spec limits(Quota.limits() | nil, Quota.quota()) ::
           {:ok, Quota.limits()} | {:error, String.t()}
   def limits(template_limits, quota) do
-    limits = Quota.normalized_limits(template_limits || settings().limits)
+    installation = settings().limits
+
+    limits =
+      (template_limits || installation)
+      |> Quota.normalized_limits()
+      |> Quota.filled_limits(installation)
 
     case Quota.check_limits(limits, quota) do
       :ok -> {:ok, limits}

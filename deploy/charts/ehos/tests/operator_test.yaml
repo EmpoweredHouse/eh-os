@@ -179,7 +179,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_ENVIRONMENT_SETTINGS
-            value: '{"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"domain":"ehos.localhost","ehosCa":false,"ephemeral":{"ceiling":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"},"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"1Gi"},"type":"Container"}],"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}},"ingress":{"annotations":{},"className":"traefik","tls":false},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"issuer":"https://ehos.localhost","limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"2Gi"},"type":"Container"}],"quota":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"},"signIn":{"absolute":43200,"idle":3600},"telemetry":{"endpoint":"http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318","namespace":"ehos-system","podLabels":{"app.kubernetes.io/component":"telemetry-collector","app.kubernetes.io/instance":"ehos","app.kubernetes.io/name":"ehos"},"ports":[{"port":4318,"protocol":"TCP"}],"traces":false}}'
+            value: '{"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"domain":"ehos.localhost","ehosCa":false,"ephemeral":{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"quota":{"limits.ephemeral-storage":"6Gi","limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.ephemeral-storage":"512Mi","requests.memory":"1Gi"}},"ingress":{"annotations":{},"className":"traefik","tls":false},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"issuer":"https://ehos.localhost","limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"2Gi","memory":"2Gi"},"type":"Container"}],"quota":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"signIn":{"absolute":43200,"idle":3600},"telemetry":{"endpoint":"http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318","namespace":"ehos-system","podLabels":{"app.kubernetes.io/component":"telemetry-collector","app.kubernetes.io/instance":"ehos","app.kubernetes.io/name":"ehos"},"ports":[{"port":4318,"protocol":"TCP"}],"traces":false},"tmpSizeLimit":"512Mi"}'
       # D-54: the image a binding's grants Job runs is the operator's own, by digest.
       - contains:
           path: spec.template.spec.containers[0].env
@@ -225,6 +225,76 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
           pattern: '"signIn":\{"absolute":2592000,"idle":1209600\}'
+
+  # #586: the most a workload or a grants Job may write to its /tmp, which the operator puts on
+  # every scratch volume it makes; held as the operator holds it at start.
+  - it: gives the settings the size of a scratch volume in an environment (#586)
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.tmpSizeLimit: 2Gi
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"tmpSizeLimit":"2Gi"'
+
+  - it: gives the chart's size of a scratch volume when the values name none (#586)
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.tmpSizeLimit: null
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"tmpSizeLimit":"512Mi"'
+
+  - it: refuses a scratch volume's size that is no quantity, or less than a byte (#586)
+    set:
+      environments.tmpSizeLimit: lots
+    asserts:
+      - failedTemplate:
+          errorPattern: 'environments.tmpSizeLimit: "lots" is not a quantity'
+
+  - it: refuses a scratch volume of less than a byte (#586)
+    set:
+      environments.tmpSizeLimit: 500m
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.tmpSizeLimit must be at least a byte"
+
+  # #586: a list in a values file replaces the chart's whole, so limits of an installation's own
+  # lack ephemeral-storage, which the chart's quota bounds; every pod would be refused.
+  - it: refuses production limits that give no default a quota's key needs (#586)
+    set:
+      environments.limits:
+        - type: Container
+          defaultRequest:
+            cpu: 100m
+            memory: 256Mi
+          default:
+            memory: 512Mi
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.limits give no default for limits.ephemeral-storage, which environments.quota bounds"
+
+  - it: takes production limits whose max alone gives a resource's defaults, as Kubernetes does (#586)
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.limits:
+        - type: Container
+          defaultRequest:
+            cpu: 100m
+          max:
+            memory: 1Gi
+            ephemeral-storage: 1Gi
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"limits":\[\{"defaultRequest":\{"cpu":"100m"\},"max"'
 
   # D-93, #454: no collector, no address for the workloads and no rule to it.
   - it: names no log collector when the installation collects no logs

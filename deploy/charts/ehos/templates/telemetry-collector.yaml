@@ -143,8 +143,10 @@ spec:
             requests:
               cpu: 10m
               memory: 16Mi
+              ephemeral-storage: 1Mi
             limits:
               memory: 32Mi
+              ephemeral-storage: 16Mi
           volumeMounts:
             - name: state
               mountPath: /var/lib/otelcol

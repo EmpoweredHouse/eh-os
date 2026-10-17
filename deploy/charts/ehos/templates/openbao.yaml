@@ -341,8 +341,7 @@ spec:
                     - path: namespace
                       fieldRef:
                         fieldPath: metadata.namespace
-        - name: tmp
-          emptyDir: {}
+        {{- include "ehos.tmpVolume" (dict "resources" $secrets.resources "default" "1Gi") | nindent 8 }}
 ---
 apiVersion: v1
 kind: Service

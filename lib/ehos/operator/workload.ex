@@ -873,7 +873,7 @@ defmodule Ehos.Operator.Workload do
 
   # The CAs' certificates are the ConfigMaps trust-manager copies into every environment (D-59).
   defp volumes(workload, settings) do
-    [%{"name" => "tmp", "emptyDir" => %{}}] ++
+    [Binding.tmp_volume(settings)] ++
       if(settings.ehos_ca,
         do: [%{"name" => "ehos-ca", "configMap" => %{"name" => "ehos-ca"}}],
         else: []

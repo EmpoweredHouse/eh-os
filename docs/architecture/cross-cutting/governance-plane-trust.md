@@ -91,8 +91,9 @@ application, without anything in EHOS saying so
    of it lands in the store it can flood.
 6. **Destruction.** It takes environments down, drops an application's data through the migrations
    it names, overwrites a secret's value or deletes it with every earlier version, and can fill the
-   server's disk, from its own pod or the workloads it has made
-   ([#586](https://github.com/EmpoweredHouse/eh-os/issues/586)).
+   server's disk by making enough environments and workloads: each pod is evicted alone past its own
+   limit and each environment is held to its quota, but nothing bounds how many there are
+   ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)).
 7. **Mail from EHOS's address.** Where mail is set up, it holds the mail server's password, and
    sends mail as EHOS to anyone.
 8. **Anywhere to send it**, since nothing limits where it connects.

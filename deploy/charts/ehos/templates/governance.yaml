@@ -216,8 +216,7 @@ spec:
             {{- end }}
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
-        - name: tmp
-          emptyDir: {}
+        {{- include "ehos.tmpVolume" (dict "resources" .Values.governance.resources "default" "512Mi") | nindent 8 }}
         # What the kubelet mounts when it mounts the token itself: a token for the API server's
         # audience that it renews, the cluster's CA, and the namespace.
         - name: kube-api

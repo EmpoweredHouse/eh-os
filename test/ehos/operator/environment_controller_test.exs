@@ -139,9 +139,13 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       limits = [
         %{
           "type" => "Container",
-          "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
-          "default" => %{"memory" => "256Mi"},
-          "max" => %{"memory" => "512Mi"}
+          "defaultRequest" => %{
+            "cpu" => "100m",
+            "memory" => "128Mi",
+            "ephemeral-storage" => "32Mi"
+          },
+          "default" => %{"memory" => "256Mi", "ephemeral-storage" => "256Mi"},
+          "max" => %{"memory" => "512Mi", "ephemeral-storage" => "512Mi"}
         }
       ]
 
@@ -150,7 +154,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         "pods" => "10",
         "limits.memory" => "1Gi",
         "requests.cpu" => "1",
-        "requests.memory" => "512Mi"
+        "requests.memory" => "512Mi",
+        "limits.ephemeral-storage" => "4Gi",
+        "requests.ephemeral-storage" => "512Mi"
       }
 
       result =
@@ -187,8 +193,45 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                            "count/jobs.batch" => "2",
                            "requests.cpu" => "2",
                            "requests.memory" => "4Gi",
-                           "limits.memory" => "8Gi"
+                           "limits.memory" => "8Gi",
+                           "requests.ephemeral-storage" => "2Gi",
+                           "limits.ephemeral-storage" => "20Gi"
                          }
+                       }}
+    end
+
+    # #586: an environment made before the chart bounded ephemeral-storage names none in its
+    # limits, which its quota, filled with the ceiling's, would otherwise refuse every pod for.
+    test "limits that name a resource nowhere get the chart's for it, and keep their own" do
+      expect_resources(self())
+
+      limits = [
+        %{
+          "type" => "Container",
+          "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+          "default" => %{"memory" => "256Mi"},
+          "max" => %{"memory" => "512Mi"}
+        }
+      ]
+
+      spec = %{"type" => "ephemeral", "quota" => %{"pods" => "5"}, "limits" => limits}
+
+      assert %{"status" => "True"} = ready(run(:add, ephemeral(spec)))
+
+      assert_received {"LimitRange",
+                       %{
+                         "limits" => [
+                           %{
+                             "type" => "Container",
+                             "defaultRequest" => %{
+                               "cpu" => "100m",
+                               "memory" => "128Mi",
+                               "ephemeral-storage" => "64Mi"
+                             },
+                             "default" => %{"memory" => "256Mi", "ephemeral-storage" => "1Gi"},
+                             "max" => %{"memory" => "512Mi", "ephemeral-storage" => "1Gi"}
+                           }
+                         ]
                        }}
     end
 
@@ -202,7 +245,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "above the ceiling are refused, and nothing is made" do
       for spec <- [
             %{"type" => "ephemeral", "quota" => %{"pods" => "30"}},
-            %{"type" => "ephemeral", "quota" => %{"requests.storage" => "1Ti"}},
+            %{"type" => "ephemeral", "quota" => %{"limits.ephemeral-storage" => "1Ti"}},
             %{
               "type" => "ephemeral",
               "quota" => %{"limits.memory" => "1Gi"},

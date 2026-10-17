@@ -103,8 +103,10 @@ template is named by its name, and the resource it names for a kind of need by t
 A template is `{"name", "seed_profile", "default", "quota", "limits", "bindings": [{"kind",
 "resource"}]}`. `quota` is a `ResourceQuota`'s `hard`, such as `{"pods": "10", "limits.memory":
 "4Gi"}`, merged key by key over the installation's ephemeral quota; `limits` is a `LimitRange`'s
-`limits`, which replaces the installation's whole: items of type `Container` with `defaultRequest`,
-`default`, `max` or `min`, each naming `cpu` or `memory`. Each is null for the installation's, and
+`limits`, which replaces the installation's for each resource it names: items of type `Container`
+with `defaultRequest`, `default`, `max` or `min`, each naming `cpu`, `memory` or `ephemeral-storage`;
+a resource it names in no item takes the installation's values for it, so limits written before the
+installation bounded `ephemeral-storage` get its defaults for it. Each is null for the installation's, and
 `null` in a `PATCH` gives it back. The result must be at most the installation's ceiling, key by key,
 naming only keys the ceiling names; a key the ceiling names that the quota leaves out takes the
 ceiling's value. The limits must be what the API server takes, `min` ≤ `defaultRequest` ≤ `default`

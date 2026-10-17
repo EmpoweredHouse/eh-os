@@ -1,0 +1,92 @@
+suite: the disk EHOS's own pods may write to (#586)
+templates:
+  - templates/governance.yaml
+  - templates/operator.yaml
+  - templates/openbao.yaml
+  - templates/unavailable.yaml
+  - templates/telemetry-collector.yaml
+  - templates/telemetry-store.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # Each container writes to the node's disk at most its ephemeral-storage limit, its logs
+  # included, and asks for some of it, so the kubelet evicts it, alone, before the disk fills.
+  - it: gives every container of EHOS's own pods an ephemeral-storage request and limit
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].resources.requests.ephemeral-storage
+      - exists:
+          path: spec.template.spec.containers[0].resources.limits.ephemeral-storage
+
+  - it: gives the collector and the step before it an ephemeral-storage request and limit
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.ephemeral-storage
+          value: 128Mi
+      - equal:
+          path: spec.template.spec.initContainers[0].resources.limits.ephemeral-storage
+          value: 16Mi
+
+  - it: gives the log store an ephemeral-storage request and limit, its data being on its volume
+    template: templates/telemetry-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.ephemeral-storage
+          value: 128Mi
+
+  # A scratch volume is on the node's disk: its size limit is its container's.
+  - it: bounds the operator's /tmp by its container's limit
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 256Mi
+
+  - it: bounds OpenBao's /tmp by its container's limit, which holds a snapshot being restored
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 1Gi
+
+  - it: bounds the unavailable page's /tmp by its container's limit
+    template: templates/unavailable.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      unavailablePage.resources.limits.ephemeral-storage: 32Mi
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 32Mi

@@ -30,6 +30,9 @@ There is no third type: no permanent staging environment.
   ([resources and schemas](resources-and-schemas.md)).
 - **Their namespace.** Each environment is a namespace of its own in the cluster, with its quota, its
   limits and network rules that deny by default ([the operator](operator-and-cluster-objects.md)).
+  The quota and limits bound the server's disk as well as its processors and memory, so a pod that
+  writes past its own share is evicted alone; nothing bounds how many environments there are
+  ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)).
 
 What does not keep them apart: every environment reaches every address the installation serves
 publicly, through the ingress controller
