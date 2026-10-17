@@ -469,19 +469,56 @@ defmodule Ehos.Authority do
   Call it inside a transaction, before reading anything the decision rests on.
 
   A decision that only reads bindings, as a sign-in does, takes it `:shared`: it waits for every
-  change, and changes wait for it, but such decisions do not wait for each other.
+  change, and changes wait for it, but such decisions do not wait for each other: among them
+  sign-in, renewal, terminals, a deployment identity's exchange, requesting, approving, refusing
+  and withdrawing a promotion, deploying, setting and deleting a secret and issuing a credential in
+  the console (#553). Each takes it first in its transaction, before any other lock, as a change
+  does, so neither waits for the other while holding something it needs.
   """
   @spec lock_bindings(:exclusive | :shared) :: :ok
   def lock_bindings(mode \\ :exclusive)
 
-  def lock_bindings(:exclusive) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
-    :ok
-  end
+  # One lock for the installation. The test suite's sandbox keeps each test in a transaction of its
+  # own until it ends, which no other test sees, so there it is one lock per connection
+  # (`config/test.exs`): one lock would order tests that cannot affect each other, and deadlock two
+  # that each decide and then bind. A test outside the sandbox (`Ehos.Unboxed`) sets it back to the
+  # installation's one lock (#553). Only a build compiled so can switch it: a release whose
+  # run-time configuration sets it refuses to boot, and one set after boot is never read, so
+  # nothing at run time turns D-47 off.
+  if Elixir.Application.compile_env(:ehos, [__MODULE__, :bindings_lock]) == :per_connection do
+    def lock_bindings(:exclusive) do
+      _ =
+        if per_connection?(),
+          do: Repo.query!("SELECT pg_advisory_xact_lock($1, pg_backend_pid())", [@bindings_lock]),
+          else: Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
 
-  def lock_bindings(:shared) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock_shared($1)", [@bindings_lock])
-    :ok
+      :ok
+    end
+
+    def lock_bindings(:shared) do
+      _ =
+        if per_connection?(),
+          do:
+            Repo.query!("SELECT pg_advisory_xact_lock_shared($1, pg_backend_pid())", [
+              @bindings_lock
+            ]),
+          else: Repo.query!("SELECT pg_advisory_xact_lock_shared($1)", [@bindings_lock])
+
+      :ok
+    end
+
+    defp per_connection?,
+      do: Elixir.Application.get_env(:ehos, __MODULE__, [])[:bindings_lock] == :per_connection
+  else
+    def lock_bindings(:exclusive) do
+      _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
+      :ok
+    end
+
+    def lock_bindings(:shared) do
+      _ = Repo.query!("SELECT pg_advisory_xact_lock_shared($1)", [@bindings_lock])
+      :ok
+    end
   end
 
   @doc """
