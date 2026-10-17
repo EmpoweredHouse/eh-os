@@ -95,8 +95,10 @@ it, and people can follow the same files.
 
 ## Keeping the architecture current
 
-[ARCHITECTURE.md](docs/ARCHITECTURE.md) and the pages under `docs/architecture/` describe EHOS and the components it is delivered through in three levels, each concept with a badge
-saying how real it is ([D-106](docs/adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)).
+[ARCHITECTURE.md](docs/ARCHITECTURE.md) and the pages under `docs/architecture/` describe EHOS and
+the components it is delivered through in three levels, each concept with a badge saying how real it
+is
+([D-106](docs/adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)).
 A change that alters what they name, a part, a boundary and what crosses it, a mechanism, a
 property, or how real something is, changes them in the same pull request. A change made in
 ehos-tools or eh-os-contract gets a pull request here, or an issue when what it describes is not
@@ -130,13 +132,15 @@ The rules a page follows:
   [the governance plane's trust boundary](docs/architecture/cross-cutting/governance-plane-trust.md)).
 - **A badge moves only when what makes it true is there**, as `maturity.yml`'s header says: Built
   needs merged work, Decided accepted records, and a proposed record can make a concept Planned and
-  nothing more. A record's change of status moves the badges that cite it in the same commit, or the
-  check fails.
+  nothing more. A record's change of status moves the badges that cite it in the same commit. The
+  check fails a Decided concept citing a record no longer accepted, and a Planned one whose only
+  basis was a proposed record; the other cases are the author's.
 - **A word goes in the glossary before a page uses it.**
 
 The checks, each by its own exit code: `mix ehos.gen.diagrams --check`, `mix ehos.docs.check`, and
-lychee over every Markdown file in the repository with `lychee.toml`, as CI's Docs job runs it. A change under `docs/architecture/` is reviewed like
-code ([.claude/review.md](.claude/review.md), "Documentation alone").
+lychee over every Markdown file in the repository with `lychee.toml`, as CI's Docs job runs it. A
+change under `docs/architecture/` is reviewed like code ([.claude/review.md](.claude/review.md),
+"Documentation alone").
 
 ## Code
 

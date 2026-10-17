@@ -8,7 +8,8 @@ defmodule Ehos.Dev.Maturity do
   | built | a merged pull request, a stage's evidence or a release; `interim` also a record |
   | building | the plan whose step is under way |
   | decided | records, each one accepted |
-  | planned, idea | a plan or a ROADMAP section |
+  | planned | a plan, a ROADMAP section or a proposed record |
+  | idea | a plan or a ROADMAP section |
   | open | gaps that `docs/ADR.md` holds and has not closed |
 
   A concept's page shows its badge on its Maturity line and its area page's table shows it too;
