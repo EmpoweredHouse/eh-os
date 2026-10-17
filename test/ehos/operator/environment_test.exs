@@ -146,6 +146,16 @@ defmodule Ehos.Operator.EnvironmentTest do
                [%{"type" => "Container", "default" => %{"memory" => "512Mi"}}]
     end
 
+    # #586: a quota that starts bounding a resource refuses every pod made before the default for
+    # it is there, so the limits come first.
+    test "give the limits before the quota", %{contents: contents} do
+      kinds = Enum.map(contents, & &1["kind"])
+      limits = Enum.find_index(kinds, &(&1 == "LimitRange"))
+      quota = Enum.find_index(kinds, &(&1 == "ResourceQuota"))
+
+      assert limits < quota
+    end
+
     test "deny every pod's traffic both ways, then allow the namespace itself", %{
       by_name: by_name
     } do

@@ -3,7 +3,7 @@ defmodule Ehos.Operator.EnvironmentController do
   Realises `EhosEnvironment` objects (D-55).
 
   For each environment it makes what `Ehos.Operator.Environment` lists, in that order: the
-  namespace, the `RoleBinding` that gives the operator its rights there, then the quota, the limits
+  namespace, the `RoleBinding` that gives the operator its rights there, then the limits, the quota
   and the network rules, and the installation's pull credential, read from the file the chart
   mounts, or removed when the installation has none. Once all of them are in place it reports
   `Ready: True`; until then `Ready: False`, with the reason it stopped at. Periodic

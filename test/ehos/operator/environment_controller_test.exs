@@ -101,8 +101,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert [
                {"Namespace", "ehos-env-production"},
                {"RoleBinding", "ehos-operator"},
-               {"ResourceQuota", "ehos-environment"},
-               {"LimitRange", "ehos-environment"} | policies
+               {"LimitRange", "ehos-environment"},
+               {"ResourceQuota", "ehos-environment"} | policies
              ] = made()
 
       assert length(policies) == 4
@@ -120,7 +120,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     defp ephemeral(spec), do: put_in(environment(3, finalizers: [@finalizer]), ["spec"], spec)
 
-    # Every write succeeds; `test` receives the ResourceQuota's and the LimitRange's specs.
+    # Every write succeeds; `test` receives the LimitRange's and the ResourceQuota's specs.
     defp expect_resources(test) do
       KubeMock
       |> expect(:create, 2, fn _conn, _manifest -> :ok end)
@@ -349,11 +349,11 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     |> stub(:apply, fn _conn, manifest ->
       :counters.add(attempts, 1, 1)
 
-      if manifest["kind"] == "ResourceQuota" and :counters.get(attempts, 1) == 1 do
+      if manifest["kind"] == "LimitRange" and :counters.get(attempts, 1) == 1 do
         {:error,
          {:forbidden,
-          ~s(resourcequotas "ehos-environment" is forbidden: User "system:serviceaccount:) <>
-            ~s(ehos-system:ehos-operator" cannot patch resource "resourcequotas")}}
+          ~s(limitranges "ehos-environment" is forbidden: User "system:serviceaccount:) <>
+            ~s(ehos-system:ehos-operator" cannot patch resource "limitranges")}}
       else
         send(test, {:made, manifest["kind"], manifest["metadata"]["name"]})
         :ok
@@ -364,7 +364,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     result = run(:add, environment(1, finalizers: [@finalizer]))
 
     assert %{"status" => "True"} = ready(result)
-    assert {"ResourceQuota", "ehos-environment"} in made()
+    assert {"LimitRange", "ehos-environment"} in made()
   end
 
   test "an admission policy's refusal is final, and is not asked again" do
@@ -383,12 +383,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   test "a write the API server refuses leaves the environment not ready, saying which" do
     KubeMock
     |> expect(:create, 2, fn _conn, _manifest -> :ok end)
-    |> expect(:apply, fn _conn, _quota -> {:error, {:invalid, "spec.hard: Invalid value"}} end)
+    |> expect(:apply, fn _conn, _limits -> {:error, {:invalid, "spec.limits: Invalid value"}} end)
 
     result = run(:modify, environment(2, finalizers: [@finalizer]))
 
     assert %{"status" => "False", "reason" => "NotApplied", "message" => message} = ready(result)
-    assert message == "ResourceQuota ehos-environment: spec.hard: Invalid value"
+    assert message == "LimitRange ehos-environment: spec.limits: Invalid value"
   end
 
   test "a namespace the API server does not create is reported, and nothing else is tried" do

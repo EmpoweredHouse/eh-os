@@ -8,8 +8,8 @@ defmodule Ehos.Operator.Environment do
        every Pod Security label set to `restricted`;
     2. the `RoleBinding` that gives the operator its rights there, through the `ClusterRole` the
        chart names for it, so it reads Secrets there and nowhere else;
-    3. the rest, which it may only write once that binding has taken effect: a `ResourceQuota` and
-       a `LimitRange` from the chart's settings, and the `NetworkPolicy` set: deny everything, then
+    3. the rest, which it may only write once that binding has taken effect: a `LimitRange` and a
+       `ResourceQuota` from the chart's settings, and the `NetworkPolicy` set: deny everything, then
        allow traffic inside the namespace, DNS, and the ingress controller's TLS port, which is how
        a workload fetches EHOS's keys; and, when the installation has one, the pull credential for
        its private registry, copied from the file the chart mounts into the operator (D-55).
@@ -422,17 +422,19 @@ defmodule Ehos.Operator.Environment do
   @spec contents(String.t(), t(), map(), [map()]) :: [map()]
   def contents(name, %__MODULE__{} = settings, quota, limits) do
     [
-      %{
-        "apiVersion" => "v1",
-        "kind" => "ResourceQuota",
-        "metadata" => metadata("ehos-environment", name),
-        "spec" => %{"hard" => quota}
-      },
+      # #586: the limits first, so no pod is made between a quota that bounds a new resource and the
+      # default for it, which the quota would refuse it for.
       %{
         "apiVersion" => "v1",
         "kind" => "LimitRange",
         "metadata" => metadata("ehos-environment", name),
         "spec" => %{"limits" => limits}
+      },
+      %{
+        "apiVersion" => "v1",
+        "kind" => "ResourceQuota",
+        "metadata" => metadata("ehos-environment", name),
+        "spec" => %{"hard" => quota}
       },
       network_policy(name, "ehos-default-deny", %{
         "policyTypes" => ["Ingress", "Egress"]
