@@ -624,9 +624,12 @@ defmodule Ehos.Deployments do
   or the environment's own value set where it was given its template's default. A pinned version
   is kept as it is (FM-25). Each is a deployment of its own, recorded as `deployment.rotate` by
   `scope`: the latest in force there, with the same image and manifest and those secrets resolved
-  again, decided under the locks a deployment takes. Nothing is recorded for one that has nothing
-  to move, nor for one whose latest deployment was already given the same and did not stay in
-  force: a value its workload cannot start with is not rolled out again until it is set again.
+  again, decided under the locks a deployment takes. It keeps the deployer of the one it replaces,
+  and the identity that one was deployed through (D-110): `scope` is who rotated it, in its
+  record, never its deployer, so four eyes still knows who put the image there (D-105). Nothing is
+  recorded for one that has nothing to move, nor for one whose latest deployment was already given
+  the same and did not stay in force: a value its workload cannot start with is not rolled out
+  again until it is set again.
 
   A setting moves the deployments where it was made, which its setter may manage: the
   environment's, or its template's ephemeral environments'. The decisions are made here; their
@@ -772,7 +775,7 @@ defmodule Ehos.Deployments do
     ]
 
     Audit.decide(scope, "deployment.rotate", entry, fn ->
-      deployment = rotation(scope, latest, spec)
+      deployment = rotation(latest, spec)
       {:ok, deployment, details: %{"deployment_id" => deployment.id}}
     end)
   end
@@ -787,7 +790,7 @@ defmodule Ehos.Deployments do
     )
   end
 
-  defp rotation(scope, latest, spec) do
+  defp rotation(latest, spec) do
     id = Ecto.UUID.generate()
 
     Repo.insert!(%Deployment{
@@ -803,28 +806,12 @@ defmodule Ehos.Deployments do
       object: latest.object,
       state: :pending,
       spec: Map.put(spec, "deployment", id),
-      deployed_by_id: deployed_by(scope, latest, spec),
-      # D-110: the governance plane's own pass keeps the identity a pipeline deployed through; a
-      # person's rotation is that person's, made directly.
-      deployed_through_id: if(is_nil(scope.person), do: latest.deployed_through_id)
+      # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
+      # deployer it replaces, and the identity a pipeline deployed it through (D-110), which four
+      # eyes compares an approver with. Whoever set the secret is the rotation's record's.
+      deployed_by_id: latest.deployed_by_id,
+      deployed_through_id: latest.deployed_through_id
     })
-  end
-
-  # Whoever set the secret the rotation moves to; the governance plane's own pass names the person
-  # who set the newest version it gives, or else the one who decided the deployment it replaces.
-  defp deployed_by(%Scope{person: %{id: id}}, _latest, _spec), do: id
-
-  defp deployed_by(_scope, latest, spec) do
-    given = for secret <- spec["secrets"] || [], do: secret["versionId"]
-    before = for secret <- latest.spec["secrets"] || [], do: secret["versionId"]
-
-    Repo.one(
-      from v in Ehos.Secrets.Version,
-        where: v.id in ^(given -- before),
-        order_by: [desc: v.inserted_at],
-        limit: 1,
-        select: v.set_by_id
-    ) || latest.deployed_by_id
   end
 
   # D-99: each secret the workload declares, resolved where it is deployed, or the deployment is

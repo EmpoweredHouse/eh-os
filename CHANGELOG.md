@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Security
+
+- A deployment rolled by a secret being set keeps the deployer of the one it replaces, and the
+  identity a pipeline deployed it through; whoever set the secret is recorded on the rotation. A
+  candidate's deployer could approve its promotion with four eyes on once someone else had set a
+  secret it uses, which had made them its deployer. An application's deployment history now names
+  the original deployer for such a roll (#559).
+
 ## [0.10.0] - 2026-10-17
 
 ### Added

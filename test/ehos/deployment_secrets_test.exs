@@ -421,13 +421,14 @@ defmodule Ehos.DeploymentSecretsTest do
       Repo.insert!(%Secrets.Version{
         secret_id: secret.id,
         version: 2,
-        set_by_id: c.admin.person.id
+        set_by_id: person_fixture().id
       })
 
       secret |> Ecto.Changeset.change(current_version: 2) |> Repo.update!()
 
       assert [rotated] = Deployments.rotate_lagging()
       assert [%{"version" => 2}] = rotated.spec["secrets"]
+      # Still its deployer's, not the setter's (D-105, #559).
       assert rotated.deployed_by_id == c.admin.person.id
       written_by_rotation(rotated)
 
