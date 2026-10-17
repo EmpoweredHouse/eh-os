@@ -364,6 +364,9 @@ value, under `--reuse-values` from before it existed, holds. "true" or "".
 */}}
 {{- define "ehos.applicationHttpsOnly" -}}
 {{- $ingress := (.Values.environments | default dict).ingress | default dict -}}
+{{- if and (hasKey $ingress "httpsOnly") (not (kindIs "invalid" $ingress.httpsOnly)) (not (kindIs "bool" $ingress.httpsOnly)) -}}
+{{- fail "environments.ingress.httpsOnly must be true or false" -}}
+{{- end -}}
 {{- if and (eq ($ingress.tls | toString) "true") (ne ($ingress.httpsOnly | toString) "false") -}}true{{- end -}}
 {{- end -}}
 

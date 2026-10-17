@@ -143,3 +143,11 @@ tests:
     asserts:
       - hasDocuments:
           count: 3
+
+  - it: refuses an httpsOnly that is not true or false
+    set:
+      environments.ingress.httpsOnly: "off"
+    template: templates/operator.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ingress.httpsOnly must be true or false"
