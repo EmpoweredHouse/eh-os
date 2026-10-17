@@ -153,6 +153,32 @@ defmodule Ehos.Environments.EphemeralTest do
       assert {:error, "pods is more than the ceiling's 20"} = Ephemeral.quota(%{"pods" => "21"})
     end
 
+    # #586: what an environment's spec copies is frozen there, so a key only the ceiling names is
+    # left for the operator to fill from the ceiling as it is then; the limits are still held to it.
+    test "copy no key only the ceiling names, and hold the limits to it all the same" do
+      {:ok, settings} =
+        Ephemeral.settings(
+          Jason.encode!(%{
+            "ceiling" => %{"pods" => "20", "limits.ephemeral-storage" => "20Gi"},
+            "quota" => %{"pods" => "6"},
+            "limits" => [%{"type" => "Container", "default" => %{"ephemeral-storage" => "1Gi"}}]
+          })
+        )
+
+      caps(settings)
+
+      assert {:ok, quota} = Ephemeral.quota(%{"pods" => "8"})
+      assert quota == %{"pods" => "8"}
+
+      assert {:error, "give no default for limits.ephemeral-storage" <> _} =
+               Ephemeral.limits(
+                 [%{"type" => "Container", "defaultRequest" => %{"ephemeral-storage" => "64Mi"}}],
+                 quota
+               )
+
+      assert {:ok, _limits} = Ephemeral.limits(nil, quota)
+    end
+
     @tag evidence: "D-98"
     test "give a template's limits, or the installation's, held to the quota" do
       {:ok, quota} = Ephemeral.quota(nil)

@@ -26,6 +26,12 @@ defmodule Ehos.Environments.Ephemeral do
       "limits.memory" => "2Gi",
       "pods" => "6"
     },
+    given_quota: %{
+      "requests.cpu" => "500m",
+      "requests.memory" => "1Gi",
+      "limits.memory" => "2Gi",
+      "pods" => "6"
+    },
     limits: [
       %{
         "type" => "Container",
@@ -54,13 +60,18 @@ defmodule Ehos.Environments.Ephemeral do
   # Nobody needs an environment for longer than a year at once, and a bound keeps a date in range.
   @longest_hours 24 * 366
 
-  @typedoc "The settings: whole numbers from 1, and the quota, limits and ceiling."
+  @typedoc """
+  The settings: whole numbers from 1, and the quota, limits and ceiling. `quota` is filled with the
+  ceiling's keys, as a namespace gets it; `given_quota` is the chart's as it named it, which an
+  environment's spec copies, so a key only the ceiling names follows the ceiling (#586).
+  """
   @type t :: %{
           default_hours: pos_integer(),
           max_hours: pos_integer(),
           per_application: pos_integer(),
           per_installation: pos_integer(),
           quota: Quota.quota(),
+          given_quota: Quota.quota(),
           limits: Quota.limits(),
           ceiling: Quota.quota()
         }
@@ -132,18 +143,24 @@ defmodule Ehos.Environments.Ephemeral do
            Map.get(object, "quota", @defaults.quota),
            Map.get(object, "limits", @defaults.limits)
          ) do
-      {:ok, resources} -> {:ok, Map.merge(given, resources)}
+      {:ok, resources} ->
+        given_quota = Quota.normalized(Map.get(object, "quota", @defaults.quota))
+        {:ok, given |> Map.merge(resources) |> Map.put(:given_quota, given_quota)}
+
       {:error, why} -> {:error, "the ephemeral #{why}"}
     end
   end
 
   @doc """
   The quota an ephemeral environment made from a template gets: the template's, key by key, over
-  the installation's; `{:error, sentence}` when the result is above the ceiling.
+  the installation's as the chart named it; `{:error, sentence}` when the result is above the
+  ceiling. A key only the ceiling names is left out, for the operator to fill with the ceiling's
+  value at every reconcile, so it follows the ceiling, as in an environment made before the key
+  was added (#586).
   """
   @spec quota(Quota.quota() | nil) :: {:ok, Quota.quota()} | {:error, String.t()}
   def quota(template_quota) do
-    %{quota: default, ceiling: ceiling} = settings()
+    %{given_quota: default, ceiling: ceiling} = settings()
     merged = Map.merge(default, Quota.normalized(template_quota || %{}))
 
     case Quota.check(merged, ceiling) do
@@ -155,19 +172,20 @@ defmodule Ehos.Environments.Ephemeral do
   @doc """
   The limits an ephemeral environment made from a template gets: the template's, with the
   installation's for each resource they name nowhere (`Ehos.Cluster.Quota.filled_limits/2`), or the
-  installation's; `{:error, sentence}` when they are not a container's, within `quota`.
+  installation's; `{:error, sentence}` when they are not a container's, within `quota` filled
+  with the ceiling's keys, as the namespace gets it.
   """
   @spec limits(Quota.limits() | nil, Quota.quota()) ::
           {:ok, Quota.limits()} | {:error, String.t()}
   def limits(template_limits, quota) do
-    installation = settings().limits
+    %{limits: installation, ceiling: ceiling} = settings()
 
     limits =
       (template_limits || installation)
       |> Quota.normalized_limits()
       |> Quota.filled_limits(installation)
 
-    case Quota.check_limits(limits, quota) do
+    case Quota.check_limits(limits, Quota.filled(quota, ceiling)) do
       :ok -> {:ok, limits}
       error -> error
     end

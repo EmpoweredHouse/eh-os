@@ -13,6 +13,7 @@ defmodule EhosWeb.TemplatesLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
+  alias Ehos.Cluster.Quota
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Environments.{Ephemeral, Template, Templates}
@@ -219,7 +220,7 @@ defmodule EhosWeb.TemplatesLive do
      socket
      |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
      |> assign(:quota_keys, settings.ceiling |> Map.keys() |> Enum.sort())
-     |> assign(:default_quota, settings.quota)
+     |> assign(:default_quota, Quota.filled(settings.given_quota, settings.ceiling))
      |> assign(:bind_form, to_form(%{}, as: :binding))
      |> assign(:resources_form, to_form(%{}, as: :resources))
      |> assign(:form, to_form(Templates.change_template()))
