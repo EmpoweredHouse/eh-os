@@ -13,7 +13,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 17 October 2026 (`af365177`) | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/11) |
 | 1 · The record: who is given what, by whom, and how it ends | ◐ started on 17 October 2026 | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609) |
-| 2 · Read and write group roles on every schema | ☐ | |
+| 2 · A managing role on every instance | ☐ | |
 | 3 · OpenBao issues a person's database credential | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
 | 5 · The tunnel through EHOS | ☐ | |
@@ -29,7 +29,7 @@ the record is accepted.
 **Next:**
 
 1. Step 1 (#609): D-116 proposed with the architecture pages, for the user to accept.
-2. Step 2: the read and write group roles, once D-116 says who creates them.
+2. Step 2: the managing role on every instance, once D-116 is accepted.
 
 ## Context
 
@@ -69,8 +69,8 @@ The user chose the four questions below on 17 October 2026; step 1 records them,
 from them, as D-116.
 
 1. **A person never gets an application's roles.** Each session gets a PostgreSQL role of its own,
-   named so the instance's logs show whose it was, made a member of the schema's read group, or its
-   write group when the person's role grants writing. No session gets DDL: structure changes only
+   named so the instance's logs show whose it was, granted reading on the schema, or writing rows
+   when the person's role grants it. No session gets DDL: structure changes only
    through migrations.
 2. **OpenBao's database secrets engine makes and removes those roles** (the user's choice, over
    the operator writing a `DatabaseRole` with `validUntil`). It holds a lease per credential, and
@@ -132,8 +132,9 @@ milestone. Ends with it on `main`.
   through the ingress with TLS passthrough (PostgreSQL 17's direct TLS negotiation makes SNI routing
   possible), which puts the database on the internet behind a password; `kubectl port-forward`,
   which D-87 rules out.
-- It amends D-54 (two group roles per schema; the managing role), D-56 (none: nothing a workload is
-  given changes), D-99 (the governance plane's read path) and D-87 (the commands exist).
+- It amends D-54 (the managing role and what the grants Job grants it), D-55 (the admission
+  policy's one exception), D-99 (OpenBao's `database` mount and who may use it) and D-87 (the
+  commands exist). Nothing a workload is given changes (D-56).
 - What it must settle that the user did not: who creates the group roles so that the managing role
   holds `ADMIN OPTION` on them (PostgreSQL 16 and later let a `CREATEROLE` role grant only roles it
   administers), who writes OpenBao's database configuration and roles (proposed: the operator,
@@ -144,29 +145,33 @@ milestone. Ends with it on `main`.
   in the same pull request (the `ehos-dev:architecture` skill): a new crossing, the governance plane
   to the data instances.
 
-### 2 · Read and write group roles on every schema
+### 2 · A managing role on every instance
 
-- Two `NOLOGIN` roles per schema, `<schema>_read` and `<schema>_write`; the grants Job grants them
-  `USAGE` and the default and existing privileges (`SELECT`; `SELECT`, `INSERT`, `UPDATE`,
-  `DELETE` and the sequences' `USAGE`, `SELECT`), as it does the runtime role.
-- The admission policy that refuses role memberships learns the one exception the record allows.
-- The managing role on each managed instance, as the record says, and `pg_hba` admitting session
-  roles to `apps` over TLS as it admits application roles.
-- Tests: the Job's statements (unit); on the cluster, a member of `_read` can select and cannot
-  insert, a member of `_write` cannot create a table, and neither can use another schema.
-- Depends on step 1. Ends with every binding, old and new, having both groups.
+- The operator writes the `DatabaseRole` `ehos_sessions` on each managed instance the first time it
+  realises a binding there (`LOGIN`, `CREATEROLE`, a member of `pg_signal_backend`, a connection
+  limit of 5), with a password it generates and writes once (D-116). It exists before the grants
+  Job runs.
+- The admission policy admits exactly that one name with exactly those attributes, and still
+  refuses `createrole` and memberships on any other `DatabaseRole`.
+- The grants Job also grants `ehos_sessions` the runtime role's privileges `WITH GRANT OPTION`, on
+  what exists and as the owner's default privileges.
+- Tests: the Job's statements and the admission policy (unit); on the cluster, `ehos_sessions` can
+  make a role, grant it `SELECT` on a schema, end its connection and drop it, and a role it makes
+  cannot create a table.
+- Depends on step 1. Ends with every binding, old and new, granting `ehos_sessions`.
 
 ### 3 · OpenBao issues a person's database credential
 
-- OpenBao's `database` secrets engine with its PostgreSQL plugin, one connection per managed
-  instance and two roles per schema, written as the record says; creation statements with
-  `VALID UNTIL`, revocation statements that end the role's connections and drop it; default TTL one
-  hour, maximum eight, the installation's ceiling in the chart's values.
-- The governance plane's OpenBao policy gains `read` on `database/creds/*` and nothing else; the
-  operator's what it needs to write the roles.
-- The engine's audit goes where OpenBao's audit goes (D-115).
-- Tests: the chart's (the policies); on the cluster, a credential works, works no more after its
-  lease is revoked, and its open connection is gone; a removed binding removes its OpenBao roles.
+- OpenBao's `database` mount: one connection per managed instance, written by the operator with
+  `ehos_sessions`'s password, and two roles per binding, `<schema>_read` and `<schema>_write`, with
+  D-116's statements; default lifetime one hour, eight at most, the installation's ceiling in
+  `dataAccess.maxSessionTtl`.
+- The policies D-116 lists, in `initialize` for a new installation and as an upgrade step through
+  `ehos-admin` for an existing one, written in `docs/INSTALLING.md`.
+- OpenBao's egress to `ehos-data` on 5432, the instances admitting it, and the data CA mounted.
+- Tests: the chart's (the policies, the network rules); on the cluster, a credential works, works no
+  more after its lease is revoked, and its open connection is gone; a torn-down binding's leases are
+  revoked and its OpenBao roles removed.
 - Depends on step 2. Ends with the Cluster job passing.
 
 ### 4 · A session: decided, recorded, ended
