@@ -7,8 +7,8 @@ consulted: [D-56, D-98, D-99, D-104, D-115, "#576", "EmpoweredHouse/ehos-tools#2
 
 # D-118 · A workload's migration and seed get no secret of its own, a stand-in for the session key and a /tmp apart
 
-Amends [D-56](0056-what-a-workload-is-given-at-start.md) (who is given `SECRET_KEY_BASE`,
-`PHX_SERVER` and the declared secrets) and [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)
+Would amend, once accepted: [D-56](0056-what-a-workload-is-given-at-start.md) (who is given
+`SECRET_KEY_BASE`, `PHX_SERVER` and the declared secrets) and [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)
 (what it says a compromised governance plane's migrations are given).
 
 ## Context and problem statement
@@ -85,8 +85,8 @@ it needs one for the secrets either
 - Good, because every application made from the template so far keeps migrating.
 - Bad, because an application whose configuration requires a declared secret at boot
   (`System.fetch_env!/1` at the top of `config/runtime.exs`) fails its migration: the rollout the
-  upgrade starts stalls after three minutes while the running pod keeps serving, and the workload
-  stops at its next restart. Mitigated by the changelog, which says so and what to change, and by
+  upgrade starts, and every one after it, stalls after three minutes while the pods from before keep
+  serving the version they run. Mitigated by the changelog, which says so and what to change, and by
   ehos-tools#286, which changes the template's guidance.
 - Bad, because the stand-in is a public text: a seed that encrypts or signs with a key derived from
   `SECRET_KEY_BASE` writes data anyone can read and the serving container cannot. Mitigated by
@@ -100,8 +100,9 @@ it needs one for the secrets either
 - `test/ehos/operator/workload_test.exs`: the migration and the seed carry no `secretKeyRef` but
   their own database role's, the stand-in in place of `SECRET_KEY_BASE`, no `PHX_SERVER`, and a
   `/tmp` of their own; the serving container keeps the real key and every declared secret.
-- `test/cluster/secrets_test.exs` and `test/cluster/seed_test.exs` deploy workloads whose migration
-  and seed run with what this record gives them.
+- `test/cluster/seed_test.exs` runs a migration and a seed with what this record gives them, and
+  `test/cluster/scratch_test.exs` a migration that fills its own `/tmp`, `init-tmp`, and is evicted
+  for it alone.
 
 ## Pros and cons of the options
 

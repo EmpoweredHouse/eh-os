@@ -71,10 +71,10 @@ GitHub (`docs/releases.md`).
   its place that is no key, the same in every installation: what a migration or a seed signs or
   encrypts with it anyone can forge or read, and the serving container cannot. An application
   whose configuration reads a declared secret at boot with `System.fetch_env!/1` must read it
-  with `System.get_env/1`, or only where it serves: otherwise its migration fails, the rollout the
-  upgrade starts stalls after three minutes (`ProgressDeadlineExceeded`) while the running pod
-  keeps serving, and the workload stops at its next restart. The upgrade restarts every workload
-  that has a migration or a seed.
+  with `System.get_env/1`, or only where it serves: otherwise its migration fails, and the rollout
+  the upgrade starts, and every rollout after it, stalls after three minutes
+  (`ProgressDeadlineExceeded`) while the pods from before the upgrade keep serving the version they
+  run. The upgrade restarts every workload that has a migration or a seed.
 
 ## [0.10.0] - 2026-10-17
 

@@ -72,8 +72,9 @@ defmodule Ehos.Operator.Environment do
       installation sends them on), or nil when the installation collects no logs (D-93);
     * `sign_in_limits` — how long a sign-in to an application lasts, `%{absolute: …, idle: …}`
       in seconds, which every workload is given (D-113); always set by `settings/5`;
-    * `tmp_size_limit` — the most a pod the operator makes may write to its `/tmp`, a quantity
-      such as `512Mi`: the `sizeLimit` of a workload's and a grants Job's scratch volume (#586).
+    * `tmp_size_limit` — the most a pod the operator makes may write to a `/tmp`, a quantity such
+      as `512Mi`: the `sizeLimit` of each scratch volume of a workload, its migration and seed
+      have one of their own (#576), and of a grants Job (#586).
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
