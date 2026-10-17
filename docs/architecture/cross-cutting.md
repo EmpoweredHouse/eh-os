@@ -43,7 +43,7 @@ internet can reach. This area answers them by linking the areas, not by repeatin
 - **Those who reach as far**: a compromised operator, the three controllers that read every secret
   in the cluster, and the installation administrator.
 - **Losing the server.** Nothing backs up EHOS's database or an application's data, OpenBao only by
-  hand; an uninstall keeps all three, and only the installation administrator deletes them
+  hand; an uninstall keeps all three, and deleting them after it is a deliberate act
   ([where the state lives](cross-cutting/where-state-lives.md#what-is-lost-with-what)).
 - **A property claimed but not tried.** Most of the nine are tested more narrowly than the test plan
   says, and two hold only in part

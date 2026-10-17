@@ -233,31 +233,44 @@ the new key, and once every workload has restarted with both certificates, remov
 
 ## Uninstalling
 
-`helm uninstall` removes the governance plane, the operator, the page for when EHOS is unavailable
-and the admission policies. It keeps what holds data, and the keys to it: the definitions of EHOS's
-objects, and so every environment; the governance database, with the audit record, every person
-and every role binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's
-volume and the log store's; and the secrets the chart generated once. Nothing backs the governance
-database up yet (#249), so an uninstall run by mistake must not be the end of it.
+`helm uninstall` keeps what holds data, and the keys to it: the definitions of EHOS's objects, and
+so every environment; the governance database, with the audit record, every person and every role
+binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's volume and the
+log store's; the data CA's certificate and key; and the secrets the chart generated once. Everything
+else goes: the governance plane, the operator, OpenBao's and the log store's servers, the collector,
+the issuer that signs the instances' certificates, the page for when EHOS is unavailable, the
+admission policies and the roles. Nothing backs the governance database up yet (#249), so an
+uninstall run by mistake must not be the end of it. Its CloudNativePG instances keep running, and
+using what they were given, until the database is deleted.
 
-A reinstall uses the same release name, in `ehos-system`. Helm takes back every kept object whose
+Turning `governance.database.cloudnativepg.enabled` off on an upgrade keeps the database the same
+way: its `Cluster` and network rule leave the release but stay in the cluster, and a later
+uninstall does not name them. Delete them as below once the external database holds what EHOS
+needs.
+
+A reinstall uses the same release name, in `ehos-system`, and a version no older than the one that
+ran last, whose migrations the database already holds. Helm takes back every kept object whose
 `meta.helm.sh/release-name` annotation names the release, and refuses one that names another
 (`invalid ownership metadata`). It finds the governance database as the uninstall left it: the
 migrations bring it to the new version, the server connects with the kept password, and the
 schemas the kept instances hold are still the ones its bindings name.
 
 To delete the governance database on purpose, which loses the audit record and cannot be undone,
-uninstall the release, then delete its `Cluster` and network rule (`<release>-governance-db`):
+uninstall the release, then delete its `Cluster`, its network rule and the runtime role's password.
+For the release `ehos`:
 
 ```bash
 kubectl -n ehos-system delete clusters.postgresql.cnpg.io ehos-governance-db
 kubectl -n ehos-system delete networkpolicy ehos-governance-db
+kubectl -n ehos-system delete secret ehos-governance-db-runtime
 ```
 
-Its volume and CloudNativePG's secrets belong to the `Cluster` and go with it; whether the disk
-under the volume goes too is its storage class's reclaim policy. A reinstall then makes a new,
-empty governance database, which does not know the schemas the kept instances hold: delete them
-too, or restore the database, before reinstalling.
+Under another release name, each is `<release>-governance-db`, and the secret
+`<release>-governance-db-runtime`; skip the secret if `runtimeRoleSecret` names your own. The
+volume and CloudNativePG's secrets belong to the `Cluster` and go with it; whether the disk under
+the volume goes too is its storage class's reclaim policy. A reinstall then makes a new, empty
+governance database with a new password, which does not know the schemas the kept instances hold:
+delete them too, or restore the database, before reinstalling.
 
 ## Requirements
 
@@ -288,7 +301,7 @@ Kubernetes: `>=1.33.0-0`
 | environments.quota | object | `{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"}` | The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`). |
 | governance.database.caSecretKey | string | `"ca.crt"` | With `cloudnativepg.enabled` false: the key of the CA certificate in that secret. |
 | governance.database.caSecretName | string | `""` | With `cloudnativepg.enabled` false: a secret holding the CA certificate to verify the database's TLS certificate with. Empty means the image's trust store of public CAs. With CloudNativePG the chart uses the CA CloudNativePG creates. |
-| governance.database.cloudnativepg.enabled | bool | `true` | Create the governance database as a CloudNativePG `Cluster` and connect through the secret CloudNativePG generates for it. The CloudNativePG operator must already be installed: it is a prerequisite release, not part of this chart (D-30). |
+| governance.database.cloudnativepg.enabled | bool | `true` | Create the governance database as a CloudNativePG `Cluster` and connect through the secret CloudNativePG generates for it. The CloudNativePG operator must already be installed: it is a prerequisite release, not part of this chart (D-30). The `Cluster` is kept on uninstall, and when this is turned off on an upgrade: the README says how to delete it. |
 | governance.database.cloudnativepg.imageName | string | `"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb"` | The PostgreSQL image, by digest: CloudNativePG 1.30.1's default, PostgreSQL 18.6. |
 | governance.database.cloudnativepg.instances | int | `1` | PostgreSQL instances. More than one adds standbys that CloudNativePG fails over to. |
 | governance.database.cloudnativepg.resources | object | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Requests and limits of each PostgreSQL instance. |
