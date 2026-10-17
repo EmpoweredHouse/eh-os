@@ -626,7 +626,8 @@ defmodule Ehos.Deployments do
   `scope`: the latest in force there, with the same image and manifest and those secrets resolved
   again, decided under the locks a deployment takes. It keeps the deployer of the one it replaces,
   and the identity that one was deployed through (D-110): `scope` is who rotated it, in its
-  record, never its deployer, so four eyes still knows who put the image there (D-105). Nothing is
+  record, never its deployer, so four eyes still knows who put the image there (D-105); the
+  governance plane's own pass names nobody, and the setter is in the setting's record. Nothing is
   recorded for one that has nothing to move, nor for one whose latest deployment was already given
   the same and did not stay in force: a value its workload cannot start with is not rolled out
   again until it is set again.
@@ -807,8 +808,8 @@ defmodule Ehos.Deployments do
       state: :pending,
       spec: Map.put(spec, "deployment", id),
       # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
-      # deployer it replaces, and the identity a pipeline deployed it through (D-110), which four
-      # eyes compares an approver with. Whoever set the secret is the rotation's record's.
+      # deployer it replaces, whom four eyes compares an approver with, and the identity a
+      # pipeline deployed it through (D-110). Whoever set the secret is the setting's record's.
       deployed_by_id: latest.deployed_by_id,
       deployed_through_id: latest.deployed_through_id
     })

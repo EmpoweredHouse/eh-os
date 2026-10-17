@@ -52,6 +52,7 @@ defmodule Ehos.Deployments.Deployment do
     field :client_key, :map
     belongs_to :deployed_by, Principal
     # D-110: the deployment identity a pipeline decided it through, for deployed_by; nil by hand.
+    # A rotation keeps both of the deployment it replaces (#559).
     belongs_to :deployed_through, Principal
     # D-105: a production deployment decided from an approved promotion names it.
     has_one :promotion, Ehos.Promotions.Promotion, foreign_key: :deployment_id

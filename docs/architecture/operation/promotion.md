@@ -57,7 +57,7 @@ deployer or the requester.
 Four eyes counts people, not who wrote the code: a run of a pipeline counts as the person who
 started it. A secret the candidate uses, set in its environment or its environment template by
 someone else, rotates the candidate, and the rotation keeps its deployer: whoever set the secret is
-recorded on the rotation, never as the deployer
+in the setting's record, never the deployer
 ([`Ehos.Deployments.rotate/3`](../../../lib/ehos/deployments.ex),
 [the test](../../../test/ehos/promotions_test.exs), [#559](https://github.com/EmpoweredHouse/eh-os/issues/559)).
 

@@ -105,7 +105,7 @@ defmodule Ehos.PromotionsTest do
     Enum.find_value(1..50, fn _attempt ->
       moved = Repo.reload!(deployment)
       if moved.state == :pending, do: Process.sleep(20) && nil, else: moved
-    end)
+    end) || flunk("the deployment's objects were written, and it stayed pending")
   end
 
   defp activated(deployment) do
@@ -532,15 +532,17 @@ defmodule Ehos.PromotionsTest do
           Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
 
         {"POST", "/v1/ehos/data/" <> path} ->
-          version =
-            Agent.get_and_update(versions, fn seen ->
-              {Map.get(seen, path, 0) + 1, Map.update(seen, path, 1, &(&1 + 1))}
-            end)
-
-          Req.Test.json(conn, %{"data" => %{"version" => version}})
+          Req.Test.json(conn, %{"data" => %{"version" => next_version(versions, path)}})
       end
     end)
   end
+
+  defp next_version(versions, path),
+    do:
+      Agent.get_and_update(
+        versions,
+        &{Map.get(&1, path, 0) + 1, Map.update(&1, path, 1, fn v -> v + 1 end)}
+      )
 
   # ledger, as an ehos.manifest/v4 that declares the secret `api_key`.
   defp declaring do

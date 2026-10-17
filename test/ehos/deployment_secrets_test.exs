@@ -409,6 +409,36 @@ defmodule Ehos.DeploymentSecretsTest do
       written_by_rotation(rotated)
     end
 
+    test "by a person keeps the deployer and the identity a pipeline deployed through (#559)",
+         c do
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+      {:ok, first} = deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
+      assert_received {:deployment, _first}
+
+      # As a pipeline's deployment records it (D-110): the person it acted for, through an identity.
+      acted_for = person_fixture()
+      through = person_fixture()
+
+      first
+      |> Ecto.Changeset.change(deployed_by_id: acted_for.id, deployed_through_id: through.id)
+      |> Repo.update!()
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.target.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert rotated.deployed_by_id == acted_for.id
+      assert rotated.deployed_through_id == through.id
+      assert [%Event{actor_id: actor}] = rotations(:allowed)
+      assert actor == c.admin.person.id
+      written_by_rotation(rotated)
+    end
+
     test "that a setting did not finish is finished by the poller's pass, as EHOS's own decision",
          c do
       :ok = set(c, {:environment, c.target.name}, "smtp_password")
