@@ -181,7 +181,7 @@ governance:
     # application's own session ends with it. Disabling a person, or removing their last role in the
     # application, still ends it at the next renewal. It counts from the sign-in at EHOS, which a
     # console in use keeps: a console left signed in signs whoever uses it in to every application
-    # for this long. Raise it only once every application runs `eh_os_contract_auth` 0.3.0 or later. A
+    # for this long. Raise it only once every application runs `eh_os_contract_auth` 0.4.0 or later. A
     # change restarts every workload. The console's own session and `ehosctl`'s are unchanged.
     absolute: 12h
     # -- How long a sign-in to an application lasts unused before the person signs in again (D-113),
