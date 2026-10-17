@@ -56,7 +56,9 @@ written to EHOS's record. Listing a secret's name and versions needs that capabi
 3. **The workload gets each value as an environment variable at start**, its migrations and seed
    included. A running workload keeps its values while OpenBao is down.
 
-**Setting a new value rolls the deployments that use it.** A version can be pinned instead. A
+**Setting a new value rolls the deployments that use it.** A version can be pinned instead. Each
+roll keeps the deployer of the deployment it replaces; whoever set the value is in the setting's
+record, and in the roll's when their setting made it ([four eyes](promotion.md#four-eyes)). A
 rotation in production needs no promotion: it keeps the promoted image and changes only the value
 ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
 
