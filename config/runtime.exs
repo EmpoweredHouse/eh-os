@@ -26,9 +26,12 @@ case System.get_env("EHOS_COMMIT") do
   commit -> config :ehos, :commit, commit
 end
 
+# The environment, read once: the settings below are each read from it by the module they are for.
+env = System.get_env()
+
 # D-26: one image, two roles. The operator needs neither a database nor an endpoint, so the
 # settings for those are only read, and only required, in the governance role.
-role = Ehos.Role.from_env(System.get_env("EHOS_ROLE"), config_env())
+role = Ehos.Role.from_env(env["EHOS_ROLE"], config_env())
 config :ehos, :role, role
 
 if config_env() == :prod and role == :operator do
@@ -43,7 +46,7 @@ end
 # any other command in the role, such as bin/migrate's refusal, still runs. Run by hand in
 # development, it reports each environment `NotConfigured` instead.
 if config_env() != :test and role == :operator do
-  case Ehos.Operator.Environment.from_env(System.get_env()) do
+  case Ehos.Operator.Environment.from_env(env) do
     {:ok, settings} ->
       config :ehos, Ehos.Operator, environment: settings
 
@@ -69,9 +72,9 @@ if port = System.get_env("HEALTH_PORT") do
 end
 
 # The governance plane's settings from the chart, each read by the module it is for, which says
-# what it takes and raises on a value it cannot read, so the server does not start on one. The
-# chart gives them to the governance role alone (`ehos.governanceEnv`); unset, each is nothing.
-env = System.get_env()
+# what it takes and raises on a value it cannot read, so the governance role, its migrations
+# included, does not start on one. The chart gives them to that role alone
+# (`ehos.governanceEnv`); unset, each is nothing.
 
 # D-54: the data resources the chart installs, which bin/migrate registers.
 config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
@@ -202,7 +205,7 @@ if config_env() == :prod and role == :governance do
 
   # D-36: mail goes over SMTP, verified TLS unless SMTP_TLS=disable. Without SMTP_HOST nothing is
   # sent, and the console says so where it would have mailed.
-  case Ehos.Mailer.SMTP.from_env(System.get_env()) do
+  case Ehos.Mailer.SMTP.from_env(env) do
     {:ok, mailer, from} ->
       config :ehos, Ehos.Mailer, mailer
       config :ehos, :mail, enabled: true, from: from
