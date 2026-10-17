@@ -7,6 +7,8 @@ consulted: [OpenBao 2.7.1's changelog and documentation; openbao-helm 0.30.3; th
 
 # D-99 · The values of the secrets people supply are kept in OpenBao in the installation, unsealed with a key the chart keeps; the governance plane only writes them, the operator only reads them and puts the versions a deployment resolved into a Secret in its namespace
 
+*Amended by [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) (accepted, 17 October 2026):* OpenBao also mounts its `database` secrets engine. The governance plane may issue, renew and revoke a session's credential (`database/creds/*`, `sys/leases/renew`, `sys/leases/revoke`), and so handles that credential once on its way to the person; it still reads no value a person supplied; the operator writes the engine's connections and roles; and a person gets, through EHOS, a credential OpenBao issued.
+
 *Amended by [D-104](0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md) (accepted, 15 October
 2026):* driver 4 reads "The part facing the world reads no value, and no interface returns one; the
 part that reads opens no port"; the first consequence says the governance plane has no role that

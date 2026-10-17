@@ -83,7 +83,7 @@ CloudNativePG reach it; an external one is the installation administrator's to c
 The installation administrator's access to the cluster reaches every database, outside EHOS and
 unrecorded ([installation and upgrade](../platform/installation-and-upgrade.md#what-holds)).
 A person has no governed way in to look at an application's data; one is
-[planned](data-sessions.md).
+[decided, not built](data-sessions.md).
 
 ## Where what runs falls short
 
