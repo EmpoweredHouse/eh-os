@@ -68,50 +68,19 @@ if port = System.get_env("HEALTH_PORT") do
   config :ehos, EhosWeb.Health, port: String.to_integer(port)
 end
 
-# D-54: the data resources the chart installs, which bin/migrate registers. A list that cannot be
-# read stops the governance role, since a register that disagreed with the chart would bind
-# environments to what is not there.
-if role == :governance do
-  if json = System.get_env("EHOS_DATA_RESOURCES") do
-    case Ehos.Resources.settings(json) do
-      {:ok, entries} -> config :ehos, Ehos.Resources, entries: entries
-      {:error, message} -> raise "EHOS_DATA_RESOURCES: #{message}"
-    end
-  end
-end
+# The governance plane's settings from the chart, each read by the module it is for, which says
+# what it takes and raises on a value it cannot read, so the server does not start on one. The
+# chart gives them to the governance role alone (`ehos.governanceEnv`); unset, each is nothing.
+env = System.get_env()
 
-# D-98: how long ephemeral environments live and how many there may be. Settings that cannot be read
-# stop the governance role, as the data resources' list does.
-if role == :governance do
-  if json = System.get_env("EHOS_EPHEMERAL") do
-    case Ehos.Environments.Ephemeral.settings(json) do
-      {:ok, settings} -> config :ehos, Ehos.Environments.Ephemeral, settings: settings
-      {:error, message} -> raise "EHOS_EPHEMERAL: #{message}"
-    end
-  end
-end
-
-# D-105: four eyes on promotions, on unless the chart turns it off. Anything but "true" or "false"
-# stops the governance role, so a mistyped value never turns it off.
-if role == :governance do
-  case System.get_env("EHOS_PROMOTION_FOUR_EYES") do
-    nil -> :ok
-    "true" -> config :ehos, Ehos.Promotions, four_eyes: true
-    "false" -> config :ehos, Ehos.Promotions, four_eyes: false
-    other -> raise "EHOS_PROMOTION_FOUR_EYES must be true or false, not #{inspect(other)}"
-  end
-end
-
-# D-90: what the installer said the installation is, shown on the Installation page. A description
-# that cannot be read stops the governance role, as the data resources' list does.
-if role == :governance do
-  if json = System.get_env("EHOS_INSTALLATION") do
-    case Ehos.Installation.settings(json) do
-      {:ok, description} -> config :ehos, Ehos.Installation, description: description
-      {:error, message} -> raise "EHOS_INSTALLATION: #{message}"
-    end
-  end
-end
+# D-54: the data resources the chart installs, which bin/migrate registers.
+config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
+# D-98: how long ephemeral environments live and how many there may be.
+config :ehos, Ehos.Environments.Ephemeral, Ehos.Environments.Ephemeral.from_env!(env)
+# D-105: four eyes on promotions, on unless the chart turns it off.
+config :ehos, Ehos.Promotions, Ehos.Promotions.from_env!(env)
+# D-90: what the installer said the installation is, shown on the Installation page.
+config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
 
 if config_env() == :prod and role == :governance do
   # D-55: the server writes EHOS objects as its own service account.

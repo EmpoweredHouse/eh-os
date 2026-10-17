@@ -236,6 +236,26 @@ defmodule Ehos.Resources do
   ## The register
 
   @doc """
+  The configuration `config/runtime.exs` gives this module from the environment `env`
+  (`System.get_env/0`'s map): `entries:` from `EHOS_DATA_RESOURCES`, or nothing when it is unset.
+  Raises `ArgumentError` on a list `settings/1` refuses, since a register that disagreed with the
+  chart would bind environments to what is not there.
+  """
+  @spec from_env!(%{String.t() => String.t()}) :: keyword()
+  def from_env!(env) do
+    case env["EHOS_DATA_RESOURCES"] do
+      nil ->
+        []
+
+      json ->
+        case settings(json) do
+          {:ok, entries} -> [entries: entries]
+          {:error, message} -> raise ArgumentError, "EHOS_DATA_RESOURCES: #{message}"
+        end
+    end
+  end
+
+  @doc """
   Reads the chart's list of resources, `EHOS_DATA_RESOURCES`: a JSON list of objects, each with a
   `name`, a `kind`, a `provider` and the major `version` it runs. The error says which entry is
   wrong and why.

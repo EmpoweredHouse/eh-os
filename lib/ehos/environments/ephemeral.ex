@@ -71,6 +71,25 @@ defmodule Ehos.Environments.Ephemeral do
   end
 
   @doc """
+  The configuration `config/runtime.exs` gives this module from the environment `env`
+  (`System.get_env/0`'s map): `settings:` from `EHOS_EPHEMERAL`, or nothing when it is unset, so
+  the defaults hold. Raises `ArgumentError` on settings `settings/1` refuses.
+  """
+  @spec from_env!(%{String.t() => String.t()}) :: keyword()
+  def from_env!(env) do
+    case env["EHOS_EPHEMERAL"] do
+      nil ->
+        []
+
+      json ->
+        case settings(json) do
+          {:ok, settings} -> [settings: settings]
+          {:error, message} -> raise ArgumentError, "EHOS_EPHEMERAL: #{message}"
+        end
+    end
+  end
+
+  @doc """
   Reads `EHOS_EPHEMERAL`. Refused, with a sentence for the log, unless it is a JSON object whose
   known fields are whole numbers from 1, the hours at most #{@longest_hours}, and the default at
   most the maximum; whose ceiling is an object of quantities, whose quota is held to it and whose
