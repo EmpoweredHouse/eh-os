@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- `helm uninstall` deleted the governance database, and with it the audit record, every person and
+  every role binding. The chart now keeps its CloudNativePG `Cluster` and the network rule that
+  confines it, as it keeps the data instances; a reinstall under the same release name takes them
+  back and finds the database as it was. The chart's README says how to delete it on purpose
+  (#584).
+
 ## [0.10.0] - 2026-10-17
 
 ### Added

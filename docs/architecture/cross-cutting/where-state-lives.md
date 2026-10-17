@@ -56,12 +56,14 @@ The facts it publishes are read from its log; there is no second table of them
 - **A pod**: nothing. Every store above outlives the pods that write it.
 - **An ephemeral environment's end**: its schemas' data, its secrets' values, its role bindings, and
   its sign-in and people agreements ([the things with a lifecycle](lifecycles.md#an-environment)).
-- **Uninstalling EHOS**: its own database, the audit record with it
-  ([#584](https://github.com/EmpoweredHouse/eh-os/issues/584)). Kept are EHOS's objects, and so the
-  environments, their workloads and the secrets each is given; OpenBao's volume and the key that
-  unseals it; the log store's volume and password; the keys that sign credentials and sessions;
-  EHOS's runtime database password and the data's certificate authority; and the applications'
-  database instances.
+- **Uninstalling EHOS**: nothing that holds state; its running parts and admission policies go.
+  Kept are EHOS's database, with the audit record, and the network rule that confines it; EHOS's
+  objects, and so the environments, their workloads and the secrets each is given; OpenBao's volume
+  and the key that unseals it; the log store's volume and password; the keys that sign credentials
+  and sessions; EHOS's runtime database password and the data's certificate authority; and the
+  applications' database instances. A reinstall takes them back and finds EHOS's database as it
+  was; deleting it is the installation administrator's deliberate act
+  ([the chart](../../../deploy/charts/ehos/README.md#uninstalling)).
 - **The server**: everything. Nothing backs up EHOS's database or an application's data
   ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); OpenBao can be backed up by hand
   ([INSTALLING.md](../../INSTALLING.md)).
