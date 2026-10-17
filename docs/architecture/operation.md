@@ -31,7 +31,7 @@ records, and EHOS's operator makes what was decided real in the cluster.
   a namespace that denies traffic by default. An ephemeral environment belongs to one application
   and is taken down whole, its data dropped with it ([D-57](../adr/0057-several-production-environments-and-resources-apart.md), [D-100](../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).
 - **Values no interface returns.** A secret's value is kept in OpenBao, written by the governance
-  plane, which cannot read it back, and read by the operator alone of EHOS's parts; no page or call returns it ([D-99](../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
+  plane, which cannot read it back, and read by the operator alone of EHOS's parts, which copies it into the workload's namespace, where three controllers the installation brings read it too ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)); no page or call returns it ([D-99](../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
 - **What runs keeps running.** A workload is given its database password and its secrets when it
   starts, so it keeps running while the governance plane or OpenBao is down; while the governance
   plane is down, nobody can sign in to it. The operator keeps the last workload that was available when a rollout fails, and
@@ -41,8 +41,8 @@ records, and EHOS's operator makes what was decided real in the cluster.
 
 ## What it does not protect against
 
-- **A compromised governance plane** reaches every application's data, secrets and logs, by writing
-  EHOS's objects and having the operator make them ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record,
+- **A compromised governance plane** reaches every application's data and secrets, by writing
+  EHOS's objects and having the operator make them, and every log, through the log store's password ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record,
   and no installation keeps the cluster's audit log that would show them
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A compromised operator** reads every secret and every application's database password, and so reaches every

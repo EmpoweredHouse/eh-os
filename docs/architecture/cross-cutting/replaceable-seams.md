@@ -2,9 +2,51 @@
 
 **Maturity:** [Decided](../../ADR.md#d-23) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-23](../../ADR.md#d-23)
+**Records:** [D-23](../../ADR.md#d-23), [D-24](../../adr/0024-identity-issued-by-ehos.md), [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#what-must-stay-replaceable).
+**Known gaps:** [G-16](../../ADR.md#g-16)
+
+The target is that the parts EHOS runs on can be swapped without touching an application's contract
+or what it records: a company's own sign-in, a cloud's managed cluster or database, a cloud's store
+for secrets. Each runs one implementation today, or none yet, and none has been swapped, so each
+seam is a decision, not something shown.
+
+Two kinds of change are kept apart. **Swapping** an implementation puts another behind the same
+seam. **Configuring** one points it at what an installation has, such as an external database or
+another registry, and is what moves EHOS between a laptop, a server and a cloud
+([D-23](../../ADR.md#d-23)).
+
+## The seams
+
+| Seam | What runs today | What decides it can be swapped | How far the code is ready |
+| --- | --- | --- | --- |
+| Where people sign in | EHOS's own sign-in, which issues every credential | [D-24](../../adr/0024-identity-issued-by-ehos.md): a company's own provider becomes configuration, behind EHOS's sign-in, with credentials unchanged | Not at all: there is no second provider and no seam for one |
+| What runs the workloads | k3s on one server; k3d on a laptop | [D-23](../../ADR.md#d-23): a managed cluster in a cloud, differing only in configuration | The cluster is reached through one implementation, behind interfaces the tests replace; no managed cluster has been run |
+| The databases applications get | PostgreSQL instances run by CloudNativePG in the installation | [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md): a resource names its provider | One provider; a database outside the installation cannot be registered |
+| EHOS's own database | The same, in its own instance | [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md): the chart takes an external database instead | Configuration only, never run against one |
+| Where secrets' values are kept | OpenBao in the installation | [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md): EHOS keeps a reference, and a second store changes its two clients, not the model | One store; secrets can be turned off, not moved |
+| Where logs go | The log store and collector EHOS runs | [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md): the installation may send them to a destination of its own instead | The destination is configuration; reading logs through EHOS needs EHOS's store |
+| What carries facts between applications | Nothing yet ([the stream](../system/the-stream.md)) | [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed: the engine's transport is a seam, and EHOS supplies its implementation | The engine has the seam and a suite any transport must pass; its only implementation runs inside one application ([G-16](../../ADR.md#g-16)) |
+
+The ingress controller, the certificate issuer and the registry are configured, not swapped: the
+installation names its own registry and its own certificate issuer, and expects Traefik and
+cert-manager. Two seams the old design named, a gateway for models and one for outside systems, have
+no record and no code ([G-1](../../ADR.md#g-1)).
+
+## Why it holds even unproven
+
+What an application depends on is its contract, its `ehos.yaml` and the credentials EHOS issues,
+never the implementation behind them: `ehos.yaml` names a kind of need, never a provider, a cluster
+or a hostname ([what a workload asks for](../operation/ehos-yaml.md)). So swapping a seam would
+change EHOS and the installation, not the applications. Whether that is true is shown only by a
+second implementation, and there is none yet.
+
+## Where what runs falls short
+
+- **No seam has a second implementation** in EHOS, eh-os-contract or ehos-tools. The server under
+  an installation can be made in three clouds, all running k3s, and only one of them has made a real
+  server ([installation and upgrade](../platform/installation-and-upgrade.md)).
+- **Some of the installation assumes one implementation**: the page shown while EHOS is down is
+  Traefik's, and the databases' and OpenBao's certificates need cert-manager.
 
 Part of [Across the areas](../cross-cutting.md).

@@ -32,8 +32,8 @@ everything the operator needs to make it. The decision is recorded, allowed or r
 - **pending → activating** once its object is written to the cluster, or **failed** if the cluster
   refuses it.
 - **activating → active** once its workload is available; the deployment it replaces becomes
-  **superseded**, and any promotion waiting on that one is withdrawn. A pending deployment overtaken
-  by a later one is superseded too.
+  **superseded**, and any promotion waiting on that one is withdrawn. A pending or activating
+  deployment overtaken by a later one is superseded too.
 - **activating → failed** only when the operator marks its rollout stalled ([D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)).
 - **withdrawn**, from pending, activating or active, when its ephemeral environment is taken down
   ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).

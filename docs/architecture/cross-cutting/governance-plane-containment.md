@@ -1,0 +1,70 @@
+# Containing a compromised governance plane
+
+**Maturity:** [Idea](../../plans/stage-8-environments-and-promotion.md) ([what it means](../glossary.md#how-real-a-part-is))
+
+**Records:** [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
+
+**Known gaps:** [G-21](../../ADR.md#g-21)
+
+A compromised governance plane reaches every application today ([its trust
+boundary](governance-plane-trust.md)). Containing it means that what it writes can no longer become
+a workload that is given an application's secrets and data, and that what it writes to the cluster
+and to its record leaves a trace it cannot rewrite. D-104 left this to a record of its own; none is
+written. The plan its badge links names it as a follow-up, with no step of its own, and nothing of
+it runs today.
+
+## What it would take
+
+Each piece closes one path, and only together do they contain it:
+
+- **Secrets and data only for images signed elsewhere.** The operator, or an admission policy, gives
+  a workload its secrets and its database only when its image is signed with a key the governance
+  plane does not hold, by that application's own pipeline. The signature has to name the
+  application, checked against a list of signers the governance plane cannot change, or it could
+  deploy one application's signed image as another
+  ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)).
+- **The commands bound to the signature.** A deployment's migrations and seed run commands its
+  object names, which the governance plane writes; they would come from the signed image instead,
+  and EHOS's own image would be allowed in an environment only for the jobs the operator runs with a
+  command of its own ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)).
+- **Logs it can read but not write.** The collector would write with a credential that can only
+  add, as D-94 plans before a second node, and the governance plane would read with one that cannot
+  write ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
+- **A record it cannot rewrite.** Migrations run from something other than the image that serves,
+  and rows chained or signed by something the governance plane cannot reach
+  ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569), [G-21](../../ADR.md#g-21)).
+- **The cluster's own audit log**, kept where the governance plane cannot write, so its writes to
+  EHOS's objects are seen ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
+- **A way out closed.** A network rule that lets its pods reach only what they use
+  ([#582](https://github.com/EmpoweredHouse/eh-os/issues/582)).
+
+## What it would still leave
+
+- **Every credential.** The governance plane signs credentials, so a compromised one can still act
+  in any application as any person, within what that application lets a person do. Containing that
+  would take signing outside it, which nothing describes.
+- **Rows under any person's name.** While it signs people in, a row it adds naming a person looks
+  like any other, chained or signed ([#571](https://github.com/EmpoweredHouse/eh-os/issues/571)).
+- **Secrets' values.** It still overwrites them, so a signed workload is given the value it chose,
+  and deletes them with every earlier version.
+- **Which signed image runs, and where.** It can deploy an older signed image with a known flaw,
+  and deploy to production without a promotion, since the operator checks none.
+- **Destruction.** Taking environments down, dropping data through the job that drops an
+  environment's schema or a signed image's migrations, and exhausting the server.
+- **Logs pushed out.** What it writes to its own output reaches the store through the collector, and
+  the store drops its oldest days when its disk fills, OpenBao's audit among them
+  ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560),
+  [#586](https://github.com/EmpoweredHouse/eh-os/issues/586)).
+- **Every log**, which it reads by design.
+- **Mail from EHOS's address**, since the mail server is something it uses.
+- **What the others reach.** The operator, the controllers that read every secret in the cluster,
+  and the installation administrator are untouched by all of the above
+  ([its trust boundary](governance-plane-trust.md#others-who-reach-as-far)).
+
+## What it costs
+
+A signing key kept outside the governance plane, a signing step in every application's pipeline,
+which the application template would carry, and a verifier in the cluster, with its list of
+signers. D-104 left it to a decision of its own, because an installation may not need it.
+
+Part of [Across the areas](../cross-cutting.md).

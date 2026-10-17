@@ -164,29 +164,31 @@ A compromised governance plane is the case EHOS does not contain
 It holds the keys that sign every credential, so it can speak to any application as any person. It
 can deploy a workload that is given a secret's value or a database, and read them back through
 the logs it queries, though no interface of EHOS returns a value. EHOS's own record is written by
-the governance plane, so it cannot be trusted for what a compromised one did; OpenBao's audit, which
-the governance plane cannot write, can.
+the governance plane, so it cannot be trusted for what a compromised one did. OpenBao's audit names
+each path the operator reads, but its lines reach EHOS's logs, where the governance plane can add
+lines of its own ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
 [The governance plane's trust boundary](architecture/cross-cutting/governance-plane-trust.md) says
 what it reaches and what holds it back.
 
 ## The properties that never break
 
-Any part that breaks one of these is wrong however well it works. Each has a test whose job is to
-break it ([TESTING.md](TESTING.md#a1-the-nine-properties)).
+Any part that breaks one of these is wrong however well it works. Most are held by a mechanism that
+refuses what would break it; where one holds only in part, or no test yet tries to break it, the
+page on the properties says so.
 
 1. A state change and the fact it produces are written together, or neither is.
 2. Nothing is declared twice: capabilities, interfaces and permissions are derived from the
    contract.
 3. No application reads another's data directly. It asks, through a governed entry point.
 4. Every surface reaches the same authorization decision. There is no back door.
-5. EHOS never inspects application code: only declarations, interfaces and the log.
-6. Asking for a permission is not having it, and every grant is for one environment.
+5. EHOS never inspects application code: only what the application declares and sends it.
+6. Asking for a permission is not having it, and an application's grant is for one environment.
 7. EHOS configures the path between applications and is not on it.
-8. A correlation identifier is attached from the first commit, so one business process can be
-   followed across applications.
+8. A correlation identifier is attached from the first command, so one business process can be
+   followed across applications; inside one application only, so far.
 9. An unanswered question is never reported as a negative answer.
 
-[The properties](architecture/cross-cutting/properties.md) says where each is enforced.
+[The properties](architecture/cross-cutting/properties.md) says where each is enforced and tested.
 
 ## How to read maturity
 
@@ -207,9 +209,8 @@ kept in [maturity.yml](architecture/maturity.yml), and a check fails when a page
 disagrees with it. In the diagrams, a planned part has a dashed outline and an open one a grey
 outline, each with a tag naming its badge.
 
-Some concepts are not written yet. Until they are, their page links the section of
-[the old document](architecture/ARCHITECTURE-legacy.md) that still holds their material, under a
-banner listing what in it is known to be wrong.
+Every concept is written. [The old document](architecture/ARCHITECTURE-legacy.md) stays until it
+is retired, under a banner listing what in it is known to be wrong.
 
 ## Where the rest is
 

@@ -8,7 +8,8 @@
 
 A grant means something only where a refusal happens. EHOS decides some of it from its database,
 an application decides the rest from the credential, and the secret store and the cluster confine
-what EHOS itself may read and write. Each place checks something different, at a different moment,
+what each of EHOS's roles may read and write itself, though not what a compromised governance plane
+has the operator make (below). Each place checks something different, at a different moment,
 and records it, or not, somewhere different.
 
 ## The places

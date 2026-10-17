@@ -37,8 +37,10 @@ withdrawn.
 3. **Refused**, with a reason, by the same people; or **withdrawn** by the requester, by anyone who
    may deploy there, or by EHOS when its candidate is no longer running.
 
-Each step is recorded under the person who took it, EHOS's own withdrawals under no person, and the
-approval with the deployment it made.
+Each step is recorded under the person who took it, and the approval with the deployment it made.
+Two withdrawals are not: one EHOS makes because its candidate is gone is recorded under no person,
+even when a person's removal of the environment caused it, and one made by a newer request is
+recorded only on that request.
 
 ## Four eyes
 

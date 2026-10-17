@@ -33,7 +33,7 @@ ephemeral environment drops them ([D-100](../../adr/0100-an-ephemeral-environmen
 | What | What stops it |
 | --- | --- |
 | Another application's schema | Its roles have no rights there; the database refuses |
-| EHOS's own database | A network rule on that database lets only the governance plane reach it ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)) |
+| EHOS's own database | A network rule on that database lets only the governance plane, the database's own instances and CloudNativePG's operator reach it ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)) |
 | The cluster | Its pods carry no credential for the cluster's API, and its network rules give no way to it |
 | Another environment | Its network rules deny it, but not public addresses, nor a database instance it shares with other environments, where only the roles' passwords stand; and its credentials name only its own environment |
 

@@ -63,7 +63,7 @@ rotation in production needs no promotion: it keeps the promoted image and chang
 | A person through EHOS's console or API | Nowhere: nothing returns a value |
 | A person who may deploy where the secret is set | Every value given there, by deploying an image that reads it. In production only an image a process owner approved reaches production ([promotion](promotion.md)); in an ephemeral environment any deployer does, the platform operator role and a pipeline included, and the application's defaults for an environment template reach everyone who may deploy the application |
 | The operator | Every value of every application, in OpenBao and in every environment's namespace |
-| A compromised governance plane | Every value, by deploying a workload that is given it ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)); it can also overwrite or delete any value |
+| A compromised governance plane | Every value, by deploying a workload that is given it ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)); it can also overwrite any value, and delete one with every earlier version |
 | Controllers that read every secret in the cluster: the ingress controller k3s brings, cert-manager and CloudNativePG's operator | Every value given to a workload ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)) |
 | The installation administrator | Every value: they hold OpenBao's seal key and its administration, and the cluster's own access |
 | Whoever holds a backup | Every value in it: of the cluster's store, with k3s's key on a server, or of OpenBao's volume with its seal key |
@@ -88,7 +88,8 @@ add lines to those logs, so a line there is not proof that OpenBao wrote it
   of the application's environment template defaults ([#509](https://github.com/EmpoweredHouse/eh-os/issues/509)).
 - **Only signed images should be given secrets**, which would narrow what a compromised governance
   plane reaches, if the commands EHOS runs in an image, its migrations and its seed, are bound to
-  the signature too ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)).
+  the signature too, and EHOS's own image is no longer allowed in an environment
+  ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)).
 
 ## Where the detail is
 
