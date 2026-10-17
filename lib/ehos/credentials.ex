@@ -27,6 +27,7 @@ defmodule Ehos.Credentials do
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit
+  alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials.Keys
   alias Ehos.DeploymentIdentities.{DeploymentIdentity, Exchange}
@@ -234,6 +235,9 @@ defmodule Ehos.Credentials do
   @spec issue(Scope.t() | nil, audience()) :: {:ok, issued()} | {:error, refusal()}
   def issue(scope, audience) do
     Audit.decide(scope, "credential.issue", entry(audience), fn ->
+      # D-47: before the person and their bindings are read, as sign-in decides (#553).
+      :ok = Authority.lock_bindings(:shared)
+
       with {:ok, person} <- signed_in(scope),
            {:ok, target} <- target(audience) do
         issue_decided(person, target)

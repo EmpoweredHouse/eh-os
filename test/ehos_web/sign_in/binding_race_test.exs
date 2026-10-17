@@ -33,6 +33,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
 
   @moduletag evidence: "D-66"
 
+  setup {Ehos.Unboxed, :global_bindings_lock}
   setup :set_mox_global
   setup :verify_on_exit!
 

@@ -545,7 +545,10 @@ defmodule Ehos.Deployments do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
 
-    with {:ok, environment} <- held(environment, Cluster.name(name, environment.name)),
+    # D-47: before the deployment's own locks and any role binding is read, so a binding being
+    # removed is waited for and then seen (#553). An approval took it already.
+    with :ok <- Authority.lock_bindings(:shared),
+         {:ok, environment} <- held(environment, Cluster.name(name, environment.name)),
          known = Applications.lock_application({:name, name}),
          at = authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),

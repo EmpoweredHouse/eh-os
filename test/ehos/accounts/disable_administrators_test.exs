@@ -10,6 +10,8 @@ defmodule Ehos.Accounts.DisableAdministratorsTest do
 
   @moduletag evidence: "D-37"
 
+  setup {Ehos.Unboxed, :global_bindings_lock}
+
   setup do
     [first, second] =
       Ehos.Unboxed.run(fn ->

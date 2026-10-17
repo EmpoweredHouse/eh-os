@@ -227,7 +227,8 @@ defmodule Ehos.Promotions do
   end
 
   defp requested(scope, application, environment, candidate, parsed, at) do
-    with :ok <- person(scope),
+    with :ok <- bindings_held(),
+         :ok <- person(scope),
          :ok <- allowed(scope, @deploy, at),
          :ok <- production(environment),
          # As a deployment does: the environment's row shared first, so a removal waits for the
@@ -339,7 +340,8 @@ defmodule Ehos.Promotions do
   defp approved(scope, promotion, parsed, at) do
     four_eyes = four_eyes?()
 
-    with :ok <- person(scope),
+    with :ok <- bindings_held(),
+         :ok <- person(scope),
          :ok <- allowed(scope, @approve, at),
          :ok <- still_requested(promotion),
          {:ok, candidate} <- still_active(promotion),
@@ -428,7 +430,8 @@ defmodule Ehos.Promotions do
   end
 
   defp refused(scope, promotion, reason) do
-    with :ok <- person(scope),
+    with :ok <- bindings_held(),
+         :ok <- person(scope),
          :ok <- allowed(scope, @approve, at(promotion)),
          {:ok, reason} <- reason(reason),
          {:ok, refused} <-
@@ -451,7 +454,8 @@ defmodule Ehos.Promotions do
   end
 
   defp withdrawn(scope, promotion) do
-    with :ok <- person(scope),
+    with :ok <- bindings_held(),
+         :ok <- person(scope),
          :ok <- requester_or(scope, promotion),
          {:ok, withdrawn} <-
            decided(promotion, :withdrawn,
@@ -960,6 +964,11 @@ defmodule Ehos.Promotions do
   end
 
   defp reason(_other), do: {:error, :invalid_reason}
+
+  # D-47: taken first in each decision, before any role binding is read, so a binding being removed
+  # is waited for and then seen; the approver's, the requester's and those an approval's deployment
+  # reads alike (#553).
+  defp bindings_held, do: Authority.lock_bindings(:shared)
 
   defp person(%Scope{person: %Person{}}), do: :ok
   defp person(_scope), do: {:error, :forbidden}

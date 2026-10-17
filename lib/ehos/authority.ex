@@ -469,20 +469,43 @@ defmodule Ehos.Authority do
   Call it inside a transaction, before reading anything the decision rests on.
 
   A decision that only reads bindings, as a sign-in does, takes it `:shared`: it waits for every
-  change, and changes wait for it, but such decisions do not wait for each other.
+  change, and changes wait for it, but such decisions do not wait for each other. Sign-in,
+  renewal, terminals, a deployment identity's exchange, approving, requesting, refusing and
+  withdrawing a promotion, deploying, setting and deleting a secret and issuing a credential in
+  the console take it first in their transaction, before any other lock (#553): a change takes it
+  before anything else too, so neither waits for the other while holding something it needs.
   """
   @spec lock_bindings(:exclusive | :shared) :: :ok
   def lock_bindings(mode \\ :exclusive)
 
-  def lock_bindings(:exclusive) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
+  def lock_bindings(mode) do
+    _ =
+      case {mode, bindings_lock()} do
+        {:exclusive, :global} ->
+          Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
+
+        {:shared, :global} ->
+          Repo.query!("SELECT pg_advisory_xact_lock_shared($1)", [@bindings_lock])
+
+        {:exclusive, :per_connection} ->
+          Repo.query!("SELECT pg_advisory_xact_lock($1, pg_backend_pid())", [@bindings_lock])
+
+        {:shared, :per_connection} ->
+          Repo.query!("SELECT pg_advisory_xact_lock_shared($1, pg_backend_pid())", [
+            @bindings_lock
+          ])
+      end
+
     :ok
   end
 
-  def lock_bindings(:shared) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock_shared($1)", [@bindings_lock])
-    :ok
-  end
+  # One lock for the installation. The test suite's sandbox keeps each test in a transaction of its
+  # own until it ends, which no other test sees, so there it is one lock per connection
+  # (`config/test.exs`): one global key would order tests that cannot affect each other, and
+  # deadlock two that each decide and then bind. A test outside the sandbox (`Ehos.Unboxed`) sets
+  # it back to `:global` (#553).
+  defp bindings_lock,
+    do: Keyword.get(Elixir.Application.get_env(:ehos, __MODULE__, []), :bindings_lock, :global)
 
   @doc """
   Whether `principal` administers the whole platform and no other person who is not disabled

@@ -45,6 +45,10 @@ config :ehos, :installation_cluster, Ehos.Installation.ClusterMock
 # attesto requires an https issuer (RFC 8414 §2), as a release has; tests never reach it.
 config :ehos, Ehos.Credentials, issuer: "https://ehos.test"
 
+# #553: one bindings lock per connection, since each test's sandboxed transaction sees no other's;
+# a test outside the sandbox sets it back (Ehos.Unboxed.global_bindings_lock/1).
+config :ehos, Ehos.Authority, bindings_lock: :per_connection
+
 # Sign-in's clients come from a mock until Stage 9's step 2 derives them from deployments; a
 # release, compiled without this, knows none (Ehos.SignIn.Clients).
 config :ehos, Ehos.SignIn, clients: Ehos.SignIn.ClientsMock

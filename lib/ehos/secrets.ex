@@ -102,7 +102,9 @@ defmodule Ehos.Secrets do
          entry = [capability: @manage, scope: at, details: given],
          :ok <- valid(scope, entry, name, value) do
       scope
-      |> Audit.decide("secret.set", entry, fn -> set_decided(scope, app, place, name, value) end)
+      |> Audit.decide("secret.set", entry, fn ->
+        set_decided(scope, {app, place, at}, name, value)
+      end)
       |> rotated(scope)
     end
   end
@@ -139,14 +141,16 @@ defmodule Ehos.Secrets do
     )
   end
 
-  # Logged in to OpenBao first, once, so the locks wait on no login. Then under the place's row,
-  # shared, so it is not removed meanwhile, and the path's lock, so a deletion of the same path
-  # waits; then OpenBao, then the rows.
-  defp set_decided(scope, app, place, name, value) do
+  # Logged in to OpenBao first, once, so the locks wait on no login. Then the bindings' lock, shared,
+  # and the setter's capability asked again; the place's row, shared, so it is not removed
+  # meanwhile, and the path's lock, so a deletion of the same path waits; then OpenBao, then the
+  # rows.
+  defp set_decided(scope, {app, place, at}, name, value) do
     path = path(app, place, name)
 
     with :ok <- its_own(app, place),
          {:ok, session} <- session(),
+         :ok <- still_may(scope, at),
          %{} <- held(place) || {:error, :not_found},
          :ok <- lock_path(path),
          :ok <- cleared(session, path),
@@ -224,7 +228,9 @@ defmodule Ehos.Secrets do
       entry = [capability: @manage, scope: at, details: given]
 
       scope
-      |> Audit.decide("secret.delete", entry, fn -> delete_decided(app, place, name) end)
+      |> Audit.decide("secret.delete", entry, fn ->
+        delete_decided(scope, {app, place, at}, name)
+      end)
       |> in_use_told(path(app, place, name))
       |> purged()
     end
@@ -233,8 +239,9 @@ defmodule Ehos.Secrets do
   # The row goes, and its path is queued: OpenBao deletes the values once this has committed.
   # Under the place's row, shared, as a setting is: a teardown, which holds it to update, queues
   # the same paths and deletes the same rows, and the two would otherwise wait on each other.
-  defp delete_decided(app, place, name) do
-    with %{} <- held(place) || {:error, :not_found},
+  defp delete_decided(scope, {app, place, at}, name) do
+    with :ok <- still_may(scope, at),
+         %{} <- held(place) || {:error, :not_found},
          :ok <- lock_path(path(app, place, name)),
          %Secret{} = secret <- locked(app, place, name) || {:error, :not_found},
          :ok <- unused(secret) do
@@ -526,6 +533,16 @@ defmodule Ehos.Secrets do
 
       {:error, :forbidden}
     end
+  end
+
+  # D-47: asked again in the decision, under the bindings' lock, taken before any other, so a
+  # binding removed since `may/5` asked, or being removed, is seen (#553).
+  defp still_may(scope, at) do
+    :ok = Authority.lock_bindings(:shared)
+
+    if Authority.allowed?(principal(scope), @manage, at),
+      do: :ok,
+      else: {:error, :forbidden, details: %{"needs" => @manage}}
   end
 
   # D-98: an ephemeral environment of another application holds none of this one's secrets.
