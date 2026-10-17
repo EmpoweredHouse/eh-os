@@ -287,8 +287,8 @@ refuses rather than start an operator with no quota or network rules to apply.
 
 {{- /*
 #586: production's limits give a default for each requests.* and limits.* key its quota bounds, as
-Kubernetes defaults a LimitRange item: a default request from any of defaultRequest, default, max
-and min, a default limit from default or max. A quota bounding a key no container is given refuses
+Kubernetes defaults a LimitRange item of type Container: a default request from any of
+defaultRequest, default, max and min, a default limit from default or max. A quota bounding a key no container is given refuses
 every pod, so the chart refuses first: a list in a values file replaces the chart's whole, so
 limits of an installation's own lack a resource the chart's quota gained, ephemeral-storage among
 them. The ephemeral ones are held by ehos.ephemeralQuota.
@@ -296,7 +296,7 @@ them. The ephemeral ones are held by ehos.ephemeralQuota.
 {{- define "ehos.productionLimitsCover" -}}
 {{- $covered := dict -}}
 {{- range $item := (.limits | default list) -}}
-{{- if kindIs "map" $item -}}
+{{- if and (kindIs "map" $item) (eq (get $item "type") "Container") -}}
 {{- range $kind := list "defaultRequest" "default" "max" "min" -}}
 {{- range $resource, $_ := (get $item $kind | default dict) -}}
 {{- $_ := set $covered (printf "requests.%s" $resource) true -}}

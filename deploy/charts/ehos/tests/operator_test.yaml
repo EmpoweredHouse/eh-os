@@ -279,6 +279,22 @@ tests:
       - failedTemplate:
           errorPattern: "environments.limits give no default for limits.ephemeral-storage, which environments.quota bounds"
 
+  - it: counts no default from a limits item that is not a container's (#586)
+    set:
+      environments.limits:
+        - type: Container
+          defaultRequest:
+            cpu: 100m
+            memory: 256Mi
+          default:
+            memory: 512Mi
+        - type: Pod
+          max:
+            ephemeral-storage: 2Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.limits give no default for limits.ephemeral-storage"
+
   - it: takes production limits whose max alone gives a resource's defaults, as Kubernetes does (#586)
     documentSelector:
       path: kind
