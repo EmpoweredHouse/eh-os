@@ -25,7 +25,8 @@ The pages now say what holds. Four accepted records still say more:
   and "only the cluster's audit log would show them", and that "what they can cause is still bounded
   by the operator's confinement". No installation keeps the cluster's audit log
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)). The operator's confinement bounds
-  which images run, with what privileges and where on the network. It does not bound which
+  which images run, with what privileges and, once a new pod's rules are in place, where on the
+  network. It does not bound which
   application or environment a workload is deployed as, production included, since the operator
   checks no promotion; nor which commands its migrations run, nor how many workloads it makes.
 - **D-90** says, in its first driver and a consequence, that a compromised console "can at worst
@@ -39,7 +40,7 @@ The pages now say what holds. Four accepted records still say more:
     it can add lines there, and, by writing enough, push the oldest out, since the store drops its
     oldest days when its disk fills ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
   - **The versions**: "an overwritten value is a new version, the previous one still there". That
-    holds until a secret's thousandth version, which drops the oldest, or until it is deleted: the
+    holds until a secret passes a thousand versions, which drops the oldest, or until it is deleted: the
     governance plane's OpenBao policy may delete a secret's metadata, which removes every version
     (`_openbao_config.tpl`).
 - **D-104** says a compromised governance plane reaches values "by deploying a workload that is given
@@ -90,12 +91,14 @@ The four records read, as amended:
   governance plane can still write any EHOS object directly to the API, and such writes bypass
   EHOS's own audit record. No installation keeps the cluster's audit log that would show them
   (#561). The operator's confinement holds which images run, with what privileges and, once a new
-  pod's network rules are in place (G-23), what it reaches; it does not hold which application or environment a workload is deployed as, production
+  pod's network rules are in place (G-23), what it reaches; it does not hold which application or
+  environment a workload is deployed as, production
   included, which commands its migrations run, or how many workloads it makes, so a compromised
   governance plane reaches every application's secrets and data (D-104, D-115)."*
 - **D-90**, its first driver: *"The part facing the world still cannot change the cluster directly.
   Its only writes through the Kubernetes API stay EHOS objects in `ehos-system`. What those objects
-  make reaches every application (D-104), and nothing records a write to them (D-115)."* Its
+  make reaches every application (D-104), and nothing a compromised governance plane cannot bypass
+  records a write to them (D-115)."* Its
   consequence about the promise holds that, through the Kubernetes API, the governance plane cannot
   create, change or delete anything outside EHOS objects; "a compromised console can at worst write
   a recorded desired state" is withdrawn.
