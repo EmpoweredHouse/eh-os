@@ -5,8 +5,9 @@ defmodule Ehos.Cluster.ScratchTest do
   # and a limit of it by its LimitRange.
   #
   # Two applications share a production environment, both `ehos-ledger`'s image by digest: `ledger`
-  # as it is, and `scratch`, whose migration writes 640Mi to /tmp, past the chart's 512Mi, and then
-  # waits. The deployments are written as the governance plane writes them, as its service account,
+  # as it is, and `scratch`, whose migration writes 640Mi to its /tmp, past the chart's 512Mi, and
+  # then waits. The migration's /tmp is a volume of its own, `init-tmp`, apart from the serving
+  # container's (#576): the serving container runs its image's command, which writes nothing there. The deployments are written as the governance plane writes them, as its service account,
   # as test/cluster/seed_test.exs does. Nothing is written to the disk of the machine the tests run
   # on but this pod's scratch volume, which the kubelet removes with the pod.
   use Ehos.ClusterCase, async: false
@@ -201,7 +202,7 @@ defmodule Ehos.Cluster.ScratchTest do
     assert [{^namespace, "scratch-" <> _, message} | _] =
              Enum.filter(evicted(), &(elem(&1, 0) == namespace))
 
-    assert message =~ ~s|Usage of EmptyDir volume "tmp" exceeds the limit "512Mi"|
+    assert message =~ ~s|Usage of EmptyDir volume "init-tmp" exceeds the limit "512Mi"|
 
     # Nothing else in the cluster was evicted: not the application beside it, not EHOS. An earlier
     # run's environment, still being removed, may evict its own scratch pods meanwhile.
