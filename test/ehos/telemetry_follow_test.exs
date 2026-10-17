@@ -97,6 +97,8 @@ defmodule Ehos.TelemetryFollowTest do
 
     # One record for the whole tail.
     assert %{outcome: :allowed, details: %{"follow" => true, "grep" => "start"}} = latest()
+
+    :ok = Ehos.Followers.let_go(c.reader.person.id)
   end
 
   test "ends once the binding that let it read is removed, and records the refusal (FM-20)", c do
@@ -238,6 +240,8 @@ defmodule Ehos.TelemetryFollowTest do
 
     assert Enum.count(results, &match?({:ok, _follower}, &1)) == 3
     assert Enum.count(results, &(&1 == {:error, :too_many_tails})) == 3
+
+    :ok = Ehos.Followers.let_go(c.reader.person.id)
   end
 
   test "are three at most for one principal", c do
