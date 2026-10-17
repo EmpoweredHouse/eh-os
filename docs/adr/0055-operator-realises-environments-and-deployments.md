@@ -7,6 +7,8 @@ consulted: [ehos-knowledge architecture/api-gateway.md]
 
 # D-55 · The operator realises an environment as a namespace it creates and labels, and a deployment as a workload pinned to its digest behind a route EHOS assigns; it reads Secrets only in those namespaces, and admission policies confine every write it makes
 
+*Amended by [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md) (accepted, 17 October 2026):* its consequence about a compromised governance plane no longer counts on the cluster's audit log, which no installation keeps, and the operator's confinement does not bound which application or environment a workload is deployed as, its migrations' commands or how many workloads it makes.
+
 Extends [D-26](0026-one-image-two-roles.md) and [D-28](0028-cluster-api.md). Gives
 [G-19](../ADR.md#g-19) its routing inside one installation, and leaves the rest of it open with
 [G-2](../ADR.md#g-2), as G-19 requires.
