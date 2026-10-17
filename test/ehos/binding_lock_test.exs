@@ -1,8 +1,9 @@
 defmodule Ehos.BindingLockTest do
-  # D-47, #553: approving and requesting a promotion, deploying, setting and deleting a secret and
-  # issuing a credential in the console each decide under Ehos.Authority.lock_bindings(:shared),
-  # taken before any role binding is read, which a binding's removal takes exclusively: each waits
-  # for a removal in flight and then sees it, as sign-in does (EhosWeb.SignIn.BindingRaceTest).
+  # D-47, #553: deciding a promotion, deploying, setting and deleting a secret and issuing a
+  # credential in the console each decide under Ehos.Authority.lock_bindings(:shared), taken before
+  # any role binding is read, which a binding's removal and a person's disabling take exclusively:
+  # each waits for one in flight and then sees it, as sign-in does
+  # (EhosWeb.SignIn.BindingRaceTest).
   # Two transactions have to see each other, so this runs outside the sandbox (Ehos.Unboxed), and
   # removes what it made.
   use Ehos.DataCase, async: false
@@ -186,6 +187,8 @@ defmodule Ehos.BindingLockTest do
 
     assert raced(c, requester.binding, fn -> Promotions.approve(c.scope, c.promotion.id) end) ==
              {:error, :requester_cannot_deploy}
+
+    assert Ehos.Unboxed.run(fn -> Repo.reload!(c.promotion).state end) == :requested
   end
 
   test "a refusal waits for the approver's binding being removed, and is refused", c do
@@ -214,6 +217,17 @@ defmodule Ehos.BindingLockTest do
     assert raced(c, c.administers, fn ->
              Secrets.set(c.scope, c.name, {:environment, c.staging.name}, "key", "another")
            end) == {:error, :forbidden}
+
+    # Recorded as the check before the decision records it.
+    assert Ehos.Unboxed.run(fn ->
+             Repo.one!(
+               from e in Ehos.Audit.Event,
+                 where:
+                   e.action == "secret.set" and e.outcome == :refused and
+                     e.actor_id == ^c.scope.person.id,
+                 select: e.reason
+             )
+           end) == "missing_capability"
   end
 
   test "a deletion waits for the deleter's binding being removed, and is refused", c do

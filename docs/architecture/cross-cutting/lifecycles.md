@@ -130,9 +130,9 @@ names four departures from the target:
 - **Nothing revokes a credential.** A removed role binding is honoured by an application until the
   credentials already issued expire, and a workload's own grants in another application have no
   lifecycle at all yet ([G-20](../../ADR.md#g-20)).
-- **A removal can race some decisions.** Signing in, deciding a promotion, deploying, setting and
-  deleting a secret and issuing a credential wait for a role binding being removed at the same
-  instant, and then see it ([the test](../../../test/ehos/binding_lock_test.exs)). Submitting and
+- **A removal can race some decisions.** Signing in, requesting, approving, refusing and
+  withdrawing a promotion, deploying, setting and deleting a secret and issuing a credential wait
+  for a role binding being removed at the same instant, and then see it ([the test](../../../test/ehos/binding_lock_test.exs)). Submitting and
   activating a manifest, changing environments, templates and resources, the agreements and
   claiming a GitHub account do not yet, and an environment's teardown removes its bindings without
   the lock ([#638](https://github.com/EmpoweredHouse/eh-os/issues/638)).
