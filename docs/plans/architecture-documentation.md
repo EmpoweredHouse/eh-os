@@ -20,17 +20,19 @@ opened when the step starts. Everything the track opens goes under the
 | 6 · Agreement and Evidence | ☑ merged on 17 October 2026 (`ed78bbff`) | [#568](https://github.com/EmpoweredHouse/eh-os/issues/568); PR #572; follow-ups #569, #570, #571, EmpoweredHouse/eh-os-contract#334, EmpoweredHouse/eh-os-contract#335, EmpoweredHouse/eh-os-contract#336 |
 | 7 · Application and System of applications | ☑ merged on 17 October 2026 (`cc17c5f4`) | [#573](https://github.com/EmpoweredHouse/eh-os/issues/573); PR #580; follow-ups #574, #575, #576, #577, #578, #579, EmpoweredHouse/ehos-tools#259 |
 | 8 · Cross-cutting | ☑ merged on 17 October 2026 (`72af84c8`) | [#581](https://github.com/EmpoweredHouse/eh-os/issues/581); PR #589; follow-ups #582, #583, #584, #586 |
-| 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ◐ started on 17 October 2026 | [#590](https://github.com/EmpoweredHouse/eh-os/issues/590) |
+| 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☑ merged on 17 October 2026 (`47fbf03b`, `97ee9e68`, `8788d356`); D-115 accepted | [#590](https://github.com/EmpoweredHouse/eh-os/issues/590); PRs #591, #592, #595; follow-ups #596, EmpoweredHouse/ehos-tools#263, EmpoweredHouse/ehos-tools#264, EmpoweredHouse/eh-os-contract#344, EmpoweredHouse/eh-os-contract#345 |
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
 
-**Current:** step 8 is done: the cross-cutting area says where the state lives and what is lost
-with what, the lifecycles side by side, the nine properties with what enforces and tests each, the
-seams and how far each is from a second implementation, and what a compromised governance plane
-reaches and what would contain it, with a diagram of that reach. Every concept is written; no
-concept sends a reader to the old document.
+**Current:** step 9 is done: the old architecture document is retired and every link into it opens
+the page that now holds its material; the checks refuse a Mermaid block anywhere in `docs/`;
+`adr/README.md` is the one index of records, with an area column; the reference pages say what
+holds; and D-115 corrects four records on what a compromised governance plane reaches. Removing the
+old `/api` prefix waits for eh-os-contract (#596).
 
-**Next:** step 9, retiring the old document (#590), in progress.
+**Next:** step 10, the reading test, needs two readers who were not in the room, one of them not
+technical, whom the user brings. Step 11, the skill that keeps the architecture current, can start
+before it. Each step's issue is opened when it starts.
 
 ## Context
 
