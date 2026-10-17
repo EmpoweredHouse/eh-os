@@ -5,7 +5,7 @@ Let's study how Stripe Buzz was created.
 CEO delivers VISION.md, REQUIREMENTS.md. vision.md explains the product and its users; requirements.md defines the obligations and evidence needed to deliver it.
 CTO delivers ARCHITECTURE.md, TESTING.md and ROADMAP.md.
 
-Based on compontents in ARCHITECTURE.md we create the specific VISION_XYZ.md components, that are used to shape the product.
+The architecture is described top-down, from ARCHITECTURE.md to an area and a concept, each marked with how real it is ([D-106](adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)); a component in another repository keeps its own documentation there.
 
 ## Principles for building EHOS
 

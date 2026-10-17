@@ -58,7 +58,7 @@ protects nothing.
    ([FM-21](../TESTING.md#authority)). A second set of accounts in a second tool is a second
    authority that drifts from the first.
 3. **Any language, no EHOS library.** A Go or Python workload's standard output is collected exactly
-   like an Elixir one's (§5.4, [P-03](../DECISIONS.md#p-03)).
+   like an Elixir one's (§5.4, [P-03](../archive/DECISIONS.md#p-03)).
 4. **Telemetry is never on the path of business work.** A collector or store that is down, full or
    slow loses telemetry and nothing else (FM-10, [P-7](../architecture/cross-cutting/properties.md)).
 5. **It fits the servers installations run on.** One node of a few gigabytes runs EHOS and the

@@ -218,7 +218,7 @@ when it was audited ([at `04d7e78a`](https://github.com/EmpoweredHouse/eh-os/blo
 | You want | Read |
 | --- | --- |
 | What a word means | [glossary.md](architecture/glossary.md) |
-| Why a choice was made, and what it beat | [adr/](adr/README.md) from D-24, [ADR.md](ADR.md#decisions) for D-01 to D-23 |
+| Why a choice was made, and what it beat | [adr/README.md](adr/README.md#the-records), every record from D-01 with its area; D-01 to D-23 are in [ADR.md](ADR.md#decisions) |
 | What is still undecided, and what it blocks | [ADR.md](ADR.md#known-gaps) |
 | What could turn out to be untrue | [ADR.md](ADR.md#bets) |
 | The product, its users and their jobs | [VISION.md](VISION.md) |

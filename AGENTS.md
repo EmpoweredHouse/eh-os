@@ -12,7 +12,7 @@ built to be read, reviewed and eventually opened by people who were not in the r
 | Why and how was a step done, and what is left of it? | Its GitHub issue (label `step`, under the stage's milestone), linked from the plan's table; how to run a step through one: the `ehos-dev:stage-issue` skill |
 | Where does each kind of record go? | `CONTRIBUTING.md`, "Where the work is recorded" |
 | What is EHOS and why? | `docs/VISION.md`, `docs/ARCHITECTURE.md` |
-| Why was something decided? | `docs/adr/README.md` (D-24 on), `docs/ADR.md` (D-01–D-23); a smaller decision is a comment on its step's issue |
+| Why was something decided? | `docs/adr/README.md`, the index of every record with its area (D-01–D-23 are in `docs/ADR.md`); a smaller decision is a comment on its step's issue |
 | What counts as proof? | `docs/TESTING.md`, and the stage's record in `docs/evidence/` |
 | How must code, tests and commits look? | `CONTRIBUTING.md` — binding for agents as well as people |
 | How is EHOS installed on a server, and an application deployed there? | `docs/INSTALLING.md` |

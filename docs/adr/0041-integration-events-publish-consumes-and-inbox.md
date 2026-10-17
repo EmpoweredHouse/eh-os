@@ -246,6 +246,12 @@ The roadmap does not yet have the two-application stage that builds them.
 
 ## More information
 
+*Note, 17 October 2026 ([#590](https://github.com/EmpoweredHouse/eh-os/issues/590)):* since
+eh-os-contract 0.3.0 a subscription to another application's facts is declared with `subscribe`, and
+`consumes` names a sibling contract in the same application. Where this record says `consumes` for
+another application's facts, in the declaration and in the manifest, read `subscribe`; the wording
+is settled when the record is decided.
+
 - `EmpoweredHouse/eh-os-contract`, `main` at `c61ce5b`: `docs/adr/contract-v2.md` §16 (D11, D12) and
   §19 (transport, and the model's schema, left to EHOS). Its `PLAN.md` stages E7, E10 and E12.
 - JetStream from Elixir: `gnat`, named by v2 as the library for EHOS's adapter. Not verified here.

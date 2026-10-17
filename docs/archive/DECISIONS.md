@@ -1,5 +1,9 @@
 # Decisions to sign off — Emil / Karol meeting
 
+**Archived.** A single-use document from before the decision records, kept so the links into it
+still open. What it decided is in [ADR.md](../ADR.md) and the [records](../adr/README.md#the-records),
+and the architecture in [ARCHITECTURE.md](../ARCHITECTURE.md); nothing here is current.
+
 > A working document, single-use. It came out of a review of the discrepancies between `VISION.md`,
 > `REQUIREMENTS.md`, the architectural research and the PNS prototype. It expires after the meeting:
 > the resolutions move into `ARCHITECTURE.md`, `ALIGNMENT.md` and `ROADMAP.md`.
