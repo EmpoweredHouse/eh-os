@@ -19,9 +19,12 @@ GitHub (`docs/releases.md`).
   `force_ssl` does. The chart gives every Ingress the operator makes Traefik's
   `websecure` entrypoint alone and an HSTS middleware in `ehos-system`, and adds a route on `web`
   that redirects; the operator's admission policy holds the Ingresses to the new annotations. The
-  upgrade re-applies every application's Ingress. With an ingress controller other than Traefik,
-  set the new `environments.ingress.httpsOnly` to `false`, and have that controller redirect and
-  send HSTS itself (#578).
+  operator re-applies each application's Ingress after the upgrade, in that deployment's next pass
+  that gets as far as its addresses; until then its address still answers plain HTTP. A proxy or
+  CDN in front that reaches Traefik over plain HTTP while `environments.ingress.tls` is `true` is
+  now redirected without end, and must reach it over HTTPS. With an ingress controller other than
+  Traefik, set the new `environments.ingress.httpsOnly` to `false`, and have that controller
+  redirect and send HSTS itself (#578).
 
 ## [0.10.0] - 2026-10-17
 

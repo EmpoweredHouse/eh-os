@@ -333,7 +333,9 @@ environments:
   # names, and plain HTTP to any name under `governance.host` is redirected to HTTPS by a route on
   # Traefik's `web` entrypoint. Traefik only: set `httpsOnly` to `false` with another ingress
   # controller, which must then redirect and send HSTS itself, as must a proxy that ends TLS in
-  # front when `tls` is `false`. A missing `httpsOnly` means `true`.
+  # front when `tls` is `false`. A proxy in front that reaches Traefik over plain HTTP while `tls`
+  # is `true` is redirected without end: it must reach it over HTTPS. A missing `httpsOnly` means
+  # `true`.
   ingress:
     className: traefik
     annotations: {}
