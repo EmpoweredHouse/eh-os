@@ -2,9 +2,73 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)
+**Records:** [D-02](../../ADR.md#d-02), [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)
 
-Not written yet. Until it is, its material is in the old document:
-[ARCHITECTURE-legacy.md](../ARCHITECTURE-legacy.md#where-the-state-lives).
+**Known gaps:** [G-17](../../ADR.md#g-17), [G-18](../../ADR.md#g-18)
+
+EHOS keeps decisions and the record of them; each application keeps its business data and what
+happened in it; the values of secrets and the logs each have a store of their own. None of them
+reads another's store directly. This page says where each kind of state is kept, who writes and
+reads it, and what is lost with what.
+
+## What EHOS keeps
+
+| State | Kept in | Written by | Read by |
+| --- | --- | --- | --- |
+| People, role bindings, agreements, application manifests and the version in force, environments, deployments, promotions, resources, deployment identities | EHOS's own database, apart from every application's ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)) | The governance plane | The governance plane |
+| The audit record | The same database, one row per decision, which the running server can only add to ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)) | The governance plane | Whoever may read it, through EHOS |
+| The keys that sign credentials | A secret of the cluster's, never the database ([D-33](../../adr/0033-credential-format-and-keys.md)) | The installation, rotated by hand | The governance plane's server |
+| What EHOS decided, for the cluster | EHOS's three kinds of object, and their status | The governance plane; the status, the operator | The operator; the status, the governance plane |
+| Secrets' values | OpenBao, in the installation; EHOS keeps their names, versions and who set them, never a value ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) | The governance plane, which cannot read them back | The operator, which copies them for the workload |
+| What the operator makes | Each environment's namespace: its workloads, network rules, and the secrets a workload is given | The operator | The workload, and the controllers that read every secret ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)) |
+| Logs | The log store, applications apart from EHOS, each query narrowed to one application in one environment ([D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)) | The collector | The governance plane, for whoever may read them |
+
+What a deployment ran, its image digest, its manifest's digests and the decision that allowed it, is
+kept on its row for good, and so is each promotion's approval. A role binding, an agreement or a
+secret is deleted when it ends; what remains of it is the decision in the audit record
+([the things with a lifecycle](lifecycles.md)).
+
+## What an application keeps
+
+All of it in its own schema, which only it reaches
+([D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)):
+
+- **its business tables**, which the business decides how long to keep;
+- **its log of facts**, written with each change and never rewritten by the running code, which
+  conformance reads ([what gets recorded](../evidence/what-is-recorded.md));
+- **the commands it was sent**, so a repeated command is answered rather than run twice, and **the
+  facts it received**, so one delivered twice changes nothing;
+- **its decisions on calls**, allowed and refused, and **the last set of EHOS's public keys** it
+  fetched, so it decides while EHOS is down ([how a command runs](../application/how-a-command-runs.md)).
+
+The facts it publishes are read from its log; there is no second table of them
+([how a fact crosses a boundary](../system/fact-delivery.md)).
+
+## What is lost with what
+
+- **A pod**: nothing. Every store above outlives the pods that write it.
+- **Uninstalling EHOS**: its own database, the audit record with it
+  ([#584](https://github.com/EmpoweredHouse/eh-os/issues/584)). OpenBao's volume, the log store's,
+  the keys that sign credentials and the applications' database instances are kept.
+- **The server**: everything. Nothing backs up EHOS's database, OpenBao or an application's data
+  automatically ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); how to take a backup by
+  hand is in [INSTALLING.md](../../INSTALLING.md).
+- **Time**: logs, OpenBao's audit among them, are kept for the store's retention, a week unless the
+  installation sets otherwise ([logs and telemetry](../operation/logs-and-telemetry.md)).
+
+## Where what runs falls short
+
+- **An approval of a contract version has no store.** Only a promotion's approval of a deployment's
+  digest is kept ([G-17](../../ADR.md#g-17)).
+- **Conformance results are kept nowhere.** The comparison runs on request inside the application,
+  and what it finds is not stored ([G-18](../../ADR.md#g-18)).
+- **No graph of which application depends on which** is kept, so nothing can say what a change
+  would break ([dependencies and collisions](../system/dependencies-and-collisions.md)).
+
+## Where the detail is
+
+The names of each database role, secret and volume: the chart's
+[README](../../../deploy/charts/ehos/README.md). The engine's tables: eh-os-contract's own
+documentation.
 
 Part of [Across the areas](../cross-cutting.md).

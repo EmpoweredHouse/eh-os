@@ -69,7 +69,9 @@ whole platform, only once nothing names it, and it never expires.
 Production's data is guarded by EHOS's code twice: the governance plane never asks for it to be
 dropped, and the operator refuses to drop it. The drop itself is a job the operator runs, as the
 schema's owner role, which no admission policy sees; admission policies refuse only deleting a
-database role not made to be dropped, and asking CloudNativePG to drop a schema.
+database role not made to be dropped, and asking CloudNativePG to drop a schema. Neither guard holds
+against a compromised governance plane, whose deployment's migrations run as the schema's owner
+([its trust boundary](../cross-cutting/governance-plane-trust.md)).
 
 **What stays.** A removed environment keeps its row, so the record keeps naming it, and its name is
 free again once its objects are gone ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)). A credential issued for the old environment names it
