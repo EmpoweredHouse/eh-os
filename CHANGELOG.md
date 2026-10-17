@@ -15,7 +15,8 @@ GitHub (`docs/releases.md`).
   every role binding. The chart now keeps its CloudNativePG `Cluster` and the network rule that
   confines it, as it keeps the data instances; a reinstall under the same release name takes them
   back and finds the database as it was. Turning `governance.database.cloudnativepg.enabled` off
-  on an upgrade keeps it too. The chart's README says how to delete it on purpose (#584).
+  on an upgrade keeps it too, with its network rule and password. The chart's README says how to
+  delete it on purpose (#584).
 
 ## [0.10.0] - 2026-10-17
 

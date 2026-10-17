@@ -238,15 +238,17 @@ so every environment; the governance database, with the audit record, every pers
 binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's volume and the
 log store's; the data CA's certificate and key; and the secrets the chart generated once. Everything
 else goes: the governance plane, the operator, OpenBao's and the log store's servers, the collector,
-the issuer that signs the instances' certificates, the page for when EHOS is unavailable, the
-admission policies and the roles. Nothing backs the governance database up yet (#249), so an
-uninstall run by mistake must not be the end of it. Its CloudNativePG instances keep running, and
-using what they were given, until the database is deleted.
+the issuers that sign the instances' certificates, the trust-manager `Bundle`s that copy the CAs
+into every environment, the page for when EHOS is unavailable, the admission policies and the
+roles. An application's pod keeps running but cannot start again until a reinstall, since the CA
+copies it mounts go with their `Bundle`s (#622). Nothing backs the governance database up yet
+(#249), so an uninstall run by mistake must not be the end of it. Its CloudNativePG instances keep
+running, and using what they were given, until the database is deleted.
 
 Turning `governance.database.cloudnativepg.enabled` off on an upgrade keeps the database the same
-way: its `Cluster` and network rule leave the release but stay in the cluster, and a later
-uninstall does not name them. Delete them as below once the external database holds what EHOS
-needs.
+way: its `Cluster`, network rule and runtime role's password leave the release but stay in the
+cluster, and a later uninstall does not name them. Once the external database holds what EHOS
+needs, delete them with the commands below, without uninstalling.
 
 A reinstall uses the same release name, in `ehos-system`, and a version no older than the one that
 ran last, whose migrations the database already holds. Helm takes back every kept object whose
@@ -256,21 +258,22 @@ migrations bring it to the new version, the server connects with the kept passwo
 schemas the kept instances hold are still the ones its bindings name.
 
 To delete the governance database on purpose, which loses the audit record and cannot be undone,
-uninstall the release, then delete its `Cluster`, its network rule and the runtime role's password.
-For the release `ehos`:
+uninstall the release, then delete its `Cluster` and wait for its pods to go, then its network
+rule and the runtime role's password. For the release `ehos`:
 
 ```bash
-kubectl -n ehos-system delete clusters.postgresql.cnpg.io ehos-governance-db
+kubectl -n ehos-system delete clusters.postgresql.cnpg.io ehos-governance-db --cascade=foreground
 kubectl -n ehos-system delete networkpolicy ehos-governance-db
 kubectl -n ehos-system delete secret ehos-governance-db-runtime
 ```
 
-Under another release name, each is `<release>-governance-db`, and the secret
-`<release>-governance-db-runtime`; skip the secret if `runtimeRoleSecret` names your own. The
-volume and CloudNativePG's secrets belong to the `Cluster` and go with it; whether the disk under
-the volume goes too is its storage class's reclaim policy. A reinstall then makes a new, empty
-governance database with a new password, which does not know the schemas the kept instances hold:
-delete them too, or restore the database, before reinstalling.
+Under another release name, `helm template` shows the names. Skip the secret if `runtimeRoleSecret`
+names your own: a new database then gets that secret's password. The volume and CloudNativePG's
+secrets belong to the `Cluster` and go with it. The disk under the volume goes too unless its
+storage class retains it: then delete the released PersistentVolume, and the disk, as well, since
+it holds every person and the audit record. A reinstall then makes a new, empty governance
+database, which does not know the schemas the kept instances hold: delete them too, or restore the
+database, before reinstalling.
 
 ## Requirements
 
