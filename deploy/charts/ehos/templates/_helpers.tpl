@@ -225,6 +225,33 @@ What the operator makes for every environment (D-55), as the JSON it reads at st
 arrived in 0.3.0, so `helm upgrade --reuse-values` from an earlier release lacks them: the chart
 refuses rather than start an operator with no quota or network rules to apply.
 */}}
+{{- /*
+D-113: how long a sign-in to an application lasts, in seconds, from `governance.signIn`'s hours or
+days: `absolute` from the sign-in at EHOS, `idle` unused. Refused here as the governance plane
+refuses them at start (Ehos.SignIn.Client.workload_limits/2). Missing under `--reuse-values` from
+before they existed, they are D-66's 12 hours and 1 hour.
+*/ -}}
+{{- define "ehos.signInLimits" -}}
+{{- $given := .Values.governance.signIn | default dict -}}
+{{- $seconds := dict -}}
+{{- range $key, $default := dict "absolute" "12h" "idle" "1h" -}}
+{{- $value := toString (index $given $key | default $default) -}}
+{{- if not (regexMatch "^[1-9][0-9]{0,3}[hd]$" $value) -}}
+{{- fail (printf "governance.signIn.%s must be a whole number of hours or days, such as 12h or 30d, not %q (D-113)" $key $value) -}}
+{{- end -}}
+{{- $number := int64 (trimSuffix "h" (trimSuffix "d" $value)) -}}
+{{- $unit := ternary 86400 3600 (hasSuffix "d" $value) -}}
+{{- $_ := set $seconds $key (mul $number $unit) -}}
+{{- end -}}
+{{- if gt (int64 $seconds.absolute) 31622400 -}}
+{{- fail "governance.signIn.absolute must be at most 366d (D-113)" -}}
+{{- end -}}
+{{- if gt (int64 $seconds.idle) (int64 $seconds.absolute) -}}
+{{- fail "governance.signIn.idle must be at most governance.signIn.absolute (D-113)" -}}
+{{- end -}}
+{{- toJson $seconds -}}
+{{- end -}}
+
 {{- define "ehos.environmentSettings" -}}
 {{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
 {{- $environments := .Values.environments | default dict -}}
@@ -240,6 +267,7 @@ refuses rather than start an operator with no quota or network rules to apply.
       "issuer" (include "ehos.issuer" .)
       "ingress" (include "ehos.applicationIngress" . | fromJson)
       "ehosCa" (not (empty $environments.caCertificate))
+      "signIn" (include "ehos.signInLimits" . | fromJson)
       "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))) -}}
 {{- end -}}
 

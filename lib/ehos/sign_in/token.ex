@@ -18,8 +18,9 @@ defmodule Ehos.SignIn.Token do
   `aud`, the sign-in's `auth_time` and `sid`, and no `nonce`.
 
   **Renewal.** A refresh token is rotated on every use, strictly: one used twice revokes its
-  family, and the revocation is kept even though the request fails. It lives an hour unused, and
-  never past the sign-in's absolute limit of twelve hours from `auth_time` (D-66).
+  family, and the revocation is kept even though the request fails. It lives the idle limit
+  unused, and never past the sign-in's absolute limit from `auth_time`: for a workload's client,
+  the installation's, an hour and twelve hours unless it sets others (D-66, D-113).
 
   **Who is refused, and how.** Whether a credential can be issued is decided before anything is
   consumed, under the lock role bindings change under (D-47, shared), so a refused request keeps

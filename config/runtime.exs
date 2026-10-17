@@ -102,6 +102,25 @@ if role == :governance do
   end
 end
 
+# D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it, in
+# seconds. Both or neither; a value that cannot be read stops the governance role, so a mistyped one
+# never leaves D-66's limits in force unnoticed.
+if role == :governance do
+  case {System.get_env("EHOS_SIGN_IN_ABSOLUTE"), System.get_env("EHOS_SIGN_IN_IDLE")} do
+    {nil, nil} ->
+      :ok
+
+    {absolute, idle} when is_binary(absolute) and is_binary(idle) ->
+      case Ehos.SignIn.Client.workload_limits(absolute, idle) do
+        {:ok, limits} -> config :ehos, Ehos.SignIn.Client, workload_limits: limits
+        {:error, message} -> raise "EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: #{message}"
+      end
+
+    _one ->
+      raise "EHOS_SIGN_IN_ABSOLUTE and EHOS_SIGN_IN_IDLE are set together or not at all"
+  end
+end
+
 # D-90: what the installer said the installation is, shown on the Installation page. A description
 # that cannot be read stops the governance role, as the data resources' list does.
 if role == :governance do

@@ -39,7 +39,7 @@ defmodule Ehos.Operator.Environment do
     :ehos_ca,
     :pull_credential
   ]
-  defstruct @enforce_keys ++ [telemetry: nil, ephemeral: nil]
+  defstruct @enforce_keys ++ [telemetry: nil, ephemeral: nil, sign_in: nil]
 
   @typedoc """
   The installation's settings for every environment, from the chart:
@@ -68,7 +68,9 @@ defmodule Ehos.Operator.Environment do
       installation's private registry, in `.dockerconfigjson`'s form, or nil when there is none;
     * `telemetry` — where the log collector runs, as `ingress_controller`, with the `"endpoint"`
       a workload sends OpenTelemetry to and whether it takes `"traces"` (only when the
-      installation sends them on), or nil when the installation collects no logs (D-93).
+      installation sends them on), or nil when the installation collects no logs (D-93);
+    * `sign_in` — how long a sign-in to an application lasts, `%{absolute: …, idle: …}` in
+      seconds, which every workload is given (D-113).
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
@@ -85,7 +87,8 @@ defmodule Ehos.Operator.Environment do
           ingress: %{required(String.t()) => term()},
           ehos_ca: boolean(),
           pull_credential: Path.t() | nil,
-          telemetry: peer() | nil
+          telemetry: peer() | nil,
+          sign_in: %{absolute: pos_integer(), idle: pos_integer()}
         }
 
   @typedoc "Where some pods run, and the ports an environment's pods may reach them on."
@@ -141,7 +144,8 @@ defmodule Ehos.Operator.Environment do
          {:ok, ingress} <- ingress(map),
          {:ok, ehos_ca} <- fetch(map, "ehosCa", &is_boolean/1, "true or false"),
          {:ok, telemetry} <- telemetry(map),
-         {:ok, ephemeral} <- ephemeral(map) do
+         {:ok, ephemeral} <- ephemeral(map),
+         {:ok, sign_in} <- sign_in(map) do
       {:ok,
        %__MODULE__{
          service_account: service_account,
@@ -159,10 +163,27 @@ defmodule Ehos.Operator.Environment do
          ehos_ca: ehos_ca,
          pull_credential: opts[:pull_credential],
          telemetry: telemetry,
-         ephemeral: ephemeral
+         ephemeral: ephemeral,
+         sign_in: sign_in
        }}
     end
   end
+
+  # D-113: whole seconds, idle at most absolute. The chart and the governance plane hold them to the
+  # rest (a minute to 366 days); the operator only passes them on to the workloads.
+  defp sign_in(map) do
+    with {:ok, given} <- fetch(map, "signIn", &is_map/1, "an object"),
+         {:ok, absolute} <- fetch(given, "absolute", &positive?/1, "a positive integer"),
+         {:ok, idle} <- fetch(given, "idle", &positive?/1, "a positive integer") do
+      if idle <= absolute,
+        do: {:ok, %{absolute: absolute, idle: idle}},
+        else:
+          {:error,
+           "the environment settings' signIn.idle (#{idle}) is longer than its absolute (#{absolute})"}
+    end
+  end
+
+  defp positive?(value), do: is_integer(value) and value > 0
 
   # D-98: held to the ceiling as the chart and the governance plane hold them.
   defp ephemeral(map) do

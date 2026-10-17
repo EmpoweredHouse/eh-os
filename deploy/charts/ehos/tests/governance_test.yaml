@@ -145,6 +145,64 @@ tests:
             name: EHOS_PROMOTION_FOUR_EYES
             value: "false"
 
+  # D-113: how long a sign-in to an application lasts, D-66's 12 and 1 hours unless the chart sets
+  # others, in seconds; refused here as the governance plane refuses it at start.
+  - it: gives the server D-66's sign-in limits by default (D-113)
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_SIGN_IN_ABSOLUTE
+            value: "43200"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_SIGN_IN_IDLE
+            value: "3600"
+
+  - it: gives the server the sign-in limits the chart sets, in days or hours (D-113)
+    set:
+      governance.signIn.absolute: 30d
+      governance.signIn.idle: 36h
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_SIGN_IN_ABSOLUTE
+            value: "2592000"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_SIGN_IN_IDLE
+            value: "129600"
+
+  - it: refuses a sign-in limit that is not whole hours or days (D-113)
+    set:
+      governance.signIn.absolute: 30m
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.signIn.absolute must be a whole number of hours or days"
+
+  - it: refuses an idle sign-in limit longer than the absolute one (D-113)
+    set:
+      governance.signIn.idle: 13h
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.signIn.idle must be at most governance.signIn.absolute"
+
+  - it: refuses a sign-in limit past 366 days (D-113)
+    set:
+      governance.signIn.absolute: 367d
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.signIn.absolute must be at most 366d"
+
   - it: refuses an ephemeral setting that is not a whole number from 1
     set:
       environments.ephemeral.perApplication: 0
@@ -892,8 +950,8 @@ tests:
 
   # D-39: the same settings, but the server connects as the runtime role, whose password is one
   # variable more. D-33: the directory of the signing keys is one more, the server's alone, and
-  # #464: the store's address and password file two more, and D-99: OpenBao's address, role, CA and
-  # token four more.
+  # #464: the store's address and password file two more, D-99: OpenBao's address, role, CA and
+  # token four more, and D-113: the two sign-in limits two more.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -904,7 +962,7 @@ tests:
           count: 13
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 22
+          count: 24
 
   - it: verifies the database with CloudNativePG's CA, mounting only its certificate
     documentSelector:

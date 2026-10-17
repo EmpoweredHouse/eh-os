@@ -168,6 +168,14 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   `ehosctl login --installation trial` signs you in with nothing more.
 - `--host` gives the console another name, if you have a DNS record for the server; its
   certificate still comes from the installation's CA (#248).
+- `--sign-in-absolute` and `--sign-in-idle` set how long a person's sign-in to an application
+  lasts, in hours or days: from the moment they signed in at EHOS, however active, and unused
+  ([D-113](adr/0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md)).
+  Without them, 12 hours and 1 hour. An installation whose applications are opened from a phone a
+  few times a month takes longer ones, such as `--sign-in-absolute 30d --sign-in-idle 14d`.
+  Disabling a person, or removing their last role in an application, still ends their sign-in to it
+  within ten minutes. `upgrade` keeps the values it finds unless given others; a change restarts
+  every application. They are the chart's `governance.signIn.absolute` and `idle`.
 
 ## 4 · Invite the first person
 

@@ -12,6 +12,30 @@ defmodule Ehos.SignIn.ClientTest do
     assert Client.limits(:workload) == %{absolute: 12 * 3600, idle: 3600}
   end
 
+  describe "a workload's limits as the chart gives them (D-113)" do
+    @describetag evidence: "D-113"
+
+    test "are read as whole seconds, idle at most absolute" do
+      assert Client.workload_limits("43200", "3600") == {:ok, %{absolute: 43_200, idle: 3_600}}
+      assert Client.workload_limits("3600", "3600") == {:ok, %{absolute: 3_600, idle: 3_600}}
+    end
+
+    test "are refused, saying why, when not whole seconds within a minute and 366 days" do
+      for {absolute, idle, message} <- [
+            {"12h", "3600",
+             ~s(the absolute limit must be whole seconds from 60 to 31622400, not "12h")},
+            {"43200", "", ~s(the idle limit must be whole seconds from 60 to 31622400, not "")},
+            {"59", "59", "the absolute limit must be whole seconds"},
+            {"31622401", "3600", "the absolute limit must be whole seconds"},
+            {"-1", "3600", "the absolute limit must be whole seconds"},
+            {"3600", "3601", "the idle limit (3601 s) is longer than the absolute one (3600 s)"}
+          ] do
+        assert {:error, reason} = Client.workload_limits(absolute, idle)
+        assert reason =~ message
+      end
+    end
+  end
+
   test "the terminal is public: no key, no address, no application, no resource" do
     terminal = Client.terminal()
 

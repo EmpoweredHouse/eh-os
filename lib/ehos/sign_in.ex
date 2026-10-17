@@ -16,7 +16,8 @@ defmodule Ehos.SignIn do
     `resources` (D-70), whether or not the request names them (D-88); a `resource` outside them is
     `invalid_target`, recorded;
   - the person signs in at EHOS when nobody is signed in, when `prompt=login` asks it, and when the
-    sign-in is past `max_age` or past the absolute limit of twelve hours from `auth_time` (D-66);
+    sign-in is past `max_age` or past the absolute limit from `auth_time`, the installation's,
+    twelve hours unless it sets another (D-66, D-113);
     so a fresh code never extends a sign-in;
   - a person with no role in the client's own application or any the request names is refused,
     on EHOS's page, or sent back `access_denied` when the request asked `prompt=none`, and the
@@ -97,8 +98,9 @@ defmodule Ehos.SignIn do
   end
 
   @doc """
-  A workload's sign-in's absolute limit, in seconds, from `auth_time` (D-66): twelve hours. The
-  terminal's is `Ehos.SignIn.Client.limits/1`'s (D-89).
+  A workload's sign-in's absolute limit, in seconds, from `auth_time`: the installation's, twelve
+  hours unless it sets another (D-66, D-113). The terminal's is `Ehos.SignIn.Client.limits/1`'s
+  (D-89).
   """
   @spec absolute_limit_seconds() :: pos_integer()
   def absolute_limit_seconds, do: Client.limits(:workload).absolute

@@ -9,6 +9,19 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- **How long a sign-in to an application lasts is the installation's** (D-113). The chart's
+  `governance.signIn.absolute` and `governance.signIn.idle`, in hours or days (`30d`, `14d`, at most
+  `366d`, `idle` at most `absolute`), replace D-66's fixed 12 hours from the sign-in at EHOS and 1
+  hour unused for every application's pages, which stay the defaults. EHOS enforces them at the
+  authorization and token endpoints, and gives every workload `EHOS_SIGN_IN_ABSOLUTE` and
+  `EHOS_SIGN_IN_IDLE`, in seconds, so the application's own session ends with EHOS's. Disabling a
+  person or removing their last role in the application still ends the sign-in at the next
+  renewal. A value the chart refuses stops the install; one the governance plane cannot read stops
+  it at start. Changing them restarts every workload. The console's session and `ehosctl`'s are
+  unchanged.
+
 ## [0.9.0] - 2026-10-17
 
 ### Added

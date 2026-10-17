@@ -34,7 +34,8 @@ defmodule Ehos.SignIn.Client do
   # D-89: the terminal's client.
   @terminal "ehosctl"
 
-  # D-66: a sign-in's absolute and idle limits, in seconds. D-89: the terminal's.
+  # D-66: a workload's sign-in's absolute and idle limits, in seconds, unless the installation sets
+  # its own (D-113). D-89: the terminal's.
   @workload_limits %{absolute: 12 * 60 * 60, idle: 60 * 60}
   @terminal_limits %{absolute: 7 * 24 * 60 * 60, idle: 3 * 24 * 60 * 60}
 
@@ -80,13 +81,56 @@ defmodule Ehos.SignIn.Client do
 
   @doc """
   A sign-in's limits for `client`, or for a kind of client, in seconds: `absolute` from the person's sign-in at EHOS, and
-  `idle`, how long a refresh token lives unused. Twelve hours and one hour for a workload's pages
-  (D-66), seven days and three days for the terminal (D-89).
+  `idle`, how long a refresh token lives unused. For a workload's pages, the installation's
+  (D-113: the chart's `governance.signIn`, configured as `:workload_limits`), by default twelve
+  hours and one hour (D-66); seven days and three days for the terminal (D-89).
   """
   @spec limits(t() | :workload | :terminal) :: %{absolute: pos_integer(), idle: pos_integer()}
   def limits(%__MODULE__{kind: kind}), do: limits(kind)
   def limits(:terminal), do: @terminal_limits
-  def limits(:workload), do: @workload_limits
+
+  def limits(:workload),
+    do:
+      :ehos
+      |> Application.get_env(__MODULE__, [])
+      |> Keyword.get(:workload_limits, @workload_limits)
+
+  @doc """
+  A workload's limits as the chart gives them (D-113), `EHOS_SIGN_IN_ABSOLUTE` and
+  `EHOS_SIGN_IN_IDLE`: whole seconds, each at least a minute and at most 366 days, `idle` at most
+  `absolute`. The error says what is wrong, for the governance plane to stop with.
+
+      iex> Ehos.SignIn.Client.workload_limits("2592000", "1209600")
+      {:ok, %{absolute: 2_592_000, idle: 1_209_600}}
+      iex> Ehos.SignIn.Client.workload_limits("3600", "7200")
+      {:error, "the idle limit (7200 s) is longer than the absolute one (3600 s)"}
+  """
+  @spec workload_limits(String.t(), String.t()) ::
+          {:ok, %{absolute: pos_integer(), idle: pos_integer()}} | {:error, String.t()}
+  def workload_limits(absolute, idle) do
+    with {:ok, absolute} <- seconds(absolute, "absolute"),
+         {:ok, idle} <- seconds(idle, "idle") do
+      if idle <= absolute,
+        do: {:ok, %{absolute: absolute, idle: idle}},
+        else:
+          {:error, "the idle limit (#{idle} s) is longer than the absolute one (#{absolute} s)"}
+    end
+  end
+
+  @min_limit 60
+  @max_limit 366 * 24 * 60 * 60
+
+  defp seconds(text, which) do
+    case Integer.parse(text) do
+      {seconds, ""} when seconds >= @min_limit and seconds <= @max_limit ->
+        {:ok, seconds}
+
+      _other ->
+        {:error,
+         "the #{which} limit must be whole seconds from #{@min_limit} to #{@max_limit}, " <>
+           "not #{inspect(text)}"}
+    end
+  end
 
   @doc """
   Whether `uri` is a redirect the terminal may return to (D-89, RFC 8252 §7.3): `http` to the
