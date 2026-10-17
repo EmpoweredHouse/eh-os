@@ -471,6 +471,17 @@ defmodule Ehos.Operator.Environment do
     ]
   end
 
+  @doc """
+  The scratch volume every pod the operator makes in an environment mounts at `/tmp`, its root
+  filesystem being read-only: on the node's disk, at most the installation's `tmp_size_limit`
+  (#586). A pod that writes more is evicted, alone; what else it writes, its logs among them, is
+  held by its containers' `ephemeral-storage` limits, which the environment's `LimitRange` gives
+  them. A workload's and a grants Job's take it from here.
+  """
+  @spec tmp_volume(t()) :: map()
+  def tmp_volume(%{tmp_size_limit: size}),
+    do: %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => size}}
+
   @doc "The name of the pull credential's copy in each environment's namespace."
   @spec pull_secret_name() :: String.t()
   def pull_secret_name, do: @pull_secret
