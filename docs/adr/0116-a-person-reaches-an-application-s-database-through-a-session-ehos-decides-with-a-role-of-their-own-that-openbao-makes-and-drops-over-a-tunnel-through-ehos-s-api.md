@@ -121,15 +121,18 @@ function changes only through the application's migrations.
 | `ehos.administrator` | every capability, as today | as today |
 | `ehos.platform_operator` | none of them. Running the platform reads no application's data | as today |
 
-- `ehos.data.write` holds only at one application × environment, as `ehos.people_reader` holds only
-  at the whole platform. Writing in `production` is granted for `production` by name.
+- `ehos.data_writer` is bound only at one application × environment, as `ehos.people_reader` is
+  bound only at the whole platform. Writing in `production` is granted for `production` by name,
+  except to an installation's administrator: `ehos.administrator` holds every capability wherever it
+  is bound, so one bound on an application may write in each of its environments.
 - D-31's rule refuses binding a role that holds a capability the binder lacks at that scope. An
   application's administrator never holds `ehos.data.write`, so they cannot bind `ehos.data_writer`.
   At first only the installation's administrator can. Anyone they bind `ehos.data_writer` and
   `ehos.role_binding.manage` together on an application × environment can bind it there too.
 - A session is a person's. An agent or a deployment identity is refused even where a binding would
-  allow it: neither can sign in to `ehosctl`, and a credential an agent holds is for an
-  application's API, not its database.
+  allow it. Agents hold no credential yet, and a deployment identity deploys
+  ([D-110](0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md));
+  giving either a database is a decision of its own.
 
 ### The managing role on each instance
 
@@ -144,7 +147,8 @@ function changes only through the application's migrations.
   - OpenBao's `database/config/<instance>` connection, once CloudNativePG reports the role applied.
     It retries while OpenBao refuses for a connection not yet possible.
 - **That connection.** It verifies the instance against the data CA (`sslmode=verify-full`). It
-  sends passwords as SCRAM verifiers (`password_authentication = "scram-sha-256"`), so a failed
+  opens at most two connections and keeps one idle (`max_open_connections`,
+  `max_idle_connections`), below the role's limit of 3. It sends passwords as SCRAM verifiers (`password_authentication = "scram-sha-256"`), so a failed
   statement in the instance's log shows no password.
 - **When OpenBao loses the connection.** The operator may read the connection's settings, which
   hold no password, so it sees when the connection is missing, for example after OpenBao is restored
@@ -157,9 +161,12 @@ function changes only through the application's migrations.
     `SELECT`, `INSERT`, `UPDATE`, `DELETE` on its tables; `USAGE`, `SELECT` on its sequences. It
     grants them on what exists and as the owner's default privileges, as it does for the runtime
     role;
-  - revokes `EXECUTE` on the schema's functions from `PUBLIC`, on what exists and by default
-    privileges, and grants it to the runtime role. So a session cannot call a function the
-    migrations made, `SECURITY DEFINER` ones included, which run as the owner.
+  - revokes `EXECUTE` from `PUBLIC` on the schema's routines (functions and procedures): on what
+    exists, and on what the owner makes later through the owner's own default privileges, without
+    `IN SCHEMA`, since a schema's default privileges cannot take away PostgreSQL's built-in grant
+    to `PUBLIC`. It grants `EXECUTE` on them to the runtime role, on what exists and by default
+    privileges. So a session cannot call a routine the migrations made, `SECURITY DEFINER` ones
+    included, which run as the owner.
 - **`pg_hba` needs no change.** `hostssl apps all all scram-sha-256` admits the managing role and
   every session role to `apps`, over TLS.
 
@@ -195,8 +202,9 @@ keeps them and runs them as `ehos_sessions`:
   - Each OpenBao role's `default_ttl` is one hour. Its `max_ttl` is the installation's ceiling:
     eight hours, unless the chart's values set it lower (`dataAccess.maxSessionTtl`).
   - A person may ask for a different lifetime up to the ceiling. For a longer one, the governance
-    plane renews the lease right away by the difference, which moves `VALID UNTIL`. A shorter one,
-    the governance plane ends at its time; with EHOS stopped it lasts its default hour.
+    plane renews the lease right away with the requested lifetime as its increment, which OpenBao
+    counts from now and caps at `max_ttl`, and which moves `VALID UNTIL`. A shorter one, the
+    governance plane ends at its time; with EHOS stopped it lasts its default hour.
   - A session is not extended once opened; the person opens another.
 
 OpenBao revokes a lease by itself when it expires, so a session ends on time with the governance
@@ -206,8 +214,13 @@ plane stopped.
 
 | Part | Gains |
 | --- | --- |
-| The governance plane (`ehos-governance`) | `read` on `database/creds/*`, which issues a credential; `update` on `sys/leases/renew/database/creds/*` and `sys/leases/revoke/database/creds/*`, which lengthen and end one. Still no `read` under `ehos/data/*` |
-| The operator (`ehos-operator`) | `create`, `read`, `update`, `delete`, `list` on `database/config/*` and `database/roles/*`; `update` with `sudo` on `sys/leases/revoke-prefix/database/creds/*`, always called with a role's name and a trailing `/`, so `…/ehos_ledger_staging_read/` never matches another schema's roles |
+| The governance plane (`ehos-governance`) | `read` on `database/creds/*`, which issues a credential; `update` on `sys/leases/renew` and `sys/leases/revoke`, which lengthen and end one, revoking with `sync` so a failed revocation is reported. Still no `read` under `ehos/data/*` |
+| The operator (`ehos-operator`) | `create`, `read`, `update`, `delete`, `list` on `database/config/*` and `database/roles/*`; `update` with `sudo` on `sys/leases/revoke-prefix/database/creds/*`, called with one role's name |
+
+The two lease paths are not narrowed: OpenBao takes the lease's ID from the request's body over
+its path, so a path in a policy does not limit which lease is renewed or revoked. The governance
+plane can act on any lease whose ID it knows; it is told only those of the credentials it asked
+for, and a lease's ID is random.
 
 A new installation mounts `database` from OpenBao's `initialize` stanzas, with the policies above.
 On an installation made before this version, EHOS cannot change OpenBao's policies itself, because
@@ -350,6 +363,11 @@ upgrade through `ehos-admin` with the cluster's own access, as `docs/INSTALLING.
   include endpoints never meant for people. Driver 1 is about the database. An application's
   administrator can bind `ehos.port_user`, and could already deploy any image there.
 - Bad, because a session sees only the tables that existed when it opened.
+- Bad, because restoring OpenBao from a snapshot older than a session loses that session's lease.
+  Its role is then never dropped by OpenBao, its open connections outlive its end, and EHOS's own
+  revocation fails on a lease OpenBao no longer knows; only `VALID UNTIL` still refuses a new
+  sign-in. EHOS's record names the role, so the installation administrator can drop it; a later
+  step may compare the instance's `ehos_s_` roles with the open sessions.
 - Bad, because an installation made before this version needs its installation administrator to run
   an upgrade step with the cluster's own access before sessions work.
 - Neutral: OpenBao's database engine is one more of its parts EHOS relies on. Its revocation quoted

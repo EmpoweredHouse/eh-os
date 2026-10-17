@@ -116,12 +116,10 @@ milestone. Ends with it on `main`.
 - It amends D-54 (the managing role and what the grants Job grants it), D-55 (the admission
   policy's one exception), D-99 (OpenBao's `database` mount and who may use it) and D-87 (the
   commands exist). Nothing a workload is given changes (D-56).
-- What it must settle that the user did not: who creates the group roles so that the managing role
-  holds `ADMIN OPTION` on them (PostgreSQL 16 and later let a `CREATEROLE` role grant only roles it
-  administers), who writes OpenBao's database configuration and roles (proposed: the operator,
-  reconciling the binding, as it writes the `DatabaseRole`s), how the managing role's password gets
-  to OpenBao and is then rotated by OpenBao so nobody else knows it (`rotate-root`), the dynamic
-  role's name, connection limit, `search_path` and, for reading, `default_transaction_read_only`.
+- It also settles what the user did not choose: how a session's role gets and loses its
+  privileges without a superuser, who writes OpenBao's database configuration and roles, where the
+  managing role's password is kept, the limits on sessions and connections, and what a compromised
+  governance plane, operator or OpenBao gains.
 - Depends on nothing. Ends with the record accepted by the user, and `docs/architecture/` updated
   in the same pull request (the `ehos-dev:architecture` skill): a new crossing, the governance plane
   to the data instances.
@@ -129,16 +127,19 @@ milestone. Ends with it on `main`.
 ### 2 · A managing role on every instance
 
 - The operator writes the `DatabaseRole` `ehos_sessions` on each managed instance the first time it
-  realises a binding there (`LOGIN`, `CREATEROLE`, a member of `pg_signal_backend`, a connection
-  limit of 5), with a password it generates and writes once (D-116). It exists before the grants
-  Job runs.
+  realises a resource binding there (`LOGIN`, `CREATEROLE`, a member of `pg_signal_backend`, a
+  connection limit of 3), with a password it generates and writes once (D-116). It exists before
+  the grants Job runs.
 - The admission policy admits exactly that one name with exactly those attributes, and still
   refuses `createrole` and memberships on any other `DatabaseRole`.
 - The grants Job also grants `ehos_sessions` the runtime role's privileges `WITH GRANT OPTION`, on
-  what exists and as the owner's default privileges.
+  what exists and as the owner's default privileges; and revokes `EXECUTE` on the schema's routines
+  from `PUBLIC`, through the owner's global default privileges as well, granting it to the runtime
+  role.
 - Tests: the Job's statements and the admission policy (unit); on the cluster, `ehos_sessions` can
-  make a role, grant it `SELECT` on a schema, end its connection and drop it, and a role it makes
-  cannot create a table.
+  make a role, grant it `SELECT` on a schema, end its connection and drop it after it made a large
+  object; a role it makes cannot create a table or call a function a later migration made; the
+  application still calls its own.
 - Depends on step 1. Ends with every binding, old and new, granting `ehos_sessions`.
 
 ### 3 · OpenBao issues a person's database credential

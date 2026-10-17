@@ -20,7 +20,7 @@ and nothing EHOS keeps records it
 
 [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md),
 proposed, plans a **data session**: a person asks EHOS for a time-limited way into one application's
-database in one environment, or to a port it declares.
+database in one environment, or to a port it serves.
 
 - EHOS decides from the person's role bindings and records the opening, the refusal and the end.
 - Each session gets a database role of its own, made and dropped by OpenBao. It can read the
@@ -31,7 +31,8 @@ database in one environment, or to a port it declares.
   between the client and the database. A governance plane working as built carries what it cannot
   read; a compromised one could hand the client a false certificate authority and read it.
 - When a session ends, by expiry, by the client, by someone ending it or by the person losing the
-  capability, its connections end and its role is dropped, even with EHOS stopped.
+  capability, its connections end and its role is dropped. Expiry needs nothing of EHOS's; the
+  other ends do.
 
 If the record is accepted, the governance plane will reach the data instances' port, which it
 cannot today, and will hand a person one credential per session. A managing role on each instance,
