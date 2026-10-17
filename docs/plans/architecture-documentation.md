@@ -19,17 +19,18 @@ opened when the step starts. Everything the track opens goes under the
 | 5 · Operation | ☑ merged on 16 October 2026 (`367b8724`) | [#558](https://github.com/EmpoweredHouse/eh-os/issues/558); PR #565; follow-ups #559, #560, #561, #562, #563 |
 | 6 · Agreement and Evidence | ☑ merged on 17 October 2026 (`ed78bbff`) | [#568](https://github.com/EmpoweredHouse/eh-os/issues/568); PR #572; follow-ups #569, #570, #571, EmpoweredHouse/eh-os-contract#334, EmpoweredHouse/eh-os-contract#335, EmpoweredHouse/eh-os-contract#336 |
 | 7 · Application and System of applications | ☑ merged on 17 October 2026 (`cc17c5f4`) | [#573](https://github.com/EmpoweredHouse/eh-os/issues/573); PR #580; follow-ups #574, #575, #576, #577, #578, #579, EmpoweredHouse/ehos-tools#259 |
-| 8 · Cross-cutting | ◐ started on 17 October 2026 | [#581](https://github.com/EmpoweredHouse/eh-os/issues/581) |
+| 8 · Cross-cutting | ☑ merged on 17 October 2026 (`72af84c8`) | [#581](https://github.com/EmpoweredHouse/eh-os/issues/581); PR #589; follow-ups #582, #583, #584, #586 |
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☐ | — |
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
 
-**Current:** step 7 is done: the application area says what an application owns and is given,
-how a command runs in it and how it is reached, and that EHOS deploys only applications; the system
-area says that applications talk today only as a person, that no fact crosses between them yet, and
-what collisions EHOS catches, with a diagram of how a command runs inside an application.
+**Current:** step 8 is done: the cross-cutting area says where the state lives and what is lost
+with what, the lifecycles side by side, the nine properties with what enforces and tests each, the
+seams and how far each is from a second implementation, and what a compromised governance plane
+reaches and what would contain it, with a diagram of that reach. Every concept is written; no
+concept sends a reader to the old document.
 
-**Next:** step 8, Cross-cutting (#581), in progress.
+**Next:** step 9, retiring the old document. Its issue is opened when it starts.
 
 ## Context
 
