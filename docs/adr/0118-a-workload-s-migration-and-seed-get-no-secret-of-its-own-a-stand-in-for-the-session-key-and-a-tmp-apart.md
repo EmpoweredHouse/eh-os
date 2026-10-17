@@ -39,7 +39,8 @@ start; and what the serving container left there, a crash dump among it (`ERL_CR
 ## Decision drivers
 
 1. No secret of the application's reaches a container that does not serve it.
-2. No application made so far stops migrating on the day EHOS is upgraded.
+2. No application made so far stops migrating on the day EHOS is upgraded for want of the session
+   key its configuration requires at boot.
 3. What D-56 names stays a public interface between EHOS and every application: a change is one an
    application can see coming and adapt to.
 4. Nothing a person could mistake for protection.
@@ -56,8 +57,10 @@ start; and what the serving container left there, a crash dump among it (`ERL_CR
 ## Decision outcome
 
 Chosen option: **"A stand-in for `SECRET_KEY_BASE` in the init containers, no declared secret, and a
-`/tmp` of their own"**, because it keeps every secret in the serving container without stopping any
-application's migration, and leaves the template's change to come at its own pace.
+`/tmp` of their own"**, because it keeps every secret in the serving container while still meeting
+the `SECRET_KEY_BASE` that `phx.new`'s configuration requires at boot, and leaves the template's
+change to come at its own pace. An application whose configuration requires a declared secret at
+boot does stop migrating (see Consequences).
 
 - The `migrate` and `seed` containers are given what D-56 lists that is not secret (who the workload
   is, where EHOS is, its public address, how long a sign-in lasts, where to send its telemetry), the
@@ -82,7 +85,8 @@ it needs one for the secrets either
 
 - Good, because a migration or seed that logs its environment logs no secret of the application's,
   and nothing it leaves in `/tmp` reaches the container that holds them.
-- Good, because every application made from the template so far keeps migrating.
+- Good, because an application made from the template, whose configuration requires
+  `SECRET_KEY_BASE` at boot and no declared secret, keeps migrating.
 - Bad, because an application whose configuration requires a declared secret at boot
   (`System.fetch_env!/1` at the top of `config/runtime.exs`) fails its migration: the rollout the
   upgrade starts, and every one after it, stalls after three minutes while the pods from before keep
@@ -109,7 +113,7 @@ it needs one for the secrets either
 ### A stand-in, no declared secret, a /tmp apart
 
 - Good, because no secret reaches a container that does not serve.
-- Good, because no application stops migrating at the upgrade.
+- Good, because no application stops migrating at the upgrade for want of the session key.
 - Bad, because the stand-in looks like a key to whoever does not read what it is.
 
 ### Nothing in their place
