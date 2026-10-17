@@ -63,8 +63,8 @@ public entry is exposed as the deployer asked ([D-55](../../adr/0055-operator-re
 - **Nothing limits calls** to an application's address: no gateway, no rate limit, no filter
   ([G-19](../../ADR.md#g-19)).
 - **Plain HTTP where EHOS does not end TLS itself.** With an ingress controller other than Traefik,
-  or TLS ended at a proxy in front, a public entry answers unencrypted unless that controller or
-  proxy, or the application, redirects and sends HSTS
+  with the chart's switch for it turned off, or with TLS ended at a proxy in front, a public entry
+  answers unencrypted unless that controller or proxy, or the application, redirects and sends HSTS
   ([`environments.ingress`](../../../deploy/charts/ehos/values.yaml),
   [#578](https://github.com/EmpoweredHouse/eh-os/issues/578)).
 - **Plain HTTP from the ingress controller to the workload**
