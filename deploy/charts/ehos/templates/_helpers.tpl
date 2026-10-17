@@ -316,15 +316,18 @@ them. The ephemeral ones are held by ehos.ephemeralQuota.
 {{- /*
 #586: the `sizeLimit` of the scratch volume of every pod the operator makes in an environment, held
 as the operator holds it (Ehos.Operator.Environment.settings/5): a quantity of at least a byte. Missing
-under `--reuse-values` from before it existed, it is the chart's default.
+under `--reuse-values` from before it existed, it is the chart's default; set but empty or 0, it is
+refused.
 */ -}}
 {{- define "ehos.tmpSizeLimit" -}}
-{{- $size := (.Values.environments | default dict).tmpSizeLimit | default "512Mi" -}}
+{{- $environments := .Values.environments | default dict -}}
+{{- $size := ternary $environments.tmpSizeLimit "512Mi" (hasKey $environments "tmpSizeLimit") -}}
 {{- $bytes := include "ehos.quantity" (dict "name" "environments.tmpSizeLimit" "value" $size) | float64 -}}
 {{- if lt $bytes 1000.0 -}}
 {{- fail "environments.tmpSizeLimit must be at least a byte, such as 512Mi (#586)" -}}
 {{- end -}}
-{{- toString $size -}}
+{{- /* A whole number from a values file is a float64, which toString would write as an exponent. */ -}}
+{{- if and (kindIs "float64" $size) (contains "e+" (toString $size)) -}}{{- printf "%.0f" $size -}}{{- else -}}{{- toString $size -}}{{- end -}}
 {{- end -}}
 
 {{/*

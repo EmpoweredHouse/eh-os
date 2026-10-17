@@ -257,6 +257,24 @@ tests:
       - failedTemplate:
           errorPattern: 'environments.tmpSizeLimit: "lots" is not a quantity'
 
+  - it: refuses a scratch volume's size that is set but empty (#586)
+    set:
+      environments.tmpSizeLimit: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: 'environments.tmpSizeLimit: "" is not a quantity'
+
+  - it: writes a scratch volume's size given as a number of bytes whole (#586)
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.tmpSizeLimit: 536870912
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"tmpSizeLimit":"536870912"'
+
   - it: refuses a scratch volume of less than a byte (#586)
     set:
       environments.tmpSizeLimit: 500m

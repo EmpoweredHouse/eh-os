@@ -414,8 +414,9 @@ environments:
         ephemeral-storage: 2Gi
   # -- The most a pod the operator makes in an environment, a workload's or a grants Job's, may
   # write to its `/tmp`, the `sizeLimit` of its scratch volume on the node's disk (#586). A pod that
-  # writes more is evicted, and its Deployment starts another. Keep it below the limits'
-  # `ephemeral-storage` default, which holds its logs as well. A change restarts every workload.
+  # writes more is evicted, and its Deployment starts another. Its containers' `ephemeral-storage`
+  # limits, which hold their logs as well, evict it too, whichever is reached first, so this bounds
+  # `/tmp` only while it is below them. A change restarts every workload.
   tmpSizeLimit: 512Mi
   # -- Where the ingress controller's pods run, and their TLS port, which an environment's pods may
   # reach to fetch EHOS's keys. The pods' own port, not the Service's: kube-router evaluates a rule
