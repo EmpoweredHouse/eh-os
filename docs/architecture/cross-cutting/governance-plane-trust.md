@@ -8,9 +8,9 @@
 
 The governance plane is the part of EHOS that faces the world: it serves the console, the API and
 agents, and signs people in. It is the most exposed part, so it is built to decide and record, and
-to hold nothing that changes infrastructure itself
-([D-26](../../adr/0026-one-image-two-roles.md)). That holds for what it can do directly. It does not
-hold for what it can have done: a governance plane under someone else's control is not contained
+to hold nothing that changes infrastructure itself ([D-26](../../adr/0026-one-image-two-roles.md)).
+That holds for what it can do directly. It does not hold for what it can have done: a governance
+plane under someone else's control is not contained
 ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
 This page states both halves, and what would contain it, which is only an idea.
 
@@ -20,18 +20,21 @@ This page states both halves, and what would contain it, which is only an idea.
 
 - **In the cluster**, it writes EHOS's three kinds of object, in its own namespace, and lists the
   nodes, the quotas and the metrics. Nothing else: no secret, no pod, not the status the operator
-  writes ([D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)).
+  writes
+  ([D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)).
 - **In OpenBao**, it writes secrets' values and deletes them, and cannot read one
   ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
 - **The key that signs every credential**, in its server alone
   ([D-33](../../adr/0033-credential-format-and-keys.md)).
-- **Its database.** Its server changes any table but the audit record, to which it can only add,
-  and the list of migrations run ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)).
+- **Its database.** Its server changes any table but two: the audit record, to which it can only
+  add, and the list of migrations run, which it cannot write
+  ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)).
   Each start of its image first migrates the database as its owner.
 - **What its pods are given**: the log store's one password, which reads and writes every
   application's logs and EHOS's own; the key that signs the console's sessions; the mail server's
-  password; and, for its migrations, the database owner's
-  ([logs and telemetry](../operation/logs-and-telemetry.md)).
+  password where mail is set up; and, for its migrations, the database owner's
+  ([logs and telemetry](../operation/logs-and-telemetry.md), the chart's
+  [README](../../../deploy/charts/ehos/README.md)).
 - **No network rule of its own.** Nothing limits where its pods connect, outside the cluster
   included ([#582](https://github.com/EmpoweredHouse/eh-os/issues/582)).
 
@@ -43,9 +46,9 @@ This half of D-104 holds and is tested.
   included, and none is in EHOS's database, its objects, its logs or its record. The governance
   plane's own role is refused reading OpenBao
   ([secrets](../operation/secrets.md)).
-- **Keys and passwords.** No interface returns the key that signs credentials, which never leaves
-  the governance plane's server, nor an application's database passwords or the key it signs people
-  in with, which the governance plane cannot read at all. EHOS publishes only the public halves.
+- **Keys and passwords.** No interface returns the key that signs credentials, an application's
+  database passwords or the key it signs people in with, and the governance plane cannot read the
+  last two directly. EHOS publishes only the public halves.
 - **Another application's logs.** A read names one application in one environment, needs a role
   bound there, and is recorded. That narrowing is the governance plane's own code, so it holds
   against what a person asks, not against the governance plane
@@ -68,7 +71,7 @@ application, without anything in EHOS saying so:
    and the migrations' commands are the object's
    ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513),
    [#576](https://github.com/EmpoweredHouse/eh-os/issues/576)). With an image of its own, the
-   workload is also given the key its application signs people in with.
+   workload can also read the key its application signs people in with.
 3. **Every log, and lines in any.** It reads every application's logs and adds lines to any of
    them, OpenBao's audit among them; by adding enough it pushes the oldest out, since the store
    drops the oldest days when its disk fills
@@ -83,10 +86,10 @@ application, without anything in EHOS saying so:
    of it lands in the store it can flood.
 6. **Destruction.** It takes environments down, drops an application's data through the migrations
    it names, overwrites a secret's value or deletes it with every earlier version, and can fill the
-   server's disk through the workloads it has made
+   server's disk, from its own pod or the workloads it has made
    ([#586](https://github.com/EmpoweredHouse/eh-os/issues/586)).
-7. **Every person's inbox.** It holds the mail server's password, and sends mail from EHOS's own
-   address.
+7. **Mail from EHOS's address.** Where mail is set up, it holds the mail server's password, and
+   sends mail as EHOS to anyone.
 8. **Anywhere to send it**, since nothing limits where it connects.
 
 ## What still holds it back
@@ -107,8 +110,10 @@ application, without anything in EHOS saying so:
   exhaust it.
 
 So the rules that hold every deployment hold what it has the operator make: which images, with what
-privileges, reaching what on the network. They do not hold which application a workload is deployed
-as, nor what the governance plane signs, records, writes to OpenBao or adds to the logs.
+privileges, and, once a pod's rules are in place, reaching what on the network. They do not hold
+which application or environment a workload is deployed as, production included, which commands
+its migrations run, or how many workloads it makes; nor what the governance plane signs, records,
+writes to OpenBao or adds to the logs.
 
 ## Others who reach as far
 
@@ -122,13 +127,14 @@ as, nor what the governance plane signs, records, writes to OpenBao or adds to t
   sign in from the server as any person not disabled: only the invitation is recorded, under no
   principal, and what they then do is recorded as that person
   ([who can act](../authority/principals.md)).
-- **Whoever holds a backup** of the cluster or of OpenBao, with its key, holds what is in it
-  ([secrets](../operation/secrets.md)).
+- **Whoever holds a backup** of the cluster's store with k3s's key, or of OpenBao with its seal key,
+  holds what is in it: every secret given to a workload and the key that signs credentials are in
+  the first ([secrets](../operation/secrets.md)).
 
 ## Containing it
 
-Nothing contains a compromised governance plane today, and no record decides how. What it would take,
-and what it would still leave, is in
-[containing a compromised governance plane](governance-plane-containment.md).
+Nothing contains a compromised governance plane today, and no record decides how. What it would
+take, and what it would still leave, is in [containing a compromised governance
+plane](governance-plane-containment.md).
 
 Part of [Across the areas](../cross-cutting.md).

@@ -15,10 +15,10 @@ where it does not hold yet.
 
 **1. A change and the fact it produces are written together, or neither is.** In an application,
 eh-os-contract's engine writes the facts and the change in one transaction, and the log refuses
-being rewritten by the running code ([D-03](../../ADR.md#d-03)). In EHOS, an allowed decision and its
-row in the audit record are one transaction ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)).
-Tests roll both back on a failure; none yet stops the process between the first write and the
-commit.
+being rewritten by the running code ([D-03](../../ADR.md#d-03)). In EHOS, an allowed decision and
+its row in the audit record are one transaction
+([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). Tests roll both back on a failure;
+none yet stops the process between the first write and the commit.
 
 **2. Nothing is declared twice.** Capabilities, roles and the application manifest are generated
 from the contract, and the manifest carries `ehos.yaml` unchanged beside them
@@ -39,16 +39,16 @@ the engine decides every call that carries a credential, whatever door it came t
 declared capability's door refuses; nothing shows that every path passes through one.
 
 **5. EHOS never inspects application code.** EHOS is sent an application manifest and an image
-digest, refuses a manifest with anything it does not know, and fetches nothing from an
-application's repository or image ([the application manifest](../agreement/application-manifest.md)).
-It holds by construction; no test sets out to break it.
+digest, refuses a manifest with anything it does not know, and fetches nothing from an application's
+repository or image ([the application manifest](../agreement/application-manifest.md)). It holds by
+construction; no test sets out to break it.
 
 **6. Asking for a permission is not having it, and an application's grant is for one environment.**
-What `ehos.yaml` asks for is met only by what people and EHOS decide, and a role of an application is
-bound only for one environment; tests refuse a grant from one environment in another
-([roles, capabilities and role bindings](../authority/roles-and-capabilities.md)). A platform role
-can also be bound for the whole platform or one application, so a grant of EHOS's own is not always
-for one environment.
+What `ehos.yaml` asks for is met only by what people and EHOS decide, and a role of an application
+is bound only for one environment; tests refuse a grant from one environment in another ([roles,
+capabilities and role bindings](../authority/roles-and-capabilities.md)). A platform role can also
+be bound for the whole platform or one application, so a grant of EHOS's own is not always for one
+environment.
 
 **7. EHOS configures the path between applications and is not on it.** Calls go from one
 application to another, and each checks credentials itself with keys it keeps, so running
@@ -98,14 +98,14 @@ no promotion ([its trust boundary](governance-plane-trust.md)).
 - **The seventh has exceptions**: signing in, renewing a credential and the people directory, and
   nothing yet brings a workload's own grants up to date after an outage
   ([G-20](../../ADR.md#g-20)).
-- **The third holds for a running pod**, not for a new pod's first instant, before its network
-  rules are in place ([G-23](../../ADR.md#g-23)); and applications on one database instance can stall
-  one another, though not read one another
-  ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)).
+- **The third holds for a running pod**, not for a new pod's first instant, before its network rules
+  are in place ([G-23](../../ADR.md#g-23)); and applications on one database instance can stall one
+  another, though not read one another ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)).
 
 ## Where the detail is
 
 How each property and failure is tested: [TESTING.md](../../TESTING.md), whose list of the
-properties' tests names some that do not exist yet ([#583](https://github.com/EmpoweredHouse/eh-os/issues/583)).
+properties' tests names some that do not exist yet
+([#583](https://github.com/EmpoweredHouse/eh-os/issues/583)).
 
 Part of [Across the areas](../cross-cutting.md).

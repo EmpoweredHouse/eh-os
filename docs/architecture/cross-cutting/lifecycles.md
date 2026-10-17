@@ -16,14 +16,16 @@ differs from the target.
 - **Decided, then made.** Every move is made by the governance plane in its database. One that a
   person or EHOS decides is recorded with its decision, in one transaction. One that follows from
   the cluster is the operator's report, read back by the governance plane and kept on the row, never
-  assumed: a deployment is active once the operator says its workload is available ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)).
+  assumed: a deployment is active once the operator says its workload is available
+  ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)).
 - **One move at a time.** A move is made only from the state it leaves, so two pods of the
   governance plane cannot both make it, and changes to role bindings are made one after another
   ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)).
 - **What the record names is kept.** Deployments, promotions, versions of an application manifest
   and removed environments keep their rows, so the audit record never names something that is gone
   ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)). Role bindings,
-  sign-in agreements, people agreements, resource bindings and secrets are deleted when they end; the decision to end them stays in the record.
+  sign-in agreements, people agreements, resource bindings and secrets are deleted when they end;
+  the decision to end them stays in the record.
 
 ## A contract version
 
@@ -54,8 +56,8 @@ are final ([a deployment and its lifecycle](../operation/deployment-lifecycle.md
 A deployment that is active in an ephemeral environment of its application is a candidate. Its
 promotion is **requested** by a person who may deploy, then **approved** by the process owner,
 **refused**, or **withdrawn**: by its requester or anyone who may deploy there, by a newer request,
-or by EHOS when the candidate stops running. An approval decides a deployment to production with the same digest and manifest,
-which then passes through the same states
+or by EHOS when the candidate stops running. An approval decides a deployment to production with the
+same digest and manifest, which then passes through the same states
 ([promotion](../operation/promotion.md),
 [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
 Rolling back is promoting a candidate built from the earlier version.
@@ -68,9 +70,9 @@ secret, running deployment or waiting promotion.
 
 An ephemeral environment belongs to one application and lives a limited time, which whoever may
 deploy the application can extend. When the time runs out, or someone who may deploy it removes it,
-it is taken down whole: its deployments are withdrawn, its role bindings, sign-in and people agreements
-and secrets deleted, and its cluster objects, its secrets' values and its data removed with it
-([ephemeral environments](../operation/ephemeral-environments.md),
+it is taken down whole: its deployments are withdrawn, its role bindings, sign-in and people
+agreements and secrets deleted, and its cluster objects, its secrets' values and its data removed
+with it ([ephemeral environments](../operation/ephemeral-environments.md),
 [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).
 
 Either kind is current or removed. A removed one keeps its row, and its name is free again once
@@ -87,7 +89,7 @@ grants where it is a platform role, makes it; removing it deletes it
 worked out again at each decision:
 
 - EHOS's own console and API decide at each call, so a removed role binding stops there at once,
-  though a log tail already open runs until its credential expires.
+  though a log tail already open runs up to fifteen seconds more.
 - An application decides from the credential its caller carries, which lasts ten minutes and whose
   renewal is decided again. A removed role binding is honoured there until then
   ([credentials and keys](../authority/credentials-and-keys.md)).
@@ -95,10 +97,10 @@ worked out again at each decision:
   agent's grants nothing beyond what its owner holds at that moment; a disabled person's grant
   nothing, and are given back when the person is enabled.
 
-A sign-in agreement and a people agreement last until withdrawn, and a withdrawal takes effect at the
-next credential, renewal or read
-([signing in to an application](../authority/application-sign-in.md),
-[the people directory](../authority/people-directory.md)).
+A sign-in agreement and a people agreement last until withdrawn, and a withdrawal takes effect at
+the next credential, renewal or read ([signing in to an
+application](../authority/application-sign-in.md), [the people
+directory](../authority/people-directory.md)).
 
 ## What stays interim
 
@@ -109,13 +111,15 @@ names four departures from the target:
   authority, not of a contract version, so G-17 stays open.
 - **A deployment is tried, not verified.** The target adds two states before activating,
   **verifying** and **verified**, in which a candidate is booted in a throwaway environment and
-  checked against what its manifest declares ([D-16](../../ADR.md#d-16)). Until that exists, promotion trusts the trial.
+  checked against what its manifest declares ([D-16](../../ADR.md#d-16)). Until that exists,
+  promotion trusts the trial.
 - **A rollback takes the full path**: a candidate built from the earlier version, tried and
   promoted like any other. Promoting again a version that was in force before, without a new trial,
   is left to a later record.
-- **The collision check at promotion covers what exists**: names, addresses and authority, not a
-  reader left on a version no longer produced, which needs the dependency graph
-  ([dependencies and collisions](../system/dependencies-and-collisions.md)).
+- **The collision check at promotion covers what exists**: names, addresses, cluster objects,
+  resource bindings, authority and secrets, not a reader left on a version no longer produced, which
+  needs the dependency graph ([dependencies and
+  collisions](../system/dependencies-and-collisions.md)).
 
 ## Where what runs falls short
 

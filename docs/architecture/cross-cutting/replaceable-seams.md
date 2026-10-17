@@ -8,8 +8,8 @@
 
 The target is that the parts EHOS runs on can be swapped without touching an application's contract
 or what it records: a company's own sign-in, a cloud's managed cluster or database, a cloud's store
-for secrets. Each runs one implementation today, or none yet, and none has been swapped, so each seam is a
-decision, not something shown.
+for secrets. Each runs one implementation today, or none yet, and none has been swapped, so each
+seam is a decision, not something shown.
 
 Two kinds of change are kept apart. **Swapping** an implementation puts another behind the same
 seam. **Configuring** one points it at what an installation has, such as an external database or
