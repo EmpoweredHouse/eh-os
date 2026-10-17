@@ -162,6 +162,10 @@ defmodule Ehos.Authority do
   # D-80: the roles that hold only at the whole platform, refused anywhere else.
   @platform_only_roles ["ehos.people_reader"]
 
+  # D-105: the roles that approve only in production, refused in one environment that is not
+  # production, where they would approve nothing (#554).
+  @production_only_roles ["ehos.process_owner"]
+
   # The roles that grant each capability, for allowed?/3.
   @roles_granting Map.new(@capability_names, fn capability ->
                     {capability, for({role, caps} <- @roles, capability in caps, do: role)}
@@ -222,6 +226,13 @@ defmodule Ehos.Authority do
   @doc "Whether `role` may be bound only at the whole platform (D-80)."
   @spec platform_only?(role()) :: boolean()
   def platform_only?(role), do: role in @platform_only_roles
+
+  @doc """
+  Whether `role` may be bound in one environment only when it is a production one (D-105): at
+  the platform or at an application it holds in each of its production environments.
+  """
+  @spec production_only?(role()) :: boolean()
+  def production_only?(role), do: role in @production_only_roles
 
   @doc """
   Returns `capability` when it is in the catalogue, and raises otherwise, so an action cannot name

@@ -133,7 +133,13 @@ defmodule EhosWeb.RoleBindingController do
   defp status(reason) when reason in [:not_found, :unknown_scope], do: :not_found
 
   defp status(reason)
-       when reason in [:unknown_role, :platform_only, :needs_environment, :wrong_application],
+       when reason in [
+              :unknown_role,
+              :platform_only,
+              :production_only,
+              :needs_environment,
+              :wrong_application
+            ],
        do: :unprocessable_entity
 
   defp status(_conflict), do: :conflict

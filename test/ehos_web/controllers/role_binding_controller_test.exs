@@ -159,6 +159,12 @@ defmodule EhosWeb.RoleBindingControllerTest do
             {%{principal: c.ada.id, role: "taxvision.accountant"}, 422, "needs_environment"},
             {%{principal: c.ada.id, role: "ehos.people_reader", application: "taxvision"}, 422,
              "platform_only"},
+            {%{
+               principal: c.ada.id,
+               role: "ehos.process_owner",
+               application: "taxvision",
+               environment: c.staging.name
+             }, 422, "production_only"},
             {%{principal: c.ada.id, role: "ehos.nonsense"}, 422, "unknown_role"}
           ] do
         assert %{"error" => ^code} =
