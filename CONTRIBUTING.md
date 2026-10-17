@@ -102,14 +102,16 @@ is
 A change that alters what they name, a part, a boundary and what crosses it, a mechanism, a
 property, or how real something is, changes them in the same pull request. A change made in
 ehos-tools or eh-os-contract gets a pull request here, or an issue when what it describes is not
-merged yet. The `ehos-dev:architecture` skill is the procedure, and reads this section first.
+merged yet. The `ehos-dev:architecture` skill is the procedure, reads this section first, and
+takes what a change needs from [When you change something](#when-you-change-something).
 
 | What | Where | What holds it |
 | --- | --- | --- |
 | The whole, for anyone | `docs/ARCHITECTURE.md` | `mix ehos.gen.diagrams --check` (its images, and a stage named only in a link) |
-| An area: its parts, what holds it together, what it does not protect against, its concepts with their badges | `docs/architecture/<area>.md` | the same check, which holds each row of its table to `maturity.yml` |
-| A concept, complete, with its Maturity, Records and Known gaps lines | `docs/architecture/<area>/<concept>.md` | the same check, for its Maturity line and the gaps `maturity.yml` cites; the Records line is the author's |
-| Each concept's badge, its records, gaps and what makes it true | `docs/architecture/maturity.yml`, whose header says what each badge must name | the same check (`Ehos.Dev.Maturity`) |
+| An area: its parts, what holds it together, what it does not protect against, its concepts with their badges | `docs/architecture/<area>.md` | the same check; its table of concepts is generated from `maturity.yml`, between `<!-- generated: area <area> -->` and `<!-- /generated -->` |
+| A concept, complete | `docs/architecture/<area>/<concept>.md` | the same check; its Maturity, Records and Known gaps lines are generated from `maturity.yml`, between `<!-- generated: concept <id> -->` and `<!-- /generated -->` |
+| Each concept's badge, its records, gaps and what makes it true, written once; the order of an area's table | `docs/architecture/maturity.yml`, whose header says what each badge must name | the same check (`Ehos.Dev.Maturity`), which also fails an accepted record or an open gap no concept cites |
+| Which records are not architecture | `Not architecture` in a record's Area column in [docs/adr/README.md](docs/adr/README.md) | the same check, which fails a concept citing one |
 | The words, each with one meaning, and those never shown alone | `docs/architecture/glossary.md` | the same check, for every diagram's labels |
 | A diagram's source, laid out by hand, with its header (`title`, `desc`, `words`, `technical`, `verbs`, `parts`) | `docs/architecture/diagrams/<id>.svg` | the same check, which also refuses an output that is not the source's ([D-107](docs/adr/0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md)) |
 | A diagram's output, never edited | `docs/architecture/img/<id>.svg`, written by `mix ehos.gen.diagrams` | the same check |
@@ -137,6 +139,30 @@ The rules a page follows:
   plan or ROADMAP section once none of its records is still proposed; the other cases are the
   author's.
 - **A word goes in the glossary before a page uses it.**
+- **A generated region is never edited by hand.** `mix ehos.gen.diagrams` writes it from
+  `maturity.yml`; the prose around it is the author's.
+
+### When you change something
+
+Run `mix ehos.gen.diagrams` and commit what it rewrites. Each row is a kind of change, what it
+needs, and what `mix ehos.gen.diagrams --check` reports when it is skipped.
+
+| You change | Write | The check fails if you do not |
+| --- | --- | --- |
+| A record accepted | Its row's Area in [docs/adr/README.md](docs/adr/README.md), or `Not architecture`; otherwise a concept's `records` in `maturity.yml`, and that page's prose saying what it decides | An accepted record no concept cites; a page whose generated Records line differs |
+| A record superseded, rejected or deprecated | The `records` lists that cite it, and the badges they hold, in the same commit | A Decided concept citing a record no longer accepted; a Planned one that names no plan or ROADMAP section once none of its records is proposed |
+| A gap opened in [docs/ADR.md](docs/ADR.md) | A concept's `gaps`, and a sentence on its page saying what it leaves unprotected | An open gap no concept cites |
+| A gap closed | It removed from every `gaps`, and an Open badge moved | A concept citing a closed gap |
+| A badge moved: work merged, a step started, a record accepted | The concept's entry, with what makes the new badge true | A badge naming nothing that makes it true; a stale Maturity line or area table |
+| A new concept | Its page under `docs/architecture/<area>/`, its region after the title, and its entry in `maturity.yml` where its area's table should show it | A page with no entry, an entry with no page, or a page with no region |
+| A new word | Its entry in the [glossary](docs/architecture/glossary.md), before a page or diagram uses it | A diagram's label the glossary does not hold |
+| A part, a connector or a label of a diagram | The source under `docs/architecture/diagrams/` and its header | An output that differs from its source, or a source that breaks a rule |
+| A stage mentioned on a page | The mention inside a link | A stage named outside a link |
+
+No check sees whether a page's prose still says what the code and the records it cites do after a
+change in behaviour rather than shape, whether a claim of protection holds at every place that can
+grant or refuse it, or whether a page's own prose uses a word the glossary does not hold. A review
+reads for those.
 
 The checks, each by its own exit code: `mix ehos.gen.diagrams --check`, `mix ehos.docs.check`, and
 lychee over every Markdown file in the repository with `lychee.toml`, as CI's Docs job runs it. A

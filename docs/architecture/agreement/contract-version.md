@@ -1,10 +1,14 @@
 # A contract's versions and their approval
 
+<!-- generated: concept contract-version -->
+
 **Maturity:** [Open](../../ADR.md#g-17) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-06](../../ADR.md#d-06), [D-17](../../ADR.md#d-17), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
 
-**Gaps:** [G-17](../../ADR.md#g-17)
+**Known gaps:** [G-17](../../ADR.md#g-17)
+
+<!-- /generated -->
 
 The target is that an approval attaches to a version of a contract: this role approved this version
 and what was built from it, on this date, kept and audited where anyone can check it ([D-17](../../ADR.md#d-17),

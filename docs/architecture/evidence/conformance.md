@@ -1,15 +1,25 @@
 # Declared against observed
 
+<!-- generated: concept conformance -->
+
 **Maturity:** [Open](../../ADR.md#g-18) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-05](../../ADR.md#d-05), [D-06](../../ADR.md#d-06), [D-13](../../ADR.md#d-13)
+**Records:** [D-05](../../ADR.md#d-05), [D-06](../../ADR.md#d-06), [D-09](../../ADR.md#d-09), [D-13](../../ADR.md#d-13), [D-21](../../ADR.md#d-21)
 
-**Gaps:** [G-7](../../ADR.md#g-7), [G-12](../../ADR.md#g-12), [G-18](../../ADR.md#g-18)
+**Known gaps:** [G-7](../../ADR.md#g-7), [G-12](../../ADR.md#g-12), [G-18](../../ADR.md#g-18)
+
+<!-- /generated -->
 
 **Conformance** is the comparison of what a contract declared with what the application's log shows
 happened. It is the product: nothing reads the implementation, only the contract and the record of
 what was done ([D-05](../../ADR.md#d-05)). A breach found at run time is a finding for a person, never a red build
 ([D-06](../../ADR.md#d-06)).
+
+It is also what a certification would rest on. The ambition is an environment that a
+certification body certifies once, whose applications are shown to meet the same standard through
+the rules their contracts inherit ([D-21](../../ADR.md#d-21)), with EHOS producing the evidence an
+auditor asks for and never the certification itself. Whether a certification body accepts that an
+application inherits the environment's standing is not known ([D-09](../../ADR.md#d-09)).
 
 What runs today: eh-os-contract computes the comparison inside an application, when someone asks
 for it. Nothing in EHOS asks, keeps or shows it.

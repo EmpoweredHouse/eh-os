@@ -1,7 +1,8 @@
 # How real each concept of the architecture is (D-106).
 #
-# One entry per concept page, docs/architecture/<area>/<concept>.md, whose "Maturity" line shows the
-# same badge. `mix ehos.gen.diagrams --check` holds this file to the repository:
+# One entry per concept page, docs/architecture/<area>/<concept>.md. `mix ehos.gen.diagrams` writes
+# each page's Maturity, Records and Known gaps lines, and each area page's table in the order of the
+# entries below, from this file; `mix ehos.gen.diagrams --check` holds this file to the repository:
 #   built     names a merged pull request, a stage's evidence or a release (`pulls`, `stages`,
 #             `releases`); `interim: true` also cites the record that names the departure
 #   building  names the plan whose step is under way (`plans`)
@@ -11,7 +12,11 @@
 #   open      cites gaps that ADR.md holds (`gaps`)
 # `gaps` on a concept of another badge names what is known to be missing from it; its page says
 # so. `interim: true` qualifies built: what runs departs from the target, and a cited record says
-# how. Anchors and aliases are refused: YamlElixir resolves an alias to a list wrongly.
+# how. Every accepted record and every open gap is cited by some concept, unless the record's row in
+# docs/adr/README.md says "Not architecture". A Maturity line links, for built, the latest stage or
+# pull request or the last release listed, and for another badge the first record, gap, plan or
+# ROADMAP section listed.
+# Anchors and aliases are refused: YamlElixir resolves an alias to a list wrongly.
 
 areas:
   platform: Platform and ecosystem
@@ -29,8 +34,9 @@ concepts:
     area: platform
     title: Components and interfaces
     badge: built
-    records: [D-72, D-91, D-92]
+    records: [D-72, D-86, D-91, D-92]
     stages: [7, 13]
+    gaps: [G-8]
   releases-and-compatibility:
     area: platform
     title: Releases and compatibility
@@ -42,7 +48,7 @@ concepts:
     title: Installation and upgrade
     badge: built
     interim: true
-    records: [D-77, D-79, D-83, D-84, D-92]
+    records: [D-08, D-77, D-79, D-83, D-84, D-92]
     stages: [10, 13]
   ehosctl-planes:
     area: platform
@@ -69,9 +75,9 @@ concepts:
     area: agreement
     title: What a contract declares
     badge: built
-    records: [D-15, D-18, D-43, D-73]
+    records: [D-15, D-18, D-21, D-43, D-73]
     stages: [4, 5, 6]
-    gaps: [G-9, G-16]
+    gaps: [G-9, G-15, G-16]
   generated-outputs:
     area: agreement
     title: What is generated from a contract
@@ -83,7 +89,7 @@ concepts:
     title: The application manifest
     badge: built
     interim: true
-    records: [D-32, D-38, D-52, D-75, D-76, D-105, D-112]
+    records: [D-32, D-38, D-48, D-52, D-75, D-76, D-105, D-112]
     stages: [4, 5, 6, 11]
     gaps: [G-17]
   contract-version:
@@ -142,19 +148,20 @@ concepts:
     area: system
     title: How a fact crosses a boundary
     badge: planned
-    records: [D-41]
+    records: [D-04, D-41]
     roadmap: after-that-in-rough-order
   the-stream:
     area: system
     title: What carries the facts
     badge: open
-    gaps: [G-14, G-16]
+    records: [D-41]
+    gaps: [G-16, G-14]
   dependencies-and-collisions:
     area: system
     title: Dependencies, versions and collisions
     badge: built
     interim: true
-    records: [D-16, D-105]
+    records: [D-16, D-20, D-105]
     stages: [5]
     pulls: [527]
     gaps: [G-10, G-16]
@@ -164,14 +171,14 @@ concepts:
     area: authority
     title: Who can act
     badge: built
-    records: [D-07, D-37, D-47, D-81, D-110, D-114]
+    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-114]
     stages: [4, 11]
-    gaps: [G-3]
+    gaps: [G-3, G-13]
   roles-and-capabilities:
     area: authority
     title: Roles, capabilities and role bindings
     badge: built
-    records: [D-15, D-31, D-73, D-82, D-102, D-103, D-105]
+    records: [D-10, D-15, D-31, D-73, D-82, D-102, D-103, D-105]
     stages: [4]
   credentials-and-keys:
     area: authority
@@ -183,19 +190,19 @@ concepts:
     area: authority
     title: Signing in to an application
     badge: built
-    records: [D-64, D-66, D-68, D-69, D-70, D-71, D-88, D-89]
+    records: [D-64, D-66, D-68, D-69, D-70, D-71, D-88, D-89, D-113]
     stages: [9]
   people-directory:
     area: authority
     title: The people directory
     badge: built
-    records: [D-80, D-81, D-82]
+    records: [D-36, D-80, D-81, D-82]
     stages: [11]
   enforcement-points:
     area: authority
     title: Where a permission stops something
     badge: built
-    records: [D-31, D-39, D-43, D-46, D-55, D-94, D-99, D-102, D-104]
+    records: [D-31, D-39, D-43, D-46, D-49, D-50, D-55, D-94, D-99, D-102, D-104]
     stages: [4, 5, 15]
     gaps: [G-1, G-20, G-21, G-23]
 
@@ -259,6 +266,7 @@ concepts:
     records: [D-52, D-55, D-65, D-67, D-100, D-105]
     stages: [5]
     pulls: [484, 527]
+    gaps: [G-5]
   operator-and-cluster-objects:
     area: operation
     title: The operator and EHOS's cluster objects
@@ -293,13 +301,13 @@ concepts:
     area: evidence
     title: Declared against observed
     badge: open
-    records: [D-05, D-06, D-13]
-    gaps: [G-7, G-12, G-18]
+    records: [D-05, D-06, D-09, D-13, D-21]
+    gaps: [G-18, G-7, G-12]
   who-gets-told:
     area: evidence
     title: Who gets told
     badge: decided
-    records: [D-06, D-18]
+    records: [D-18, D-06]
   when-something-breaks:
     area: evidence
     title: When something breaks
@@ -343,7 +351,7 @@ concepts:
     area: cross-cutting
     title: The governance plane's trust boundary
     badge: built
-    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104]
+    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115]
     stages: [3, 5]
     pulls: [512]
     gaps: [G-21, G-23]

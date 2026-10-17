@@ -1,14 +1,20 @@
 # Roles, capabilities and role bindings
 
+<!-- generated: concept roles-and-capabilities -->
+
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
+**Records:** [D-10](../../ADR.md#d-10), [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
+
+<!-- /generated -->
 
 What a principal may do is never a property of the principal. It is a **grant**: a capability given
 through a role binding, for one application in one environment, or for a platform capability at a
 wider scope
 ([D-31](../../adr/0031-roles-and-the-union-credential.md)). Nobody in EHOS writes a permission by hand. An application declares what can be
-granted, and people decide who holds it.
+granted, and people decide who holds it ([D-10](../../ADR.md#d-10)): a version that changes what
+can be granted is put in force in an environment only by someone who may register the application
+there (`Ehos.Applications`, `Ehos.Deployments`).
 
 ## Capabilities
 

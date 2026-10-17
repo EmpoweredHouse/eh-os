@@ -1,8 +1,12 @@
 # What is generated from a contract
 
+<!-- generated: concept generated-outputs -->
+
 **Maturity:** [Built](../../evidence/stage-6.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-11](../../ADR.md#d-11), [D-12](../../ADR.md#d-12), [D-17](../../ADR.md#d-17)
+
+<!-- /generated -->
 
 The contract is the artifact; everything else is made from it, again, whenever it changes, and is
 never edited by hand ([D-17](../../ADR.md#d-17)). What is made falls into three groups: what holds the application's

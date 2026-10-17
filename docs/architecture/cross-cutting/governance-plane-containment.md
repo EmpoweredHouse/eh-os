@@ -1,10 +1,14 @@
 # Containing a compromised governance plane
 
+<!-- generated: concept governance-plane-containment -->
+
 **Maturity:** [Idea](../../plans/stage-8-environments-and-promotion.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21)
+
+<!-- /generated -->
 
 A compromised governance plane reaches every application today ([its trust
 boundary](governance-plane-trust.md)). Containing it means that what it writes can no longer become

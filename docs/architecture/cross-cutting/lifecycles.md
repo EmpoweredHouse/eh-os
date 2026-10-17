@@ -1,10 +1,14 @@
 # The things with a lifecycle
 
+<!-- generated: concept lifecycles -->
+
 **Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
 
 **Known gaps:** [G-17](../../ADR.md#g-17), [G-20](../../ADR.md#g-20)
+
+<!-- /generated -->
 
 Four things pass through states that the rest of EHOS relies on: a contract version, a deployment
 with the promotion that takes it to production, an environment, and a role binding. Each area page

@@ -1,8 +1,12 @@
 # Kinds of workload
 
+<!-- generated: concept workload-kinds -->
+
 **Maturity:** [Decided](../../ADR.md#d-19) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)
+
+<!-- /generated -->
 
 A **workload** is anything EHOS deploys. The target has three kinds of thing EHOS knows, two of them
 deployed ([D-19](../../ADR.md#d-19)):

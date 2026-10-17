@@ -1,10 +1,14 @@
 # When something breaks
 
-**Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
+<!-- generated: concept when-something-breaks -->
+
+**Maturity:** [Built](../../evidence/stage-15.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-14](../../ADR.md#d-14), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)
 
 **Known gaps:** [G-20](../../ADR.md#g-20)
+
+<!-- /generated -->
 
 The rule: running applications, their data and the work they have started keep going when a part of
 EHOS stops; only changes stop ([D-14](../../ADR.md#d-14)). Each part a running application could depend on is built

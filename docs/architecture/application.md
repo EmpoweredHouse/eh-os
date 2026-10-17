@@ -42,6 +42,8 @@ what it logs, and never reads its database or decides its calls.
 
 ## Concepts
 
+<!-- generated: area application -->
+
 | Concept | Maturity |
 | --- | --- |
 | [Kinds of workload](application/workload-kinds.md) | Decided |
@@ -49,6 +51,8 @@ what it logs, and never reads its database or decides its calls.
 | [How a command runs](application/how-a-command-runs.md) | Built |
 | [What a workload is given at start](application/given-at-start.md) | Built |
 | [Reachability and exposure](application/reachability.md) | Built |
+
+<!-- /generated -->
 
 What each badge means is in the [glossary](glossary.md#how-real-a-part-is). Where what runs today
 falls short of a concept, or departs from it as a record allows, its page says how.

@@ -1,10 +1,14 @@
 # Reachability and exposure
 
-**Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
+<!-- generated: concept reachability -->
+
+**Maturity:** [Built](../../evidence/stage-9.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md)
 
 **Known gaps:** [G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3), [G-19](../../ADR.md#g-19)
+
+<!-- /generated -->
 
 The target is that EHOS decides which workloads are reachable from outside and at what address, and
 that whoever calls carries an identity the target checks ([G-19](../../ADR.md#g-19), [G-2](../../ADR.md#g-2)). What runs today gives each

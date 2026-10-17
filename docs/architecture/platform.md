@@ -33,6 +33,8 @@ from one of three repositories: eh-os, ehos-tools and eh-os-contract.
 
 ## Concepts
 
+<!-- generated: area platform -->
+
 | Concept | Maturity |
 | --- | --- |
 | [Components and interfaces](platform/components-and-interfaces.md) | Built |
@@ -40,6 +42,8 @@ from one of three repositories: eh-os, ehos-tools and eh-os-contract.
 | [Installation and upgrade](platform/installation-and-upgrade.md) | Built |
 | [`ehosctl` and its two planes](platform/ehosctl-planes.md) | Built |
 | [The application template](platform/application-template.md) | Built |
+
+<!-- /generated -->
 
 What each badge means is in the [glossary](glossary.md#how-real-a-part-is). Where what runs today
 falls short of a concept, its page says how.

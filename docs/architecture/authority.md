@@ -52,6 +52,8 @@ refusal happens and what none of them covers.
 
 ## Concepts
 
+<!-- generated: area authority -->
+
 | Concept | Maturity |
 | --- | --- |
 | [Who can act](authority/principals.md) | Built |
@@ -60,6 +62,8 @@ refusal happens and what none of them covers.
 | [Signing in to an application](authority/application-sign-in.md) | Built |
 | [The people directory](authority/people-directory.md) | Built |
 | [Where a permission stops something](authority/enforcement-points.md) | Built |
+
+<!-- /generated -->
 
 What each badge means is in the [glossary](glossary.md#how-real-a-part-is). Where what runs today
 falls short of a concept, its page says how.

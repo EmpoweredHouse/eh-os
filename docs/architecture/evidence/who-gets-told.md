@@ -1,8 +1,12 @@
 # Who gets told
 
+<!-- generated: concept who-gets-told -->
+
 **Maturity:** [Decided](../../ADR.md#d-18) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-06](../../ADR.md#d-06), [D-18](../../ADR.md#d-18)
+
+<!-- /generated -->
 
 A finding is worth something only if it reaches someone who can act. Each process names the role
 accountable for it, never a person's name, and that role is who a breach of the process is for

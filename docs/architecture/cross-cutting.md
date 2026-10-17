@@ -51,6 +51,8 @@ internet can reach. This area answers them by linking the areas, not by repeatin
 
 ## Concepts
 
+<!-- generated: area cross-cutting -->
+
 | Concept | Maturity |
 | --- | --- |
 | [Where the state lives](cross-cutting/where-state-lives.md) | Built |
@@ -59,6 +61,8 @@ internet can reach. This area answers them by linking the areas, not by repeatin
 | [What must stay replaceable](cross-cutting/replaceable-seams.md) | Decided |
 | [The governance plane's trust boundary](cross-cutting/governance-plane-trust.md) | Built |
 | [Containing a compromised governance plane](cross-cutting/governance-plane-containment.md) | Idea |
+
+<!-- /generated -->
 
 What each badge means is in the [glossary](glossary.md#how-real-a-part-is). Where what runs today
 falls short of a concept, or departs from it as a record allows, its page says how.

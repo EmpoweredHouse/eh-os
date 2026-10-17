@@ -23,7 +23,7 @@ opened when the step starts. Everything the track opens goes under the
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☑ merged on 17 October 2026 (`47fbf03b`, `97ee9e68`, `8788d356`); D-115 accepted | [#590](https://github.com/EmpoweredHouse/eh-os/issues/590); PRs #591, #592, #595; follow-ups #596, EmpoweredHouse/ehos-tools#263, EmpoweredHouse/ehos-tools#264, EmpoweredHouse/eh-os-contract#344, EmpoweredHouse/eh-os-contract#345 |
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ◐ the skill merged and tagged `ehos-dev-v0.5.0` on 17 October 2026; waiting for the first record written with it | [#598](https://github.com/EmpoweredHouse/eh-os/issues/598); PRs #599, #600, EmpoweredHouse/ehos-tools#269, EmpoweredHouse/ehos-tools#270, EmpoweredHouse/eh-os-contract#350 |
-| 12 · The checks hold more of the pages: generated concept lines, coverage both ways, what fails | ☐ | — |
+| 12 · The checks hold more of the pages: generated concept lines, coverage both ways, what fails | ◐ started on 17 October 2026 | [#603](https://github.com/EmpoweredHouse/eh-os/issues/603) |
 
 **Current:** step 9 is done: the old architecture document is retired and every link into it opens
 the page that now holds its material; the checks refuse a Mermaid block anywhere in `docs/`;
@@ -335,7 +335,7 @@ request, under an issue of its own; it closes #601.
      not architecture (the development process: D-25, D-27, D-74 and the like), so the exemption is
      reviewed where the index is.
 
-   Measured on 17 October 2026: G-5, G-13 and G-15 are cited by no page, and about 21 accepted
+   Measured on 17 October 2026: G-5, G-8, G-13 and G-15 are cited by no concept, and 21 accepted
    records by no concept, D-113 among them. Each is either cited where it belongs, by a concept
    page written or corrected under the architecture skill's rules, or marked exempt. That list of
    pages is the pull request's main work.

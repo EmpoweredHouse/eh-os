@@ -1,10 +1,14 @@
 # What must stay replaceable
 
+<!-- generated: concept replaceable-seams -->
+
 **Maturity:** [Decided](../../ADR.md#d-23) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-23](../../ADR.md#d-23), [D-24](../../adr/0024-identity-issued-by-ehos.md), [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)
 
 **Known gaps:** [G-16](../../ADR.md#g-16)
+
+<!-- /generated -->
 
 The target is that the parts EHOS runs on can be swapped without touching an application's contract
 or what it records: a company's own sign-in, a cloud's managed cluster or database, a cloud's store

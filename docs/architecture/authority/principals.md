@@ -1,10 +1,14 @@
 # Who can act
 
+<!-- generated: concept principals -->
+
 **Maturity:** [Built](../../evidence/stage-11.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-07](../../ADR.md#d-07), [D-37](../../adr/0037-principals-share-one-key.md), [D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)
+**Records:** [D-07](../../ADR.md#d-07), [D-35](../../adr/0035-people-join-by-invitation.md), [D-37](../../adr/0037-principals-share-one-key.md), [D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-109](../../adr/0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md), [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)
 
-**Known gaps:** [G-3](../../ADR.md#g-3)
+**Known gaps:** [G-3](../../ADR.md#g-3), [G-13](../../ADR.md#g-13)
+
+<!-- /generated -->
 
 A **principal** is anything that can act in EHOS and be held to what it did. Every principal is one
 row of one table, under one id, whatever its kind
@@ -27,9 +31,9 @@ key or a token of their own ([credentials and keys](credentials-and-keys.md)).
 
 ## A person
 
-Nobody joins EHOS by signing up. A person exists because someone invited them: anyone who manages
-people, in the console or through the API, or the installation administrator, with a command run on
-the server ([D-37](../../adr/0037-principals-share-one-key.md)). While nobody administers the whole platform, the first person invited from
+Nobody joins EHOS by signing up ([D-35](../../adr/0035-people-join-by-invitation.md)). A person
+exists because someone invited them: anyone who manages people, in the console or through the API,
+or the installation administrator, with a command run on the server ([D-37](../../adr/0037-principals-share-one-key.md)). While nobody administers the whole platform, the first person invited from
 the server becomes it.
 
 The command on the server is not checked against anyone's role bindings ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). It works
@@ -38,6 +42,11 @@ signs in as them. The invitation is recorded, under no principal, as coming from
 is done through the link is recorded as that person. It is the way back in for an
 installation whose administrators are locked out, and it is the reach the installation
 administrator has over every person. The [people directory](people-directory.md) says who may list and manage them.
+
+The installation administrator is the person who runs the installation's server, with the server's
+own access rather than with roles in EHOS. In EHOS's words, operator never names that person:
+it names the role in which EHOS's image reads EHOS's cluster objects and produces the cluster's own
+([D-109](../../adr/0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md)).
 
 A person is **disabled**, never deleted. A disabled person holds nothing: their role bindings stay
 in the record but grant nothing, their sessions in the console end, and EHOS's API refuses their
@@ -99,5 +108,9 @@ use one yet.
 When one principal acts for another, a person through an application that calls a second one for
 example, nothing says how that is authorised nor that the record names both
 ([G-3](../../ADR.md#g-3)). The deployment identity is the one case decided, for deploying only.
+
+Nor does anything say how EHOS or an application proves who it is to a system the company already
+runs outside the installation: every principal and credential here governs a call coming in
+([G-13](../../ADR.md#g-13)).
 
 Part of [Authority](../authority.md).

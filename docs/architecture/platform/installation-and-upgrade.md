@@ -1,12 +1,19 @@
 # Installation and upgrade
 
+<!-- generated: concept installation-and-upgrade -->
+
 **Maturity:** [Built](../../evidence/stage-13.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)
+**Records:** [D-08](../../ADR.md#d-08), [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)
 
-An **installation** is one EHOS for one company. Its **installation administrator** makes it from a
-workstation, with `ehosctl`, in three layers. Each layer is made by its own means, and nothing runs
-on the server but the cluster, EHOS and the applications EHOS deploys.
+<!-- /generated -->
+
+An **installation** is one EHOS for one company, and serves no other
+([D-08](../../ADR.md#d-08)). Its environments are parts of it, under one governance plane, not
+installations of their own, and EHOS knows nothing of an application's own customers: an
+application that keeps them apart does so in its own code. Its **installation administrator** makes
+it from a workstation, with `ehosctl`, in three layers. Each layer is made by its own means, and
+nothing runs on the server but the cluster, EHOS and the applications EHOS deploys.
 
 ## The three layers
 

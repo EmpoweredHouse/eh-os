@@ -1,10 +1,14 @@
 # What a workload owns, and its schema
 
+<!-- generated: concept ownership-and-schema -->
+
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)
 
 **Known gaps:** [G-23](../../ADR.md#g-23)
+
+<!-- /generated -->
 
 An application owns its data and nothing else. In each environment it has a schema of its own on a
 database EHOS gives it, and everything it records lives there: its log of facts, what became of each

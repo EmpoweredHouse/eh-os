@@ -52,12 +52,16 @@ its own log. Whom a finding is for is declared with each process; delivering it 
 
 ## Concepts
 
+<!-- generated: area evidence -->
+
 | Concept | Maturity |
 | --- | --- |
 | [What gets recorded](evidence/what-is-recorded.md) | Built |
 | [Declared against observed](evidence/conformance.md) | Open |
 | [Who gets told](evidence/who-gets-told.md) | Decided |
 | [When something breaks](evidence/when-something-breaks.md) | Built |
+
+<!-- /generated -->
 
 What each badge means is in the [glossary](glossary.md#how-real-a-part-is). Where what runs today
 falls short of a concept, its page says how.
