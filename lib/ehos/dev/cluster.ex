@@ -322,9 +322,9 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  # With the release command, `Ehos.Release.invite/1`, as an operator invites the first person,
-  # with the one-time link it prints kept out of the output, which a failure would show in CI's
-  # log.
+  # With the release command, `Ehos.Release.invite/1`, as an installation administrator invites the
+  # first person, with the one-time link it prints kept out of the output, which a failure would
+  # show in CI's log.
   defp invite_administrator(target) do
     target.progress.("Inviting #{@administrator} into it")
 

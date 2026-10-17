@@ -440,7 +440,8 @@ bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v
 
 ## The server check in CI
 
-Steps 0 to 6, a restart, EHOS down, G-23 and an upgrade, without a person, as an operator does them:
+Steps 0 to 6, a restart, EHOS down, G-23 and an upgrade, without a person, as an installation
+administrator does them:
 `mix ehos.server.check --version <V> [--upgrade-to <W>]`, from a checkout of eh-os, runs the
 `ehosctl` release eh-os pins, downloaded and checked by its SHA-256. It makes the installation
 `check` from nothing, installs release V, deploys `ehos-ledger` through the functions the console
