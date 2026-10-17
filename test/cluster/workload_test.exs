@@ -206,6 +206,11 @@ defmodule Ehos.Cluster.WorkloadTest do
     host: host,
     dir: dir
   } do
+    # Traefik has loaded the route first: until then the redirect answers for any name, and would
+    # for a route still served on port 80 too.
+    assert {:ok, %Req.Response{} = answer} = over_https(ns, host)
+    assert Req.Response.get_header(answer, "strict-transport-security") == ["max-age=31536000"]
+
     request = "GET /form?next=1 HTTP/1.1\\r\\nHost: #{host}\\r\\nConnection: close\\r\\n\\r\\n"
 
     response =
@@ -215,13 +220,15 @@ defmodule Ehos.Cluster.WorkloadTest do
       timeout 5 cat <&3
       """)
 
-    # A container's log keeps the lines, not their carriage returns.
-    assert [status | headers] = String.split(response, ["\r\n", "\n"])
+    # A container's log keeps the lines, not their carriage returns; kubectl's warnings may come
+    # before them.
+    assert [status | headers] =
+             response
+             |> String.split(["\r\n", "\n"])
+             |> Enum.drop_while(&(not String.starts_with?(&1, "HTTP/")))
+
     assert status == "HTTP/1.1 301 Moved Permanently"
     assert "Location: https://#{host}/form?next=1" in headers
-
-    assert {:ok, %Req.Response{} = answer} = over_https(ns, host)
-    assert Req.Response.get_header(answer, "strict-transport-security") == ["max-age=31536000"]
   end
 
   @tag evidence: "D-62"
