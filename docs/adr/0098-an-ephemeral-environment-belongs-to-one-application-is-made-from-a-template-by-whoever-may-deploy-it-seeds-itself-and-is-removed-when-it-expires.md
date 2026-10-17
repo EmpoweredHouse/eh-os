@@ -16,7 +16,7 @@ production is: by someone holding `ehos.environment.manage` at the whole platfor
 and it starts with empty schemas. The operator gives it production's quota: 4 GiB of memory
 requests, on servers of 6 or 8 GB ([INSTALLING.md](../INSTALLING.md)).
 
-[ARCHITECTURE.md](../architecture/ARCHITECTURE-legacy.md#environment) says an ephemeral environment is made "by any
+[ARCHITECTURE.md](../architecture/cross-cutting/lifecycles.md#an-environment) says an ephemeral environment is made "by any
 developer or by CI, with no review at all", carries a time limit and is removed when it runs out.
 It also says that is why the resource argument of [D-08](../ADR.md#d-08), not the access argument,
 keeps production data apart. [D-57](0057-several-production-environments-and-resources-apart.md)

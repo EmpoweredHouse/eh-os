@@ -41,7 +41,7 @@ options that lost. The rest of this record is proposed.
 
 1. **One path into production.** A version reaches production after it has run somewhere a person
    could watch it, and a person accountable for the process has approved it
-   ([ARCHITECTURE §5.5](../architecture/ARCHITECTURE-legacy.md#55-how-a-change-reaches-production)). A second path,
+   ([ARCHITECTURE §5.5](../architecture/operation/promotion.md)). A second path,
    however narrow, becomes the usual one.
 2. **What is approved is what runs.** The approval names the candidate's image digest, its
    manifest's digest and the authority it carries. Production then runs exactly that

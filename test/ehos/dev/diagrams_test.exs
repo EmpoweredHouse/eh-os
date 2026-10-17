@@ -759,7 +759,7 @@ defmodule Ehos.Dev.DiagramsTest do
   describe "the pages" do
     @describetag :tmp_dir
 
-    test "say which image is missing, which output is unlinked, and where Mermaid is", %{
+    test "say which image is missing, and which output is unlinked", %{
       tmp_dir: dir
     } do
       out = Path.join(dir, "img")
@@ -775,10 +775,6 @@ defmodule Ehos.Dev.DiagramsTest do
       ![c](img/themed.svg#gh-dark-mode-only)
       <img src="img/html.svg" alt="d">
       ![e](https://example.com/remote.svg)
-
-      ```mermaid
-      flowchart LR
-      ```
       """)
 
       File.write!(Path.join(out, "themed.svg"), "")
@@ -788,33 +784,40 @@ defmodule Ehos.Dev.DiagramsTest do
 
       assert Enum.any?(problems, &(&1 =~ "missing.svg, which does not exist"))
       assert Enum.any?(problems, &(&1 =~ "unlinked.svg is linked from no page"))
-      assert Enum.any?(problems, &(&1 =~ "holds a Mermaid block"))
 
       refute Enum.any?(problems, &(&1 =~ ~r{/(linked|themed|html)\.svg is linked from no page}))
       refute Enum.any?(problems, &(&1 =~ "remote.svg"))
     end
 
-    test "leave the old document's Mermaid alone, and only its", %{tmp_dir: dir} do
-      out = Path.join(dir, "img")
-      File.mkdir_p!(out)
-      block = "```mermaid\nflowchart LR\n```\n"
+    test "refuse a Mermaid block in any document, fenced or indented, and nothing else", %{
+      tmp_dir: dir
+    } do
+      plan = Path.join(dir, "docs/plans/a-plan.md")
       legacy = Path.join(dir, "docs/architecture/ARCHITECTURE-legacy.md")
-      namesake = Path.join(dir, "docs/architecture/operation/ARCHITECTURE-legacy.md")
-      top = Path.join(dir, "docs/ARCHITECTURE.md")
+      tilde = Path.join(dir, "docs/TESTING.md")
+      prose = Path.join(dir, "docs/INSTALLING.md")
 
-      for page <- [legacy, namesake, top] do
+      for {page, text} <- [
+            {plan, "```mermaid\nflowchart LR\n```\n"},
+            {legacy, "  ``` mermaid\nflowchart LR\n  ```\n"},
+            {tilde, "~~~mermaid\nflowchart LR\n~~~\n"},
+            {prose, "We used to draw with mermaid; ```elixir\nIO.puts(1)\n```\n"}
+          ] do
         File.mkdir_p!(Path.dirname(page))
-        File.write!(page, block)
+        File.write!(page, text)
       end
 
-      assert Diagrams.page_problems([legacy, namesake, top], out) == [
-               "#{namesake} holds a Mermaid block (D-107)",
-               "#{top} holds a Mermaid block (D-107)"
+      assert Diagrams.mermaid_problems([plan, legacy, tilde, prose]) == [
+               "#{plan} holds a Mermaid block (D-107)",
+               "#{legacy} holds a Mermaid block (D-107)",
+               "#{tilde} holds a Mermaid block (D-107)"
              ]
     end
 
     test "of this repository hold nothing wrong" do
       assert Diagrams.page_problems(Diagrams.pages(), Diagrams.outputs()) == []
+      assert Diagrams.mermaid_problems(Diagrams.documents()) == []
+      assert "docs/plans/architecture-documentation.md" in Diagrams.documents()
     end
 
     test "read the glossary's words from its own section only", %{tmp_dir: dir} do

@@ -77,7 +77,7 @@ The pages come in two shapes, and the record has to serve both:
 1. **The roles bound in EHOS are what the application enforces.** No second model of grants in the
    application, and no second directory of the company's people
    ([D-31](0031-roles-and-the-union-credential.md)).
-2. **A request is still decided locally** ([§6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks),
+2. **A request is still decided locally** ([§6.4](../architecture/evidence/when-something-breaks.md),
    [FM-19](../TESTING.md#authority)). Signing in and renewing may need EHOS; serving a request must
    not.
 3. **A removed binding or a disabled person stops working within the credential's lifetime**, ten
@@ -189,7 +189,7 @@ software.
      granting: pages that could get a credential for an application can act there as anyone who
      signs in, with that person's roles, so the application's side decides. A later deployment
      whose list grows waits for the same agreement, as any widening does
-     ([§4.2](../architecture/ARCHITECTURE-legacy.md#42-capabilities-and-grants)).
+     ([§4.2](../architecture/authority/roles-and-capabilities.md)).
 - **How an application is named in a request.** By the address EHOS assigned it in that environment
   ([D-55](0055-operator-realises-environments-and-deployments.md)), as the `resource` parameter of
   [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707), which requires an absolute URI. EHOS maps
@@ -381,7 +381,7 @@ oidcc is also what EHOS uses when it becomes a relying party of a client's own i
 - Bad, because a signed-in session now depends on EHOS every ten minutes. While EHOS is down,
   requests already holding a credential are decided, and a session whose credential expires cannot
   be renewed: its person is signed out of the application until EHOS returns, and nobody new can
-  sign in. [§6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks) says EHOS is not on the path of a
+  sign in. [§6.4](../architecture/evidence/when-something-breaks.md) says EHOS is not on the path of a
   call; it is now on the path of a session every ten minutes, and §6.4 now says so. A longer
   credential would loosen it at the cost of FM-20, and is not chosen.
 - Bad, because a workload that may get credentials for other applications is worth more to an
@@ -464,7 +464,7 @@ Tests the stage must have, each in the suite and listed in its evidence:
 
 - Good, because the application has no sign-in code.
 - Bad, because a forward-auth call to EHOS on each request puts EHOS on every request's path,
-  against [§6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks); and oauth2-proxy beside the
+  against [§6.4](../architecture/evidence/when-something-breaks.md); and oauth2-proxy beside the
   application is an OpenID Connect client, so it needs option 1 anyway.
 - Bad, because renewal and sign-out happen in a component the application cannot see.
 

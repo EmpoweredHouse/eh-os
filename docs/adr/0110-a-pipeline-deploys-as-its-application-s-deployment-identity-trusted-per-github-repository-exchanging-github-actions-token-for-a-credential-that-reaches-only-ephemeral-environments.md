@@ -20,7 +20,7 @@ Only a person deploys to EHOS today. The template's CI builds the image and push
 and then a person runs `ehosctl deploy` by hand. [D-89](0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)
 signs a person in from a terminal, says that "machines still never sign in", and leaves pipelines
 to "Stage 8's deployment identity". The architecture's
-[old document](../architecture/ARCHITECTURE-legacy.md#25-how-it-is-reached) says that CI
+[old document](../architecture/application/reachability.md) says that CI
 "authenticates as its own deployment identity", which "has no record". This is that record.
 
 Stage 8 needs it for step 6: a pull request opens an ephemeral environment, a candidate is deployed
@@ -44,7 +44,7 @@ with no secret stored in the repository. Four earlier records constrain what the
 
 [FM-17](../TESTING.md#authority) asks that "a deployment credential used as a runtime credential,
 and the reverse" be refused, so an application that is compromised cannot deploy a new version of
-itself ([the old document, §4.1](../architecture/ARCHITECTURE-legacy.md#41-who-can-act)).
+itself ([the old document, §4.1](../architecture/authority/principals.md)).
 
 GitHub Actions gives a job that asks for it (`permissions: id-token: write`) an OpenID Connect token
 signed by `https://token.actions.githubusercontent.com`. The token names:

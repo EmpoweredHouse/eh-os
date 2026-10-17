@@ -209,8 +209,8 @@ kept in [maturity.yml](architecture/maturity.yml), and a check fails when a page
 disagrees with it. In the diagrams, a planned part has a dashed outline and an open one a grey
 outline, each with a tag naming its badge.
 
-Every concept is written. [The old document](architecture/ARCHITECTURE-legacy.md) stays until it
-is retired, under a banner listing what in it is known to be wrong.
+Every concept is written. The single document these pages replace is kept in git history, as it was
+when it was audited ([at `04d7e78a`](https://github.com/EmpoweredHouse/eh-os/blob/04d7e78a/docs/ARCHITECTURE.md)).
 
 ## Where the rest is
 

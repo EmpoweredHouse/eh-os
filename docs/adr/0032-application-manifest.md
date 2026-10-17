@@ -18,7 +18,7 @@ an application's capabilities, declared by that application. EHOS has to learn t
 Nothing in the pipeline carries them today:
 
 - `ehos.yaml` says what a workload *needs* from the platform and from other applications, not what
-  it *offers* ([ARCHITECTURE.md §5.1](../architecture/ARCHITECTURE-legacy.md#51-what-a-workload-asks-for));
+  it *offers* ([ARCHITECTURE.md §5.1](../architecture/operation/ehos-yaml.md));
 - `ehos-contract` exports an AsyncAPI document per contract, with each command's name, label,
   process and principals and a digest of the document. It has no roles, no application namespace
   and no function that names a capability. The last one, `permits?/3`, is gone from the engine's

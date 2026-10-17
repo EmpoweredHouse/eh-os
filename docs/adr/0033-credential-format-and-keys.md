@@ -29,7 +29,7 @@ recorded here instead.
 
 [D-31](0031-roles-and-the-union-credential.md) adds one requirement: the credential carries the
 union of the capabilities bound to its principal for its audience. That changes a sentence of the
-architecture. [§6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks) says the grants a workload
+architecture. [§6.4](../architecture/evidence/when-something-breaks.md) says the grants a workload
 enforces are "delivered to it when it starts". With capabilities in the credential, nothing about a
 caller has to be delivered to the workload beforehand. The credential brings it.
 
@@ -42,7 +42,7 @@ Two constraints come from the platform itself:
 ## Decision drivers
 
 1. Verification needs nothing but the credential and a public key the application already holds
-   ([§6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks), [FM-19](../TESTING.md#authority)).
+   ([§6.4](../architecture/evidence/when-something-breaks.md), [FM-19](../TESTING.md#authority)).
 2. A standard, community-proven library on both sides, never our own JOSE.
 3. A stated, short bound on how long a revoked binding keeps working
    ([G-20](../ADR.md#g-20), [FM-20](../TESTING.md#authority)).

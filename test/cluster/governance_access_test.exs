@@ -1,5 +1,5 @@
 defmodule Ehos.Cluster.GovernanceAccessTest do
-  # D-26 and ARCHITECTURE.md §5.8: the governance plane may write EHOS objects in ehos-system and
+  # D-26 and docs/architecture/cross-cutting/governance-plane-trust.md: the governance plane may write EHOS objects in ehos-system and
   # nothing else, and beyond them only list nodes, quotas and metrics (D-90). Each request is made
   # as its service account and authorized by the API server.
   use Ehos.ClusterCase, async: true

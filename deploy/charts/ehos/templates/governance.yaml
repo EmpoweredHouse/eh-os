@@ -1,8 +1,8 @@
 {{- /*
 The governance plane: the console and the API (D-23, D-26). It is the most exposed component, so it
-may write EHOS objects in ehos-system and nothing else, and not their status (ARCHITECTURE.md §5.8,
-D-55). Beyond them it may only list nodes, quotas and the metrics API, to show what the installation
-uses (D-90).
+may write EHOS objects in ehos-system and nothing else, and not their status (D-55,
+docs/architecture/cross-cutting/governance-plane-trust.md). Beyond them it may only list nodes,
+quotas and the metrics API, to show what the installation uses (D-90).
 */ -}}
 {{- $name := include "ehos.name" (dict "context" . "component" "governance") -}}
 {{- $namespace := include "ehos.namespace" . -}}
@@ -163,7 +163,8 @@ spec:
             - name: http
               containerPort: 4000
             # The probes' own listener. It is in the pod spec only: neither the Service nor the
-            # Ingress carries it, so health is never reachable from outside (ARCHITECTURE.md §2.5).
+            # Ingress carries it, so health is never reachable from outside
+            # (docs/architecture/application/reachability.md).
             - name: health
               containerPort: 4001
           startupProbe:

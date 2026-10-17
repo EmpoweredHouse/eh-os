@@ -1,5 +1,5 @@
 # The EHOS image. Both roles run the same image (D-26); it is always referenced by digest, never
-# by tag, so an installation runs exactly the build that was verified (ARCHITECTURE.md §5.5).
+# by tag, so an installation runs exactly the build that was verified (docs/architecture/cross-cutting/properties.md).
 image:
   # -- Registry and repository of the EHOS image. It must be under one of
   # `environments.allowedImagePrefixes`, since a binding's grants Job runs it in an environment.
@@ -142,7 +142,7 @@ governance:
     poolSize: 10
   ingress:
     # -- Expose the console through an Ingress. Health endpoints are never exposed: they are served
-    # on an internal port the Service does not carry (ARCHITECTURE.md §2.5).
+    # on an internal port the Service does not carry (docs/architecture/application/reachability.md).
     enabled: true
     # -- Ingress class. k3s bundles Traefik.
     className: traefik

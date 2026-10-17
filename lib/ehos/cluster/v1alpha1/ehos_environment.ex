@@ -1,7 +1,7 @@
 defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
   @moduledoc """
   `EhosEnvironment` v1alpha1: a separate instance of the platform, with its own data, credentials
-  and policies (ARCHITECTURE.md §5.2).
+  and policies (docs/architecture/operation/environments.md).
 
       apiVersion: ehos.empowered.house/v1alpha1
       kind: EhosEnvironment

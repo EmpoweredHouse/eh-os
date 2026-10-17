@@ -218,7 +218,7 @@ colleague reads the examples, it is because you asked them to.
 | application | installable unit | OCI workload | the client's Phoenix app |
 | component | bounded context | — | module |
 
-**Resolved.** A normative glossary in [ARCHITECTURE.md §3](architecture/ARCHITECTURE-legacy.md#the-words-it-uses), binding on
+**Resolved.** A normative glossary in [the glossary](architecture/glossary.md), binding on
 all three repositories. Words that cannot be rescued get renamed rather than overloaded.
 
 ### A-11 · The research has structural gaps the vision depends on
@@ -246,7 +246,7 @@ while EHOS wraps it, or whether PNS's scope grows until it is EHOS.
 They are different kinds of thing and cannot merge. PNS is a library running inside the client's own
 runtime. EHOS is a separate system running beside it, with its own lifecycle, release and database.
 Business applications are independent workloads deployed to EHOS, not layers of it.
-→ [ADR.md, blocks](architecture/ARCHITECTURE-legacy.md#where-the-pieces-physically-are).
+→ [ADR.md, blocks](ARCHITECTURE.md#the-parts-across-the-ecosystem).
 
 **The reason the separation holds is technical, not commercial.** A library inside the client's
 runtime and a system running beside it have different lifecycles and different upgrade paths, and

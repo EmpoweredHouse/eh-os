@@ -18,10 +18,10 @@ produces it:
 
 - five kinds of principal reach one authorization decision, and a person may hold more than one
   identity and choose which to act as ([D-07](../ADR.md#d-07),
-  [ARCHITECTURE.md §2.5](../architecture/ARCHITECTURE-legacy.md#25-how-it-is-reached));
+  [ARCHITECTURE.md §2.5](../architecture/application/reachability.md));
 - an application verifies a caller's credential **locally**, against a key it already holds, and
   keeps serving while the governance plane is down
-  ([§6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks), [D-14](../ADR.md#d-14));
+  ([§6.4](../architecture/evidence/when-something-breaks.md), [D-14](../ADR.md#d-14));
 - grants are scoped to application × environment × capability and live in the governance database
   ([D-10](../ADR.md#d-10)).
 
@@ -31,7 +31,7 @@ August and removed it on 23 September; its findings and a survey of seven provid
 
 ## Decision drivers
 
-1. Local verification without a call to EHOS per request ([§6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks)).
+1. Local verification without a call to EHOS per request ([§6.4](../architecture/evidence/when-something-breaks.md)).
 2. The identity model of [D-07](../ADR.md#d-07): identities held by a person, chosen per call, never
    asserted by a flag.
 3. The smallest thing that lets the first application accept one caller and refuse another.
@@ -82,7 +82,7 @@ as projected Kubernetes service-account tokens), and acting on behalf of another
 - Good, because "a person holds several identities and picks one" is a table and a query, not a
   mapping onto a vendor's notion of organizations, projects and roles.
 - Good, because the governance database is the single store for people, identities, grants and
-  audit, which [Where the state lives](../architecture/ARCHITECTURE-legacy.md#where-the-state-lives) already requires.
+  audit, which [Where the state lives](../architecture/cross-cutting/where-state-lives.md) already requires.
 - Good, because nothing extra runs on the cluster.
 - Bad, because we own security-sensitive code. Mitigated by keeping the scope to what is listed
   above, using the generated authentication rather than writing our own, and using established

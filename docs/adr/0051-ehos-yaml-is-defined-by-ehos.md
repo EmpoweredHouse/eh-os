@@ -18,7 +18,7 @@ the application template keeps no copy in `.ehos/`; a project's editor and CI us
 ## Context and problem statement
 
 `ehos.yaml` is how a developer says what their workload needs in order to run
-([ARCHITECTURE.md §5.1](../architecture/ARCHITECTURE-legacy.md#51-what-a-workload-asks-for)). It is described today in
+([ARCHITECTURE.md §5.1](../architecture/operation/ehos-yaml.md)). It is described today in
 three places, and they already differ:
 
 - ARCHITECTURE §5.1 gives an example with `app`, `needs` (database, secrets, capabilities),
@@ -43,7 +43,7 @@ it is written down in a record, and the console checks a file against it.
 3. A developer finds a mistake before a deployment is refused: in the editor, in CI, or in the
    console.
 4. Language-neutral: a workload written in Go or Python declares its needs the same way
-   ([§5.4](../architecture/ARCHITECTURE-legacy.md#54-what-the-platform-already-provides)).
+   ([§5.4](../architecture/application/given-at-start.md)).
 5. Standard tools: a schema format editors and CI already understand.
 
 ## Considered options
@@ -180,7 +180,7 @@ generated manifest.
 **Where the checker lives.** There is one validator, in EHOS, because the definition, the internal
 model and the conversions between versions live there. The console's page and the API both call
 it. `ehosctl` (Stage 7) calls the API, as it does for everything else, since no surface has a
-private path ([ARCHITECTURE.md §5.7](../architecture/ARCHITECTURE-legacy.md#57-how-the-platform-itself-is-operated)).
+private path ([ARCHITECTURE.md §5.7](../architecture/platform/ehosctl-planes.md)).
 Without an EHOS to ask, in an editor or in CI, the published schema checks the structure, required
 keys and dependencies included, with any JSON Schema tool. `eh-os-contract`'s generator does the
 same before it writes a manifest. Only the few rules beside the schema, and conversions, need
