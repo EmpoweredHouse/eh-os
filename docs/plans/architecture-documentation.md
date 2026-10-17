@@ -19,7 +19,7 @@ opened when the step starts. Everything the track opens goes under the
 | 5 · Operation | ☑ merged on 16 October 2026 (`367b8724`) | [#558](https://github.com/EmpoweredHouse/eh-os/issues/558); PR #565; follow-ups #559, #560, #561, #562, #563 |
 | 6 · Agreement and Evidence | ☑ merged on 17 October 2026 (`ed78bbff`) | [#568](https://github.com/EmpoweredHouse/eh-os/issues/568); PR #572; follow-ups #569, #570, #571, EmpoweredHouse/eh-os-contract#334, EmpoweredHouse/eh-os-contract#335, EmpoweredHouse/eh-os-contract#336 |
 | 7 · Application and System of applications | ☑ merged on 17 October 2026 (`cc17c5f4`) | [#573](https://github.com/EmpoweredHouse/eh-os/issues/573); PR #580; follow-ups #574, #575, #576, #577, #578, #579, EmpoweredHouse/ehos-tools#259 |
-| 8 · Cross-cutting | ☐ | — |
+| 8 · Cross-cutting | ◐ started on 17 October 2026 | [#581](https://github.com/EmpoweredHouse/eh-os/issues/581) |
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☐ | — |
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
@@ -29,7 +29,7 @@ how a command runs in it and how it is reached, and that EHOS deploys only appli
 area says that applications talk today only as a person, that no fact crosses between them yet, and
 what collisions EHOS catches, with a diagram of how a command runs inside an application.
 
-**Next:** step 8, Cross-cutting. Its issue is opened when it starts.
+**Next:** step 8, Cross-cutting (#581), in progress.
 
 ## Context
 
@@ -225,8 +225,24 @@ workload, with a diagram of how a command runs inside an application and what cr
 Every claim about what a workload is given, what it reaches and how a call is authorised is checked
 against the code. It ends when no application or system concept sends a reader to the old document.
 
-The governance plane's trust boundary states both halves of D-104: what no interface returns, and
-what a compromised governance plane reaches. Containing that plane (#513) gets its own badge.
+Step 8, Cross-cutting, writes `cross-cutting.md` and its five concepts. They summarise the seven
+written areas and link them rather than repeat them, so every sentence is checked against the area
+pages as well as the records and the code, and a contradiction an area page or the top page turns
+out to hold is fixed in the same pull request:
+
+- where the state lives: each store, who writes and reads it, and what is lost with a pod or a
+  server, from D-02, D-30, D-33, D-39, D-54, D-60, D-93, D-94 and D-99;
+- the lifecycles of a contract version, a deployment and its promotion, an environment and a role
+  binding, from D-58, D-65, D-67, D-100 and D-105;
+- the nine properties, and the mechanism and the test behind each, from D-14, D-55 and TESTING.md;
+- what must stay replaceable: each seam, its one implementation and what would prove a second, from
+  D-23 and the records that chose each implementation;
+- the governance plane's trust boundary, which states both halves of D-104: what no interface
+  returns, and what a compromised governance plane reaches, with what steps 5 to 7 found it reaches
+  beyond that (#560, #561, #569, #571, #576, #579). Containing that plane (#513) gets its own badge.
+
+It draws at least one diagram, and ends when no concept of the track sends a reader to the old
+document.
 
 **Done when:** each area's concepts are written, their diagrams generated, and the audits' findings
 for it are fixed or filed.
