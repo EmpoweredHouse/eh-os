@@ -280,6 +280,12 @@ concepts:
     badge: built
     records: [D-93, D-94, D-96, D-97, D-102]
     stages: [15]
+  data-sessions:
+    area: operation
+    title: Reaching an application's data
+    badge: planned
+    records: [D-116]
+    plans: [stage-14-reaching-an-applications-data-through-ehos.md]
   certificates:
     area: operation
     title: Certificates inside an installation
