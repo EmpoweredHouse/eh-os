@@ -24,8 +24,6 @@ defmodule Ehos.Environments.Ephemeral do
       "requests.cpu" => "500m",
       "requests.memory" => "1Gi",
       "limits.memory" => "2Gi",
-      "requests.ephemeral-storage" => "512Mi",
-      "limits.ephemeral-storage" => "6Gi",
       "pods" => "6"
     },
     limits: [

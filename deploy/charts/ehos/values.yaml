@@ -353,13 +353,13 @@ environments:
     perInstallation: 6
     # -- An ephemeral environment's `ResourceQuota` `hard` limits, unless its template names its
     # own (D-98): one copy of an application, its migration and seed, and a second copy during a
-    # rollout. Every key must be one the ceiling names, at most its value there.
+    # rollout. Every key must be one the ceiling names, at most its value there. A key it leaves out
+    # takes the ceiling's, `ephemeral-storage`'s among them (#586), so an environment's disk is
+    # bounded by its pods and their limits before its quota.
     quota:
       requests.cpu: 500m
       requests.memory: 1Gi
       limits.memory: 2Gi
-      requests.ephemeral-storage: 512Mi
-      limits.ephemeral-storage: 6Gi
       pods: "6"
     # -- An ephemeral environment's `LimitRange` `limits`, unless its template names its own: items
     # of type `Container` with `defaultRequest`, `default`, `max` or `min`, each `cpu`, `memory` or
