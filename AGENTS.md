@@ -25,8 +25,8 @@ built to be read, reviewed and eventually opened by people who were not in the r
 - A change that gives the console or EHOS's API something a person or an operator does gives it to
   `ehosctl` too: in the same session, its pull request or issue in ehos-tools, and its route's row
   in `docs/ehosctl.md`, which a test holds to the router.
-- A change that alters what the architecture names (a part, a boundary, a mechanism, a property, how
-  real something is) updates `docs/architecture/` in the same pull request, badges and diagrams
+- A change that alters what the architecture names (a part, a boundary and what crosses it, a
+  mechanism, a property, how real something is) updates `docs/architecture/` in the same pull request, badges and diagrams
   included: the `ehos-dev:architecture` skill, with `CONTRIBUTING.md`, "Keeping the architecture
   current".
 - A decision that is costly to reverse, or that a reasonable engineer could make differently, gets a
