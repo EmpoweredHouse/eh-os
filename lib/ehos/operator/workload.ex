@@ -762,13 +762,11 @@ defmodule Ehos.Operator.Workload do
 
   # D-113: how long a sign-in to an application lasts, in seconds, so the application's own session
   # ends when EHOS's does. Given to every container, as D-56's variables are, whatever it serves.
-  defp sign_in_limits(%{sign_in: %{absolute: absolute, idle: idle}}),
+  defp sign_in_limits(%{sign_in_limits: %{absolute: absolute, idle: idle}}),
     do: [
       value("EHOS_SIGN_IN_ABSOLUTE", Integer.to_string(absolute)),
       value("EHOS_SIGN_IN_IDLE", Integer.to_string(idle))
     ]
-
-  defp sign_in_limits(_settings), do: []
 
   # D-99: each secret the workload declares, as its name in upper case, from its Secret.
   defp given_secrets(%__MODULE__{secrets: []}), do: []

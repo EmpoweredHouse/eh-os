@@ -278,7 +278,7 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert settings.ingress == %{"className" => "", "annotations" => %{}, "tls" => false}
       assert settings.ehos_ca
       assert settings.pull_credential == nil
-      assert settings.sign_in == %{absolute: 43_200, idle: 3_600}
+      assert settings.sign_in_limits == %{absolute: 43_200, idle: 3_600}
     end
 
     test "are refused, saying why, when a key is missing or of the wrong kind" do
@@ -316,8 +316,10 @@ defmodule Ehos.Operator.EnvironmentTest do
              "ingress.tls is missing or not true or false"},
             {&Map.put(&1, "ehosCa", "true"), "ehosCa is not true or false"},
             {&Map.delete(&1, "signIn"), "have no signIn"},
-            {&put_in(&1, ["signIn", "idle"], "3600"), "idle is not a positive integer"},
-            {&put_in(&1, ["signIn", "absolute"], 0), "absolute is not a positive integer"},
+            {&put_in(&1, ["signIn", "idle"], "3600"),
+             "signIn.idle is missing or not a positive integer"},
+            {&put_in(&1, ["signIn", "absolute"], 0),
+             "signIn.absolute is missing or not a positive integer"},
             {&put_in(&1, ["signIn", "idle"], 86_400),
              "signIn.idle (86400) is longer than its absolute (43200)"}
           ] do

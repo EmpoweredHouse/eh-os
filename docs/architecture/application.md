@@ -37,7 +37,8 @@ what it logs, and never reads its database or decides its calls.
 - **Its neighbours.** Within an environment every workload reaches every other on the network, and
   applications on one database instance can stall each other ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)).
 - **A copied credential**, honoured until it expires, and a copied session, honoured until the
-  sign-in ends at EHOS, seen at the next renewal, or after twelve hours.
+  sign-in ends at EHOS, seen at the next renewal, or after the installation's absolute limit,
+  twelve hours unless it sets another ([D-113](../adr/0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md)).
 
 ## Concepts
 

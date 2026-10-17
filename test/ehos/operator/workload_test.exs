@@ -155,7 +155,7 @@ defmodule Ehos.Operator.WorkloadTest do
     # D-113: the installation's limits, so an application's session ends when EHOS's does.
     test "give the installation's sign-in limits, in seconds" do
       limits = %{absolute: 30 * 86_400, idle: 14 * 86_400}
-      variables = variables(container(deployment(%{}, settings(%{sign_in: limits}))))
+      variables = variables(container(deployment(%{}, settings(%{sign_in_limits: limits}))))
 
       assert variables["EHOS_SIGN_IN_ABSOLUTE"] == "2592000"
       assert variables["EHOS_SIGN_IN_IDLE"] == "1209600"

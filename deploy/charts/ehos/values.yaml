@@ -179,8 +179,10 @@ governance:
     # however active (D-113): hours or days, such as `12h` or `30d`, at most `366d`. EHOS enforces it
     # for every application's pages and gives it to every workload as `EHOS_SIGN_IN_ABSOLUTE`, so the
     # application's own session ends with it. Disabling a person, or removing their last role in the
-    # application, still ends it at the next renewal. A change restarts every workload. The console's
-    # own session and `ehosctl`'s are unchanged.
+    # application, still ends it at the next renewal. It counts from the sign-in at EHOS, which a
+    # console in use keeps: a console left signed in signs whoever uses it in to every application
+    # for this long. Raise it only once every application runs `eh_os_contract_auth` 0.3.0 or later. A
+    # change restarts every workload. The console's own session and `ehosctl`'s are unchanged.
     absolute: 12h
     # -- How long a sign-in to an application lasts unused before the person signs in again (D-113),
     # in hours or days, at most `absolute`. Given to every workload as `EHOS_SIGN_IN_IDLE`.

@@ -220,11 +220,6 @@ the operator could not take its lease, and the cluster tests of realising an env
 {{- printf "%s-namespace" (include "ehos.name" (dict "context" . "component" "operator")) -}}
 {{- end -}}
 
-{{/*
-What the operator makes for every environment (D-55), as the JSON it reads at start. These values
-arrived in 0.3.0, so `helm upgrade --reuse-values` from an earlier release lacks them: the chart
-refuses rather than start an operator with no quota or network rules to apply.
-*/}}
 {{- /*
 D-113: how long a sign-in to an application lasts, in seconds, from `governance.signIn`'s hours or
 days: `absolute` from the sign-in at EHOS, `idle` unused. Refused here as the governance plane
@@ -235,7 +230,7 @@ before they existed, they are D-66's 12 hours and 1 hour.
 {{- $given := .Values.governance.signIn | default dict -}}
 {{- $seconds := dict -}}
 {{- range $key, $default := dict "absolute" "12h" "idle" "1h" -}}
-{{- $value := toString (index $given $key | default $default) -}}
+{{- $value := ternary (toString (index $given $key)) $default (hasKey $given $key) -}}
 {{- if not (regexMatch "^[1-9][0-9]{0,3}[hd]$" $value) -}}
 {{- fail (printf "governance.signIn.%s must be a whole number of hours or days, such as 12h or 30d, not %q (D-113)" $key $value) -}}
 {{- end -}}
@@ -252,6 +247,11 @@ before they existed, they are D-66's 12 hours and 1 hour.
 {{- toJson $seconds -}}
 {{- end -}}
 
+{{/*
+What the operator makes for every environment (D-55), as the JSON it reads at start. These values
+arrived in 0.3.0, so `helm upgrade --reuse-values` from an earlier release lacks them: the chart
+refuses rather than start an operator with no quota or network rules to apply.
+*/}}
 {{- define "ehos.environmentSettings" -}}
 {{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
 {{- $environments := .Values.environments | default dict -}}
