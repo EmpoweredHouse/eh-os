@@ -29,9 +29,11 @@ defmodule Ehos.DeploymentPollerTest do
     log =
       capture_log(fn ->
         start_supervised!({Poller, name: :poller_under_test, interval: 10})
-        assert_receive {:listed, 1}
-        assert_receive {:listed, 2}
-        assert_receive {:listed, 3}
+        # Each pass also reads the database, which a loaded test run can slow past the default
+        # 100 ms; the interval is what is tested, not how fast a pass is.
+        assert_receive {:listed, 1}, 1_000
+        assert_receive {:listed, 2}, 1_000
+        assert_receive {:listed, 3}, 1_000
         stop_supervised!(Poller)
       end)
 
