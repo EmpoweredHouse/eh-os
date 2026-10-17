@@ -14,25 +14,25 @@ defmodule Ehos.Dev.Maturity do
 
   A concept is written once, here. Its page's Maturity, Records and Known gaps lines and its area
   page's table of concepts are generated regions, each a pair of comments on lines of their own with
-  what `pages/2` writes between them:
+  what `write/2` writes between them:
 
       <!-- generated: concept <id> -->
       ...
       <!-- /generated -->
 
   A concept page holds `concept <its id>` once and an area page `area <its name>` once, outside
-  fenced code. A region that cannot be read (an opener sharing its line, a closer with no opener, a
-  region left open or running into fenced code, another page's region) is refused, not skipped: a
-  page whose region is never filled would pass while showing stale facts. So is a Maturity,
+  fenced or indented code. A region that cannot be read (an opener sharing its line, a closer with
+  no opener, a region left open or running into fenced code, another page's region) is refused,
+  not skipped: a page whose region is never filled would pass while showing stale facts. So is a Maturity,
   Records, Known gaps or Gaps line written by hand outside a concept page's region. The prose
   around a region is never touched.
 
   Every accepted record and every open gap is cited by some concept, unless the record's row in
-  `docs/adr/README.md` says `Not architecture` in its Area column. Every concept is a key indented
-  once under `concepts:`, listed once; every directory and page beside the areas' is an area the
-  file lists. Every page under an area's directory has an entry; every page under `docs/architecture/` names a stage only inside a link, so
-  status stays in the plans and ROADMAP. A pull request's number is not looked up: `mix check` reads
-  nothing from the network.
+  `docs/adr/README.md` says `Not architecture` in its Area column. No mapping in the file holds a
+  key twice; every directory and page beside the areas' is an area the file lists. Every page under
+  an area's directory has an entry; every page under `docs/architecture/` names a stage only inside
+  a link, so status stays in the plans and ROADMAP. A pull request's number is not looked up: `mix
+  check` reads nothing from the network.
   """
 
   @file_path "docs/architecture/maturity.yml"
@@ -48,6 +48,13 @@ defmodule Ehos.Dev.Maturity do
   @lists ~w(records stages pulls releases plans gaps)
   @keys ~w(area title badge interim roadmap) ++ @lists
   @name ~r/\A[a-z][a-z0-9-]*\z/
+  # The file is about 10 KB, opens about 120 brackets and nests four levels. The parser's time
+  # grows with the square of the depth, so bounds checked before it parses keep a hostile file from
+  # costing more than a moment: the size and the brackets before any scan, the depth while yamerl's
+  # scanner reads block collections, which it reports as it goes.
+  @max_bytes 65_536
+  @max_brackets 1_024
+  @max_depth 32
   @repository "https://github.com/EmpoweredHouse/eh-os"
   @exempt "Not architecture"
   @hand ~r/\A {0,3}\*\*(Maturity|Records|Known gaps|Gaps):\*\*/
@@ -67,19 +74,21 @@ defmodule Ehos.Dev.Maturity do
   @doc """
   The file's areas and concepts, with the concepts' ids in the order the file lists them under
   `:order`, which an area page's table follows. A file with anchors or aliases is refused before it
-  is read: YamlElixir resolves an alias to a list wrongly.
+  is read: YamlElixir resolves an alias to a list wrongly. So is a key a mapping holds twice, at any
+  level: YamlElixir keeps one of them without a word.
   """
   @spec read(Path.t()) :: {:ok, map()} | {:error, String.t()}
   # This repository's file, or a test's copy, never a path from a request.
   # sobelow_skip ["Traversal.FileModule"]
   def read(file \\ @file_path) do
     with {:ok, text} <- File.read(file),
-         false <- aliased?(text),
+         :ok <- bounded(text),
+         :ok <- scan(text),
          {:ok, %{"concepts" => concepts, "areas" => areas} = yaml}
          when is_map(concepts) and is_map(areas) <- YamlElixir.read_from_string(text),
-         order = order(text),
-         [] <- order -- Enum.uniq(order) do
-      {:ok, Map.put(yaml, :order, order)}
+         {:ok, pairs} <- YamlElixir.read_from_string(text, maps_as_keywords: true),
+         [] <- repeated(pairs, []) do
+      {:ok, Map.put(yaml, :order, order(pairs))}
     else
       {:error, %YamlElixir.ParsingError{} = error} ->
         {:error, "#{file} is not YAML: #{Exception.message(error)}"}
@@ -87,95 +96,185 @@ defmodule Ehos.Dev.Maturity do
       {:error, reason} ->
         {:error, "#{file} cannot be read: #{inspect(reason)}"}
 
-      true ->
+      :aliased ->
         {:error, "#{file} uses a YAML anchor or alias, which this file may not"}
 
-      # YamlElixir keeps one of two equal keys and drops the other without a word.
-      [id | _repeated] ->
-        {:error, "#{file} lists #{id} twice under concepts"}
+      {:too_large, size} ->
+        {:error, "#{file} is #{size} bytes, more than the #{@max_bytes} this file may be"}
+
+      :too_deep ->
+        {:error, "#{file} nests deeper than the #{@max_depth} levels this file may"}
+
+      :too_many_brackets ->
+        {:error,
+         "#{file} opens more than #{@max_brackets} brackets, which this file has no need for"}
+
+      [key | _others] when is_binary(key) ->
+        {:error, "#{file} has the key #{key} twice; YAML would keep one of them without a word"}
 
       _other ->
         {:error, "#{file} has no mapping of areas and of concepts"}
     end
   end
 
-  # The keys indented once under a block `concepts:`, in the file's order. YamlElixir returns a
-  # mapping without it, and an area page's table is read in the order its author chose.
-  defp order(text) do
-    text
-    |> String.split("\n")
-    |> Enum.drop_while(&(not String.match?(&1, ~r/^concepts:\s*(#.*)?$/)))
-    |> Enum.drop(1)
-    |> Enum.take_while(&(not String.match?(&1, ~r/^[^\s#]/)))
-    |> Enum.flat_map(
-      &(Regex.run(~r/^  ([a-z0-9][a-z0-9-]*):/, &1, capture: :all_but_first) || [])
-    )
+  # Read with `maps_as_keywords`, a mapping is a list of pairs, its keys repeated as written and in
+  # the reverse of the file's order.
+  defp order(pairs) do
+    case List.keyfind(pairs, "concepts", 0) do
+      {"concepts", concepts} when is_list(concepts) ->
+        concepts |> Enum.reverse() |> Enum.map(fn {id, _concept} -> id end)
+
+      _other ->
+        []
+    end
   end
 
-  # An anchor (&name) or an alias (*name) where YAML reads one: at the start of a value, after an
-  # indicator, outside comments and quoted text, whatever the name starts with.
-  defp aliased?(text) do
-    text
-    |> String.split("\n")
-    |> Enum.map(fn line ->
-      line
-      |> String.replace(~r/"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'/, "\"\"")
-      |> String.replace(~r/(?:^|\s)#.*$/, "")
+  defp bounded(text) when byte_size(text) > @max_bytes, do: {:too_large, byte_size(text)}
+
+  defp bounded(text) do
+    # Every opening bracket counts, quoted or not: a closing one cannot hide a level from the bound.
+    opened = text |> :binary.matches(["[", "{"]) |> length()
+    if opened > @max_brackets, do: :too_many_brackets, else: :ok
+  end
+
+  # The first key a mapping holds twice, by its path from the top. The path is kept reversed, so a
+  # deep mapping shares it rather than copying it at each level.
+  defp repeated(value, path) when is_list(value) do
+    if value != [] and Enum.all?(value, &match?({_key, _value}, &1)),
+      do: repeated_key(value, path),
+      else: value |> Enum.with_index() |> first(fn {item, i} -> repeated(item, [i | path]) end)
+  end
+
+  defp repeated(_scalar, _path), do: []
+
+  # The pairs come in the reverse of the file's order; the first repeat is named as the file has it.
+  defp repeated_key(pairs, path) do
+    pairs = Enum.reverse(pairs)
+    keys = Enum.map(pairs, &elem(&1, 0))
+
+    case keys -- Enum.uniq(keys) do
+      [key | _others] -> [[key | path] |> Enum.reverse() |> Enum.map_join(".", &key_name/1)]
+      [] -> first(pairs, fn {key, item} -> repeated(item, [key | path]) end)
+    end
+  end
+
+  # A key that is not a scalar, such as a mapping used as a key, comes as the parser's own nodes.
+  defp key_name(key) when is_binary(key) or is_number(key) or is_atom(key), do: to_string(key)
+  defp key_name(_key), do: "(complex key)"
+
+  defp first(items, find) do
+    Enum.find_value(items, [], fn item ->
+      case find.(item) do
+        [] -> nil
+        found -> found
+      end
     end)
-    |> Enum.any?(&(&1 =~ ~r/(?:^|[\s:\[\]{},-])[&*][^\s,\[\]{}]/))
+  end
+
+  # An anchor (&name) or an alias (*name) where YAML reads one, and a collection nested deeper than
+  # the bound, as yamerl's own scanner finds them: never in a comment or a quoted string, always
+  # after a plain scalar's quote. The scan stops at the first. A text yamerl cannot scan is left to
+  # the parse that follows, which says why.
+  defp scan(text) do
+    depth = :counters.new(1, [])
+
+    found = fn token ->
+      case elem(token, 0) do
+        kind when kind in [:yamerl_anchor, :yamerl_alias] -> throw(:aliased)
+        :yamerl_collection_start -> deeper(depth)
+        :yamerl_collection_end -> :counters.sub(depth, 1, 1)
+        _other -> :ok
+      end
+    end
+
+    try do
+      _state = :yamerl_parser.string(text, token_fun: found)
+      :ok
+    catch
+      :throw, found when found in [:aliased, :too_deep] -> found
+      :throw, {:yamerl_exception, _errors} -> :ok
+    end
+  end
+
+  defp deeper(depth) do
+    :counters.add(depth, 1, 1)
+    if :counters.get(depth, 1) > @max_depth, do: throw(:too_deep), else: :ok
   end
 
   @doc """
   What the badges get wrong, for the repository at `repo` (a test's copy in tests): an entry of the
   wrong shape, a badge that names nothing that makes it true, a record that is not accepted, a gap
   that is closed or absent, a page whose generated region is missing, malformed or stale or that
-  repeats a line the region writes, a page with no entry, a directory or page that is no area, a
-  concept out of the file's order, an accepted record or an open gap no concept cites, or a page
-  that names a stage outside a link.
+  repeats a line the region writes, a page with no entry, a directory or page that is no area, an
+  accepted record or an open gap no concept cites, or a page that names a stage outside a link.
   """
   @spec problems(map(), Path.t()) :: [String.t()]
-  def problems(yaml, repo \\ ".") do
-    %{docs: docs, root: root, areas: areas, shaped: shaped} = split = split(yaml, repo)
+  def problems(yaml, repo \\ "."), do: check(yaml, repo, false)
 
-    context = %{
-      statuses: statuses(docs),
-      gaps: gaps(docs),
-      docs: docs,
-      anchors: anchors_of(docs)
-    }
+  @doc """
+  Writes every concept page and area page whose generated region differs from `yaml`, leaving a
+  page that cannot be read as it is, then returns `problems/2`'s list for what is now on disk.
+  `mix ehos.gen.diagrams` runs it; `--check` runs `problems/2`.
+  """
+  @spec write(map(), Path.t()) :: [String.t()]
+  def write(yaml, repo \\ "."), do: check(yaml, repo, true)
 
-    {filled, unreadable} = pages(yaml, repo)
+  @doc """
+  Every concept page and area page of the repository at `repo`, by its path, with its generated
+  region written from `yaml`; and, for a page that cannot be written, why.
+  """
+  @spec pages(map(), Path.t()) :: {%{Path.t() => String.t()}, [String.t()]}
+  def pages(yaml, repo \\ ".") do
+    {filled, unreadable} = fill_pages(yaml, context(yaml, repo))
+    {Map.new(filled, fn {page, {_text, written}} -> {page, written} end), unreadable}
+  end
+
+  defp check(yaml, repo, write?) do
+    %{docs: docs, root: root, areas: areas, shaped: shaped} = context = context(yaml, repo)
+    {filled, unreadable} = fill_pages(yaml, context)
+
+    filled = if write?, do: written(filled), else: filled
 
     Enum.concat([
-      Enum.map(split.bad_areas, fn {area, _title} -> "#{inspect(area)} is not an area's name" end),
-      Enum.flat_map(split.misshapen, fn {id, concept} -> shape(id, concept, areas) end),
+      Enum.map(context.bad_areas, fn {area, _title} ->
+        "#{inspect(area)} is not an area's name"
+      end),
+      Enum.flat_map(context.misshapen, fn {id, concept} -> shape(id, concept, areas) end),
       Enum.flat_map(shaped, fn {id, concept} -> concept_problems(id, concept, context) end),
       unreadable,
       stale(filled),
       coverage(shaped, context),
       orphans(root, areas, yaml["concepts"]),
       strays(root, areas),
-      unordered(yaml, shaped),
       stages_named(docs, root)
     ])
   end
 
-  @doc """
-  Every concept page and area page of the repository at `repo`, by its path, with its generated
-  region written from `yaml`; and, for a page that cannot be written, why. `mix ehos.gen.diagrams`
-  writes the pages; `problems/2` reports one that differs from what this returns.
-  """
-  @spec pages(map(), Path.t()) :: {%{Path.t() => String.t()}, [String.t()]}
-  def pages(yaml, repo \\ ".") do
-    %{docs: docs, root: root, areas: areas, shaped: shaped} = split(yaml, repo)
-    records = %{links: record_links(docs), statuses: statuses(docs)}
+  # Each page whose region differs written again; what is on disk is then what was written.
+  # Paths under this repository's docs/, or a test's copy, never from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp written(filled) do
+    Map.new(filled, fn {page, {text, written}} ->
+      if text != written, do: File.write!(page, written)
+      {page, {written, written}}
+    end)
+  end
+
+  # What every check reads, read once a run: the file's shapes, the records, the gaps and the
+  # roadmap's anchors.
+  defp context(yaml, repo) do
+    split = split(yaml, repo)
+    Map.merge(split, Map.put(records(split.docs), :anchors, anchors_of(split.docs)))
+  end
+
+  defp fill_pages(yaml, %{root: root, areas: areas, shaped: shaped} = context) do
     concepts = Map.new(shaped)
     listed = Enum.filter(yaml[:order] || [], &Map.has_key?(concepts, &1))
     order = listed ++ (concepts |> Map.keys() |> Enum.sort() |> Enum.reject(&(&1 in listed)))
 
     wanted =
       Enum.map(shaped, fn {id, concept} ->
-        {page(root, id, concept), "concept #{id}", concept_region(concept, records)}
+        {page(root, id, concept), "concept #{id}", concept_region(concept, context)}
       end) ++
         Enum.map(Enum.sort(areas), fn {area, _title} ->
           {Path.join(root, area <> ".md"), "area #{area}", area_region(area, order, concepts)}
@@ -183,7 +282,7 @@ defmodule Ehos.Dev.Maturity do
 
     results = for {page, name, region} <- wanted, do: {page, fill(page, name, region)}
 
-    {for({page, {:ok, text}} <- results, into: %{}, do: {page, text}),
+    {for({page, {:ok, text, written}} <- results, into: %{}, do: {page, {text, written}}),
      for({_page, {:error, problems}} <- results, problem <- problems, do: problem)}
   end
 
@@ -211,23 +310,11 @@ defmodule Ehos.Dev.Maturity do
     }
   end
 
-  # A concept the file holds where its order cannot be read: an area's table would not show it
-  # where the file lists it.
-  defp unordered(%{order: order}, shaped) do
-    for {id, _concept} <- shaped,
-        id not in order,
-        do: "#{id} is under concepts: in maturity.yml, but not as a key indented two spaces"
-  end
-
-  defp unordered(_yaml, _shaped), do: []
-
   defp page(root, id, concept), do: Path.join([root, concept["area"], id <> ".md"])
 
-  # Paths under this repository's docs/, or a test's copy, never from a request.
-  # sobelow_skip ["Traversal.FileModule"]
   defp stale(filled) do
-    for {page, text} <- Enum.sort(filled),
-        File.read!(page) != text,
+    for {page, {text, written}} <- Enum.sort(filled),
+        text != written,
         do: "#{page} differs from maturity.yml. Run `mix ehos.gen.diagrams` and commit it."
   end
 
@@ -262,9 +349,10 @@ defmodule Ehos.Dev.Maturity do
 
     names =
       for {field, pattern} <- [
-            {"stages", ~r/\A\d+\z/},
-            {"pulls", ~r/\A\d+\z/},
-            {"plans", ~r/\A[a-z0-9][a-z0-9._-]*\.md\z/}
+            {"stages", ~r/\A\d{1,9}\z/},
+            {"pulls", ~r/\A\d{1,9}\z/},
+            {"plans", ~r/\A[a-z0-9][a-z0-9._-]*\.md\z/},
+            {"releases", ~r/\A\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\z/}
           ],
           is_list(concept[field]),
           value <- concept[field],
@@ -477,15 +565,21 @@ defmodule Ehos.Dev.Maturity do
     |> List.wrap()
     |> Enum.map(&to_string/1)
     |> Enum.uniq()
-    |> Enum.sort_by(&{String.replace(&1, ~r/\d+$/, ""), number(&1)})
+    |> Enum.sort_by(&split_number/1)
   end
 
-  defp number(id) do
-    case Regex.run(~r/(\d+)$/, id) do
-      [_, digits] -> String.to_integer(digits)
-      nil -> 0
-    end
-  end
+  defp number(id), do: id |> split_number() |> elem(1)
+
+  # An id's prefix and its closing number, read byte by byte from the end.
+  defp split_number(id), do: split_number(id, byte_size(id))
+
+  defp split_number(id, at) when at > 0 and binary_part(id, at - 1, 1) in ~w(0 1 2 3 4 5 6 7 8 9),
+    do: split_number(id, at - 1)
+
+  defp split_number(id, at) when at == byte_size(id), do: {id, 0}
+
+  defp split_number(id, at),
+    do: {binary_part(id, 0, at), id |> binary_part(at, byte_size(id) - at) |> String.to_integer()}
 
   # A record unknown to the repository is reported by concept_problems; its link leads to the index.
   defp record_link(record, links),
@@ -508,13 +602,16 @@ defmodule Ehos.Dev.Maturity do
 
   # The page with its region written again, or what keeps it from being read: the region missing,
   # repeated or another page's, an opener or closer that does not stand on a line of its own, or a
-  # region left open. Regions are read outside fenced code only.
+  # region left open. Regions are read outside fenced or indented code only.
   # Paths under this repository's docs/, or a test's copy, never from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp fill(page, name, region) do
     case File.read(page) do
-      {:ok, text} -> fill_text(text, page, name, region)
-      {:error, _reason} -> {:error, ["#{page} does not exist"]}
+      {:ok, text} ->
+        with {:ok, written} <- fill_text(text, page, name, region), do: {:ok, text, written}
+
+      {:error, _reason} ->
+        {:error, ["#{page} does not exist"]}
     end
   end
 
@@ -589,18 +686,32 @@ defmodule Ehos.Dev.Maturity do
   # A line that is an opener, `{:opener, name}`, or a closer, read without a regex that could
   # backtrack on a long line; another line that names a region is `:misplaced`.
   defp marker(line) do
-    case comment(String.trim(line)) do
-      "generated:" <> name -> {:opener, String.trim(name)}
-      "/" <> rest -> closer(rest, line)
-      _other -> if line =~ ~r/<!--\s*\/?generated\b/, do: :misplaced
+    # Indented four spaces or a tab, Markdown shows it as code.
+    if line =~ ~r/\A(?: {4}| {0,3}\t)/,
+      do: nil,
+      else: line |> String.trim() |> comment() |> read_marker(line)
+  end
+
+  defp read_marker(nil, line), do: misplaced(line)
+
+  defp read_marker(inner, line) do
+    cond do
+      # An opener and a closer, or two comments, on one line.
+      String.contains?(inner, ["<!--", "-->"]) ->
+        misplaced(line)
+
+      String.starts_with?(inner, "generated:") ->
+        {:opener, inner |> binary_part(10, byte_size(inner) - 10) |> String.trim()}
+
+      inner == "/generated" ->
+        :closer
+
+      true ->
+        misplaced(line)
     end
   end
 
-  defp closer(rest, line) do
-    if String.trim(rest) == "generated",
-      do: :closer,
-      else: if(line =~ ~r/<!--\s*\/?generated\b/, do: :misplaced)
-  end
+  defp misplaced(line), do: if(line =~ ~r/<!--\s*\/?\s*generated\b/, do: :misplaced)
 
   # The text inside an HTML comment that is the whole of a trimmed line, trimmed, or nil.
   defp comment("<!--" <> rest = text) when byte_size(text) >= 7 do
@@ -689,8 +800,8 @@ defmodule Ehos.Dev.Maturity do
   defp exempt(docs) do
     case File.read(Path.join(docs, "adr/README.md")) do
       {:ok, text} ->
-        for [_, record, area] <- Regex.scan(~r/^\| \[(D-\d+)\]\([^)]*\) \| ([^|]*?) *\|/m, text),
-            area == @exempt,
+        for [_, record, area] <- Regex.scan(~r/^\| \[(D-\d+)\]\([^)\n]*\) \|([^|\n]*)\|/m, text),
+            String.trim(area) == @exempt,
             into: MapSet.new(),
             do: record
 
@@ -733,65 +844,52 @@ defmodule Ehos.Dev.Maturity do
         text =
           page
           |> File.read!()
-          |> String.replace(~r/\[[^\]]*\]\([^)]*\)/, "")
-          |> String.replace(~r/\[[^\]]*\]\[[^\]]*\]/, "")
-          |> String.replace(~r/^\s{0,3}\[[^\]]+\]:\s*\S+.*$/m, "")
+          # A bracket's text holds no bracket, so each `[` is scanned once.
+          |> String.replace(~r/\[[^\[\]]*\]\((?:[^()]|\([^()]*\))*+\)/, "")
+          |> String.replace(~r/\[[^\[\]]*\]\[[^\[\]]*\]/, "")
+          |> String.replace(~r/^\s{0,3}\[[^\]\n]+\]:\s*\S+.*$/m, "")
           |> String.replace(~r/\[[^\]]*\]/, ""),
         text =~ ~r/\bstages?[ -]\d+/i,
         do: "#{page} names a stage outside a link"
   end
 
-  # Each record's status: D-24 on from its file's front matter, D-01 to D-23 from ADR.md, where a
-  # record with no status line is accepted, and one marked superseded is superseded.
+  # Each record's status and where it is, from docs/, and each gap's state, reading ADR.md and each
+  # record's file once. D-24 on: its file, its status from the front matter. D-01 to D-23: an anchor
+  # in ADR.md, where a record with no status line is accepted and one marked superseded is
+  # superseded.
   # Paths under this repository's docs/, or a test's copy, never from a request.
   # sobelow_skip ["Traversal.FileModule"]
-  defp statuses(docs) do
+  defp records(docs) do
     files =
       for file <- Path.wildcard(Path.join(docs, "adr/[0-9]*.md")),
-          [_, number] <- [Regex.run(~r/^(\d{4})-/, Path.basename(file))],
-          into: %{} do
+          [_, number] <- [Regex.run(~r/^(\d{4})-/, Path.basename(file))] do
         status =
           case Regex.run(~r/^status:[ \t]*(\S+)/m, File.read!(file)) do
             [_, status] -> String.downcase(status)
             nil -> "unknown"
           end
 
-        {"D-#{String.to_integer(number)}", status}
+        {"D-#{String.to_integer(number)}", status, "adr/" <> Path.basename(file)}
       end
 
     adr = File.read!(Path.join(docs, "ADR.md"))
 
     early =
       for [_, number, body] <-
-            Regex.scan(~r/<a id="d-(\d+)"><\/a>(.*?)(?=<a id="d-|\n\#{1,6} |\z)/s, adr),
-          into: %{} do
-        {"D-#{number |> String.to_integer() |> Integer.to_string() |> String.pad_leading(2, "0")}",
-         early_status(body)}
-      end
+            Regex.scan(~r/<a id="d-(\d{1,9})"><\/a>(.*?)(?=<a id="d-|\n\#{1,6} |\z)/s, adr),
+          do: {padded(number), early_status(body), "ADR.md#d-#{number}"}
 
-    Map.merge(early, files)
+    all = early ++ files
+
+    %{
+      statuses: Map.new(all, fn {record, status, _link} -> {record, status} end),
+      links: Map.new(all, fn {record, _status, link} -> {record, link} end),
+      gaps: gaps(adr)
+    }
   end
 
-  # Where each record is, from docs/: D-01 to D-23 an anchor in ADR.md, the others their file.
-  # Paths under this repository's docs/, or a test's copy, never from a request.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp record_links(docs) do
-    files =
-      for file <- Path.wildcard(Path.join(docs, "adr/[0-9]*.md")),
-          [_, number] <- [Regex.run(~r/^(\d{4})-/, Path.basename(file))],
-          into: %{},
-          do: {"D-#{String.to_integer(number)}", "adr/" <> Path.basename(file)}
-
-    early =
-      for [_, number] <-
-            Regex.scan(~r/<a id="d-(\d+)"><\/a>/, File.read!(Path.join(docs, "ADR.md"))),
-          into: %{},
-          do:
-            {"D-#{number |> String.to_integer() |> Integer.to_string() |> String.pad_leading(2, "0")}",
-             "ADR.md#d-#{number}"}
-
-    Map.merge(early, files)
-  end
+  defp padded(number),
+    do: "D-#{number |> String.to_integer() |> Integer.to_string() |> String.pad_leading(2, "0")}"
 
   defp early_status(body) do
     cond do
@@ -807,12 +905,8 @@ defmodule Ehos.Dev.Maturity do
   end
 
   # Each gap in ADR.md, and whether it is struck through as closed.
-  # Paths under this repository's docs/, or a test's copy, never from a request.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp gaps(docs) do
-    for [_, number, rest] <-
-          Regex.scan(~r/<a id="g-(\d+)"><\/a>([^\n]*)/, File.read!(Path.join(docs, "ADR.md"))),
-        into: %{} do
+  defp gaps(adr) do
+    for [_, number, rest] <- Regex.scan(~r/<a id="g-(\d{1,9})"><\/a>([^\n]*)/, adr), into: %{} do
       # A closed gap's id is struck through, as in `~~[G-4](#g-4)~~ | ~~Title.~~ Closed by ...`.
       state =
         if rest =~ ~r/^\s*~~/ or rest =~ ~r/^\s*(?:G-\d+\s*)?\|\s*~~/, do: :closed, else: :open
@@ -863,11 +957,19 @@ defmodule Ehos.Dev.Maturity do
       fenced != false ->
         {fenced, headings}
 
-      match = Regex.run(~r/^\#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/, line) ->
-        {fenced, [Enum.at(match, 1) | headings]}
+      match = Regex.run(~r/\A\#{1,6}[ \t]++(\S.*)\z/, String.trim_trailing(line)) ->
+        {fenced, [heading_text(Enum.at(match, 1)) | headings]}
 
       true ->
         {fenced, headings}
+    end
+  end
+
+  # A closing run of `#` dropped, trimmed without a regex that could backtrack on a long line.
+  defp heading_text(text) do
+    case text |> String.trim_trailing("#") |> String.trim_trailing() do
+      "" -> text
+      trimmed -> trimmed
     end
   end
 
@@ -878,7 +980,7 @@ defmodule Ehos.Dev.Maturity do
   @spec slug(String.t()) :: String.t()
   def slug(heading) do
     heading
-    |> String.replace(~r/\[([^\]]*)\]\([^)]*\)/, "\\1")
+    |> String.replace(~r/\[([^\[\]]*)\]\((?:[^()]|\([^()]*\))*+\)/, "\\1")
     |> String.downcase()
     |> String.replace(~r/[^\p{L}\p{N}\s_-]/u, "")
     |> String.replace(" ", "-")

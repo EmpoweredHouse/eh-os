@@ -74,10 +74,7 @@ defmodule Ehos.Dev.MaturityTest do
     fill(yaml(concepts), dir)
   end
 
-  defp fill(yaml, dir) do
-    {filled, _unreadable} = Maturity.pages(yaml, dir)
-    Enum.each(filled, fn {path, text} -> File.write!(path, text) end)
-  end
+  defp fill(yaml, dir), do: Maturity.write(yaml, dir)
 
   defp read(dir, path), do: File.read!(Path.join(dir, path))
 
@@ -314,7 +311,7 @@ defmodule Ehos.Dev.MaturityTest do
       "# shared\n\nText <!-- generated: concept shared -->\n"
     )
 
-    write.("docs/architecture/x/stray.md", "# stray\n\n<!-- /generated -->\n")
+    write.("docs/architecture/x/stray.md", "# stray\n\n<!-- / generated -->\n")
     write.("docs/architecture/x/open.md", "# open\n\n<!-- generated: concept open -->\n")
 
     write.(
@@ -333,7 +330,7 @@ defmodule Ehos.Dev.MaturityTest do
           "x/missing.md has no region `<!-- generated: concept missing -->`",
           ~s(x/other.md:3 opens a region for "concept edited"; this page's is concept other),
           ~s(x/shared.md:3 holds "Text <!-- generated: concept shared -->"),
-          ~s(x/stray.md:3 holds "<!-- /generated -->"),
+          ~s(x/stray.md:3 holds "<!-- / generated -->"),
           "x/open.md: the generated region at line 3 is not closed",
           "x/twice.md holds the region for concept twice more than once",
           "x/gone.md does not exist",
@@ -397,6 +394,7 @@ defmodule Ehos.Dev.MaturityTest do
         "badge" => "decided",
         "records" => ["D-07"]
       },
+      "huge" => %{"area" => "x", "title" => "H", "badge" => "built", "stages" => [12_345_678_901]},
       "map" => %{
         "area" => "x",
         "title" => %{"a" => 1},
@@ -409,6 +407,7 @@ defmodule Ehos.Dev.MaturityTest do
     found = problems(concepts, dir)
 
     assert found =~ "number cites 18, which ADR.md does not hold"
+    assert found =~ ~s(huge's stages holds 12345678901, which is not a stage's name)
     assert found =~ ~s(line's stages holds "11\\n", which is not a stage's name)
     assert found =~ "bar has no title, or one with a bar, a bracket, a backslash or a line break"
     assert found =~ "map has no title, or one with a bar, a bracket, a backslash or a line break"
@@ -494,13 +493,164 @@ defmodule Ehos.Dev.MaturityTest do
     """)
 
     assert {:error, reason} = Maturity.read(file)
-    assert reason =~ "lists a twice under concepts"
+    assert reason =~ "has the key concepts.a twice"
 
-    File.write!(file, "areas:\n  x: X\nconcepts:\n    a: {area: x, title: A, badge: idea}\n")
-    assert {:ok, yaml} = Maturity.read(file)
+    for {text, key} <- [
+          {"areas: {x: X}\nconcepts: {}\nx: [{a: 1, a: 2}]\n", "x.0.a"},
+          {"areas: {x: X}\nconcepts: {}\np: {a: 1, a: 2}\nq: {b: 1, b: 2}\n", "p.a"},
+          {"areas: {x: X}\nconcepts: {}\n? {k: 1}\n: {b: 1, b: 2}\n", "(complex key).b"},
+          {"areas: {x: X}\nconcepts:\n  a:\n    badge: built\n    badge: open\n",
+           "concepts.a.badge"},
+          {"areas: {x: X, x: Y}\nconcepts: {}\n", "areas.x"},
+          {"areas: {x: X}\nconcepts: {a: {area: x, area: y}}\n", "concepts.a.area"}
+        ] do
+      File.write!(file, text)
+      assert {:error, reason} = Maturity.read(file)
+      assert reason =~ "has the key #{key} twice"
+    end
 
-    assert Enum.join(Maturity.problems(yaml, dir), "\n") =~
-             "a is under concepts: in maturity.yml, but not as a key indented two spaces"
+    # Concepts written as flow mappings over several lines keep the file's order.
+    File.write!(file, """
+    areas:
+      x: X
+    concepts:
+      zeta: {area: x,
+      title: Z, badge: idea}
+      alpha: {area: x,
+      title: A, badge: idea}
+    """)
+
+    assert {:ok, %{order: ["zeta", "alpha"]}} = Maturity.read(file)
+  end
+
+  test "writing rewrites a stale page and leaves one it cannot read as it is", %{
+    dir: dir,
+    page: page,
+    write: write
+  } do
+    concepts =
+      for id <- ~w(stale broken),
+          into: %{},
+          do: {id, %{"area" => "x", "title" => id, "badge" => "decided", "records" => ["D-07"]}}
+
+    for {id, _concept} <- concepts, do: page.("x", id)
+    broken = "# broken\n\n<!-- generated: concept broken -->\n"
+    write.("docs/architecture/x/broken.md", broken)
+
+    found = Enum.join(Maturity.write(yaml(concepts), dir), "\n")
+
+    assert read(dir, "docs/architecture/x/stale.md") =~
+             "**Maturity:** [Decided](../../ADR.md#d-07)"
+
+    assert read(dir, "docs/architecture/x/broken.md") == broken
+    assert found =~ "x/broken.md: the generated region at line 3 is not closed"
+    refute found =~ "stale.md"
+  end
+
+  test "a long line is read at once wherever the check reads one", %{dir: dir, write: write} do
+    long = String.duplicate("\\\"", 30_000)
+    file = Path.join(dir, "maturity.yml")
+    File.write!(file, "areas: {x: X}\nconcepts: {}\n# \"#{long}\ntitle: \"#{long}\n")
+    {read_time, _result} = :timer.tc(fn -> Maturity.read(file) end)
+
+    write.("docs/ROADMAP.md", "# Roadmap\n\n## After" <> String.duplicate(" ", 5_000) <> "x\n")
+
+    write.(
+      "docs/adr/README.md",
+      "| [D-07](../ADR.md#d-07) |" <> String.duplicate(" ", 80_000) <> "x\n"
+    )
+
+    write.(
+      "docs/ADR.md",
+      "<a id=\"g-17\"></a>G-17 | open |\n" <>
+        "<a id=\"d-7\"></a>D" <> String.duplicate("1", 80_000) <> "x\n"
+    )
+
+    write.("docs/architecture/brackets.md", String.duplicate("[\n", 100_000) <> "])\n")
+
+    write.(
+      "docs/ROADMAP.md",
+      read(dir, "docs/ROADMAP.md") <> "\n## " <> String.duplicate("[", 100_000) <> "])\n"
+    )
+
+    # Closing brackets first, in a comment, then a flow mapping nested deep: each opening counts.
+    deep = String.duplicate("{a: ", 5_000) <> "1" <> String.duplicate("}", 5_000)
+    closers = "# " <> String.duplicate("}", 5_000)
+    File.write!(file, "areas: {x: X}\nconcepts: {}\n#{closers}\nx: #{deep}\n")
+    {deep_time, {:error, reason}} = :timer.tc(fn -> Maturity.read(file) end)
+    assert reason =~ "opens more than 1024 brackets"
+
+    flow = String.duplicate("[", 40) <> String.duplicate("]", 40)
+    File.write!(file, "areas: {x: X}\nconcepts: {}\nx: #{flow}\n")
+    assert {:error, reason} = Maturity.read(file)
+    assert reason =~ "nests deeper than the 32 levels this file may"
+
+    # Block sequences on one line use no bracket and no indentation.
+    dashes = "areas: {x: X}\nconcepts: {}\nx:\n  " <> String.duplicate("- ", 30_000) <> "a\n"
+    File.write!(file, dashes)
+    {dash_time, {:error, reason}} = :timer.tc(fn -> Maturity.read(file) end)
+    assert reason =~ "nests deeper"
+
+    indented = Enum.map_join(0..40, "\n", &(String.duplicate("  ", &1) <> "a#{&1}:")) <> " 1\n"
+    File.write!(file, "areas: {x: X}\nconcepts: {}\nx:\n" <> indented)
+    assert {:error, reason} = Maturity.read(file)
+    assert reason =~ "nests deeper"
+
+    write.("docs/architecture/references.md", String.duplicate("[\n", 100_000) <> "]:\n")
+
+    concepts = %{
+      "i" => %{
+        "area" => "x",
+        "title" => "I",
+        "badge" => "idea",
+        "roadmap" => "after" <> String.duplicate("-", 5_000) <> "x",
+        "records" => ["D-" <> String.duplicate("1", 80_000) <> "x"]
+      }
+    }
+
+    {check_time, found} = :timer.tc(fn -> problems(concepts, dir) end)
+
+    assert read_time + check_time + deep_time + dash_time < 3_000_000
+    refute found =~ "has no such heading"
+  end
+
+  test "a release names a version, and a region is never read from code or a shared line", %{
+    dir: dir,
+    page: page,
+    write: write
+  } do
+    concepts = %{
+      "beta" => %{"area" => "x", "title" => "B", "badge" => "built", "releases" => ["0.3 beta"]},
+      "code" => %{"area" => "x", "title" => "C", "badge" => "built", "releases" => ["0.9.0"]},
+      "tab" => %{"area" => "x", "title" => "T", "badge" => "built", "releases" => ["0.9.0"]},
+      "shared" => %{
+        "area" => "x",
+        "title" => "S",
+        "badge" => "built",
+        "releases" => ["0.9.0-rc.1"]
+      }
+    }
+
+    pages(concepts, page, dir)
+
+    code = read(dir, "docs/architecture/x/code.md") <> "\n    <!-- generated: concept code -->\n"
+    write.("docs/architecture/x/code.md", code)
+    tab = read(dir, "docs/architecture/x/tab.md") <> "\n  \t<!-- generated: concept tab -->\n"
+    write.("docs/architecture/x/tab.md", tab)
+
+    write.(
+      "docs/architecture/x/shared.md",
+      "# shared\n\n<!-- generated: concept shared --><!-- /generated -->\n"
+    )
+
+    found = problems(concepts, dir)
+
+    assert found =~ ~s(beta's releases holds "0.3 beta", which is not a release's name)
+    refute found =~ "shared's releases"
+    refute found =~ "code.md"
+    refute found =~ "tab.md"
+    assert found =~ "x/shared.md:3 holds"
+    refute found =~ ~s(opens a region for "concept shared -->)
   end
 
   test "an early record ends at the next heading, and its link is found by its padded number", %{
@@ -595,6 +745,7 @@ defmodule Ehos.Dev.MaturityTest do
     write.("docs/architecture/c.md", "Built in stages 8 and 9.\n")
     write.("docs/architecture/d.md", "Built in [Stage 8][plan].\n\n[plan]: ../plans/stage-8.md\n")
     write.("docs/architecture/e.md", "Built in [Stage 8].\n\n[Stage 8]: ../ROADMAP.md#stage-8\n")
+    write.("docs/architecture/f.md", "Built in [Stage 8](../plans/stage-8_(draft).md).\n")
     write.("docs/architecture/ARCHITECTURE-legacy.md", "Stage 5 closed.\n")
 
     found = problems(%{}, dir)
@@ -606,6 +757,7 @@ defmodule Ehos.Dev.MaturityTest do
     refute found =~ "b.md names a stage"
     refute found =~ "d.md names a stage"
     refute found =~ "e.md names a stage"
+    refute found =~ "f.md names a stage"
   end
 
   test "a file with a YAML anchor or alias is refused before it is read", %{dir: dir} do
@@ -634,6 +786,19 @@ defmodule Ehos.Dev.MaturityTest do
     )
 
     assert {:ok, _yaml} = Maturity.read(file)
+
+    # A quote inside a plain scalar opens no string, so the anchor and the alias after it count.
+    File.write!(file, "areas: {x: X}\nconcepts: {}\nx: [it's, &a [1]]\ny: [a\"b, *a]\n")
+    assert {:error, reason} = Maturity.read(file)
+    assert reason =~ "anchor or alias"
+
+    File.write!(file, "areas: {x: X}\nconcepts: {}\n# " <> String.duplicate("x", 65_536) <> "\n")
+    assert {:error, reason} = Maturity.read(file)
+    assert reason =~ "more than the 65536 this file may be"
+
+    File.write!(file, <<"areas: {x: X}\nconcepts: {}\n# caf", 0xE9, "\n">>)
+    assert {:error, reason} = Maturity.read(file)
+    assert reason =~ "is not YAML"
 
     File.write!(file, "areas: {x: X}\n")
     assert {:error, _no_concepts} = Maturity.read(file)
@@ -684,6 +849,8 @@ defmodule Ehos.Dev.MaturityTest do
 
     assert Maturity.slug("5.5 How a change reaches production") ==
              "55-how-a-change-reaches-production"
+
+    assert Maturity.slug("See [RFC](https://x/Foo_(bar))") == "see-rfc"
   end
 
   test "this repository's closed gaps read closed" do
