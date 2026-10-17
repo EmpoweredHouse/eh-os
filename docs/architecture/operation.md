@@ -74,7 +74,7 @@ records, and EHOS's operator makes what was decided real in the cluster.
 | [A deployment and its lifecycle](operation/deployment-lifecycle.md) | Built |
 | [The operator and EHOS's cluster objects](operation/operator-and-cluster-objects.md) | Built |
 | [Logs and telemetry](operation/logs-and-telemetry.md) | Built |
-| [Reaching an application's data](operation/data-sessions.md) | Planned |
+| [Reaching an application's data](operation/data-sessions.md) | Decided |
 | [Certificates inside an installation](operation/certificates.md) | Built |
 
 <!-- /generated -->

@@ -58,7 +58,7 @@ and choosing among the installations `ehosctl` knows.
 What runs today departs from this: reaching an application's database or port through EHOS is
 decided but not built
 ([D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md);
-how, [planned](../operation/data-sessions.md)),
+[how](../operation/data-sessions.md)),
 some routes of EHOS's API have no command yet, and a few actions are recorded otherwise than the
 console records them; [ehosctl.md](../../ehosctl.md) names each.
 

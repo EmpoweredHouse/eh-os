@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-17
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-54, D-87, D-99, D-104, D-109, D-115, "#609", CloudNativePG 1.30's declarative role management, OpenBao's PostgreSQL database plugin, PostgreSQL 18's CREATE ROLE and DROP OWNED]
 ---
 
