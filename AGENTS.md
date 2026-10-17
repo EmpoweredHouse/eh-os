@@ -22,9 +22,9 @@ built to be read, reviewed and eventually opened by people who were not in the r
 ## Rules that are easy to break
 
 - Everything is in English: code, comments, docs, commit messages.
-- A change that gives the console or EHOS's API something a person or an operator does gives it to
-  `ehosctl` too: in the same session, its pull request or issue in ehos-tools, and its route's row
-  in `docs/ehosctl.md`, which a test holds to the router.
+- A change that gives the console or EHOS's API something a person does gives it to `ehosctl` too:
+  in the same session, its pull request or issue in ehos-tools, and its route's row in
+  `docs/ehosctl.md`, which a test holds to the router.
 - A change that alters what the architecture names (a part, a boundary and what crosses it, a
   mechanism, a property, how real something is) updates `docs/architecture/` in the same pull request, badges and diagrams
   included: the `ehos-dev:architecture` skill, with `CONTRIBUTING.md`, "Keeping the architecture

@@ -3,10 +3,10 @@ defmodule EhosWeb.Plugs.DeprecatedAPI do
   Marks an answer from the API's old paths, `/api/…`, as deprecated (D-91): they answer as their
   `/api/v1/…` routes through 0.5, and 0.6 removes them. The answer says so in RFC 9745's
   `deprecation` header, the date they were deprecated, and the call is logged with the path that
-  replaces it and the principal that called, so an operator can find who still uses them. It runs
-  after `EhosWeb.Plugs.APIAuth`, so only a call it accepted is marked; a refusal is not. No `link`
-  header names the successor: the controllers set `link` for a page's next one, which would replace
-  it.
+  replaces it and the principal that called, so whoever reads EHOS's own logs can find who still
+  uses them. It runs after `EhosWeb.Plugs.APIAuth`, so only a call it accepted is marked; a refusal
+  is not. No `link` header names the successor: the controllers set `link` for a page's next one,
+  which would replace it.
   """
 
   @behaviour Plug
