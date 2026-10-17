@@ -251,10 +251,14 @@ defmodule Ehos.Cluster.OperatorAccessTest do
     assert as(operator, ["-n", managed | apply]) == {:denied, @writes}
   end
 
-  # D-62, #64: `mix ehos.cluster deploy` gives every application's Ingress the local CA's issuer.
+  # D-62, #64: `mix ehos.cluster deploy` gives every application's Ingress the local CA's issuer,
+  # and the chart Traefik's TLS entrypoint alone and HSTS (#578).
   test "an Ingress carries the installation's class and annotations, and sends to its own Service",
        %{operator: operator, managed: managed, name: name, tmp_dir: dir} do
     ingress = ingress("ledger", "ledger.#{name}.ehos.localhost")
+
+    # So each change below is refused for itself, not for an Ingress the policy refuses anyway.
+    assert create_as(operator, managed, ingress, dir) == :allowed
 
     for {change, why} <- [
           {&put_in(&1, ["spec", "ingressClassName"], "nginx"), "another class"},
