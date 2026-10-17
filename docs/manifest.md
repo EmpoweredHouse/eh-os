@@ -9,8 +9,8 @@ it offers, so it also says what its workload needs, what it serves and where it 
 generator writes against, and what EHOS checks. The rules for the digest are in
 [D-38](adr/0038-manifest-schema-and-digest.md) and D-52.
 
-`eh-os-contract` generates the manifest from an application's contracts, and from v2 from its
-`ehos.yaml` too, in the application's CI (`mix eh_os_contract.manifest`). A manifest written by
+`eh-os-contract` generates the manifest from an application's contracts and, for v2 and later,
+from its `ehos.yaml`, in the application's CI (`mix eh_os_contract.manifest`). A manifest written by
 hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
 All four versions are accepted. A v1 registers an application as it always has; a v2 or later can
@@ -196,7 +196,7 @@ something to run with, or names a capability or a subscription, which puts it in
 below. `ehos.yaml`'s own keys are all of the first kind. A key the contract adds is marked before
 EHOS accepts it; a subscription to another application's facts, if
 [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) is accepted, would be the first of
-the second kind (D-41 calls it `consumes`; eh-os-contract, since 0.3.0, `subscribe`). A test fails while a key of any `ehos.yaml`
+the second kind. D-41 calls it `consumes`, and eh-os-contract, since 0.3.0, `subscribe`. A test fails while a key of any `ehos.yaml`
 version is unmarked.
 
 | Key of `needs` | Comes from | In the authority form |
@@ -308,7 +308,7 @@ and validate it.
 
 Its digest is `sha256:44724a0ab510fd27cfea9a20386ab729e9fb0c0733feb53bacdd93c66460af38`.
 
-The v2 manifest of `ledger`, the first client application, written by hand. Its offers are those of Stage 4's `ledger`, and the rest is its `ehos.yaml`. EHOS's
+The v2 manifest of `ledger`, the first client application, written by hand. Its offers are those of the first `ledger`, and the rest is its `ehos.yaml`. EHOS's
 tests read this block too, and it is `test/support/fixtures/manifests/ledger.v2.json`.
 
 ```json

@@ -49,21 +49,21 @@ template and reads the section below for what is this repository's.
 
 | # | Area | Decision | Status |
 | --- | --- | --- | --- |
-| [D-01](../ADR.md#d-01) | [Agreement](../architecture/agreement.md) | Superseded by [D-40](0040-queries-in-the-contract-with-scope.md) (proposed). The contract covers commands and facts, not queries | superseded |
+| [D-01](../ADR.md#d-01) | [Agreement](../architecture/agreement.md) | Superseded by [D-40](0040-queries-in-the-contract-with-scope.md) (proposed). The contract covers commands and facts, not queries | superseded by [D-40](0040-queries-in-the-contract-with-scope.md) (proposed) |
 | [D-02](../ADR.md#d-02) | [Application](../architecture/application.md) | Four levels; the team boundary is not the deployment boundary | accepted |
 | [D-03](../ADR.md#d-03) | [Application](../architecture/application.md) | Two event logs: the application's own, and the platform stream | accepted |
 | [D-04](../ADR.md#d-04) | [System](../architecture/system.md) | At-least-once delivery; idempotency is a contract property | accepted |
 | [D-05](../ADR.md#d-05) | [Evidence](../architecture/evidence.md) | Declared versus observed is the product | accepted |
 | [D-06](../ADR.md#d-06) | [Agreement](../architecture/agreement.md) | Four verification moments, each a different question | accepted |
 | [D-07](../ADR.md#d-07) | [Authority](../architecture/authority.md) | Five principal types, one authorization path | accepted |
-| [D-08](../ADR.md#d-08) | [Platform](../architecture/platform.md) | One installation per company; no tenants | accepted |
+| [D-08](../ADR.md#d-08) | [Platform](../architecture/platform.md) | One installation per company; no tenants | accepted; amended by [D-57](0057-several-production-environments-and-resources-apart.md) |
 | [D-09](../ADR.md#d-09) | [Evidence](../architecture/evidence.md) | A certified environment, and we never certify ourselves | accepted |
 | [D-10](../ADR.md#d-10) | [Authority](../architecture/authority.md) | Requested versus granted permissions | accepted |
 | [D-11](../ADR.md#d-11) | [Agreement](../architecture/agreement.md) | Layered generation; generated and hand-written code kept apart | accepted |
 | [D-12](../ADR.md#d-12) | [Agreement](../architecture/agreement.md) | One generated client; CLI, MCP and frontend consume it | accepted |
 | [D-13](../ADR.md#d-13) | [Evidence](../architecture/evidence.md) | No answer is never reported as a negative answer | accepted |
 | [D-14](../ADR.md#d-14) | [Evidence](../architecture/evidence.md) | EHOS built by using it; the data plane survives the control plane | accepted |
-| [D-15](../ADR.md#d-15) | [Agreement](../architecture/agreement.md) | The command is a declaration; the capability derives from it | accepted |
+| [D-15](../ADR.md#d-15) | [Agreement](../architecture/agreement.md) | The command is a declaration; the capability derives from it | accepted; corrected by [D-43](0043-verifier-as-built-authorizes-in-the-engine.md) |
 | [D-16](../ADR.md#d-16) | [Operation](../architecture/operation.md) | Two-stage verification, in an ephemeral environment | accepted |
 | [D-17](../ADR.md#d-17) | [Agreement](../architecture/agreement.md) | The contract is the approved artifact; every other view renders it | accepted |
 | [D-18](../ADR.md#d-18) | [Agreement](../architecture/agreement.md) | A process names an owner; who enforces a rule is derived | accepted |

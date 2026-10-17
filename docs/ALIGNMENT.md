@@ -336,5 +336,5 @@ checkout.
 
 ## Sentences for the founder to accept or reject
 
-Collected in [DECISIONS.md](archive/DECISIONS.md): one page for the review meeting. Kept there rather
-than duplicated here, so there is one editable version of each proposition.
+Collected in [DECISIONS.md](archive/DECISIONS.md), one page for the review meeting, now archived:
+what it decided is in the decision records.

@@ -18,7 +18,7 @@ it is CI's.
 | `ehos_app` | ehos-tools | `ehos_app-vX.Y.Z` | `packages/ehos_app/CHANGELOG.md` | no |
 | `ehos_design` | ehos-tools | `ehos_design-vX.Y.Z` | `packages/ehos_design/CHANGELOG.md` | no |
 | `ehos_platform` | ehos-tools | `ehos_platform-vX.Y.Z` | `packages/ehos_platform/CHANGELOG.md` | no |
-| The `ehos-dev` and `ehos-app` Claude Code plugins | ehos-tools | `ehos-dev-vX.Y.Z`, `ehos-app-vX.Y.Z`, with no GitHub release | none: each plugin's version is in its `plugin.json`, raised in the pull request that changes it | — |
+| The `ehos-dev` and `ehos-app` Claude Code plugins | ehos-tools | `ehos-dev-vX.Y.Z`, `ehos-app-vX.Y.Z`, with no GitHub release | none: each plugin's version is in its `plugin.json`, raised in the pull request that changes it, the exception to the rules below; its tag is never moved, since a project's marketplace `ref` names it | — |
 | `eh_os_contract` and its packages | eh-os-contract | `vX.Y.Z`, following the engine's version; each package keeps its own | each package's `CHANGELOG.md` | yes |
 
 eh-os-contract's packages are released together, from one commit, but each keeps its own version:
@@ -90,8 +90,8 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
    `-dev` instead: they require `~> X.Y.0-dev`, which the next minor's would refuse.
 
 The job can also be started by hand on a commit of `main`: in eh-os `gh workflow run Release -f
-ref=main`, in eh-os-contract `gh workflow run release.yml -f ref=main`, for `ehos_app` and
-`ehos_design` `gh workflow run release-package.yml -f package=<package> -f ref=main`, and for
+ref=main`, in eh-os-contract `gh workflow run release.yml -f ref=main`, for `ehos_app`,
+`ehos_design` and `ehos_platform` `gh workflow run release-package.yml -f package=<package> -f ref=main`, and for
 `ehosctl`, whose binaries CI builds from the branch it runs on, CI itself on `main`
 (`gh workflow run CI --ref main`).
 It then writes into its summary what a release of that commit would publish, with the section of

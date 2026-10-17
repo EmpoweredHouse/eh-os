@@ -14,9 +14,7 @@ requests, documentation and decision records.
 | Path | What |
 | --- | --- |
 | `lib/`, `test/`, `config/` | The EHOS application (from Stage 3 of the [roadmap](docs/ROADMAP.md)) |
-| `docs/` | The specification: vision, requirements, architecture, testing, roadmap |
-| `docs/ADR.md` | Decisions `D-01`–`D-23`, known gaps, bets and sizing |
-| `docs/adr/` | Every decision from `D-24` onwards, one file each |
+| `docs/` | The specification; which document answers what is the table in [ARCHITECTURE.md](docs/ARCHITECTURE.md#where-the-rest-is) |
 
 The specification is the source of truth ([BUILDING.md](docs/BUILDING.md)). A change in behaviour
 updates the document that describes it in the same pull request.

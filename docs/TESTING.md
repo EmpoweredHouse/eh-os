@@ -111,7 +111,7 @@ the specification rather than an illustration.
 | FM-02 | Crash after commit, before relay | The queued fact survives restart and is delivered |
 | FM-03 | Crash during the consuming transaction | No partial state, no orphan receipt |
 | FM-04 | Crash after commit, before acknowledgement | Redelivery returns the prior outcome; exactly one result remains |
-| FM-05 | Business rejection (unsupported currency) | Durable rejection, no infinite retry, an operator can investigate |
+| FM-05 | Business rejection (unsupported currency) | Durable rejection, no infinite retry, a person can investigate |
 | FM-06 | Permission revoked while queued | Execution refused or held; no domain effect |
 | FM-07 | Same fact identifier, different payload | Conflict raised; altered content never silently accepted |
 | FM-08 | New fact identifier for an already accepted fact | The declared business key prevents a second result |
@@ -126,7 +126,7 @@ agreed and recorded keeps standing, only what needs a decision stops.
 | ID | Failure | Asserted behaviour |
 | --- | --- | --- |
 | FM-11 | Governance plane down | Applications serve; credentials verified locally; nothing new deployed, granted or created |
-| FM-12 | Governance plane returns | Desired and actual state reconcile. Designed for deployments by [D-65](adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md): the operator keeps what EHOS's objects say, and the governance plane brings each deployment's record up to date when it returns. An environment's object is not reconciled with its row ([G-20](ADR.md#g-20), [#68](https://github.com/EmpoweredHouse/eh-os/issues/68)). No test yet; recorded as blocked, not skipped |
+| FM-12 | Governance plane returns | Desired and actual state reconcile. Designed for deployments by [D-65](adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md): the operator keeps what EHOS's objects say, and the governance plane brings each deployment's record up to date when it returns. Still open: an environment's object reconciled with its row ([#68](https://github.com/EmpoweredHouse/eh-os/issues/68)), an object no row names, which D-65 leaves deferred, and a workload's grants in other applications' contracts ([G-20](ADR.md#g-20)). No test yet; recorded as blocked, not skipped |
 | FM-13 | The stream is down | Producers commit normally; facts wait; consumers catch up with none lost or duplicated |
 | FM-14 | A declared external system is down | The run is suspended, not reported as a breach ([DR-08](#b2-the-drift-catalogue)) |
 | FM-15 | One consumer down | Other consumers continue; its work waits and is delivered when it returns |
@@ -221,7 +221,7 @@ Each case starts from the clean reference application and changes one thing.
 | DR-06 | No run in the period | Nothing has run at all, not "fine" |
 | DR-07 | A process that should have started and did not | **Not detectable until EHOS tells the engine what should have started** ([G-7](ADR.md#g-7), roadmap "Safe change"). Recorded as unrun, with that reason |
 | DR-08 | A declared external dependency unavailable during runs | Suspended, not in breach |
-| DR-09 | A consumer stopped, work queued | Work is still waiting · operator |
+| DR-09 | A consumer stopped, work queued | Work is still waiting · the installation administrator |
 | DR-10 | An assertion broken in 1 run of 40 | Violation reported with its frequency, 1 of 40 |
 | DR-11 | The contract changes mid-period, removing a path | Runs before the change judged by the old version, runs after by the new; behaviour legitimate in March is not drift for March |
 | DR-12 | Malformed entries, out-of-order timestamps, clock skew across the boundary | Reported as unverifiable for the affected runs, never folded into pass or fail |

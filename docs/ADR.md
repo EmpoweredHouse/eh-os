@@ -196,10 +196,9 @@ Seven of them, `D-15` through `D-21`, require the contract language to grow some
 have today. They are written as decisions rather than requests because the contract is a proposal
 under validation, not a fixed dependency.
 
-Every record, these and the ones in [adr/](adr/README.md) from `D-24` on, is listed once, with its
-area and its status, in [adr/README.md](adr/README.md#the-records).
-
-From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format.
+From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format. Every
+record, these included, is listed once, with its area and its status, in
+[adr/README.md](adr/README.md#the-records).
 
 The groups below run Contract, Evidence, Governance, Building and running, Composition; numbers are
 in the order they were taken, not in group order, because they never change once assigned.
