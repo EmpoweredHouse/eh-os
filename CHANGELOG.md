@@ -62,6 +62,15 @@ GitHub (`docs/releases.md`).
   `ephemeral-storage` take the installation's. An installation that sets its own `environments.limits` or
   `environments.ephemeral.limits` must add `ephemeral-storage` to them: the chart refuses the
   upgrade and says which key is missing, rather than leave every new pod refused by its quota.
+- **Breaking:** **A workload's migration and seed are no longer given its secrets** (#576). The
+  `migrate` and `seed` containers get neither the application's `SECRET_KEY_BASE` nor any secret
+  its `ehos.yaml` declares, so a script that writes its environment to the logs writes none of
+  them; the serving container gets both as before. Since the `config/runtime.exs` that `phx.new`
+  writes raises at boot without `SECRET_KEY_BASE`, they are given a fixed text in its place that
+  is no key, the same in every installation: nothing a migration or a seed signs or encrypts with
+  it is protected. An application whose configuration reads a declared secret at boot with
+  `System.fetch_env!/1` must read it with `System.get_env/1`, or only where it serves, or its
+  migration fails. The upgrade restarts every workload that has a migration.
 
 ## [0.10.0] - 2026-10-17
 

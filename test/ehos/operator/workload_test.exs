@@ -136,8 +136,49 @@ defmodule Ehos.Operator.WorkloadTest do
       assert {:secret, %{"name" => "ehos-role-ehos-ledger-production-app"}} =
                variables(container(deployment))["DATABASE_URL"]
 
-      assert Map.delete(variables(migration(deployment)), "DATABASE_URL") ==
-               Map.delete(variables(container(deployment)), "DATABASE_URL")
+      # Otherwise the same, but for the session key, which the migration is not given (#576).
+      assert Map.drop(variables(migration(deployment)), ["DATABASE_URL", "SECRET_KEY_BASE"]) ==
+               Map.drop(variables(container(deployment)), ["DATABASE_URL", "SECRET_KEY_BASE"])
+    end
+
+    # #576: a migration or a seed that writes its environment to the logs writes no secret of the
+    # application's. The configuration phx.new writes needs some SECRET_KEY_BASE at boot, so they
+    # get a fixed text, the same for every application, read from no Secret.
+    test "give the migration and the seed neither the session key nor a declared secret" do
+      smtp = %{
+        "name" => "smtp_password",
+        "path" => "environments/production/ledger/smtp_password",
+        "version" => 1,
+        "pinned" => false
+      }
+
+      deployment =
+        deployment(%{
+          "seed" => %{"command" => ["/app/bin/seed"], "profile" => "demo"},
+          "secrets" => [smtp]
+        })
+
+      assert [migrate, seed] = pod(deployment)["initContainers"]
+
+      for init <- [migrate, seed] do
+        variables = variables(init)
+
+        refute Map.has_key?(variables, "SMTP_PASSWORD"), init["name"]
+        assert "not-a-key-" <> _ = variables["SECRET_KEY_BASE"]
+
+        # From no Secret but its own database role's.
+        assert [{:secret, %{"name" => "ehos-role-ehos-ledger-production-owner"}}] =
+                 for({_name, {:secret, _ref} = ref} <- variables, do: ref)
+      end
+
+      assert variables(seed)["EHOS_SEED_PROFILE"] == "demo"
+      assert variables(migrate)["SECRET_KEY_BASE"] == variables(seed)["SECRET_KEY_BASE"]
+
+      assert {:secret, %{"name" => "ehos-secret-key-base-ledger"}} =
+               variables(container(deployment))["SECRET_KEY_BASE"]
+
+      assert {:secret, %{"key" => "SMTP_PASSWORD"}} =
+               variables(container(deployment))["SMTP_PASSWORD"]
     end
 
     test "name no database for a workload that needs none, and no migration runs" do
@@ -349,19 +390,18 @@ defmodule Ehos.Operator.WorkloadTest do
         "pinned" => false
       }
 
-    test "are each given as the name in upper case, from one Secret, to every container" do
+    test "are each given as the name in upper case, from one Secret, to the serving container alone" do
       workload = workload!(%{"secrets" => [secret("smtp_password", 2), secret("api_key", 1)]})
       name = Workload.secrets_name(workload)
       built = Workload.deployment(workload, settings())
+      variables = variables(container(built))
 
-      for container <- [container(built), migration(built)] do
-        variables = variables(container)
+      assert variables["SMTP_PASSWORD"] == {:secret, %{"name" => name, "key" => "SMTP_PASSWORD"}}
+      assert variables["API_KEY"] == {:secret, %{"name" => name, "key" => "API_KEY"}}
 
-        assert variables["SMTP_PASSWORD"] ==
-                 {:secret, %{"name" => name, "key" => "SMTP_PASSWORD"}}
-
-        assert variables["API_KEY"] == {:secret, %{"name" => name, "key" => "API_KEY"}}
-      end
+      # #576: the migration is given none.
+      refute Map.has_key?(variables(migration(built)), "SMTP_PASSWORD")
+      refute Map.has_key?(variables(migration(built)), "API_KEY")
 
       assert Workload.secrets(workload, %{"smtp_password" => "s", "api_key" => "k"})["stringData"] ==
                %{"SMTP_PASSWORD" => "s", "API_KEY" => "k"}

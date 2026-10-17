@@ -76,10 +76,12 @@ environment a pod belongs to.
 
 - **A compromised governance plane** can write any object: any application, any environment, any
   allowed image, any secret by reference, any database. Through the operator it reaches every
-  application's data and secrets ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). It needs no image of its own: the
-  allowed images always include EHOS's, and the commands a deployment's migrations and seed run are
-  the object's, so it can run any code there as the schema's owner, given every secret
-  ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)). Its writes bypass EHOS's own record, and no installation
+  application's data and secrets ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). It needs no image of its own for the data:
+  the allowed images always include EHOS's, and the commands a deployment's migrations and seed run are
+  the object's, so it can run any code there as the schema's owner
+  ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)); the secrets reach only the
+  serving container, which runs its image's own command
+  ([#576](https://github.com/EmpoweredHouse/eh-os/issues/576)). Its writes bypass EHOS's own record, and no installation
   keeps the cluster's audit log that would show them
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A compromised operator** reads every secret and every application's database password, in OpenBao and in
