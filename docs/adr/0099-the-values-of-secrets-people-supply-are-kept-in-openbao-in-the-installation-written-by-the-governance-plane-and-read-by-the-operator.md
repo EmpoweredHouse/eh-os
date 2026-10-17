@@ -14,13 +14,15 @@ reads a value and no interface that returns one; and a compromised governance pl
 workload that is given a value, so it reaches values as it reaches a workload's database, and EHOS's
 own record does not show it: it is not contained for them (#508).
 
+*Amended by [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md) (accepted, 17 October 2026):* OpenBao's audit lands in the log store, where the governance plane can add lines and push the oldest out, and deleting a value removes every earlier version.
+
 Amends [D-56](0056-what-a-workload-is-given-at-start.md): a workload is also given the secrets it
 declares ("How a value reaches a workload").
 
 ## Context and problem statement
 
 An application often needs a credential for a system outside the installation: an SMTP password, a
-payment provider's key. [ARCHITECTURE §5.1](../architecture/ARCHITECTURE-legacy.md#51-what-a-workload-asks-for) says
+payment provider's key. [ARCHITECTURE §5.1](../architecture/operation/secrets.md) says
 how such a secret behaves. `ehos.yaml` names it and may pin a version. It is scoped by organization,
 environment, application and name, so production's `smtp_password` and an ephemeral environment's
 are two secrets ([FM-23](../TESTING.md#environments-and-promotion)). Rotating it makes a new

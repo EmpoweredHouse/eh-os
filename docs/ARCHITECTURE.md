@@ -209,15 +209,16 @@ kept in [maturity.yml](architecture/maturity.yml), and a check fails when a page
 disagrees with it. In the diagrams, a planned part has a dashed outline and an open one a grey
 outline, each with a tag naming its badge.
 
-Every concept is written. [The old document](architecture/ARCHITECTURE-legacy.md) stays until it
-is retired, under a banner listing what in it is known to be wrong.
+Every concept is written. The single document these pages replace is kept in git history, as it was
+when it was audited ([at `04d7e78a`](https://github.com/EmpoweredHouse/eh-os/blob/04d7e78a/docs/ARCHITECTURE.md));
+[#519](https://github.com/EmpoweredHouse/eh-os/issues/519) lists what in it was found wrong.
 
 ## Where the rest is
 
 | You want | Read |
 | --- | --- |
 | What a word means | [glossary.md](architecture/glossary.md) |
-| Why a choice was made, and what it beat | [adr/](adr/README.md) from D-24, [ADR.md](ADR.md#decisions) for D-01 to D-23 |
+| Why a choice was made, and what it beat | [adr/README.md](adr/README.md#the-records), every record from D-01 with its area; D-01 to D-23 are in [ADR.md](ADR.md#decisions) |
 | What is still undecided, and what it blocks | [ADR.md](ADR.md#known-gaps) |
 | What could turn out to be untrue | [ADR.md](ADR.md#bets) |
 | The product, its users and their jobs | [VISION.md](VISION.md) |

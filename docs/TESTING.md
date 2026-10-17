@@ -54,7 +54,7 @@ in another.
   separate workload with its own contract, schema, event log and credentials.
 - **A second, contract-compatible Delivery**, selected by configuration, to prove that nothing in
   the platform assumes the first one. It is a fixture, not a product.
-- **Principals of every kind** from [§4.1](architecture/ARCHITECTURE-legacy.md#41-who-can-act): a sales operator, a
+- **Principals of every kind** from [who can act](architecture/authority/principals.md): a sales operator, a
   delivery lead, a read-only observer, a narrowly scoped integration principal, an agent with its
   owner, a deployment identity.
 - **Seeded cases**: one qualified opportunity per environment, one unsupported-currency case, and the
@@ -68,7 +68,7 @@ Three rules for the fixture:
 - **Nothing of ours is mocked in A or B.** A real PostgreSQL, the real relay, the real engine. Every
   failure worth testing is a failure at a seam between an application and something it does not
   control, and a mock of that seam tests the mock.
-- **A mock generated from a contract ([§5.3](architecture/ARCHITECTURE-legacy.md#53-which-other-applications-are-in-an-environment))
+- **A mock generated from a contract ([the old architecture document, §5.3](https://github.com/EmpoweredHouse/eh-os/blob/04d7e78a/docs/ARCHITECTURE.md#53-which-other-applications-are-in-an-environment))
   proves shape, not behaviour.** A test that passes only against the mock is recorded as such.
 - **The fixture has no tenants.** [D-08](ADR.md#d-08) removed them; where the example speaks of
   tenant A and tenant B, the fixture uses two environments.
@@ -79,7 +79,7 @@ Three rules for the fixture:
 
 ### A.1 The nine properties
 
-[ARCHITECTURE.md](architecture/ARCHITECTURE-legacy.md#what-holds-across-all-six-areas) ends with nine properties that
+[ARCHITECTURE.md](ARCHITECTURE.md#the-properties-that-never-break) lists nine properties that
 any component breaking is wrong however well it works. Each has a test whose job is to break it.
 A property with no such test is a claim.
 
@@ -87,7 +87,7 @@ A property with no such test is a claim.
 | --- | --- | --- |
 | P-1 | State change and fact written together or not at all | Kill the process at every statement between the first write and the commit. After restart, either the state and the fact both exist, or neither does. The log is the outbox ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)), so there is no separate row to assert |
 | P-2 | Nothing declared twice | From a clean checkout, regenerate every derived artifact — capabilities, specifications, renderings, client — and diff against what is committed; any difference fails. Hand-edit a generated file; the build fails |
-| P-3 | No application reads another's data | Inside one workload, a module querying a sibling's tables does not compile. Across workloads, the application's own database credentials attempt a read of another schema and are refused by the database. A sibling call does not join the caller's transaction: roll the caller back, the sibling's committed command stays ([§2.4](architecture/ARCHITECTURE-legacy.md#24-how-the-pieces-inside-it-talk)) |
+| P-3 | No application reads another's data | Inside one workload, a module querying a sibling's tables does not compile. Across workloads, the application's own database credentials attempt a read of another schema and are refused by the database. A sibling call does not join the caller's transaction: roll the caller back, the sibling's committed command stays ([§2.4](https://github.com/EmpoweredHouse/eh-os/blob/04d7e78a/docs/ARCHITECTURE.md#24-how-the-pieces-inside-it-talk)) |
 | P-4 | Every surface reaches the same authorization decision | Enumerate every entry point of the running application — routes, CLI commands, MCP tools, the frontend's client calls — from the running server, not from the source. Each maps to a declared command or query. The same forbidden command issued through each surface produces the same refusal and the same audit record |
 | P-5 | The platform never inspects application code | The EHOS submission interface accepts only artifact, contracts, the application manifest generated from them ([D-32](adr/0032-application-manifest.md)), `ehos.yaml` and evidence; a submission carrying anything else is rejected. EHOS has no dependency on any client source |
 | P-6 | Asking is not having; a grant belongs to one environment | A capability requested in `ehos.yaml` and not granted is refused at the call. A grant in staging is refused in production. A release that asks for more than the last one stays waiting for approval |
@@ -111,7 +111,7 @@ the specification rather than an illustration.
 | FM-02 | Crash after commit, before relay | The queued fact survives restart and is delivered |
 | FM-03 | Crash during the consuming transaction | No partial state, no orphan receipt |
 | FM-04 | Crash after commit, before acknowledgement | Redelivery returns the prior outcome; exactly one result remains |
-| FM-05 | Business rejection (unsupported currency) | Durable rejection, no infinite retry, an operator can investigate |
+| FM-05 | Business rejection (unsupported currency) | Durable rejection, no infinite retry, a person can investigate |
 | FM-06 | Permission revoked while queued | Execution refused or held; no domain effect |
 | FM-07 | Same fact identifier, different payload | Conflict raised; altered content never silently accepted |
 | FM-08 | New fact identifier for an already accepted fact | The declared business key prevents a second result |
@@ -120,20 +120,20 @@ the specification rather than an illustration.
 
 #### Outages
 
-From [§6.4](architecture/ARCHITECTURE-legacy.md#64-when-something-breaks). Every row has the same shape: what was already
+From [when something breaks](architecture/evidence/when-something-breaks.md). Every row has the same shape: what was already
 agreed and recorded keeps standing, only what needs a decision stops.
 
 | ID | Failure | Asserted behaviour |
 | --- | --- | --- |
 | FM-11 | Governance plane down | Applications serve; credentials verified locally; nothing new deployed, granted or created |
-| FM-12 | Governance plane returns | Desired and actual state reconcile. **Not designed** ([G-20](ADR.md#g-20)); recorded as blocked, not skipped |
+| FM-12 | Governance plane returns | Desired and actual state reconcile. Designed for deployments by [D-65](adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md): the operator keeps what EHOS's objects say, and the governance plane brings each deployment's record up to date when it returns. Still open: an object no current row names, which D-65 leaves deferred ([#68](https://github.com/EmpoweredHouse/eh-os/issues/68)), and a workload's grants in other applications' contracts ([G-20](ADR.md#g-20)). No test yet; recorded as blocked, not skipped |
 | FM-13 | The stream is down | Producers commit normally; facts wait; consumers catch up with none lost or duplicated |
 | FM-14 | A declared external system is down | The run is suspended, not reported as a breach ([DR-08](#b2-the-drift-catalogue)) |
 | FM-15 | One consumer down | Other consumers continue; its work waits and is delivered when it returns |
 
 #### Authority
 
-From [§2.5](architecture/ARCHITECTURE-legacy.md#25-how-it-is-reached) and [Part 4](architecture/ARCHITECTURE-legacy.md#part-4--authority).
+From [reachability](architecture/application/reachability.md) and [authority](architecture/authority.md).
 
 | ID | Attempt | Asserted behaviour |
 | --- | --- | --- |
@@ -146,7 +146,7 @@ From [§2.5](architecture/ARCHITECTURE-legacy.md#25-how-it-is-reached) and [Part
 
 #### Environments and promotion
 
-From [Part 5](architecture/ARCHITECTURE-legacy.md#part-5--operation).
+From [Part 5](architecture/operation.md).
 
 | ID | Attempt | Asserted behaviour |
 | --- | --- | --- |
@@ -193,8 +193,8 @@ report catching it.
 
 ### B.1 What a correct report distinguishes
 
-The six outcomes from [§6.2](architecture/ARCHITECTURE-legacy.md#62-declared-against-observed), each with the person
-[§6.3](architecture/ARCHITECTURE-legacy.md#63-who-gets-told) says it goes to.
+The six outcomes from [declared against observed](architecture/evidence/conformance.md), each with the person
+[who gets told](architecture/evidence/who-gets-told.md) says it goes to.
 
 | Outcome | Goes to |
 | --- | --- |
@@ -203,7 +203,7 @@ The six outcomes from [§6.2](architecture/ARCHITECTURE-legacy.md#62-declared-ag
 | Attempted, and failing | Developer |
 | Happening, never agreed | Developer, with a contract change as one possible resolution for the owner to approve |
 | Nothing has run at all | Process owner, as a question, never as a pass |
-| Work is still waiting | Operator; not a breach |
+| Work is still waiting | The installation administrator; not a breach |
 
 [D-13](ADR.md#d-13) still names four states. The architecture has six, and the tests use six.
 
@@ -221,7 +221,7 @@ Each case starts from the clean reference application and changes one thing.
 | DR-06 | No run in the period | Nothing has run at all, not "fine" |
 | DR-07 | A process that should have started and did not | **Not detectable until EHOS tells the engine what should have started** ([G-7](ADR.md#g-7), roadmap "Safe change"). Recorded as unrun, with that reason |
 | DR-08 | A declared external dependency unavailable during runs | Suspended, not in breach |
-| DR-09 | A consumer stopped, work queued | Work is still waiting · operator |
+| DR-09 | A consumer stopped, work queued | Work is still waiting · the installation administrator |
 | DR-10 | An assertion broken in 1 run of 40 | Violation reported with its frequency, 1 of 40 |
 | DR-11 | The contract changes mid-period, removing a path | Runs before the change judged by the old version, runs after by the new; behaviour legitimate in March is not drift for March |
 | DR-12 | Malformed entries, out-of-order timestamps, clock skew across the boundary | Reported as unverifiable for the affected runs, never folded into pass or fail |

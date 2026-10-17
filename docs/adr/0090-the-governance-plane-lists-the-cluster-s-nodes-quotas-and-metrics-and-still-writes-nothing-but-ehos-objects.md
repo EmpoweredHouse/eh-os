@@ -7,6 +7,8 @@ consulted: []
 
 # D-90 · The governance plane lists the cluster's nodes, the quotas and the metrics API to show what the installation uses, and still writes nothing but EHOS objects
 
+*Amended by [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md) (accepted, 17 October 2026):* a compromised console no longer "can at worst write a wrong desired state, which is recorded": what it writes reaches every application, and nothing a compromised governance plane cannot bypass records a write to EHOS's objects.
+
 ## Context and problem statement
 
 [D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
@@ -25,7 +27,7 @@ gives the quota and what is requested against it.
 Until now the governance plane has read nothing from the cluster but EHOS objects.
 [D-26](0026-one-image-two-roles.md) gives it a service account that "may write only EHOS objects".
 [D-55](0055-operator-realises-environments-and-deployments.md) narrows its `Role` to the three EHOS
-kinds in `ehos-system`. [ARCHITECTURE.md](../architecture/ARCHITECTURE-legacy.md) states it as a property: "The
+kinds in `ehos-system`. [ARCHITECTURE.md](../architecture/cross-cutting/governance-plane-trust.md) states it as a property: "The
 governance plane touches no infrastructure". The governance plane is the part facing the world. It
 serves the console, the API and agents, so whatever its token may do, a compromise of it may do
 too. Showing usage means someone reads the cluster. This record decides who, and what the governance

@@ -82,6 +82,8 @@ config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
 config :ehos, Ehos.Environments.Ephemeral, Ehos.Environments.Ephemeral.from_env!(env)
 # D-105: four eyes on promotions, on unless the chart turns it off.
 config :ehos, Ehos.Promotions, Ehos.Promotions.from_env!(env)
+# D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
+config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(env)
 # D-90: what the installer said the installation is, shown on the Installation page.
 config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
 

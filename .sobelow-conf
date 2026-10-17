@@ -10,7 +10,7 @@
   # Honour `# sobelow_skip` comments; each one explains why it is safe.
   skip: true,
   router: "",
-  # Config.HTTPS: TLS terminates at the cluster's ingress in front of EHOS (ARCHITECTURE.md §5.8);
+  # Config.HTTPS: TLS terminates at the cluster's ingress in front of EHOS (docs/architecture/operation/certificates.md);
   # revisit if EHOS ever serves traffic directly.
   ignore: ["Config.HTTPS"],
   # config/conformance.exs: the conformance build's (D-66), which only `mix ehos.conformance` runs,

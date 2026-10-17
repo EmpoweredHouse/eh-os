@@ -15,10 +15,11 @@ defmodule Ehos.SignIn.RefreshStore do
   kept for good, as `Attesto.RefreshStore` requires; there is one per detected reuse.
 
   Rows are removed at least as long after their token expired as their client's absolute limit,
-  twelve hours for a workload's pages and seven days for the terminal's (D-89), by `prune/0`, which
-  `Ehos.SignIn.Pruner` calls on a schedule. A consumed row is what tells a reused token from an unknown one, and none of its
-  family can be issued later than its client's absolute limit after the sign-in: kept that long, a
-  token rotated away revokes its family for as long as the family can live.
+  the installation's for a workload's pages (twelve hours unless it sets another, D-113) and
+  seven days for the terminal's (D-89), by `prune/0`, which `Ehos.SignIn.Pruner` calls on a
+  schedule. A consumed row is what tells a reused token from an unknown one, and none of its family
+  can be issued later than its client's absolute limit after the sign-in: kept that long, a token
+  rotated away revokes its family for as long as the family can live.
   """
 
   @behaviour Attesto.RefreshStore
@@ -37,24 +38,27 @@ defmodule Ehos.SignIn.RefreshStore do
   @successor_keys Map.new(~w(retry_until recoverable)a, &{Atom.to_string(&1), &1})
 
   @doc """
-  Removes the rows of tokens that expired longer ago than their client's absolute limit: twelve
-  hours for a workload's pages (D-66), seven days for the terminal's (D-89).
+  Removes the rows of tokens that expired longer ago than their client's absolute limit: the
+  installation's for a workload's pages (twelve hours unless it sets another, D-66, D-113), seven
+  days for the terminal's (D-89).
   """
   @spec prune() :: :ok
   def prune do
     # As long as a sign-in lives: its family can live no longer. Rows another pass or a sign-out
-    # holds are left for the next prune, so the two never wait on each other.
+    # holds are left for the next prune, so the two never wait on each other. Each client's rows
+    # by its own limit, which may be the longer of the two (D-113).
     workload_kept = now() - Client.limits(:workload).absolute
     terminal_kept = now() - Client.limits(:terminal).absolute
     terminal = Client.terminal_id()
 
     _deleted =
-      Prune.delete_before(RefreshToken, :expires_at, workload_kept,
+      Prune.delete_before(RefreshToken, :expires_at, max(workload_kept, terminal_kept),
         where:
           dynamic(
             [t],
-            t.expires_at < ^terminal_kept or
-              fragment("?->>'client_id' IS DISTINCT FROM ?", t.data, ^terminal)
+            (fragment("?->>'client_id' = ?", t.data, ^terminal) and t.expires_at < ^terminal_kept) or
+              (fragment("?->>'client_id' IS DISTINCT FROM ?", t.data, ^terminal) and
+                 t.expires_at < ^workload_kept)
           )
       )
 

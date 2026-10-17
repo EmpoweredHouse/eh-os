@@ -1,7 +1,7 @@
 defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   @moduledoc """
   `EhosDeployment` v1alpha1: one application's image, identified by its digest, in one
-  environment (ARCHITECTURE.md §5.5).
+  environment (docs/architecture/operation/deployment-lifecycle.md).
 
       apiVersion: ehos.empowered.house/v1alpha1
       kind: EhosDeployment

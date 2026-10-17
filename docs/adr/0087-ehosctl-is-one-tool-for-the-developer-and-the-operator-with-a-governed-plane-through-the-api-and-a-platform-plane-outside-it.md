@@ -19,7 +19,7 @@ an operator runs go, rather than stay beside it.
 `ehosctl` exists in ehos-tools with one command, `init`, which creates an application and needs no
 EHOS. Stage 7 ([ROADMAP.md](../ROADMAP.md#stage-7--ehosctl)) gives it `login`, `roles`, calling a
 declared command and `verify`, through the same API and authorization as the console
-([ARCHITECTURE.md §5.7](../architecture/ARCHITECTURE-legacy.md#57-how-the-platform-itself-is-operated),
+([ARCHITECTURE.md §5.7](../architecture/platform/ehosctl-planes.md),
 [D-12](../ADR.md#d-12)).
 
 The people who would use it want more than that. Whoever runs an installation makes its server,

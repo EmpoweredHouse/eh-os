@@ -8,7 +8,8 @@ defmodule Ehos.Dev.Maturity do
   | built | a merged pull request, a stage's evidence or a release; `interim` also a record |
   | building | the plan whose step is under way |
   | decided | records, each one accepted |
-  | planned, idea | a plan or a ROADMAP section |
+  | planned | a plan, a ROADMAP section or a proposed record |
+  | idea | a plan or a ROADMAP section |
   | open | gaps that `docs/ADR.md` holds and has not closed |
 
   A concept's page shows its badge on its Maturity line and its area page's table shows it too;
@@ -28,6 +29,7 @@ defmodule Ehos.Dev.Maturity do
     "open" => "Open"
   }
   @lists ~w(records stages pulls releases plans gaps)
+  @keys ~w(area title badge interim roadmap) ++ @lists
   @name ~r/^[a-z][a-z0-9-]*$/
 
   @doc "The file the badges are kept in."
@@ -170,7 +172,7 @@ defmodule Ehos.Dev.Maturity do
             "#{id}'s #{field} holds #{inspect(value)}, which is not a #{String.trim_trailing(field, "s")}'s name"
 
     strings =
-      for field <- ~w(roadmap legacy),
+      for field <- ~w(roadmap),
           Map.has_key?(concept, field),
           not (is_binary(concept[field]) and concept[field] =~ ~r/^[a-z0-9][a-z0-9-]*$/),
           do: "#{id}'s #{field} is not an anchor"
@@ -184,6 +186,14 @@ defmodule Ehos.Dev.Maturity do
     lists ++ names ++ strings ++ flags
   end
 
+  # A key the file does not use is refused, so a field from before, such as the old document's
+  # `legacy` section, does not linger unread.
+  defp unknown_keys(id, concept) do
+    for key <- concept |> Map.keys() |> Enum.sort(),
+        key not in @keys,
+        do: "#{id} has #{inspect(key)}, which maturity.yml does not use"
+  end
+
   defp concept_problems(id, concept, context) do
     unknown =
       for record <- concept["records"] || [],
@@ -195,9 +205,9 @@ defmodule Ehos.Dev.Maturity do
           problem = gap_problem(gap, context.gaps),
           do: "#{id} cites #{gap}, which #{problem}"
 
-    unknown ++
+    unknown_keys(id, concept) ++
+      unknown ++
       cited_gaps ++
-      legacy_problems(id, concept, context) ++
       badge_problems(concept["badge"], id, concept, context)
   end
 
@@ -206,17 +216,6 @@ defmodule Ehos.Dev.Maturity do
       {:ok, :open} -> nil
       {:ok, :closed} -> "ADR.md has closed"
       :error -> "ADR.md does not hold"
-    end
-  end
-
-  # The section of the old document that still holds the concept's material, while it is kept.
-  defp legacy_problems(id, concept, context) do
-    with legacy when is_binary(legacy) <- concept["legacy"],
-         {old, anchors} <- context.anchors.legacy,
-         false <- MapSet.member?(anchors, legacy) do
-      ["#{id} names the old section ##{legacy}, which #{Path.basename(old)} does not have"]
-    else
-      _held -> []
     end
   end
 
@@ -363,20 +362,16 @@ defmodule Ehos.Dev.Maturity do
         do: "#{page} has no entry in maturity.yml"
   end
 
-  # Status lives in the plans and ROADMAP: a page names a stage only inside a link, inline or by
-  # reference: the top page and every page under docs/architecture/. The old document, kept while
-  # the areas are rewritten, is left out.
+  # Status lives in the plans and ROADMAP, so the top page and every page under docs/architecture/
+  # name a stage only inside a link, inline or by reference.
   # Paths under this repository's docs/, or a test's copy, never from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp stages_named(docs, root) do
-    legacy = Path.join(root, "ARCHITECTURE-legacy.md")
-
     pages =
       Path.wildcard(Path.join(docs, "ARCHITECTURE.md")) ++
         Path.wildcard(Path.join(root, "**/*.md"))
 
     for page <- Enum.sort(pages),
-        page != legacy,
         text =
           page
           |> File.read!()
@@ -447,21 +442,8 @@ defmodule Ehos.Dev.Maturity do
   end
 
   defp anchors_of(docs) do
-    legacy =
-      Enum.find(
-        [
-          Path.join(docs, "architecture/ARCHITECTURE-legacy.md"),
-          Path.join(docs, "ARCHITECTURE.md")
-        ],
-        &File.exists?/1
-      )
-
     roadmap = Path.join(docs, "ROADMAP.md")
-
-    %{
-      legacy: if(legacy, do: {legacy, anchors(legacy)}),
-      roadmap: if(File.exists?(roadmap), do: anchors(roadmap), else: MapSet.new())
-    }
+    %{roadmap: if(File.exists?(roadmap), do: anchors(roadmap), else: MapSet.new())}
   end
 
   @doc """

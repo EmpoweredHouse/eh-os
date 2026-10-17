@@ -133,7 +133,7 @@ where the name it reads is already published.
 checkpointed subscription over its domain log. [D-03](../ADR.md#d-03) keeps its two logs and its
 reasons. What changes is its mechanism sentence: "written to an outbox table" is replaced by "the
 fact in the log is what the relay publishes". The row "Outbox rows" in
-[Where the state lives](../architecture/ARCHITECTURE-legacy.md#where-the-state-lives) becomes the relay's checkpoint.
+[Where the state lives](../architecture/cross-cutting/where-state-lives.md) becomes the relay's checkpoint.
 
 **The enforcement point.** A grant of `<name>.subscribe` for application × environment is what the
 transport adapter routes by. A message is delivered to a durable consumer only if that consumer's
@@ -189,7 +189,7 @@ The roadmap does not yet have the two-application stage that builds them.
 - Bad, because the change reaches into accepted text: D-03, G-16, G-14, ARCHITECTURE §3.2, §3.3,
   §4.4, Where the state lives and Seams, and TESTING's P-1. It is made in the same pull request as
   this record and reverted with it if the record is rejected.
-- Neutral: [ARCHITECTURE §3.3](../architecture/ARCHITECTURE-legacy.md#33-what-carries-the-facts) stays true. The seam it
+- Neutral: [ARCHITECTURE §3.3](../architecture/system/the-stream.md) stays true. The seam it
   names is `EhOsContract.Bus`.
 
 ### Confirmation
@@ -245,6 +245,12 @@ The roadmap does not yet have the two-application stage that builds them.
 - Bad, because it is a claim that must not be made to a client ([G-16](../ADR.md#g-16)).
 
 ## More information
+
+*Note, 17 October 2026 ([#590](https://github.com/EmpoweredHouse/eh-os/issues/590)):* since
+eh-os-contract 0.3.0 a subscription to another application's facts is declared with `subscribe`, and
+`consumes` names a sibling contract in the same application. Where this record says `consumes` for
+another application's facts, in the declaration and in the manifest, read `subscribe`; the wording
+is settled when the record is decided.
 
 - `EmpoweredHouse/eh-os-contract`, `main` at `c61ce5b`: `docs/adr/contract-v2.md` §16 (D11, D12) and
   §19 (transport, and the model's schema, left to EHOS). Its `PLAN.md` stages E7, E10 and E12.

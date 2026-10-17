@@ -32,10 +32,10 @@ jobs:
   # the root, .claude/, the files directly in .github, its assets/ and ISSUE_TEMPLATE/, and the Docs
   # job's own configuration. A path listed nowhere counts as code, so a new directory is checked
   # until it is listed. Other events skip this job, and the jobs gated on it then run, as they do
-  # when it fails: a filter that cannot answer skips nothing. D-107: the architecture's pages and
-  # diagrams, which `mix ehos.gen.diagrams --check` reads, and what their maturity badges are
-  # checked against (D-106): the records and gaps, ROADMAP, the plans and the stages' evidence. They
-  # start the Check job alone, not Cluster.
+  # when it fails: a filter that cannot answer skips nothing. D-107: every document under docs/,
+  # which `mix ehos.gen.diagrams --check` reads for the architecture's pages and diagrams, what their
+  # maturity badges are checked against (D-106), and a Mermaid block anywhere. They start the Check
+  # job alone, not Cluster.
   changes:
     name: Changes
     if: github.event_name == 'pull_request'
@@ -66,7 +66,7 @@ jobs:
             read_by_tests:
               - 'docs/{ehos-yaml,manifest,ehosctl}.md'
             architecture:
-              - 'docs/{ARCHITECTURE.md,ADR.md,ROADMAP.md,architecture/**,adr/**,evidence/**,plans/**}'
+              - 'docs/**'
 
   check:
     name: Check
@@ -388,7 +388,7 @@ jobs:
           test "$(status localhost:4001/health/live)" = 200
           test "$(status localhost:4000/)" = 200
           test "$(status localhost:4000/.well-known/jwks.json)" = 200
-          # Health endpoints are never served on the public endpoint (ARCHITECTURE.md §2.5).
+          # Health endpoints are never served on the public endpoint (docs/architecture/cross-cutting/properties.md).
           test "$(status localhost:4000/health/ready)" = 404
 
           # TCP sockets in LISTEN state, ignoring Docker's embedded DNS on 127.0.0.11.
@@ -407,7 +407,7 @@ jobs:
           }
 
           # With them, but without a cluster, it refuses to start, naming what it tried.
-          settings='{"quota":{},"limits":[],"ingressController":{"namespace":"kube-system","podLabels":{},"ports":[]},"dns":{"namespace":"kube-system","podLabels":{},"ports":[]},"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"domain":"ehos.localhost","issuer":"https://ehos.localhost","ingress":{"className":"traefik","annotations":{},"tls":false},"ehosCa":false,"ephemeral":{"quota":{},"limits":[],"ceiling":{}}}'
+          settings='{"quota":{},"limits":[],"ingressController":{"namespace":"kube-system","podLabels":{},"ports":[]},"dns":{"namespace":"kube-system","podLabels":{},"ports":[]},"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"domain":"ehos.localhost","issuer":"https://ehos.localhost","ingress":{"className":"traefik","annotations":{},"tls":false},"ehosCa":false,"signIn":{"absolute":43200,"idle":3600},"ephemeral":{"quota":{},"limits":[],"ceiling":{}}}'
           # D-54: the image a binding's grants Job runs, which the chart sets to the operator's own.
           operator=(
             -e EHOS_ROLE=operator -e EHOS_ENVIRONMENT_SETTINGS="$settings"
@@ -521,7 +521,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Pushed by digest alone: no tag names a single architecture's image, so nothing can pin one
-      # by mistake. It carries its SBOM and build provenance (ARCHITECTURE.md §5.5). Every layer
+      # by mistake. It carries its SBOM and build provenance (D-78). Every layer
       # comes from the build above, in this job's builder, so the layers pushed are the ones
       # scanned.
       - id: push

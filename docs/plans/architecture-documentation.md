@@ -20,17 +20,22 @@ opened when the step starts. Everything the track opens goes under the
 | 6 · Agreement and Evidence | ☑ merged on 17 October 2026 (`ed78bbff`) | [#568](https://github.com/EmpoweredHouse/eh-os/issues/568); PR #572; follow-ups #569, #570, #571, EmpoweredHouse/eh-os-contract#334, EmpoweredHouse/eh-os-contract#335, EmpoweredHouse/eh-os-contract#336 |
 | 7 · Application and System of applications | ☑ merged on 17 October 2026 (`cc17c5f4`) | [#573](https://github.com/EmpoweredHouse/eh-os/issues/573); PR #580; follow-ups #574, #575, #576, #577, #578, #579, EmpoweredHouse/ehos-tools#259 |
 | 8 · Cross-cutting | ☑ merged on 17 October 2026 (`72af84c8`) | [#581](https://github.com/EmpoweredHouse/eh-os/issues/581); PR #589; follow-ups #582, #583, #584, #586 |
-| 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ◐ started on 17 October 2026 | [#590](https://github.com/EmpoweredHouse/eh-os/issues/590) |
+| 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☑ merged on 17 October 2026 (`47fbf03b`, `97ee9e68`, `8788d356`); D-115 accepted | [#590](https://github.com/EmpoweredHouse/eh-os/issues/590); PRs #591, #592, #595; follow-ups #596, EmpoweredHouse/ehos-tools#263, EmpoweredHouse/ehos-tools#264, EmpoweredHouse/eh-os-contract#344, EmpoweredHouse/eh-os-contract#345 |
 | 10 · A reading test with people who were not in the room | ☐ | — |
-| 11 · A skill that keeps the architecture current | ☐ | — |
+| 11 · A skill that keeps the architecture current | ◐ the skill merged and tagged `ehos-dev-v0.5.0` on 17 October 2026; waiting for the first record written with it | [#598](https://github.com/EmpoweredHouse/eh-os/issues/598); PRs #599, #600, EmpoweredHouse/ehos-tools#269, EmpoweredHouse/ehos-tools#270, EmpoweredHouse/eh-os-contract#350 |
+| 12 · The checks hold more of the pages: generated concept lines, coverage both ways, what fails | ☐ | — |
 
-**Current:** step 8 is done: the cross-cutting area says where the state lives and what is lost
-with what, the lifecycles side by side, the nine properties with what enforces and tests each, the
-seams and how far each is from a second implementation, and what a compromised governance plane
-reaches and what would contain it, with a diagram of that reach. Every concept is written; no
-concept sends a reader to the old document.
+**Current:** step 9 is done: the old architecture document is retired and every link into it opens
+the page that now holds its material; the checks refuse a Mermaid block anywhere in `docs/`;
+`adr/README.md` is the one index of records, with an area column; the reference pages say what
+holds; and D-115 corrects four records on what a compromised governance plane reaches. Removing the
+old `/api` prefix waits for eh-os-contract (#596).
 
-**Next:** step 9, retiring the old document (#590), in progress.
+**Next:** step 12, the checks holding more of the pages (#601). Step 11 (#598) ends with the first
+record written with `ehos-dev:architecture`, now that each repository's `ref` names
+`ehos-dev-v0.5.0`. Step 10, the
+reading test, needs two readers who were not in the room, one of them not technical, whom the user
+brings.
 
 ## Context
 
@@ -283,26 +288,70 @@ They say back what EHOS is and how a change reaches production, and what they ge
 
 ### 11 · A skill that keeps the architecture current
 
-An `ehos-dev:architecture` skill, shared by the three repositories.
+An `ehos-dev:architecture` skill in ehos-tools' `ehos-dev` plugin, which the three repositories
+share. It depends on steps 1 to 9: the pages, the glossary, the badges and the checks it keeps are
+those they built.
 
-**When it runs:**
-
-- `ehos-dev:write-adr` calls it when a record is written or its status changes;
-- `ehos-dev:stage-issue` calls it when a step or a stage closes;
-- `ehos-dev:pre-pr-review` asks for it on a pull request that touches what the architecture names.
-
-**What it does:**
-
-1. Finds the pages, concepts and diagrams the change touches.
-2. Applies D-106's definition, so only architecture goes in.
-3. Changes the pages, generates the diagrams again, and moves the badges.
-4. Adds a glossary word before a page uses it.
-5. Says what it left unchanged and why.
-
-The tests from steps 1 and 2 refuse a page that drifted.
+- **Where it lives.** The procedure is the skill's. eh-os's half, where the pages, the badges, the
+  glossary and the diagrams are and which checks hold them, is a section of eh-os's
+  `CONTRIBUTING.md`, "Keeping the architecture current", which the skill reads first, as
+  `ehos-dev:write-adr` reads `docs/adr/README.md`. ehos-tools and eh-os-contract keep no
+  architecture of their own: there, a change that touches what eh-os's architecture names gets an
+  eh-os pull request or issue.
+- **When it runs:**
+  - `ehos-dev:write-adr` calls it when a record is written or its status changes;
+  - `ehos-dev:stage-issue` calls it when a step or a stage closes;
+  - `ehos-dev:pre-pr-review` asks for it on a pull request that touches what the architecture names.
+- **What it does:**
+  1. Finds the pages, concepts and diagrams the change touches.
+  2. Applies D-106's definition, so only architecture goes in.
+  3. Changes the pages, generates the diagrams again, and moves the badges.
+  4. Adds a glossary word before a page uses it.
+  5. Says what it left unchanged and why.
+- **How it ships.** `ehos-dev` 0.5.0, tagged once merged; then each repository moves its marketplace
+  `ref` to that tag in a pull request of its own. The tests from steps 1 and 2 refuse a page that
+  drifted.
 
 **Done when:** a record written with `ehos-dev:write-adr` ends with the pages it touches updated in
 the same pull request, shown on one real record.
+
+### 12 · The checks hold more of the pages
+
+Three patterns from eh-os-contract's documentation (`dev/eh_os_contract/docs/prose.ex`,
+`test/docs_test.exs`, `MAINTAINING-DOCS.md`), compared with this track's method on #598. One pull
+request, under an issue of its own; it closes #601.
+
+1. **Generated concept lines.** A concept's badge is written three times, in `maturity.yml`, the
+   page's Maturity line and the area page's table, and its records twice, with the page's Records
+   line checked by nothing (#601). The Maturity, Records and Known gaps lines of each concept page,
+   and each area page's table of concepts, become regions between
+   `<!-- generated: concept <id> -->` and `<!-- /generated -->`, written from `maturity.yml` by
+   `mix ehos.gen.diagrams` and refused by `--check` when stale. A malformed region is refused, not
+   skipped; the prose around a region is never touched. `Ehos.Dev.Maturity` already parses those
+   lines; `CONTRIBUTING.md`'s table and the `ehos-dev:architecture` skill say they are generated.
+2. **Coverage both ways.** The check also fails:
+   - an open gap in `docs/ADR.md` that no concept cites;
+   - an accepted record that no concept cites, unless its row in `docs/adr/README.md` marks it as
+     not architecture (the development process: D-25, D-27, D-74 and the like), so the exemption is
+     reviewed where the index is.
+
+   Measured on 17 October 2026: G-5, G-13 and G-15 are cited by no page, and about 21 accepted
+   records by no concept, D-113 among them. Each is either cited where it belongs, by a concept
+   page written or corrected under the architecture skill's rules, or marked exempt. That list of
+   pages is the pull request's main work.
+3. **What fails if you skip it.** `CONTRIBUTING.md`'s table in "Keeping the architecture current"
+   gains rows per kind of change (a record accepted or superseded, a gap opened or closed, a new
+   concept, a new word, a new diagram part), each with what to write, what to run, and the check
+   that fails without it, as eh-os-contract's `MAINTAINING-DOCS.md` does, and one line on what no
+   check sees, which a review reads for. The skill's steps point to it.
+
+Not taken from eh-os-contract, and why (#598): dated corrections on the pages, since D-106 keeps
+history in the records and issues; checked code examples, since the pages hold no code; generated
+owner-facing pages, since the top page is written for that reader and step 10 tests it.
+
+**Done when:** `mix ehos.gen.diagrams --check` refuses a stale generated line, an uncited open gap
+and an uncited accepted record that is not exempt, each shown by a test that fails on the old code;
+the pages pass it; #601 is closed.
 
 ## Not in this plan
 

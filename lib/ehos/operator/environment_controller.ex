@@ -5,8 +5,8 @@ defmodule Ehos.Operator.EnvironmentController do
   For each environment it makes what `Ehos.Operator.Environment` lists, in that order: the
   namespace, the `RoleBinding` that gives the operator its rights there, then the quota, the limits
   and the network rules, and the installation's pull credential, read from the file the chart
-  mounts, or removed when the installation has none. Once all of them are in place it reports `Ready: True`, which is
-  ARCHITECTURE's `provisioned`; until then `Ready: False`, with the reason it stopped at. Periodic
+  mounts, or removed when the installation has none. Once all of them are in place it reports
+  `Ready: True`; until then `Ready: False`, with the reason it stopped at. Periodic
   reconciliation, every 30 seconds, tries again.
 
   An environment carries the operator's finalizer, since what it made lives in another namespace

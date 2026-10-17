@@ -7,6 +7,8 @@ consulted: [ehos-knowledge architecture/api-gateway.md]
 
 # D-55 · The operator realises an environment as a namespace it creates and labels, and a deployment as a workload pinned to its digest behind a route EHOS assigns; it reads Secrets only in those namespaces, and admission policies confine every write it makes
 
+*Amended by [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md) (accepted, 17 October 2026):* its consequence about a compromised governance plane no longer counts on the cluster's audit log, which no installation keeps, and the operator's confinement does not bound which application or environment a workload is deployed as, its migrations' commands or how many workloads it makes.
+
 Extends [D-26](0026-one-image-two-roles.md) and [D-28](0028-cluster-api.md). Gives
 [G-19](../ADR.md#g-19) its routing inside one installation, and leaves the rest of it open with
 [G-2](../ADR.md#g-2), as G-19 requires.
@@ -15,7 +17,7 @@ Extends [D-26](0026-one-image-two-roles.md) and [D-28](0028-cluster-api.md). Giv
 
 Since Stage 3 the operator only observes `EhosEnvironment` objects, and the governance plane's pods
 carry no service account token at all, because nothing writes yet
-([ARCHITECTURE.md §5.8](../architecture/ARCHITECTURE-legacy.md#58-where-it-physically-runs)). Stage 5 makes both real.
+([ARCHITECTURE.md §5.8](../architecture/operation/operator-and-cluster-objects.md)). Stage 5 makes both real.
 The governance plane writes the spec of environments, applications and deployments. The operator
 turns them into a namespace with a quota and default-deny network rules, and a workload pinned to
 the image digest with readiness checks and a stable address. It reports status back, undoes a
@@ -74,7 +76,7 @@ which the API server bounds what the operator reads as well as what it writes.
 - the namespace `ehos-env-production`, labelled `app.kubernetes.io/managed-by: ehos-operator` and
   `ehos.empowered.house/environment: production`, with Pod Security Admission `restricted`
   enforced. So nothing privileged and nothing mounted from the host runs there
-  ([§5.8](../architecture/ARCHITECTURE-legacy.md#58-where-it-physically-runs), admission). An environment's name
+  ([§5.8](../architecture/operation/operator-and-cluster-objects.md), admission). An environment's name
   therefore has at most 54 characters;
 - the `RoleBinding` that gives the operator its rights there (below);
 - a `ResourceQuota` and a `LimitRange`, from the chart's defaults in Stage 5, sized for a rollout's

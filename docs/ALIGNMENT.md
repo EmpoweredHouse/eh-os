@@ -104,7 +104,7 @@ here has. → **[D-03](ADR.md#d-03)**.
 **Still open, and it is a founder question rather than a gap.** No user job in
 [VISION.md](VISION.md#users-and-jobs) requires stream history. Either someone asked for
 [REQ-13](REQUIREMENTS.md#req-13) and needed something specific, or "EDA 2.0" is positioning that
-should be reworded rather than built. See [`DECISIONS.md` Q-3](DECISIONS.md#q-3).
+should be reworded rather than built. See [`DECISIONS.md` Q-3](archive/DECISIONS.md#q-3).
 
 ### A-04 · Tenant, environment and organization are conflated
 
@@ -218,7 +218,7 @@ colleague reads the examples, it is because you asked them to.
 | application | installable unit | OCI workload | the client's Phoenix app |
 | component | bounded context | — | module |
 
-**Resolved.** A normative glossary in [ARCHITECTURE.md §3](architecture/ARCHITECTURE-legacy.md#the-words-it-uses), binding on
+**Resolved.** A normative glossary in [the glossary](architecture/glossary.md), binding on
 all three repositories. Words that cannot be rescued get renamed rather than overloaded.
 
 ### A-11 · The research has structural gaps the vision depends on
@@ -246,7 +246,7 @@ while EHOS wraps it, or whether PNS's scope grows until it is EHOS.
 They are different kinds of thing and cannot merge. PNS is a library running inside the client's own
 runtime. EHOS is a separate system running beside it, with its own lifecycle, release and database.
 Business applications are independent workloads deployed to EHOS, not layers of it.
-→ [ADR.md, blocks](architecture/ARCHITECTURE-legacy.md#where-the-pieces-physically-are).
+→ [the parts, across the ecosystem](ARCHITECTURE.md#the-parts-across-the-ecosystem).
 
 **The reason the separation holds is technical, not commercial.** A library inside the client's
 runtime and a system running beside it have different lifecycles and different upgrade paths, and
@@ -322,8 +322,8 @@ These change the architecture and belong to the founder.
 | --- | --- | --- | --- |
 | ~~F-1~~ | ~~Is PNS the core, or a separate product behind a seam?~~ Resolved: the question was wrongly framed. |  | See A-12 |
 | F-2 | **Scope of v1: target model, minimal implementation.** | Determines whether the first release is one application on one Postgres or a container platform. | Minimal: first working process at a client in months, platform layers added when the pilot demands them. Full platform: no client-visible result until the runtime is done. *Proceeding on: minimal.* |
-| ~~F-3~~ | ~~What "EDA 2.0" promises about retained history.~~ Resolved: no data product, no archive; see A-03. What remains is why [REQ-13](REQUIREMENTS.md#req-13) exists at all → [`DECISIONS.md` Q-3](DECISIONS.md#q-3) |  |  |
-| ~~F-4~~ | ~~The Shugyo UX dependency.~~ Wrongly framed: Shugyo is a sibling product, not an external vendor. What remains is whether it is the business-facing surface → [`DECISIONS.md` Q-2](DECISIONS.md#q-2), and a CLI question → [`DECISIONS.md` Q-4](DECISIONS.md#q-4) |  |  |
+| ~~F-3~~ | ~~What "EDA 2.0" promises about retained history.~~ Resolved: no data product, no archive; see A-03. What remains is why [REQ-13](REQUIREMENTS.md#req-13) exists at all → [`DECISIONS.md` Q-3](archive/DECISIONS.md#q-3) |  |  |
+| ~~F-4~~ | ~~The Shugyo UX dependency.~~ Wrongly framed: Shugyo is a sibling product, not an external vendor. What remains is whether it is the business-facing surface → [`DECISIONS.md` Q-2](archive/DECISIONS.md#q-2), and a CLI question → [`DECISIONS.md` Q-4](archive/DECISIONS.md#q-4) |  |  |
 | ~~F-5~~ | ~~Open-source boundary; product business or services differentiator.~~ Resolved in the founder review against the proposal. It is a product business: Community open, Enterprise paid and a fork of Community, subscription revenue, delivery through a partner network. The line runs through cross-application consistency, see [D-20](ADR.md#d-20). Enterprise customers receive source, which is not open source and needs its own licence. |  |  |
 | F-6 | **Licence, trademark, and first of all the name.** Apache 2.0 suits Community; Enterprise needs a source-available licence forbidding redistribution. Undecided beneath that: whether generated code belongs to the client (yes, per the founder review), the reference catalogue's terms, contributor provenance, and the product's name. EHOS, EHS, e-HOS and HOST are all in circulation, and nothing can be registered before one is chosen. `EmpoweredHouse/eh-os` still has no LICENSE file. | Needs a lawyer before the first client contract. |  |
 
@@ -336,5 +336,6 @@ checkout.
 
 ## Sentences for the founder to accept or reject
 
-Collected in [DECISIONS.md](DECISIONS.md): one page for the review meeting. Kept there rather
-than duplicated here, so there is one editable version of each proposition.
+Collected in [DECISIONS.md](archive/DECISIONS.md), one page for the review meeting, now archived:
+what it decided is in the decision records, and the questions it left open, Q-2 and Q-3, are
+still only there.

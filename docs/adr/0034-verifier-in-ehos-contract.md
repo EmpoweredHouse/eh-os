@@ -41,12 +41,12 @@ things in the application:
 - a place to record the decision.
 
 The record of a command's authorization belongs to the application, in its own schema
-([Where the state lives](../architecture/ARCHITECTURE-legacy.md#where-the-state-lives)).
+([Where the state lives](../architecture/cross-cutting/where-state-lives.md)).
 
 ## Decision drivers
 
 1. Works with EHOS stopped, including after the application restarts, once it has seen the keys
-   once ([§6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks), FM-19).
+   once ([§6.4](../architecture/evidence/when-something-breaks.md), FM-19).
 2. A removed or compromised signing key stops being trusted without anyone restarting the
    application.
 3. A refusal is recorded as carefully as an acceptance, with principal, command, contract version

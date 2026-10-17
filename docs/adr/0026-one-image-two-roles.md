@@ -21,7 +21,7 @@ two, one image or two.
 
 1. The security boundary of [D-23](../ADR.md#d-23) holds: the component facing the world cannot
    touch infrastructure.
-2. One EHOS version pins one set of digests ([ARCHITECTURE.md §5.8](../architecture/ARCHITECTURE-legacy.md#58-where-it-physically-runs)),
+2. One EHOS version pins one set of digests ([ARCHITECTURE.md §5.8](../architecture/platform/releases-and-compatibility.md)),
    so fewer artifacts is simpler to version, sign and promote.
 3. The two halves share the definitions of the cluster objects and must not drift apart.
 4. The operator can be replaced later, so the coupling between the halves is the object definitions

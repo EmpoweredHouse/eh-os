@@ -25,7 +25,7 @@ document is read, and its row keeps nothing from it.
 
 [D-24](0024-identity-issued-by-ehos.md) says every decision is audited, refusals as carefully as
 grants. [FM-21](../TESTING.md#authority) says any refusal leaves a record with principal, command,
-contract version and outcome. [Where the state lives](../architecture/ARCHITECTURE-legacy.md#where-the-state-lives)
+contract version and outcome. [Where the state lives](../architecture/cross-cutting/where-state-lives.md)
 puts the audit of platform actions in the governance database, with the longest retention in the
 system, permitted *and* denied. Stage 4 step 5 builds it. Until now nothing is recorded:
 
@@ -235,8 +235,8 @@ Two database roles:
 
 ## More information
 
-- [ARCHITECTURE.md, §4.4](../architecture/ARCHITECTURE-legacy.md#44-where-a-permission-actually-stops-something) and
-  [Where the state lives](../architecture/ARCHITECTURE-legacy.md#where-the-state-lives); [D-02](../ADR.md#d-02) on the
+- [ARCHITECTURE.md, §4.4](../architecture/authority/enforcement-points.md) and
+  [Where the state lives](../architecture/cross-cutting/where-state-lives.md); [D-02](../ADR.md#d-02) on the
   database role as the control.
 - The application's own audit of commands is [D-34](0034-verifier-in-ehos-contract.md)'s, in the
   application's database, and is not this table.

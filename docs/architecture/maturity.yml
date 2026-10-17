@@ -6,14 +6,12 @@
 #             `releases`); `interim: true` also cites the record that names the departure
 #   building  names the plan whose step is under way (`plans`)
 #   decided   cites records, every one accepted (`records`)
-#   planned   names a plan or a ROADMAP section (`plans`, `roadmap`)
+#   planned   names a plan or a ROADMAP section (`plans`, `roadmap`), or cites a proposed record
 #   idea      names a plan or a ROADMAP section (`plans`, `roadmap`)
 #   open      cites gaps that ADR.md holds (`gaps`)
 # `gaps` on a concept of another badge names what is known to be missing from it; its page says
 # so. `interim: true` qualifies built: what runs departs from the target, and a cited record says
-# how. `legacy` is the section of the old document, ARCHITECTURE-legacy.md, that still holds the
-# concept's material until its page is written. Anchors and aliases are refused: YamlElixir
-# resolves an alias to a list wrongly.
+# how. Anchors and aliases are refused: YamlElixir resolves an alias to a list wrongly.
 
 areas:
   platform: Platform and ecosystem

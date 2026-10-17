@@ -18,7 +18,7 @@ the answer in step 2, before anything refers to principals, because four things 
   in their own audit tables ([D-34](0034-verifier-in-ehos-contract.md));
 - an agent's owner ([FM-18](../TESTING.md#authority)).
 
-Stage 4 has two kinds, people and agents. [ARCHITECTURE.md §4.1](../architecture/ARCHITECTURE-legacy.md#41-who-can-act)
+Stage 4 has two kinds, people and agents. [ARCHITECTURE.md §4.1](../architecture/authority/principals.md)
 names three more, which come with [G-2](../ADR.md#g-2) and [G-3](../ADR.md#g-3). People already
 exist: step 1 generated the `people` table with `phx.gen.auth`, keyed by a UUID.
 

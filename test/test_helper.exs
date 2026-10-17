@@ -21,6 +21,8 @@ ephemeral = environments["ephemeral"]
     "domain" => "ehos.localhost",
     "issuer" => "https://ehos.localhost",
     "ehosCa" => true,
+    # D-113: the chart's defaults, D-66's limits.
+    "signIn" => %{"absolute" => 43_200, "idle" => 3_600},
     "ephemeral" => %{
       "quota" => ephemeral["quota"],
       "limits" => ephemeral["limits"],
