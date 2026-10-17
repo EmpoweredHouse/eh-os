@@ -337,4 +337,5 @@ checkout.
 ## Sentences for the founder to accept or reject
 
 Collected in [DECISIONS.md](archive/DECISIONS.md), one page for the review meeting, now archived:
-what it decided is in the decision records.
+what it decided is in the decision records, and the questions it left open, Q-2 and Q-3, are
+still only there.

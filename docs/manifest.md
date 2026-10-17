@@ -308,7 +308,7 @@ and validate it.
 
 Its digest is `sha256:44724a0ab510fd27cfea9a20386ab729e9fb0c0733feb53bacdd93c66460af38`.
 
-The v2 manifest of `ledger`, the first client application, written by hand. Its offers are those of the first `ledger`, and the rest is its `ehos.yaml`. EHOS's
+The v2 manifest of `ledger`, the first client application, written by hand. Its offers are those of the v1 manifest, `test/support/fixtures/manifests/ledger.json`, and the rest is its `ehos.yaml`. EHOS's
 tests read this block too, and it is `test/support/fixtures/manifests/ledger.v2.json`.
 
 ```json
