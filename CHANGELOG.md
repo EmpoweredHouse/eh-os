@@ -20,6 +20,11 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- Approving, requesting, refusing and withdrawing a promotion, deploying, and setting and deleting a
+  secret, in the console and through the API, and issuing a credential in the console wait for a
+  role binding being removed at the same instant, and are then refused, as sign-in already did; a
+  credential also waits for its holder being disabled. Setting and deleting a secret check the person's capability
+  again inside the decision, which they did only before it (#553).
 - A deployment rolled by a secret being set keeps the deployer of the one it replaces, and the
   identity a pipeline deployed it through; whoever set the secret is recorded on the setting, and on
   the rotation when their setting made it. A candidate's deployer could approve its promotion with
