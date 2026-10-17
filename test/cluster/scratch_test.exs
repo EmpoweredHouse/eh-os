@@ -131,17 +131,23 @@ defmodule Ehos.Cluster.ScratchTest do
       "-o",
       "json"
     ])
-    |> Jason.decode!()
+    |> json()
     |> Map.fetch!("items")
   end
 
   # Every pod in the cluster the kubelet evicted, as {namespace, name, message}.
   defp evicted do
     kubectl!(["get", "pods", "--all-namespaces", "-o", "json"])
-    |> Jason.decode!()
+    |> json()
     |> Map.fetch!("items")
     |> Enum.filter(&(&1["status"]["reason"] == "Evicted"))
     |> Enum.map(&{&1["metadata"]["namespace"], &1["metadata"]["name"], &1["status"]["message"]})
+  end
+
+  # kubectl merges its warnings into the output: the object is what follows them.
+  defp json(output) do
+    {start, _length} = :binary.match(output, "{")
+    output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
   end
 
   test "the environment's quota and limits bound ephemeral-storage, which every container is given",
@@ -161,15 +167,27 @@ defmodule Ehos.Cluster.ScratchTest do
 
     assert %{"requests.ephemeral-storage" => _, "limits.ephemeral-storage" => _} = hard
 
-    [pod] = workload_pods(environment, "ledger")
-    spec = pod["spec"]
+    assert [_pod] = workload_pods(environment, "ledger")
 
-    for container <- spec["initContainers"] ++ spec["containers"] do
-      assert container["resources"]["requests"]["ephemeral-storage"], container["name"]
-      assert container["resources"]["limits"]["ephemeral-storage"], container["name"]
+    # Every pod in the namespace, the workloads' and the grants Jobs' alike, every container of
+    # them, init containers included; and every scratch volume is bounded.
+    pods =
+      kubectl!(["-n", "ehos-env-#{environment}", "get", "pods", "-o", "json"])
+      |> json()
+      |> Map.fetch!("items")
+
+    assert Enum.any?(pods, &(&1["metadata"]["labels"]["job-name"] != nil))
+
+    for pod <- pods,
+        container <- (pod["spec"]["initContainers"] || []) ++ pod["spec"]["containers"] do
+      name = "#{pod["metadata"]["name"]}/#{container["name"]}"
+      assert container["resources"]["requests"]["ephemeral-storage"], name
+      assert container["resources"]["limits"]["ephemeral-storage"], name
     end
 
-    assert %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => "512Mi"}} in spec["volumes"]
+    for pod <- pods, %{"emptyDir" => dir} <- pod["spec"]["volumes"] do
+      assert dir == %{"sizeLimit" => "512Mi"}, pod["metadata"]["name"]
+    end
   end
 
   test "a workload that writes past its /tmp's limit is evicted, alone",
@@ -185,8 +203,12 @@ defmodule Ehos.Cluster.ScratchTest do
 
     assert message =~ ~s|Usage of EmptyDir volume "tmp" exceeds the limit "512Mi"|
 
-    # Nothing else in the cluster was evicted: not the application beside it, not EHOS.
-    assert Enum.reject(evicted() -- before, &match?({^namespace, "scratch-" <> _, _}, &1)) == []
+    # Nothing else in the cluster was evicted: not the application beside it, not EHOS. An earlier
+    # run's environment, still being removed, may evict its own scratch pods meanwhile.
+    assert Enum.reject(evicted() -- before, fn {in_namespace, pod, _message} ->
+             String.starts_with?(pod, "scratch-") and
+               String.starts_with?(in_namespace, "ehos-env-cluster-test-scratch-")
+           end) == []
 
     assert [%{"metadata" => %{"name" => ^neighbour}, "status" => status}] =
              workload_pods(environment, "ledger")
