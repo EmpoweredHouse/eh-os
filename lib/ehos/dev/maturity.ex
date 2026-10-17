@@ -48,9 +48,12 @@ defmodule Ehos.Dev.Maturity do
   @lists ~w(records stages pulls releases plans gaps)
   @keys ~w(area title badge interim roadmap) ++ @lists
   @name ~r/\A[a-z][a-z0-9-]*\z/
-  # The file is about 10 KB and nests four levels. Bounds checked before it is parsed keep a hostile
-  # one from costing the parser, whose time grows with depth, more than a moment.
+  # The file is about 10 KB, opens about 120 brackets and nests four levels. The parser's time
+  # grows with the square of the depth, so bounds checked before it parses keep a hostile file from
+  # costing more than a moment: the size and the brackets before any scan, the depth while yamerl's
+  # scanner reads block collections, which it reports as it goes.
   @max_bytes 65_536
+  @max_brackets 1_024
   @max_depth 32
   @repository "https://github.com/EmpoweredHouse/eh-os"
   @exempt "Not architecture"
@@ -80,7 +83,7 @@ defmodule Ehos.Dev.Maturity do
   def read(file \\ @file_path) do
     with {:ok, text} <- File.read(file),
          :ok <- bounded(text),
-         false <- aliased?(text),
+         :ok <- scan(text),
          {:ok, %{"concepts" => concepts, "areas" => areas} = yaml}
          when is_map(concepts) and is_map(areas) <- YamlElixir.read_from_string(text),
          {:ok, pairs} <- YamlElixir.read_from_string(text, maps_as_keywords: true),
@@ -93,14 +96,18 @@ defmodule Ehos.Dev.Maturity do
       {:error, reason} ->
         {:error, "#{file} cannot be read: #{inspect(reason)}"}
 
-      true ->
+      :aliased ->
         {:error, "#{file} uses a YAML anchor or alias, which this file may not"}
 
       {:too_large, size} ->
         {:error, "#{file} is #{size} bytes, more than the #{@max_bytes} this file may be"}
 
-      {:too_deep, depth} ->
-        {:error, "#{file} nests deeper than the #{depth} levels this file may"}
+      :too_deep ->
+        {:error, "#{file} nests deeper than the #{@max_depth} levels this file may"}
+
+      :too_many_brackets ->
+        {:error,
+         "#{file} opens more than #{@max_brackets} brackets, which this file has no need for"}
 
       [key | _others] when is_binary(key) ->
         {:error, "#{file} has the key #{key} twice; YAML would keep one of them without a word"}
@@ -125,25 +132,9 @@ defmodule Ehos.Dev.Maturity do
   defp bounded(text) when byte_size(text) > @max_bytes, do: {:too_large, byte_size(text)}
 
   defp bounded(text) do
-    # Brackets counted wherever they stand, quoted or not: the file has no reason to nest deep.
-    brackets =
-      text
-      |> String.to_charlist()
-      |> Enum.reduce_while({0, 0}, fn
-        char, {depth, deepest} when char in ~c"[{" ->
-          {:cont, {depth + 1, max(depth + 1, deepest)}}
-
-        char, {depth, deepest} when char in ~c"]}" ->
-          {:cont, {depth - 1, deepest}}
-
-        _char, acc ->
-          {:cont, acc}
-      end)
-      |> elem(1)
-
-    indented = Regex.match?(~r/^ {#{2 * @max_depth + 1},}\S/m, text)
-
-    if brackets > @max_depth or indented, do: {:too_deep, @max_depth}, else: :ok
+    # Every opening bracket counts, quoted or not: a closing one cannot hide a level from the bound.
+    opened = text |> :binary.matches(["[", "{"]) |> length()
+    if opened > @max_brackets, do: :too_many_brackets, else: :ok
   end
 
   # The first key a mapping holds twice, by its path from the top. The path is kept reversed, so a
@@ -156,14 +147,20 @@ defmodule Ehos.Dev.Maturity do
 
   defp repeated(_scalar, _path), do: []
 
+  # The pairs come in the reverse of the file's order; the first repeat is named as the file has it.
   defp repeated_key(pairs, path) do
+    pairs = Enum.reverse(pairs)
     keys = Enum.map(pairs, &elem(&1, 0))
 
     case keys -- Enum.uniq(keys) do
-      [key | _others] -> [[key | path] |> Enum.reverse() |> Enum.map_join(".", &to_string/1)]
+      [key | _others] -> [[key | path] |> Enum.reverse() |> Enum.map_join(".", &key_name/1)]
       [] -> first(pairs, fn {key, item} -> repeated(item, [key | path]) end)
     end
   end
+
+  # A key that is not a scalar, such as a mapping used as a key, comes as the parser's own nodes.
+  defp key_name(key) when is_binary(key) or is_number(key) or is_atom(key), do: to_string(key)
+  defp key_name(_key), do: "(complex key)"
 
   defp first(items, find) do
     Enum.find_value(items, [], fn item ->
@@ -174,21 +171,34 @@ defmodule Ehos.Dev.Maturity do
     end)
   end
 
-  # An anchor (&name) or an alias (*name) where YAML reads one, as yamerl's own scanner finds them:
-  # never in a comment or a quoted string, always after a plain scalar's quote. A text yamerl cannot
-  # scan is left to the parse that follows, which says why.
-  defp aliased?(text) do
+  # An anchor (&name) or an alias (*name) where YAML reads one, and a collection nested deeper than
+  # the bound, as yamerl's own scanner finds them: never in a comment or a quoted string, always
+  # after a plain scalar's quote. The scan stops at the first. A text yamerl cannot scan is left to
+  # the parse that follows, which says why.
+  defp scan(text) do
+    depth = :counters.new(1, [])
+
     found = fn token ->
-      if elem(token, 0) in [:yamerl_anchor, :yamerl_alias], do: throw(:aliased), else: :ok
+      case elem(token, 0) do
+        kind when kind in [:yamerl_anchor, :yamerl_alias] -> throw(:aliased)
+        :yamerl_collection_start -> deeper(depth)
+        :yamerl_collection_end -> :counters.sub(depth, 1, 1)
+        _other -> :ok
+      end
     end
 
     try do
       _state = :yamerl_parser.string(text, token_fun: found)
-      false
+      :ok
     catch
-      :throw, :aliased -> true
-      _kind, _reason -> false
+      :throw, found when found in [:aliased, :too_deep] -> found
+      :throw, {:yamerl_exception, _errors} -> :ok
     end
+  end
+
+  defp deeper(depth) do
+    :counters.add(depth, 1, 1)
+    if :counters.get(depth, 1) > @max_depth, do: throw(:too_deep), else: :ok
   end
 
   @doc """
@@ -701,7 +711,7 @@ defmodule Ehos.Dev.Maturity do
     end
   end
 
-  defp misplaced(line), do: if(line =~ ~r/<!--\s*\/?generated\b/, do: :misplaced)
+  defp misplaced(line), do: if(line =~ ~r/<!--\s*\/?\s*generated\b/, do: :misplaced)
 
   # The text inside an HTML comment that is the whole of a trimmed line, trimmed, or nil.
   defp comment("<!--" <> rest = text) when byte_size(text) >= 7 do
@@ -835,9 +845,9 @@ defmodule Ehos.Dev.Maturity do
           page
           |> File.read!()
           # A bracket's text holds no bracket, so each `[` is scanned once.
-          |> String.replace(~r/\[[^\[\]]*\]\([^()]*\)/, "")
+          |> String.replace(~r/\[[^\[\]]*\]\((?:[^()]|\([^()]*\))*+\)/, "")
           |> String.replace(~r/\[[^\[\]]*\]\[[^\[\]]*\]/, "")
-          |> String.replace(~r/^\s{0,3}\[[^\]]+\]:\s*\S+.*$/m, "")
+          |> String.replace(~r/^\s{0,3}\[[^\]\n]+\]:\s*\S+.*$/m, "")
           |> String.replace(~r/\[[^\]]*\]/, ""),
         text =~ ~r/\bstages?[ -]\d+/i,
         do: "#{page} names a stage outside a link"
@@ -970,7 +980,7 @@ defmodule Ehos.Dev.Maturity do
   @spec slug(String.t()) :: String.t()
   def slug(heading) do
     heading
-    |> String.replace(~r/\[([^\[\]]*)\]\([^()]*\)/, "\\1")
+    |> String.replace(~r/\[([^\[\]]*)\]\((?:[^()]|\([^()]*\))*+\)/, "\\1")
     |> String.downcase()
     |> String.replace(~r/[^\p{L}\p{N}\s_-]/u, "")
     |> String.replace(" ", "-")
