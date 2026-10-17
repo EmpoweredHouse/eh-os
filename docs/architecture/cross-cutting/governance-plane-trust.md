@@ -72,12 +72,14 @@ application, without anything in EHOS saying so
    environment, production included, with any allowed image and any command for its migrations.
    The operator checks what it is given only against what the governance plane wrote, and no
    promotion is among it, so it gives the workload that application's secrets and its database as
-   the schema's owner. The database needs no image of its own: EHOS's own image is always allowed,
+   the schema's owner. No image of its own is needed for that: EHOS's own image is always allowed,
    and the migrations' commands are the object's
-   ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)). The secrets, the session key among
-   them, reach only the serving container, which runs its image's own command
-   ([#576](https://github.com/EmpoweredHouse/eh-os/issues/576)), so reading them takes an image of
-   its own, with which the workload can also read the key its application signs people in with.
+   ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)). The migrations no longer get the
+   secrets, which reach only the serving container, running its image's own command
+   ([#576](https://github.com/EmpoweredHouse/eh-os/issues/576)); but it chooses that container's
+   variables and their values, so nothing shows that the secrets need an image of its own either
+   ([#644](https://github.com/EmpoweredHouse/eh-os/issues/644)). With an image of its own, the
+   workload can also read the key its application signs people in with.
 3. **Every log, and lines in any.** It reads every application's logs and adds lines to any of
    them, OpenBao's audit among them; by adding enough it pushes the oldest out, since the store
    drops the oldest days when its disk fills

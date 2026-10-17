@@ -136,9 +136,14 @@ defmodule Ehos.Operator.WorkloadTest do
       assert {:secret, %{"name" => "ehos-role-ehos-ledger-production-app"}} =
                variables(container(deployment))["DATABASE_URL"]
 
-      # Otherwise the same, but for the session key, which the migration is not given (#576).
-      assert Map.drop(variables(migration(deployment)), ["DATABASE_URL", "SECRET_KEY_BASE"]) ==
-               Map.drop(variables(container(deployment)), ["DATABASE_URL", "SECRET_KEY_BASE"])
+      # Otherwise the same, but for the session key and the endpoint's switch, which the migration
+      # is not given (#576).
+      serving_only = ["DATABASE_URL", "SECRET_KEY_BASE", "PHX_SERVER"]
+
+      assert Map.drop(variables(migration(deployment)), serving_only) ==
+               Map.drop(variables(container(deployment)), serving_only)
+
+      refute Map.has_key?(variables(migration(deployment)), "PHX_SERVER")
     end
 
     # #576: a migration or a seed that writes its environment to the logs writes no secret of the
@@ -202,9 +207,11 @@ defmodule Ehos.Operator.WorkloadTest do
       assert variables["EHOS_SIGN_IN_IDLE"] == "1209600"
     end
 
-    # #586: every container of the pod writes to the one scratch volume, on the node's disk, at
-    # most the installation's size; the chart's 512Mi unless it says otherwise.
-    test "mount a /tmp of at most the installation's size into every container" do
+    # #586: every container of the pod writes to a scratch volume on the node's disk, at most the
+    # installation's size; the chart's 512Mi unless it says otherwise. #576: the migration and the
+    # seed share one of their own, so nothing they leave in /tmp is what the serving container,
+    # which holds the secrets, finds there.
+    test "mount a /tmp of at most the installation's size, the serving container's its own" do
       assert %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => "512Mi"}} in pod(deployment())[
                "volumes"
              ]
@@ -218,11 +225,25 @@ defmodule Ehos.Operator.WorkloadTest do
         )
 
       assert %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => "1Gi"}} in pod["volumes"]
+      assert %{"name" => "init-tmp", "emptyDir" => %{"sizeLimit" => "1Gi"}} in pod["volumes"]
       assert Enum.map(pod["initContainers"], & &1["name"]) == ["migrate", "seed"]
 
-      for container <- pod["initContainers"] ++ pod["containers"] do
-        assert %{"name" => "tmp", "mountPath" => "/tmp"} in container["volumeMounts"]
+      for container <- pod["initContainers"] do
+        assert [%{"name" => "init-tmp"}] =
+                 Enum.filter(container["volumeMounts"], &(&1["mountPath"] == "/tmp"))
       end
+
+      assert [%{"name" => "tmp"}] =
+               Enum.filter(
+                 container(%{"spec" => %{"template" => %{"spec" => pod}}})["volumeMounts"],
+                 &(&1["mountPath"] == "/tmp")
+               )
+
+      # A workload with neither runs no init container, and has no volume for them.
+      refute Enum.any?(
+               pod(deployment(%{"data" => nil, "migrate" => nil}))["volumes"],
+               &(&1["name"] == "init-tmp")
+             )
     end
 
     test "name no EHOS_CA_FILE when the installation's CA is not its own, and mount none" do

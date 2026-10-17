@@ -119,6 +119,7 @@ defmodule Ehos.Operator.Workload do
   # #576: what the migration and the seed are given as `SECRET_KEY_BASE`, the same everywhere and
   # no key: the configuration `phx.new` writes raises at boot without one, and they seal nothing.
   @no_key_base "not-a-key-ehos-gives-migrations-and-seeds-no-session-key-see-eh-os-issue-576"
+  @init_tmp "init-tmp"
 
   @doc """
   The workload an `EhosDeployment`, as the API server returned it, asks for: `{:ok, workload}`,
@@ -677,7 +678,7 @@ defmodule Ehos.Operator.Workload do
       "command" => command,
       "env" => env(workload, settings, :owner) ++ variables,
       "securityContext" => container_security(),
-      "volumeMounts" => mounts(workload, settings)
+      "volumeMounts" => mounts(workload, settings, @init_tmp)
     }
   end
 
@@ -706,7 +707,7 @@ defmodule Ehos.Operator.Workload do
       "startupProbe" =>
         probe(health.live, health.port, %{"periodSeconds" => 2, "failureThreshold" => 60}),
       "securityContext" => container_security(),
-      "volumeMounts" => mounts(workload, settings) ++ sign_in_mount(workload)
+      "volumeMounts" => mounts(workload, settings, "tmp") ++ sign_in_mount(workload)
     }
   end
 
@@ -759,14 +760,17 @@ defmodule Ehos.Operator.Workload do
     ] ++
       if(settings.ehos_ca, do: [value("EHOS_CA_FILE", @ca_dir <> "/ca.crt")], else: []) ++
       phx_host(workload, settings) ++
-      [
-        value("PHX_SERVER", "true"),
-        key_base(workload, role)
-      ] ++
+      server(role) ++
+      [key_base(workload, role)] ++
       database(workload.binding, role) ++
       sign_in_limits(settings) ++
       client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload, role)
   end
+
+  # D-56: what a release made by `mix phx.gen.release` needs to start its endpoint, which only the
+  # serving container does (#576).
+  defp server(:app), do: [value("PHX_SERVER", "true")]
+  defp server(_role), do: []
 
   defp key_base(workload, :app),
     do: secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
@@ -874,8 +878,11 @@ defmodule Ehos.Operator.Workload do
   defp secret(name, secret, key),
     do: %{"name" => name, "valueFrom" => %{"secretKeyRef" => %{"name" => secret, "key" => key}}}
 
-  defp mounts(workload, settings) do
-    [%{"name" => "tmp", "mountPath" => "/tmp"}] ++
+  # #576: the migration and the seed write to a /tmp of their own, so nothing they leave there is
+  # read by the serving container, which holds the secrets, and nothing it leaves is read by them
+  # when the pod's sandbox starts again.
+  defp mounts(workload, settings, scratch) do
+    [%{"name" => scratch, "mountPath" => "/tmp"}] ++
       if(settings.ehos_ca,
         do: [%{"name" => "ehos-ca", "mountPath" => @ca_dir, "readOnly" => true}],
         else: []
@@ -889,6 +896,10 @@ defmodule Ehos.Operator.Workload do
   # The CAs' certificates are the ConfigMaps trust-manager copies into every environment (D-59).
   defp volumes(workload, settings) do
     [Environment.tmp_volume(settings)] ++
+      if(workload.migrate != [] or workload.seed != nil,
+        do: [Environment.tmp_volume(settings, @init_tmp)],
+        else: []
+      ) ++
       if(settings.ehos_ca,
         do: [%{"name" => "ehos-ca", "configMap" => %{"name" => "ehos-ca"}}],
         else: []
