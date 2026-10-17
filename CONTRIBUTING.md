@@ -263,10 +263,11 @@ checks the workflows (`actionlint`, `zizmor`).
 
 ## The console, the API and `ehosctl`
 
-What a person does through the console or EHOS's API, they do through `ehosctl` too, which also
-makes a server and installs and upgrades EHOS outside the API
+A person does the same things through the console, EHOS's API and `ehosctl`'s governed plane
 ([D-87](docs/adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
-A change that gives one of them something new considers the others in the same session:
+Its platform plane, which makes a server and installs and upgrades EHOS, has no counterpart in
+either. A change that gives one of the three something new considers the others in the same
+session:
 
 - a new action in the console gets its route in the API, through the same function;
 - a new or changed route of `/api/v1` gets its `ehosctl` command, as a pull request in ehos-tools,
