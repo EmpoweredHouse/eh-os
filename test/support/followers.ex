@@ -18,7 +18,7 @@ defmodule Ehos.Followers do
     for {follower, _value} <- Registry.lookup(Ehos.Telemetry.Followers, principal_id) do
       ref = Process.monitor(follower)
       :ok = Telemetry.unfollow(follower)
-      assert_receive {:DOWN, ^ref, :process, ^follower, _reason}, 2_000
+      _down = assert_receive {:DOWN, ^ref, :process, ^follower, _reason}, 2_000
     end
 
     :ok
