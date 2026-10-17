@@ -320,10 +320,6 @@ given it as EHOS_ISSUER (D-56).
 {{- end -}}
 
 {{/*
-What every Ingress the operator makes for an application carries (D-62), as JSON. A missing value,
-under `--reuse-values` from before it existed, is no class, no annotation and no certificate.
-*/}}
-{{/*
 Whether a value is a Kubernetes object name that is a DNS subdomain (IsDNS1123Subdomain), as a
 Secret's and an IngressClass's are: lowercase alphanumerics, '-' and '.', each part between dots
 starting and ending with an alphanumeric, at most 253 characters. "true" or "".
@@ -333,19 +329,45 @@ starting and ending with an alphanumeric, at most 253 characters. "true" or "".
 {{- if and (le (len $name) 253) (regexMatch `^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$` $name) -}}true{{- end -}}
 {{- end -}}
 
+{{/*
+What every Ingress the operator makes for an application carries (D-62), as JSON. A missing value,
+under `--reuse-values` from before it existed, is no class, no annotation and no certificate.
+Where TLS ends at these Ingresses and `httpsOnly` holds (#578), the installer's annotations gain
+Traefik's: the TLS entrypoint alone, and HSTS ahead of any middlewares the installer names.
+*/}}
 {{- define "ehos.applicationIngress" -}}
 {{- $ingress := (.Values.environments | default dict).ingress | default dict -}}
 {{- $class := $ingress.className | default "" | toString -}}
 {{- if and $class (not (include "ehos.dnsSubdomain" $class)) -}}
 {{- fail (printf "environments.ingress.className: %q is not a class name: a DNS subdomain of at most 253 characters" $class) -}}
 {{- end -}}
-{{- $annotations := $ingress.annotations | default dict -}}
+{{- $annotations := deepCopy ($ingress.annotations | default dict) -}}
 {{- range $key, $value := $annotations -}}
 {{- if not (kindIs "string" $value) -}}
 {{- fail (printf "environments.ingress.annotations.%s must be a string" $key) -}}
 {{- end -}}
 {{- end -}}
+{{- if include "ehos.applicationHttpsOnly" . -}}
+{{- $_ := set $annotations "traefik.ingress.kubernetes.io/router.entrypoints" "websecure" -}}
+{{- $_ := set $annotations "traefik.ingress.kubernetes.io/router.tls" "true" -}}
+{{- $key := "traefik.ingress.kubernetes.io/router.middlewares" -}}
+{{- $hsts := printf "%s-%s@kubernetescrd" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "application-hsts")) -}}
+{{- $_ := set $annotations $key (compact (list $hsts (get $annotations $key)) | join ",") -}}
+{{- end -}}
 {{- toJson (dict "className" $class "annotations" $annotations "tls" (eq ($ingress.tls | toString) "true")) -}}
+{{- end -}}
+
+{{/*
+Whether application addresses answer on HTTPS alone (#578): TLS ends at the Ingresses the operator
+makes (`environments.ingress.tls`) and `environments.ingress.httpsOnly` is not `false`; a missing
+value, under `--reuse-values` from before it existed, holds. "true" or "".
+*/}}
+{{- define "ehos.applicationHttpsOnly" -}}
+{{- $ingress := (.Values.environments | default dict).ingress | default dict -}}
+{{- if and (hasKey $ingress "httpsOnly") (not (kindIs "invalid" $ingress.httpsOnly)) (not (kindIs "bool" $ingress.httpsOnly)) -}}
+{{- fail "environments.ingress.httpsOnly must be true or false" -}}
+{{- end -}}
+{{- if and (eq ($ingress.tls | toString) "true") (ne ($ingress.httpsOnly | toString) "false") -}}true{{- end -}}
 {{- end -}}
 
 {{/*

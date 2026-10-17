@@ -207,7 +207,7 @@ tests:
           pattern: '"issuer":"https://ehos.localhost:8443"'
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
-          pattern: '"ingress":\{"annotations":\{"cert-manager.io/cluster-issuer":"ehos-local-ca"\},"className":"traefik","tls":true\}'
+          pattern: '"ingress":\{"annotations":\{"cert-manager.io/cluster-issuer":"ehos-local-ca",.*"traefik.ingress.kubernetes.io/router.entrypoints":"websecure".*\},"className":"traefik","tls":true\}'
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
           pattern: '"ehosCa":true'

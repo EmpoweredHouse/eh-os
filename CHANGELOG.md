@@ -21,6 +21,20 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- Every application's public address answers on HTTPS alone where TLS ends at its Ingress
+  (`environments.ingress.tls`, which the installer sets): plain HTTP to it, or to any name under
+  `governance.host`, is redirected to HTTPS (301, or 308 for any method but GET), and every answer
+  carries HSTS for a year, whatever the application sends. Until now plain HTTP on port 80 reached
+  the application, which redirected it and sent HSTS only if it did so itself, as the template's
+  `force_ssl` does. The chart gives every Ingress the operator makes Traefik's
+  `websecure` entrypoint alone and an HSTS middleware in `ehos-system`, and adds a route on `web`
+  that redirects; the operator's admission policy holds the Ingresses to the new annotations. The
+  operator re-applies each application's Ingress after the upgrade, in that deployment's next pass
+  that gets as far as its addresses; until then its address still answers plain HTTP. A proxy or
+  CDN in front that reaches Traefik over plain HTTP while `environments.ingress.tls` is `true` is
+  now redirected without end, and must reach it over HTTPS. With an ingress controller other than
+  Traefik, set the new `environments.ingress.httpsOnly` to `false`, and have that controller
+  redirect and send HSTS itself (#578).
 - Approving, requesting, refusing and withdrawing a promotion, deploying, and setting and deleting a
   secret, in the console and through the API, and issuing a credential in the console wait for a
   role binding being removed at the same instant, and are then refused, as sign-in already did; a

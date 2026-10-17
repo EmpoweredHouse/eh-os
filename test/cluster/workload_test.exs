@@ -193,39 +193,42 @@ defmodule Ehos.Cluster.WorkloadTest do
     env_namespace: ns,
     host: host
   } do
-    await("the certificate for #{host} was not issued", 90, fn ->
-      match?(
-        {"True" <> _, 0},
-        kubectl([
-          "-n",
-          ns,
-          "get",
-          "certificate",
-          "ehos-tls-probe",
-          "-o",
-          ~s|jsonpath={.status.conditions[?(@.type=="Ready")].status}|
-        ])
-      )
-    end)
-
     # Any answer at all means the handshake verified the host's certificate against the CA: the
-    # workload itself never becomes ready, so Traefik has no endpoint to send it to. Traefik serves
-    # its own certificate for a moment after the Secret appears, until it reads it.
-    call = fn ->
-      Req.get("https://127.0.0.1:#{cluster().https_port}/",
-        headers: [host: host],
-        connect_options: [hostname: host, transport_opts: [cacertfile: ca_file()]],
-        retry: false,
-        receive_timeout: 5_000
-      )
-    end
+    # workload itself never becomes ready, so Traefik has no endpoint to send it to.
+    assert {:ok, %Req.Response{}} = over_https(ns, host)
+  end
 
-    Enum.find_value(1..30, fn attempt ->
-      if attempt > 1, do: Process.sleep(1_000)
-      match?({:ok, _response}, call.())
-    end)
+  # #578: Traefik serves an Ingress on every entrypoint unless it names one. The route names the
+  # TLS one alone, so plain HTTP to the address reaches only EHOS's redirect, and over HTTPS the
+  # answer carries HSTS, Traefik's own 503 included, whatever the application sends.
+  test "the route's address answers plain HTTP only with a redirect to HTTPS, and sends HSTS", %{
+    env_namespace: ns,
+    host: host,
+    dir: dir
+  } do
+    # Traefik has loaded the route first: until then the redirect answers for any name, and would
+    # for a route still served on port 80 too.
+    assert {:ok, %Req.Response{} = answer} = over_https(ns, host)
+    assert Req.Response.get_header(answer, "strict-transport-security") == ["max-age=31536000"]
 
-    assert {:ok, %Req.Response{}} = call.()
+    request = "GET /form?next=1 HTTP/1.1\\r\\nHost: #{host}\\r\\nConnection: close\\r\\n\\r\\n"
+
+    response =
+      in_pod("default", "plain-http", dir, """
+      exec 3<>/dev/tcp/$(getent ahostsv4 #{host} | head -1 | cut -d' ' -f1)/80
+      printf '#{request}' >&3
+      timeout 5 cat <&3
+      """)
+
+    # A container's log keeps the lines, not their carriage returns; kubectl's warnings may come
+    # before them.
+    assert [status | headers] =
+             response
+             |> String.split(["\r\n", "\n"])
+             |> Enum.drop_while(&(not String.starts_with?(&1, "HTTP/")))
+
+    assert status == "HTTP/1.1 301 Moved Permanently"
+    assert "Location: https://#{host}/form?next=1" in headers
   end
 
   @tag evidence: "D-62"
@@ -312,9 +315,53 @@ defmodule Ehos.Cluster.WorkloadTest do
     end)
   end
 
+  # A GET of the route's address over HTTPS from this machine, once its certificate is issued.
+  # Traefik serves its own certificate for a moment after the Secret appears, until it reads it.
+  defp over_https(ns, host) do
+    await("the certificate for #{host} was not issued", 90, fn ->
+      match?(
+        {"True" <> _, 0},
+        kubectl([
+          "-n",
+          ns,
+          "get",
+          "certificate",
+          "ehos-tls-probe",
+          "-o",
+          ~s|jsonpath={.status.conditions[?(@.type=="Ready")].status}|
+        ])
+      )
+    end)
+
+    call = fn ->
+      Req.get("https://127.0.0.1:#{cluster().https_port}/",
+        headers: [host: host],
+        connect_options: [hostname: host, transport_opts: [cacertfile: ca_file()]],
+        retry: false,
+        receive_timeout: 5_000
+      )
+    end
+
+    # The first answer, or the last attempt's error when none answers.
+    Enum.reduce_while(1..30, nil, fn attempt, _failed ->
+      if attempt > 1, do: Process.sleep(1_000)
+
+      case call.() do
+        {:ok, _response} = answered -> {:halt, answered}
+        failed -> {:cont, failed}
+      end
+    end)
+  end
+
   # What `name` resolves to from a pod in `ns`, by the cluster's DNS: EHOS's own image has getent,
   # which asks DNS, where curl would resolve *.localhost to loopback itself.
   defp resolve(ns, name, dir) do
+    in_pod(ns, "resolve", dir, "getent ahostsv4 #{name} | head -1 | cut -d' ' -f1; true")
+    |> last_line()
+  end
+
+  # What `script` prints, run by bash in EHOS's own image, restricted, in a pod in `ns`.
+  defp in_pod(ns, prefix, dir, script) do
     image =
       kubectl!([
         "-n",
@@ -327,7 +374,7 @@ defmodule Ehos.Cluster.WorkloadTest do
       ])
       |> last_line()
 
-    pod = "resolve-#{System.unique_integer([:positive])}"
+    pod = "#{prefix}-#{System.unique_integer([:positive])}"
 
     manifest = %{
       "apiVersion" => "v1",
@@ -343,9 +390,9 @@ defmodule Ehos.Cluster.WorkloadTest do
         },
         "containers" => [
           %{
-            "name" => "resolve",
+            "name" => prefix,
             "image" => image,
-            "command" => ["bash", "-c", "getent ahostsv4 #{name} | head -1 | cut -d' ' -f1; true"],
+            "command" => ["bash", "-c", script],
             "securityContext" => %{
               "allowPrivilegeEscalation" => false,
               "capabilities" => %{"drop" => ["ALL"]}
@@ -363,8 +410,8 @@ defmodule Ehos.Cluster.WorkloadTest do
       |> Kernel.in(["Succeeded", "Failed"])
     end)
 
-    address = kubectl!(["-n", ns, "logs", pod]) |> last_line()
+    output = kubectl!(["-n", ns, "logs", pod])
     _deleted = kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
-    address
+    output
   end
 end
