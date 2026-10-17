@@ -370,7 +370,8 @@ still tests the same installation code through `mix ehos.cluster`.
 
 ## Stage 14 · Reaching an application's data through EHOS
 
-*Needs Stage 7 and Stage 8's secrets.*
+*Planned in [stage-14-reaching-an-applications-data-through-ehos.md](plans/stage-14-reaching-an-applications-data-through-ehos.md).
+Needs Stage 7 and Stage 8's secrets.*
 
 **What it is for.** To let a person open a session on an application's database, or a tunnel to its
 port, as EHOS decides from their roles, instead of with whoever's kubeconfig
