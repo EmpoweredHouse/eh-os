@@ -15,6 +15,30 @@ defmodule Ehos.SignIn.ClientTest do
   describe "a workload's limits as the chart gives them (D-113)" do
     @describetag evidence: "D-113"
 
+    test "are read from the environment, both or neither, and refused otherwise" do
+      assert Client.from_env!(%{"OTHER" => "x"}) == []
+
+      assert Client.from_env!(%{
+               "EHOS_SIGN_IN_ABSOLUTE" => "43200",
+               "EHOS_SIGN_IN_IDLE" => "3600"
+             }) == [workload_limits: %{absolute: 43_200, idle: 3_600}]
+
+      for env <- [%{"EHOS_SIGN_IN_ABSOLUTE" => "43200"}, %{"EHOS_SIGN_IN_IDLE" => "3600"}] do
+        assert_raise ArgumentError, ~r/set together or not at all/, fn ->
+          Client.from_env!(env)
+        end
+      end
+
+      assert_raise ArgumentError,
+                   ~r/EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: the idle limit \(7200 s\) is longer/,
+                   fn ->
+                     Client.from_env!(%{
+                       "EHOS_SIGN_IN_ABSOLUTE" => "3600",
+                       "EHOS_SIGN_IN_IDLE" => "7200"
+                     })
+                   end
+    end
+
     test "are read as whole seconds, idle at most absolute" do
       assert Client.workload_limits("43200", "3600") == {:ok, %{absolute: 43_200, idle: 3_600}}
       assert Client.workload_limits("3600", "3600") == {:ok, %{absolute: 3_600, idle: 3_600}}

@@ -96,6 +96,41 @@ defmodule Ehos.SignIn.Client do
       |> Keyword.get(:workload_limits, @workload_limits)
 
   @doc """
+  The configuration `config/runtime.exs` gives this module from the environment `env`
+  (`System.get_env/0`'s map): `workload_limits:` from `EHOS_SIGN_IN_ABSOLUTE` and
+  `EHOS_SIGN_IN_IDLE` (D-113), which the chart gives the governance server alone, or nothing when
+  neither is set, so D-66's limits hold.
+
+  Raises `ArgumentError` when only one is set or either cannot be read, so the server stops rather
+  than leave D-66's limits in force unnoticed.
+
+      iex> Ehos.SignIn.Client.from_env!(%{})
+      []
+      iex> Ehos.SignIn.Client.from_env!(%{"EHOS_SIGN_IN_ABSOLUTE" => "2592000", "EHOS_SIGN_IN_IDLE" => "86400"})
+      [workload_limits: %{absolute: 2_592_000, idle: 86_400}]
+  """
+  @spec from_env!(%{String.t() => String.t()}) :: keyword()
+  def from_env!(env) do
+    case {env["EHOS_SIGN_IN_ABSOLUTE"], env["EHOS_SIGN_IN_IDLE"]} do
+      {nil, nil} ->
+        []
+
+      {absolute, idle} when is_binary(absolute) and is_binary(idle) ->
+        case workload_limits(absolute, idle) do
+          {:ok, limits} ->
+            [workload_limits: limits]
+
+          {:error, message} ->
+            raise ArgumentError, "EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: #{message}"
+        end
+
+      _one ->
+        raise ArgumentError,
+              "EHOS_SIGN_IN_ABSOLUTE and EHOS_SIGN_IN_IDLE are set together or not at all"
+    end
+  end
+
+  @doc """
   A workload's limits as the chart gives them (D-113), `EHOS_SIGN_IN_ABSOLUTE` and
   `EHOS_SIGN_IN_IDLE`: whole seconds, each at least a minute and at most 366 days, `idle` at most
   `absolute`. The error says what is wrong, for the governance plane to stop with.
