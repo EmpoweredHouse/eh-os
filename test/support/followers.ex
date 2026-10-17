@@ -12,14 +12,14 @@ defmodule Ehos.Followers do
   @doc """
   Lets go of every follower `principal_id` has, and waits for each to go. A follower stops
   between its callbacks, so none is stopped in the middle of a write; one still asking its store
-  stops once the store answers or `answer_within` has passed, so that is how long this waits, and
-  a second more.
+  stops once the store answers or `answer_within` has passed, then writes its record, so this waits
+  that long, at least a second, and a second more for the record.
   """
   @spec let_go(Ecto.UUID.t()) :: :ok
   def let_go(principal_id) do
     # As the follower reads it, with its own default of ten seconds.
     answer_within = Application.get_env(:ehos, Telemetry.Follower, [])[:answer_within] || 10_000
-    wait = answer_within + 1_000
+    wait = max(answer_within, 1_000) + 1_000
 
     for {follower, _value} <- Registry.lookup(Ehos.Telemetry.Followers, principal_id) do
       ref = Process.monitor(follower)
