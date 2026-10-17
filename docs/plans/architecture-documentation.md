@@ -23,19 +23,18 @@ opened when the step starts. Everything the track opens goes under the
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☑ merged on 17 October 2026 (`47fbf03b`, `97ee9e68`, `8788d356`); D-115 accepted | [#590](https://github.com/EmpoweredHouse/eh-os/issues/590); PRs #591, #592, #595; follow-ups #596, EmpoweredHouse/ehos-tools#263, EmpoweredHouse/ehos-tools#264, EmpoweredHouse/eh-os-contract#344, EmpoweredHouse/eh-os-contract#345 |
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ◐ the skill merged and tagged `ehos-dev-v0.5.0` on 17 October 2026; waiting for the first record written with it | [#598](https://github.com/EmpoweredHouse/eh-os/issues/598); PRs #599, #600, EmpoweredHouse/ehos-tools#269, EmpoweredHouse/ehos-tools#270, EmpoweredHouse/eh-os-contract#350 |
-| 12 · The checks hold more of the pages: generated concept lines, coverage both ways, what fails | ◐ started on 17 October 2026 | [#603](https://github.com/EmpoweredHouse/eh-os/issues/603) |
+| 12 · The checks hold more of the pages: generated concept lines, coverage both ways, what fails | ☑ merged on 17 October 2026 (`28c4dccb`); closes #601 | [#603](https://github.com/EmpoweredHouse/eh-os/issues/603); PR #608; follow-ups #605, #606, #607, EmpoweredHouse/ehos-tools#272 |
 
-**Current:** step 9 is done: the old architecture document is retired and every link into it opens
-the page that now holds its material; the checks refuse a Mermaid block anywhere in `docs/`;
-`adr/README.md` is the one index of records, with an area column; the reference pages say what
-holds; and D-115 corrects four records on what a compromised governance plane reaches. Removing the
-old `/api` prefix waits for eh-os-contract (#596).
+**Current:** step 12 is done: each concept's badge, records and gaps are written once, in
+`maturity.yml`, and generated onto its page and its area's table; `mix ehos.gen.diagrams --check`
+fails an accepted record or an open gap that no concept cites, unless the index marks the record
+`Not architecture`; and `CONTRIBUTING.md` says, per kind of change, what to write and what fails
+without it.
 
-**Next:** step 12, the checks holding more of the pages (#601). Step 11 (#598) ends with the first
-record written with `ehos-dev:architecture`, now that each repository's `ref` names
-`ehos-dev-v0.5.0`. Step 10, the
-reading test, needs two readers who were not in the room, one of them not technical, whom the user
-brings.
+**Next:** the track's follow-ups, each a small pull request: #602 (`graph.v1` in EHOS's
+console), the three from step 12's review (#605, #606, #607), and the security ones. Step 11 (#598) ends with the first
+record written with `ehos-dev:architecture`. Step 10, the reading test, needs two readers who were
+not in the room, one of them not technical, whom the user brings.
 
 ## Context
 
