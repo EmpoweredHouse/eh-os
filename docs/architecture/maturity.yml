@@ -283,9 +283,8 @@ concepts:
   data-sessions:
     area: operation
     title: Reaching an application's data
-    badge: planned
+    badge: decided
     records: [D-116]
-    plans: [stage-14-reaching-an-applications-data-through-ehos.md]
   certificates:
     area: operation
     title: Certificates inside an installation
