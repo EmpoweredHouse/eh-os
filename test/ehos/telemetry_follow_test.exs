@@ -253,6 +253,8 @@ defmodule Ehos.TelemetryFollowTest do
              from e in Event,
                where: e.action == "telemetry.read" and e.reason == "too_many_tails"
            )
+
+    :ok = Ehos.Followers.let_go(c.reader.person.id)
   end
 
   test "are refused, and recorded, where reading is", c do
