@@ -104,7 +104,7 @@ here has. → **[D-03](ADR.md#d-03)**.
 **Still open, and it is a founder question rather than a gap.** No user job in
 [VISION.md](VISION.md#users-and-jobs) requires stream history. Either someone asked for
 [REQ-13](REQUIREMENTS.md#req-13) and needed something specific, or "EDA 2.0" is positioning that
-should be reworded rather than built. See [`DECISIONS.md` Q-3](DECISIONS.md#q-3).
+should be reworded rather than built. See [`DECISIONS.md` Q-3](archive/DECISIONS.md#q-3).
 
 ### A-04 · Tenant, environment and organization are conflated
 
@@ -322,8 +322,8 @@ These change the architecture and belong to the founder.
 | --- | --- | --- | --- |
 | ~~F-1~~ | ~~Is PNS the core, or a separate product behind a seam?~~ Resolved: the question was wrongly framed. |  | See A-12 |
 | F-2 | **Scope of v1: target model, minimal implementation.** | Determines whether the first release is one application on one Postgres or a container platform. | Minimal: first working process at a client in months, platform layers added when the pilot demands them. Full platform: no client-visible result until the runtime is done. *Proceeding on: minimal.* |
-| ~~F-3~~ | ~~What "EDA 2.0" promises about retained history.~~ Resolved: no data product, no archive; see A-03. What remains is why [REQ-13](REQUIREMENTS.md#req-13) exists at all → [`DECISIONS.md` Q-3](DECISIONS.md#q-3) |  |  |
-| ~~F-4~~ | ~~The Shugyo UX dependency.~~ Wrongly framed: Shugyo is a sibling product, not an external vendor. What remains is whether it is the business-facing surface → [`DECISIONS.md` Q-2](DECISIONS.md#q-2), and a CLI question → [`DECISIONS.md` Q-4](DECISIONS.md#q-4) |  |  |
+| ~~F-3~~ | ~~What "EDA 2.0" promises about retained history.~~ Resolved: no data product, no archive; see A-03. What remains is why [REQ-13](REQUIREMENTS.md#req-13) exists at all → [`DECISIONS.md` Q-3](archive/DECISIONS.md#q-3) |  |  |
+| ~~F-4~~ | ~~The Shugyo UX dependency.~~ Wrongly framed: Shugyo is a sibling product, not an external vendor. What remains is whether it is the business-facing surface → [`DECISIONS.md` Q-2](archive/DECISIONS.md#q-2), and a CLI question → [`DECISIONS.md` Q-4](archive/DECISIONS.md#q-4) |  |  |
 | ~~F-5~~ | ~~Open-source boundary; product business or services differentiator.~~ Resolved in the founder review against the proposal. It is a product business: Community open, Enterprise paid and a fork of Community, subscription revenue, delivery through a partner network. The line runs through cross-application consistency, see [D-20](ADR.md#d-20). Enterprise customers receive source, which is not open source and needs its own licence. |  |  |
 | F-6 | **Licence, trademark, and first of all the name.** Apache 2.0 suits Community; Enterprise needs a source-available licence forbidding redistribution. Undecided beneath that: whether generated code belongs to the client (yes, per the founder review), the reference catalogue's terms, contributor provenance, and the product's name. EHOS, EHS, e-HOS and HOST are all in circulation, and nothing can be registered before one is chosen. `EmpoweredHouse/eh-os` still has no LICENSE file. | Needs a lawyer before the first client contract. |  |
 
@@ -336,5 +336,5 @@ checkout.
 
 ## Sentences for the founder to accept or reject
 
-Collected in [DECISIONS.md](DECISIONS.md): one page for the review meeting. Kept there rather
+Collected in [DECISIONS.md](archive/DECISIONS.md): one page for the review meeting. Kept there rather
 than duplicated here, so there is one editable version of each proposition.

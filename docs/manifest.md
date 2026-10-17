@@ -9,16 +9,17 @@ it offers, so it also says what its workload needs, what it serves and where it 
 generator writes against, and what EHOS checks. The rules for the digest are in
 [D-38](adr/0038-manifest-schema-and-digest.md) and D-52.
 
-`eh-os-contract` generates the manifest from an application's contracts, and for v2 from its
-`ehos.yaml` too, in the application's CI. Until it does, a manifest written by hand against this
-page is equally valid: EHOS validates the document, not who wrote it.
+`eh-os-contract` generates the manifest from an application's contracts, and from v2 from its
+`ehos.yaml` too, in the application's CI (`mix eh_os_contract.manifest`). A manifest written by
+hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
-Both versions are accepted. A v1 registers an application as it always has; only a v2 can be
-deployed, since a v1 says nothing about the workload.
+All four versions are accepted. A v1 registers an application as it always has; a v2 or later can
+also be deployed, since a v1 says nothing about the workload. A v3 is a v2 that may carry an
+`ehos.yaml/v3`, and a v4 one that may carry an `ehos.yaml/v4`.
 
 ## Submitting one
 
-In Stage 4 a manifest is uploaded in the console, at **Applications**, or sent to EHOS's API.
+A manifest is uploaded in the console, at **Applications**, or sent to EHOS's API.
 Either needs `ehos.application.register`: at the whole platform for an application EHOS does not
 know yet, which the submission creates, and for the application when it exists. A document whose
 digest the application already has creates nothing.
@@ -54,7 +55,7 @@ console does ([versions-api.md](versions-api.md)).
 
 ## Deploying with one
 
-From Stage 5 an `ehos.manifest/v2` or later goes with an image to an environment in one decision, a
+An `ehos.manifest/v2` or later goes with an image to an environment in one decision, a
 deployment ([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). A production
 environment is refused, `promotion_required`: production is reached only by promoting a candidate
 deployed elsewhere ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [promotions-api.md](promotions-api.md)). It needs
@@ -193,8 +194,9 @@ the path of the value, such as `serves[0].port: must be an integer from 1024 to 
 EHOS's definition of v2 (`Ehos.Applications.Manifest.V2`): it either asks the environment for
 something to run with, or names a capability or a subscription, which puts it in the authority form
 below. `ehos.yaml`'s own keys are all of the first kind. A key the contract adds is marked before
-EHOS accepts it; `consumes`, if [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)
-is accepted, would be the first of the second kind. A test fails while a key of any `ehos.yaml`
+EHOS accepts it; a subscription to another application's facts, if
+[D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) is accepted, would be the first of
+the second kind (D-41 calls it `consumes`; eh-os-contract, since 0.3.0, `subscribe`). A test fails while a key of any `ehos.yaml`
 version is unmarked.
 
 | Key of `needs` | Comes from | In the authority form |
@@ -306,8 +308,7 @@ and validate it.
 
 Its digest is `sha256:44724a0ab510fd27cfea9a20386ab729e9fb0c0733feb53bacdd93c66460af38`.
 
-The v2 manifest of `ledger`, the first client application, written by hand until `eh-os-contract`
-generates it. Its offers are those of Stage 4's `ledger`, and the rest is its `ehos.yaml`. EHOS's
+The v2 manifest of `ledger`, the first client application, written by hand. Its offers are those of Stage 4's `ledger`, and the rest is its `ehos.yaml`. EHOS's
 tests read this block too, and it is `test/support/fixtures/manifests/ledger.v2.json`.
 
 ```json

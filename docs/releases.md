@@ -17,6 +17,8 @@ it is CI's.
 | `ehosctl` | ehos-tools | `vX.Y.Z`, as mise resolves it | `packages/ehosctl/CHANGELOG.md` | yes |
 | `ehos_app` | ehos-tools | `ehos_app-vX.Y.Z` | `packages/ehos_app/CHANGELOG.md` | no |
 | `ehos_design` | ehos-tools | `ehos_design-vX.Y.Z` | `packages/ehos_design/CHANGELOG.md` | no |
+| `ehos_platform` | ehos-tools | `ehos_platform-vX.Y.Z` | `packages/ehos_platform/CHANGELOG.md` | no |
+| The `ehos-dev` and `ehos-app` Claude Code plugins | ehos-tools | `ehos-dev-vX.Y.Z`, `ehos-app-vX.Y.Z`, with no GitHub release | none: each plugin's version is in its `plugin.json`, raised in the pull request that changes it | — |
 | `eh_os_contract` and its packages | eh-os-contract | `vX.Y.Z`, following the engine's version; each package keeps its own | each package's `CHANGELOG.md` | yes |
 
 eh-os-contract's packages are released together, from one commit, but each keeps its own version:
@@ -123,7 +125,7 @@ documents already are, `<name>/v<N>`:
 | Interface | What it is | Produced by | Accepted by |
 | --- | --- | --- | --- |
 | `ehos.api` | EHOS's API | `ehos` | `ehosctl`, a workload reading the people |
-| `ehos.yaml` | An application's `ehos.yaml` ([ehos-yaml.md](ehos-yaml.md)) | `ehos_app`'s template | `ehos` |
+| `ehos.yaml` | An application's `ehos.yaml` ([ehos-yaml.md](ehos-yaml.md)) | `ehos_app`'s template | `ehos`, and `eh_os_contract_auth`, which carries it into the manifest |
 | `ehos.manifest` | An application's manifest ([manifest.md](manifest.md)) | `eh_os_contract` | `ehos` |
 | `ehos.credential` | The credential EHOS issues (D-33) | `ehos` | `eh_os_contract_auth` |
 | `eh_os_contract.api` | An application's routes, `/api/commands\|records\|queries/<app>.<name>` | `eh_os_contract` | `ehosctl call` |
@@ -173,7 +175,7 @@ Every release carries `release.json`, schema `ehos.release/v1`. A field is only 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `schema` | string | `ehos.release/v1` |
-| `component` | string | `ehos`, `ehosctl`, `ehos_app`, `ehos_design` or `eh_os_contract` |
+| `component` | string | `ehos`, `ehosctl`, `ehos_app`, `ehos_design`, `ehos_platform` or `eh_os_contract` |
 | `version` | string | the release's version, equal to its tag's |
 | `commit` | string | the commit the tag names |
 | `produces` | list of strings | the interfaces it produces, `<name>/v<N>` |

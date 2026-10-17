@@ -126,7 +126,7 @@ agreed and recorded keeps standing, only what needs a decision stops.
 | ID | Failure | Asserted behaviour |
 | --- | --- | --- |
 | FM-11 | Governance plane down | Applications serve; credentials verified locally; nothing new deployed, granted or created |
-| FM-12 | Governance plane returns | Desired and actual state reconcile. **Not designed** ([G-20](ADR.md#g-20)); recorded as blocked, not skipped |
+| FM-12 | Governance plane returns | Desired and actual state reconcile. Designed for deployments by [D-65](adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md): the operator keeps what EHOS's objects say, and the governance plane brings each deployment's record up to date when it returns. An environment's object is not reconciled with its row ([G-20](ADR.md#g-20), [#68](https://github.com/EmpoweredHouse/eh-os/issues/68)). No test yet; recorded as blocked, not skipped |
 | FM-13 | The stream is down | Producers commit normally; facts wait; consumers catch up with none lost or duplicated |
 | FM-14 | A declared external system is down | The run is suspended, not reported as a breach ([DR-08](#b2-the-drift-catalogue)) |
 | FM-15 | One consumer down | Other consumers continue; its work waits and is delivered when it returns |
@@ -203,7 +203,7 @@ The six outcomes from [declared against observed](architecture/evidence/conforma
 | Attempted, and failing | Developer |
 | Happening, never agreed | Developer, with a contract change as one possible resolution for the owner to approve |
 | Nothing has run at all | Process owner, as a question, never as a pass |
-| Work is still waiting | Operator; not a breach |
+| Work is still waiting | The installation administrator; not a breach |
 
 [D-13](ADR.md#d-13) still names four states. The architecture has six, and the tests use six.
 
