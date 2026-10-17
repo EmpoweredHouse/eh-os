@@ -25,7 +25,8 @@ defmodule Ehos.Repo.Migrations.RemoveProcessOwnersOutsideProduction do
            environment_id, principal_id,
            jsonb_build_object(
              'binding_id', id, 'role', role, 'granted_by', granted_by_id,
-             'granted_at', inserted_at, 'because', 'production_only'
+             'granted_at', to_char(inserted_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+             'because', 'production_only'
            )
     FROM removed
     """)

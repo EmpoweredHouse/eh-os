@@ -1,6 +1,6 @@
 defmodule Ehos.Repo.ProcessOwnersMigrationTest do
-  # #554's migration, run again inside the test's transaction: it takes role bindings' lock, so no
-  # other test may run beside it.
+  # #554's migration, run again inside the test's transaction. It changes the record of migrations
+  # and a compiler option, so no other test may run beside it.
   use Ehos.DataCase, async: false
 
   import Ehos.AccountsFixtures
@@ -12,6 +12,7 @@ defmodule Ehos.Repo.ProcessOwnersMigrationTest do
   @moduletag evidence: "D-105"
 
   @version 20_261_017_200_000
+  @migration "priv/repo/migrations/20261017200000_remove_process_owners_outside_production.exs"
 
   setup do
     previous = Code.get_compiler_option(:ignore_module_conflict)
@@ -52,8 +53,10 @@ defmodule Ehos.Repo.ProcessOwnersMigrationTest do
       })
     ]
 
-    Ecto.Migrator.run(Repo, :down, to: @version, log: false, migration_lock: false)
-    Ecto.Migrator.run(Repo, :up, to: @version, log: false, migration_lock: false)
+    # This migration alone, whatever came after it.
+    [{migration, _bytecode}] = Code.require_file(@migration)
+    :ok = Ecto.Migrator.down(Repo, @version, migration, log: false, migration_lock: false)
+    :ok = Ecto.Migrator.up(Repo, @version, migration, log: false, migration_lock: false)
 
     refute Repo.get(RoleBinding, outside.id)
     for binding <- kept, do: assert(Repo.get(RoleBinding, binding.id))
@@ -71,10 +74,12 @@ defmodule Ehos.Repo.ProcessOwnersMigrationTest do
              "role" => "ehos.process_owner",
              "granted_by" => granted_by,
              "because" => "production_only",
-             "granted_at" => _at
+             "granted_at" => granted_at
            } = event.details
 
     assert id == outside.id
     assert granted_by == administrator.id
+    assert {:ok, granted_at_utc, 0} = DateTime.from_iso8601(granted_at)
+    assert granted_at_utc == DateTime.truncate(outside.inserted_at, :second)
   end
 end
