@@ -175,9 +175,11 @@ defmodule EhosWeb.LogTailTest do
 
     assert %{"error" => "too_many_tails"} = c.conn |> get(c.tail) |> json_response(429)
 
-    # Let go of the three before the test's sandbox goes.
+    # Let go of the three, and wait for each to go, before the test's sandbox goes.
     for {follower, _value} <- Registry.lookup(Ehos.Telemetry.Followers, c.reader.id) do
+      ref = Process.monitor(follower)
       Telemetry.unfollow(follower)
+      assert_receive {:DOWN, ^ref, :process, ^follower, _reason}, 2_000
     end
 
     Process.exit(holder, :kill)
