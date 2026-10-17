@@ -13,6 +13,8 @@ defmodule Ehos.RoleBindingsLockTest do
 
   @moduletag evidence: "D-47"
 
+  setup {Ehos.Unboxed, :global_bindings_lock}
+
   setup do
     {remover, binder, target, binders_binding} =
       Ehos.Unboxed.run(fn ->
