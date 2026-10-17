@@ -17,18 +17,18 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3 · Secrets held by name and scope | ☑ merged on 15 October 2026 (`eaa31dc4`), started on 15 October 2026; D-103 accepted; part 1 (setting values) merged (`7fab0d87`); part 2 (values reach workloads) merged (`eaa31dc4`), after Bandit's advisory skip (PR #511, #510); D-104 amends D-99 | [#503](https://github.com/EmpoweredHouse/eh-os/issues/503); PR #507, PR #511, PR #512 |
 | 4 · A candidate, its approval and its promotion | ☑ merged on 16 October 2026 (`307f1c5a`), started on 15 October 2026; D-105 accepted (PR #516), amended by D-108 (a second PostgreSQL instance, `trial`); 4a promotions and API merged (`737f2f8c`); 4b the console merged (`1b59fd30`); 4c production only by promotion merged (`307f1c5a`) | [#515](https://github.com/EmpoweredHouse/eh-os/issues/515); PR #516, PR #517, PR #520, PR #527 |
 | 5 · A deployment identity for CI | ☑ closed on 17 October 2026 by its closing check, started on 16 October 2026; code merged (`cda07e5f`); D-110 accepted and merged (`221dd0d5`), amending D-39; 5a trusts merged (`72b42cf2`); 5b the exchange merged (`370846f2`); 5c GitHub accounts merged (`e9645bc3`); 5d what the credential may call merged (`cda07e5f`); #530 closed with the code; D-114 amends D-110 where the code settled it (PR #556, `9761d698`); `ehosctl`'s trusts, GitHub accounts and exchange in CI merged in EmpoweredHouse/ehos-tools#253 (`26ffa3c4`, T-18, renumbered since T-17 went to ehos-tools' review gate) and `env create --app`, `extend` and `remove --confirm` in EmpoweredHouse/ehos-tools#256 (`ccffd244`, part of EmpoweredHouse/ehos-tools#224), both run against the local cluster; `docs/ehosctl.md` names them (PR #564, `851bb85f`, and PR #566, `b501bd98`, merged). its closing check passed on taxvision, upgraded to EHOS 0.9.0 (released for it, with `ehosctl` 0.13.0): EmpoweredHouse/ehos_taxvision#10's `preview` job made `taxvision-pr-10`, deployed its candidate there with no stored secret, was refused production and removed it, recorded on #530 | [#530](https://github.com/EmpoweredHouse/eh-os/issues/530); PR #533, PR #539, PR #541, PR #546, PR #548, PR #556, PR #564, PR #566; EmpoweredHouse/ehos-tools#247, EmpoweredHouse/ehos-tools#253, EmpoweredHouse/ehos-tools#256 |
-| 6 · The template deploys a pull request and removes it (ehos-tools) | ☐ | |
+| 6 · The template deploys a pull request and removes it (ehos-tools) | ◐ started on 17 October 2026: the generated CI's preview (EmpoweredHouse/ehos-tools#266) and the template's seed (EmpoweredHouse/ehos-tools#244) | [#594](https://github.com/EmpoweredHouse/eh-os/issues/594); EmpoweredHouse/ehos-tools#266, EmpoweredHouse/ehos-tools#244 |
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 6 (ehos-tools: the template deploys a pull request and removes it) is next; its issue is opened when it starts. Step 5 (#530) is done: D-110 with D-114, its code in PRs #539, #541, #546 and #548, `ehosctl`'s part in EmpoweredHouse/ehos-tools#253 and EmpoweredHouse/ehos-tools#256 (T-18), `docs/ehosctl.md` in PRs #564 and #566, and its closing check passed on 17 October 2026 on taxvision, upgraded to EHOS 0.9.0, through EmpoweredHouse/ehos_taxvision#10 ([#530's record](https://github.com/EmpoweredHouse/eh-os/issues/530#issuecomment-6230955739)). EHOS 0.9.0 and `ehosctl` 0.13.0 were released for it. Its follow-ups are EmpoweredHouse/ehos-tools#252, EmpoweredHouse/ehos-tools#255 and EmpoweredHouse/ehos-tools#257, the rest of EmpoweredHouse/ehos-tools#224 (the template commands), and in EmpoweredHouse/ehos_taxvision#10 the images its pull requests push, which nothing cleans up yet. Earlier follow-ups under the milestone: #536, #537, #538 and EmpoweredHouse/ehos-tools#248. Steps 1 (#468), 2 (#469), 3 (#503) and 4 (#515) are done. Step 4 is merged: D-105 (PR #516) and D-108; promotions, the process owner and the API (PR #517), the console (PR #520), and production reached only by promotion, with `trial` for candidates (PR #527). D-53 is superseded. Its follow-ups are #518, #523, #524, and EmpoweredHouse/ehos-tools#246 for `ehosctl promote` and `approve`. Step 3 is merged: PR #507 (setting secrets, D-103) and PR #512 (giving them to workloads, D-99), with D-104 correcting what D-99 said a compromised console can reach (#508, PR #514, merged `a7204943`); its follow-ups are #504–#506, #509, #510 (Bandit 1.13, waiting for elixir-plug/plug#1331) and #513 (secrets only for signed images). Step 1 is merged: PR #472 (templates), PR #477 (ephemeral environments), PR #484 (D-100's teardown, in D-101's order), PR #488 (the quota per template), PR #497 (the isolation test) and PR #500 (the seed, `ehos.yaml/v4` and `ehos.manifest/v4`). An application sends a seed once eh-os-contract's generator writes `ehos.manifest/v4` (EmpoweredHouse/eh-os-contract#306); the template's own seed is step 6's (EmpoweredHouse/ehos-tools#244). The reviews' follow-ups are #479–#483, #486, #499, #501 and #502.
+**Current:** step 6 (#594), started on 17 October 2026: the generated CI gives a pull request a preview of its own (EmpoweredHouse/ehos-tools#266), and the template seeds it (EmpoweredHouse/ehos-tools#244). Step 5 (#530) is done: D-110 with D-114, its code in PRs #539, #541, #546 and #548, `ehosctl`'s part in EmpoweredHouse/ehos-tools#253 and EmpoweredHouse/ehos-tools#256 (T-18), `docs/ehosctl.md` in PRs #564 and #566, and its closing check passed on 17 October 2026 on taxvision, upgraded to EHOS 0.9.0, through EmpoweredHouse/ehos_taxvision#10 ([#530's record](https://github.com/EmpoweredHouse/eh-os/issues/530#issuecomment-6230955739)). EHOS 0.9.0 and `ehosctl` 0.13.0 were released for it. Its follow-ups are EmpoweredHouse/ehos-tools#252, EmpoweredHouse/ehos-tools#255 and EmpoweredHouse/ehos-tools#257, the rest of EmpoweredHouse/ehos-tools#224 (the template commands), and in EmpoweredHouse/ehos_taxvision#10 the images its pull requests push, which nothing cleans up yet. Earlier follow-ups under the milestone: #536, #537, #538 and EmpoweredHouse/ehos-tools#248. Steps 1 (#468), 2 (#469), 3 (#503) and 4 (#515) are done. Step 4 is merged: D-105 (PR #516) and D-108; promotions, the process owner and the API (PR #517), the console (PR #520), and production reached only by promotion, with `trial` for candidates (PR #527). D-53 is superseded. Its follow-ups are #518, #523, #524, and EmpoweredHouse/ehos-tools#246 for `ehosctl promote` and `approve`. Step 3 is merged: PR #507 (setting secrets, D-103) and PR #512 (giving them to workloads, D-99), with D-104 correcting what D-99 said a compromised console can reach (#508, PR #514, merged `a7204943`); its follow-ups are #504–#506, #509, #510 (Bandit 1.13, waiting for elixir-plug/plug#1331) and #513 (secrets only for signed images). Step 1 is merged: PR #472 (templates), PR #477 (ephemeral environments), PR #484 (D-100's teardown, in D-101's order), PR #488 (the quota per template), PR #497 (the isolation test) and PR #500 (the seed, `ehos.yaml/v4` and `ehos.manifest/v4`). An application sends a seed once eh-os-contract's generator writes `ehos.manifest/v4` (EmpoweredHouse/eh-os-contract#306); the template's own seed is step 6's (EmpoweredHouse/ehos-tools#244). The reviews' follow-ups are #479–#483, #486, #499, #501 and #502.
 
 Step 2 (#469) is done: OpenBao is in the chart (PR #475, D-99) and ran on a 6 GB server, where it
 came back unsealed after a restart and the application kept serving while it was stopped.
 
 **Next:**
 
-1. Step 6 (ehos-tools): the template's generated CI deploys a pull request to `<app>-pr-<n>` and removes it, as EmpoweredHouse/ehos_taxvision#10's `preview` job does, and comments its link; tighten it here, open its issue, then build it. EmpoweredHouse/ehos_taxvision#10 is merged (`fd9eba5f`), so every pull request of taxvision gets its preview already.
+1. Step 6 (#594): EmpoweredHouse/ehos-tools#266, the generated CI's preview, from EmpoweredHouse/ehos_taxvision#10's job (merged, `fd9eba5f`); then EmpoweredHouse/ehos-tools#244, the seed; then `ehos_app` and `ehosctl` released, and the closing check: an application made by `ehosctl init` whose pull request gets a seeded preview, and whose merge its process owner promotes.
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
@@ -304,13 +304,32 @@ Tightened on 16 October 2026, when it started.
 
 ### 6 · The template deploys a pull request and removes it (ehos-tools)
 
-- The generated CI: `id-token: write`, an ephemeral environment `<app>-pr-<n>` from a template (a pipeline names what it makes after its application, D-110 as built in #530), the
-  candidate deployed and its link commented on the pull request, the environment removed when the
-  pull request closes; production reached only by `ehosctl promote`. A pull request from a fork
-  skips the preview and says why.
-- The template's seed profile.
-- Depends on step 5. Ends with an application generated by `ehosctl init` whose pull request gets a
-  link, and whose merge is promoted by its process owner.
+Tightened on 17 October 2026, when it started, from what step 5's closing check built by hand in
+EmpoweredHouse/ehos_taxvision#10.
+
+- **The generated CI** (`ehos_app`'s `ci.yml`) gives a pull request of the repository, not a fork's,
+  a preview, as #10 does:
+  - its image pushed and `ehos-deployment` published, as `main`'s are;
+  - a `preview` job with `id-token: write` and `ehosctl` pinned by its SHA-256, which keeps one
+    ephemeral environment per pull request, `<app>-pr-<n>`. It is made on the first push, and
+    extended by `--ttl 8h` on each later one, which then deploys the candidate there. A preview
+    nobody pushes to for a working day expires; the next push makes it again. This is the user's
+    choice of a short TTL, on 17 October 2026; the other savings are EmpoweredHouse/ehos-tools#265;
+  - the candidate's link commented on the pull request, one comment kept up to date;
+  - the environment removed when the pull request closes;
+  - the installation named by repository variables, `EHOSCTL_URL`, and `EHOSCTL_CA_PEM` for an
+    installation with its own CA: not secrets. Without them the job says how to set them, and
+    passes;
+  - a fork's pull request skipping the preview and saying why;
+  - production reached only by promotion, which the console does until `ehosctl promote`
+    (EmpoweredHouse/ehos-tools#246).
+- **The template's seed** (EmpoweredHouse/ehos-tools#244): `ehos.yaml/v4` with
+  `needs.database.seed`, an idempotent seed, now that eh-os-contract writes `ehos.manifest/v4`
+  (EmpoweredHouse/eh-os-contract#306, released in 0.5.0).
+- **`ehosctl` and `ehos_app` released**, and the template's README and `docs/golden-path.md` saying
+  how a repository gets its trust and its account linked.
+- Depends on step 5, done. Ends with an application generated by `ehosctl init` whose pull request
+  gets a link to its seeded preview, and whose merge is promoted by its process owner.
 
 ### 7 · The closing test
 
