@@ -147,7 +147,8 @@ defmodule Ehos.Environments.Ephemeral do
         given_quota = Quota.normalized(Map.get(object, "quota", @defaults.quota))
         {:ok, given |> Map.merge(resources) |> Map.put(:given_quota, given_quota)}
 
-      {:error, why} -> {:error, "the ephemeral #{why}"}
+      {:error, why} ->
+        {:error, "the ephemeral #{why}"}
     end
   end
 
