@@ -13,8 +13,9 @@
 # `gaps` on a concept of another badge names what is known to be missing from it; its page says
 # so. `interim: true` qualifies built: what runs departs from the target, and a cited record says
 # how. Every accepted record and every open gap is cited by some concept, unless the record's row in
-# docs/adr/README.md says "Not architecture". A Maturity line links the latest stage, pull request or
-# release for built, and the first record, gap, plan or ROADMAP section listed for the other badges.
+# docs/adr/README.md says "Not architecture". A Maturity line links, for built, the latest stage or
+# pull request or the last release listed, and for another badge the first record, gap, plan or
+# ROADMAP section listed.
 # Anchors and aliases are refused: YamlElixir resolves an alias to a list wrongly.
 
 areas:

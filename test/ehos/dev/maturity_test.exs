@@ -348,6 +348,146 @@ defmodule Ehos.Dev.MaturityTest do
     refute Enum.any?(Map.keys(filled), &String.ends_with?(&1, "/shared.md"))
   end
 
+  test "a region never drops fenced code, nor leaves a written line beside it", %{
+    dir: dir,
+    page: page,
+    write: write
+  } do
+    concepts =
+      for id <- ~w(fenced hand),
+          into: %{},
+          do: {id, %{"area" => "x", "title" => id, "badge" => "decided", "records" => ["D-07"]}}
+
+    pages(concepts, page, dir)
+
+    fenced = """
+    # fenced
+
+    <!-- generated: concept fenced -->
+
+    Prose the author wrote.
+
+    ```
+    <!-- /generated -->
+    ```
+    """
+
+    write.("docs/architecture/x/fenced.md", fenced)
+    hand = read(dir, "docs/architecture/x/hand.md") <> "\n**Known gaps:** [G-17](x)\n"
+    write.("docs/architecture/x/hand.md", hand)
+
+    found = problems(concepts, dir)
+
+    assert found =~ "x/fenced.md: the generated region at line 3 runs into fenced code"
+    assert found =~ "x/hand.md:13 holds a line its generated region writes"
+
+    {filled, _unreadable} = Maturity.pages(yaml(concepts), dir)
+    refute Enum.any?(Map.keys(filled), &String.ends_with?(&1, "/fenced.md"))
+    assert read(dir, "docs/architecture/x/fenced.md") == fenced
+  end
+
+  test "a value the shape check lets through never crashes the pages", %{dir: dir, page: page} do
+    concepts = %{
+      "number" => %{"area" => "x", "title" => "N", "badge" => "open", "gaps" => [18]},
+      "line" => %{"area" => "x", "title" => "L", "badge" => "built", "stages" => ["11\n"]},
+      "bar" => %{"area" => "x", "title" => "A | B", "badge" => "decided", "records" => ["D-07"]},
+      "map" => %{
+        "area" => "x",
+        "title" => %{"a" => 1},
+        "badge" => "decided",
+        "records" => ["D-07"]
+      }
+    }
+
+    pages(concepts, page, dir)
+    found = problems(concepts, dir)
+
+    assert found =~ "number cites 18, which ADR.md does not hold"
+    assert found =~ ~s(line's stages holds "11\\n", which is not a stage's name)
+    assert found =~ "bar has no title, or one with a bar, a bracket or a line break"
+    assert found =~ "map has no title, or one with a bar, a bracket or a line break"
+    assert read(dir, "docs/architecture/x.md") =~ "| [bar](x/bar.md) | Decided |"
+  end
+
+  test "an opener padded with a long run of spaces is read at once", %{dir: dir, write: write} do
+    concepts = %{
+      "a" => %{"area" => "x", "title" => "A", "badge" => "decided", "records" => ["D-07"]}
+    }
+
+    padded = "<!-- generated:" <> String.duplicate(" ", 50_000) <> "x\n"
+    write.("docs/architecture/x/a.md", "# a\n\n" <> String.duplicate(padded, 3))
+
+    {microseconds, found} = :timer.tc(fn -> problems(concepts, dir) end)
+
+    assert found =~ "x/a.md:3 holds"
+    assert microseconds < 2_000_000
+  end
+
+  test "a page written with CRLF keeps CRLF, and another page's region is reported once", %{
+    dir: dir,
+    write: write
+  } do
+    concepts =
+      for id <- ~w(crlf both),
+          into: %{},
+          do: {id, %{"area" => "x", "title" => id, "badge" => "decided", "records" => ["D-07"]}}
+
+    write.(
+      "docs/architecture/x/crlf.md",
+      "# crlf\r\n\r\n<!-- generated: concept crlf -->\r\n<!-- /generated -->\r\n"
+    )
+
+    write.(
+      "docs/architecture/x/both.md",
+      "# both\n\n#{region("concept both")}\n#{region("concept crlf")}"
+    )
+
+    fill(yaml(concepts), dir)
+    crlf = read(dir, "docs/architecture/x/crlf.md")
+
+    assert crlf =~ "**Maturity:** [Decided]"
+    refute crlf =~ ~r/(?<!\r)\n/
+    assert {_filled, problems} = Maturity.pages(yaml(concepts), dir)
+
+    assert Enum.filter(problems, &(&1 =~ "both.md")) == [
+             ~s(#{Path.join(dir, "docs/architecture/x/both.md") |> Path.relative_to_cwd()}:6 opens a region for "concept crlf"; this page's is concept both)
+           ]
+  end
+
+  test "a directory or page no area is, and a key repeated or out of order, are refused", %{
+    dir: dir,
+    write: write
+  } do
+    write.("docs/architecture/old/a.md", "# a\n")
+    write.("docs/architecture/old.md", "# old\n")
+    found = problems(%{}, dir)
+
+    assert found =~ "docs/architecture/old is no area maturity.yml lists"
+    assert found =~ "docs/architecture/old.md is no area maturity.yml lists"
+    refute found =~ "glossary"
+
+    file = Path.join(dir, "maturity.yml")
+
+    File.write!(file, """
+    areas:
+      x: X
+    concepts:
+      a:
+        area: x
+      a:
+        area: x
+    """)
+
+    assert {:error, reason} = Maturity.read(file)
+    assert reason =~ "lists a twice under concepts"
+
+    File.write!(file, "areas:\n  x: X\nconcepts:\n    a: {area: x, title: A, badge: idea}\n")
+    assert {:ok, yaml} = Maturity.read(file)
+
+    assert Enum.join(Maturity.problems(yaml, dir), "\n") =~
+             "a is under concepts: in maturity.yml, but not as a key indented two spaces"
+  end
+
   test "every accepted record and open gap is cited, unless the index says not architecture", %{
     dir: dir,
     page: page,
@@ -417,9 +557,9 @@ defmodule Ehos.Dev.MaturityTest do
     assert found =~ "c.md names a stage outside a link"
     assert found =~ "docs/ARCHITECTURE.md names a stage outside a link"
     assert found =~ "architecture/ARCHITECTURE-legacy.md names a stage outside a link"
-    refute found =~ "b.md"
-    refute found =~ "d.md"
-    refute found =~ "e.md"
+    refute found =~ "b.md names a stage"
+    refute found =~ "d.md names a stage"
+    refute found =~ "e.md names a stage"
   end
 
   test "a file with a YAML anchor or alias is refused before it is read", %{dir: dir} do

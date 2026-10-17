@@ -44,11 +44,10 @@ defmodule Ehos.Dev.Maturity do
   }
   @lists ~w(records stages pulls releases plans gaps)
   @keys ~w(area title badge interim roadmap) ++ @lists
-  @name ~r/^[a-z][a-z0-9-]*$/
+  @name ~r/\A[a-z][a-z0-9-]*\z/
   @repository "https://github.com/EmpoweredHouse/eh-os"
   @exempt "Not architecture"
-  @opener ~r/\A\s*<!--\s*generated:\s*(.*?)\s*-->\s*\z/
-  @closer ~r/\A\s*<!--\s*\/generated\s*-->\s*\z/
+  @hand ~r/\A\*\*(Maturity|Records|Known gaps):\*\*/
 
   @doc "The file the badges are kept in."
   @spec path() :: Path.t()
@@ -74,8 +73,10 @@ defmodule Ehos.Dev.Maturity do
     with {:ok, text} <- File.read(file),
          false <- aliased?(text),
          {:ok, %{"concepts" => concepts, "areas" => areas} = yaml}
-         when is_map(concepts) and is_map(areas) <- YamlElixir.read_from_string(text) do
-      {:ok, Map.put(yaml, :order, order(text))}
+         when is_map(concepts) and is_map(areas) <- YamlElixir.read_from_string(text),
+         order = order(text),
+         [] <- order -- Enum.uniq(order) do
+      {:ok, Map.put(yaml, :order, order)}
     else
       {:error, %YamlElixir.ParsingError{} = error} ->
         {:error, "#{file} is not YAML: #{Exception.message(error)}"}
@@ -85,6 +86,10 @@ defmodule Ehos.Dev.Maturity do
 
       true ->
         {:error, "#{file} uses a YAML anchor or alias, which this file may not"}
+
+      # YamlElixir keeps one of two equal keys and drops the other without a word.
+      [id | _repeated] ->
+        {:error, "#{file} lists #{id} twice under concepts"}
 
       _other ->
         {:error, "#{file} has no mapping of areas and of concepts"}
@@ -145,6 +150,8 @@ defmodule Ehos.Dev.Maturity do
       stale(filled),
       coverage(shaped, context),
       orphans(root, areas, yaml["concepts"]),
+      strays(root, areas),
+      unordered(yaml, shaped),
       stages_named(docs, root)
     ])
   end
@@ -200,6 +207,16 @@ defmodule Ehos.Dev.Maturity do
     }
   end
 
+  # A concept the file holds where its order cannot be read: an area's table would not show it
+  # where the file lists it.
+  defp unordered(%{order: order}, shaped) do
+    for {id, _concept} <- shaped,
+        id not in order,
+        do: "#{id} is under concepts: in maturity.yml, but not as a key indented two spaces"
+  end
+
+  defp unordered(_yaml, _shaped), do: []
+
   defp page(root, id, concept), do: Path.join([root, concept["area"], id <> ".md"])
 
   # Paths under this repository's docs/, or a test's copy, never from a request.
@@ -241,9 +258,9 @@ defmodule Ehos.Dev.Maturity do
 
     names =
       for {field, pattern} <- [
-            {"stages", ~r/^\d+$/},
-            {"pulls", ~r/^\d+$/},
-            {"plans", ~r/^[a-z0-9][a-z0-9._-]*\.md$/}
+            {"stages", ~r/\A\d+\z/},
+            {"pulls", ~r/\A\d+\z/},
+            {"plans", ~r/\A[a-z0-9][a-z0-9._-]*\.md\z/}
           ],
           is_list(concept[field]),
           value <- concept[field],
@@ -256,7 +273,7 @@ defmodule Ehos.Dev.Maturity do
     strings =
       for field <- ~w(roadmap),
           Map.has_key?(concept, field),
-          not (is_binary(concept[field]) and concept[field] =~ ~r/^[a-z0-9][a-z0-9-]*$/),
+          not (is_binary(concept[field]) and concept[field] =~ ~r/\A[a-z0-9][a-z0-9-]*\z/),
           do: "#{id}'s #{field} is not an anchor"
 
     flags =
@@ -287,7 +304,10 @@ defmodule Ehos.Dev.Maturity do
           problem = gap_problem(gap, context.gaps),
           do: "#{id} cites #{gap}, which #{problem}"
 
-    title = if is_binary(concept["title"]), do: [], else: ["#{id} has no title"]
+    title =
+      if title?(concept["title"]),
+        do: [],
+        else: ["#{id} has no title, or one with a bar, a bracket or a line break"]
 
     unknown_keys(id, concept) ++
       title ++
@@ -420,7 +440,7 @@ defmodule Ehos.Dev.Maturity do
   defp link({:pull, pull}, _links), do: "#{@repository}/pull/#{pull}"
   defp link({:release, release}, _links), do: "#{@repository}/releases/tag/v#{release}"
   defp link({:record, record}, links), do: record_link(record, links)
-  defp link({:gap, gap}, _links), do: "../../ADR.md##{String.downcase(gap)}"
+  defp link({:gap, gap}, _links), do: "../../ADR.md##{gap |> to_string() |> String.downcase()}"
   defp link({:plan, plan}, _links), do: "../../plans/#{plan}"
   defp link({:roadmap, anchor}, _links), do: "../../ROADMAP.md##{anchor}"
   defp link(nil, _links), do: "../glossary.md#how-real-a-part-is"
@@ -467,13 +487,17 @@ defmodule Ehos.Dev.Maturity do
   defp record_link(record, links),
     do: "../../" <> Map.get(links, record, "adr/README.md#the-records")
 
+  # A title shown in a table's cell and a link's text; concept_problems reports any other.
+  defp title?(title), do: is_binary(title) and not (title =~ ~r/[|\[\]\r\n]/)
+  defp title(concept, id), do: if(title?(concept["title"]), do: concept["title"], else: id)
+
   # An area page's region: its concepts, in the file's order, each with its badge.
   defp area_region(area, order, concepts) do
     rows =
       for id <- order,
           concept = concepts[id],
           concept["area"] == area,
-          do: "| [#{concept["title"]}](#{area}/#{id}.md) | #{label(concept["badge"])} |"
+          do: "| [#{title(concept, id)}](#{area}/#{id}.md) | #{label(concept["badge"])} |"
 
     Enum.join(["| Concept | Maturity |", "| --- | --- |" | rows], "\n")
   end
@@ -501,7 +525,7 @@ defmodule Ehos.Dev.Maturity do
       end)
 
     problems =
-      Enum.reverse(state.problems) ++
+      Enum.uniq(Enum.reverse(state.problems)) ++
         cond do
           state.open != nil ->
             ["#{page}: the generated region at line #{state.open} is not closed"]
@@ -521,46 +545,78 @@ defmodule Ehos.Dev.Maturity do
       else: {:error, problems}
   end
 
-  # A region's own lines are dropped and written again when it opens.
+  # A region's own lines are dropped and written again when it opens. Fenced code is the author's,
+  # so a region open across a fence is refused rather than allowed to drop it.
   defp step(line, true, _number, %{open: nil} = state, _page),
     do: %{state | out: [line | state.out]}
 
-  defp step(line, _fenced?, number, state, {page, name, region}) do
-    text = String.trim_trailing(line, "\n")
+  defp step(_line, true, _number, state, {page, _name, _region}) do
+    problem = "#{page}: the generated region at line #{state.open} runs into fenced code"
+    %{state | problems: [problem | state.problems]}
+  end
 
-    cond do
-      state.open == nil and Regex.match?(@opener, text) ->
-        open(line, Regex.run(@opener, text), number, state, {page, name, region})
+  defp step(line, false, number, state, {page, name, region}) do
+    case {marker(line), state.open} do
+      {{:opener, opened}, nil} ->
+        open(line, opened, number, state, {page, name, region})
 
-      state.open != nil and Regex.match?(@closer, text) ->
+      {:closer, open} when open != nil ->
         %{state | open: nil, out: [line | state.out]}
 
-      Regex.match?(~r/<!--\s*\/?generated\b/, text) ->
-        problem =
-          "#{page}:#{number} holds #{inspect(String.trim(text))}; a generated region's opener " <>
-            "and closer each stand on a line of their own, in order"
+      {nil, nil} ->
+        if line =~ @hand,
+          do: refuse(state, "#{page}:#{number} holds a line its generated region writes"),
+          else: %{state | out: [line | state.out]}
 
-        %{state | problems: [problem | state.problems]}
-
-      state.open != nil ->
+      {nil, _open} ->
         state
 
-      true ->
-        %{state | out: [line | state.out]}
+      _misplaced ->
+        refuse(
+          state,
+          "#{page}:#{number} holds #{inspect(String.trim(line))}; a generated region's opener " <>
+            "and closer each stand on a line of their own, in order"
+        )
     end
   end
 
-  defp open(line, [_, name], number, state, {_page, name, region}),
-    do: %{
-      state
-      | open: number,
-        found: state.found + 1,
-        out: [region <> "\n\n", "\n", line | state.out]
-    }
+  defp refuse(state, problem), do: %{state | problems: [problem | state.problems]}
 
-  defp open(_line, [_, other], number, state, {page, name, _region}) do
+  # A line that is an opener, `{:opener, name}`, or a closer, read without a regex that could
+  # backtrack on a long line; another line that names a region is `:misplaced`.
+  defp marker(line) do
+    text = String.trim(line)
+
+    inner =
+      if String.starts_with?(text, "<!--") and String.ends_with?(text, "-->") and
+           byte_size(text) >= 7,
+         do: text |> binary_part(4, byte_size(text) - 7) |> String.trim()
+
+    cond do
+      is_binary(inner) and String.starts_with?(inner, "generated:") ->
+        {:opener, inner |> String.replace_prefix("generated:", "") |> String.trim()}
+
+      is_binary(inner) and String.replace(inner, ~r/\s/, "") == "/generated" ->
+        :closer
+
+      line =~ ~r/<!--\s*\/?generated\b/ ->
+        :misplaced
+
+      true ->
+        nil
+    end
+  end
+
+  defp open(line, name, number, state, {_page, name, region}) do
+    newline = if String.ends_with?(line, "\r\n"), do: "\r\n", else: "\n"
+    written = String.replace(region, "\n", newline) <> newline <> newline
+
+    %{state | open: number, found: state.found + 1, out: [written, newline, line | state.out]}
+  end
+
+  defp open(_line, other, number, state, {page, name, _region}) do
     problem = "#{page}:#{number} opens a region for #{inspect(other)}; this page's is #{name}"
-    %{state | open: number, found: state.found + 1, problems: [problem | state.problems]}
+    %{refuse(state, problem) | open: number}
   end
 
   # Each line with its newline, and whether it is inside a fenced code block, the fences included:
@@ -649,6 +705,18 @@ defmodule Ehos.Dev.Maturity do
         do: "#{page} has no entry in maturity.yml"
   end
 
+  # A directory or a page beside the areas' that no area of the file is, whose regions nothing
+  # would write.
+  defp strays(root, areas) do
+    known = Map.keys(areas) ++ ~w(diagrams img glossary)
+
+    for path <- root |> Path.join("*") |> Path.wildcard() |> Enum.sort(),
+        name = Path.basename(path, ".md"),
+        File.dir?(path) or Path.extname(path) == ".md",
+        name not in known,
+        do: "#{path} is no area maturity.yml lists"
+  end
+
   # Status lives in the plans and ROADMAP, so the top page and every page under docs/architecture/
   # name a stage only inside a link, inline or by reference.
   # Paths under this repository's docs/, or a test's copy, never from a request.
@@ -691,7 +759,8 @@ defmodule Ehos.Dev.Maturity do
     adr = File.read!(Path.join(docs, "ADR.md"))
 
     early =
-      for [_, number, body] <- Regex.scan(~r/<a id="d-(\d+)"><\/a>(.*?)(?=<a id="d-|\z)/s, adr),
+      for [_, number, body] <-
+            Regex.scan(~r/<a id="d-(\d+)"><\/a>(.*?)(?=<a id="d-|\n\#{1,6} |\z)/s, adr),
           into: %{} do
         {"D-#{number |> String.to_integer() |> Integer.to_string() |> String.pad_leading(2, "0")}",
          early_status(body)}
@@ -714,7 +783,9 @@ defmodule Ehos.Dev.Maturity do
       for [_, number] <-
             Regex.scan(~r/<a id="d-(\d+)"><\/a>/, File.read!(Path.join(docs, "ADR.md"))),
           into: %{},
-          do: {"D-#{number}", "ADR.md#d-#{number}"}
+          do:
+            {"D-#{number |> String.to_integer() |> Integer.to_string() |> String.pad_leading(2, "0")}",
+             "ADR.md#d-#{number}"}
 
     Map.merge(early, files)
   end
