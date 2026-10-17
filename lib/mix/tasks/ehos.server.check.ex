@@ -2,8 +2,9 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   @shortdoc "Makes a server from nothing with ehosctl, installs a release of EHOS and checks it"
 
   @moduledoc """
-  Stage 10's checks on a server made from nothing, without a person (#259, D-85), as one does them:
-  first as the installation administrator (D-109), then with roles in EHOS. They run the released
+  Stage 10's checks on a server made from nothing, without a person (#259, D-85), as the
+  installation administrator does them (D-109), with the server's and the cluster's own access,
+  which also reaches the console's functions as the platform's administrator. They run the released
   `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a released EHOS, by version (#429).
   `ehosctl doctor`, the server, the tunnel and its state, EHOS installed, `ehos-ledger` deployed
   through the console's functions, the governance plane down, G-23 measured and a restart, each

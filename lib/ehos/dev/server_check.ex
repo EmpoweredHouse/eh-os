@@ -1,8 +1,9 @@
 defmodule Ehos.Dev.ServerCheck do
   @moduledoc """
   Stage 10's checks on a server made from nothing, by one command: `mix ehos.server.check` (#259,
-  D-85). It does what a person does, first as the installation administrator (D-109) and then with
-  roles in EHOS, with the released `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a
+  D-85). It does what the installation administrator does (D-109), with the server's and the
+  cluster's own access, which also reaches the console's functions as the platform's administrator,
+  with the released `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a
   released EHOS, by version, never a checkout (#429), each step timed, so a run can be compared
   with Stage 10's 23.4 minutes:
 
