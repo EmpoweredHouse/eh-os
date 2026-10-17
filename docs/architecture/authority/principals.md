@@ -44,8 +44,8 @@ installation whose administrators are locked out, and it is the reach the instal
 administrator has over every person. The [people directory](people-directory.md) says who may list and manage them.
 
 The installation administrator is the person who runs the installation's server, with the server's
-own access rather than with roles in EHOS. The word operator never names that person: it names
-the role in which EHOS's image makes the cluster's objects
+own access rather than with roles in EHOS. In EHOS's words, operator never names that person:
+it names the role in which EHOS's image reads EHOS's cluster objects and produces the cluster's own
 ([D-109](../../adr/0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md)).
 
 A person is **disabled**, never deleted. A disabled person holds nothing: their role bindings stay

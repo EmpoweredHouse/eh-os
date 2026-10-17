@@ -373,7 +373,7 @@ defmodule Ehos.Dev.MaturityTest do
     """
 
     write.("docs/architecture/x/fenced.md", fenced)
-    hand = read(dir, "docs/architecture/x/hand.md") <> "\n**Known gaps:** [G-17](x)\n"
+    hand = read(dir, "docs/architecture/x/hand.md") <> "\n   **Gaps:** [G-17](x)\n"
     write.("docs/architecture/x/hand.md", hand)
 
     found = problems(concepts, dir)
@@ -391,6 +391,12 @@ defmodule Ehos.Dev.MaturityTest do
       "number" => %{"area" => "x", "title" => "N", "badge" => "open", "gaps" => [18]},
       "line" => %{"area" => "x", "title" => "L", "badge" => "built", "stages" => ["11\n"]},
       "bar" => %{"area" => "x", "title" => "A | B", "badge" => "decided", "records" => ["D-07"]},
+      "slash" => %{
+        "area" => "x",
+        "title" => "Under C:\\",
+        "badge" => "decided",
+        "records" => ["D-07"]
+      },
       "map" => %{
         "area" => "x",
         "title" => %{"a" => 1},
@@ -404,8 +410,12 @@ defmodule Ehos.Dev.MaturityTest do
 
     assert found =~ "number cites 18, which ADR.md does not hold"
     assert found =~ ~s(line's stages holds "11\\n", which is not a stage's name)
-    assert found =~ "bar has no title, or one with a bar, a bracket or a line break"
-    assert found =~ "map has no title, or one with a bar, a bracket or a line break"
+    assert found =~ "bar has no title, or one with a bar, a bracket, a backslash or a line break"
+    assert found =~ "map has no title, or one with a bar, a bracket, a backslash or a line break"
+
+    assert found =~
+             "slash has no title, or one with a bar, a bracket, a backslash or a line break"
+
     assert read(dir, "docs/architecture/x.md") =~ "| [bar](x/bar.md) | Decided |"
   end
 
@@ -460,11 +470,16 @@ defmodule Ehos.Dev.MaturityTest do
   } do
     write.("docs/architecture/old/a.md", "# a\n")
     write.("docs/architecture/old.md", "# old\n")
+    write.("docs/architecture/glossary.md", "# Glossary\n")
+    write.("docs/architecture/diagrams/a.svg", "<svg/>")
+    write.("docs/architecture/img/a.svg", "<svg/>")
     found = problems(%{}, dir)
 
     assert found =~ "docs/architecture/old is no area maturity.yml lists"
     assert found =~ "docs/architecture/old.md is no area maturity.yml lists"
-    refute found =~ "glossary"
+    refute found =~ "glossary.md is no area"
+    refute found =~ "diagrams is no area"
+    refute found =~ "img is no area"
 
     file = Path.join(dir, "maturity.yml")
 
@@ -486,6 +501,37 @@ defmodule Ehos.Dev.MaturityTest do
 
     assert Enum.join(Maturity.problems(yaml, dir), "\n") =~
              "a is under concepts: in maturity.yml, but not as a key indented two spaces"
+  end
+
+  test "an early record ends at the next heading, and its link is found by its padded number", %{
+    dir: dir,
+    page: page,
+    write: write
+  } do
+    write.("docs/ADR.md", """
+    <a id="d-7"></a>**D-07 · Five kinds of principal.** One path.
+
+    ## Gaps
+
+    *Superseded* is how a closed gap's note starts.
+
+    | <a id="g-17"></a>G-17 | **An approval has no store.** |
+    """)
+
+    concepts = %{
+      "d" => %{
+        "area" => "x",
+        "title" => "D",
+        "badge" => "decided",
+        "records" => ["D-07"],
+        "gaps" => ["G-17"]
+      }
+    }
+
+    pages(concepts, page, dir)
+
+    refute problems(concepts, dir) =~ "D-07 is superseded"
+    assert read(dir, "docs/architecture/x/d.md") =~ "**Maturity:** [Decided](../../ADR.md#d-7)"
   end
 
   test "every accepted record and open gap is cited, unless the index says not architecture", %{

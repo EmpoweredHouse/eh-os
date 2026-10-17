@@ -62,8 +62,9 @@ stale one is honoured ([G-20](../../ADR.md#g-20)).
 Every change EHOS decides is recorded in its audit record, allowed or refused, but for a fault that
 answers with an error before its row is written
 ([#57](https://github.com/EmpoweredHouse/eh-os/issues/57),
-[#518](https://github.com/EmpoweredHouse/eh-os/issues/518)). So are the reads it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). A manifest from someone who may register no application is refused before it is read, so
-nothing of its document reaches the record; what such a person sends elsewhere, such as a name
+[#518](https://github.com/EmpoweredHouse/eh-os/issues/518)). So are the reads it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). A manifest submitted by someone who may register no application is refused before it is read,
+so nothing of its document reaches the record; one deployed by someone who may deploy there is
+read, and its refusal may quote it. What a person holding nothing sends elsewhere, such as a name
 they asked for, is recorded cut short
 ([D-50](../../adr/0050-a-submission-is-refused-before-its-document-is-read.md), in
 `Ehos.Applications`). EHOS's own role can add to that record and never
@@ -79,7 +80,8 @@ Some refusals are recorded elsewhere, or not at all:
   ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)), and so is a call over a rate limit;
 - a request carrying text the database cannot hold is refused where it enters, before anything is
   decided and without a record, by a plug on every route and a hook on every page of the console;
-  a manifest is read from its bytes instead, and its refusal is recorded
+  a manifest sent as a document is read from its bytes instead, and a submission's or a
+  deployment's refusal of it is recorded
   ([D-49](../../adr/0049-unstorable-text-is-refused-where-a-request-enters.md), in
   `EhosWeb.StorableText`);
 - a pipeline's token exchange refused before its trust is known gets no row of its own: each

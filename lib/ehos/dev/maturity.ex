@@ -22,12 +22,15 @@ defmodule Ehos.Dev.Maturity do
 
   A concept page holds `concept <its id>` once and an area page `area <its name>` once, outside
   fenced code. A region that cannot be read (an opener sharing its line, a closer with no opener, a
-  region left open, another page's region) is refused, not skipped: a page whose region is never
-  filled would pass while showing stale facts. The prose around a region is never touched.
+  region left open or running into fenced code, another page's region) is refused, not skipped: a
+  page whose region is never filled would pass while showing stale facts. So is a Maturity,
+  Records, Known gaps or Gaps line written by hand outside a concept page's region. The prose
+  around a region is never touched.
 
   Every accepted record and every open gap is cited by some concept, unless the record's row in
-  `docs/adr/README.md` says `Not architecture` in its Area column. Every page under an area's
-  directory has an entry; every page under `docs/architecture/` names a stage only inside a link, so
+  `docs/adr/README.md` says `Not architecture` in its Area column. Every concept is a key indented
+  once under `concepts:`, listed once; every directory and page beside the areas' is an area the
+  file lists. Every page under an area's directory has an entry; every page under `docs/architecture/` names a stage only inside a link, so
   status stays in the plans and ROADMAP. A pull request's number is not looked up: `mix check` reads
   nothing from the network.
   """
@@ -47,7 +50,7 @@ defmodule Ehos.Dev.Maturity do
   @name ~r/\A[a-z][a-z0-9-]*\z/
   @repository "https://github.com/EmpoweredHouse/eh-os"
   @exempt "Not architecture"
-  @hand ~r/\A\*\*(Maturity|Records|Known gaps):\*\*/
+  @hand ~r/\A {0,3}\*\*(Maturity|Records|Known gaps|Gaps):\*\*/
 
   @doc "The file the badges are kept in."
   @spec path() :: Path.t()
@@ -125,9 +128,10 @@ defmodule Ehos.Dev.Maturity do
   @doc """
   What the badges get wrong, for the repository at `repo` (a test's copy in tests): an entry of the
   wrong shape, a badge that names nothing that makes it true, a record that is not accepted, a gap
-  that is closed or absent, a page whose generated region is missing, malformed or stale, a page
-  with no entry, an accepted record or an open gap no concept cites, or a page that names a stage
-  outside a link.
+  that is closed or absent, a page whose generated region is missing, malformed or stale or that
+  repeats a line the region writes, a page with no entry, a directory or page that is no area, a
+  concept out of the file's order, an accepted record or an open gap no concept cites, or a page
+  that names a stage outside a link.
   """
   @spec problems(map(), Path.t()) :: [String.t()]
   def problems(yaml, repo \\ ".") do
@@ -307,7 +311,7 @@ defmodule Ehos.Dev.Maturity do
     title =
       if title?(concept["title"]),
         do: [],
-        else: ["#{id} has no title, or one with a bar, a bracket or a line break"]
+        else: ["#{id} has no title, or one with a bar, a bracket, a backslash or a line break"]
 
     unknown_keys(id, concept) ++
       title ++
@@ -488,7 +492,7 @@ defmodule Ehos.Dev.Maturity do
     do: "../../" <> Map.get(links, record, "adr/README.md#the-records")
 
   # A title shown in a table's cell and a link's text; concept_problems reports any other.
-  defp title?(title), do: is_binary(title) and not (title =~ ~r/[|\[\]\r\n]/)
+  defp title?(title), do: is_binary(title) and not (title =~ ~r/[|\[\]\\\r\n]/)
   defp title(concept, id), do: if(title?(concept["title"]), do: concept["title"], else: id)
 
   # An area page's region: its concepts, in the file's order, each with its badge.
@@ -564,7 +568,7 @@ defmodule Ehos.Dev.Maturity do
         %{state | open: nil, out: [line | state.out]}
 
       {nil, nil} ->
-        if line =~ @hand,
+        if String.starts_with?(name, "concept ") and line =~ @hand,
           do: refuse(state, "#{page}:#{number} holds a line its generated region writes"),
           else: %{state | out: [line | state.out]}
 
