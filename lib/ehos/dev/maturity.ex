@@ -149,19 +149,21 @@ defmodule Ehos.Dev.Maturity do
   # The first key a mapping holds twice, by its path from the top. The path is kept reversed, so a
   # deep mapping shares it rather than copying it at each level.
   defp repeated(value, path) when is_list(value) do
-    if value != [] and Enum.all?(value, &match?({_key, _value}, &1)) do
-      keys = Enum.map(value, &elem(&1, 0))
-
-      case keys -- Enum.uniq(keys) do
-        [key | _others] -> [[key | path] |> Enum.reverse() |> Enum.map_join(".", &to_string/1)]
-        [] -> first(value, fn {key, item} -> repeated(item, [key | path]) end)
-      end
-    else
-      value |> Enum.with_index() |> first(fn {item, i} -> repeated(item, [i | path]) end)
-    end
+    if value != [] and Enum.all?(value, &match?({_key, _value}, &1)),
+      do: repeated_key(value, path),
+      else: value |> Enum.with_index() |> first(fn {item, i} -> repeated(item, [i | path]) end)
   end
 
   defp repeated(_scalar, _path), do: []
+
+  defp repeated_key(pairs, path) do
+    keys = Enum.map(pairs, &elem(&1, 0))
+
+    case keys -- Enum.uniq(keys) do
+      [key | _others] -> [[key | path] |> Enum.reverse() |> Enum.map_join(".", &to_string/1)]
+      [] -> first(pairs, fn {key, item} -> repeated(item, [key | path]) end)
+    end
+  end
 
   defp first(items, find) do
     Enum.find_value(items, [], fn item ->
