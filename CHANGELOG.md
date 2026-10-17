@@ -19,6 +19,15 @@ GitHub (`docs/releases.md`).
   A person whose only such binding it was no longer sees the application's promotions, or those
   waiting, which it opened to them (#554).
 
+### Fixed
+
+- `helm uninstall` deleted the governance database, and with it the audit record, every person and
+  every role binding. The chart now keeps its CloudNativePG `Cluster` and the network rule that
+  confines it, as it keeps the data instances; a reinstall under the same release name takes them
+  back and finds the database as it was. Turning `governance.database.cloudnativepg.enabled` off
+  on an upgrade keeps it too, with its network rule and password. The chart's README says how to
+  delete it on purpose (#584).
+
 ### Security
 
 - Every application's public address answers on HTTPS alone where TLS ends at its Ingress

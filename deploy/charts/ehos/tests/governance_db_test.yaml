@@ -58,6 +58,23 @@ tests:
           path: spec.storage.storageClass
           value: fast
 
+  # The audit record, every person and every role binding: an uninstall must not delete them (#584).
+  - it: keeps the database and its network rule when the release is uninstalled
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentSelector:
+          path: kind
+          value: Cluster
+      # Kept data is kept confined: without it, any pod reaches 5432 and 8000.
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentSelector:
+          path: kind
+          value: NetworkPolicy
+
   - it: creates no Cluster when CloudNativePG is off
     set:
       governance.database.cloudnativepg.enabled: false
