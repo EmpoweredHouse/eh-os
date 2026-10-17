@@ -14,16 +14,16 @@ defmodule Ehos.Dev.Maturity do
 
   A concept is written once, here. Its page's Maturity, Records and Known gaps lines and its area
   page's table of concepts are generated regions, each a pair of comments on lines of their own with
-  what `pages/2` writes between them:
+  what `write/2` writes between them:
 
       <!-- generated: concept <id> -->
       ...
       <!-- /generated -->
 
   A concept page holds `concept <its id>` once and an area page `area <its name>` once, outside
-  fenced code. A region that cannot be read (an opener sharing its line, a closer with no opener, a
-  region left open or running into fenced code, another page's region) is refused, not skipped: a
-  page whose region is never filled would pass while showing stale facts. So is a Maturity,
+  fenced or indented code. A region that cannot be read (an opener sharing its line, a closer with
+  no opener, a region left open or running into fenced code, another page's region) is refused,
+  not skipped: a page whose region is never filled would pass while showing stale facts. So is a Maturity,
   Records, Known gaps or Gaps line written by hand outside a concept page's region. The prose
   around a region is never touched.
 
@@ -48,6 +48,10 @@ defmodule Ehos.Dev.Maturity do
   @lists ~w(records stages pulls releases plans gaps)
   @keys ~w(area title badge interim roadmap) ++ @lists
   @name ~r/\A[a-z][a-z0-9-]*\z/
+  # The file is about 10 KB and nests four levels. Bounds checked before it is parsed keep a hostile
+  # one from costing the parser, whose time grows with depth, more than a moment.
+  @max_bytes 65_536
+  @max_depth 32
   @repository "https://github.com/EmpoweredHouse/eh-os"
   @exempt "Not architecture"
   @hand ~r/\A {0,3}\*\*(Maturity|Records|Known gaps|Gaps):\*\*/
@@ -75,6 +79,7 @@ defmodule Ehos.Dev.Maturity do
   # sobelow_skip ["Traversal.FileModule"]
   def read(file \\ @file_path) do
     with {:ok, text} <- File.read(file),
+         :ok <- bounded(text),
          false <- aliased?(text),
          {:ok, %{"concepts" => concepts, "areas" => areas} = yaml}
          when is_map(concepts) and is_map(areas) <- YamlElixir.read_from_string(text),
@@ -90,6 +95,12 @@ defmodule Ehos.Dev.Maturity do
 
       true ->
         {:error, "#{file} uses a YAML anchor or alias, which this file may not"}
+
+      {:too_large, size} ->
+        {:error, "#{file} is #{size} bytes, more than the #{@max_bytes} this file may be"}
+
+      {:too_deep, depth} ->
+        {:error, "#{file} nests deeper than the #{depth} levels this file may"}
 
       [key | _others] when is_binary(key) ->
         {:error, "#{file} has the key #{key} twice; YAML would keep one of them without a word"}
@@ -111,44 +122,79 @@ defmodule Ehos.Dev.Maturity do
     end
   end
 
-  # Every key a mapping holds twice, by its path from the top.
+  defp bounded(text) when byte_size(text) > @max_bytes, do: {:too_large, byte_size(text)}
+
+  defp bounded(text) do
+    # Brackets counted wherever they stand, quoted or not: the file has no reason to nest deep.
+    brackets =
+      text
+      |> String.to_charlist()
+      |> Enum.reduce_while({0, 0}, fn
+        char, {depth, deepest} when char in ~c"[{" ->
+          {:cont, {depth + 1, max(depth + 1, deepest)}}
+
+        char, {depth, deepest} when char in ~c"]}" ->
+          {:cont, {depth - 1, deepest}}
+
+        _char, acc ->
+          {:cont, acc}
+      end)
+      |> elem(1)
+
+    indented = Regex.match?(~r/^ {#{2 * @max_depth + 1},}\S/m, text)
+
+    if brackets > @max_depth or indented, do: {:too_deep, @max_depth}, else: :ok
+  end
+
+  # The first key a mapping holds twice, by its path from the top. The path is kept reversed, so a
+  # deep mapping shares it rather than copying it at each level.
   defp repeated(value, path) when is_list(value) do
     if value != [] and Enum.all?(value, &match?({_key, _value}, &1)) do
-      twice =
-        for {key, count} <- value |> Enum.map(&elem(&1, 0)) |> Enum.frequencies(),
-            count > 1,
-            do: Enum.map_join(path ++ [key], ".", &to_string/1)
+      keys = Enum.map(value, &elem(&1, 0))
 
-      Enum.sort(twice) ++
-        Enum.flat_map(value, fn {key, item} -> repeated(item, path ++ [key]) end)
+      case keys -- Enum.uniq(keys) do
+        [key | _others] -> [[key | path] |> Enum.reverse() |> Enum.map_join(".", &to_string/1)]
+        [] -> first(value, fn {key, item} -> repeated(item, [key | path]) end)
+      end
     else
-      value |> Enum.with_index() |> Enum.flat_map(fn {item, i} -> repeated(item, path ++ [i]) end)
+      value |> Enum.with_index() |> first(fn {item, i} -> repeated(item, [i | path]) end)
     end
   end
 
   defp repeated(_scalar, _path), do: []
 
-  # An anchor (&name) or an alias (*name) where YAML reads one: at the start of a value, after an
-  # indicator, outside comments and quoted text, whatever the name starts with.
-  defp aliased?(text) do
-    text
-    |> String.split("\n")
-    |> Enum.map(fn line ->
-      line
-      # Possessive, and an unclosed string runs to the end of the line, so nothing is rescanned.
-      |> String.replace(~r/"(?:[^"\\]|\\.)*+(?:"|$)|'(?:[^']|'')*+(?:'|$)/, "\"\"")
-      |> String.replace(~r/(?:^|\s)#.*$/, "")
+  defp first(items, find) do
+    Enum.find_value(items, [], fn item ->
+      case find.(item) do
+        [] -> nil
+        found -> found
+      end
     end)
-    |> Enum.any?(&(&1 =~ ~r/(?:^|[\s:\[\]{},-])[&*][^\s,\[\]{}]/))
+  end
+
+  # An anchor (&name) or an alias (*name) where YAML reads one, as yamerl's own scanner finds them:
+  # never in a comment or a quoted string, always after a plain scalar's quote. A text yamerl cannot
+  # scan is left to the parse that follows, which says why.
+  defp aliased?(text) do
+    found = fn token ->
+      if elem(token, 0) in [:yamerl_anchor, :yamerl_alias], do: throw(:aliased), else: :ok
+    end
+
+    try do
+      :yamerl_parser.string(text, token_fun: found)
+      false
+    catch
+      :throw, :aliased -> true
+      _kind, _reason -> false
+    end
   end
 
   @doc """
   What the badges get wrong, for the repository at `repo` (a test's copy in tests): an entry of the
   wrong shape, a badge that names nothing that makes it true, a record that is not accepted, a gap
   that is closed or absent, a page whose generated region is missing, malformed or stale or that
-  repeats a line the region writes, a page with no entry, a directory or page that is no area, a
-  concept out of the file's order, an accepted record or an open gap no concept cites, or a page
-  that names a stage outside a link.
+  repeats a line the region writes, a page with no entry, a directory or page that is no area, an
+  accepted record or an open gap no concept cites, or a page that names a stage outside a link.
   """
   @spec problems(map(), Path.t()) :: [String.t()]
   def problems(yaml, repo \\ "."), do: check(yaml, repo, false)
@@ -291,8 +337,8 @@ defmodule Ehos.Dev.Maturity do
 
     names =
       for {field, pattern} <- [
-            {"stages", ~r/\A\d+\z/},
-            {"pulls", ~r/\A\d+\z/},
+            {"stages", ~r/\A\d{1,9}\z/},
+            {"pulls", ~r/\A\d{1,9}\z/},
             {"plans", ~r/\A[a-z0-9][a-z0-9._-]*\.md\z/},
             {"releases", ~r/\A\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\z/}
           ],
@@ -512,18 +558,16 @@ defmodule Ehos.Dev.Maturity do
 
   defp number(id), do: id |> split_number() |> elem(1)
 
-  # An id's prefix and its closing number, read from the end with an anchored pattern, so a long
-  # run of digits is scanned once.
-  defp split_number(id) do
-    case Regex.run(~r/\A\d+/, String.reverse(id)) do
-      [digits] ->
-        {binary_part(id, 0, byte_size(id) - byte_size(digits)),
-         digits |> String.reverse() |> String.to_integer()}
+  # An id's prefix and its closing number, read byte by byte from the end.
+  defp split_number(id), do: split_number(id, byte_size(id))
 
-      nil ->
-        {id, 0}
-    end
-  end
+  defp split_number(id, at) when at > 0 and binary_part(id, at - 1, 1) in ~w(0 1 2 3 4 5 6 7 8 9),
+    do: split_number(id, at - 1)
+
+  defp split_number(id, at) when at == byte_size(id), do: {id, 0}
+
+  defp split_number(id, at),
+    do: {binary_part(id, 0, at), id |> binary_part(at, byte_size(id) - at) |> String.to_integer()}
 
   # A record unknown to the repository is reported by concept_problems; its link leads to the index.
   defp record_link(record, links),
@@ -546,7 +590,7 @@ defmodule Ehos.Dev.Maturity do
 
   # The page with its region written again, or what keeps it from being read: the region missing,
   # repeated or another page's, an opener or closer that does not stand on a line of its own, or a
-  # region left open. Regions are read outside fenced code only.
+  # region left open. Regions are read outside fenced or indented code only.
   # Paths under this repository's docs/, or a test's copy, never from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp fill(page, name, region) do
@@ -631,7 +675,7 @@ defmodule Ehos.Dev.Maturity do
   # backtrack on a long line; another line that names a region is `:misplaced`.
   defp marker(line) do
     # Indented four spaces or a tab, Markdown shows it as code.
-    if line =~ ~r/\A(?: {4}|\t)/,
+    if line =~ ~r/\A(?: {4}| {0,3}\t)/,
       do: nil,
       else: line |> String.trim() |> comment() |> read_marker(line)
   end
@@ -647,7 +691,7 @@ defmodule Ehos.Dev.Maturity do
       String.starts_with?(inner, "generated:") ->
         {:opener, inner |> binary_part(10, byte_size(inner) - 10) |> String.trim()}
 
-      String.replace(inner, ~r/\s/, "") == "/generated" ->
+      inner == "/generated" ->
         :closer
 
       true ->
@@ -788,8 +832,9 @@ defmodule Ehos.Dev.Maturity do
         text =
           page
           |> File.read!()
-          |> String.replace(~r/\[[^\]]*\]\([^)]*\)/, "")
-          |> String.replace(~r/\[[^\]]*\]\[[^\]]*\]/, "")
+          # A bracket's text holds no bracket, so each `[` is scanned once.
+          |> String.replace(~r/\[[^\[\]]*\]\([^()]*\)/, "")
+          |> String.replace(~r/\[[^\[\]]*\]\[[^\[\]]*\]/, "")
           |> String.replace(~r/^\s{0,3}\[[^\]]+\]:\s*\S+.*$/m, "")
           |> String.replace(~r/\[[^\]]*\]/, ""),
         text =~ ~r/\bstages?[ -]\d+/i,
@@ -819,7 +864,7 @@ defmodule Ehos.Dev.Maturity do
 
     early =
       for [_, number, body] <-
-            Regex.scan(~r/<a id="d-(\d+)"><\/a>(.*?)(?=<a id="d-|\n\#{1,6} |\z)/s, adr),
+            Regex.scan(~r/<a id="d-(\d{1,9})"><\/a>(.*?)(?=<a id="d-|\n\#{1,6} |\z)/s, adr),
           do: {padded(number), early_status(body), "ADR.md#d-#{number}"}
 
     all = early ++ files
@@ -849,7 +894,7 @@ defmodule Ehos.Dev.Maturity do
 
   # Each gap in ADR.md, and whether it is struck through as closed.
   defp gaps(adr) do
-    for [_, number, rest] <- Regex.scan(~r/<a id="g-(\d+)"><\/a>([^\n]*)/, adr), into: %{} do
+    for [_, number, rest] <- Regex.scan(~r/<a id="g-(\d{1,9})"><\/a>([^\n]*)/, adr), into: %{} do
       # A closed gap's id is struck through, as in `~~[G-4](#g-4)~~ | ~~Title.~~ Closed by ...`.
       state =
         if rest =~ ~r/^\s*~~/ or rest =~ ~r/^\s*(?:G-\d+\s*)?\|\s*~~/, do: :closed, else: :open
@@ -923,7 +968,7 @@ defmodule Ehos.Dev.Maturity do
   @spec slug(String.t()) :: String.t()
   def slug(heading) do
     heading
-    |> String.replace(~r/\[([^\]]*)\]\([^)]*\)/, "\\1")
+    |> String.replace(~r/\[([^\[\]]*)\]\([^()]*\)/, "\\1")
     |> String.downcase()
     |> String.replace(~r/[^\p{L}\p{N}\s_-]/u, "")
     |> String.replace(" ", "-")
