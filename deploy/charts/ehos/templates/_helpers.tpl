@@ -671,6 +671,19 @@ a default request within requests.*), with a default for each requests.* and lim
 {{- $given := $environments.ephemeral | default dict -}}
 {{- $reuse := "is required; `helm upgrade --reuse-values` from a release before it leaves it unset, so use --reset-then-reuse-values (D-98)" -}}
 {{- $ceiling := $given.ceiling | default $environments.quota | default dict -}}
+{{- /*
+#586: a ceiling of the installation's own, which may date from before ephemeral-storage was
+bounded, takes production's bound for each disk key it leaves out, so an ephemeral environment's
+quota bounds the disk and its limits must give every container a default for it.
+*/ -}}
+{{- if and (kindIs "map" $ceiling) (kindIs "map" $environments.quota) -}}
+{{- $ceiling = deepCopy $ceiling -}}
+{{- range $key := list "requests.ephemeral-storage" "limits.ephemeral-storage" -}}
+{{- if and (not (hasKey $ceiling $key)) (hasKey $environments.quota $key) -}}
+{{- $_ := set $ceiling $key (index $environments.quota $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- $quota := required (printf "environments.ephemeral.quota %s" $reuse) $given.quota -}}
 {{- range $name, $map := dict "ceiling" $ceiling "quota" $quota -}}
 {{- if not (kindIs "map" $map) -}}

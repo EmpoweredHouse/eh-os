@@ -571,9 +571,9 @@ tests:
             emptyDir:
               sizeLimit: 512Mi
 
-  # #586: the ephemeral quota names no ephemeral-storage, so a ceiling of an installation's own
-  # made before it is taken as it is, and its environments' pods are held by their limits alone.
-  - it: takes an ephemeral ceiling of its own that bounds no ephemeral-storage (#586)
+  # #586: a ceiling of an installation's own made before ephemeral-storage was bounded takes
+  # production's bound for it, so an ephemeral environment's disk is bounded all the same.
+  - it: gives an ephemeral ceiling of its own production's disk bound when it names none (#586)
     set:
       environments.ephemeral.ceiling:
         requests.cpu: "1"
@@ -586,7 +586,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
-          pattern: '"ceiling":\{"limits.memory":"4Gi","pods":"40","requests.cpu":"1","requests.memory":"2Gi"\}'
+          pattern: '"ceiling":\{"limits.ephemeral-storage":"20Gi","limits.memory":"4Gi","pods":"40","requests.cpu":"1","requests.ephemeral-storage":"2Gi","requests.memory":"2Gi"\}'
 
   - it: probes health on the internal port
     documentSelector:

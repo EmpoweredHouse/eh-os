@@ -531,8 +531,8 @@ secrets:
   goMemLimit: 200MiB
   # -- Requests and limits of OpenBao's container. It held 22 MiB idle and at most 45 MiB under
   # load and after a restart (#469). Its `ephemeral-storage` limit is also the most it may write to
-  # its `/tmp`, through which a snapshot is restored, so the chart refuses one below `storageSize`
-  # (#586).
+  # its `/tmp`, through which a snapshot is restored, so the chart refuses one below `storageSize`;
+  # it also holds OpenBao's logs, so give it room above that when the volume is nearly full (#586).
   resources:
     requests:
       cpu: 50m

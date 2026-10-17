@@ -21,7 +21,8 @@ GitHub (`docs/releases.md`).
   each environment's `LimitRange` and `ResourceQuota` bound `ephemeral-storage`: by default every
   container asks for 64Mi and may write at most 1Gi, its logs and `/tmp` included, and an
   environment's pods 20Gi together (an ephemeral environment's take the ceiling's, production's
-  quota unless the chart sets its own). The kubelet measures what a pod wrote about once a minute
+  quota unless the chart sets its own; a ceiling of an installation's own that names no
+  `ephemeral-storage` takes production's for it). The kubelet measures what a pod wrote about once a minute
   and evicts it once it is past its limit; its Deployment then starts another. EHOS's own pods, the
   governance plane, the operator, OpenBao, the unavailable page, the log collector and the log
   store, get an `ephemeral-storage` request and limit too, which also bounds their `/tmp`; the chart
