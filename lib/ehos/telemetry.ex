@@ -85,9 +85,10 @@ defmodule Ehos.Telemetry do
   defdelegate store_time?(time), to: Query
 
   @doc """
-  Ends a tail `follow/4` started, once its follower's callback returns. A message already on its
-  way may still reach the subscriber, which ignores a tail it let go of; until the follower has
-  gone, it still counts toward its principal's three.
+  Ends a tail `follow/4` started, once its follower has handled what already waits for it: lines,
+  its end, or a check that records a refusal may still come, and the subscriber ignores a tail it
+  let go of. It counts toward its principal's three until the Registry lets go of it, shortly
+  after it has gone.
   """
   @spec unfollow(pid()) :: :ok
   def unfollow(follower), do: Follower.stop(follower)
