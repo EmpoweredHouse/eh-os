@@ -1,6 +1,8 @@
 # EHOS's API and `ehosctl`
 
-`ehosctl` is how a person does from a terminal what the console and EHOS's API let them do
+`ehosctl` is how a person does from a terminal what the console and EHOS's API let them do, its
+governed plane, and how the installation administrator makes a server and installs and upgrades
+EHOS, its platform plane, which no route of the API offers
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
 To keep the two in step, every route of EHOS's API, `/api/v1`, names here the `ehosctl` command
 that calls it, or the ehos-tools issue that will add one. A test
