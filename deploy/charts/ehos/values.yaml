@@ -328,10 +328,17 @@ environments:
   # something the annotations name, such as cert-manager, issues. The class is k3s's Traefik, as
   # `ingressController` is. Empty means none, which only a cluster without a default class admits:
   # the API server gives an `Ingress` without one the default class, which the policy then refuses.
+  # With `tls` and `httpsOnly` (#578), every such `Ingress` also carries Traefik's annotations for
+  # its TLS entrypoint, `websecure`, alone, and for HSTS ahead of any middlewares `annotations`
+  # names, and plain HTTP to any name under `governance.host` is redirected to HTTPS by a route on
+  # Traefik's `web` entrypoint. Traefik only: set `httpsOnly` to `false` with another ingress
+  # controller, which must then redirect and send HSTS itself, as must a proxy that ends TLS in
+  # front when `tls` is `false`. A missing `httpsOnly` means `true`.
   ingress:
     className: traefik
     annotations: {}
     tls: false
+    httpsOnly: true
   # -- Ephemeral environments (D-98): how many hours one lives unless whoever makes or extends it
   # asks otherwise, the most it may be given at once, and how many there may be for one application
   # and in all. Whole numbers from 1, the default at most the maximum, the maximum at most 8784

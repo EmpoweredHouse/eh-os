@@ -1,0 +1,145 @@
+suite: application addresses on HTTPS alone
+templates:
+  - templates/application-https.yaml
+  - templates/operator.yaml
+  - templates/operator-admission.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  environments.ingress.tls: true
+tests:
+  # #578: Traefik serves an Ingress on every entrypoint unless it names one.
+  - it: serves every application Ingress on Traefik's TLS entrypoint alone, with HSTS
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"ingress":\{"annotations":\{"traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-system-ehos-application-hsts@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\},"className":"traefik","tls":true\}'
+
+  - it: keeps the installer's annotations, and its middlewares after HSTS
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.ingress.annotations:
+        cert-manager.io/cluster-issuer: ehos-local-ca
+        traefik.ingress.kubernetes.io/router.middlewares: kube-system-other@kubernetescrd
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"annotations":\{"cert-manager.io/cluster-issuer":"ehos-local-ca","traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-system-ehos-application-hsts@kubernetescrd,kube-system-other@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\}'
+
+  # The operator's admission policy holds every Ingress to the same annotations.
+  - it: holds every application Ingress to the TLS entrypoint and HSTS
+    template: templates/operator-admission.yaml
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[7].expression
+          pattern: 'annotations.orValue\(\{\}\) == \{"traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-system-ehos-application-hsts@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\}'
+
+  - it: sends HSTS for a year, as the console does
+    template: templates/application-https.yaml
+    documentSelector:
+      path: metadata.name
+      value: ehos-application-hsts
+    asserts:
+      - isKind:
+          of: Middleware
+      - equal:
+          path: spec
+          value:
+            headers:
+              stsSeconds: 31536000
+
+  # A person typing http:// arrives; any other route on port 80 for the name, an HTTP-01 solver's
+  # among them, wins over this one.
+  - it: redirects plain HTTP to every name under the domain to HTTPS, below any other route
+    template: templates/application-https.yaml
+    asserts:
+      - equal:
+          path: spec.redirectScheme
+          value:
+            scheme: https
+            permanent: true
+        documentSelector:
+          path: metadata.name
+          value: ehos-application-redirect
+      - equal:
+          path: spec
+          value:
+            entryPoints: [web]
+            routes:
+              - kind: Rule
+                match: HostRegexp(`(?i)^.+\.ehos\.example\.com$`)
+                priority: 1
+                middlewares:
+                  - name: ehos-application-redirect
+                services:
+                  - kind: TraefikService
+                    name: noop@internal
+        documentSelector:
+          path: kind
+          value: IngressRoute
+
+  - it: quotes the domain in the route's pattern
+    template: templates/application-https.yaml
+    set:
+      governance.host: ehos.1-2-3-4.sslip.io
+    documentSelector:
+      path: kind
+      value: IngressRoute
+    asserts:
+      - equal:
+          path: spec.routes[0].match
+          value: HostRegexp(`(?i)^.+\.ehos\.1-2-3-4\.sslip\.io$`)
+
+  # TLS ends in front: that proxy redirects and sends HSTS, as for the console.
+  - it: does none of it when TLS does not end at the application Ingresses
+    set:
+      environments.ingress.tls: false
+      environments.ingress.annotations:
+        cert-manager.io/cluster-issuer: ehos-local-ca
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/application-https.yaml
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"ingress":\{"annotations":\{"cert-manager.io/cluster-issuer":"ehos-local-ca"\},"className":"traefik","tls":false\}'
+        template: templates/operator.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  # Another ingress controller would know neither the annotations nor the route.
+  - it: does none of it with httpsOnly false
+    set:
+      environments.ingress.httpsOnly: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/application-https.yaml
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"ingress":\{"annotations":\{\},"className":"traefik","tls":true\}'
+        template: templates/operator.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  # `helm upgrade --reuse-values` from a release before httpsOnly keeps the protection.
+  - it: holds when httpsOnly is missing
+    set:
+      environments.ingress.httpsOnly: null
+    template: templates/application-https.yaml
+    asserts:
+      - hasDocuments:
+          count: 3

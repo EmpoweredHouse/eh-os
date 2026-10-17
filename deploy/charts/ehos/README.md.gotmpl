@@ -222,6 +222,11 @@ the new key, and once every workload has restarted with both certificates, remov
   which also carries OAuth's `"error": "temporarily_unavailable"`. Nothing EHOS serves through the
   Ingress answers 503, so a 503 there means EHOS is unavailable: with the page, or, with the web
   server down too, Traefik's own. With the web server down alone, the console still answers.
+- Application addresses on HTTPS alone (`environments.ingress.httpsOnly`, on by default, Traefik
+  only), where TLS ends at the application Ingresses (`environments.ingress.tls`): every Ingress
+  the operator makes is served on Traefik's `websecure` entrypoint alone, with a `headers`
+  middleware in `ehos-system` that sends HSTS, and a Traefik `IngressRoute` on `web` redirects
+  plain HTTP to any name under `governance.host` to HTTPS, below any other route for the name.
 - The operator: a Deployment with no ports and no Service. It may read EHOS objects, patch them for
   its finalizer, write their status, hold its leader-election lease and record events. It makes
   each environment's namespace `ehos-env-<name>`, and holds its writes and Secrets there through a
