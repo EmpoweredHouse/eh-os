@@ -34,9 +34,7 @@ The flow is the authorization code flow, with the protections the standard makes
 required: PKCE ([D-66](../../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md)), a nonce ([D-71](../../adr/0071-nonce-stays-required-and-the-conformance-gate-expects-the-request-without-nonce-to-fail.md)), state, and the issuer named in the
 response. A sign-in lasts at most the installation's absolute limit from when the person last
 proved who they are, and ends sooner after its idle limit with no renewal: twelve hours and an
-hour unless the installation sets others
-([D-113](../../adr/0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md)).
-Each renewal is decided again from the person's role
+hour unless the installation sets others ([D-113](../../adr/0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md)). Each renewal is decided again from the person's role
 bindings, so a person who has lost every role in the application is refused at the next one.
 
 The application receives the person's id and their capabilities, in the credential, and, in the ID

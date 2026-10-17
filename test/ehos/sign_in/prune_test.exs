@@ -179,7 +179,8 @@ defmodule Ehos.SignIn.PruneTest do
     refute plan =~ "Seq Scan"
   end
 
-  # As Ehos.SignIn.RefreshStore.prune/0 narrows it: the terminal's rows kept longer (D-89).
+  # As Ehos.SignIn.RefreshStore.prune/0 narrows it: each client's rows by its own limit (D-89,
+  # D-113).
   test "a narrowed batch, resumed, still picks its rows by the column's index and finds them by ctid" do
     now = System.os_time(:second)
 
@@ -202,8 +203,9 @@ defmodule Ehos.SignIn.PruneTest do
     narrowing =
       dynamic(
         [t],
-        t.expires_at < ^(now - 600) or
-          fragment("?->>'client_id' IS DISTINCT FROM ?", t.data, ^"ehosctl")
+        (fragment("?->>'client_id' = ?", t.data, ^"ehosctl") and t.expires_at < ^(now - 600)) or
+          (fragment("?->>'client_id' IS DISTINCT FROM ?", t.data, ^"ehosctl") and
+             t.expires_at < ^now)
       )
 
     query = Prune.batch_query(RefreshToken, :expires_at, now, 3, narrowing, now - 1800)

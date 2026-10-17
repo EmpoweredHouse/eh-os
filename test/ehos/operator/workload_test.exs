@@ -114,6 +114,8 @@ defmodule Ehos.Operator.WorkloadTest do
                "EHOS_ISSUER" => "https://ehos.localhost",
                "EHOS_AUDIENCE" => "ledger/production",
                "EHOS_CA_FILE" => "/etc/ehos/ca/ca.crt",
+               "EHOS_SIGN_IN_ABSOLUTE" => "43200",
+               "EHOS_SIGN_IN_IDLE" => "3600",
                "PHX_HOST" => "ledger.production.ehos.localhost",
                "PHX_SERVER" => "true",
                "SECRET_KEY_BASE" =>
@@ -148,6 +150,15 @@ defmodule Ehos.Operator.WorkloadTest do
 
       assert pod(deployment)["initContainers"] == []
       refute Enum.any?(pod(deployment)["volumes"], &(&1["name"] == "data-ca"))
+    end
+
+    # D-113: the installation's limits, so an application's session ends when EHOS's does.
+    test "give the installation's sign-in limits, in seconds" do
+      limits = %{absolute: 30 * 86_400, idle: 14 * 86_400}
+      variables = variables(container(deployment(%{}, settings(%{sign_in_limits: limits}))))
+
+      assert variables["EHOS_SIGN_IN_ABSOLUTE"] == "2592000"
+      assert variables["EHOS_SIGN_IN_IDLE"] == "1209600"
     end
 
     test "name no EHOS_CA_FILE when the installation's CA is not its own, and mount none" do

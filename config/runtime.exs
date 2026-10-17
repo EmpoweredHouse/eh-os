@@ -102,6 +102,9 @@ if role == :governance do
   end
 end
 
+# D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
+config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(System.get_env())
+
 # D-90: what the installer said the installation is, shown on the Installation page. A description
 # that cannot be read stops the governance role, as the data resources' list does.
 if role == :governance do
