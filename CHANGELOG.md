@@ -21,7 +21,7 @@ GitHub (`docs/releases.md`).
   renewal. A value the chart refuses stops the install; one the governance plane cannot read stops
   it at start. Changing them restarts every workload, and so does the upgrade to this release, which
   gives every workload the two variables. Before raising them, every application needs
-  `eh_os_contract_auth` 0.3.0 or later: an earlier one sends a person whose sign-in is past twelve
+  `eh_os_contract_auth` 0.4.0 or later: an earlier one sends a person whose sign-in is past twelve
   hours between itself and EHOS without end. The console's session and `ehosctl`'s are unchanged.
 
 ## [0.9.0] - 2026-10-17

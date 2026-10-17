@@ -179,7 +179,7 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   - The absolute limit counts from the sign-in at EHOS, and the console keeps a person signed in
     while they use it: a console left signed in on a shared computer signs whoever uses it in to
     every application, without the password, for as long as the absolute limit.
-  - Raise them only once every application runs `eh_os_contract_auth` 0.3.0 or later, which asks EHOS
+  - Raise them only once every application runs `eh_os_contract_auth` 0.4.0 or later, which asks EHOS
     for no sign-in older than its own limit. An earlier one, past twelve hours, sends the person
     between itself and EHOS without end.
   - `upgrade` keeps the values it finds unless given others. A change restarts every application;
