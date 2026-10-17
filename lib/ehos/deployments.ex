@@ -809,7 +809,7 @@ defmodule Ehos.Deployments do
       spec: Map.put(spec, "deployment", id),
       # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
       # deployer it replaces, whom four eyes compares an approver with, and the identity a
-      # pipeline deployed it through (D-110). Whoever set the secret is the setting's record's.
+      # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
       deployed_by_id: latest.deployed_by_id,
       deployed_through_id: latest.deployed_through_id
     })

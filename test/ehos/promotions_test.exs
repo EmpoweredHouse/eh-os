@@ -537,12 +537,12 @@ defmodule Ehos.PromotionsTest do
     end)
   end
 
-  defp next_version(versions, path),
-    do:
-      Agent.get_and_update(
-        versions,
-        &{Map.get(&1, path, 0) + 1, Map.update(&1, path, 1, fn v -> v + 1 end)}
-      )
+  defp next_version(versions, path) do
+    Agent.get_and_update(versions, fn seen ->
+      version = Map.get(seen, path, 0) + 1
+      {version, Map.put(seen, path, version)}
+    end)
+  end
 
   # ledger, as an ehos.manifest/v4 that declares the secret `api_key`.
   defp declaring do

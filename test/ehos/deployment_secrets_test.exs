@@ -281,7 +281,7 @@ defmodule Ehos.DeploymentSecretsTest do
     Enum.find_value(1..50, fn _ ->
       moved = Repo.reload!(deployment)
       if moved.state == :pending, do: Process.sleep(20) && nil, else: {written, moved}
-    end)
+    end) || flunk("the rotation's objects were written, and it stayed pending")
   end
 
   defp rotations(outcome) do
@@ -415,7 +415,8 @@ defmodule Ehos.DeploymentSecretsTest do
       {:ok, first} = deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
       assert_received {:deployment, _first}
 
-      # As a pipeline's deployment records it (D-110): the person it acted for, through an identity.
+      # As a pipeline's deployment records it (D-110): the person it acted for, and a principal
+      # it went through, which a rotation only copies.
       acted_for = person_fixture()
       through = person_fixture()
 
@@ -444,6 +445,8 @@ defmodule Ehos.DeploymentSecretsTest do
       :ok = set(c, {:environment, c.target.name}, "smtp_password")
       {:ok, first} = deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
       assert_received {:deployment, _first}
+      through = person_fixture()
+      first |> Ecto.Changeset.change(deployed_through_id: through.id) |> Repo.update!()
 
       # The new version, as a setting whose process died before it moved anything leaves it.
       secret = Repo.one!(from s in Secrets.Secret, where: s.name == "smtp_password")
@@ -460,6 +463,7 @@ defmodule Ehos.DeploymentSecretsTest do
       assert [%{"version" => 2}] = rotated.spec["secrets"]
       # Still its deployer's, not the setter's (D-105, #559).
       assert rotated.deployed_by_id == c.admin.person.id
+      assert rotated.deployed_through_id == through.id
       written_by_rotation(rotated)
 
       assert [event] = rotations(:allowed)
