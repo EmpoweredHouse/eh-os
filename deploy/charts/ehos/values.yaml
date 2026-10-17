@@ -160,14 +160,18 @@ governance:
       # at a proxy in front, that proxy must redirect plain HTTP and send HSTS itself; EHOS cannot
       # tell, and does neither.
       secretName: ""
-  # -- Requests and limits of the governance plane container.
+  # -- Requests and limits of the governance plane container, and of its migrations'. Its
+  # `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586): past it, the pod
+  # is evicted rather than fill the server's disk.
   resources:
     requests:
       cpu: 100m
       memory: 256Mi
+      ephemeral-storage: 64Mi
     limits:
       cpu: "1"
       memory: 512Mi
+      ephemeral-storage: 512Mi
   promotion:
     # -- Four eyes on promotions to production (D-105): neither the candidate's deployer nor the
     # promotion's requester may approve it. `false` lets them, for an installation of one person,
@@ -191,14 +195,17 @@ governance:
 operator:
   # -- Number of operator replicas. Only the leader acts; the others wait on the lease.
   replicas: 1
-  # -- Requests and limits of the operator container.
+  # -- Requests and limits of the operator container. Its `ephemeral-storage` limit is also the most
+  # it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m
       memory: 128Mi
+      ephemeral-storage: 64Mi
     limits:
       cpu: 500m
       memory: 256Mi
+      ephemeral-storage: 256Mi
 
 # The page for when EHOS is unavailable (P-7, FM-11): while the governance plane has no ready pod,
 # the console's address answers 503 with a page saying that EHOS is unavailable, that running
@@ -219,14 +226,17 @@ unavailablePage:
   # -- Replicas of the web server. While it has none, the console still answers when the
   # governance plane does, and Traefik's own 503 when it does not.
   replicas: 1
-  # -- Requests and limits of the web server's container.
+  # -- Requests and limits of the web server's container. Its `ephemeral-storage` limit is also the
+  # most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 10m
       memory: 16Mi
+      ephemeral-storage: 16Mi
     limits:
       cpu: 100m
       memory: 64Mi
+      ephemeral-storage: 128Mi
 
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
 # and every data resource admit it on their status and PostgreSQL ports, and nothing else but
@@ -352,25 +362,31 @@ environments:
     perInstallation: 6
     # -- An ephemeral environment's `ResourceQuota` `hard` limits, unless its template names its
     # own (D-98): one copy of an application, its migration and seed, and a second copy during a
-    # rollout. Every key must be one the ceiling names, at most its value there.
+    # rollout. Every key must be one the ceiling names, at most its value there. A key it leaves out
+    # takes the ceiling's, `ephemeral-storage`'s among them (#586), so an environment's disk is
+    # bounded by its pods and their limits before its quota.
     quota:
       requests.cpu: 500m
       requests.memory: 1Gi
       limits.memory: 2Gi
       pods: "6"
     # -- An ephemeral environment's `LimitRange` `limits`, unless its template names its own: items
-    # of type `Container` with `defaultRequest`, `default`, `max` or `min`, each `cpu` or `memory`,
-    # `min` ≤ `defaultRequest` ≤ `default` ≤ `max`, a default for each `requests.*` and `limits.*`
-    # the quota bounds, and none more than the quota allows.
+    # of type `Container` with `defaultRequest`, `default`, `max` or `min`, each `cpu`, `memory` or
+    # `ephemeral-storage`, `min` ≤ `defaultRequest` ≤ `default` ≤ `max`, a default for each
+    # `requests.*` and `limits.*` the quota bounds, and none more than the quota allows. A resource
+    # a template's limits name nowhere takes its values from these.
     limits:
       - type: Container
         defaultRequest:
           cpu: 100m
           memory: 256Mi
+          ephemeral-storage: 64Mi
         default:
           memory: 512Mi
+          ephemeral-storage: 1Gi
         max:
           memory: 1Gi
+          ephemeral-storage: 1Gi
     # -- The most any ephemeral environment may get, its template's quota included: the only keys a
     # template may name, each at most this; a key the quota leaves out takes the ceiling's value.
     # Empty: `environments.quota`, production's. A key added here reaches every ephemeral namespace.
@@ -380,22 +396,37 @@ environments:
     ceiling: {}
   # -- The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running
   # copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`).
+  # `ephemeral-storage` is the node's disk its containers write to, their logs and `/tmp`
+  # included (#586).
   quota:
     requests.cpu: "2"
     requests.memory: 4Gi
     limits.memory: 8Gi
+    requests.ephemeral-storage: 2Gi
+    limits.ephemeral-storage: 20Gi
     pods: "20"
   # -- The `LimitRange`'s `limits`: what a container gets when it asks for nothing, and the most it
-  # may ask for. The quota counts requests and memory limits, so every container must have them.
+  # may ask for. The quota counts requests and memory and disk limits, so every container must have
+  # them. A container that writes more to the node's disk than its `ephemeral-storage` limit is
+  # evicted, alone (#586).
   limits:
     - type: Container
       defaultRequest:
         cpu: 100m
         memory: 256Mi
+        ephemeral-storage: 64Mi
       default:
         memory: 512Mi
+        ephemeral-storage: 1Gi
       max:
         memory: 2Gi
+        ephemeral-storage: 2Gi
+  # -- The most a pod the operator makes in an environment, a workload's or a grants Job's, may
+  # write to its `/tmp`, the `sizeLimit` of its scratch volume on the node's disk (#586). A pod that
+  # writes more is evicted, and its Deployment starts another. Its containers' `ephemeral-storage`
+  # limits, which hold their logs as well, evict it too, whichever is reached first, so this bounds
+  # `/tmp` only while it is below them. A change restarts every workload.
+  tmpSizeLimit: 512Mi
   # -- Where the ingress controller's pods run, and their TLS port, which an environment's pods may
   # reach to fetch EHOS's keys. The pods' own port, not the Service's: kube-router evaluates a rule
   # after the Service's translation. k3s's Traefik listens on 8443.
@@ -440,14 +471,17 @@ telemetry:
     # before the container is killed.
     goMemLimit: 200MiB
     # -- Requests and limits of the collector's container. Its memory limiter refuses new data at
-    # 80% of the memory limit, so a burst loses logs, never the node's memory.
+    # 80% of the memory limit, so a burst loses logs, never the node's memory. It writes to the
+    # node's disk only its own logs, which `ephemeral-storage` bounds (#586).
     resources:
       requests:
         cpu: 50m
         memory: 64Mi
+        ephemeral-storage: 16Mi
       limits:
         cpu: 500m
         memory: 256Mi
+        ephemeral-storage: 128Mi
   store:
     # -- Keep the logs in VictoriaLogs in the installation, where EHOS reads them. With `false`,
     # they go only to `destination`, which must then be set.
@@ -464,14 +498,17 @@ telemetry:
     # The volume is kept when the release is uninstalled.
     storageSize: 10Gi
     storageClass: ""
-    # -- Requests and limits of the store's container.
+    # -- Requests and limits of the store's container. Its data is on its volume; `ephemeral-storage`
+    # bounds what else it writes to the node's disk, its own logs (#586).
     resources:
       requests:
         cpu: 50m
         memory: 64Mi
+        ephemeral-storage: 16Mi
       limits:
         cpu: "1"
         memory: 512Mi
+        ephemeral-storage: 128Mi
     # -- A Secret in ehos-system whose key `password`, letters and digits only, the collector writes
     # with and the governance plane reads with. Empty generates one on install and reads it back on
     # upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. The store
@@ -502,14 +539,18 @@ secrets:
   # before the container is killed.
   goMemLimit: 200MiB
   # -- Requests and limits of OpenBao's container. It held 22 MiB idle and at most 45 MiB under
-  # load and after a restart (#469).
+  # load and after a restart (#469). Its `ephemeral-storage` limit is also the most it may write to
+  # its `/tmp`, through which a snapshot is restored, so the chart refuses one below `storageSize`;
+  # it also holds OpenBao's logs, so give it room above that when the volume is nearly full (#586).
   resources:
     requests:
       cpu: 50m
       memory: 64Mi
+      ephemeral-storage: 64Mi
     limits:
       cpu: "1"
       memory: 256Mi
+      ephemeral-storage: 1Gi
   # -- The size of OpenBao's volume, and its storage class; empty uses the cluster's default. The
   # volume is kept when the release is uninstalled.
   storageSize: 1Gi

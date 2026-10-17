@@ -62,6 +62,18 @@ capabilities:
   drop: ["ALL"]
 {{- end -}}
 
+{{- /*
+#586: the scratch volume of one of EHOS's own pods, whose root filesystem is read-only: on the
+node's disk, at most its container's `ephemeral-storage` limit from `.resources`, so a pod that
+writes more is evicted rather than fill the disk. `.default` when the limit is unset, as under
+`helm upgrade --reuse-values` from before it existed.
+*/ -}}
+{{- define "ehos.tmpVolume" -}}
+- name: tmp
+  emptyDir:
+    sizeLimit: {{ index ((.resources | default dict).limits | default dict) "ephemeral-storage" | default .default | quote }}
+{{- end -}}
+
 {{/*
 The console's public host name, which the chart cannot run without. It is also written into the
 admission policy's expressions (D-55), so it must be a DNS name and nothing else.
@@ -255,6 +267,7 @@ refuses rather than start an operator with no quota or network rules to apply.
 {{- define "ehos.environmentSettings" -}}
 {{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
 {{- $environments := .Values.environments | default dict -}}
+{{- include "ehos.productionLimitsCover" $environments -}}
 {{- $collector := include "ehos.telemetryCollectorPeer" . -}}
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
@@ -268,7 +281,53 @@ refuses rather than start an operator with no quota or network rules to apply.
       "ingress" (include "ehos.applicationIngress" . | fromJson)
       "ehosCa" (not (empty $environments.caCertificate))
       "signIn" (include "ehos.signInLimits" . | fromJson)
+      "tmpSizeLimit" (include "ehos.tmpSizeLimit" .)
       "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))) -}}
+{{- end -}}
+
+{{- /*
+#586: production's limits give a default for each requests.* and limits.* key its quota bounds, as
+Kubernetes defaults a LimitRange item of type Container: a default request from any of
+defaultRequest, default, max and min, a default limit from default or max. A quota bounding a key no container is given refuses
+every pod, so the chart refuses first: a list in a values file replaces the chart's whole, so
+limits of an installation's own lack a resource the chart's quota gained, ephemeral-storage among
+them. The ephemeral ones are held by ehos.ephemeralQuota.
+*/ -}}
+{{- define "ehos.productionLimitsCover" -}}
+{{- $covered := dict -}}
+{{- range $item := (.limits | default list) -}}
+{{- if and (kindIs "map" $item) (eq (get $item "type") "Container") -}}
+{{- range $kind := list "defaultRequest" "default" "max" "min" -}}
+{{- range $resource, $_ := (get $item $kind | default dict) -}}
+{{- $_ := set $covered (printf "requests.%s" $resource) true -}}
+{{- $_ := set $covered $resource true -}}
+{{- if has $kind (list "default" "max") -}}{{- $_ := set $covered (printf "limits.%s" $resource) true -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range $key, $_ := (.quota | default dict) -}}
+{{- if and (regexMatch `^((requests|limits)\.)?(cpu|memory|ephemeral-storage)$` $key) (not (hasKey $covered $key)) -}}
+{{- fail (printf "environments.limits give no default for %s, which environments.quota bounds, so every pod would be refused: add it to the limits (#586)" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /*
+#586: the `sizeLimit` of the scratch volume of every pod the operator makes in an environment, held
+as the operator holds it (Ehos.Operator.Environment.settings/5): a quantity of at least a byte. Missing
+under `--reuse-values` from before it existed, it is the chart's default; set but empty or 0, it is
+refused.
+*/ -}}
+{{- define "ehos.tmpSizeLimit" -}}
+{{- $environments := .Values.environments | default dict -}}
+{{- $size := ternary $environments.tmpSizeLimit "512Mi" (hasKey $environments "tmpSizeLimit") -}}
+{{- $bytes := include "ehos.quantity" (dict "name" "environments.tmpSizeLimit" "value" $size) | float64 -}}
+{{- if lt $bytes 1000.0 -}}
+{{- fail "environments.tmpSizeLimit must be at least a byte, such as 512Mi (#586)" -}}
+{{- end -}}
+{{- /* A whole number from a values file is a float64, which toString would write as an exponent. */ -}}
+{{- if and (kindIs "float64" $size) (contains "e+" (toString $size)) -}}{{- printf "%.0f" $size -}}{{- else -}}{{- toString $size -}}{{- end -}}
 {{- end -}}
 
 {{/*
@@ -625,7 +684,7 @@ ceiling a template's quota is held to, by default production's quota. Refused he
 governance plane and the operator refuse them at start (Ehos.Cluster.Quota): a ceiling or quota
 that is not an object of at most 16 quantities, a quota key the ceiling does not name or a value
 above the ceiling's; and limits that are not a list of at most 16 container items of
-defaultRequest, default, max and min, each naming cpu or memory, in the order min ≤ defaultRequest
+defaultRequest, default, max and min, each naming cpu, memory or ephemeral-storage (#586), in the order min ≤ defaultRequest
 ≤ default ≤ max, within the quota filled with the ceiling's keys (default and max within limits.*,
 a default request within requests.*), with a default for each requests.* and limits.* it bounds.
 */ -}}
@@ -634,6 +693,19 @@ a default request within requests.*), with a default for each requests.* and lim
 {{- $given := $environments.ephemeral | default dict -}}
 {{- $reuse := "is required; `helm upgrade --reuse-values` from a release before it leaves it unset, so use --reset-then-reuse-values (D-98)" -}}
 {{- $ceiling := $given.ceiling | default $environments.quota | default dict -}}
+{{- /*
+#586: a ceiling of the installation's own, which may date from before ephemeral-storage was
+bounded, takes production's bound for each disk key it leaves out, so an ephemeral environment's
+quota bounds the disk and its limits must give every container a default for it.
+*/ -}}
+{{- if and (kindIs "map" $ceiling) (kindIs "map" $environments.quota) -}}
+{{- $ceiling = deepCopy $ceiling -}}
+{{- range $key := list "requests.ephemeral-storage" "limits.ephemeral-storage" -}}
+{{- if and (not (hasKey $ceiling $key)) (hasKey $environments.quota $key) -}}
+{{- $_ := set $ceiling $key (index $environments.quota $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- $quota := required (printf "environments.ephemeral.quota %s" $reuse) $given.quota -}}
 {{- range $name, $map := dict "ceiling" $ceiling "quota" $quota -}}
 {{- if not (kindIs "map" $map) -}}
@@ -677,8 +749,8 @@ a default request within requests.*), with a default for each requests.* and lim
 {{- fail (printf "environments.ephemeral.limits: a container's %s is not an object (D-98)" $kind) -}}
 {{- end -}}
 {{- range $resource, $value := $resources -}}
-{{- if not (has $resource (list "cpu" "memory")) -}}
-{{- fail (printf "environments.ephemeral.limits: a container's %s.%s is not cpu or memory (D-98)" $kind $resource) -}}
+{{- if not (has $resource (list "cpu" "memory" "ephemeral-storage")) -}}
+{{- fail (printf "environments.ephemeral.limits: a container's %s.%s is not one of cpu, memory, ephemeral-storage (D-98)" $kind $resource) -}}
 {{- end -}}
 {{- $_ := include "ehos.quantity" (dict "name" (printf "environments.ephemeral.limits[].%s.%s" $kind $resource) "value" $value) -}}
 {{- end -}}
@@ -686,10 +758,10 @@ a default request within requests.*), with a default for each requests.* and lim
 {{- /*
 As Kubernetes defaults the item (SetDefaults_LimitRangeItem): a missing default is its max, a
 missing default request its default, or else its min. Each is held to the quota, default and max
-to limits.*, default request and min to requests.* or the quota's cpu and memory, and gives the
+to limits.*, default request and min to requests.* or the quota's bare names, and gives the
 defaults the quota needs.
 */ -}}
-{{- range $resource := list "cpu" "memory" -}}
+{{- range $resource := list "cpu" "memory" "ephemeral-storage" -}}
 {{- $effective := dict -}}
 {{- range $kind := list "min" "defaultRequest" "default" "max" -}}
 {{- $resources := get $item $kind | default dict -}}
@@ -719,7 +791,7 @@ defaults the quota needs.
 {{- if hasKey $effective "defaultRequest" -}}{{- $_ := set $covered (printf "requests.%s" $resource) true -}}{{- $_ := set $covered $resource true -}}{{- end -}}
 {{- if hasKey $effective "default" -}}{{- $_ := set $covered (printf "limits.%s" $resource) true -}}{{- end -}}
 {{- end -}}
-{{- range $resource := list "cpu" "memory" -}}
+{{- range $resource := list "cpu" "memory" "ephemeral-storage" -}}
 {{- $previous := "" -}}
 {{- $previousAmount := 0.0 -}}
 {{- range $kind := list "min" "defaultRequest" "default" "max" -}}
@@ -736,7 +808,7 @@ defaults the quota needs.
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- range $key := list "cpu" "limits.cpu" "limits.memory" "memory" "requests.cpu" "requests.memory" -}}
+{{- range $key := list "cpu" "ephemeral-storage" "limits.cpu" "limits.ephemeral-storage" "limits.memory" "memory" "requests.cpu" "requests.ephemeral-storage" "requests.memory" -}}
 {{- if and (hasKey $filled $key) (not (hasKey $covered $key)) -}}
 {{- fail (printf "environments.ephemeral.limits give no default for %s, which the quota bounds (D-98)" $key) -}}
 {{- end -}}

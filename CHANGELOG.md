@@ -45,6 +45,23 @@ GitHub (`docs/releases.md`).
   the rotation when their setting made it. A candidate's deployer could approve its promotion with
   four eyes on once someone else had set a secret it uses, which had made them its deployer. An
   application's deployment history now names the original deployer for such a roll (#559).
+- **Breaking:** **A pod that writes too much to the server's disk is evicted, alone** (#586). Every
+  workload's and grants Job's `/tmp` is at most `environments.tmpSizeLimit` (512Mi by default), and
+  each environment's `LimitRange` and `ResourceQuota` bound `ephemeral-storage`: by default every
+  container asks for 64Mi and may write at most 1Gi, its logs and `/tmp` included, and an
+  environment's pods 20Gi together (an ephemeral environment's take the ceiling's, production's
+  quota unless the chart sets its own; a ceiling of an installation's own that names no
+  `ephemeral-storage` takes production's for it). The kubelet measures what a pod wrote about once
+  a minute and evicts it once it is past its limit; its Deployment then starts another. EHOS's own
+  pods, the governance plane, the operator, OpenBao, the unavailable page, the log collector and
+  the log store, get an `ephemeral-storage` request and limit too, which also bounds their `/tmp`;
+  the chart refuses an OpenBao limit below `secrets.storageSize`, since a snapshot is restored
+  through `/tmp`. PostgreSQL's instances are not bounded yet (#623). The upgrade restarts every
+  workload, and the operator gives existing environments the new quota and limits within 30
+  seconds; limits of a template or an ephemeral environment made before it that name no
+  `ephemeral-storage` take the installation's. An installation that sets its own `environments.limits` or
+  `environments.ephemeral.limits` must add `ephemeral-storage` to them: the chart refuses the
+  upgrade and says which key is missing, rather than leave every new pod refused by its quota.
 
 ## [0.10.0] - 2026-10-17
 

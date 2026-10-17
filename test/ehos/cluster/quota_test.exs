@@ -167,18 +167,126 @@ defmodule Ehos.Cluster.QuotaTest do
             {[%{"type" => "Container", "maxLimitRequestRatio" => %{"cpu" => "2"}}],
              "a container's maxLimitRequestRatio is not one of defaultRequest, default, max, min"},
             {[%{"type" => "Container", "max" => "1Gi"}], "a container's max is not an object"},
-            {[%{"type" => "Container", "max" => %{"ephemeral-storage" => "1Gi"}}],
-             "a container's max.ephemeral-storage is not cpu or memory"},
+            {[%{"type" => "Container", "max" => %{"storage" => "1Gi"}}],
+             "a container's max.storage is not one of cpu, memory, ephemeral-storage"},
             {[%{"type" => "Container", "max" => %{"memory" => "lots"}}],
              "a container's max.memory is not a quantity"},
             {%{"type" => "Container"}, "is not a list"},
             {[Map.new(1..5, &{"k#{&1}", %{}}) |> Map.put("type", "Container")],
              "a container names more than defaultRequest, default, max, min"},
-            {[%{"type" => "Container", "max" => %{"cpu" => "1", "memory" => "1Gi", "x" => "1"}}],
-             "a container's max names more than cpu and memory"},
+            {[
+               %{
+                 "type" => "Container",
+                 "max" => %{
+                   "cpu" => "1",
+                   "memory" => "1Gi",
+                   "ephemeral-storage" => "1Gi",
+                   "x" => "1"
+                 }
+               }
+             ], "a container's max names more than cpu, memory, ephemeral-storage"},
             {List.duplicate(%{"type" => "Container"}, 17), "has more than 16 items"}
           ] do
         assert {:error, ^message} = Quota.check_limits(limits, %{})
+      end
+    end
+  end
+
+  # #586: the node's disk a container writes to, its scratch volume and logs among it.
+  describe "ephemeral-storage" do
+    @quota %{
+      "requests.cpu" => "500m",
+      "requests.ephemeral-storage" => "512Mi",
+      "limits.ephemeral-storage" => "6Gi"
+    }
+
+    test "is a resource limits may name, held to the quota as cpu and memory are" do
+      item = %{
+        "type" => "Container",
+        "defaultRequest" => %{"cpu" => "100m", "ephemeral-storage" => "64Mi"},
+        "default" => %{"ephemeral-storage" => "1Gi"},
+        "max" => %{"ephemeral-storage" => "2Gi"}
+      }
+
+      assert :ok = Quota.check_limits([item], @quota)
+
+      assert {:error,
+              "a container's max.ephemeral-storage is more than the quota's limits.ephemeral-storage, 1Gi"} =
+               Quota.check_limits([item], %{@quota | "limits.ephemeral-storage" => "1Gi"})
+
+      assert {:error,
+              "a container's defaultRequest.ephemeral-storage is more than the quota's requests.ephemeral-storage, 512Mi"} =
+               Quota.check_limits(
+                 [put_in(item, ["defaultRequest", "ephemeral-storage"], "4Gi")],
+                 @quota
+               )
+
+      assert {:error, "give no default for limits.ephemeral-storage, which the quota bounds" <> _} =
+               Quota.check_limits(
+                 [%{item | "default" => %{}} |> Map.delete("max")],
+                 @quota
+               )
+
+      # A quota's bare ephemeral-storage bounds requests, as Kubernetes takes it.
+      assert {:error, "give no default for ephemeral-storage, which the quota bounds" <> _} =
+               Quota.check_limits(
+                 [%{"type" => "Container", "defaultRequest" => %{"cpu" => "100m"}}],
+                 %{"ephemeral-storage" => "1Gi"}
+               )
+    end
+  end
+
+  describe "filled_limits/2" do
+    @installation [
+      %{
+        "type" => "Container",
+        "defaultRequest" => %{"cpu" => "100m", "memory" => "256Mi", "ephemeral-storage" => "64Mi"},
+        "default" => %{"memory" => "512Mi", "ephemeral-storage" => "1Gi"},
+        "max" => %{"memory" => "1Gi", "ephemeral-storage" => "1Gi"}
+      }
+    ]
+
+    test "gives a resource the limits name nowhere the installation's, in their first item" do
+      own = [
+        %{"type" => "Container", "defaultRequest" => %{"cpu" => "50m", "memory" => "128Mi"}},
+        %{"type" => "Container", "default" => %{"memory" => "256Mi"}}
+      ]
+
+      assert Quota.filled_limits(own, @installation) == [
+               %{
+                 "type" => "Container",
+                 "defaultRequest" => %{
+                   "cpu" => "50m",
+                   "memory" => "128Mi",
+                   "ephemeral-storage" => "64Mi"
+                 },
+                 "default" => %{"ephemeral-storage" => "1Gi"},
+                 "max" => %{"ephemeral-storage" => "1Gi"}
+               },
+               %{"type" => "Container", "default" => %{"memory" => "256Mi"}}
+             ]
+    end
+
+    test "keeps a resource the limits name in any item theirs alone" do
+      own = [
+        %{"type" => "Container", "defaultRequest" => %{"cpu" => "50m", "memory" => "128Mi"}},
+        %{"type" => "Container", "max" => %{"ephemeral-storage" => "128Mi"}}
+      ]
+
+      assert Quota.filled_limits(own, @installation) == own
+    end
+
+    test "gives empty limits the installation's whole, and leaves others for check_limits/2" do
+      assert Quota.filled_limits([], @installation) == @installation
+
+      for odd <- [
+            [%{"type" => "Pod"}],
+            [%{"type" => "Container", "max" => "1Gi"}],
+            [Map.new(1..5, &{"k#{&1}", %{}}) |> Map.put("type", "Container")],
+            %{"type" => "Container"},
+            List.duplicate(%{"type" => "Container"}, 17)
+          ] do
+        assert Quota.filled_limits(odd, @installation) == odd
       end
     end
   end

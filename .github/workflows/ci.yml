@@ -407,7 +407,7 @@ jobs:
           }
 
           # With them, but without a cluster, it refuses to start, naming what it tried.
-          settings='{"quota":{},"limits":[],"ingressController":{"namespace":"kube-system","podLabels":{},"ports":[]},"dns":{"namespace":"kube-system","podLabels":{},"ports":[]},"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"domain":"ehos.localhost","issuer":"https://ehos.localhost","ingress":{"className":"traefik","annotations":{},"tls":false},"ehosCa":false,"signIn":{"absolute":43200,"idle":3600},"ephemeral":{"quota":{},"limits":[],"ceiling":{}}}'
+          settings='{"quota":{},"limits":[],"ingressController":{"namespace":"kube-system","podLabels":{},"ports":[]},"dns":{"namespace":"kube-system","podLabels":{},"ports":[]},"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"domain":"ehos.localhost","issuer":"https://ehos.localhost","ingress":{"className":"traefik","annotations":{},"tls":false},"ehosCa":false,"signIn":{"absolute":43200,"idle":3600},"tmpSizeLimit":"512Mi","ephemeral":{"quota":{},"limits":[],"ceiling":{}}}'
           # D-54: the image a binding's grants Job runs, which the chart sets to the operator's own.
           operator=(
             -e EHOS_ROLE=operator -e EHOS_ENVIRONMENT_SETTINGS="$settings"
