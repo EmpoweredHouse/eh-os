@@ -14,7 +14,7 @@ reads a value and no interface that returns one; and a compromised governance pl
 workload that is given a value, so it reaches values as it reaches a workload's database, and EHOS's
 own record does not show it: it is not contained for them (#508).
 
-*Amended by [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-shows-what-it-did-d-55-d-90-d-99-and-d-104-are-corrected.md) (proposed, 17 October 2026):* OpenBao's audit lands in the log store, where the governance plane can add lines and push the oldest out, and deleting a value removes every earlier version.
+*Amended by [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md) (proposed, 17 October 2026):* OpenBao's audit lands in the log store, where the governance plane can add lines and push the oldest out, and deleting a value removes every earlier version.
 
 Amends [D-56](0056-what-a-workload-is-given-at-start.md): a workload is also given the secrets it
 declares ("How a value reaches a workload").
