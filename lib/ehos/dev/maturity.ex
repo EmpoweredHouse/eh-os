@@ -410,52 +410,41 @@ defmodule Ehos.Dev.Maturity do
 
   # What a badge links to: the latest stage, pull request or release for built, otherwise the
   # first plan, ROADMAP section, record or gap the file lists for it.
-  defp evidence(%{"badge" => "built"} = concept, _links) do
-    cond do
-      (stages = concept["stages"] || []) != [] ->
-        "../../evidence/stage-#{latest(stages)}.md"
-
-      (pulls = concept["pulls"] || []) != [] ->
-        "#{@repository}/pull/#{latest(pulls)}"
-
-      (releases = concept["releases"] || []) != [] ->
-        "#{@repository}/releases/tag/v#{List.last(releases)}"
-
-      true ->
-        "../glossary.md#how-real-a-part-is"
-    end
-  end
-
   defp evidence(concept, links) do
     first = fn field -> List.first(concept[field] || []) end
 
-    targets =
-      case concept["badge"] do
-        "decided" ->
-          [record: first.("records")]
-
-        "open" ->
-          [gap: first.("gaps")]
-
-        "building" ->
-          [plan: first.("plans")]
-
-        "idea" ->
-          [roadmap: concept["roadmap"], plan: first.("plans")]
-
-        "planned" ->
-          [roadmap: concept["roadmap"], plan: first.("plans"), record: first.("records")]
-      end
-
-    case Enum.find(targets, fn {_kind, target} -> target != nil end) do
-      {:record, record} -> record_link(record, links)
-      {:gap, gap} -> "../../ADR.md##{String.downcase(gap)}"
-      {:plan, plan} -> "../../plans/#{plan}"
-      {:roadmap, anchor} -> "../../ROADMAP.md##{anchor}"
-      nil -> "../glossary.md#how-real-a-part-is"
-    end
+    concept |> targets(first) |> Enum.find(fn {_kind, target} -> target != nil end) |> link(links)
   end
 
+  defp link({:stage, stage}, _links), do: "../../evidence/stage-#{stage}.md"
+  defp link({:pull, pull}, _links), do: "#{@repository}/pull/#{pull}"
+  defp link({:release, release}, _links), do: "#{@repository}/releases/tag/v#{release}"
+  defp link({:record, record}, links), do: record_link(record, links)
+  defp link({:gap, gap}, _links), do: "../../ADR.md##{String.downcase(gap)}"
+  defp link({:plan, plan}, _links), do: "../../plans/#{plan}"
+  defp link({:roadmap, anchor}, _links), do: "../../ROADMAP.md##{anchor}"
+  defp link(nil, _links), do: "../glossary.md#how-real-a-part-is"
+
+  # What may show a badge, in the order it is preferred.
+  defp targets(%{"badge" => "built"} = concept, _first),
+    do: [
+      stage: latest(concept["stages"]),
+      pull: latest(concept["pulls"]),
+      release: List.last(concept["releases"] || [])
+    ]
+
+  defp targets(%{"badge" => "decided"}, first), do: [record: first.("records")]
+  defp targets(%{"badge" => "open"}, first), do: [gap: first.("gaps")]
+  defp targets(%{"badge" => "building"}, first), do: [plan: first.("plans")]
+
+  defp targets(%{"badge" => "idea"} = concept, first),
+    do: [roadmap: concept["roadmap"], plan: first.("plans")]
+
+  defp targets(%{"badge" => "planned"} = concept, first),
+    do: [roadmap: concept["roadmap"], plan: first.("plans"), record: first.("records")]
+
+  defp latest(nil), do: nil
+  defp latest([]), do: nil
   defp latest(numbers), do: numbers |> Enum.map(&String.to_integer(to_string(&1))) |> Enum.max()
 
   # D-7 before D-31, G-2 before G-17.
@@ -541,18 +530,7 @@ defmodule Ehos.Dev.Maturity do
 
     cond do
       state.open == nil and Regex.match?(@opener, text) ->
-        opened = %{state | open: number, found: state.found + 1}
-
-        case Regex.run(@opener, text) do
-          [_, ^name] ->
-            %{opened | out: [region <> "\n\n", "\n", line | state.out]}
-
-          [_, other] ->
-            problem =
-              "#{page}:#{number} opens a region for #{inspect(other)}; this page's is #{name}"
-
-            %{opened | problems: [problem | state.problems]}
-        end
+        open(line, Regex.run(@opener, text), number, state, {page, name, region})
 
       state.open != nil and Regex.match?(@closer, text) ->
         %{state | open: nil, out: [line | state.out]}
@@ -570,6 +548,19 @@ defmodule Ehos.Dev.Maturity do
       true ->
         %{state | out: [line | state.out]}
     end
+  end
+
+  defp open(line, [_, name], number, state, {_page, name, region}),
+    do: %{
+      state
+      | open: number,
+        found: state.found + 1,
+        out: [region <> "\n\n", "\n", line | state.out]
+    }
+
+  defp open(_line, [_, other], number, state, {page, name, _region}) do
+    problem = "#{page}:#{number} opens a region for #{inspect(other)}; this page's is #{name}"
+    %{state | open: number, found: state.found + 1, problems: [problem | state.problems]}
   end
 
   # Each line with its newline, and whether it is inside a fenced code block, the fences included:
