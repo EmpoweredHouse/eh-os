@@ -20,7 +20,7 @@ opened when the step starts. Everything the track opens goes under the
 | 6 · Agreement and Evidence | ☑ merged on 17 October 2026 (`ed78bbff`) | [#568](https://github.com/EmpoweredHouse/eh-os/issues/568); PR #572; follow-ups #569, #570, #571, EmpoweredHouse/eh-os-contract#334, EmpoweredHouse/eh-os-contract#335, EmpoweredHouse/eh-os-contract#336 |
 | 7 · Application and System of applications | ☑ merged on 17 October 2026 (`cc17c5f4`) | [#573](https://github.com/EmpoweredHouse/eh-os/issues/573); PR #580; follow-ups #574, #575, #576, #577, #578, #579, EmpoweredHouse/ehos-tools#259 |
 | 8 · Cross-cutting | ☑ merged on 17 October 2026 (`72af84c8`) | [#581](https://github.com/EmpoweredHouse/eh-os/issues/581); PR #589; follow-ups #582, #583, #584, #586 |
-| 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☐ | — |
+| 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ◐ started on 17 October 2026 | [#590](https://github.com/EmpoweredHouse/eh-os/issues/590) |
 | 10 · A reading test with people who were not in the room | ☐ | — |
 | 11 · A skill that keeps the architecture current | ☐ | — |
 
@@ -30,7 +30,7 @@ seams and how far each is from a second implementation, and what a compromised g
 reaches and what would contain it, with a diagram of that reach. Every concept is written; no
 concept sends a reader to the old document.
 
-**Next:** step 9, retiring the old document. Its issue is opened when it starts.
+**Next:** step 9, retiring the old document (#590), in progress.
 
 ## Context
 
@@ -250,19 +250,31 @@ for it are fixed or filed.
 
 ### 9 · Retire and clean up
 
-In eh-os:
+One issue, in pull requests that can each be merged alone. It depends on step 8: every concept is
+written, so nothing sends a reader to the old document for material.
 
-- Delete the legacy file, and turn the no-Mermaid check on for all of `docs/`.
-- Keep one "where things are" table, in the top page, and keep status only in ROADMAP's status
-  line.
-- Make `adr/README.md` the only index of records, with an area column. Archive `DECISIONS.md`.
-- Correct what the audits found stale in `BUILDING.md`, `INSTALLING.md` and `releases.md`.
+- **9a · The old document goes** (#532). Every link into it, from the code, the chart, CI, the tests,
+  the records and the plans, points at the page that now holds its material. In an accepted record
+  only the address changes, as on #528; D-106 and D-107, which describe the old document, link it in
+  git history. The checks drop the old document's exemptions and the `legacy` key, and refuse a
+  Mermaid block anywhere in `docs/`.
+- **9b · The rest of `docs/` says what holds** (#543):
+  - `adr/README.md` becomes the only index of records, with an area column, and `DECISIONS.md` is
+    archived;
+  - one "where things are" table, in the top page, and status only in ROADMAP's status line;
+  - what the audits and steps 3 to 8 found stale in `BUILDING.md`, `INSTALLING.md`, `releases.md`,
+    `TESTING.md` (B.1, FM-12) and `manifest.md`.
+- **9c · The old `/api` paths go**, which D-91 said EHOS 0.6 removes, with a changelog line (#543).
+- **Accepted records that say more than holds** (D-55, D-90, D-99, D-104; listed on #543) get dated
+  notes or new records, as the user decides; D-41's `consumes` is corrected while it is proposed.
+- **In the other repositories, as their own issues:**
+  - the text `ehos_app` writes into every application links the architecture instead of copying it;
+  - `ehos_design`'s README;
+  - eh-os-contract's premise documents, linked from the records they implement;
+  - `EhosPlatform.Install`'s mention of `mix ehos.install`.
 
-In the other repositories, as their own issues:
-
-- the text `ehos_app` writes into every application links the architecture instead of copying it;
-- `ehos_design`'s README;
-- eh-os-contract's premise documents, linked from the records they implement.
+**Done when:** no file links the old document, the Mermaid check covers all of `docs/`, and #532
+and #543 are closed.
 
 ### 10 · A reading test
 
