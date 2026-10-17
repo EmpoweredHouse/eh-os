@@ -105,6 +105,7 @@ defmodule Ehos.Secrets do
       |> Audit.decide("secret.set", entry, fn ->
         set_decided(scope, {app, place, at}, name, value)
       end)
+      |> told_forbidden()
       |> rotated(scope)
     end
   end
@@ -231,6 +232,7 @@ defmodule Ehos.Secrets do
       |> Audit.decide("secret.delete", entry, fn ->
         delete_decided(scope, {app, place, at}, name)
       end)
+      |> told_forbidden()
       |> in_use_told(path(app, place, name))
       |> purged()
     end
@@ -542,8 +544,12 @@ defmodule Ehos.Secrets do
 
     if Authority.allowed?(principal(scope), @manage, at),
       do: :ok,
-      else: {:error, :forbidden, details: %{"needs" => @manage}}
+      else: {:error, :missing_capability}
   end
+
+  # Recorded as `may/5` records it, and told as it tells it.
+  defp told_forbidden({:error, :missing_capability}), do: {:error, :forbidden}
+  defp told_forbidden(result), do: result
 
   # D-98: an ephemeral environment of another application holds none of this one's secrets.
   defp its_own(%Application{id: id}, %Environment{application_id: owner})

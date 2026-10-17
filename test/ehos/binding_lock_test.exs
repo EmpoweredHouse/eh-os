@@ -134,6 +134,7 @@ defmodule Ehos.BindingLockTest do
       promotion = promotion!(administrator, candidate, production)
 
       %{
+        people: people,
         admin: admin,
         scope: Scope.for_person(person),
         name: name,
@@ -167,6 +168,24 @@ defmodule Ehos.BindingLockTest do
              {:error, :forbidden}
 
     assert Ehos.Unboxed.run(fn -> Repo.reload!(c.promotion).state end) == :requested
+  end
+
+  test "an approval waits for the requester's binding being removed, and is refused for them",
+       c do
+    requester =
+      Ehos.Unboxed.run(fn ->
+        requester = committed_person(c.people, person_fixture())
+        app = {:application, c.application.id}
+
+        {:ok, binding} =
+          RoleBindings.bind(c.admin, requester.id, "ehos.application_administrator", app)
+
+        c.promotion |> Ecto.Changeset.change(requested_by_id: requester.id) |> Repo.update!()
+        %{person: requester, binding: binding}
+      end)
+
+    assert raced(c, requester.binding, fn -> Promotions.approve(c.scope, c.promotion.id) end) ==
+             {:error, :requester_cannot_deploy}
   end
 
   test "a refusal waits for the approver's binding being removed, and is refused", c do
@@ -205,6 +224,18 @@ defmodule Ehos.BindingLockTest do
     assert Ehos.Unboxed.run(fn ->
              Repo.exists?(from s in Secrets.Secret, where: s.name == "key")
            end)
+  end
+
+  test "a credential for EHOS's API waits for its holder being disabled, and is not issued", c do
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, _disabled} = Ehos.Accounts.disable_person(c.admin, c.scope.person)
+      end)
+
+    {call, backend} = Ehos.Unboxed.async(fn -> Credentials.issue(c.scope, :ehos) end)
+    await_waiting_on_lock(call, backend)
+    Ehos.Unboxed.commit(holder)
+    assert Task.await(call) == {:error, :forbidden}
   end
 
   test "a credential waits for the holder's binding being removed, and is not issued", c do

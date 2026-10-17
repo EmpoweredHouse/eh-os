@@ -469,11 +469,11 @@ defmodule Ehos.Authority do
   Call it inside a transaction, before reading anything the decision rests on.
 
   A decision that only reads bindings, as a sign-in does, takes it `:shared`: it waits for every
-  change, and changes wait for it, but such decisions do not wait for each other. Sign-in,
-  renewal, terminals, a deployment identity's exchange, approving, requesting, refusing and
-  withdrawing a promotion, deploying, setting and deleting a secret and issuing a credential in
-  the console take it first in their transaction, before any other lock (#553): a change takes it
-  before anything else too, so neither waits for the other while holding something it needs.
+  change, and changes wait for it, but such decisions do not wait for each other: among them
+  sign-in, renewal, a deployment identity's exchange, deciding a promotion, deploying, setting and
+  deleting a secret and issuing a credential in the console (#553). Each takes it first in its
+  transaction, before any other lock, as a change does, so neither waits for the other while
+  holding something it needs.
   """
   @spec lock_bindings(:exclusive | :shared) :: :ok
   def lock_bindings(mode \\ :exclusive)
@@ -503,9 +503,17 @@ defmodule Ehos.Authority do
   # own until it ends, which no other test sees, so there it is one lock per connection
   # (`config/test.exs`): one global key would order tests that cannot affect each other, and
   # deadlock two that each decide and then bind. A test outside the sandbox (`Ehos.Unboxed`) sets
-  # it back to `:global` (#553).
-  defp bindings_lock,
-    do: Keyword.get(Elixir.Application.get_env(:ehos, __MODULE__, []), :bindings_lock, :global)
+  # it back to `:global` (#553). Only a build configured so can switch it: a release ignores what
+  # its environment says, so nothing set at run time turns D-47 off.
+  @switchable Elixir.Application.compile_env(:ehos, [__MODULE__, :bindings_lock]) ==
+                :per_connection
+
+  if @switchable do
+    defp bindings_lock,
+      do: Keyword.get(Elixir.Application.get_env(:ehos, __MODULE__, []), :bindings_lock, :global)
+  else
+    defp bindings_lock, do: :global
+  end
 
   @doc """
   Whether `principal` administers the whole platform and no other person who is not disabled

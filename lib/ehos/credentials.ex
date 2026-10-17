@@ -238,7 +238,7 @@ defmodule Ehos.Credentials do
       # D-47: before the person and their bindings are read, as sign-in decides (#553).
       :ok = Authority.lock_bindings(:shared)
 
-      with {:ok, person} <- signed_in(scope),
+      with {:ok, person} <- still_signed_in(scope),
            {:ok, target} <- target(audience) do
         issue_decided(person, target)
       end
@@ -428,6 +428,17 @@ defmodule Ehos.Credentials do
 
   defp signed_in(%Scope{person: %Person{disabled_at: nil} = person}), do: {:ok, person}
   defp signed_in(_scope), do: {:error, :forbidden}
+
+  # The person as they are now, read under the bindings' lock, which disabling takes: the scope's
+  # copy is from the request's start.
+  defp still_signed_in(%Scope{person: %Person{disabled_at: nil, id: id}}) do
+    case Repo.get(Person, id) do
+      %Person{disabled_at: nil} = person -> {:ok, person}
+      _disabled -> {:error, :forbidden}
+    end
+  end
+
+  defp still_signed_in(_scope), do: {:error, :forbidden}
 
   defp target(:ehos), do: {:ok, :ehos}
 
