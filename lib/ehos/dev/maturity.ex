@@ -585,27 +585,26 @@ defmodule Ehos.Dev.Maturity do
   # A line that is an opener, `{:opener, name}`, or a closer, read without a regex that could
   # backtrack on a long line; another line that names a region is `:misplaced`.
   defp marker(line) do
-    text = String.trim(line)
-
-    inner =
-      if String.starts_with?(text, "<!--") and String.ends_with?(text, "-->") and
-           byte_size(text) >= 7,
-         do: text |> binary_part(4, byte_size(text) - 7) |> String.trim()
-
-    cond do
-      is_binary(inner) and String.starts_with?(inner, "generated:") ->
-        {:opener, inner |> String.replace_prefix("generated:", "") |> String.trim()}
-
-      is_binary(inner) and String.replace(inner, ~r/\s/, "") == "/generated" ->
-        :closer
-
-      line =~ ~r/<!--\s*\/?generated\b/ ->
-        :misplaced
-
-      true ->
-        nil
+    case comment(String.trim(line)) do
+      "generated:" <> name -> {:opener, String.trim(name)}
+      "/" <> rest -> closer(rest, line)
+      _other -> if line =~ ~r/<!--\s*\/?generated\b/, do: :misplaced
     end
   end
+
+  defp closer(rest, line) do
+    if String.trim(rest) == "generated",
+      do: :closer,
+      else: if(line =~ ~r/<!--\s*\/?generated\b/, do: :misplaced)
+  end
+
+  # The text inside an HTML comment that is the whole of a trimmed line, trimmed, or nil.
+  defp comment("<!--" <> rest = text) when byte_size(text) >= 7 do
+    if String.ends_with?(rest, "-->"),
+      do: rest |> binary_part(0, byte_size(rest) - 3) |> String.trim()
+  end
+
+  defp comment(_text), do: nil
 
   defp open(line, name, number, state, {_page, name, region}) do
     newline = if String.ends_with?(line, "\r\n"), do: "\r\n", else: "\n"
