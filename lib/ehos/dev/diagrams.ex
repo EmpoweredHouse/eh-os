@@ -50,7 +50,9 @@ defmodule Ehos.Dev.Diagrams do
   @sources "docs/architecture/diagrams"
   @outputs "docs/architecture/img"
   @top "docs/ARCHITECTURE.md"
-  @legacy "docs/architecture/ARCHITECTURE-legacy.md"
+  @documents "docs/**/*.md"
+  # A fence opening a Mermaid block, however indented, in a blockquote or on a list item's line.
+  @mermaid ~r/^[ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)*(?:`{3,}|~{3,})[ \t]*mermaid[ \t]*$/im
   @glossary "docs/architecture/glossary.md"
   @licences ~w(OFL-albert-sans.txt OFL-jetbrains-mono.txt)
 
@@ -1268,9 +1270,8 @@ defmodule Ehos.Dev.Diagrams do
   ## The pages
 
   @doc """
-  What the pages get wrong about the diagrams: an image a page links that does not exist, an
-  output no page links, a Mermaid block in any page but the old document,
-  `docs/architecture/ARCHITECTURE-legacy.md`, which keeps its own until it is retired.
+  What the pages get wrong about the diagrams: an image a page links that does not exist, or an
+  output no page links.
   """
   @spec page_problems([Path.t()], Path.t()) :: [String.t()]
   # This repository's pages and outputs, or a test's, never a path from a request.
@@ -1294,14 +1295,20 @@ defmodule Ehos.Dev.Diagrams do
           not MapSet.member?(linked_targets, Path.expand(output)),
           do: "#{output} is linked from no page"
 
-    # The old document keeps its Mermaid until its areas are rewritten and it is retired (D-107).
-    mermaid =
-      for page <- pages,
-          not String.ends_with?(Path.expand(page), "/" <> @legacy),
-          File.read!(page) =~ ~r/^```mermaid/m,
-          do: "#{page} holds a Mermaid block (D-107)"
+    missing ++ unlinked
+  end
 
-    missing ++ unlinked ++ mermaid
+  @doc """
+  The documents that hold a Mermaid block, which no document under `docs/` may, now that the old
+  architecture document is retired (D-107).
+  """
+  @spec mermaid_problems([Path.t()]) :: [String.t()]
+  # This repository's documents, or a test's, never a path from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  def mermaid_problems(documents) do
+    for document <- documents,
+        File.read!(document) =~ @mermaid,
+        do: "#{document} holds a Mermaid block (D-107)"
   end
 
   # The SVG images a page shows, as Markdown (with or without a title) or as <img>, without the
@@ -1319,4 +1326,8 @@ defmodule Ehos.Dev.Diagrams do
   @doc "The pages that may link diagrams: the top page and every page under `docs/architecture/`."
   @spec pages() :: [Path.t()]
   def pages, do: [@top | Path.wildcard("docs/architecture/**/*.md")]
+
+  @doc "Every document under `docs/`, which the Mermaid check reads."
+  @spec documents() :: [Path.t()]
+  def documents, do: @documents |> Path.wildcard() |> Enum.sort()
 end

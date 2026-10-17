@@ -8,7 +8,7 @@ set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.example.com
 tests:
-  # D-26 and ARCHITECTURE.md §5.8: the governance plane may write EHOS objects and nothing else.
+  # D-26 and docs/architecture/cross-cutting/governance-plane-trust.md: the governance plane may write EHOS objects and nothing else.
   - it: grants only EHOS objects, never pods, secrets, network policies or namespaces
     documentSelector:
       path: kind
@@ -507,7 +507,7 @@ tests:
           path: spec.template.spec.terminationGracePeriodSeconds
           value: 30
 
-  # ARCHITECTURE.md §2.5: health endpoints are never reachable from outside.
+  # docs/architecture/cross-cutting/properties.md: health endpoints are never reachable from outside.
   - it: does not carry the health port in the Service
     documentSelector:
       path: kind

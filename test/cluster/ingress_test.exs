@@ -1,5 +1,6 @@
 defmodule Ehos.Cluster.IngressTest do
-  # ARCHITECTURE.md §2.5: the console is reachable from outside; health endpoints never are.
+  # The console is reachable from outside, and health endpoints never are
+  # (docs/architecture/cross-cutting/properties.md, for the health endpoints).
   use Ehos.ClusterCase, async: true
 
   test "the console answers through the ingress" do

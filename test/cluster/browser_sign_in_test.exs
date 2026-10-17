@@ -383,7 +383,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
     {_jar, answer} = record_entry(loses_jar)
     assert {401, _refused} = answer
 
-    # The governance plane stopped (FM-19, ARCHITECTURE.md §6.4).
+    # The governance plane stopped (FM-19, docs/architecture/evidence/when-something-breaks.md).
     # Put back however the test ends, registered before anything is scaled.
     replicas =
       case kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance])

@@ -26,7 +26,7 @@ into a rule, because an installation can have two production environments, one p
 Three questions are left: what satisfies a need in a given environment, who decides it, and what one
 application × environment receives there. `ehos.yaml` cannot answer the first two. It is one file
 per application, the same in every environment, and it states intent, never infrastructure
-([D-51](0051-ehos-yaml-is-defined-by-ehos.md), [ARCHITECTURE.md §5.2](../architecture/ARCHITECTURE-legacy.md#52-environments-and-what-satisfies-a-need)).
+([D-51](0051-ehos-yaml-is-defined-by-ehos.md), [ARCHITECTURE.md §5.2](../architecture/operation/resources-and-schemas.md)).
 On 29 September 2026 the user asked that some applications have a database of their own while
 others share one, and that it be manageable. They chose a register of resources in the console, in
 Stage 5.
@@ -55,7 +55,7 @@ schemas with owners declaratively too (`Database.spec.schemas`). It does not man
    in `ehos.yaml` names a server.
 4. A binding is data, so the same application is bound to a shared instance in one environment and
    to one of its own in another without a line of it changing
-   ([ARCHITECTURE.md §5.4](../architecture/ARCHITECTURE-legacy.md#54-what-the-platform-already-provides)).
+   ([ARCHITECTURE.md §5.4](../architecture/application/given-at-start.md)).
 5. Cost: applications share an instance unless someone decides otherwise.
 6. Standard tools do the provisioning. EHOS writes no PostgreSQL administration of its own where
    CloudNativePG already has it.

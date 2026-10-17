@@ -9,7 +9,7 @@ consulted: []
 
 ## Context and problem statement
 
-[ARCHITECTURE.md §5.8](../architecture/ARCHITECTURE-legacy.md#58-where-it-physically-runs) delivers EHOS in three
+[ARCHITECTURE.md §5.8](../architecture/platform/installation-and-upgrade.md) delivers EHOS in three
 layers: the cluster (layer 0, installed once per server), the EHOS distribution (layer 1), and the
 client's applications, which arrive through EHOS (layer 2). Layers 1 and 2 have a mechanism: the
 chart ([D-30](0030-distribution-chart-waits-and-encrypts.md)) and the operator

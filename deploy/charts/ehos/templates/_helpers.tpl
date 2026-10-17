@@ -32,7 +32,7 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "%s-%s" .context.Release.Name .component | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{/* The image, by digest only (ARCHITECTURE.md §5.5). */}}
+{{/* The image, by digest only (docs/architecture/platform/releases-and-compatibility.md). */}}
 {{- define "ehos.image" -}}
 {{- $digest := required "image.digest is required: EHOS runs an image by digest, never by tag" .Values.image.digest -}}
 {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $digest) -}}
@@ -322,7 +322,7 @@ starting and ending with an alphanumeric, at most 253 characters. "true" or "".
 
 {{/*
 The images a pod in an environment may run, as an RE2 pattern: one of the allowed prefixes, then a
-repository, then a digest, never a tag (D-55, ARCHITECTURE.md §5.8).
+repository, then a digest, never a tag (D-55, docs/architecture/operation/operator-and-cluster-objects.md).
 */}}
 {{- define "ehos.allowedImagesPattern" -}}
 {{- $prefixes := list -}}

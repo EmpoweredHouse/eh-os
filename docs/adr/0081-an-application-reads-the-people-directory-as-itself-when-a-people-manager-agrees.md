@@ -100,7 +100,7 @@ people manager, for one environment (drivers 2 and 3).
    `scope` parameter is refused.
 6. **No copy.** The application asks EHOS whenever a page needs the list. While EHOS cannot answer,
    the call fails and the page says so; the rest of the application, and every command, is
-   unaffected. [ARCHITECTURE.md §6.4](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks) says so.
+   unaffected. [ARCHITECTURE.md §6.4](../architecture/evidence/when-something-breaks.md) says so.
 7. **The contract library carries the client.** `eh_os_contract_auth` in eh-os-contract takes the
    credential, renews it before it expires, and lists people, so an application does not write
    OAuth.

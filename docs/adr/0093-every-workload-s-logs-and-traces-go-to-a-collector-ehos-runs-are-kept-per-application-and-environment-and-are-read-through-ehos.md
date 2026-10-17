@@ -34,12 +34,12 @@ cluster.
 
 The architecture already decides the shape. [D-14](../ADR.md#d-14) ships a telemetry collector in
 the distribution as a shared service, "not a sidecar of the governance plane".
-[ARCHITECTURE.md §5.4](../architecture/ARCHITECTURE-legacy.md#54-what-the-platform-already-provides) says telemetry "is
+[ARCHITECTURE.md §5.4](https://github.com/EmpoweredHouse/eh-os/blob/04d7e78a/docs/ARCHITECTURE.md#54-what-the-platform-already-provides) says telemetry "is
 joined rather than called": every workload emits over an open standard, no workload needs an EHOS
 library, and the platform injects the attributes that tie telemetry to an application, a deployment
 and an environment. §5.8 says where the collector sends it "is a binding of the installation", and
 [FM-10](../TESTING.md#between-applications) that a collector outage loses telemetry and nothing else.
-The table in [Where the state lives](../architecture/ARCHITECTURE-legacy.md#where-the-state-lives) gives telemetry to the platform
+The table in [Where the state lives](../architecture/cross-cutting/where-state-lives.md) gives telemetry to the platform
 operator, with short, operational retention.
 
 Three things are left open, and they are what this record decides: where telemetry is kept, who may
@@ -60,7 +60,7 @@ protects nothing.
 3. **Any language, no EHOS library.** A Go or Python workload's standard output is collected exactly
    like an Elixir one's (§5.4, [P-03](../DECISIONS.md#p-03)).
 4. **Telemetry is never on the path of business work.** A collector or store that is down, full or
-   slow loses telemetry and nothing else (FM-10, [P-7](../architecture/ARCHITECTURE-legacy.md#64-when-something-breaks)).
+   slow loses telemetry and nothing else (FM-10, [P-7](../architecture/cross-cutting/properties.md)).
 5. **It fits the servers installations run on.** One node of a few gigabytes runs EHOS and the
    applications today ([Stage 10](../ROADMAP.md#stage-10--the-first-installation-outside-the-local-cluster)).
    [D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)

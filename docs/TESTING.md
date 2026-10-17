@@ -54,7 +54,7 @@ in another.
   separate workload with its own contract, schema, event log and credentials.
 - **A second, contract-compatible Delivery**, selected by configuration, to prove that nothing in
   the platform assumes the first one. It is a fixture, not a product.
-- **Principals of every kind** from [§4.1](architecture/ARCHITECTURE-legacy.md#41-who-can-act): a sales operator, a
+- **Principals of every kind** from [who can act](architecture/authority/principals.md): a sales operator, a
   delivery lead, a read-only observer, a narrowly scoped integration principal, an agent with its
   owner, a deployment identity.
 - **Seeded cases**: one qualified opportunity per environment, one unsupported-currency case, and the
@@ -68,7 +68,7 @@ Three rules for the fixture:
 - **Nothing of ours is mocked in A or B.** A real PostgreSQL, the real relay, the real engine. Every
   failure worth testing is a failure at a seam between an application and something it does not
   control, and a mock of that seam tests the mock.
-- **A mock generated from a contract ([§5.3](architecture/ARCHITECTURE-legacy.md#53-which-other-applications-are-in-an-environment))
+- **A mock generated from a contract ([the old architecture document, §5.3](https://github.com/EmpoweredHouse/eh-os/blob/04d7e78a/docs/ARCHITECTURE.md#53-which-other-applications-are-in-an-environment))
   proves shape, not behaviour.** A test that passes only against the mock is recorded as such.
 - **The fixture has no tenants.** [D-08](ADR.md#d-08) removed them; where the example speaks of
   tenant A and tenant B, the fixture uses two environments.
@@ -79,7 +79,7 @@ Three rules for the fixture:
 
 ### A.1 The nine properties
 
-[ARCHITECTURE.md](architecture/ARCHITECTURE-legacy.md#what-holds-across-all-six-areas) ends with nine properties that
+[ARCHITECTURE.md](ARCHITECTURE.md#the-properties-that-never-break) lists nine properties that
 any component breaking is wrong however well it works. Each has a test whose job is to break it.
 A property with no such test is a claim.
 
@@ -87,7 +87,7 @@ A property with no such test is a claim.
 | --- | --- | --- |
 | P-1 | State change and fact written together or not at all | Kill the process at every statement between the first write and the commit. After restart, either the state and the fact both exist, or neither does. The log is the outbox ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)), so there is no separate row to assert |
 | P-2 | Nothing declared twice | From a clean checkout, regenerate every derived artifact — capabilities, specifications, renderings, client — and diff against what is committed; any difference fails. Hand-edit a generated file; the build fails |
-| P-3 | No application reads another's data | Inside one workload, a module querying a sibling's tables does not compile. Across workloads, the application's own database credentials attempt a read of another schema and are refused by the database. A sibling call does not join the caller's transaction: roll the caller back, the sibling's committed command stays ([§2.4](architecture/ARCHITECTURE-legacy.md#24-how-the-pieces-inside-it-talk)) |
+| P-3 | No application reads another's data | Inside one workload, a module querying a sibling's tables does not compile. Across workloads, the application's own database credentials attempt a read of another schema and are refused by the database. A sibling call does not join the caller's transaction: roll the caller back, the sibling's committed command stays ([§2.4](https://github.com/EmpoweredHouse/eh-os/blob/04d7e78a/docs/ARCHITECTURE.md#24-how-the-pieces-inside-it-talk)) |
 | P-4 | Every surface reaches the same authorization decision | Enumerate every entry point of the running application — routes, CLI commands, MCP tools, the frontend's client calls — from the running server, not from the source. Each maps to a declared command or query. The same forbidden command issued through each surface produces the same refusal and the same audit record |
 | P-5 | The platform never inspects application code | The EHOS submission interface accepts only artifact, contracts, the application manifest generated from them ([D-32](adr/0032-application-manifest.md)), `ehos.yaml` and evidence; a submission carrying anything else is rejected. EHOS has no dependency on any client source |
 | P-6 | Asking is not having; a grant belongs to one environment | A capability requested in `ehos.yaml` and not granted is refused at the call. A grant in staging is refused in production. A release that asks for more than the last one stays waiting for approval |
@@ -120,7 +120,7 @@ the specification rather than an illustration.
 
 #### Outages
 
-From [§6.4](architecture/ARCHITECTURE-legacy.md#64-when-something-breaks). Every row has the same shape: what was already
+From [when something breaks](architecture/evidence/when-something-breaks.md). Every row has the same shape: what was already
 agreed and recorded keeps standing, only what needs a decision stops.
 
 | ID | Failure | Asserted behaviour |
@@ -133,7 +133,7 @@ agreed and recorded keeps standing, only what needs a decision stops.
 
 #### Authority
 
-From [§2.5](architecture/ARCHITECTURE-legacy.md#25-how-it-is-reached) and [Part 4](architecture/ARCHITECTURE-legacy.md#part-4--authority).
+From [reachability](architecture/application/reachability.md) and [authority](architecture/authority.md).
 
 | ID | Attempt | Asserted behaviour |
 | --- | --- | --- |
@@ -146,7 +146,7 @@ From [§2.5](architecture/ARCHITECTURE-legacy.md#25-how-it-is-reached) and [Part
 
 #### Environments and promotion
 
-From [Part 5](architecture/ARCHITECTURE-legacy.md#part-5--operation).
+From [Part 5](architecture/operation.md).
 
 | ID | Attempt | Asserted behaviour |
 | --- | --- | --- |
@@ -193,8 +193,8 @@ report catching it.
 
 ### B.1 What a correct report distinguishes
 
-The six outcomes from [§6.2](architecture/ARCHITECTURE-legacy.md#62-declared-against-observed), each with the person
-[§6.3](architecture/ARCHITECTURE-legacy.md#63-who-gets-told) says it goes to.
+The six outcomes from [declared against observed](architecture/evidence/conformance.md), each with the person
+[who gets told](architecture/evidence/who-gets-told.md) says it goes to.
 
 | Outcome | Goes to |
 | --- | --- |

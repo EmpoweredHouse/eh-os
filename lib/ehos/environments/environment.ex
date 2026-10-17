@@ -1,8 +1,8 @@
 defmodule Ehos.Environments.Environment do
   @moduledoc """
   An environment: a separate instance of the platform, with its own data, credentials and
-  policies (ARCHITECTURE.md §5.2). Its row in the governance database is what a binding's scope
-  and a credential's audience name.
+  policies (docs/architecture/operation/environments.md). Its row in the governance database is
+  what a binding's scope and a credential's audience name.
 
   The name is a DNS label, because it is also the `EhosEnvironment`'s `metadata.name` and part of
   a credential's audience, `<application>/<environment>` (D-33), and at most 54 characters, since

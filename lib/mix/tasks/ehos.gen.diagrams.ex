@@ -7,7 +7,8 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
 
       $ mix ehos.gen.diagrams          # writes the outputs
       $ mix ehos.gen.diagrams --check  # fails if an output differs from its source, or a source,
-                                       # or a page that links a diagram, breaks a rule
+                                       # or a page that links a diagram, breaks a rule, or a
+                                       # document under docs/ holds a Mermaid block
 
   `--sources` and `--out` read and write other directories, and `--skip-pages` leaves the pages
   out, for a test.
@@ -51,7 +52,9 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
     pages =
       if opts[:skip_pages],
         do: [],
-        else: Diagrams.page_problems(Diagrams.pages(), out) ++ maturity()
+        else:
+          Diagrams.page_problems(Diagrams.pages(), out) ++
+            Diagrams.mermaid_problems(Diagrams.documents()) ++ maturity()
 
     case Enum.map(orphans, &"#{&1} has no source") ++ pages do
       [] -> Mix.shell().info("#{map_size(rendered)} diagrams in #{out} are up to date")

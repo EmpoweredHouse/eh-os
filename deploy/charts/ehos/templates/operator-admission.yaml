@@ -265,7 +265,7 @@ spec:
 ---
 # Whoever creates it, since pods are made by the ReplicaSet and Job controllers, not the operator:
 # a pod in an environment runs only images pinned by digest, from the registries the chart allows
-# (ARCHITECTURE.md §5.8).
+# (docs/architecture/operation/operator-and-cluster-objects.md).
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
