@@ -115,6 +115,25 @@ defmodule Ehos.Installation do
   end
 
   @doc """
+  The configuration `config/runtime.exs` gives this module from the environment `env`
+  (`System.get_env/0`'s map): `description:` from `EHOS_INSTALLATION`, or nothing when it is
+  unset. Raises `ArgumentError` on a description `settings/1` refuses.
+  """
+  @spec from_env!(%{String.t() => String.t()}) :: keyword()
+  def from_env!(env) do
+    case env["EHOS_INSTALLATION"] do
+      nil ->
+        []
+
+      json ->
+        case settings(json) do
+          {:ok, description} -> [description: description]
+          {:error, message} -> raise ArgumentError, "EHOS_INSTALLATION: #{message}"
+        end
+    end
+  end
+
+  @doc """
   The description the chart gives, `EHOS_INSTALLATION`: a JSON object whose fields `name`,
   `provider`, `region` and `size` are each missing or a line of text of at most
   #{@max_field_length} characters. Read when the governance plane starts, which refuses to start

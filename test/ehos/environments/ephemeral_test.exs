@@ -81,6 +81,17 @@ defmodule Ehos.Environments.EphemeralTest do
       assert {:ok, %{}} = Ephemeral.settings("{}")
     end
 
+    test "are configured from EHOS_EPHEMERAL, nothing when it is unset, and refused otherwise" do
+      assert Ephemeral.from_env!(%{}) == []
+
+      assert [settings: %{default_hours: 12}] =
+               Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => ~s({"defaultHours": 12})})
+
+      assert_raise ArgumentError, ~r/^EHOS_EPHEMERAL: /, fn ->
+        Ephemeral.from_env!(%{"EHOS_EPHEMERAL" => "[]"})
+      end
+    end
+
     test "refuse what the governance plane must not start on" do
       for {json, said} <- [
             {"[]", "not a JSON object"},

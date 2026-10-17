@@ -21,6 +21,18 @@ defmodule Ehos.PromotionsFourEyesTest do
 
   @moduletag evidence: "D-105"
 
+  doctest Ehos.Promotions, only: [from_env!: 1]
+
+  test "four eyes is configured from EHOS_PROMOTION_FOUR_EYES, and a mistyped value refused" do
+    assert Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"}) == [four_eyes: true]
+
+    assert_raise ArgumentError,
+                 ~s(EHOS_PROMOTION_FOUR_EYES must be true or false, not "no"),
+                 fn ->
+                   Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "no"})
+                 end
+  end
+
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 

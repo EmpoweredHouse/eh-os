@@ -89,6 +89,35 @@ defmodule Ehos.Promotions do
   def summary(reason), do: Deployments.summary(reason)
 
   @doc """
+  The configuration `config/runtime.exs` gives this module from the environment `env`
+  (`System.get_env/0`'s map): `four_eyes:` from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or
+  `"false"`, or nothing when it is unset, so four eyes holds. Raises `ArgumentError` on anything
+  else, so a mistyped value never turns it off.
+
+      iex> Ehos.Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "false"})
+      [four_eyes: false]
+      iex> Ehos.Promotions.from_env!(%{})
+      []
+  """
+  @spec from_env!(%{String.t() => String.t()}) :: keyword()
+  def from_env!(env) do
+    case env["EHOS_PROMOTION_FOUR_EYES"] do
+      nil ->
+        []
+
+      "true" ->
+        [four_eyes: true]
+
+      "false" ->
+        [four_eyes: false]
+
+      other ->
+        raise ArgumentError,
+              "EHOS_PROMOTION_FOUR_EYES must be true or false, not #{inspect(other)}"
+    end
+  end
+
+  @doc """
   Whether four eyes holds: on unless the installation's chart turned it off
   (`governance.promotion.fourEyes`, D-105). Nothing in the console or the API changes it.
   """
