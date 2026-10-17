@@ -93,6 +93,44 @@ The procedure and the template are in the `ehos-dev:write-adr` skill, and what i
 in [docs/adr/README.md](docs/adr/README.md#writing-a-record), "Writing a record"; agents use
 it, and people can follow the same files.
 
+## Keeping the architecture current
+
+[ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/architecture/](docs/architecture/glossary.md)
+describe EHOS and the components it is delivered through in three levels, each concept with a badge
+saying how real it is ([D-106](docs/adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)).
+A change that alters what they name, a part, a boundary and what crosses it, a mechanism, a
+property, or how real something is, changes them in the same pull request. A change made in
+ehos-tools or eh-os-contract gets a pull request here, or an issue when what it describes is not
+merged yet. The `ehos-dev:architecture` skill is the procedure, and reads this section first.
+
+| What | Where | What holds it |
+| --- | --- | --- |
+| The whole, for anyone | `docs/ARCHITECTURE.md` | lychee, in CI's Docs job |
+| An area: its parts, what holds it together, what it does not protect against, its concepts with their badges | `docs/architecture/<area>.md` | `mix ehos.gen.diagrams --check`, which holds the table to `maturity.yml` |
+| A concept, complete, with its Maturity, Records and Known gaps lines | `docs/architecture/<area>/<concept>.md` | the same check |
+| Each concept's badge, its records, gaps and what makes it true | `docs/architecture/maturity.yml`, whose header says what each badge must name | the same check (`Ehos.Dev.Maturity`) |
+| The words, each with one meaning, and those never shown alone | `docs/architecture/glossary.md` | the same check, for every diagram's labels |
+| A diagram's source, laid out by hand, with its header (`words`, `technical`, `verbs`, `parts`) | `docs/architecture/diagrams/<id>.svg` | the same check, which also refuses an output that is not the source's ([D-107](docs/adr/0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md)) |
+| A diagram's output, never edited | `docs/architecture/img/<id>.svg`, written by `mix ehos.gen.diagrams` | the same check |
+
+The rules a page follows:
+
+- **Only architecture.** A sentence belongs if it would still be true, and still worth saying, were
+  every command, field name and number around it to change. Commands, fields, numbers, how-to,
+  reasons and status are linked where they live, never restated.
+- **The target first**, then what runs where it differs. A Built concept says where what runs falls
+  short; an interim one names the record that says how it departs.
+- **A stage is named only inside a link**, and status stays in the plans and ROADMAP.
+- **A claim about who can read, write, sign or reach something** is checked against the code, the
+  chart and the cluster's permissions before it is written.
+- **A badge moves only when what makes it true is there**: Built needs merged work, Decided accepted
+  records, so a proposed record moves no badge.
+- **A word goes in the glossary before a page uses it.**
+
+The checks, each by its own exit code: `mix ehos.gen.diagrams --check`, `mix ehos.docs.check`, and
+lychee over `docs/`, as CI's Docs job runs it. A change under `docs/architecture/` is reviewed like
+code ([.claude/review.md](.claude/review.md), "Documentation alone").
+
 ## Code
 
 - Follow the [Elixir style guide](https://github.com/christopheradams/elixir_style_guide) as
