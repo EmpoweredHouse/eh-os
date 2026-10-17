@@ -1,32 +1,36 @@
 defmodule Ehos.Repo.Migrations.RemoveProcessOwnersOutsideProduction do
   use Ecto.Migration
 
-  # D-105, #554: the process owner role is refused in an environment that is not production,
-  # where it approves nothing. A binding made there before the refusal is removed, each removal
-  # recorded as the governance plane's own unbinding (D-39), with the binding and why, so the
-  # person who made it can find what became of it.
-  @outside_production """
-  FROM role_bindings b
-  JOIN environments e ON e.id = b.environment_id
-  WHERE b.role = 'ehos.process_owner' AND e.type <> 'production'
-  """
-
+  # D-105, #554: the process owner role is refused in an environment that is not production, where
+  # it approved no promotion. A binding made there before the refusal is removed, each removal
+  # recorded as the governance plane's own unbinding (D-39), with no capability since none was
+  # asked, the binding, who made it and when, and why.
+  #
+  # Under role bindings' lock, as every change to them is (D-47, `Ehos.Authority.lock_bindings/1`:
+  # "EHOS" in ASCII), and in one statement, so what is recorded is exactly what was removed.
   def up do
-    execute("""
-    INSERT INTO audit_events
-      (id, via, action, capability, outcome, application_id, environment_id, subject_id, details)
-    SELECT gen_random_uuid(), 'governance', 'role_binding.unbind', 'ehos.role_binding.manage',
-           'allowed', b.application_id, b.environment_id, b.principal_id,
-           jsonb_build_object('binding_id', b.id, 'role', b.role, 'because', 'production_only')
-    #{@outside_production}
-    """)
+    execute("SELECT pg_advisory_xact_lock(1162366803)")
 
     execute("""
-    DELETE FROM role_bindings
-    WHERE id IN (SELECT b.id #{@outside_production})
+    WITH removed AS (
+      DELETE FROM role_bindings b
+      USING environments e
+      WHERE e.id = b.environment_id AND b.role = 'ehos.process_owner' AND e.type <> 'production'
+      RETURNING b.id, b.principal_id, b.role, b.application_id, b.environment_id, b.granted_by_id,
+                b.inserted_at
+    )
+    INSERT INTO audit_events
+      (id, via, action, outcome, application_id, environment_id, subject_id, details)
+    SELECT gen_random_uuid(), 'governance', 'role_binding.unbind', 'allowed', application_id,
+           environment_id, principal_id,
+           jsonb_build_object(
+             'binding_id', id, 'role', role, 'granted_by', granted_by_id,
+             'granted_at', inserted_at, 'because', 'production_only'
+           )
+    FROM removed
     """)
   end
 
-  # What was removed approved nothing, and is refused now: it is not made again.
+  # What was removed is refused now: it is not made again.
   def down, do: :ok
 end

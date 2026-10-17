@@ -587,6 +587,7 @@ defmodule Ehos.PromotionsTest do
     test "tells production's side only to someone who acts there", c do
       Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
       elsewhere = person_fixture()
+      # Refused since #554, and made past the refusal: the reads hold without it.
       bind_role(elsewhere, "ehos.process_owner", {:application, c.application.id, c.ephemeral.id})
 
       assert {:ok, review} = Promotions.review(Scope.for_person(elsewhere), c.promotion.id)
@@ -651,6 +652,7 @@ defmodule Ehos.PromotionsTest do
 
       at_ephemeral = person_fixture()
 
+      # Refused since #554, and made past the refusal: what waits holds without it.
       bind_role(
         at_ephemeral,
         "ehos.process_owner",
