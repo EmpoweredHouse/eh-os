@@ -261,9 +261,19 @@ defmodule Ehos.Cluster.OperatorAccessTest do
           {&put_in(&1, ["metadata", "annotations"], %{}), "no annotation"},
           {&put_in(
              &1,
+             ["metadata", "annotations", "traefik.ingress.kubernetes.io/router.priority"],
+             "1000"
+           ), "one more annotation"},
+          {&put_in(
+             &1,
              ["metadata", "annotations", "traefik.ingress.kubernetes.io/router.middlewares"],
              "kube-system-strip@kubernetescrd"
-           ), "one more annotation"},
+           ), "another middleware, without HSTS"},
+          {&put_in(
+             &1,
+             ["metadata", "annotations", "traefik.ingress.kubernetes.io/router.entrypoints"],
+             "web,websecure"
+           ), "served on port 80 too"},
           {&put_in(
              &1,
              ["metadata", "annotations", "cert-manager.io/cluster-issuer"],
@@ -445,7 +455,14 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       "kind" => "Ingress",
       "metadata" => %{
         "name" => name,
-        "annotations" => %{"cert-manager.io/cluster-issuer" => "ehos-local-ca"}
+        # The installer's, and the chart's for addresses on HTTPS alone (#578).
+        "annotations" => %{
+          "cert-manager.io/cluster-issuer" => "ehos-local-ca",
+          "traefik.ingress.kubernetes.io/router.entrypoints" => "websecure",
+          "traefik.ingress.kubernetes.io/router.middlewares" =>
+            "ehos-system-ehos-application-hsts@kubernetescrd",
+          "traefik.ingress.kubernetes.io/router.tls" => "true"
+        }
       },
       "spec" => %{
         "rules" => [%{"host" => host, "http" => %{"paths" => [backend(name)]}}]
