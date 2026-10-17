@@ -22,7 +22,7 @@ opened when the step starts. Everything the track opens goes under the
 | 8 · Cross-cutting | ☑ merged on 17 October 2026 (`72af84c8`) | [#581](https://github.com/EmpoweredHouse/eh-os/issues/581); PR #589; follow-ups #582, #583, #584, #586 |
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☑ merged on 17 October 2026 (`47fbf03b`, `97ee9e68`, `8788d356`); D-115 accepted | [#590](https://github.com/EmpoweredHouse/eh-os/issues/590); PRs #591, #592, #595; follow-ups #596, EmpoweredHouse/ehos-tools#263, EmpoweredHouse/ehos-tools#264, EmpoweredHouse/eh-os-contract#344, EmpoweredHouse/eh-os-contract#345 |
 | 10 · A reading test with people who were not in the room | ☐ | — |
-| 11 · A skill that keeps the architecture current | ◐ started on 17 October 2026 | [#598](https://github.com/EmpoweredHouse/eh-os/issues/598); EmpoweredHouse/ehos-tools#268 |
+| 11 · A skill that keeps the architecture current | ◐ the skill merged and tagged `ehos-dev-v0.5.0` on 17 October 2026; waiting for the first record written with it | [#598](https://github.com/EmpoweredHouse/eh-os/issues/598); PRs #599, #600, EmpoweredHouse/ehos-tools#269, EmpoweredHouse/ehos-tools#270, EmpoweredHouse/eh-os-contract#350 |
 
 **Current:** step 9 is done: the old architecture document is retired and every link into it opens
 the page that now holds its material; the checks refuse a Mermaid block anywhere in `docs/`;
@@ -30,7 +30,8 @@ the page that now holds its material; the checks refuse a Mermaid block anywhere
 holds; and D-115 corrects four records on what a compromised governance plane reaches. Removing the
 old `/api` prefix waits for eh-os-contract (#596).
 
-**Next:** step 11, the skill that keeps the architecture current (#598), in progress. Step 10, the
+**Next:** step 11 (#598) ends with the first record written with `ehos-dev:architecture` once each
+repository's `ref` names `ehos-dev-v0.5.0`. Step 10, the
 reading test, needs two readers who were not in the room, one of them not technical, whom the user
 brings.
 
