@@ -183,7 +183,7 @@ defmodule Ehos.Dev.Maturity do
     end
 
     try do
-      :yamerl_parser.string(text, token_fun: found)
+      _state = :yamerl_parser.string(text, token_fun: found)
       false
     catch
       :throw, :aliased -> true
