@@ -66,14 +66,13 @@ defmodule Ehos.Telemetry.Follower do
   def bounds, do: %{lasts: lasts(), check_every: check_every()}
 
   @doc """
-  Ends `follower`'s tail, and its subscriber hears nothing more. It does not wait on the follower,
-  which may be waiting on the store.
+  Ends `follower`'s tail. It does not wait on the follower, which may be waiting on the store: the
+  follower stops itself once its callback returns, so it never dies in the middle of a write to the
+  database, which would take the connection with it. A line already on its way may still reach the
+  subscriber, which ignores a tail it let go of.
   """
   @spec stop(pid()) :: :ok
-  def stop(follower) do
-    _ = DynamicSupervisor.terminate_child(Ehos.Telemetry.FollowerSupervisor, follower)
-    :ok
-  end
+  def stop(follower), do: GenServer.cast(follower, :stop)
 
   @impl true
   def init(spec) do
@@ -112,6 +111,9 @@ defmodule Ehos.Telemetry.Follower do
         finish(state, :unavailable)
     end
   end
+
+  @impl true
+  def handle_cast(:stop, state), do: {:stop, :normal, state}
 
   @impl true
   def handle_info(:check, %{spec: spec} = state) do

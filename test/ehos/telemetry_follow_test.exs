@@ -175,6 +175,19 @@ defmodule Ehos.TelemetryFollowTest do
     assert_receive {:DOWN, ^ref, :process, ^follower, :normal}, 1_000
   end
 
+  test "stops between its callbacks when let go of, its record written", c do
+    store!([])
+    subscriber = spawn(fn -> Process.sleep(:infinity) end)
+    {:ok, follower} = Telemetry.follow(c.reader, c.target, %{}, subscriber: subscriber)
+    ref = Process.monitor(follower)
+
+    # At once, while it may still be asking the store: it finishes that first, never killed in it.
+    :ok = Telemetry.unfollow(follower)
+
+    assert_receive {:DOWN, ^ref, :process, ^follower, :normal}, 1_000
+    assert Repo.exists?(from e in Event, where: e.action == "telemetry.read")
+  end
+
   test "ends when the store goes, or never answers", c do
     Application.put_env(
       :ehos,
