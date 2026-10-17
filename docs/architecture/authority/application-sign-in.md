@@ -1,8 +1,12 @@
 # Signing in to an application
 
+<!-- generated: concept application-sign-in -->
+
 **Maturity:** [Built](../../evidence/stage-9.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-66](../../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-70](../../adr/0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md), [D-71](../../adr/0071-nonce-stays-required-and-the-conformance-gate-expects-the-request-without-nonce-to-fail.md), [D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md), [D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)
+**Records:** [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-66](../../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-70](../../adr/0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md), [D-71](../../adr/0071-nonce-stays-required-and-the-conformance-gate-expects-the-request-without-nonce-to-fail.md), [D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md), [D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md), [D-113](../../adr/0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md)
+
+<!-- /generated -->
 
 A person has one account, in EHOS, and signs in to every application through it. An application
 never sees a password and keeps no accounts of its own. EHOS is an OpenID Connect provider for the
@@ -28,8 +32,11 @@ itself with ([D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-a
 
 The flow is the authorization code flow, with the protections the standard makes optional made
 required: PKCE ([D-66](../../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md)), a nonce ([D-71](../../adr/0071-nonce-stays-required-and-the-conformance-gate-expects-the-request-without-nonce-to-fail.md)), state, and the issuer named in the
-response. A sign-in lasts at most twelve hours from when the person last proved who they are, and
-ends sooner after an hour with no renewal. Each renewal is decided again from the person's role
+response. A sign-in lasts at most the installation's absolute limit from when the person last
+proved who they are, and ends sooner after its idle limit with no renewal: twelve hours and an
+hour unless the installation sets others
+([D-113](../../adr/0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md)).
+Each renewal is decided again from the person's role
 bindings, so a person who has lost every role in the application is refused at the next one.
 
 The application receives the person's id and their capabilities, in the credential, and, in the ID

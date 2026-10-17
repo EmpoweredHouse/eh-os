@@ -1,10 +1,14 @@
 # Resources, resource bindings and schemas
 
+<!-- generated: concept resources-and-schemas -->
+
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)
 
 **Known gaps:** [G-23](../../ADR.md#g-23)
+
+<!-- /generated -->
 
 An application that asks for a database gets a schema of its own, in each environment, on a
 PostgreSQL instance EHOS knows. Three things make that happen: the **resource**, the **resource

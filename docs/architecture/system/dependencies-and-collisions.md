@@ -1,17 +1,24 @@
 # Dependencies, versions and collisions
 
+<!-- generated: concept dependencies-and-collisions -->
+
 **Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-16](../../ADR.md#d-16), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
+**Records:** [D-16](../../ADR.md#d-16), [D-20](../../ADR.md#d-20), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
 
 **Known gaps:** [G-10](../../ADR.md#g-10), [G-16](../../ADR.md#g-16)
+
+<!-- /generated -->
 
 When one application depends on another, a change to one can break the other: a field it reads
 removed, a fact it subscribes to no longer published, a name another already uses. The target is that
 EHOS sees what a change breaks in the applications that depend on it before it is deployed, from a
 graph of who depends on what, and refuses it, naming both sides: [D-16](../../ADR.md#d-16) decides the
 checks, and [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed,
-designs them for published facts.
+designs them for published facts. That reasoning across applications is the line between EHOS's
+two editions: the open one holds what one application needs and the plumbing two need to
+cooperate, and the graph and what is checked with it belong to the one for an organization
+([D-20](../../ADR.md#d-20)).
 
 What runs today: EHOS checks names, addresses and the names of capabilities and roles when a
 deployment is decided, and again when a promotion is approved. It knows no dependency between

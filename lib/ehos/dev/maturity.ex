@@ -12,10 +12,24 @@ defmodule Ehos.Dev.Maturity do
   | idea | a plan or a ROADMAP section |
   | open | gaps that `docs/ADR.md` holds and has not closed |
 
-  A concept's page shows its badge on its Maturity line and its area page's table shows it too;
-  every page under an area's directory has an entry; every page under `docs/architecture/` names a
-  stage only inside a link, so status stays in the plans and ROADMAP. A pull request's number is
-  not looked up: `mix check` reads nothing from the network.
+  A concept is written once, here. Its page's Maturity, Records and Known gaps lines and its area
+  page's table of concepts are generated regions, each a pair of comments on lines of their own with
+  what `pages/2` writes between them:
+
+      <!-- generated: concept <id> -->
+      ...
+      <!-- /generated -->
+
+  A concept page holds `concept <its id>` once and an area page `area <its name>` once, outside
+  fenced code. A region that cannot be read (an opener sharing its line, a closer with no opener, a
+  region left open, another page's region) is refused, not skipped: a page whose region is never
+  filled would pass while showing stale facts. The prose around a region is never touched.
+
+  Every accepted record and every open gap is cited by some concept, unless the record's row in
+  `docs/adr/README.md` says `Not architecture` in its Area column. Every page under an area's
+  directory has an entry; every page under `docs/architecture/` names a stage only inside a link, so
+  status stays in the plans and ROADMAP. A pull request's number is not looked up: `mix check` reads
+  nothing from the network.
   """
 
   @file_path "docs/architecture/maturity.yml"
@@ -31,6 +45,10 @@ defmodule Ehos.Dev.Maturity do
   @lists ~w(records stages pulls releases plans gaps)
   @keys ~w(area title badge interim roadmap) ++ @lists
   @name ~r/^[a-z][a-z0-9-]*$/
+  @repository "https://github.com/EmpoweredHouse/eh-os"
+  @exempt "Not architecture"
+  @opener ~r/\A\s*<!--\s*generated:\s*(.*?)\s*-->\s*\z/
+  @closer ~r/\A\s*<!--\s*\/generated\s*-->\s*\z/
 
   @doc "The file the badges are kept in."
   @spec path() :: Path.t()
@@ -45,8 +63,9 @@ defmodule Ehos.Dev.Maturity do
   def label(badge), do: Map.get(@labels, badge)
 
   @doc """
-  The file's areas and concepts. A file with anchors or aliases is refused before it is read:
-  YamlElixir resolves an alias to a list wrongly.
+  The file's areas and concepts, with the concepts' ids in the order the file lists them under
+  `:order`, which an area page's table follows. A file with anchors or aliases is refused before it
+  is read: YamlElixir resolves an alias to a list wrongly.
   """
   @spec read(Path.t()) :: {:ok, map()} | {:error, String.t()}
   # This repository's file, or a test's copy, never a path from a request.
@@ -56,7 +75,7 @@ defmodule Ehos.Dev.Maturity do
          false <- aliased?(text),
          {:ok, %{"concepts" => concepts, "areas" => areas} = yaml}
          when is_map(concepts) and is_map(areas) <- YamlElixir.read_from_string(text) do
-      {:ok, yaml}
+      {:ok, Map.put(yaml, :order, order(text))}
     else
       {:error, %YamlElixir.ParsingError{} = error} ->
         {:error, "#{file} is not YAML: #{Exception.message(error)}"}
@@ -70,6 +89,19 @@ defmodule Ehos.Dev.Maturity do
       _other ->
         {:error, "#{file} has no mapping of areas and of concepts"}
     end
+  end
+
+  # The keys indented once under a block `concepts:`, in the file's order. YamlElixir returns a
+  # mapping without it, and an area page's table is read in the order its author chose.
+  defp order(text) do
+    text
+    |> String.split("\n")
+    |> Enum.drop_while(&(not String.match?(&1, ~r/^concepts:\s*(#.*)?$/)))
+    |> Enum.drop(1)
+    |> Enum.take_while(&(not String.match?(&1, ~r/^[^\s#]/)))
+    |> Enum.flat_map(
+      &(Regex.run(~r/^  ([a-z0-9][a-z0-9-]*):/, &1, capture: :all_but_first) || [])
+    )
   end
 
   # An anchor (&name) or an alias (*name) where YAML reads one: at the start of a value, after an
@@ -88,23 +120,13 @@ defmodule Ehos.Dev.Maturity do
   @doc """
   What the badges get wrong, for the repository at `repo` (a test's copy in tests): an entry of the
   wrong shape, a badge that names nothing that makes it true, a record that is not accepted, a gap
-  that is closed or absent, a page that shows another badge or has no entry, or a page that names
-  a stage outside a link.
+  that is closed or absent, a page whose generated region is missing, malformed or stale, a page
+  with no entry, an accepted record or an open gap no concept cites, or a page that names a stage
+  outside a link.
   """
   @spec problems(map(), Path.t()) :: [String.t()]
   def problems(yaml, repo \\ ".") do
-    docs = repo |> Path.join("docs") |> Path.relative_to_cwd()
-    root = Path.join(docs, "architecture")
-    areas = yaml["areas"]
-    concepts = Enum.sort(yaml["concepts"])
-
-    {areas, bad_areas} =
-      Enum.split_with(areas, fn {area, _title} -> is_binary(area) and area =~ @name end)
-
-    areas = Map.new(areas)
-
-    {shaped, misshapen} =
-      Enum.split_with(concepts, fn {id, concept} -> shape(id, concept, areas) == [] end)
+    %{docs: docs, root: root, areas: areas, shaped: shaped} = split = split(yaml, repo)
 
     context = %{
       statuses: statuses(docs),
@@ -113,20 +135,80 @@ defmodule Ehos.Dev.Maturity do
       anchors: anchors_of(docs)
     }
 
+    {filled, unreadable} = pages(yaml, repo)
+
     Enum.concat([
-      Enum.map(bad_areas, fn {area, _title} -> "#{inspect(area)} is not an area's name" end),
-      Enum.flat_map(misshapen, fn {id, concept} -> shape(id, concept, areas) end),
+      Enum.map(split.bad_areas, fn {area, _title} -> "#{inspect(area)} is not an area's name" end),
+      Enum.flat_map(split.misshapen, fn {id, concept} -> shape(id, concept, areas) end),
       Enum.flat_map(shaped, fn {id, concept} -> concept_problems(id, concept, context) end),
-      Enum.flat_map(shaped, fn {id, concept} ->
-        page_problems(page(root, id, concept), concept)
-      end),
-      area_problems(root, areas, Map.new(shaped)),
+      unreadable,
+      stale(filled),
+      coverage(shaped, context),
       orphans(root, areas, yaml["concepts"]),
       stages_named(docs, root)
     ])
   end
 
+  @doc """
+  Every concept page and area page of the repository at `repo`, by its path, with its generated
+  region written from `yaml`; and, for a page that cannot be written, why. `mix ehos.gen.diagrams`
+  writes the pages; `problems/2` reports one that differs from what this returns.
+  """
+  @spec pages(map(), Path.t()) :: {%{Path.t() => String.t()}, [String.t()]}
+  def pages(yaml, repo \\ ".") do
+    %{docs: docs, root: root, areas: areas, shaped: shaped} = split(yaml, repo)
+    records = %{links: record_links(docs), statuses: statuses(docs)}
+    concepts = Map.new(shaped)
+    listed = Enum.filter(yaml[:order] || [], &Map.has_key?(concepts, &1))
+    order = listed ++ (concepts |> Map.keys() |> Enum.sort() |> Enum.reject(&(&1 in listed)))
+
+    wanted =
+      Enum.map(shaped, fn {id, concept} ->
+        {page(root, id, concept), "concept #{id}", concept_region(concept, records)}
+      end) ++
+        Enum.map(Enum.sort(areas), fn {area, _title} ->
+          {Path.join(root, area <> ".md"), "area #{area}", area_region(area, order, concepts)}
+        end)
+
+    results = for {page, name, region} <- wanted, do: {page, fill(page, name, region)}
+
+    {for({page, {:ok, text}} <- results, into: %{}, do: {page, text}),
+     for({_page, {:error, problems}} <- results, problem <- problems, do: problem)}
+  end
+
+  # The areas and concepts whose names and shapes can be read, and those that cannot.
+  defp split(yaml, repo) do
+    docs = repo |> Path.join("docs") |> Path.relative_to_cwd()
+
+    {areas, bad_areas} =
+      Enum.split_with(yaml["areas"], fn {area, _title} -> is_binary(area) and area =~ @name end)
+
+    areas = Map.new(areas)
+
+    {shaped, misshapen} =
+      yaml["concepts"]
+      |> Enum.sort()
+      |> Enum.split_with(fn {id, concept} -> shape(id, concept, areas) == [] end)
+
+    %{
+      docs: docs,
+      root: Path.join(docs, "architecture"),
+      areas: areas,
+      bad_areas: bad_areas,
+      shaped: shaped,
+      misshapen: misshapen
+    }
+  end
+
   defp page(root, id, concept), do: Path.join([root, concept["area"], id <> ".md"])
+
+  # Paths under this repository's docs/, or a test's copy, never from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp stale(filled) do
+    for {page, text} <- Enum.sort(filled),
+        File.read!(page) != text,
+        do: "#{page} differs from maturity.yml. Run `mix ehos.gen.diagrams` and commit it."
+  end
 
   # An id and an area are names, not paths, and each list holds names.
   defp shape(id, concept, areas) do
@@ -205,7 +287,10 @@ defmodule Ehos.Dev.Maturity do
           problem = gap_problem(gap, context.gaps),
           do: "#{id} cites #{gap}, which #{problem}"
 
+    title = if is_binary(concept["title"]), do: [], else: ["#{id} has no title"]
+
     unknown_keys(id, concept) ++
+      title ++
       unknown ++
       cited_gaps ++
       badge_problems(concept["badge"], id, concept, context)
@@ -293,64 +378,275 @@ defmodule Ehos.Dev.Maturity do
   defp unnamed(id, badge, true), do: "#{id} is #{badge} and names no plan or ROADMAP section"
   defp unnamed(id, badge, false), do: "#{id} is #{badge} and names no plan"
 
-  # A page shows its badge on a line of its own: **Maturity:** Built.
-  # Paths under this repository's docs/, or a test's copy, never from a request.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp page_problems(page, concept) do
-    expected = label(concept["badge"])
+  # A concept page's region: its badge, linked to what makes it true, its records and its gaps.
+  defp concept_region(concept, %{links: links, statuses: statuses}) do
+    interim = if concept["interim"] == true, do: ", interim", else: ""
 
-    case File.read(page) do
-      {:ok, text} ->
-        case Regex.run(~r/^\*\*Maturity:\*\* \[?(\w+)[^\n]*/m, text) do
-          [line, ^expected] -> detail_problems(page, line, text, concept)
-          [_, other] -> ["#{page} shows #{other}, and maturity.yml says #{expected}"]
-          nil -> ["#{page} shows no Maturity line"]
-        end
+    maturity =
+      "**Maturity:** [#{label(concept["badge"])}](#{evidence(concept, links)})#{interim} " <>
+        "([what it means](../glossary.md#how-real-a-part-is))"
 
-      {:error, _reason} ->
-        ["#{page} does not exist"]
+    records =
+      line("Records", numbered(concept["records"]), fn record ->
+        "[#{record}](#{record_link(record, links)})#{unaccepted(statuses[record])}"
+      end)
+
+    gaps =
+      line(
+        "Known gaps",
+        numbered(concept["gaps"]),
+        &"[#{&1}](../../ADR.md##{String.downcase(&1)})"
+      )
+
+    Enum.join([maturity | records ++ gaps], "\n\n")
+  end
+
+  # A record that decides nothing yet says so where it is cited.
+  defp unaccepted(status) when status in [nil, "accepted"], do: ""
+  defp unaccepted(status), do: " (#{status})"
+
+  defp line(_name, [], _link), do: []
+  defp line(name, ids, link), do: ["**#{name}:** " <> Enum.map_join(ids, ", ", link)]
+
+  # What a badge links to: the latest stage, pull request or release for built, otherwise the
+  # first plan, ROADMAP section, record or gap the file lists for it.
+  defp evidence(%{"badge" => "built"} = concept, _links) do
+    cond do
+      (stages = concept["stages"] || []) != [] ->
+        "../../evidence/stage-#{latest(stages)}.md"
+
+      (pulls = concept["pulls"] || []) != [] ->
+        "#{@repository}/pull/#{latest(pulls)}"
+
+      (releases = concept["releases"] || []) != [] ->
+        "#{@repository}/releases/tag/v#{List.last(releases)}"
+
+      true ->
+        "../glossary.md#how-real-a-part-is"
     end
   end
 
-  # The Maturity line says interim when the file does, and a page lists the gaps the file cites.
-  defp detail_problems(page, line, text, concept) do
-    interim =
-      if line =~ ~r/\binterim\b/ != (concept["interim"] == true),
-        do: ["#{page} and maturity.yml disagree on whether it is interim"],
-        else: []
+  defp evidence(concept, links) do
+    first = fn field -> List.first(concept[field] || []) end
 
-    shown = ~r/\bG-\d+\b/ |> Regex.scan(text) |> List.flatten() |> MapSet.new()
+    targets =
+      case concept["badge"] do
+        "decided" ->
+          [record: first.("records")]
 
-    gaps =
-      for gap <- concept["gaps"] || [],
-          not MapSet.member?(shown, gap),
-          do: "#{page} does not show #{gap}, which maturity.yml cites"
+        "open" ->
+          [gap: first.("gaps")]
 
-    interim ++ gaps
+        "building" ->
+          [plan: first.("plans")]
+
+        "idea" ->
+          [roadmap: concept["roadmap"], plan: first.("plans")]
+
+        "planned" ->
+          [roadmap: concept["roadmap"], plan: first.("plans"), record: first.("records")]
+      end
+
+    case Enum.find(targets, fn {_kind, target} -> target != nil end) do
+      {:record, record} -> record_link(record, links)
+      {:gap, gap} -> "../../ADR.md##{String.downcase(gap)}"
+      {:plan, plan} -> "../../plans/#{plan}"
+      {:roadmap, anchor} -> "../../ROADMAP.md##{anchor}"
+      nil -> "../glossary.md#how-real-a-part-is"
+    end
   end
 
-  # An area page's table shows each of its concepts with the file's badge:
-  # | [Title](area/id.md) | Built |
+  defp latest(numbers), do: numbers |> Enum.map(&String.to_integer(to_string(&1))) |> Enum.max()
+
+  # D-7 before D-31, G-2 before G-17.
+  defp numbered(ids) do
+    ids
+    |> List.wrap()
+    |> Enum.map(&to_string/1)
+    |> Enum.uniq()
+    |> Enum.sort_by(&{String.replace(&1, ~r/\d+$/, ""), number(&1)})
+  end
+
+  defp number(id) do
+    case Regex.run(~r/(\d+)$/, id) do
+      [_, digits] -> String.to_integer(digits)
+      nil -> 0
+    end
+  end
+
+  # A record unknown to the repository is reported by concept_problems; its link leads to the index.
+  defp record_link(record, links),
+    do: "../../" <> Map.get(links, record, "adr/README.md#the-records")
+
+  # An area page's region: its concepts, in the file's order, each with its badge.
+  defp area_region(area, order, concepts) do
+    rows =
+      for id <- order,
+          concept = concepts[id],
+          concept["area"] == area,
+          do: "| [#{concept["title"]}](#{area}/#{id}.md) | #{label(concept["badge"])} |"
+
+    Enum.join(["| Concept | Maturity |", "| --- | --- |" | rows], "\n")
+  end
+
+  # The page with its region written again, or what keeps it from being read: the region missing,
+  # repeated or another page's, an opener or closer that does not stand on a line of its own, or a
+  # region left open. Regions are read outside fenced code only.
   # Paths under this repository's docs/, or a test's copy, never from a request.
   # sobelow_skip ["Traversal.FileModule"]
-  defp area_problems(root, areas, concepts) do
-    for {area, _title} <- Enum.sort(areas),
-        page = Path.join(root, area <> ".md"),
-        File.exists?(page),
-        row = ~r/^\| \[[^\]]*\]\(#{Regex.escape(area)}\/([a-z0-9-]+)\.md\) \| (\w+) \|$/m,
-        [_, id, shown] <- Regex.scan(row, File.read!(page)),
-        problem = row_problem(page, id, shown, concepts[id]),
-        do: problem
+  defp fill(page, name, region) do
+    case File.read(page) do
+      {:ok, text} -> fill_text(text, page, name, region)
+      {:error, _reason} -> {:error, ["#{page} does not exist"]}
+    end
   end
 
-  defp row_problem(page, id, _shown, nil), do: "#{page} lists #{id}, which maturity.yml does not"
+  defp fill_text(text, page, name, region) do
+    state =
+      text
+      |> lines()
+      |> Enum.with_index(1)
+      |> Enum.reduce(%{out: [], open: nil, found: 0, problems: []}, fn {{line, fenced?}, number},
+                                                                       state ->
+        step(line, fenced?, number, state, {page, name, region})
+      end)
 
-  defp row_problem(page, id, shown, concept) do
-    expected = label(concept["badge"])
+    problems =
+      Enum.reverse(state.problems) ++
+        cond do
+          state.open != nil ->
+            ["#{page}: the generated region at line #{state.open} is not closed"]
 
-    if shown == expected,
-      do: nil,
-      else: "#{page} shows #{id} as #{shown}, and maturity.yml says #{expected}"
+          state.found == 0 ->
+            ["#{page} has no region `<!-- generated: #{name} -->`"]
+
+          state.found > 1 ->
+            ["#{page} holds the region for #{name} more than once"]
+
+          true ->
+            []
+        end
+
+    if problems == [],
+      do: {:ok, state.out |> Enum.reverse() |> Enum.join()},
+      else: {:error, problems}
+  end
+
+  # A region's own lines are dropped and written again when it opens.
+  defp step(line, true, _number, %{open: nil} = state, _page),
+    do: %{state | out: [line | state.out]}
+
+  defp step(line, _fenced?, number, state, {page, name, region}) do
+    text = String.trim_trailing(line, "\n")
+
+    cond do
+      state.open == nil and Regex.match?(@opener, text) ->
+        opened = %{state | open: number, found: state.found + 1}
+
+        case Regex.run(@opener, text) do
+          [_, ^name] ->
+            %{opened | out: [region <> "\n\n", "\n", line | state.out]}
+
+          [_, other] ->
+            problem =
+              "#{page}:#{number} opens a region for #{inspect(other)}; this page's is #{name}"
+
+            %{opened | problems: [problem | state.problems]}
+        end
+
+      state.open != nil and Regex.match?(@closer, text) ->
+        %{state | open: nil, out: [line | state.out]}
+
+      Regex.match?(~r/<!--\s*\/?generated\b/, text) ->
+        problem =
+          "#{page}:#{number} holds #{inspect(String.trim(text))}; a generated region's opener " <>
+            "and closer each stand on a line of their own, in order"
+
+        %{state | problems: [problem | state.problems]}
+
+      state.open != nil ->
+        state
+
+      true ->
+        %{state | out: [line | state.out]}
+    end
+  end
+
+  # Each line with its newline, and whether it is inside a fenced code block, the fences included:
+  # a fence opens with three or more backticks or tildes indented at most three spaces, and closes
+  # only on the same character, at least as long, with nothing after it.
+  defp lines(text) do
+    text
+    |> String.split(~r/(?<=\n)/)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.map_reduce(nil, fn line, open ->
+      fence = Regex.run(~r/\A {0,3}(`{3,}|~{3,})(.*?)\n?\z/s, line, capture: :all_but_first)
+
+      case {open, fence} do
+        {nil, nil} ->
+          {{line, false}, nil}
+
+        {nil, [mark, _info]} ->
+          {{line, true}, mark}
+
+        {open, nil} ->
+          {{line, true}, open}
+
+        {open, [mark, rest]} ->
+          {{line, true}, if(closes?(mark, open) and String.trim(rest) == "", do: nil, else: open)}
+      end
+    end)
+    |> elem(0)
+  end
+
+  # Every accepted record and every open gap is cited by a concept, and a record marked as not
+  # architecture is cited by none.
+  defp coverage(shaped, context) do
+    cited = fn field ->
+      shaped |> Enum.flat_map(fn {_id, concept} -> concept[field] || [] end) |> MapSet.new()
+    end
+
+    records = cited.("records")
+    gaps = cited.("gaps")
+    exempt = exempt(context.docs)
+
+    uncited_gaps =
+      for {gap, :open} <- Enum.sort_by(context.gaps, fn {gap, _} -> number(gap) end),
+          not MapSet.member?(gaps, gap),
+          do: "#{gap} is open in ADR.md, and no concept in maturity.yml cites it"
+
+    uncited_records =
+      for {record, "accepted"} <-
+            Enum.sort_by(context.statuses, fn {record, _} -> number(record) end),
+          not MapSet.member?(records, record),
+          not MapSet.member?(exempt, record),
+          do:
+            "#{record} is accepted, and no concept in maturity.yml cites it nor does " <>
+              "adr/README.md mark it #{@exempt}"
+
+    cited_exempt =
+      for record <- Enum.sort_by(exempt, &number/1),
+          MapSet.member?(records, record),
+          do:
+            "#{record} is marked #{@exempt} in adr/README.md, and a concept in maturity.yml cites it"
+
+    uncited_gaps ++ uncited_records ++ cited_exempt
+  end
+
+  # The records whose row in the index says, in its Area column, that it is not architecture.
+  # Paths under this repository's docs/, or a test's copy, never from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp exempt(docs) do
+    case File.read(Path.join(docs, "adr/README.md")) do
+      {:ok, text} ->
+        for [_, record, area] <- Regex.scan(~r/^\| \[(D-\d+)\]\([^)]*\) \| ([^|]*?) *\|/m, text),
+            area == @exempt,
+            into: MapSet.new(),
+            do: record
+
+      {:error, _reason} ->
+        MapSet.new()
+    end
   end
 
   # Every page under an area's directory is a concept the file holds.
@@ -409,6 +705,25 @@ defmodule Ehos.Dev.Maturity do
         {"D-#{number |> String.to_integer() |> Integer.to_string() |> String.pad_leading(2, "0")}",
          early_status(body)}
       end
+
+    Map.merge(early, files)
+  end
+
+  # Where each record is, from docs/: D-01 to D-23 an anchor in ADR.md, the others their file.
+  # Paths under this repository's docs/, or a test's copy, never from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp record_links(docs) do
+    files =
+      for file <- Path.wildcard(Path.join(docs, "adr/[0-9]*.md")),
+          [_, number] <- [Regex.run(~r/^(\d{4})-/, Path.basename(file))],
+          into: %{},
+          do: {"D-#{String.to_integer(number)}", "adr/" <> Path.basename(file)}
+
+    early =
+      for [_, number] <-
+            Regex.scan(~r/<a id="d-(\d+)"><\/a>/, File.read!(Path.join(docs, "ADR.md"))),
+          into: %{},
+          do: {"D-#{number}", "ADR.md#d-#{number}"}
 
     Map.merge(early, files)
   end

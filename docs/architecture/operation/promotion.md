@@ -1,10 +1,14 @@
 # Promotion to production
 
+<!-- generated: concept promotion -->
+
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/527), interim ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)
 
 **Known gaps:** [G-16](../../ADR.md#g-16), [G-17](../../ADR.md#g-17)
+
+<!-- /generated -->
 
 Production is reached only by **promotion**, an application's first version included ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). A
 change is deployed to an ephemeral environment of its application first. What runs there is a

@@ -1,10 +1,14 @@
 # What a contract declares
 
+<!-- generated: concept contract-declarations -->
+
 **Maturity:** [Built](../../evidence/stage-6.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-15](../../ADR.md#d-15), [D-18](../../ADR.md#d-18), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)
+**Records:** [D-15](../../ADR.md#d-15), [D-18](../../ADR.md#d-18), [D-21](../../ADR.md#d-21), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)
 
-**Known gaps:** [G-9](../../ADR.md#g-9), [G-16](../../ADR.md#g-16)
+**Known gaps:** [G-9](../../ADR.md#g-9), [G-15](../../ADR.md#g-15), [G-16](../../ADR.md#g-16)
+
+<!-- /generated -->
 
 A contract is written in eh-os-contract's language, inside the application, and says what the
 business agreed in a form code can be held to. EHOS reads one thing from it: what may be granted.
@@ -60,6 +64,10 @@ engine, from the credential ([where a permission stops something](../authority/e
   ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
 - **Subscriptions reach no one.** The engine derives a subscription's capability, and EHOS takes
   none; nothing enforces who may subscribe ([G-16](../../ADR.md#g-16)).
+- **No rule comes from the company.** The target is a layer of rules a company sets once, above
+  every contract and owned by whoever is accountable for the standard, that each contract inherits
+  rather than restates ([D-21](../../ADR.md#d-21)). Nothing implements it, and its shape is not
+  designed ([G-15](../../ADR.md#g-15)).
 
 ## Where the detail is
 

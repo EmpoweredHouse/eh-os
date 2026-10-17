@@ -1,10 +1,14 @@
 # Commands, facts and queries
 
+<!-- generated: concept message-kinds -->
+
 **Maturity:** [Built](../../evidence/stage-9.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-03](../../ADR.md#d-03), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)
 
 **Known gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
+
+<!-- /generated -->
 
 Applications, and the people using them, talk in four ways, each declared in the contract
 ([what a contract declares](../agreement/contract-declarations.md)):

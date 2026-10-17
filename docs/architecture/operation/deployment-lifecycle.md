@@ -1,8 +1,14 @@
 # A deployment and its lifecycle
 
-**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/527), interim ([what it means](../glossary.md#how-real-a-part-is))
+<!-- generated: concept deployment-lifecycle -->
+
+**Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
+
+**Known gaps:** [G-5](../../ADR.md#g-5)
+
+<!-- /generated -->
 
 A **deployment** is one image of an application, pinned by its digest, put into one environment with
 one version of its application manifest ([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). EHOS decides it in full before anything reaches
@@ -48,7 +54,9 @@ back and marks the deployment's object, and EHOS then marks the deployment faile
 object alone ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)). The previous version keeps serving.
 
 At each start, a workload's migrations run first, as its schema's owner role, and in an ephemeral
-environment its seed after them ([ephemeral environments](ephemeral-environments.md)).
+environment its seed after them ([ephemeral environments](ephemeral-environments.md)). A migration
+that passes there has not met production's data, which a seed is not, and nothing checks that it
+leaves the schema usable by the version still serving ([G-5](../../ADR.md#g-5)).
 
 ## What stays interim
 

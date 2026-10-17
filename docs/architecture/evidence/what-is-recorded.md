@@ -1,10 +1,14 @@
 # What gets recorded
 
+<!-- generated: concept what-is-recorded -->
+
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21)
+
+<!-- /generated -->
 
 Two records, kept apart: **EHOS's audit record** of every decision EHOS takes, and **each
 application's own record** of what happened in it and of its decisions on calls to it. Neither

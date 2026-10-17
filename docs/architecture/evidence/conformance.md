@@ -1,8 +1,14 @@
 # Declared against observed
 
+<!-- generated: concept conformance -->
+
 **Maturity:** [Open](../../ADR.md#g-18) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-05](../../ADR.md#d-05), [D-06](../../ADR.md#d-06), [D-13](../../ADR.md#d-13)
+**Records:** [D-05](../../ADR.md#d-05), [D-06](../../ADR.md#d-06), [D-09](../../ADR.md#d-09), [D-13](../../ADR.md#d-13)
+
+**Known gaps:** [G-7](../../ADR.md#g-7), [G-12](../../ADR.md#g-12), [G-18](../../ADR.md#g-18)
+
+<!-- /generated -->
 
 **Gaps:** [G-7](../../ADR.md#g-7), [G-12](../../ADR.md#g-12), [G-18](../../ADR.md#g-18)
 
@@ -10,6 +16,11 @@
 happened. It is the product: nothing reads the implementation, only the contract and the record of
 what was done ([D-05](../../ADR.md#d-05)). A breach found at run time is a finding for a person, never a red build
 ([D-06](../../ADR.md#d-06)).
+
+It is also what a certification would rest on. The target is an environment certified once, its
+applications shown to meet the same standard by the evidence an auditor asks for, produced as a
+by-product; the platform produces that evidence and never the certificate, which only a
+certification body issues ([D-09](../../ADR.md#d-09)).
 
 What runs today: eh-os-contract computes the comparison inside an application, when someone asks
 for it. Nothing in EHOS asks, keeps or shows it.

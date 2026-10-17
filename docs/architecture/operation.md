@@ -60,6 +60,8 @@ records, and EHOS's operator makes what was decided real in the cluster.
 
 ## Concepts
 
+<!-- generated: area operation -->
+
 | Concept | Maturity |
 | --- | --- |
 | [What a workload asks for](operation/ehos-yaml.md) | Built |
@@ -73,6 +75,8 @@ records, and EHOS's operator makes what was decided real in the cluster.
 | [The operator and EHOS's cluster objects](operation/operator-and-cluster-objects.md) | Built |
 | [Logs and telemetry](operation/logs-and-telemetry.md) | Built |
 | [Certificates inside an installation](operation/certificates.md) | Built |
+
+<!-- /generated -->
 
 What each badge means is in the [glossary](glossary.md#how-real-a-part-is). Where what runs today
 falls short of a concept, or departs from it as a record allows, its page says how.

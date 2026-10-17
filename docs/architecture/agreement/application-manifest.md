@@ -1,10 +1,14 @@
 # The application manifest
 
-**Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
+<!-- generated: concept application-manifest -->
 
-**Records:** [D-32](../../adr/0032-application-manifest.md), [D-38](../../adr/0038-manifest-schema-and-digest.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)
+**Maturity:** [Built](../../evidence/stage-11.md), interim ([what it means](../glossary.md#how-real-a-part-is))
+
+**Records:** [D-32](../../adr/0032-application-manifest.md), [D-38](../../adr/0038-manifest-schema-and-digest.md), [D-48](../../adr/0048-manifest-names-are-at-most-63-characters.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)
 
 **Known gaps:** [G-17](../../ADR.md#g-17)
+
+<!-- /generated -->
 
 The **application manifest** is how an application tells EHOS what it is: what it **offers**, its
 capabilities and roles, generated from its contracts ([D-32](../../adr/0032-application-manifest.md)); and, from its second version, what it
@@ -22,6 +26,9 @@ application is deployed, or alone, to register a version ahead of a deployment.
 - **Reads it strictly.** A key it does not know, a name too long, a label with control characters,
   or a document too large is refused, with its reasons, before anything is stored ([D-38](../../adr/0038-manifest-schema-and-digest.md),
   [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md)).
+  Every name it declares is held to the same bound as the application's own, so whatever a manifest
+  may declare, EHOS can store and bind
+  ([D-48](../../adr/0048-manifest-names-are-at-most-63-characters.md)).
 - **Gives it two identities.** EHOS computes them itself, from a canonical form, and never takes them
   from the sender ([D-38](../../adr/0038-manifest-schema-and-digest.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)):
   - the **manifest digest**, of the whole document, which names the version;

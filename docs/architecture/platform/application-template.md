@@ -1,8 +1,12 @@
 # The application template
 
+<!-- generated: concept application-template -->
+
 **Maturity:** [Built](../../evidence/stage-6.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-56](../../adr/0056-what-a-workload-is-given-at-start.md), [D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md), [D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md), ehos-tools' [T-02](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0002-a-project-takes-a-later-ehos-app-by-running-the-installer-again.md)
+**Records:** [D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-56](../../adr/0056-what-a-workload-is-given-at-start.md), [D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md), [D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)
+
+<!-- /generated -->
 
 A new application starts from the **application template**, `ehos_app` in ehos-tools, which `ehosctl
 init` runs. The application keeps it. So what EHOS expects of an application is written once, in the
@@ -29,7 +33,9 @@ version by running its installer again.
 The project points at a later release of the application template and runs its installer again. The
 installer decides from what the project already has. It adds what is missing, rewrites the sections
 it marks as its own and the files an earlier version wrote that nobody has changed since, and leaves
-a file the developer changed alone, saying so; a second run changes nothing. `ehosctl versions`
+a file the developer changed alone, saying so; a second run changes nothing (ehos-tools'
+[T-02](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0002-a-project-takes-a-later-ehos-app-by-running-the-installer-again.md)).
+`ehosctl versions`
 shows a newer release of it, from the project's lockfile ([releases and
 compatibility](releases-and-compatibility.md)).
 

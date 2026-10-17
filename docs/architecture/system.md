@@ -34,12 +34,16 @@ built in eh-os-contract, and EHOS's half is not.
 
 ## Concepts
 
+<!-- generated: area system -->
+
 | Concept | Maturity |
 | --- | --- |
 | [Commands, facts and queries](system/message-kinds.md) | Built |
 | [How a fact crosses a boundary](system/fact-delivery.md) | Planned |
 | [What carries the facts](system/the-stream.md) | Open |
 | [Dependencies, versions and collisions](system/dependencies-and-collisions.md) | Built |
+
+<!-- /generated -->
 
 What each badge means is in the [glossary](glossary.md#how-real-a-part-is). Where what runs today
 falls short of a concept, its page says how.

@@ -1,8 +1,14 @@
 # Where a contract comes from
 
+<!-- generated: concept contract-origin -->
+
 **Maturity:** [Open](../../ADR.md#g-11) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-06](../../ADR.md#d-06), [D-11](../../ADR.md#d-11), [D-17](../../ADR.md#d-17)
+
+**Known gaps:** [G-11](../../ADR.md#g-11)
+
+<!-- /generated -->
 
 **Gaps:** [G-11](../../ADR.md#g-11)
 

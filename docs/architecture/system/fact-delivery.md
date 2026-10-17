@@ -1,13 +1,21 @@
 # How a fact crosses a boundary
 
+<!-- generated: concept fact-delivery -->
+
 **Maturity:** [Planned](../../ROADMAP.md#after-that-in-rough-order) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)
+**Records:** [D-04](../../ADR.md#d-04), [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md) (proposed)
+
+<!-- /generated -->
 
 A fact recorded by one application, a visit booked, is something another, billing, may need to act
 on. The design proposed in D-41, not yet accepted, is that the application publishes it under a
 versioned name, another application subscribes to that name, and EHOS lets the fact through only
 where the subscription is granted ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)).
+
+Whatever carries it, a fact is delivered at least once at every step, and its contract declares
+which of its fields make two occurrences the same fact, so the receiver drops a repeat
+([D-04](../../ADR.md#d-04)).
 
 What runs today: the application's half is built in eh-os-contract; EHOS's half is not started, so no
 fact crosses between two applications on EHOS.

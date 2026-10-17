@@ -1,10 +1,14 @@
 # How a command runs
 
+<!-- generated: concept how-a-command-runs -->
+
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)
 
 **Known gaps:** [G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3), [G-9](../../ADR.md#g-9)
+
+<!-- /generated -->
 
 A command is decided entirely inside the application, by eh-os-contract's engine, from the
 credential the caller presents. EHOS issued that credential and takes no part in deciding; what the

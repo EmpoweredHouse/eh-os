@@ -1,10 +1,14 @@
 # Where a permission stops something
 
+<!-- generated: concept enforcement-points -->
+
 **Maturity:** [Built](../../evidence/stage-15.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
+**Records:** [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md), [D-49](../../adr/0049-unstorable-text-is-refused-where-a-request-enters.md), [D-50](../../adr/0050-a-submission-is-refused-before-its-document-is-read.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-20](../../ADR.md#g-20), [G-21](../../ADR.md#g-21), [G-23](../../ADR.md#g-23)
+
+<!-- /generated -->
 
 A grant means something only where a refusal happens. EHOS decides some of it from its database,
 an application decides the rest from the credential, and the secret store and the cluster confine
@@ -58,7 +62,11 @@ stale one is honoured ([G-20](../../ADR.md#g-20)).
 Every change EHOS decides is recorded in its audit record, allowed or refused, but for a fault that
 answers with an error before its row is written
 ([#57](https://github.com/EmpoweredHouse/eh-os/issues/57),
-[#518](https://github.com/EmpoweredHouse/eh-os/issues/518)). So are the reads it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). EHOS's own role can add to that record and never
+[#518](https://github.com/EmpoweredHouse/eh-os/issues/518)). So are the reads it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). An application manifest from
+someone who may register no application is refused before it is read, so whoever holds nothing
+cannot put text of their choosing into the record
+([D-50](../../adr/0050-a-submission-is-refused-before-its-document-is-read.md), in
+`Ehos.Applications`). EHOS's own role can add to that record and never
 change it; the database's owner still can, and nothing would show it ([G-21](../../ADR.md#g-21)), and every start
 of a governance plane pod runs its migrations, from the same image, as that owner ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569)).
 
@@ -69,6 +77,10 @@ Some refusals are recorded elsewhere, or not at all:
   recorded either way;
 - a credential that does not verify, or that names nobody EHOS knows, is refused without a record
   ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)), and so is a call over a rate limit;
+- a request carrying text the database cannot hold is refused where it enters, by one check that
+  covers every route and every page of the console, before anything is decided and without a
+  record ([D-49](../../adr/0049-unstorable-text-is-refused-where-a-request-enters.md), in
+  `EhosWeb.StorableText`);
 - a pipeline's token exchange refused before its trust is known gets no row of its own: each
   governance node counts them and records one row a minute for each reason, with the count and a
   sample, and does the same for a trusted repository's exchanges past its limit; a pipeline's

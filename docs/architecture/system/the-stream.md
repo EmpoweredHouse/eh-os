@@ -1,8 +1,14 @@
 # What carries the facts
 
+<!-- generated: concept the-stream -->
+
 **Maturity:** [Open](../../ADR.md#g-16) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** none yet; [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed, assesses the candidates
+**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md) (proposed)
+
+**Known gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
+
+<!-- /generated -->
 
 **Gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
 

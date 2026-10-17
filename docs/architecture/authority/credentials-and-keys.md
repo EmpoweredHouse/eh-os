@@ -1,8 +1,12 @@
 # Credentials and the keys that sign them
 
+<!-- generated: concept credentials-and-keys -->
+
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-24](../../adr/0024-identity-issued-by-ehos.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-44](../../adr/0044-issuer-publishes-credential-metadata.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
+
+<!-- /generated -->
 
 EHOS is the only issuer of identity for what it runs ([D-24](../../adr/0024-identity-issued-by-ehos.md)). A principal proves who it is
 and what it may do with a **credential**: a token EHOS signs, which the receiver checks with EHOS's

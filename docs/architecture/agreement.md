@@ -47,6 +47,8 @@ reads the contract itself.
 
 ## Concepts
 
+<!-- generated: area agreement -->
+
 | Concept | Maturity |
 | --- | --- |
 | [Where a contract comes from](agreement/contract-origin.md) | Open |
@@ -54,6 +56,8 @@ reads the contract itself.
 | [What is generated from a contract](agreement/generated-outputs.md) | Built |
 | [The application manifest](agreement/application-manifest.md) | Built |
 | [A contract's versions and their approval](agreement/contract-version.md) | Open |
+
+<!-- /generated -->
 
 What each badge means is in the [glossary](glossary.md#how-real-a-part-is). Where what runs today
 falls short of a concept, its page says how.

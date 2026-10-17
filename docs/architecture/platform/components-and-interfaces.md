@@ -1,8 +1,14 @@
 # Components and interfaces
 
+<!-- generated: concept components-and-interfaces -->
+
 **Maturity:** [Built](../../evidence/stage-13.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md), [D-91](../../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)
+**Records:** [D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md), [D-86](../../adr/0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md), [D-91](../../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)
+
+**Known gaps:** [G-8](../../ADR.md#g-8)
+
+<!-- /generated -->
 
 EHOS is several components, kept in three repositories and released on their own. They never meet
 through each other's internals. Each one produces or accepts named, versioned **interfaces**, and
@@ -26,6 +32,12 @@ them depends on EHOS
 ([D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
 The console and the applications share one look because both take it from `ehos_design`
 ([D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)).
+The look of a shared component is defined in the design system's source, beside the colours and
+type, and copied into `ehos_design` unchanged; `ehos_design` ships the components built on it,
+keyboard included, so a consumer takes the look and the behaviour at one version
+([D-86](../../adr/0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md)).
+The console's own visual design, beyond what it takes from the design system, is still open
+([G-8](../../ADR.md#g-8)).
 
 ## The interfaces
 

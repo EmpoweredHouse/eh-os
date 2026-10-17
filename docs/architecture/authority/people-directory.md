@@ -1,8 +1,12 @@
 # The people directory
 
+<!-- generated: concept people-directory -->
+
 **Maturity:** [Built](../../evidence/stage-11.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-80](../../adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)
+**Records:** [D-36](../../adr/0036-mail-over-verified-smtp.md), [D-80](../../adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)
+
+<!-- /generated -->
 
 EHOS keeps the one list of an installation's people: who has been invited, who has joined, who is
 disabled. Applications need it too, to show who a task can be assigned to, for example. They read
@@ -32,6 +36,11 @@ terminal. The console hands over an invitation's sign-in link only where the ins
 mail, and the API never returns one; the command on the server prints one
 ([who can act](principals.md)). Whoever manages role bindings anywhere, every application's administrator included, also
 sees the email of every person who is not disabled, to choose whom to bind.
+
+EHOS sends its mail through the company's own mail server, encrypted and with the server's identity
+verified unless the installation turns that off; an installation without one says it sends no mail,
+and still invites people (`Ehos.Mailer.SMTP`,
+[D-36](../../adr/0036-mail-over-verified-smtp.md)).
 
 ## An application reading it
 

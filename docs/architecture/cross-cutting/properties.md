@@ -1,10 +1,14 @@
 # What holds everywhere, and where it is enforced
 
+<!-- generated: concept properties -->
+
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-03](../../ADR.md#d-03), [D-14](../../ADR.md#d-14), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md)
 
 **Known gaps:** [G-14](../../ADR.md#g-14), [G-20](../../ADR.md#g-20), [G-23](../../ADR.md#g-23)
+
+<!-- /generated -->
 
 Nine properties hold across every area: a part that breaks one is wrong however well it works. A
 property means something only where a mechanism refuses what would break it, and it is shown only by
