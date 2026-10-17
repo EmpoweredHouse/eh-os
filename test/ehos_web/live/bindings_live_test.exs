@@ -198,6 +198,17 @@ defmodule EhosWeb.BindingsLiveTest do
                Repo.get_by!(RoleBinding, principal_id: grace.id)
     end
 
+    @tag evidence: "D-105"
+    test "the process owner is offered only where it approves, never in staging", c do
+      live = environment_fixture(%{type: "production"})
+      view = open(c.conn, c.administrator)
+      choose(view, "ehos.process_owner")
+
+      assert has_element?(view, "#binding_scope option", "taxvision in #{live.name}")
+      assert has_element?(view, "#binding_scope option", "the whole platform")
+      refute has_element?(view, "#binding_scope option", "taxvision in staging")
+    end
+
     test "a role that holds in one place alone is bound there without asking", c do
       view = open(c.conn, c.administrator)
       choose(view, "ehos.people_reader")

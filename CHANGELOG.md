@@ -9,6 +9,16 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** binding `ehos.process_owner` in an environment that is not production is refused as
+  `production_only` (422 in EHOS's API), and the console offers it only at an application, in one
+  of its production environments or at the whole platform: a promotion only reaches production, so
+  bound anywhere else it approved nothing. A migration removes such bindings made before, each
+  recorded as EHOS's own `role_binding.unbind`, naming who made it and `because: production_only`.
+  A person whose only such binding it was no longer sees the application's promotions, or those
+  waiting, which it opened to them (#554).
+
 ### Security
 
 - Approving, requesting, refusing and withdrawing a promotion, deploying, and setting and deleting a

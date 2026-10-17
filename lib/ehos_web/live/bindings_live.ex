@@ -19,6 +19,7 @@ defmodule EhosWeb.BindingsLive do
 
   alias Ehos.Applications
   alias Ehos.Authority
+  alias Ehos.Environments
   alias Ehos.RoleBindings
 
   @impl true
@@ -285,10 +286,11 @@ defmodule EhosWeb.BindingsLive do
   # with nowhere to bind it is not offered.
   defp role_groups(scope, scope_options, platform_roles, application_roles) do
     within_binder = RoleBindings.within_binder(scope && scope.person)
+    production = production_ids()
 
     platform =
       for {name, capabilities} <- platform_roles,
-          scopes = platform_scopes(within_binder, name, scope_options),
+          scopes = platform_scopes(within_binder, name, scope_options, production),
           scopes != [] do
         %{
           key: name,
@@ -337,11 +339,24 @@ defmodule EhosWeb.BindingsLive do
     }
   end
 
-  defp platform_scopes(within_binder, name, scope_options) do
+  defp platform_scopes(within_binder, name, scope_options, production) do
     for {label, scope} <- scope_options,
         scope == :platform or not Authority.platform_only?(name),
+        in_production?(scope, production) or not Authority.production_only?(name),
         within_binder.(name, scope),
         do: {label, encode(scope)}
+  end
+
+  # D-105: an environment where a role that approves only in production may be bound (#554).
+  defp in_production?({:application, _application_id, environment_id}, production),
+    do: MapSet.member?(production, environment_id)
+
+  defp in_production?(_scope, _production), do: true
+
+  defp production_ids do
+    for %{type: :production, id: id} <- Environments.list_environments(),
+        into: MapSet.new(),
+        do: id
   end
 
   # The picker's options: each role offered, its title and what it grants, in its group.
@@ -405,6 +420,11 @@ defmodule EhosWeb.BindingsLive do
 
   def refusal(:platform_only, role),
     do: "#{role} holds only at the whole platform: bind it there."
+
+  def refusal(:production_only, role),
+    do:
+      "#{role} approves only in production: bind it at the application, in one of its " <>
+        "production environments, or at the whole platform."
 
   def refusal(:needs_environment, role),
     do: "#{role} is an application's role: bind it in one of the application's environments."
