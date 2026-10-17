@@ -55,10 +55,11 @@ is installed; each approval records whether four eyes was on, and whether the ap
 deployer or the requester.
 
 Four eyes counts people, not who wrote the code: a run of a pipeline counts as the person who
-started it. A secret the candidate uses, set in its environment or its environment template by someone else,
-makes them its deployer, so
-the original deployer could then approve it
-([#559](https://github.com/EmpoweredHouse/eh-os/issues/559)).
+started it. A secret the candidate uses, set in its environment or its environment template by
+someone else, rotates the candidate, and the rotation keeps its deployer: whoever set the secret is
+in the setting's record and the rotation's, never the deployer
+([`Ehos.Deployments.rotate/3`](../../../lib/ehos/deployments.ex),
+[the test](../../../test/ehos/promotions_test.exs), [#559](https://github.com/EmpoweredHouse/eh-os/issues/559)).
 
 ## What is not a promotion
 

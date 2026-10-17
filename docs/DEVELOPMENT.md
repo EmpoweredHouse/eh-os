@@ -272,9 +272,9 @@ downloads `ehosctl`'s release. The App must be installed on `ehos-ledger` for th
 The whole path, from an empty account to an application serving and how to look after it, is
 [INSTALLING.md](INSTALLING.md); this section is what a developer of EHOS needs on top of it.
 
-An installation on a server is made with `ehosctl`, the operator's tool in ehos-tools, not from
-this checkout: `ehosctl server up`, `tunnel`, `status` and `down` for the server, `ehosctl install`
-and `upgrade` for EHOS, by version, from a release
+An installation on a server is made by its installation administrator with `ehosctl`, from
+ehos-tools, not from this checkout: `ehosctl server up`, `tunnel`, `status` and `down` for the
+server, `ehosctl install` and `upgrade` for EHOS, by version, from a release
 ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
 The server is described in OpenTofu under `deploy/tofu/`
 ([D-77](adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md))
@@ -297,8 +297,8 @@ What this means for a change:
   Moving it to a new `ehosctl` is moving that pin, with the SHA-256s from the release's
   `SHA256SUMS`; Stage 7's closing test then runs the same release.
 
-Two things about such an installation a developer should know, which INSTALLING.md says for an
-operator:
+Two things about such an installation a developer should know, which INSTALLING.md says for its
+installation administrator:
 
 - **sslip.io is for a trial only.** The console answers at `https://ehos.<a-b-c-d>.sslip.io`, and
   sslip.io is a third party whose answers are not signed: whoever answers for it, or forges its

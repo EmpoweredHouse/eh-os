@@ -98,6 +98,16 @@ defmodule Ehos.PromotionsTest do
     activated(deployment)
   end
 
+  # A deployment whose objects a task writes, once it has written them.
+  defp written(deployment) do
+    assert_receive {:written, %{"deployment" => id}} when id == deployment.id, 5_000
+
+    Enum.find_value(1..50, fn _attempt ->
+      moved = Repo.reload!(deployment)
+      if moved.state == :pending, do: Process.sleep(20) && nil, else: moved
+    end) || flunk("the deployment's objects were written, and it stayed pending")
+  end
+
   defp activated(deployment) do
     object = %{
       deployment.object => %{
@@ -433,6 +443,56 @@ defmodule Ehos.PromotionsTest do
       assert secret["path"] == "environments/#{c.production.name}/ledger/api_key"
     end
 
+    # #559: setting a secret the candidate uses rotates it, a new deployment of the same image,
+    # which is still its deployer's; the setter is the rotation's record's.
+    test "rotated by someone else's setting is still its deployer's, who may not approve it", c do
+      openbao()
+      {:ok, v4, _} = Applications.submit_manifest(c.admin, Jason.encode!(declaring()))
+      {:ok, _} = Applications.activate(c.admin, v4, c.production)
+
+      for where <- [{:environment, c.ephemeral.name}, {:environment, c.production.name}],
+          do: {:ok, _} = Ehos.Secrets.set(c.admin, "ledger", where, "api_key", "a-value")
+
+      # A deploys the candidate.
+      {:ok, deployment} =
+        Deployments.deploy(c.developer, c.ephemeral, @later, Jason.encode!(declaring()))
+
+      assert_received {:written, _spec}
+      _candidate = activated(deployment)
+
+      # B, who manages the application's secrets, sets the one it uses there, which rotates it.
+      setter = person_fixture()
+      bind_role(setter, "ehos.application_administrator", {:application, c.application.id})
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Ehos.Secrets.set(
+                 Scope.for_person(setter),
+                 "ledger",
+                 {:environment, c.ephemeral.name},
+                 "api_key",
+                 "another-value"
+               )
+
+      assert rotated.deployed_by_id == c.developer.person.id
+      assert [%Event{actor_id: actor}] = events("deployment.rotate", :allowed)
+      assert actor == setter.id
+      rotated = activated(written(rotated))
+
+      # C asks for the rotated candidate's promotion, and A, a process owner too, may not approve.
+      requester = person_fixture()
+      bind_role(requester, "ehos.application_administrator", {:application, c.application.id})
+      {:ok, promotion} = request(c, Scope.for_person(requester), rotated)
+      bind_role(c.developer.person, "ehos.process_owner", {:application, c.application.id})
+
+      assert {:ok, %{self: true, approvable?: false}} =
+               Promotions.review(c.developer, promotion.id)
+
+      assert Promotions.approve(c.developer, promotion.id) == {:error, :self_approval}
+      assert state(promotion) == :requested
+      assert Promotions.waiting(c.developer) == []
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promotion.id)
+    end
+
     test "is approved only while OpenBao answers, and stays requested (FM-29)", c do
       openbao()
       {:ok, v4, _} = Applications.submit_manifest(c.admin, Jason.encode!(declaring()))
@@ -462,16 +522,25 @@ defmodule Ehos.PromotionsTest do
     end
   end
 
-  # OpenBao as the governance plane meets it: each write is version 1.
+  # OpenBao as the governance plane meets it: each path's versions numbered from 1.
   defp openbao do
+    {:ok, versions} = Agent.start_link(fn -> %{} end)
+
     Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
       case {conn.method, conn.request_path} do
         {"POST", "/v1/auth/kubernetes/login"} ->
           Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
 
-        {"POST", "/v1/ehos/data/" <> _path} ->
-          Req.Test.json(conn, %{"data" => %{"version" => 1}})
+        {"POST", "/v1/ehos/data/" <> path} ->
+          Req.Test.json(conn, %{"data" => %{"version" => next_version(versions, path)}})
       end
+    end)
+  end
+
+  defp next_version(versions, path) do
+    Agent.get_and_update(versions, fn seen ->
+      version = Map.get(seen, path, 0) + 1
+      {version, Map.put(seen, path, version)}
     end)
   end
 

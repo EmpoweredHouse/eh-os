@@ -70,6 +70,9 @@ defmodule EhosWeb.LogsLiveFollowTest do
     view |> element("#stop-following") |> render_click()
     assert has_element?(view, "#follow-logs")
     refute has_element?(view, "#following")
+
+    # The page let go of its follower; the test ends once it has gone.
+    :ok = Ehos.Followers.let_go(c.person_id)
   end
 
   test "refuses a fourth tail at once", c do
@@ -82,6 +85,8 @@ defmodule EhosWeb.LogsLiveFollowTest do
 
     assert render(List.last(views)) =~ "already follow three"
     assert Enum.all?(Enum.take(views, 3), &has_element?(&1, "#following"))
+
+    :ok = Ehos.Followers.let_go(c.person_id)
   end
 
   test "stops following once the binding is removed (FM-20)", c do
