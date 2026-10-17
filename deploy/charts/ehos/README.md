@@ -190,7 +190,7 @@ the new key, and once every workload has restarted with both certificates, remov
 - The governance database, as a CloudNativePG `Cluster`, with a network rule that admits to it
   only the governance plane's pods, its own instances and CloudNativePG's operator (D-60). The
   rule needs a network plugin that enforces NetworkPolicy; an external governance database is
-  the installer's to confine.
+  the installer's to confine. Uninstalling the release keeps both ([Uninstalling](#uninstalling)).
 - The data resources' CA in cert-manager's namespace, the `ClusterIssuer` `ehos-data` that signs
   each instance's server certificate, an admission policy that lets nobody outside `ehos-data`
   be issued a certificate from it, and trust-manager `Bundle`s that copy its certificate, and
@@ -203,9 +203,7 @@ the new key, and once every workload has restarted with both certificates, remov
   production or non-production environments (D-54, D-57). Uninstalling the release, or removing
   an entry, keeps the namespace, the instances with their data, and their network rules: delete
   one with `kubectl` once nothing is bound to it. After an uninstall the admission policies are
-  gone, and the kept rules still admit any namespace labelled as the operator's; a reinstall with
-  a new governance database does not know the schemas the kept instances hold, so delete them, or
-  restore that database, before reinstalling.
+  gone, and the kept rules still admit any namespace labelled as the operator's.
 - The secrets it generates once and keeps: the session key, the runtime database role's password,
   and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment, a Service and an Ingress for the console. Migrations run in
@@ -232,6 +230,34 @@ the new key, and once every workload has restarted with both certificates, remov
   whose images are pinned by digest from `environments.allowedImagePrefixes`, and let nobody but
   the operator label a namespace as an environment's, which `ehos-data` admits, unlabel one, or
   change its Pod Security labels (D-54, D-55).
+
+## Uninstalling
+
+`helm uninstall` removes the governance plane, the operator, the page for when EHOS is unavailable
+and the admission policies. It keeps what holds data, and the keys to it: the definitions of EHOS's
+objects, and so every environment; the governance database, with the audit record, every person
+and every role binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's
+volume and the log store's; and the secrets the chart generated once. Nothing backs the governance
+database up yet (#249), so an uninstall run by mistake must not be the end of it.
+
+A reinstall uses the same release name, in `ehos-system`. Helm takes back every kept object whose
+`meta.helm.sh/release-name` annotation names the release, and refuses one that names another
+(`invalid ownership metadata`). It finds the governance database as the uninstall left it: the
+migrations bring it to the new version, the server connects with the kept password, and the
+schemas the kept instances hold are still the ones its bindings name.
+
+To delete the governance database on purpose, which loses the audit record and cannot be undone,
+uninstall the release, then delete its `Cluster` and network rule (`<release>-governance-db`):
+
+```bash
+kubectl -n ehos-system delete clusters.postgresql.cnpg.io ehos-governance-db
+kubectl -n ehos-system delete networkpolicy ehos-governance-db
+```
+
+Its volume and CloudNativePG's secrets belong to the `Cluster` and go with it; whether the disk
+under the volume goes too is its storage class's reclaim policy. A reinstall then makes a new,
+empty governance database, which does not know the schemas the kept instances hold: delete them
+too, or restore the database, before reinstalling.
 
 ## Requirements
 
