@@ -388,7 +388,7 @@ jobs:
           test "$(status localhost:4001/health/live)" = 200
           test "$(status localhost:4000/)" = 200
           test "$(status localhost:4000/.well-known/jwks.json)" = 200
-          # Health endpoints are never served on the public endpoint (docs/architecture/application/reachability.md).
+          # Health endpoints are never served on the public endpoint (docs/architecture/cross-cutting/properties.md).
           test "$(status localhost:4000/health/ready)" = 404
 
           # TCP sockets in LISTEN state, ignoring Docker's embedded DNS on 127.0.0.11.
@@ -521,7 +521,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Pushed by digest alone: no tag names a single architecture's image, so nothing can pin one
-      # by mistake. It carries its SBOM and build provenance (docs/architecture/platform/releases-and-compatibility.md). Every layer
+      # by mistake. It carries its SBOM and build provenance (D-78). Every layer
       # comes from the build above, in this job's builder, so the layers pushed are the ones
       # scanned.
       - id: push

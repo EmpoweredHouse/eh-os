@@ -103,7 +103,8 @@ defmodule Ehos.Dev.MaturityTest do
       "heading" => %{"area" => "x", "badge" => "idea", "roadmap" => "nowhere"},
       "gap" => %{"area" => "x", "badge" => "open", "gaps" => ["G-99"]},
       "closed" => %{"area" => "x", "badge" => "open", "gaps" => ["G-4"]},
-      "record" => %{"area" => "x", "badge" => "open", "gaps" => ["G-17"], "records" => ["D-999"]}
+      "record" => %{"area" => "x", "badge" => "open", "gaps" => ["G-17"], "records" => ["D-999"]},
+      "stray" => %{"area" => "x", "badge" => "built", "legacy" => "deployment"}
     }
 
     pages(concepts, page)
@@ -121,7 +122,9 @@ defmodule Ehos.Dev.MaturityTest do
           "heading names ROADMAP.md#nowhere, which has no such heading",
           "gap cites G-99, which ADR.md does not hold",
           "closed cites G-4, which ADR.md has closed",
-          "record cites D-999, which no record holds"
+          "record cites D-999, which no record holds",
+          ~s(stray has "legacy", which maturity.yml does not use),
+          "stray is built and names no pull request, stage or release"
         ] do
       assert found =~ expected
     end

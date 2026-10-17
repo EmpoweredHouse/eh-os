@@ -20,7 +20,7 @@ Only a person deploys to EHOS today. The template's CI builds the image and push
 and then a person runs `ehosctl deploy` by hand. [D-89](0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)
 signs a person in from a terminal, says that "machines still never sign in", and leaves pipelines
 to "Stage 8's deployment identity". The architecture's
-[old document](../architecture/application/reachability.md) says that CI
+[old document](https://github.com/EmpoweredHouse/eh-os/blob/04d7e78a/docs/ARCHITECTURE.md#who-is-calling) says that CI
 "authenticates as its own deployment identity", which "has no record". This is that record.
 
 Stage 8 needs it for step 6: a pull request opens an ephemeral environment, a candidate is deployed

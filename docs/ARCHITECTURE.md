@@ -210,7 +210,8 @@ disagrees with it. In the diagrams, a planned part has a dashed outline and an o
 outline, each with a tag naming its badge.
 
 Every concept is written. The single document these pages replace is kept in git history, as it was
-when it was audited ([at `04d7e78a`](https://github.com/EmpoweredHouse/eh-os/blob/04d7e78a/docs/ARCHITECTURE.md)).
+when it was audited ([at `04d7e78a`](https://github.com/EmpoweredHouse/eh-os/blob/04d7e78a/docs/ARCHITECTURE.md));
+[#519](https://github.com/EmpoweredHouse/eh-os/issues/519) lists what in it was found wrong.
 
 ## Where the rest is
 

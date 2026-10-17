@@ -507,7 +507,7 @@ tests:
           path: spec.template.spec.terminationGracePeriodSeconds
           value: 30
 
-  # docs/architecture/application/reachability.md: health endpoints are never reachable from outside.
+  # docs/architecture/cross-cutting/properties.md: health endpoints are never reachable from outside.
   - it: does not carry the health port in the Service
     documentSelector:
       path: kind

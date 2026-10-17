@@ -246,7 +246,7 @@ while EHOS wraps it, or whether PNS's scope grows until it is EHOS.
 They are different kinds of thing and cannot merge. PNS is a library running inside the client's own
 runtime. EHOS is a separate system running beside it, with its own lifecycle, release and database.
 Business applications are independent workloads deployed to EHOS, not layers of it.
-→ [ADR.md, blocks](ARCHITECTURE.md#the-parts-across-the-ecosystem).
+→ [the parts, across the ecosystem](ARCHITECTURE.md#the-parts-across-the-ecosystem).
 
 **The reason the separation holds is technical, not commercial.** A library inside the client's
 runtime and a system running beside it have different lifecycles and different upgrade paths, and

@@ -789,28 +789,37 @@ defmodule Ehos.Dev.DiagramsTest do
       refute Enum.any?(problems, &(&1 =~ "remote.svg"))
     end
 
-    test "refuse a Mermaid block in any document, fenced or indented, and nothing else", %{
-      tmp_dir: dir
-    } do
+    test "refuse a Mermaid block in any document, however fenced or indented, and nothing else",
+         %{
+           tmp_dir: dir
+         } do
       plan = Path.join(dir, "docs/plans/a-plan.md")
       legacy = Path.join(dir, "docs/architecture/ARCHITECTURE-legacy.md")
       tilde = Path.join(dir, "docs/TESTING.md")
       prose = Path.join(dir, "docs/INSTALLING.md")
+      long = Path.join(dir, "docs/releases.md")
+      listed = Path.join(dir, "docs/ROADMAP.md")
+      bare = Path.join(dir, "docs/VISION.md")
 
       for {page, text} <- [
             {plan, "```mermaid\nflowchart LR\n```\n"},
             {legacy, "  ``` mermaid\nflowchart LR\n  ```\n"},
             {tilde, "~~~mermaid\nflowchart LR\n~~~\n"},
-            {prose, "We used to draw with mermaid; ```elixir\nIO.puts(1)\n```\n"}
+            {prose, "We used to draw with mermaid; ```elixir\nIO.puts(1)\n```\n"},
+            {long, "````mermaid\nflowchart LR\n````\n"},
+            {listed, "- A step:\n\n      ```mermaid\n      flowchart LR\n      ```\n"},
+            {bare, "```\nmermaid is a word here\n```\n"}
           ] do
         File.mkdir_p!(Path.dirname(page))
         File.write!(page, text)
       end
 
-      assert Diagrams.mermaid_problems([plan, legacy, tilde, prose]) == [
+      assert Diagrams.mermaid_problems([plan, legacy, tilde, prose, long, listed, bare]) == [
                "#{plan} holds a Mermaid block (D-107)",
                "#{legacy} holds a Mermaid block (D-107)",
-               "#{tilde} holds a Mermaid block (D-107)"
+               "#{tilde} holds a Mermaid block (D-107)",
+               "#{long} holds a Mermaid block (D-107)",
+               "#{listed} holds a Mermaid block (D-107)"
              ]
     end
 

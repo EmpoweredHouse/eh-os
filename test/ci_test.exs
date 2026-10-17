@@ -1,19 +1,26 @@
 defmodule Ehos.CITest do
   # D-74: CI skips the code jobs for a pull request of prose alone, and a page under docs/ that the
   # code reads is not prose. The workflow lists those pages by hand; this keeps the list whole.
-  # D-107: the architecture's pages, diagrams and records are listed apart, and start Check alone.
+  # D-107: every document under docs/, which the architecture's checks read, starts Check alone.
+  # Only those checks may lean on that: a page anything else reads must be in `read_by_tests`, or
+  # `docs/**` would hide it from the jobs after Check.
   use ExUnit.Case, async: true
 
   @workflow ".github/workflows/ci.yml"
+  @architecture_checks ~w(lib/ehos/dev/diagrams.ex lib/ehos/dev/maturity.ex
+                          lib/mix/tasks/ehos.gen.diagrams.ex test/ehos/dev/diagrams_test.exs
+                          test/ehos/dev/maturity_test.exs test/mix/tasks/ehos.gen.diagrams_test.exs)
 
   test "every page under docs/ that the code or its tests read is code to CI's filter" do
-    globs = listed_globs()
+    {checks, code} = Enum.split_with(sources(), &(&1 in @architecture_checks))
 
-    assert read_pages() != []
-
-    assert Enum.reject(read_pages(), fn page -> Enum.any?(globs, &Regex.match?(&1, page)) end) ==
-             []
+    assert read_pages(code) != []
+    assert unlisted(read_pages(code), listed_globs(~w(read_by_tests))) == []
+    assert unlisted(read_pages(checks), listed_globs(~w(architecture))) == []
   end
+
+  defp unlisted(pages, globs),
+    do: Enum.reject(pages, fn page -> Enum.any?(globs, &Regex.match?(&1, page)) end)
 
   test "the architecture's files start the Check job, and not the jobs after it" do
     %{"jobs" => jobs} = YamlElixir.read_from_file!(@workflow)
@@ -27,13 +34,13 @@ defmodule Ehos.CITest do
   # The patterns in `read_by_tests` and `architecture`, each a plain path or one brace pattern of
   # two or more: picomatch expands no brace without a comma, and with `predicate-quantifier:
   # every` a file must match each pattern of a filter, so a filter holds one.
-  defp listed_globs do
+  defp listed_globs(names) do
     %{"jobs" => %{"changes" => %{"steps" => [%{"with" => %{"filters" => filters}}]}}} =
       YamlElixir.read_from_file!(@workflow)
 
     filters = YamlElixir.read_from_string!(filters)
 
-    for name <- ~w(read_by_tests architecture),
+    for name <- names,
         pattern <- Map.fetch!(filters, name),
         path <- expand(pattern),
         do: glob(path)
@@ -59,9 +66,13 @@ defmodule Ehos.CITest do
 
   # Every docs/ path a string literal in the code starts with, the applications under test/apps
   # aside. A path built at run time, Path.join("docs", ...), is not seen: write it whole.
-  defp read_pages do
+  defp sources do
     ["mix.exs" | Path.wildcard("{lib,test,config,priv}/**/*.{ex,exs,heex}")]
     |> Enum.reject(&String.starts_with?(&1, "test/apps/"))
+  end
+
+  defp read_pages(files) do
+    files
     |> Enum.flat_map(&Regex.scan(~r/"(docs\/[^"\s]+)/, File.read!(&1), capture: :all_but_first))
     |> List.flatten()
     |> Enum.uniq()

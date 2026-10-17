@@ -145,7 +145,7 @@ defmodule Ehos.Dev.Maturity do
         ]
 
       true ->
-        unknown_keys(id, concept) ++ list_problems(id, concept)
+        list_problems(id, concept)
     end
   end
 
@@ -204,7 +204,8 @@ defmodule Ehos.Dev.Maturity do
           problem = gap_problem(gap, context.gaps),
           do: "#{id} cites #{gap}, which #{problem}"
 
-    unknown ++
+    unknown_keys(id, concept) ++
+      unknown ++
       cited_gaps ++
       badge_problems(concept["badge"], id, concept, context)
   end

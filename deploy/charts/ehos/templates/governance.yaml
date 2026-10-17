@@ -164,7 +164,7 @@ spec:
               containerPort: 4000
             # The probes' own listener. It is in the pod spec only: neither the Service nor the
             # Ingress carries it, so health is never reachable from outside
-            # (docs/architecture/application/reachability.md).
+            # (docs/architecture/cross-cutting/properties.md).
             - name: health
               containerPort: 4001
           startupProbe:

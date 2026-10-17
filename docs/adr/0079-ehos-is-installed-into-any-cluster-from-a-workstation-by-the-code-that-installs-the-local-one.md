@@ -13,7 +13,7 @@ a person, read "installation administrator"; "operator" names only EHOS's role.
 ## Context and problem statement
 
 Installing EHOS is two steps, the prerequisite releases and then the distribution chart
-([ARCHITECTURE.md §5.8](../architecture/operation/operator-and-cluster-objects.md),
+([ARCHITECTURE.md §5.8](../architecture/platform/installation-and-upgrade.md),
 [D-30](0030-distribution-chart-waits-and-encrypts.md)), and `Ehos.Dev.Cluster` performs both, but
 only into the k3d cluster it has just created: `mix ehos.cluster up` creates the cluster, installs
 CloudNativePG, cert-manager and trust-manager at pinned versions, makes the cluster's CA and names

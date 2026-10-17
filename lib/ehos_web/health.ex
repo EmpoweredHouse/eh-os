@@ -3,7 +3,7 @@ defmodule EhosWeb.Health do
   The endpoints the cluster probes, served on their own internal port.
 
   They are kept off the public endpoint on purpose: health endpoints are read only by the platform
-  and are never reachable from outside (docs/architecture/application/reachability.md). The port
+  and are never reachable from outside (docs/architecture/cross-cutting/properties.md). The port
   is not part of the Service or the Ingress, only of the pod's probes.
 
     * `GET /health/live` answers 200 while the node runs.

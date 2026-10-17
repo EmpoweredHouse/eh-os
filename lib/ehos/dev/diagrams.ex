@@ -1305,7 +1305,7 @@ defmodule Ehos.Dev.Diagrams do
   # sobelow_skip ["Traversal.FileModule"]
   def mermaid_problems(documents) do
     for document <- documents,
-        File.read!(document) =~ ~r/^\s{0,3}(```|~~~)\s*mermaid/m,
+        File.read!(document) =~ ~r/^[ \t]*(`{3,}|~{3,})[ \t]*mermaid/m,
         do: "#{document} holds a Mermaid block (D-107)"
   end
 

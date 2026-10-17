@@ -32,7 +32,7 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "%s-%s" .context.Release.Name .component | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{/* The image, by digest only (docs/architecture/cross-cutting/properties.md). */}}
+{{/* The image, by digest only (docs/architecture/platform/releases-and-compatibility.md). */}}
 {{- define "ehos.image" -}}
 {{- $digest := required "image.digest is required: EHOS runs an image by digest, never by tag" .Values.image.digest -}}
 {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $digest) -}}
