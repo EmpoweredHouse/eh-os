@@ -52,6 +52,12 @@ server decides promotions. */}}
 {{- $promotion := .Values.governance.promotion | default dict }}
 - name: EHOS_PROMOTION_FOUR_EYES
   value: {{ if eq (toString $promotion.fourEyes) "false" }}"false"{{ else }}"true"{{ end }}
+{{- /* D-113: how long a sign-in to an application lasts, which only the server enforces. */}}
+{{- $signIn := include "ehos.signInLimits" . | fromJson }}
+- name: EHOS_SIGN_IN_ABSOLUTE
+  value: {{ $signIn.absolute | int64 | quote }}
+- name: EHOS_SIGN_IN_IDLE
+  value: {{ $signIn.idle | int64 | quote }}
 - name: SIGNING_KEYS_DIR
   value: {{ include "ehos.signingKeysDir" . | quote }}
 {{- /* #464: the server reads the logs; the migrations never talk to the store. */}}

@@ -19,6 +19,8 @@ defmodule Ehos.Operator.Workload do
     * the rule that admits the ingress controller to the public entries' ports, and nothing else,
       since an environment denies all ingress otherwise;
     * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56);
+    * `EHOS_SIGN_IN_ABSOLUTE` and `EHOS_SIGN_IN_IDLE`, how long a sign-in to an application lasts
+      on this installation, in seconds (D-113);
     * when its spec has `signIn`, because its manifest declares `sign_in`, so it is a client of
       sign-in (D-64, D-69), or `people: read`, because its manifest's `needs` asks to read the
       people (D-81), its client key: an Ed25519 key pair generated once and kept in the
@@ -754,8 +756,17 @@ defmodule Ehos.Operator.Workload do
         secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
       ] ++
       database(workload.binding, role) ++
+      sign_in_limits(settings) ++
       client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload)
   end
+
+  # D-113: how long a sign-in to an application lasts, in seconds, so the application's own session
+  # ends when EHOS's does. Given to every container, as D-56's variables are, whatever it serves.
+  defp sign_in_limits(%{sign_in_limits: %{absolute: absolute, idle: idle}}),
+    do: [
+      value("EHOS_SIGN_IN_ABSOLUTE", Integer.to_string(absolute)),
+      value("EHOS_SIGN_IN_IDLE", Integer.to_string(idle))
+    ]
 
   # D-99: each secret the workload declares, as its name in upper case, from its Secret.
   defp given_secrets(%__MODULE__{secrets: []}), do: []
