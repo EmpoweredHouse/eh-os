@@ -15,9 +15,9 @@ removed, a fact it subscribes to no longer published, a name another already use
 EHOS sees what a change breaks in the applications that depend on it before it is deployed, from a
 graph of who depends on what, and refuses it, naming both sides: [D-16](../../ADR.md#d-16) decides the
 checks, and [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed,
-designs them for published facts. That reasoning across applications is the line between EHOS's
-two editions: the open one holds what one application needs and the plumbing two need to
-cooperate, and the graph and what is checked with it belong to the one for an organization
+designs them for published facts. D-20 draws the line between EHOS's two editions
+here: the registry of what exists, and what one application needs, are in the open one; reasoning
+across applications, such as what a change breaks in another, is in the one for an organization
 ([D-20](../../ADR.md#d-20)).
 
 What runs today: EHOS checks names, addresses and the names of capabilities and roles when a

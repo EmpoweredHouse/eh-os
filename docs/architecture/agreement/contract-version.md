@@ -10,8 +10,6 @@
 
 <!-- /generated -->
 
-**Gaps:** [G-17](../../ADR.md#g-17)
-
 The target is that an approval attaches to a version of a contract: this role approved this version
 and what was built from it, on this date, kept and audited where anyone can check it ([D-17](../../ADR.md#d-17),
 [G-17](../../ADR.md#g-17)). Today an application knows every version of its contracts it has run, EHOS knows none of

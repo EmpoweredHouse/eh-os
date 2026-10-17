@@ -10,8 +10,6 @@
 
 <!-- /generated -->
 
-**Gaps:** [G-11](../../ADR.md#g-11)
-
 A **contract** starts as what the business said in a workshop: how a visit is booked, who may cancel
 it, what must never happen. The target is that this material is kept with the application, the
 contract is drafted from it, a developer corrects the draft, and the process owner approves it

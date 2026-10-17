@@ -10,17 +10,16 @@
 
 <!-- /generated -->
 
-**Gaps:** [G-7](../../ADR.md#g-7), [G-12](../../ADR.md#g-12), [G-18](../../ADR.md#g-18)
-
 **Conformance** is the comparison of what a contract declared with what the application's log shows
 happened. It is the product: nothing reads the implementation, only the contract and the record of
 what was done ([D-05](../../ADR.md#d-05)). A breach found at run time is a finding for a person, never a red build
 ([D-06](../../ADR.md#d-06)).
 
-It is also what a certification would rest on. The target is an environment certified once, its
-applications shown to meet the same standard by the evidence an auditor asks for, produced as a
-by-product; the platform produces that evidence and never the certificate, which only a
-certification body issues ([D-09](../../ADR.md#d-09)).
+It is also what a certification would rest on. The ambition is an environment that a
+certification body certifies once, whose applications are shown to meet the same standard through
+the rules their contracts inherit ([D-21](../../ADR.md#d-21)); EHOS produces the evidence an
+auditor asks for, never the certification itself. Whether a certification body accepts that an
+application inherits the environment's standing is not known ([D-09](../../ADR.md#d-09)).
 
 What runs today: eh-os-contract computes the comparison inside an application, when someone asks
 for it. Nothing in EHOS asks, keeps or shows it.

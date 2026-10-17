@@ -62,9 +62,9 @@ stale one is honoured ([G-20](../../ADR.md#g-20)).
 Every change EHOS decides is recorded in its audit record, allowed or refused, but for a fault that
 answers with an error before its row is written
 ([#57](https://github.com/EmpoweredHouse/eh-os/issues/57),
-[#518](https://github.com/EmpoweredHouse/eh-os/issues/518)). So are the reads it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). An application manifest from
-someone who may register no application is refused before it is read, so whoever holds nothing
-cannot put text of their choosing into the record
+[#518](https://github.com/EmpoweredHouse/eh-os/issues/518)). So are the reads it refuses, with who asked, what was asked and why it was refused ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). A manifest from someone who may register no application is refused before it is read, so
+nothing of its document reaches the record; what such a person sends elsewhere, such as a name
+they asked for, is recorded cut short
 ([D-50](../../adr/0050-a-submission-is-refused-before-its-document-is-read.md), in
 `Ehos.Applications`). EHOS's own role can add to that record and never
 change it; the database's owner still can, and nothing would show it ([G-21](../../ADR.md#g-21)), and every start
@@ -77,9 +77,10 @@ Some refusals are recorded elsewhere, or not at all:
   recorded either way;
 - a credential that does not verify, or that names nobody EHOS knows, is refused without a record
   ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)), and so is a call over a rate limit;
-- a request carrying text the database cannot hold is refused where it enters, by one check that
-  covers every route and every page of the console, before anything is decided and without a
-  record ([D-49](../../adr/0049-unstorable-text-is-refused-where-a-request-enters.md), in
+- a request carrying text the database cannot hold is refused where it enters, before anything is
+  decided and without a record, by a plug on every route and a hook on every page of the console;
+  a manifest is read from its bytes instead, and its refusal is recorded
+  ([D-49](../../adr/0049-unstorable-text-is-refused-where-a-request-enters.md), in
   `EhosWeb.StorableText`);
 - a pipeline's token exchange refused before its trust is known gets no row of its own: each
   governance node counts them and records one row a minute for each reason, with the count and a

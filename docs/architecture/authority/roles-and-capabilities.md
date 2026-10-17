@@ -12,9 +12,10 @@ What a principal may do is never a property of the principal. It is a **grant**:
 through a role binding, for one application in one environment, or for a platform capability at a
 wider scope
 ([D-31](../../adr/0031-roles-and-the-union-credential.md)). Nobody in EHOS writes a permission by hand. An application declares what can be
-granted, and people decide who holds it ([D-10](../../ADR.md#d-10)). A version that changes what
-can be granted is put in force in an environment only by someone who may register the application
-there (`Ehos.Applications`, `Ehos.Deployments`).
+granted, and people decide who holds it ([D-10](../../ADR.md#d-10)). D-10 has a version that
+widens what can be granted wait for whoever an environment's policy names; what runs names no such
+policy, and puts a version in force in an environment only through someone who may register the
+application there (`Ehos.Applications`, `Ehos.Deployments`).
 
 ## Capabilities
 

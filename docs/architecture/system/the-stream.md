@@ -10,8 +10,6 @@
 
 <!-- /generated -->
 
-**Gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
-
 Something has to carry a fact from the application that published it to each one that subscribed,
 and refuse it to any that did not. No record has chosen what ([G-16](../../ADR.md#g-16)).
 
