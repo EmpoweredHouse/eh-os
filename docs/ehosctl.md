@@ -1,7 +1,7 @@
 # EHOS's API and `ehosctl`
 
-`ehosctl` is how a person or an operator does from a terminal what the console and EHOS's API
-let them do ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
+`ehosctl` is how a person does from a terminal what the console and EHOS's API let them do
+([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
 To keep the two in step, every route of EHOS's API, `/api/v1`, names here the `ehosctl` command
 that calls it, or the ehos-tools issue that will add one. A test
 (`test/ehos_web/ehosctl_routes_test.exs`) reads this table and the router, and fails when a route
@@ -10,7 +10,7 @@ command uses it, or opens the issue for one in the same session (`AGENTS.md`, "R
 to break").
 
 A row names a command as `` `ehosctl …` ``, or an issue as `EmpoweredHouse/ehos-tools#N` while the
-command does not exist yet. A route no person or operator uses through a terminal says why, in
+command does not exist yet. A route no person uses through a terminal says why, in
 words, starting with "None:".
 
 | Method | Route | `ehosctl` |
