@@ -24,8 +24,8 @@ expose it to whoever deploys.
   installation's ingress controller to that entry alone, with a certificate of its own where the
   installation serves its addresses over TLS ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md),
   [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)). Admission holds the route to that one name. The health port is never reachable through
-  it. Where the installation ends TLS there, the address answers on HTTPS alone: plain HTTP is
-  only redirected to it, and every answer carries HSTS, whatever the application sends
+  it. Where the installation ends TLS there, on Traefik, the address answers on HTTPS alone: plain
+  HTTP is only redirected to it, and every answer carries HSTS, whatever the application sends
   ([certificates](../operation/certificates.md#what-is-not-tls)).
 - **Signing in** is offered only when the workload declares it, and only on a public entry for its
   pages ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).
@@ -62,6 +62,11 @@ public entry is exposed as the deployer asked ([D-55](../../adr/0055-operator-re
 
 - **Nothing limits calls** to an application's address: no gateway, no rate limit, no filter
   ([G-19](../../ADR.md#g-19)).
+- **Plain HTTP where EHOS does not end TLS itself.** With an ingress controller other than Traefik,
+  or TLS ended at a proxy in front, a public entry answers unencrypted unless that controller or
+  proxy, or the application, redirects and sends HSTS
+  ([`environments.ingress`](../../../deploy/charts/ehos/values.yaml),
+  [#578](https://github.com/EmpoweredHouse/eh-os/issues/578)).
 - **Plain HTTP from the ingress controller to the workload**
   ([#562](https://github.com/EmpoweredHouse/eh-os/issues/562)).
 - **No network rule per call**: who may call whom is not reflected in the network, as D-55 leaves for
