@@ -6,13 +6,13 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
 and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything the
-stage opens goes under the Stage 14 milestone; a step's issue is opened when the step starts, in
+stage opens goes under the [Stage 14 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/11); a step's issue is opened when the step starts, in
 eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its own).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md, the milestone | ◐ written on 17 October 2026 | |
-| 1 · The record: who is given what, by whom, and how it ends | ☐ | |
+| 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 17 October 2026 (`af365177`) | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/11) |
+| 1 · The record: who is given what, by whom, and how it ends | ◐ started on 17 October 2026 | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609) |
 | 2 · Read and write group roles on every schema | ☐ | |
 | 3 · OpenBao issues a person's database credential | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
@@ -22,16 +22,14 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 0. The plan is written; the roadmap's link and the milestone come with its
-commit. Stage 8 is still in progress (its step 6), so whether Stage 14 starts beside it or after it
-is the user's to say.
+**Current:** step 1 (#609), started on 17 October 2026: D-116 is being written from the choices
+the user made that day. Stage 8 is still in progress (its step 6); Stage 14 builds no code before
+the record is accepted.
 
 **Next:**
 
-1. Step 0: commit this plan with the roadmap's link and the stage's row in `docs/TESTING.md`, and
-   open the milestone.
-2. Step 1: write D-116 with the `ehos-dev:write-adr` skill, from the choices the user made on
-   17 October 2026 (below), for the user to accept.
+1. Step 1 (#609): D-116 proposed with the architecture pages, for the user to accept.
+2. Step 2: the read and write group roles, once D-116 says who creates them.
 
 ## Context
 
