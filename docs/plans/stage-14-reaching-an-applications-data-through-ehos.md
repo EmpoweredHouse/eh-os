@@ -12,7 +12,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 17 October 2026 (`af365177`) | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/11) |
-| 1 · The record: who is given what, by whom, and how it ends | ☑ merged on 17 October 2026; [D-116](../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) accepted by the user | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609); PR #611 |
+| 1 · The record: who is given what, by whom, and how it ends | ☑ merged on 17 October 2026; [D-116](../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) accepted by the user | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609); PR #611, PR #617 (the acceptance) |
 | 2 · A managing role on every instance | ☐ | |
 | 3 · OpenBao issues a person's database credential | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
@@ -23,7 +23,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 9 · Close the stage | ☐ | |
 
 **Current:** step 1 (#609) is done: D-116 accepted by the user on 17 October 2026 and merged
-(PR #611), with the architecture's concept "Reaching an application's data" marked Decided. No
+(PR #611, the acceptance in PR #617), with the architecture's concept "Reaching an application's data" marked Decided. No
 step of Stage 14 has code yet. Stage 8 is still in progress (its step 6).
 
 **Next:**
