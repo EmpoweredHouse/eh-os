@@ -16,7 +16,7 @@ defmodule Ehos.CITest do
 
     assert read_pages(code) != []
     assert unlisted(read_pages(code), listed_globs(~w(read_by_tests))) == []
-    assert unlisted(read_pages(checks), listed_globs(~w(architecture))) == []
+    assert checks |> Enum.sort() |> Enum.uniq() == Enum.sort(@architecture_checks)
   end
 
   defp unlisted(pages, globs),

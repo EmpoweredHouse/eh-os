@@ -79,7 +79,7 @@ Three rules for the fixture:
 
 ### A.1 The nine properties
 
-[ARCHITECTURE.md](ARCHITECTURE.md#the-properties-that-never-break) ends with nine properties that
+[ARCHITECTURE.md](ARCHITECTURE.md#the-properties-that-never-break) lists nine properties that
 any component breaking is wrong however well it works. Each has a test whose job is to break it.
 A property with no such test is a claim.
 

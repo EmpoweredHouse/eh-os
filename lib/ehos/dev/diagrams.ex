@@ -51,6 +51,8 @@ defmodule Ehos.Dev.Diagrams do
   @outputs "docs/architecture/img"
   @top "docs/ARCHITECTURE.md"
   @documents "docs/**/*.md"
+  # A fence opening a Mermaid block, however indented, in a blockquote or on a list item's line.
+  @mermaid ~r/^[ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)*(?:`{3,}|~{3,})[ \t]*mermaid[ \t]*$/im
   @glossary "docs/architecture/glossary.md"
   @licences ~w(OFL-albert-sans.txt OFL-jetbrains-mono.txt)
 
@@ -1305,7 +1307,7 @@ defmodule Ehos.Dev.Diagrams do
   # sobelow_skip ["Traversal.FileModule"]
   def mermaid_problems(documents) do
     for document <- documents,
-        File.read!(document) =~ ~r/^[ \t]*(`{3,}|~{3,})[ \t]*mermaid/m,
+        File.read!(document) =~ @mermaid,
         do: "#{document} holds a Mermaid block (D-107)"
   end
 

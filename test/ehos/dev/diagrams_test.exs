@@ -800,6 +800,9 @@ defmodule Ehos.Dev.DiagramsTest do
       long = Path.join(dir, "docs/releases.md")
       listed = Path.join(dir, "docs/ROADMAP.md")
       bare = Path.join(dir, "docs/VISION.md")
+      quoted = Path.join(dir, "docs/DESIGN.md")
+      marker = Path.join(dir, "docs/BUILDING.md")
+      named = Path.join(dir, "docs/DEVELOPMENT.md")
 
       for {page, text} <- [
             {plan, "```mermaid\nflowchart LR\n```\n"},
@@ -807,19 +810,26 @@ defmodule Ehos.Dev.DiagramsTest do
             {tilde, "~~~mermaid\nflowchart LR\n~~~\n"},
             {prose, "We used to draw with mermaid; ```elixir\nIO.puts(1)\n```\n"},
             {long, "````mermaid\nflowchart LR\n````\n"},
-            {listed, "- A step:\n\n      ```mermaid\n      flowchart LR\n      ```\n"},
-            {bare, "```\nmermaid is a word here\n```\n"}
+            {listed, "- A step:\n\n  ```mermaid\n  flowchart LR\n  ```\n"},
+            {bare, "```\nmermaid is a word here\n```\n"},
+            {quoted, "> ```Mermaid\n> flowchart LR\n> ```\n"},
+            {marker, "1. ```mermaid\n   flowchart LR\n   ```\n"},
+            {named, "```mermaid-js\nnot rendered as a diagram\n```\n"}
           ] do
         File.mkdir_p!(Path.dirname(page))
         File.write!(page, text)
       end
 
-      assert Diagrams.mermaid_problems([plan, legacy, tilde, prose, long, listed, bare]) == [
+      documents = [plan, legacy, tilde, prose, long, listed, bare, quoted, marker, named]
+
+      assert Diagrams.mermaid_problems(documents) == [
                "#{plan} holds a Mermaid block (D-107)",
                "#{legacy} holds a Mermaid block (D-107)",
                "#{tilde} holds a Mermaid block (D-107)",
                "#{long} holds a Mermaid block (D-107)",
-               "#{listed} holds a Mermaid block (D-107)"
+               "#{listed} holds a Mermaid block (D-107)",
+               "#{quoted} holds a Mermaid block (D-107)",
+               "#{marker} holds a Mermaid block (D-107)"
              ]
     end
 

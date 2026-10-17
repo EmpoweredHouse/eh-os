@@ -29,7 +29,7 @@ Stage 4 has to answer "who may do what" before a single screen of the console ca
 
 What the architecture does not say is how a capability reaches a *person*. The one mechanism it
 names is identities. A person holds several, "themselves, and roles they operate under", and picks
-one per call with `--identity` ([ARCHITECTURE.md, Who is calling](../architecture/authority/roles-and-capabilities.md),
+one per call with `--identity` ([ARCHITECTURE.md, Who is calling](https://github.com/EmpoweredHouse/eh-os/blob/17e38da5/docs/ARCHITECTURE.md#who-is-calling),
 [D-24](0024-identity-issued-by-ehos.md), [FM-16](../TESTING.md#authority)). That makes a role a
 shared account that several people sign in as. It is closer to a shared service account than to the
 access models the people administering EHOS already know. It also leaves the shape of a grant to a

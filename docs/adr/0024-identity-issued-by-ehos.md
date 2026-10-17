@@ -18,7 +18,7 @@ produces it:
 
 - five kinds of principal reach one authorization decision, and a person may hold more than one
   identity and choose which to act as ([D-07](../ADR.md#d-07),
-  [ARCHITECTURE.md §2.5](../architecture/authority/principals.md));
+  [ARCHITECTURE.md §2.5](https://github.com/EmpoweredHouse/eh-os/blob/17e38da5/docs/ARCHITECTURE.md#25-how-it-is-reached));
 - an application verifies a caller's credential **locally**, against a key it already holds, and
   keeps serving while the governance plane is down
   ([§6.4](../architecture/evidence/when-something-breaks.md), [D-14](../ADR.md#d-14));
