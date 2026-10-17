@@ -28,7 +28,7 @@ came back unsealed after a restart and the application kept serving while it was
 
 **Next:**
 
-1. Step 6 (ehos-tools): the template's generated CI deploys a pull request to `<app>-pr-<n>` and removes it, as EmpoweredHouse/ehos_taxvision#10's `preview` job does, and comments its link; tighten it here, open its issue, then build it. Whether EmpoweredHouse/ehos_taxvision#10 is merged as it is, or waits for the template's version, is the user's.
+1. Step 6 (ehos-tools): the template's generated CI deploys a pull request to `<app>-pr-<n>` and removes it, as EmpoweredHouse/ehos_taxvision#10's `preview` job does, and comments its link; tighten it here, open its issue, then build it. EmpoweredHouse/ehos_taxvision#10 is merged (`fd9eba5f`), so every pull request of taxvision gets its preview already.
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
