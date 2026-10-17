@@ -335,12 +335,15 @@ defmodule Ehos.Cluster.WorkloadTest do
       )
     end
 
-    Enum.find_value(1..30, fn attempt ->
+    # The first answer, or the last attempt's error when none answers.
+    Enum.reduce_while(1..30, nil, fn attempt, _failed ->
       if attempt > 1, do: Process.sleep(1_000)
-      match?({:ok, _response}, call.())
-    end)
 
-    call.()
+      case call.() do
+        {:ok, _response} = answered -> {:halt, answered}
+        failed -> {:cont, failed}
+      end
+    end)
   end
 
   # What `name` resolves to from a pod in `ns`, by the cluster's DNS: EHOS's own image has getent,
