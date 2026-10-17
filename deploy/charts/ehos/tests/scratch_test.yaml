@@ -90,3 +90,27 @@ tests:
             name: tmp
             emptyDir:
               sizeLimit: 32Mi
+
+  - it: refuses an OpenBao limit below its volume, which a snapshot being restored fills
+    template: templates/openbao.yaml
+    set:
+      secrets.storageSize: 5Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "secrets.resources.limits.ephemeral-storage \\(1Gi\\) must be at least secrets.storageSize \\(5Gi\\)"
+
+  - it: takes an OpenBao volume larger than the default with a limit to match
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      secrets.storageSize: 5Gi
+      secrets.resources.limits.ephemeral-storage: 6Gi
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 6Gi

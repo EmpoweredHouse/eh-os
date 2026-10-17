@@ -12,6 +12,13 @@ from a CA of its own.
 {{- $secrets := .Values.secrets -}}
 {{- $seal := $secrets.seal -}}
 {{- $image := include "ehos.pinnedImage" (dict "name" "secrets.imageName" "image" $secrets.imageName) -}}
+{{- /* #586: a snapshot is restored through /tmp, which its container's limit bounds. */ -}}
+{{- $scratch := index (($secrets.resources | default dict).limits | default dict) "ephemeral-storage" | default "1Gi" -}}
+{{- $scratchSize := include "ehos.quantity" (dict "name" "secrets.resources.limits.ephemeral-storage" "value" $scratch) | float64 -}}
+{{- $storageSize := include "ehos.quantity" (dict "name" "secrets.storageSize" "value" $secrets.storageSize) | float64 -}}
+{{- if lt $scratchSize $storageSize -}}
+{{- fail (printf "secrets.resources.limits.ephemeral-storage (%v) must be at least secrets.storageSize (%v): a snapshot is restored through OpenBao's /tmp, which it bounds (#586)" $scratch $secrets.storageSize) -}}
+{{- end -}}
 {{- $keyId := "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" -}}
 {{- if not (regexMatch $keyId (toString $seal.currentKeyId)) -}}
 {{- fail (printf "secrets.seal.currentKeyId must be letters, digits, dots, dashes or underscores, at most 64, not %q" (toString $seal.currentKeyId)) -}}
