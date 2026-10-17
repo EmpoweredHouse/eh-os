@@ -7,7 +7,7 @@ consulted: []
 
 # D-90 · The governance plane lists the cluster's nodes, the quotas and the metrics API to show what the installation uses, and still writes nothing but EHOS objects
 
-*Amended by [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md) (proposed, 17 October 2026):* a compromised console no longer "can at worst write a wrong desired state, which is recorded": what it writes reaches every application, and nothing a compromised governance plane cannot bypass records a write to EHOS's objects.
+*Amended by [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md) (accepted, 17 October 2026):* a compromised console no longer "can at worst write a wrong desired state, which is recorded": what it writes reaches every application, and nothing a compromised governance plane cannot bypass records a write to EHOS's objects.
 
 ## Context and problem statement
 

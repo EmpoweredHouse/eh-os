@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-17
-decision-makers: []
+decision-makers: [Emil]
 consulted: [the architecture track's reviews on #558, #568, #573 and #581; deploy/charts/ehos/templates/_openbao_config.tpl; deploy/charts/ehos/templates/telemetry-store.yaml; lib/ehos/operator/workload.ex; deploy/tofu/cloud-init/k3s.yaml.tftpl; deploy/k3d/ehos.yaml]
 ---
 
@@ -183,7 +183,7 @@ When one of #513, #560, #561, #569, #571, #582 or #586 is fixed, the record that
 ## More information
 
 Decided under [#590](https://github.com/EmpoweredHouse/eh-os/issues/590): on 17 October 2026 the
-user chose one record over dated notes. The findings were collected on
+user chose one record over dated notes, and accepted this record the same day, on #590. The findings were collected on
 [#543](https://github.com/EmpoweredHouse/eh-os/issues/543), from the reviews of the architecture
 track's steps 5 to 8.
 
