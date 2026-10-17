@@ -133,8 +133,9 @@ The rules a page follows:
 - **A badge moves only when what makes it true is there**, as `maturity.yml`'s header says: Built
   needs merged work, Decided accepted records, and a proposed record can make a concept Planned and
   nothing more. A record's change of status moves the badges that cite it in the same commit. The
-  check fails a Decided concept citing a record no longer accepted, and a Planned one whose only
-  basis was a proposed record; the other cases are the author's.
+  check fails a Decided concept citing a record no longer accepted, and a Planned one that names no
+  plan or ROADMAP section once none of its records is still proposed; the other cases are the
+  author's.
 - **A word goes in the glossary before a page uses it.**
 
 The checks, each by its own exit code: `mix ehos.gen.diagrams --check`, `mix ehos.docs.check`, and
