@@ -361,8 +361,8 @@ defmodule Ehos.Dev.Maturity do
         do: "#{page} has no entry in maturity.yml"
   end
 
-  # Status lives in the plans and ROADMAP: a page names a stage only inside a link, inline or by
-  # reference: the top page and every page under docs/architecture/.
+  # Status lives in the plans and ROADMAP, so the top page and every page under docs/architecture/
+  # name a stage only inside a link, inline or by reference.
   # Paths under this repository's docs/, or a test's copy, never from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp stages_named(docs, root) do
