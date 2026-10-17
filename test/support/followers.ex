@@ -1,0 +1,32 @@
+defmodule Ehos.Followers do
+  @moduledoc """
+  Lets a test end only once the log followers it started have gone (D-97, #614). A follower asks
+  the database every check while it lives; one still asking when its test ends loses the sandbox's
+  connection under it, and can fail a test that runs after it.
+  """
+
+  import ExUnit.Assertions
+
+  alias Ehos.Telemetry
+
+  @doc """
+  Lets go of every follower `principal_id` has, and waits for each to go. A follower stops
+  between its callbacks, so none is stopped in the middle of a write; one still asking its store
+  stops once the store answers or `answer_within` has passed, then writes its record, so this waits
+  that long, at least a second, and a second more for the record.
+  """
+  @spec let_go(Ecto.UUID.t()) :: :ok
+  def let_go(principal_id) do
+    # As the follower reads it, with its own default of ten seconds.
+    answer_within = Application.get_env(:ehos, Telemetry.Follower, [])[:answer_within] || 10_000
+    wait = max(answer_within, 1_000) + 1_000
+
+    for {follower, _value} <- Registry.lookup(Ehos.Telemetry.Followers, principal_id) do
+      ref = Process.monitor(follower)
+      :ok = Telemetry.unfollow(follower)
+      _down = assert_receive {:DOWN, ^ref, :process, ^follower, _reason}, wait
+    end
+
+    :ok
+  end
+end
