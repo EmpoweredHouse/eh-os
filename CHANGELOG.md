@@ -25,6 +25,11 @@ GitHub (`docs/releases.md`).
   now redirected without end, and must reach it over HTTPS. With an ingress controller other than
   Traefik, set the new `environments.ingress.httpsOnly` to `false`, and have that controller
   redirect and send HSTS itself (#578).
+- A deployment rolled by a secret being set keeps the deployer of the one it replaces, and the
+  identity a pipeline deployed it through; whoever set the secret is recorded on the setting, and on
+  the rotation when their setting made it. A candidate's deployer could approve its promotion with
+  four eyes on once someone else had set a secret it uses, which had made them its deployer. An
+  application's deployment history now names the original deployer for such a roll (#559).
 
 ## [0.10.0] - 2026-10-17
 
