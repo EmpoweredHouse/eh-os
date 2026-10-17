@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-10-17
+
 ### Added
 
 - **How long a sign-in to an application lasts is the installation's** (D-113). The chart's
