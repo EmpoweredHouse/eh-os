@@ -7,6 +7,8 @@ consulted: [lib/ehos/operator/workload.ex; lib/ehos/cluster/secret_store.ex; the
 
 # D-104 · A compromised governance plane reaches a secret's value by deploying a workload that is given it, as it reaches a workload's database; no interface of EHOS returns a value
 
+*Amended by [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-shows-what-it-did-d-55-d-90-d-99-and-d-104-are-corrected.md) (proposed, 17 October 2026):* a compromised governance plane needs no image of its own to reach values, OpenBao's audit and the versions are not the mitigations this record counts, and `ehosctl` has no secret command yet.
+
 Amends [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md):
 its driver 4, its first consequence, and its consequence about a compromised console.
 
