@@ -22,7 +22,7 @@ opened when the step starts. Everything the track opens goes under the
 | 8 · Cross-cutting | ☑ merged on 17 October 2026 (`72af84c8`) | [#581](https://github.com/EmpoweredHouse/eh-os/issues/581); PR #589; follow-ups #582, #583, #584, #586 |
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☑ merged on 17 October 2026 (`47fbf03b`, `97ee9e68`, `8788d356`); D-115 accepted | [#590](https://github.com/EmpoweredHouse/eh-os/issues/590); PRs #591, #592, #595; follow-ups #596, EmpoweredHouse/ehos-tools#263, EmpoweredHouse/ehos-tools#264, EmpoweredHouse/eh-os-contract#344, EmpoweredHouse/eh-os-contract#345 |
 | 10 · A reading test with people who were not in the room | ☐ | — |
-| 11 · A skill that keeps the architecture current | ☐ | — |
+| 11 · A skill that keeps the architecture current | ◐ started on 17 October 2026 | [#598](https://github.com/EmpoweredHouse/eh-os/issues/598); EmpoweredHouse/ehos-tools#268 |
 
 **Current:** step 9 is done: the old architecture document is retired and every link into it opens
 the page that now holds its material; the checks refuse a Mermaid block anywhere in `docs/`;
@@ -30,9 +30,9 @@ the page that now holds its material; the checks refuse a Mermaid block anywhere
 holds; and D-115 corrects four records on what a compromised governance plane reaches. Removing the
 old `/api` prefix waits for eh-os-contract (#596).
 
-**Next:** step 10, the reading test, needs two readers who were not in the room, one of them not
-technical, whom the user brings. Step 11, the skill that keeps the architecture current, can start
-before it. Each step's issue is opened when it starts.
+**Next:** step 11, the skill that keeps the architecture current (#598), in progress. Step 10, the
+reading test, needs two readers who were not in the room, one of them not technical, whom the user
+brings.
 
 ## Context
 
@@ -285,23 +285,29 @@ They say back what EHOS is and how a change reaches production, and what they ge
 
 ### 11 · A skill that keeps the architecture current
 
-An `ehos-dev:architecture` skill, shared by the three repositories.
+An `ehos-dev:architecture` skill in ehos-tools' `ehos-dev` plugin, which the three repositories
+share. It depends on steps 1 to 9: the pages, the glossary, the badges and the checks it keeps are
+those they built.
 
-**When it runs:**
-
-- `ehos-dev:write-adr` calls it when a record is written or its status changes;
-- `ehos-dev:stage-issue` calls it when a step or a stage closes;
-- `ehos-dev:pre-pr-review` asks for it on a pull request that touches what the architecture names.
-
-**What it does:**
-
-1. Finds the pages, concepts and diagrams the change touches.
-2. Applies D-106's definition, so only architecture goes in.
-3. Changes the pages, generates the diagrams again, and moves the badges.
-4. Adds a glossary word before a page uses it.
-5. Says what it left unchanged and why.
-
-The tests from steps 1 and 2 refuse a page that drifted.
+- **Where it lives.** The procedure is the skill's. eh-os's half, where the pages, the badges, the
+  glossary and the diagrams are and which checks hold them, is a section of eh-os's
+  `CONTRIBUTING.md`, "Keeping the architecture current", which the skill reads first, as
+  `ehos-dev:write-adr` reads `docs/adr/README.md`. ehos-tools and eh-os-contract keep no
+  architecture of their own: there, a change that touches what eh-os's architecture names gets an
+  eh-os pull request or issue.
+- **When it runs:**
+  - `ehos-dev:write-adr` calls it when a record is written or its status changes;
+  - `ehos-dev:stage-issue` calls it when a step or a stage closes;
+  - `ehos-dev:pre-pr-review` asks for it on a pull request that touches what the architecture names.
+- **What it does:**
+  1. Finds the pages, concepts and diagrams the change touches.
+  2. Applies D-106's definition, so only architecture goes in.
+  3. Changes the pages, generates the diagrams again, and moves the badges.
+  4. Adds a glossary word before a page uses it.
+  5. Says what it left unchanged and why.
+- **How it ships.** `ehos-dev` 0.5.0, tagged once merged; then each repository moves its marketplace
+  `ref` to that tag in a pull request of its own. The tests from steps 1 and 2 refuse a page that
+  drifted.
 
 **Done when:** a record written with `ehos-dev:write-adr` ends with the pages it touches updated in
 the same pull request, shown on one real record.
