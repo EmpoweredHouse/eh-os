@@ -7,8 +7,9 @@ defmodule Ehos.Cluster.ScratchTest do
   # Two applications share a production environment, both `ehos-ledger`'s image by digest: `ledger`
   # as it is, and `scratch`, whose migration writes 640Mi to its /tmp, past the chart's 512Mi, and
   # then waits. The migration's /tmp is a volume of its own, `init-tmp`, apart from the serving
-  # container's (#576): the serving container runs its image's command, which writes nothing there. The deployments are written as the governance plane writes them, as its service account,
-  # as test/cluster/seed_test.exs does. Nothing is written to the disk of the machine the tests run
+  # container's (#576): the serving container runs its image's command, which writes nothing there.
+  # The deployments are written as the governance plane writes them, as its service account, as
+  # test/cluster/seed_test.exs does. Nothing is written to the disk of the machine the tests run
   # on but this pod's scratch volume, which the kubelet removes with the pod.
   use Ehos.ClusterCase, async: false
 
