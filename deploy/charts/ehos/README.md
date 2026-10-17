@@ -258,8 +258,9 @@ migrations bring it to the new version, the server connects with the kept passwo
 schemas the kept instances hold are still the ones its bindings name.
 
 To delete the governance database on purpose, which loses the audit record and cannot be undone,
-uninstall the release, then delete its `Cluster` and wait for its pods to go, then its network
-rule and the runtime role's password. For the release `ehos`:
+first take it out of the release: uninstall the release, or, to keep EHOS running on an external
+database, turn CloudNativePG off on an upgrade as above. Then delete its `Cluster` and wait for its
+pods to go, then its network rule and the runtime role's password. For the release `ehos`:
 
 ```bash
 kubectl -n ehos-system delete clusters.postgresql.cnpg.io ehos-governance-db --cascade=foreground
