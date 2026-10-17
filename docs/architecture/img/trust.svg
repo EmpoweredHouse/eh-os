@@ -45,9 +45,12 @@
   <rect class="zone" x="40" y="72" width="920" height="328" rx="8"/>
   <rect class="mask" x="56" y="66" width="128" height="12" rx="2"/>
   <text class="zlabel" x="60" y="75">EHOS'S NAMESPACE</text>
-  <rect class="zone" x="40" y="448" width="920" height="152" rx="8"/>
-  <rect class="mask" x="56" y="442" width="208" height="12" rx="2"/>
-  <text class="zlabel" x="60" y="451">AN ENVIRONMENT'S NAMESPACE</text>
+  <rect class="zone" x="40" y="448" width="340" height="152" rx="8"/>
+  <rect class="mask" x="56" y="442" width="140" height="12" rx="2"/>
+  <text class="zlabel" x="60" y="451">THE WHOLE CLUSTER</text>
+  <rect class="zone" x="480" y="448" width="480" height="152" rx="8"/>
+  <rect class="mask" x="496" y="442" width="208" height="12" rx="2"/>
+  <text class="zlabel" x="500" y="451">AN ENVIRONMENT'S NAMESPACE</text>
   <line class="arr" x1="500" y1="216" x2="500" y2="169" marker-end="url(#trust-arrow)"/>
   <line class="arr" x1="600" y1="248" x2="739" y2="248" marker-end="url(#trust-arrow)"/>
   <polyline class="arr" points="400,232 160,232 160,169" marker-end="url(#trust-arrow)"/>

@@ -165,15 +165,16 @@ It holds the keys that sign every credential, so it can speak to any application
 can deploy a workload that is given a secret's value or a database, and read them back through
 the logs it queries, though no interface of EHOS returns a value. EHOS's own record is written by
 the governance plane, so it cannot be trusted for what a compromised one did. OpenBao's audit names
-each value the operator reads, but its lines reach EHOS's logs, where the governance plane can add
+each path the operator reads, but its lines reach EHOS's logs, where the governance plane can add
 lines of its own ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
 [The governance plane's trust boundary](architecture/cross-cutting/governance-plane-trust.md) says
 what it reaches and what holds it back.
 
 ## The properties that never break
 
-Any part that breaks one of these is wrong however well it works. Each is held by a mechanism that
-refuses what would break it; four have no test yet that sets out to break them.
+Any part that breaks one of these is wrong however well it works. Most are held by a mechanism that
+refuses what would break it; where one holds only in part, or no test yet tries to break it, the
+page on the properties says so.
 
 1. A state change and the fact it produces are written together, or neither is.
 2. Nothing is declared twice: capabilities, interfaces and permissions are derived from the

@@ -15,35 +15,37 @@ internet can reach. This area answers them by linking the areas, not by repeatin
 
 - **Decisions and data are kept apart.** EHOS keeps decisions and the record of them in its own
   database; each application keeps its data and what happened in it in its own schema; secrets'
-  values and logs each have a store of their own, and none reads another's directly
+  values and logs each have a store of their own. No application reads another's store, and EHOS
+  reads none of an application's
   ([where the state lives](cross-cutting/where-state-lives.md)).
-- **Decided, then made.** A deployment, a promotion, an environment and a role binding each move
-  from state to state by a decision of the governance plane, recorded with it; what the cluster
-  does is the operator's report, read back, never assumed
+- **Decided, then made.** A contract version, a deployment and its promotion, an environment and a
+  role binding each move from state to state in EHOS's database, a decision recorded with its move;
+  what the cluster does is the operator's report, read back, never assumed
   ([the things with a lifecycle](cross-cutting/lifecycles.md)).
-- **Nine properties, each held somewhere.** A change and its fact are written together, nothing is
-  declared twice, no application reads another's data, and six more, each with the mechanism that
-  refuses what would break it ([what holds everywhere](cross-cutting/properties.md)).
+- **Nine properties.** A change and its fact are written together, nothing is declared twice, no
+  application reads another's data, and six more; for each, what enforces it, what tests it and
+  where it does not hold yet ([what holds everywhere](cross-cutting/properties.md)).
 - **What an application depends on is its contract, its `ehos.yaml` and its credentials**, never
   the implementation behind them, so the parts EHOS runs on are meant to be swapped without touching
   an application ([what must stay replaceable](cross-cutting/replaceable-seams.md)).
 - **The part facing the world changes nothing itself.** The governance plane writes EHOS's objects
-  and secrets' values, reads neither the cluster's secrets nor OpenBao, and returns no value through
-  any interface ([its trust boundary](cross-cutting/governance-plane-trust.md)).
+  and secrets' values, reads no secret but those given to its own pods and nothing in OpenBao, and
+  returns no value through any interface ([its trust boundary](cross-cutting/governance-plane-trust.md)).
 
 ## What it does not protect against
 
 - **A compromised governance plane.** It signs every credential and writes what the operator makes,
   so it reaches every application's data and secrets, reads every log and adds lines to them, and
   adds rows to its own record under any person's name. What it writes to the cluster is recorded
-  nowhere ([its trust boundary](cross-cutting/governance-plane-trust.md)). Nothing contains it yet
+  nowhere but in logs it can flood ([its trust boundary](cross-cutting/governance-plane-trust.md)). Nothing contains it yet
   ([containing it](cross-cutting/governance-plane-containment.md)).
 - **Those who reach as far**: a compromised operator, the three controllers that read every secret
   in the cluster, and the installation administrator.
-- **Losing the server, or uninstalling EHOS.** Nothing backs up EHOS's database, OpenBao or an
-  application's data, and an uninstall deletes EHOS's database
+- **Losing the server, or uninstalling EHOS.** Nothing backs up EHOS's database or an application's
+  data, OpenBao only by hand, and an uninstall deletes EHOS's database
   ([where the state lives](cross-cutting/where-state-lives.md#what-is-lost-with-what)).
-- **A property claimed but not tried.** Four of the nine have no test that sets out to break them
+- **A property claimed but not tried.** Most of the nine are tested more narrowly than the test plan
+  says, and two hold only in part
   ([what holds everywhere](cross-cutting/properties.md)).
 
 ## Concepts
@@ -62,7 +64,8 @@ falls short of a concept, or departs from it as a record allows, its page says h
 
 ## Where the rest is
 
-- How each property and failure is tested: [TESTING.md](../TESTING.md).
+- How each property and failure is tested: [TESTING.md](../TESTING.md), which names some tests that
+  do not exist yet ([#583](https://github.com/EmpoweredHouse/eh-os/issues/583)).
 - What is still undecided, and what it blocks: [ADR.md](../ADR.md#known-gaps).
 - What the chart installs, and what it keeps on uninstall: the chart's [README](../../deploy/charts/ehos/README.md).
 - Backing up and restoring an installation: [INSTALLING.md](../INSTALLING.md).

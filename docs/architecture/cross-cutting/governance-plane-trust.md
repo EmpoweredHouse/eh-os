@@ -4,7 +4,7 @@
 
 **Records:** [D-26](../../adr/0026-one-image-two-roles.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
 
-**Known gaps:** [G-21](../../ADR.md#g-21)
+**Known gaps:** [G-21](../../ADR.md#g-21), [G-23](../../ADR.md#g-23)
 
 The governance plane is the part of EHOS that faces the world: it serves the console, the API and
 agents, and signs people in. It is the most exposed part, so it is built to decide and record, and
@@ -25,11 +25,13 @@ This page states both halves, and what would contain it, which is only an idea.
   ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
 - **The key that signs every credential**, in its server alone
   ([D-33](../../adr/0033-credential-format-and-keys.md)).
-- **Its database.** Its server changes any table but the audit record, to which it can only add
-  ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). Each start of its image first
-  migrates the database as its owner.
-- **The log store's one password**, which reads and writes every application's logs and EHOS's
-  own ([logs and telemetry](../operation/logs-and-telemetry.md)).
+- **Its database.** Its server changes any table but the audit record, to which it can only add,
+  and the list of migrations run ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)).
+  Each start of its image first migrates the database as its owner.
+- **What its pods are given**: the log store's one password, which reads and writes every
+  application's logs and EHOS's own; the key that signs the console's sessions; the mail server's
+  password; and, for its migrations, the database owner's
+  ([logs and telemetry](../operation/logs-and-telemetry.md)).
 - **No network rule of its own.** Nothing limits where its pods connect, outside the cluster
   included ([#582](https://github.com/EmpoweredHouse/eh-os/issues/582)).
 
@@ -37,13 +39,13 @@ This page states both halves, and what would contain it, which is only an idea.
 
 This half of D-104 holds and is tested.
 
-- **A secret's value.** No page, call or `ehosctl` command returns one, an administrator's
+- **A secret's value.** No page, call or `ehosctl` command returns one, the administrator role's
   included, and none is in EHOS's database, its objects, its logs or its record. The governance
   plane's own role is refused reading OpenBao
   ([secrets](../operation/secrets.md)).
-- **What signs and what connects.** The key that signs credentials, an application's database
-  passwords and the key it signs in with stay in places the governance plane's role cannot read;
-  EHOS publishes only the public halves.
+- **Keys and passwords.** No interface returns the key that signs credentials, which never leaves
+  the governance plane's server, nor an application's database passwords or the key it signs people
+  in with, which the governance plane cannot read at all. EHOS publishes only the public halves.
 - **Another application's logs.** A read names one application in one environment, needs a role
   bound there, and is recorded. That narrowing is the governance plane's own code, so it holds
   against what a person asks, not against the governance plane
@@ -57,26 +59,35 @@ application, without anything in EHOS saying so:
 1. **Any application, as any person.** It holds the key that signs every credential, so it issues
    one for anyone, with any capability
    ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
+   It gives any principal any role in EHOS, since it writes the database that holds them.
 2. **Every application's secrets and data.** It writes a deployment of any application, in any
-   environment, with any allowed image and any command for its migrations and seed. The operator
-   checks what it is given only against that same object, so it gives the workload that
-   application's secrets, its database as the schema's owner and its sign-in key. No image of its
-   own is needed: EHOS's own image is always allowed, and the commands are the object's
+   environment, production included, with any allowed image and any command for its migrations.
+   The operator checks what it is given only against what the governance plane wrote, and no
+   promotion is among it, so it gives the workload that application's secrets and its database as
+   the schema's owner. No image of its own is needed for that: EHOS's own image is always allowed,
+   and the migrations' commands are the object's
    ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513),
-   [#576](https://github.com/EmpoweredHouse/eh-os/issues/576)).
+   [#576](https://github.com/EmpoweredHouse/eh-os/issues/576)). With an image of its own, the
+   workload is also given the key its application signs people in with.
 3. **Every log, and lines in any.** It reads every application's logs and adds lines to any of
-   them, OpenBao's audit among them
+   them, OpenBao's audit among them; by adding enough it pushes the oldest out, since the store
+   drops the oldest days when its disk fills
    ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
 4. **Its own record.** It adds rows under any person's name
    ([#571](https://github.com/EmpoweredHouse/eh-os/issues/571)); a compromised image rewrites the
    record at its next start, as the database's owner
    ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569), [G-21](../../ADR.md#g-21)).
-5. **Without a trace elsewhere.** What it writes to the cluster bypasses EHOS's record, and no
+5. **Little trace elsewhere.** What it writes to EHOS's objects bypasses EHOS's record, and no
    installation keeps the cluster's audit log that would show it
-   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
-6. **Destruction.** It takes environments down, drops an application's data through the
-   migrations it names, and overwrites a secret's value or deletes it with every earlier version.
-7. **Anywhere to send it**, since nothing limits where it connects.
+   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)); what OpenBao and the operator log
+   of it lands in the store it can flood.
+6. **Destruction.** It takes environments down, drops an application's data through the migrations
+   it names, overwrites a secret's value or deletes it with every earlier version, and can fill the
+   server's disk through the workloads it has made
+   ([#586](https://github.com/EmpoweredHouse/eh-os/issues/586)).
+7. **Every person's inbox.** It holds the mail server's password, and sends mail from EHOS's own
+   address.
+8. **Anywhere to send it**, since nothing limits where it connects.
 
 ## What still holds it back
 
@@ -85,14 +96,19 @@ application, without anything in EHOS saying so:
   never root. The operator builds each pod, so an object cannot choose its security, its volumes or
   a cluster identity
   ([the operator](../operation/operator-and-cluster-objects.md)).
-- **What it can touch directly.** It cannot read OpenBao or any of the cluster's secrets, start a
-  pod, give itself a role, run a command in a container, or change an admission policy.
-- **Where it can connect inside.** The data's namespace and the environments' pods refuse it, except
-  through the addresses every caller has.
-- **The machine.** Nothing it can write reaches the server underneath.
+- **What it can touch directly.** It reads no secret of the cluster's but those given to its own
+  pods, and nothing in OpenBao. It cannot start a pod, give itself a role in the cluster, run a
+  command in a container, or change an admission policy.
+- **Where it can connect inside.** The data's namespace and the environments' pods refuse it,
+  except through the addresses every caller has, once a new pod's rules are in place
+  ([G-23](../../ADR.md#g-23)). A service in the cluster with no rule of its own, the controllers'
+  among them, does not.
+- **The machine.** Nothing it can write takes control of the server underneath, though it can
+  exhaust it.
 
-So it can reach every application, but only through what the operator makes, held by the same
-rules as any deployment, and never the server or the cluster beyond EHOS's objects.
+So the rules that hold every deployment hold what it has the operator make: which images, with what
+privileges, reaching what on the network. They do not hold which application a workload is deployed
+as, nor what the governance plane signs, records, writes to OpenBao or adds to the logs.
 
 ## Others who reach as far
 
@@ -103,9 +119,10 @@ rules as any deployment, and never the server or the cluster beyond EHOS's objec
   CloudNativePG's operator, read every secret in the cluster, the key that signs credentials
   included ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)).
 - **The installation administrator** reaches everything with the cluster's own access, and can
-  sign in from the server as any person not disabled, recorded under no principal
+  sign in from the server as any person not disabled: only the invitation is recorded, under no
+  principal, and what they then do is recorded as that person
   ([who can act](../authority/principals.md)).
-- **Whoever holds a backup** of the cluster or of OpenBao holds what is in it
+- **Whoever holds a backup** of the cluster or of OpenBao, with its key, holds what is in it
   ([secrets](../operation/secrets.md)).
 
 ## Containing it

@@ -32,7 +32,8 @@ reach nothing else, so the database refuses a read of another's; a cluster test 
 of one domain are kept apart by the engine's rules, not by anything that refuses at compile time.
 
 **4. Every surface reaches the same decision.** In EHOS, the console and the API call the same
-decision, and a test holds every action of the console to a route of the API. In an application,
+decision, and a test holds every action of the console to a route of the API, or to a reason it has
+none. In an application,
 the engine decides every call that carries a credential, whatever door it came through
 ([where a permission stops something](../authority/enforcement-points.md)). A helper tests that each
 declared capability's door refuses; nothing shows that every path passes through one.
@@ -46,14 +47,15 @@ It holds by construction; no test sets out to break it.
 What `ehos.yaml` asks for is met only by what people and EHOS decide, and a role of an application is
 bound only for one environment; tests refuse a grant from one environment in another
 ([roles, capabilities and role bindings](../authority/roles-and-capabilities.md)). A platform role
-can be bound for the whole platform or one application.
+can also be bound for the whole platform or one application, so a grant of EHOS's own is not always
+for one environment.
 
 **7. EHOS configures the path between applications and is not on it.** Calls go from one
 application to another, and each checks credentials itself with keys it keeps, so running
 applications keep serving while the governance plane is down; a cluster test stops it and calls one
 ([D-14](../../ADR.md#d-14), [when something breaks](../evidence/when-something-breaks.md)). Signing
-in, renewing a credential and reading the people directory need EHOS, so a person is signed out
-within minutes and calls between applications stop when their credentials expire.
+in, renewing a credential and reading the people directory need EHOS, so while it is down nobody new
+signs in, and calls between applications stop when their credentials expire.
 
 **8. A correlation identifier is attached from the first command**, so one business process can be
 followed. Inside an application, the engine gives every command and fact one and refuses a fact
@@ -63,7 +65,8 @@ without it. Nothing yet carries it from one application to another, or into EHOS
 **9. An unanswered question is never reported as a negative answer.** The engine keeps "not yet"
 and "could not tell" apart from "broken" when it compares what was agreed with what happened
 ([declared against observed](../evidence/conformance.md)), and EHOS shows a figure it could not
-read as unknown, never as zero. The catalogue of drift cases meant to test it is not written.
+read as unknown, never as zero; tests hold both. The catalogue of drift cases meant to test the
+comparison as a whole is not written.
 
 ## The narrower rules
 
@@ -79,15 +82,19 @@ read as unknown, never as zero. The catalogue of drift cases meant to test it is
 | The operator opens no port, and no health port is public | Neither is served where a route reaches | Cluster tests |
 | A change made by hand to what the operator made does not last | The operator's loop puts it back ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)) | Cluster tests, for a deployment's objects; an environment's come back at the operator's periodic pass, which no test shows |
 
-What a compromised governance plane can do through these rules is in
-[its trust boundary](governance-plane-trust.md): the rules hold what it can have the operator make,
-not what it can sign or record.
+Against a compromised governance plane, only the rules enforced outside it hold: an image's digest
+and registry, its own access in the cluster and in OpenBao, and the operator's ports. The others are
+the governance plane's own code, production only by promotion among them, since the operator checks
+no promotion ([its trust boundary](governance-plane-trust.md)).
 
 ## Where what runs falls short
 
-- **Four properties have no test that tries to break them** as the test plan describes: the first,
-  fifth, eighth and ninth; the second, third and fourth are tested more narrowly
+- **The fifth has no test that tries to break it, and most others are tested more narrowly** than
+  the test plan says: no test stops a process between the first write and the commit, none
+  regenerates an application's files, and none carries a correlation identifier across applications
   ([#583](https://github.com/EmpoweredHouse/eh-os/issues/583)).
+- **The second and eighth hold only in part**: EHOS cannot tell a manifest edited by hand, and a
+  correlation identifier stays inside one application.
 - **The seventh has exceptions**: signing in, renewing a credential and the people directory, and
   nothing yet brings a workload's own grants up to date after an outage
   ([G-20](../../ADR.md#g-20)).
@@ -98,6 +105,7 @@ not what it can sign or record.
 
 ## Where the detail is
 
-How each property and failure is tested: [TESTING.md](../../TESTING.md).
+How each property and failure is tested: [TESTING.md](../../TESTING.md), whose list of the
+properties' tests names some that do not exist yet ([#583](https://github.com/EmpoweredHouse/eh-os/issues/583)).
 
 Part of [Across the areas](../cross-cutting.md).

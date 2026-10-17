@@ -41,8 +41,8 @@ records, and EHOS's operator makes what was decided real in the cluster.
 
 ## What it does not protect against
 
-- **A compromised governance plane** reaches every application's data, secrets and logs, by writing
-  EHOS's objects and having the operator make them ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record,
+- **A compromised governance plane** reaches every application's data and secrets, by writing
+  EHOS's objects and having the operator make them, and every log, through the log store's password ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record,
   and no installation keeps the cluster's audit log that would show them
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A compromised operator** reads every secret and every application's database password, and so reaches every

@@ -13,17 +13,17 @@ differs from the target.
 
 ## What they share
 
-- **Decided, then made.** Every move is decided by the governance plane in its database, in one
-  transaction with the record of the decision. What the cluster does about it is the operator's
-  report, read back by the governance plane, never assumed: a deployment is active once the operator
-  says its workload is available ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)).
+- **Decided, then made.** Every move is made by the governance plane in its database. One that a
+  person or EHOS decides is recorded with its decision, in one transaction. One that follows from
+  the cluster is the operator's report, read back by the governance plane and kept on the row, never
+  assumed: a deployment is active once the operator says its workload is available ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)).
 - **One move at a time.** A move is made only from the state it leaves, so two pods of the
   governance plane cannot both make it, and changes to role bindings are made one after another
   ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)).
 - **What the record names is kept.** Deployments, promotions, versions of an application manifest
   and removed environments keep their rows, so the audit record never names something that is gone
   ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)). Role bindings,
-  agreements and secrets are deleted when they end; the decision to end them stays in the record.
+  sign-in agreements, people agreements, resource bindings and secrets are deleted when they end; the decision to end them stays in the record.
 
 ## A contract version
 
@@ -46,15 +46,15 @@ approved a version ([G-17](../../ADR.md#g-17)): what they approve is the promoti
 A deployment is **pending** when it is decided, **activating** once its object is in the cluster and
 **active** once its workload is available; the one it replaces is then **superseded**. It is
 **failed** when the cluster refuses its object or the operator marks its rollout stalled, and the
-previous workload keeps serving
+last workload that was available keeps serving, if there is one
 ([D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)).
 It is **withdrawn** when its ephemeral environment is taken down. Failed, superseded and withdrawn
 are final ([a deployment and its lifecycle](../operation/deployment-lifecycle.md)).
 
 A deployment that is active in an ephemeral environment of its application is a candidate. Its
 promotion is **requested** by a person who may deploy, then **approved** by the process owner,
-**refused**, or **withdrawn**: by its requester, by a newer request, or by EHOS when the candidate
-stops running. An approval decides a deployment to production with the same digest and manifest,
+**refused**, or **withdrawn**: by its requester or anyone who may deploy there, by a newer request,
+or by EHOS when the candidate stops running. An approval decides a deployment to production with the same digest and manifest,
 which then passes through the same states
 ([promotion](../operation/promotion.md),
 [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
@@ -68,8 +68,8 @@ secret, running deployment or waiting promotion.
 
 An ephemeral environment belongs to one application and lives a limited time, which whoever may
 deploy the application can extend. When the time runs out, or someone who may deploy it removes it,
-it is taken down whole: its deployments are withdrawn, its role bindings, agreements and secrets
-deleted, and its cluster objects, its secrets' values and its data removed with it
+it is taken down whole: its deployments are withdrawn, its role bindings, sign-in and people agreements
+and secrets deleted, and its cluster objects, its secrets' values and its data removed with it
 ([ephemeral environments](../operation/ephemeral-environments.md),
 [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).
 
@@ -86,7 +86,8 @@ grants where it is a platform role, makes it; removing it deletes it
 ([roles, capabilities and role bindings](../authority/roles-and-capabilities.md)). What it grants is
 worked out again at each decision:
 
-- EHOS's own console and API decide at each call, so a removed role binding stops there at once.
+- EHOS's own console and API decide at each call, so a removed role binding stops there at once,
+  though a log tail already open runs until its credential expires.
 - An application decides from the credential its caller carries, which lasts ten minutes and whose
   renewal is decided again. A removed role binding is honoured there until then
   ([credentials and keys](../authority/credentials-and-keys.md)).
@@ -102,13 +103,19 @@ next credential, renewal or read
 ## What stays interim
 
 [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
-names two departures from the target:
+names four departures from the target:
 
 - **A contract version has no lifecycle of its own.** An approval is of a deployment's digest and
   authority, not of a contract version, so G-17 stays open.
 - **A deployment is tried, not verified.** The target adds two states before activating,
   **verifying** and **verified**, in which a candidate is booted in a throwaway environment and
   checked against what its manifest declares ([D-16](../../ADR.md#d-16)). Until that exists, promotion trusts the trial.
+- **A rollback takes the full path**: a candidate built from the earlier version, tried and
+  promoted like any other. Promoting again a version that was in force before, without a new trial,
+  is left to a later record.
+- **The collision check at promotion covers what exists**: names, addresses and authority, not a
+  reader left on a version no longer produced, which needs the dependency graph
+  ([dependencies and collisions](../system/dependencies-and-collisions.md)).
 
 ## Where what runs falls short
 
