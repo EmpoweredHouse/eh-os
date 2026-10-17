@@ -112,20 +112,8 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
   # Writing fills each page's generated region first; checking reports a stale one.
   defp maturity(check?) do
     case Maturity.read() do
-      {:ok, yaml} ->
-        unless check?, do: write_pages(yaml)
-        Maturity.problems(yaml)
-
-      {:error, reason} ->
-        [reason]
+      {:ok, yaml} -> if check?, do: Maturity.problems(yaml), else: Maturity.write(yaml)
+      {:error, reason} -> [reason]
     end
-  end
-
-  defp write_pages(yaml) do
-    {filled, _unreadable} = Maturity.pages(yaml)
-
-    Enum.each(filled, fn {page, text} ->
-      if File.read!(page) != text, do: File.write!(page, text)
-    end)
   end
 end

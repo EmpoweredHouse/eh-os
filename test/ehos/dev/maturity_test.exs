@@ -494,13 +494,125 @@ defmodule Ehos.Dev.MaturityTest do
     """)
 
     assert {:error, reason} = Maturity.read(file)
-    assert reason =~ "lists a twice under concepts"
+    assert reason =~ "has the key concepts.a twice"
 
-    File.write!(file, "areas:\n  x: X\nconcepts:\n    a: {area: x, title: A, badge: idea}\n")
-    assert {:ok, yaml} = Maturity.read(file)
+    for {text, key} <- [
+          {"areas: {x: X}\nconcepts:\n  a:\n    badge: built\n    badge: open\n",
+           "concepts.a.badge"},
+          {"areas: {x: X, x: Y}\nconcepts: {}\n", "areas.x"},
+          {"areas: {x: X}\nconcepts: {a: {area: x, area: y}}\n", "concepts.a.area"}
+        ] do
+      File.write!(file, text)
+      assert {:error, reason} = Maturity.read(file)
+      assert reason =~ "has the key #{key} twice"
+    end
 
-    assert Enum.join(Maturity.problems(yaml, dir), "\n") =~
-             "a is under concepts: in maturity.yml, but not as a key indented two spaces"
+    # Concepts written as flow mappings over several lines keep the file's order.
+    File.write!(file, """
+    areas:
+      x: X
+    concepts:
+      zeta: {area: x,
+      title: Z, badge: idea}
+      alpha: {area: x,
+      title: A, badge: idea}
+    """)
+
+    assert {:ok, %{order: ["zeta", "alpha"]}} = Maturity.read(file)
+  end
+
+  test "writing rewrites a stale page and leaves one it cannot read as it is", %{
+    dir: dir,
+    page: page,
+    write: write
+  } do
+    concepts =
+      for id <- ~w(stale broken),
+          into: %{},
+          do: {id, %{"area" => "x", "title" => id, "badge" => "decided", "records" => ["D-07"]}}
+
+    for {id, _concept} <- concepts, do: page.("x", id)
+    broken = "# broken\n\n<!-- generated: concept broken -->\n"
+    write.("docs/architecture/x/broken.md", broken)
+
+    found = Enum.join(Maturity.write(yaml(concepts), dir), "\n")
+
+    assert read(dir, "docs/architecture/x/stale.md") =~
+             "**Maturity:** [Decided](../../ADR.md#d-07)"
+
+    assert read(dir, "docs/architecture/x/broken.md") == broken
+    assert found =~ "x/broken.md: the generated region at line 3 is not closed"
+    refute found =~ "stale.md"
+  end
+
+  test "a long line is read at once wherever the check reads one", %{dir: dir, write: write} do
+    long = String.duplicate("\\\"", 30_000)
+    file = Path.join(dir, "maturity.yml")
+    File.write!(file, "areas: {x: X}\nconcepts: {}\n# \"#{long}\ntitle: \"#{long}\n")
+    {read_time, _result} = :timer.tc(fn -> Maturity.read(file) end)
+
+    write.("docs/ROADMAP.md", "# Roadmap\n\n## After" <> String.duplicate(" ", 5_000) <> "x\n")
+
+    write.(
+      "docs/adr/README.md",
+      "| [D-07](../ADR.md#d-07) |" <> String.duplicate(" ", 80_000) <> "x\n"
+    )
+
+    write.(
+      "docs/ADR.md",
+      "<a id=\"g-17\"></a>G-17 | open |\n" <>
+        "<a id=\"d-7\"></a>D" <> String.duplicate("1", 80_000) <> "x\n"
+    )
+
+    concepts = %{
+      "i" => %{
+        "area" => "x",
+        "title" => "I",
+        "badge" => "idea",
+        "roadmap" => "after" <> String.duplicate("-", 5_000) <> "x",
+        "records" => ["D-" <> String.duplicate("1", 80_000) <> "x"]
+      }
+    }
+
+    {check_time, found} = :timer.tc(fn -> problems(concepts, dir) end)
+
+    assert read_time + check_time < 2_000_000
+    refute found =~ "has no such heading"
+  end
+
+  test "a release names a version, and a region is never read from code or a shared line", %{
+    dir: dir,
+    page: page,
+    write: write
+  } do
+    concepts = %{
+      "beta" => %{"area" => "x", "title" => "B", "badge" => "built", "releases" => ["0.3 beta"]},
+      "code" => %{"area" => "x", "title" => "C", "badge" => "built", "releases" => ["0.9.0"]},
+      "shared" => %{
+        "area" => "x",
+        "title" => "S",
+        "badge" => "built",
+        "releases" => ["0.9.0-rc.1"]
+      }
+    }
+
+    pages(concepts, page, dir)
+
+    code = read(dir, "docs/architecture/x/code.md") <> "\n    <!-- generated: concept code -->\n"
+    write.("docs/architecture/x/code.md", code)
+
+    write.(
+      "docs/architecture/x/shared.md",
+      "# shared\n\n<!-- generated: concept shared --><!-- /generated -->\n"
+    )
+
+    found = problems(concepts, dir)
+
+    assert found =~ ~s(beta's releases holds "0.3 beta", which is not a release's name)
+    refute found =~ "shared's releases"
+    refute found =~ "code.md"
+    assert found =~ "x/shared.md:3 holds"
+    refute found =~ ~s(opens a region for "concept shared -->)
   end
 
   test "an early record ends at the next heading, and its link is found by its padded number", %{
