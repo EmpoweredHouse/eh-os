@@ -31,8 +31,10 @@ fails an accepted record or an open gap that no concept cites, unless the index 
 `Not architecture`; and `CONTRIBUTING.md` says, per kind of change, what to write and what fails
 without it.
 
-**Next:** the track's follow-ups, each a small pull request: #602 (`graph.v1` in EHOS's
-console), the three from step 12's review (#605, #606, #607), and the security ones. Step 11 (#598) ends with the first
+**Next:** the track's follow-ups, each a small pull request. Step 12's review left three, now
+merged: #605 and #606 in #610, #607 in #613. Open: #602 (`graph.v1` in EHOS's console, a proposed
+record first), #612 ("operator" in three more places), #614 (three log tests that end with a
+follower alive), `ehos-dev` 0.5.1's tag and the marketplace `ref` it moves, and the security ones. Step 11 (#598) ends with the first
 record written with `ehos-dev:architecture`. Step 10, the reading test, needs two readers who were
 not in the room, one of them not technical, whom the user brings.
 
