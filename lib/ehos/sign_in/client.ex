@@ -98,8 +98,8 @@ defmodule Ehos.SignIn.Client do
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `workload_limits:` from `EHOS_SIGN_IN_ABSOLUTE` and
-  `EHOS_SIGN_IN_IDLE` (D-113), which the chart gives the governance server alone, or nothing when
-  neither is set, so D-66's limits hold.
+  `EHOS_SIGN_IN_IDLE` (D-113), which of EHOS's own containers the chart gives the governance
+  server alone, or nothing when neither is set, so D-66's limits hold.
 
   Raises `ArgumentError` when only one is set or either cannot be read, so the server stops rather
   than leave D-66's limits in force unnoticed.
