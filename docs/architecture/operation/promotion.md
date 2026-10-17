@@ -34,7 +34,10 @@ withdrawn.
    for the same environment withdraws the older one.
 2. **Approved** by a person holding `ehos.release.approve` in that production environment: the
    process owner role, bound on the application, on that environment or on the whole platform, or
-   the administrator role. Approving decides the deployment to production again, in full: the same digest
+   the administrator role. The process owner role is refused in an environment that is not
+   production, where it would approve nothing
+   ([`Ehos.RoleBindings`](../../../lib/ehos/role_bindings.ex),
+   [#554](https://github.com/EmpoweredHouse/eh-os/issues/554)). Approving decides the deployment to production again, in full: the same digest
    and manifest, the collision checks with what production runs now, production's own secrets. If
    the candidate's authority differs from what production has in force, an application's first
    promotion included, the approver must also hold `ehos.application.register`. The requester must still be able to deploy.
