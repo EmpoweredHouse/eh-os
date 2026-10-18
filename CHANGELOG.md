@@ -30,6 +30,10 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- Removing an ephemeral environment whose data is dropped never finished on a node with no CPU to
+  spare: the operator started the reclaim Job beside the application, which held the CPU the Job
+  waited for. The application now stops first, and the Job starts once none of its pods is left
+  (#642).
 - An application's page, its logs, `GET /api/v1/applications/:name/versions` and `ehosctl apps
   show` listed other applications' ephemeral environments to anyone bound for the whole
   application or at the whole platform, and the role-binding form offered them as scopes. Each now

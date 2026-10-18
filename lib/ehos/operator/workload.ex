@@ -431,8 +431,8 @@ defmodule Ehos.Operator.Workload do
   application's, and the component, so a binding's grants Job, which carries the application's
   label too, is never among them.
   """
-  @spec selector(t()) :: %{String.t() => String.t()}
-  def selector(%__MODULE__{application: application}),
+  @spec selector(names()) :: %{String.t() => String.t()}
+  def selector(%{application: application}),
     do: %{Binding.application_label() => application, @component => "workload"}
 
   @doc """
