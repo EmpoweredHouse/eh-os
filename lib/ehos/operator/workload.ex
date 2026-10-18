@@ -880,8 +880,11 @@ defmodule Ehos.Operator.Workload do
           %{runtime_connection_limit: pos_integer(), owner_connection_limit: pos_integer()},
           Binding.role()
         ) :: pos_integer()
-  def pool(%{runtime_connection_limit: limit}, :app), do: max(1, div(limit, 2) - 2)
-  def pool(%{owner_connection_limit: limit}, :owner), do: max(1, limit - 2)
+  def pool(%{runtime_connection_limit: limit}, :app) when is_integer(limit),
+    do: max(1, div(limit, 2) - 2)
+
+  def pool(%{owner_connection_limit: limit}, :owner) when is_integer(limit),
+    do: max(1, limit - 2)
 
   defp value(name, value), do: %{"name" => name, "value" => value}
 
