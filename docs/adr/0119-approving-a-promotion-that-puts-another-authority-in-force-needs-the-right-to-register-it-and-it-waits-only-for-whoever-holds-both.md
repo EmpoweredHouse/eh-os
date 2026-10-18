@@ -60,11 +60,14 @@ whoever may only approve code could extend authority by promoting it. The user c
   waiting for them. The review page still says why, as it did.
 - **A role for it, `ehos.registrar`,** holds `ehos.application.register` alone. An installation
   whose process owner approves a first promotion binds them `ehos.registrar` as well, on the
-  application or on it in production. `docs/INSTALLING.md` says so. It is not
+  application in production, which is all the approval needs; on the whole application it also
+  lets them register and activate versions in every other environment. `docs/INSTALLING.md` says
+  so, and so does the generated `DEVELOPMENT.md`
+  ([EmpoweredHouse/ehos-tools#297](https://github.com/EmpoweredHouse/ehos-tools/issues/297)). It is not
   `ehos.application_administrator`, which also holds `ehos.role_binding.manage`: with
   `ehos.release.approve` beside it, a process owner would pass D-31's rule for binding
   `ehos.process_owner`, and could hand the approval to whoever deploys, which D-105's narrow role
-  exists to prevent. So does the generated `DEVELOPMENT.md` ([EmpoweredHouse/ehos-tools#297](https://github.com/EmpoweredHouse/ehos-tools/issues/297)).
+  exists to prevent.
 - **Four eyes is unchanged.** The process owner who also registers still may not approve a
   candidate they deployed, or a promotion they asked for.
 
@@ -77,8 +80,11 @@ whoever may only approve code could extend authority by promoting it. The user c
 - Bad, because a small installation binds two roles to its process owner for the first promotion,
   and for any later one that changes the authority. Mitigation: the setup says so in one line, and
   later promotions that change only code need `ehos.release.approve` alone.
-- Bad, because the platform has one more role. It holds one capability that two roles already
-  held, so it widens nothing.
+- Bad, because the platform has one more role, and the process owner bound it may then put a
+  registered version's authority in force in production alone, by activating it, with no
+  promotion and no four eyes, as an application's administrator already may. Mitigation: it is
+  bound per application and in production only where the guide says so, it hands nothing on, and
+  every activation is recorded (D-39).
 - Neutral: an `ehos.administrator` holds both, so an installation of one person sees no change.
 - Neutral: other reasons a promotion cannot be approved today (production moved past it, its
   requester may no longer deploy, its candidate went) still leave it listed, since its review says

@@ -225,7 +225,7 @@ defmodule EhosWeb.PromotionsLive do
         id="register-needed"
       >
         It puts another authority in force, so approving it also needs ehos.application.register
-        in {@review.promotion.environment.name}.
+        in {@review.promotion.environment.name}, which the role ehos.registrar holds.
       </.notice>
 
       <.notice

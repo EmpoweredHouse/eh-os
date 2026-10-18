@@ -679,6 +679,18 @@ defmodule Ehos.PromotionsTest do
                {:application, c.application.id}
              ) == {:error, :escalation}
     end
+
+    # D-119: a process owner who also registers still hands the approval to nobody.
+    test "with ehos.registrar beside it, binds no one", c do
+      bind_role(c.owner_person, "ehos.registrar", {:application, c.application.id})
+
+      assert Ehos.RoleBindings.bind(
+               c.owner,
+               person_fixture().id,
+               "ehos.process_owner",
+               {:application, c.application.id}
+             ) == {:error, :forbidden}
+    end
   end
 
   describe "a review and what waits" do

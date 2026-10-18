@@ -275,8 +275,9 @@ the candidate nor whoever asked for the promotion may approve it.
 The application's first promotion puts its roles and capabilities in force in production, as does
 any later one that changes them. Approving such a promotion also needs `ehos.application.register`
 there ([D-119](adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). So bind the process owner `ehos.registrar` as well, the role that holds
-that alone, on the application or on it in production. Until then, **Promotions** does not list
-the promotion as waiting for them, and nothing else leads them to it.
+that alone, on the application in production. Until then, **Promotions** does not list the
+promotion as waiting for them; the application's own promotions page still shows it, and its
+review says what is missing.
 
 **1 · Register the application.** In the console, **Applications**, upload the manifest file; or
 `ehosctl apps register` with the same file.

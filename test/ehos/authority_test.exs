@@ -68,7 +68,7 @@ defmodule Ehos.AuthorityTest do
       refute Authority.allowed?(reader, "ehos.people.manage", :platform)
     end
 
-    test "the administrator holds every capability, and the other roles hold D-31's, D-54's, D-93's, D-102's and D-103's" do
+    test "the administrator holds every capability, and the other roles hold D-31's, D-54's, D-93's, D-102's, D-103's and D-119's" do
       roles = Authority.roles()
 
       assert Enum.sort(roles["ehos.administrator"]) ==
@@ -98,7 +98,7 @@ defmodule Ehos.AuthorityTest do
       assert roles["ehos.registrar"] == ["ehos.application.register"]
 
       # D-103: setting an application's secrets is apart from deploying it and running the platform.
-      for role <- ~w(ehos.platform_operator ehos.log_reader ehos.people_reader),
+      for role <- ~w(ehos.platform_operator ehos.log_reader ehos.people_reader ehos.registrar),
           do: refute("ehos.secret.manage" in roles[role], role)
     end
 
