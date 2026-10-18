@@ -11,10 +11,13 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
-- A workload's serving container is given `POOL_SIZE`, half its runtime role's connection limit
-  less two (8 with the default 20), so that two copies fit the limit while a rollout runs. Before,
-  a Phoenix application's default pool of 10, with Oban's notifier, made the new copy fail part of
-  its connections with `too_many_connections` until the old one stopped (D-120, #648).
+- A workload is given `POOL_SIZE`, sized to its database role's connection limit: half the
+  runtime role's less two for the serving container (8 with the default 20), so that two copies fit
+  while a rollout runs, and the owner's less two for the migration and the seed (3 with the default
+  5). Before, a Phoenix application's default pool of 10, with Oban's notifier, made the new copy
+  fail part of its connections with `too_many_connections` until the old one stopped. An
+  application that declares a secret `pool_size` is given only that. The upgrade restarts every
+  workload with a database, and so does a later change of either connection limit (D-120, #648).
 - **Promotions** and `GET /api/v1/promotions` list a promotion that puts another authority in force
   there, an application's first among them, as waiting only for someone who may also register it
   there (`ehos.application.register`), since approving it needs both (D-119). A new platform role,

@@ -133,10 +133,29 @@ defmodule Ehos.Operator.WorkloadTest do
     test "give the serving container a pool that fits two copies in the runtime role's limit" do
       for {limit, pool} <- [{20, "8"}, {30, "13"}, {6, "1"}, {2, "1"}] do
         deployment = deployment(%{}, settings(%{runtime_connection_limit: limit}))
-
         assert variables(container(deployment))["POOL_SIZE"] == pool
-        refute Map.has_key?(variables(migration(deployment)), "POOL_SIZE")
       end
+    end
+
+    # A seed is the application's own command, which may start the whole application.
+    test "give the migration and the seed a pool that fits the owner's limit" do
+      deployment =
+        deployment(
+          %{"seed" => %{"command" => ["/app/bin/seed"]}},
+          settings(%{owner_connection_limit: 5})
+        )
+
+      seed = Enum.find(pod(deployment)["initContainers"], &(&1["name"] == "seed"))
+      assert variables(migration(deployment))["POOL_SIZE"] == "3"
+      assert variables(seed)["POOL_SIZE"] == "3"
+    end
+
+    test "give no POOL_SIZE of their own to a workload that declares one as a secret" do
+      deployment = deployment(%{"secrets" => [secret("pool_size", 1)]})
+      variables = container(deployment)["env"]
+
+      assert [%{"valueFrom" => %{"secretKeyRef" => _}}] =
+               Enum.filter(variables, &(&1["name"] == "POOL_SIZE"))
     end
 
     test "give the migration the owner's DATABASE_URL and the serving container the runtime role's" do
@@ -148,7 +167,7 @@ defmodule Ehos.Operator.WorkloadTest do
       assert {:secret, %{"name" => "ehos-role-ehos-ledger-production-app"}} =
                variables(container(deployment))["DATABASE_URL"]
 
-      assert Map.drop(variables(migration(deployment)), ["DATABASE_URL"]) ==
+      assert Map.drop(variables(migration(deployment)), ["DATABASE_URL", "POOL_SIZE"]) ==
                Map.drop(variables(container(deployment)), ["DATABASE_URL", "POOL_SIZE"])
     end
 

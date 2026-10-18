@@ -52,11 +52,14 @@ on 18 October 2026.
 
 - **The number.** `POOL_SIZE = max(1, floor(runtimeConnectionLimit / 2) - 2)`: 8 with the default
   20. Two copies fit, each with two connections beside its pool, such as Oban's notifier.
-- **Where.** The serving container, which connects as the runtime role. The migration and seed run
-  as the owner role, one at a time in each pod, on `Ecto.Migrator`'s own pool. They are not given
-  it.
-- **An application that wants another number** sets `POOL_SIZE` in its own release, knowing it
-  must still fit two copies in the limit. The variable is in D-56's table, so it is visible.
+- **Where.** The serving container, which connects as the runtime role. The migration and the
+  seed connect as the owner role, one at a time in each pod, and are given
+  `max(1, ownerConnectionLimit - 2)`, 3 with the default 5. A seed is the application's own
+  command and may start the whole application; a migration on `Ecto.Migrator.with_repo` keeps the
+  pool that function sets.
+- **An application that wants another number** declares a secret `pool_size` (D-99), and EHOS then
+  gives none of its own. It must still fit two copies in the limit. The variable is in D-56's
+  table, so it is visible.
 
 ### Consequences
 
@@ -69,12 +72,17 @@ on 18 October 2026.
   the installation, and gets `limit / 2 - 2`.
 - Bad, because an application that ignores `POOL_SIZE` still meets #648. Mitigation: the template
   reads it, and D-56's table names it.
-- Neutral: an installation that lowers the runtime limit below 6 gives a pool of 1.
+- Bad, because two copies fill the limit exactly (2 × (8 + 2) = 20): a third connection outside a
+  pool, such as a second listener, brings #648 back. Today only Oban's notifier is known.
+- Bad, because the upgrade that brings this restarts every workload with a database, and so does
+  changing either connection limit later: their pods' variables change.
+- Neutral: a runtime limit below 8 gives a pool of 1, and below 6 two copies cannot fit at all.
 
 ### Confirmation
 
-- `test/ehos/operator/workload_test.exs`: the serving container is given `POOL_SIZE` as the
-  formula gives it for the limit in the settings, and the migration and seed containers are not.
+- `test/ehos/operator/workload_test.exs`: the serving container, the migration and the seed are
+  each given `POOL_SIZE` as the formula gives it for their role's limit in the settings, and a
+  workload that declares a secret `pool_size` is given only that.
 - On a server, `pg_stat_activity` for `ehos_<app>_<env>_app` shows at most `POOL_SIZE + 2` per
   copy, and a rollout logs no `too_many_connections`.
 

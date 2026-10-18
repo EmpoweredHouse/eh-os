@@ -33,7 +33,8 @@ defmodule Ehos.Operator.Workload do
       (D-99).
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
-  role's `DATABASE_URL` to the serving container, the owner's to the migration. The health port is
+  role's `DATABASE_URL` to the serving container, the owner's to the migration, each with a
+  `POOL_SIZE` that fits that role's connection limit (D-120). The health port is
   on no `Service`.
 
   Every object carries the managed-by label, which the admission policies recognise, and the
@@ -755,8 +756,7 @@ defmodule Ehos.Operator.Workload do
         value("PHX_SERVER", "true"),
         secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
       ] ++
-      database(workload.binding, role) ++
-      pool_size(workload.binding, settings, role) ++
+      database(workload, settings, role) ++
       sign_in_limits(settings) ++
       client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload)
   end
@@ -845,25 +845,43 @@ defmodule Ehos.Operator.Workload do
     end
   end
 
-  defp database(nil, _role), do: []
+  defp database(%__MODULE__{binding: nil}, _settings, _role), do: []
 
-  defp database(binding, role) do
+  defp database(%__MODULE__{binding: binding} = workload, settings, role) do
     [
       secret("DATABASE_URL", Binding.secret_name(binding, role), "uri"),
       value("DATABASE_SCHEMA", binding.schema),
       value("DATABASE_CA_CERT_FILE", @data_ca_dir <> "/ca.crt")
-    ]
+    ] ++ pool_size(workload, settings, role)
   end
 
-  # D-120: the serving container's pool, so that two copies during a rollout (`maxSurge: 1`) fit
-  # the connections the runtime role may hold, each with two beside its pool, such as Oban's
-  # notifier. The migration and seed run as the owner, one at a time, on Ecto.Migrator's own pool.
-  defp pool_size(nil, _settings, _role), do: []
+  # D-120: a pool that fits the role's limit. The serving container's: two copies during a rollout
+  # (`maxSurge: 1`), each with two connections beside its pool, such as Oban's notifier. The
+  # owner's, for the migration and the seed, which run one at a time in a pod: one copy, with two
+  # beside it; a migration on `Ecto.Migrator.with_repo` keeps the pool that sets. A workload that
+  # declares a secret `pool_size` chose its own, and is given none.
+  defp pool_size(%__MODULE__{secrets: secrets}, settings, role) do
+    if Enum.any?(secrets, &(variable(&1.name) == "POOL_SIZE")),
+      do: [],
+      else: [value("POOL_SIZE", Integer.to_string(pool(settings, role)))]
+  end
 
-  defp pool_size(_binding, %{runtime_connection_limit: limit}, :app),
-    do: [value("POOL_SIZE", Integer.to_string(max(1, div(limit, 2) - 2)))]
+  @doc """
+  The `POOL_SIZE` a container of the workload is given for `role` (D-120): half the runtime role's
+  connection limit less two for the serving container, the owner's limit less two for the
+  migration and the seed, at least 1.
 
-  defp pool_size(_binding, _settings, _role), do: []
+      iex> Ehos.Operator.Workload.pool(%{runtime_connection_limit: 20, owner_connection_limit: 5}, :app)
+      8
+      iex> Ehos.Operator.Workload.pool(%{runtime_connection_limit: 20, owner_connection_limit: 5}, :owner)
+      3
+  """
+  @spec pool(
+          %{runtime_connection_limit: pos_integer(), owner_connection_limit: pos_integer()},
+          Binding.role()
+        ) :: pos_integer()
+  def pool(%{runtime_connection_limit: limit}, :app), do: max(1, div(limit, 2) - 2)
+  def pool(%{owner_connection_limit: limit}, :owner), do: max(1, limit - 2)
 
   defp value(name, value), do: %{"name" => name, "value" => value}
 
