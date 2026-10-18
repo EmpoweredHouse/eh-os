@@ -1018,6 +1018,16 @@ defmodule Ehos.Environments do
   @spec given(map()) :: map()
   def given(details), do: Map.new(details, fn {key, value} -> {key, Audit.given(value)} end)
 
+  @doc """
+  Whether `environment` may hold anything of the application `application_id` (D-98): any that
+  is not an ephemeral environment of another application. A binding for the whole application
+  reaches every environment (`Ehos.Authority.contains?/2`), so whatever lists environments in one
+  application's name asks this too (#647).
+  """
+  @spec of_application?(Environment.t(), Ecto.UUID.t()) :: boolean()
+  def of_application?(%Environment{application_id: owner}, application_id),
+    do: owner in [nil, application_id]
+
   @doc "Lists every environment that is not removed, in the order of its name."
   @spec list_environments() :: [Environment.t()]
   def list_environments do

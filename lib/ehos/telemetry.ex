@@ -187,12 +187,16 @@ defmodule Ehos.Telemetry do
   def readable?(scope, %Application{id: id}, %Environment{id: environment_id}),
     do: Authority.allowed?(principal(scope), @capability, {:application, id, environment_id})
 
-  @doc "The environments where `scope` may read `application`'s logs, as the console offers them."
+  @doc """
+  The environments where `scope` may read `application`'s logs, as the console offers them: never
+  another application's ephemeral environment (D-98, #647).
+  """
   @spec readable_environments(Scope.t() | nil, Application.t()) :: [Environment.t()]
   def readable_environments(scope, %Application{id: id}) do
     held = Authority.scopes(principal(scope), @capability)
 
     for environment <- Environments.list_environments(),
+        Environments.of_application?(environment, id),
         Enum.any?(held, &Authority.contains?(&1, {:application, id, environment.id})),
         do: environment
   end
