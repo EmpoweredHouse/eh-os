@@ -1560,6 +1560,7 @@ defmodule Ehos.Deployments do
     held = held(scope)
 
     for environment <- Environments.list_environments(),
+        Environments.of_application?(environment, id),
         Enum.any?(held, &Authority.contains?(&1, {:application, id, environment.id})),
         do: environment
   end

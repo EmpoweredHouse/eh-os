@@ -868,6 +868,7 @@ defmodule Ehos.RoleBindings do
               {application.name, {:application, application.id}}
               | for(
                   environment <- environments,
+                  Environments.of_application?(environment, application.id),
                   do:
                     {"#{application.name} in #{environment.name}",
                      {:application, application.id, environment.id}}

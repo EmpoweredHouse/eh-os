@@ -403,8 +403,9 @@ defmodule Ehos.Applications do
   @doc """
   What the application's page shows, for someone who holds `ehos.application.register` for it or
   in any of its environments: its versions, newest first, each with its roles and their
-  capabilities, and the environments where they hold it, each with the version in force there, or
-  nil.
+  capabilities, and the environments where they hold it that may hold the application (an
+  ephemeral environment of another application never does, D-98), each with the version in force
+  there, or nil.
   """
   @spec overview(Scope.t() | nil, Application.t()) ::
           {:ok,
@@ -446,7 +447,7 @@ defmodule Ehos.Applications do
       # application is never this one's, whatever the binding reaches (D-98, #647).
       environments =
         for environment <- Ehos.Environments.list_environments(),
-            environment.application_id in [nil, application_id],
+            Ehos.Environments.of_application?(environment, application_id),
             Enum.any?(
               held,
               &Authority.contains?(&1, {:application, application_id, environment.id})
@@ -505,10 +506,12 @@ defmodule Ehos.Applications do
 
     with :ok <- authorize_review(scope, application, version_id, environment_id, uuid),
          %ManifestVersion{} = version <- get_version(application, version_id),
-         %Environment{} = environment <- uuid && Ehos.Environments.get_environment(uuid) do
+         %Environment{} = environment <- uuid && Ehos.Environments.get_environment(uuid),
+         # Another application's ephemeral environment is none of this one's (D-98, #647).
+         true <- Ehos.Environments.of_application?(environment, application.id) do
       {:ok, preview(application, version, environment)}
     else
-      nil -> {:error, :not_found}
+      falsy when falsy in [nil, false] -> {:error, :not_found}
       {:error, :forbidden} = refused -> refused
     end
   end
