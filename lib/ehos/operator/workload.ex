@@ -740,7 +740,8 @@ defmodule Ehos.Operator.Workload do
 
   @doc """
   The variables a container of the workload is given (D-56): `role` is `:app` for the serving
-  container and `:owner` for the migration, whose `DATABASE_URL` is the owner's.
+  container and `:owner` for the migration and the seed, whose `DATABASE_URL` and `POOL_SIZE` are
+  the owner's (D-120).
   """
   @spec env(t(), settings(), Binding.role()) :: [map()]
   def env(%__MODULE__{} = workload, settings, role) do
@@ -758,7 +759,7 @@ defmodule Ehos.Operator.Workload do
       ] ++
       database(workload, settings, role) ++
       sign_in_limits(settings) ++
-      client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload)
+      client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload, role)
   end
 
   # D-113: how long a sign-in to an application lasts, in seconds, so the application's own session
@@ -770,11 +771,16 @@ defmodule Ehos.Operator.Workload do
     ]
 
   # D-99: each secret the workload declares, as its name in upper case, from its Secret.
-  defp given_secrets(%__MODULE__{secrets: []}), do: []
+  defp given_secrets(%__MODULE__{secrets: []}, _role), do: []
 
-  defp given_secrets(workload) do
+  # D-120: a declared `pool_size` is the serving container's choice; the owner's containers keep
+  # the pool their role's limit gives, so the one variable is never given twice.
+  defp given_secrets(workload, role) do
     name = secrets_name(workload)
-    for secret <- workload.secrets, do: secret(variable(secret.name), name, variable(secret.name))
+
+    for secret <- workload.secrets,
+        not (role == :owner and variable(secret.name) == "POOL_SIZE"),
+        do: secret(variable(secret.name), name, variable(secret.name))
   end
 
   # D-93: where a workload sends its logs, and its traces when the installation sends them on, over
@@ -859,12 +865,15 @@ defmodule Ehos.Operator.Workload do
   # (`maxSurge: 1`), each with two connections beside its pool, such as Oban's notifier. The
   # owner's, for the migration and the seed, which run one at a time in a pod: one copy, with two
   # beside it; a migration on `Ecto.Migrator.with_repo` keeps the pool that sets. A workload that
-  # declares a secret `pool_size` chose its own, and is given none.
-  defp pool_size(%__MODULE__{secrets: secrets}, settings, role) do
+  # declares a secret `pool_size` chose its serving container's pool, which is then that secret.
+  defp pool_size(%__MODULE__{secrets: secrets}, settings, :app) do
     if Enum.any?(secrets, &(variable(&1.name) == "POOL_SIZE")),
       do: [],
-      else: [value("POOL_SIZE", Integer.to_string(pool(settings, role)))]
+      else: [value("POOL_SIZE", Integer.to_string(pool(settings, :app)))]
   end
+
+  defp pool_size(_workload, settings, :owner),
+    do: [value("POOL_SIZE", Integer.to_string(pool(settings, :owner)))]
 
   @doc """
   The `POOL_SIZE` a container of the workload is given for `role` (D-120): half the runtime role's

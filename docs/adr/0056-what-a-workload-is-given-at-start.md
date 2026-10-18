@@ -90,7 +90,7 @@ the workload starts.
 | `DATABASE_URL` | The runtime role's connection. In the migrate init container, the owner role's |
 | `DATABASE_SCHEMA` | Its schema. The application sets it as the connection's `search_path` and as the prefix of any library that assumes `public`, such as Oban |
 | `DATABASE_CA_CERT_FILE` | The path of the mounted CA of the data resource it is bound to, which the connection verifies ([D-30](0030-distribution-chart-waits-and-encrypts.md)) |
-| `POOL_SIZE` | Its pool, sized to its role's connection limit: for the serving container half the runtime role's, less two (8 with the default 20), so two copies fit during a rollout; for the migration and the seed the owner's, less two (3 with the default 5); at least 1. None when the application declares a secret `pool_size`. Added by [D-120](0120-ehos-gives-a-workload-pool-size-so-that-two-copies-of-it-fit-the-connections-its-runtime-role-may-hold.md) |
+| `POOL_SIZE` | Its pool, sized to its role's connection limit: for the serving container half the runtime role's, less two (8 with the default 20), so two copies fit during a rollout; for the migration and the seed the owner's, less two (3 with the default 5); at least 1. A secret `pool_size` the application declares replaces the serving container's, not the owner's. Added by [D-120](0120-ehos-gives-a-workload-pool-size-so-that-two-copies-of-it-fit-the-connections-its-runtime-role-may-hold.md) |
 
 - The ports are not given, `PORT` included. The workload listens on the ports its `ehos.yaml`
   declares, because the developer chose them. The template configures its endpoints with the same

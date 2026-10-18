@@ -57,8 +57,10 @@ on 18 October 2026.
   `max(1, ownerConnectionLimit - 2)`, 3 with the default 5. A seed is the application's own
   command and may start the whole application; a migration on `Ecto.Migrator.with_repo` keeps the
   pool that function sets.
-- **An application that wants another number** declares a secret `pool_size` (D-99), and EHOS then
-  gives none of its own. It must still fit two copies in the limit. The variable is in D-56's
+- **An application that wants another number** declares a secret `pool_size` (D-99). Its serving
+  container is then given that secret and no number of EHOS's; it must still fit two copies in the
+  runtime limit. The migration and the seed keep the owner's pool, so a value sized for the
+  runtime role never reaches the owner's smaller limit. The variable is in D-56's
   table, so it is visible.
 
 ### Consequences
@@ -76,13 +78,17 @@ on 18 October 2026.
   pool, such as a second listener, brings #648 back. Today only Oban's notifier is known.
 - Bad, because the upgrade that brings this restarts every workload with a database, and so does
   changing either connection limit later: their pods' variables change.
+- Bad, because the owner's pool fills its limit exactly too (3 + 2 = 5): a seed that holds more
+  than two connections beside its pool, or one that overlaps another pod's migration, goes over.
+  A crash loop of that kind ends when the other pod's container exits.
 - Neutral: a runtime limit below 8 gives a pool of 1, and below 6 two copies cannot fit at all.
 
 ### Confirmation
 
 - `test/ehos/operator/workload_test.exs`: the serving container, the migration and the seed are
-  each given `POOL_SIZE` as the formula gives it for their role's limit in the settings, and a
-  workload that declares a secret `pool_size` is given only that.
+  each given `POOL_SIZE` as the formula gives it for their role's limit in the settings; a
+  workload that declares a secret `pool_size` gives its serving container only that, and its
+  migration and seed the owner's pool.
 - On a server, `pg_stat_activity` for `ehos_<app>_<env>_app` shows at most `POOL_SIZE + 2` per
   copy, and a rollout logs no `too_many_connections`.
 

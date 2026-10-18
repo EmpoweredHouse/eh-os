@@ -128,8 +128,7 @@ defmodule Ehos.Operator.WorkloadTest do
              }
     end
 
-    # D-120, #648: two copies during a rollout fit the runtime role's limit; the owner's
-    # migration keeps Ecto.Migrator's own pool.
+    # D-120, #648: two copies during a rollout fit the runtime role's limit.
     test "give the serving container a pool that fits two copies in the runtime role's limit" do
       for {limit, pool} <- [{20, "8"}, {30, "13"}, {6, "1"}, {2, "1"}] do
         deployment = deployment(%{}, settings(%{runtime_connection_limit: limit}))
@@ -148,14 +147,28 @@ defmodule Ehos.Operator.WorkloadTest do
       seed = Enum.find(pod(deployment)["initContainers"], &(&1["name"] == "seed"))
       assert variables(migration(deployment))["POOL_SIZE"] == "3"
       assert variables(seed)["POOL_SIZE"] == "3"
+
+      for {limit, pool} <- [{10, "8"}, {3, "1"}, {1, "1"}] do
+        deployment = deployment(%{}, settings(%{owner_connection_limit: limit}))
+        assert variables(migration(deployment))["POOL_SIZE"] == pool
+      end
     end
 
-    test "give no POOL_SIZE of their own to a workload that declares one as a secret" do
-      deployment = deployment(%{"secrets" => [secret("pool_size", 1)]})
-      variables = container(deployment)["env"]
+    # The secret is sized for the runtime role; the owner's containers keep the owner's pool.
+    test "give the serving container a declared pool_size secret, and the owner's the owner's pool" do
+      deployment =
+        deployment(%{
+          "secrets" => [secret("pool_size", 1)],
+          "seed" => %{"command" => ["/app/bin/seed"]}
+        })
 
-      assert [%{"valueFrom" => %{"secretKeyRef" => _}}] =
-               Enum.filter(variables, &(&1["name"] == "POOL_SIZE"))
+      pool_sizes = fn container -> Enum.filter(container["env"], &(&1["name"] == "POOL_SIZE")) end
+      seed = Enum.find(pod(deployment)["initContainers"], &(&1["name"] == "seed"))
+
+      assert [%{"valueFrom" => %{"secretKeyRef" => _}}] = pool_sizes.(container(deployment))
+
+      for owner <- [migration(deployment), seed],
+          do: assert([%{"value" => "3"}] = pool_sizes.(owner))
     end
 
     test "give the migration the owner's DATABASE_URL and the serving container the runtime role's" do

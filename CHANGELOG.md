@@ -16,7 +16,7 @@ GitHub (`docs/releases.md`).
   while a rollout runs, and the owner's less two for the migration and the seed (3 with the default
   5). Before, a Phoenix application's default pool of 10, with Oban's notifier, made the new copy
   fail part of its connections with `too_many_connections` until the old one stopped. An
-  application that declares a secret `pool_size` is given only that. The upgrade restarts every
+  application that declares a secret `pool_size` gives its serving container that instead. The upgrade restarts every
   workload with a database, and so does a later change of either connection limit (D-120, #648).
 - **Promotions** and `GET /api/v1/promotions` list a promotion that puts another authority in force
   there, an application's first among them, as waiting only for someone who may also register it
