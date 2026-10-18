@@ -897,9 +897,17 @@ defmodule EhosWeb.ApplicationLive do
     params = if is_map(params), do: params, else: %{}
 
     case Applications.review(scope, application, params["version_id"], params["environment_id"]) do
-      {:ok, pending} -> {:noreply, assign(socket, :pending, pending)}
-      {:error, :not_found} -> {:noreply, not_found(socket)}
-      {:error, :forbidden} -> {:noreply, forbidden(socket, "review")}
+      {:ok, pending} ->
+        {:noreply, assign(socket, :pending, pending)}
+
+      {:error, :not_found} ->
+        {:noreply, not_found(socket)}
+
+      {:error, :not_its_environment} ->
+        {:noreply, put_flash(socket, :error, refusal(:not_its_environment))}
+
+      {:error, :forbidden} ->
+        {:noreply, forbidden(socket, "review")}
     end
   end
 

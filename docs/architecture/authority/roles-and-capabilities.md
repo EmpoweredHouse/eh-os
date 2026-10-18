@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-10](../../ADR.md#d-10), [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
+**Records:** [D-10](../../ADR.md#d-10), [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)
 
 <!-- /generated -->
 
@@ -40,7 +40,9 @@ authors a role in the console.
 EHOS declares its own platform roles the same way. Each is a set of platform capabilities meant for
 one kind of work, such as administering one application, running the platform, reading one
 application's logs ([D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)), reading the people directory, or approving promotions as an
-application's **process owner** ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). The administrator of the whole platform holds
+application's **process owner** ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)), or registering an application's authority without administering
+it, which a process owner also needs for a promotion that changes the authority in force
+([D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). The administrator of the whole platform holds
 every platform capability. Setting an application's secrets is a capability of its own, held by
 its administrators and not by the platform operator role ([D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md)). Whoever may deploy to an
 environment still reaches its secrets' values, by deploying a workload that is given them; the

@@ -92,7 +92,8 @@ governance:
     cloudnativepg:
       # -- Create the governance database as a CloudNativePG `Cluster` and connect through the
       # secret CloudNativePG generates for it. The CloudNativePG operator must already be installed:
-      # it is a prerequisite release, not part of this chart (D-30).
+      # it is a prerequisite release, not part of this chart (D-30). The `Cluster` is kept on
+      # uninstall, and when this is turned off on an upgrade: the README says how to delete it.
       enabled: true
       # -- PostgreSQL instances. More than one adds standbys that CloudNativePG fails over to.
       instances: 1

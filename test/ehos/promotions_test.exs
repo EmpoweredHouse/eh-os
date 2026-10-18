@@ -164,13 +164,98 @@ defmodule Ehos.PromotionsTest do
       assert id == promotion.id
     end
 
-    test "withdraws an older request for the same application there", c do
+    test "by the same person for another candidate withdraws their older one there", c do
       older = requested!(c)
-      newer = requested!(c)
+      other = candidate(c, ephemeral(c, "next-#{System.unique_integer([:positive])}"), @later)
+      {:ok, newer} = request(c, nil, other)
 
       assert state(older) == :withdrawn
       assert Repo.reload!(older).reason == "a newer promotion was requested"
       assert state(newer) == :requested
+    end
+
+    # #649: three clicks made three requests, each withdrawing the one before.
+    test "made again for the same candidate is the request already waiting", c do
+      waiting = requested!(c)
+
+      assert {:ok, again} = request(c)
+      assert again.id == waiting.id
+      assert state(waiting) == :requested
+      assert Repo.aggregate(Promotion, :count) == 1
+
+      allowed = events("promotion.request", :allowed)
+      assert length(allowed) == 2
+      assert [%Event{}] = Enum.filter(allowed, & &1.details["already_waiting"])
+    end
+
+    # #649: the approver, who may deploy too, clicked Promote and became the requester.
+    test "does not withdraw someone else's waiting request unless asked to replace it", c do
+      theirs = requested!(c)
+      colleague = person_fixture()
+
+      bind_role(
+        colleague,
+        "ehos.application_administrator",
+        {:application, c.application.id}
+      )
+
+      colleague = Scope.for_person(colleague)
+
+      assert request(c, colleague) == {:error, {:already_requested, theirs.id}}
+      assert state(theirs) == :requested
+
+      assert [%Event{reason: "already_requested", details: %{"waiting" => [id]}}] =
+               events("promotion.request", :refused)
+
+      assert id == theirs.id
+
+      # Replacing another than the one waiting is refused again, naming the one waiting; what is
+      # not an id names none, and is not recorded.
+      for other <- [Ecto.UUID.generate(), "\u0000", %{"id" => theirs.id}] do
+        assert Promotions.request(colleague, "ledger", c.candidate.id, c.production.name,
+                 replace: other
+               ) == {:error, {:already_requested, theirs.id}}
+      end
+
+      assert Enum.all?(
+               events("promotion.request", :refused),
+               &(&1.details["replace"] in [nil] or Ecto.UUID.cast(&1.details["replace"]) != :error)
+             )
+
+      assert {:ok, mine} =
+               Promotions.request(colleague, "ledger", c.candidate.id, c.production.name,
+                 replace: theirs.id
+               )
+
+      assert state(theirs) == :withdrawn
+      assert Repo.reload!(theirs).decided_by_id == colleague.person.id
+      assert state(mine) == :requested
+    end
+
+    test "made again by the same person once production moved past it is a new request", c do
+      older = requested!(c)
+
+      Repo.update_all(from(p in Promotion, where: p.id == ^older.id),
+        set: [in_force_digest: "sha256:" <> String.duplicate("c", 64)]
+      )
+
+      assert {:ok, newer} = request(c)
+      assert newer.id != older.id
+      assert state(older) == :withdrawn
+    end
+
+    test "withdraws, without asking, someone else's request production has moved past", c do
+      theirs = requested!(c)
+
+      Repo.update_all(from(p in Promotion, where: p.id == ^theirs.id),
+        set: [in_force_digest: "sha256:" <> String.duplicate("c", 64)]
+      )
+
+      colleague = person_fixture()
+      bind_role(colleague, "ehos.application_administrator", {:application, c.application.id})
+
+      assert {:ok, _mine} = request(c, Scope.for_person(colleague))
+      assert state(theirs) == :withdrawn
     end
 
     test "is refused to an environment that is not a production one", c do
@@ -355,6 +440,35 @@ defmodule Ehos.PromotionsTest do
         {:application, c.application.id}
       )
 
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+    end
+
+    # #650: /promotions listed it as waiting for the process owner, who could not approve it.
+    test "waits only for someone who may also register it there (D-119)", c do
+      assert Promotions.waiting(c.owner) == []
+
+      bind_role(
+        c.owner_person,
+        "ehos.registrar",
+        {:application, c.application.id, c.production.id}
+      )
+
+      assert [%Promotion{}] = Promotions.waiting(c.owner)
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+    end
+  end
+
+  describe "an approval that changes no authority" do
+    # D-119: what is in force in production already grants what the candidate does.
+    setup c do
+      version = Repo.get!(Ehos.Applications.ManifestVersion, c.candidate.manifest_version_id)
+      {:ok, _} = Applications.activate(c.admin, version, c.production)
+      %{promotion: requested!(c)}
+    end
+
+    test "waits for the process owner alone, who approves it", c do
+      assert [%Promotion{id: id}] = Promotions.waiting(c.owner)
+      assert id == c.promotion.id
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
     end
   end
@@ -565,6 +679,18 @@ defmodule Ehos.PromotionsTest do
                {:application, c.application.id}
              ) == {:error, :escalation}
     end
+
+    # D-119: a process owner who also registers still hands the approval to nobody.
+    test "with ehos.registrar beside it, binds no one", c do
+      bind_role(c.owner_person, "ehos.registrar", {:application, c.application.id})
+
+      assert Ehos.RoleBindings.bind(
+               c.owner,
+               person_fixture().id,
+               "ehos.process_owner",
+               {:application, c.application.id}
+             ) == {:error, :forbidden}
+    end
   end
 
   describe "a review and what waits" do
@@ -659,6 +785,13 @@ defmodule Ehos.PromotionsTest do
         {:application, c.application.id, c.ephemeral.id}
       )
 
+      # The first promotion puts authority in force, so each also registers there (D-119).
+      for {person, at} <- [
+            {c.owner_person, {:application, c.application.id}},
+            {at_production, {:application, c.application.id, c.production.id}}
+          ],
+          do: bind_role(person, "ehos.application_administrator", at)
+
       for scope <- [c.admin, c.owner, Scope.for_person(at_production)],
           do: assert([%Promotion{}] = Promotions.waiting(scope))
 
@@ -668,6 +801,13 @@ defmodule Ehos.PromotionsTest do
 
     test "does not wait for its own requester or deployer, with four eyes", c do
       bind_role(c.developer.person, "ehos.process_owner", {:application, c.application.id})
+
+      bind_role(
+        c.owner_person,
+        "ehos.application_administrator",
+        {:application, c.application.id}
+      )
+
       assert Promotions.waiting(c.developer) == []
       assert [%Promotion{}] = Promotions.waiting(c.owner)
     end

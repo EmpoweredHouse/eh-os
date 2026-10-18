@@ -253,12 +253,11 @@ defmodule Ehos.Applications do
 
     # D-58: and none passes a removal of the environment, which it would come to be named by.
     case Ehos.Environments.lock_current(environment.id) do
-      # D-98: only an ephemeral environment's own application is put in force there.
-      %Environment{application_id: owner} when owner not in [nil, version.application_id] ->
-        {:error, :not_its_environment}
-
-      %Environment{} ->
-        activate_in(person, version, environment, opts)
+      %Environment{} = current ->
+        # D-98: only an ephemeral environment's own application is put in force there.
+        if Ehos.Environments.of_application?(current, version.application_id),
+          do: activate_in(person, version, environment, opts),
+          else: {:error, :not_its_environment}
 
       nil ->
         {:error, :not_found}
@@ -403,8 +402,9 @@ defmodule Ehos.Applications do
   @doc """
   What the application's page shows, for someone who holds `ehos.application.register` for it or
   in any of its environments: its versions, newest first, each with its roles and their
-  capabilities, and the environments where they hold it, each with the version in force there, or
-  nil.
+  capabilities, and the environments where they hold it that may hold the application (an
+  ephemeral environment of another application never does, D-98), each with the version in force
+  there, or nil.
   """
   @spec overview(Scope.t() | nil, Application.t()) ::
           {:ok,
@@ -442,9 +442,11 @@ defmodule Ehos.Applications do
           %{id: version.id, version: version, roles: described_roles(version)}
         end
 
-      # Someone bound in some environments sees only those.
+      # Someone bound in some environments sees only those; an ephemeral environment of another
+      # application is never this one's, whatever the binding reaches (D-98, #647).
       environments =
         for environment <- Ehos.Environments.list_environments(),
+            Ehos.Environments.of_application?(environment, application_id),
             Enum.any?(
               held,
               &Authority.contains?(&1, {:application, application_id, environment.id})
@@ -493,7 +495,7 @@ defmodule Ehos.Applications do
              diff: map(),
              described: described_diff()
            }}
-          | {:error, :forbidden | :not_found}
+          | {:error, :forbidden | :not_found | :not_its_environment}
   def review(scope, %Application{} = application, version_id, environment_id) do
     uuid =
       case Ecto.UUID.cast(environment_id) do
@@ -503,11 +505,29 @@ defmodule Ehos.Applications do
 
     with :ok <- authorize_review(scope, application, version_id, environment_id, uuid),
          %ManifestVersion{} = version <- get_version(application, version_id),
-         %Environment{} = environment <- uuid && Ehos.Environments.get_environment(uuid) do
+         %Environment{} = environment <- uuid && Ehos.Environments.get_environment(uuid),
+         :ok <- its_own_for_review(scope, application, version, environment) do
       {:ok, preview(application, version, environment)}
     else
       nil -> {:error, :not_found}
-      {:error, :forbidden} = refused -> refused
+      {:error, reason} = refused when reason in [:forbidden, :not_its_environment] -> refused
+    end
+  end
+
+  # D-98, #647: another application's ephemeral environment is refused, and recorded, as an
+  # activation there is.
+  defp its_own_for_review(scope, application, version, environment) do
+    if Ehos.Environments.of_application?(environment, application.id) do
+      :ok
+    else
+      _ =
+        Audit.refused(scope, "manifest.review", :not_its_environment,
+          capability: @register,
+          scope: {:application, application.id, environment.id},
+          details: %{"digest" => version.digest}
+        )
+
+      {:error, :not_its_environment}
     end
   end
 
@@ -597,10 +617,12 @@ defmodule Ehos.Applications do
   them: by the application's name, the version's digest and the environment's name. Someone who
   may not review there is refused, and recorded with what they gave, before the version is looked
   up: in that environment, or for the whole application when no environment has that name, which
-  is then not found. An unknown application is told as `versions/2` tells it.
+  is then not found. Another application's ephemeral environment is `:not_its_environment`, as an
+  activation there is (D-98, #647). An unknown application is told as `versions/2` tells it.
   """
   @spec review_named(Scope.t() | nil, String.t(), String.t(), String.t()) ::
-          {:ok, map()} | {:error, :forbidden | :not_found | :no_application}
+          {:ok, map()}
+          | {:error, :forbidden | :not_found | :no_application | :not_its_environment}
   def review_named(scope, name, digest, environment_name)
       when is_binary(name) and is_binary(digest) and is_binary(environment_name) do
     given = %{"application" => name, "digest" => digest, "environment" => environment_name}

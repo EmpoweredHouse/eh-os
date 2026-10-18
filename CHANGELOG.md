@@ -11,6 +11,20 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Promotions** and `GET /api/v1/promotions` list a promotion that puts another authority in force
+  there, an application's first among them, as waiting only for someone who may also register it
+  there (`ehos.application.register`), since approving it needs both (D-119). A new platform role,
+  `ehos.registrar`, holds that capability alone, and the installation guide says to bind it to the
+  process owner as well (#650).
+- **Breaking:** asking for a promotion no longer withdraws, without a word, a request someone else
+  made for the same application and production environment. `POST
+  /api/v1/applications/:name/promotions` refuses it as `already_requested` (409), naming the one
+  waiting as `waiting`, unless `"replace"` names that request by its id. The console's candidate
+  row links the waiting request's review instead of offering **Promote**, so an approver who may
+  also deploy is led to it; asking for another candidate while someone else's request waits shows
+  that request and replaces it only when the person says so. The same person asking again for the
+  same candidate gets the request already waiting (#649).
+
 - **Breaking:** binding `ehos.process_owner` in an environment that is not production is refused as
   `production_only` (422 in EHOS's API), and the console offers it only at an application, in one
   of its production environments or at the whole platform: a promotion only reaches production, so
@@ -18,6 +32,25 @@ GitHub (`docs/releases.md`).
   recorded as EHOS's own `role_binding.unbind`, naming who made it and `because: production_only`.
   A person whose only such binding it was no longer sees the application's promotions, or those
   waiting, which it opened to them (#554).
+
+### Fixed
+
+- Removing an ephemeral environment whose data is dropped never finished on a node with no CPU to
+  spare: the operator started the reclaim Job beside the application, which held the CPU the Job
+  waited for. The application now stops first, and the Job starts once none of its pods is left
+  (#642).
+- An application's page, its logs, `GET /api/v1/applications/:name/versions` and `ehosctl apps
+  show` listed other applications' ephemeral environments to anyone bound for the whole
+  application or at the whole platform, and the role-binding form offered them as scopes. Each now
+  lists the application's own ephemeral environments and the shared ones only, and a review of a
+  version in another application's ephemeral environment is refused as not its environment, and
+  recorded, as an activation there is (#647).
+- `helm uninstall` deleted the governance database, and with it the audit record, every person and
+  every role binding. The chart now keeps its CloudNativePG `Cluster` and the network rule that
+  confines it, as it keeps the data instances; a reinstall under the same release name takes them
+  back and finds the database as it was. Turning `governance.database.cloudnativepg.enabled` off
+  on an upgrade keeps it too, with its network rule and password. The chart's README says how to
+  delete it on purpose (#584).
 
 ### Security
 

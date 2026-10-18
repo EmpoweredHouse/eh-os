@@ -136,6 +136,11 @@ defmodule Ehos.Authority do
     # production environment. No other role but the administrator's holds it, so an application's
     # administrators cannot bind it (D-31's escalation rule): whoever deploys does not approve.
     "ehos.process_owner" => ["ehos.release.approve"],
+    # D-119: registering an application's authority without administering it, for a process owner
+    # who approves a promotion that puts another authority in force. It holds no
+    # `ehos.role_binding.manage`, so with `ehos.process_owner` it still cannot hand the approval to
+    # someone who deploys.
+    "ehos.registrar" => ["ehos.application.register"],
     # D-80: reading the directory without managing it. It holds only at the whole platform.
     "ehos.people_reader" => ["ehos.people.read"]
   }

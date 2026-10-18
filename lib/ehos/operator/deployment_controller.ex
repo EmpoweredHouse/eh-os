@@ -1134,21 +1134,22 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # D-100, D-101: an ephemeral environment's data, dropped before what reaches it goes. First its
-  # entry in the apps Database, so CloudNativePG does not make the schema again; then the schema,
-  # by the reclaim Job as its owner, in the environment's namespace, which waits for this
-  # deployment to go (`Ehos.Operator.EnvironmentController`); then both roles, which CloudNativePG
-  # drops once their objects go with `delete`; then their passwords in ehos-data. Each step is
-  # skipped once done, so a pass that stopped is finished by the next, and the finalizer is held
-  # until all are. The Job is skipped once both roles' objects are gone: they go only after it
-  # succeeded, and it could not log in without their passwords. Only in an environment that says
-  # it is ephemeral, and only a schema no other deployment names: `ehos_<app>_<env>` writes `-` as
-  # `_`, so two bindings can name one schema.
+  # D-100, D-101: an ephemeral environment's data, dropped before what reaches it goes. First the
+  # workload stops (#642); then its entry in the apps Database, so CloudNativePG does not make the
+  # schema again; then the schema, by the reclaim Job as its owner, in the environment's namespace,
+  # which waits for this deployment to go (`Ehos.Operator.EnvironmentController`); then both roles,
+  # which CloudNativePG drops once their objects go with `delete`; then their passwords in
+  # ehos-data. Each step is skipped once done, so a pass that stopped is finished by the next, and
+  # the finalizer is held until all are. The Job is skipped once both roles' objects are gone: they
+  # go only after it succeeded, and it could not log in without their passwords. Only in an
+  # environment that says it is ephemeral, and only a schema no other deployment names:
+  # `ehos_<app>_<env>` writes `-` as `_`, so two bindings can name one schema.
   defp reclaimed(conn, resource) do
     with %Binding{reclaim: true} = binding <- valid_binding(resource),
          :reclaim <- production_kept(conn, binding),
          :ok <- schema_not_shared(conn, binding, resource),
          :ok <- each([:owner, :app], &role_made_to_reclaim(conn, binding, &1)),
+         :ok <- stopped(conn, resource),
          {:ok, settings} <- settings(),
          :ok <- schema_entry_removed(conn, binding),
          :ok <- schema_dropped_unless_roles_gone(conn, binding, settings),
@@ -1161,6 +1162,147 @@ defmodule Ehos.Operator.DeploymentController do
       _nothing_to_drop -> :ok
     end
   end
+
+  # The workload stops before its data goes (#642). A workload still running holds the CPU the
+  # reclaim Job asks for, which on a node with none to spare it never gets, and it would write to a
+  # schema being dropped. Its Deployment is scaled to none and waited for: deleted, it would leave
+  # its ReplicaSets to the garbage collector, still able to make a pod meanwhile. Then nothing
+  # further is done while a pod its selector matches is left, terminating or not; one that stays
+  # terminating on a node that is gone holds the removal until someone force-deletes it, so the
+  # message names it. The Deployment, and what else the workload had made, go after the data
+  # (`removed/3`): the Job needs the owner's password and the network rule to the instance.
+  defp stopped(conn, resource) do
+    case removal(resource) do
+      {:ok, workload, _named} -> workload_stopped(conn, workload)
+      :none -> :ok
+    end
+  end
+
+  # Every Deployment of the workload: the one named after it, and any its labels name, which an
+  # earlier version of EHOS may have named otherwise. Each is scaled to none in the same pass.
+  defp workload_stopped(conn, workload) do
+    with {:ok, deployments} <- deployments_of(conn, workload) do
+      held =
+        deployments
+        |> Enum.map(&scaled_to_none(conn, workload, &1))
+        |> Enum.find(&(&1 != :ok))
+
+      held || pods_gone(conn, workload, deployments)
+    end
+  end
+
+  defp deployments_of(conn, workload) do
+    namespace = Workload.namespace(workload)
+
+    with {:ok, named} <- deployment(conn, workload),
+         {:ok, labelled} <-
+           Kube.impl().list(conn, "apps/v1", "Deployment", namespace, Workload.labels(workload)) do
+      # Listed, a built-in kind carries no kind or apiVersion, which a patch needs.
+      listed =
+        Enum.map(labelled, &Map.merge(%{"apiVersion" => "apps/v1", "kind" => "Deployment"}, &1))
+
+      {:ok, Enum.uniq_by(List.wrap(named) ++ listed, &get_in(&1, ["metadata", "name"]))}
+    else
+      {:error, reason} -> not_stopped(workload, "Deployment", reason)
+    end
+  end
+
+  defp scaled_to_none(_conn, workload, %{"spec" => %{"replicas" => 0}} = current) do
+    if scaled_down?(current),
+      do: :ok,
+      else: stopping(workload, "its replicas are going")
+  end
+
+  defp scaled_to_none(conn, workload, current) do
+    case Kube.impl().merge(conn, current, %{"spec" => %{"replicas" => 0}}) do
+      :ok -> stopping(workload, "it is scaled to none")
+      {:error, reason} -> not_stopped(workload, "Deployment", reason)
+    end
+  end
+
+  # The Deployment's controller has seen the change, and none of its replicas is left.
+  defp scaled_down?(%{"metadata" => metadata} = current) do
+    status = current["status"] || %{}
+
+    (status["observedGeneration"] || 0) >= (metadata["generation"] || 0) and
+      (status["replicas"] || 0) == 0
+  end
+
+  # A pod that has ended (evicted, refused by its node) runs nothing, and its ReplicaSet does not
+  # delete it when scaled to none: only one that may still run holds the data.
+  # By the workload's selector, and by each Deployment's own `matchLabels`, which one its labels
+  # named may hold otherwise; its `matchExpressions` only narrow those, so what they leave out is
+  # waited for too. One that selects by `matchExpressions` alone is not looked into: EHOS never
+  # makes one, and only the operator may label a pod template as the application's. A Job's pod
+  # (the reclaim Job's own, a grants Job) is never the workload's, so it never holds the stop.
+  defp pods_gone(conn, workload, deployments) do
+    namespace = Workload.namespace(workload)
+
+    selectors =
+      Enum.uniq([
+        Workload.selector(workload)
+        | for(
+            deployment <- deployments,
+            match = get_in(deployment, ["spec", "selector", "matchLabels"]),
+            is_map(match) and match != %{},
+            do: match
+          )
+      ])
+
+    case pods_of(conn, namespace, selectors) do
+      {:ok, pods} ->
+        case Enum.reject(pods, &(ended?(&1) or of_a_job?(&1))) do
+          [] -> :ok
+          left -> stopping(workload, pods_left(left, namespace))
+        end
+
+      {:error, reason} ->
+        not_stopped(workload, "Pod", reason)
+    end
+  end
+
+  defp ended?(pod), do: get_in(pod, ["status", "phase"]) in ["Succeeded", "Failed"]
+
+  defp of_a_job?(pod),
+    do: Enum.any?(get_in(pod, ["metadata", "ownerReferences"]) || [], &(&1["kind"] == "Job"))
+
+  defp pods_of(conn, namespace, selectors) do
+    Enum.reduce_while(selectors, {:ok, []}, fn selector, {:ok, found} ->
+      case Kube.impl().list(conn, "v1", "Pod", namespace, selector) do
+        {:ok, pods} ->
+          {:cont, {:ok, Enum.uniq_by(found ++ pods, &get_in(&1, ["metadata", "name"]))}}
+
+        {:error, reason} ->
+          {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  @named_pods 5
+
+  defp pods_left(pods, namespace) do
+    names = Enum.map(pods, &get_in(&1, ["metadata", "name"]))
+    more = length(names) - @named_pods
+    listed = Enum.join(Enum.take(names, @named_pods), ", ")
+    listed = if more > 0, do: "#{listed} and #{more} more", else: listed
+
+    if Enum.any?(pods, &get_in(&1, ["metadata", "deletionTimestamp"])),
+      do:
+        "pods left: #{listed}; one that stays terminating because its node is gone may be " <>
+          "force-deleted once the node is confirmed down (kubectl delete pod --force -n " <>
+          "#{namespace})",
+      else: "pods left: #{listed}"
+  end
+
+  defp stopping(workload, why),
+    do:
+      {:error, "Stopping",
+       "The workload #{workload.application} is stopping before its data is dropped: #{why}."}
+
+  defp not_stopped(workload, kind, reason),
+    do:
+      {:error, "NotReclaimed",
+       "Stopping the workload #{workload.application} (#{kind}): #{describe(reason)}"}
 
   # Only an environment that says it is ephemeral has its data dropped: one that is production,
   # says nothing, or is not found keeps it, whatever the deployment's spec says.
