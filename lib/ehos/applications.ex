@@ -506,14 +506,28 @@ defmodule Ehos.Applications do
     with :ok <- authorize_review(scope, application, version_id, environment_id, uuid),
          %ManifestVersion{} = version <- get_version(application, version_id),
          %Environment{} = environment <- uuid && Ehos.Environments.get_environment(uuid),
-         # Another application's ephemeral environment is refused as an activation there is
-         # (D-98, #647).
-         true <- Ehos.Environments.of_application?(environment, application.id) do
+         :ok <- its_own_for_review(scope, application, version, environment) do
       {:ok, preview(application, version, environment)}
     else
       nil -> {:error, :not_found}
-      false -> {:error, :not_its_environment}
-      {:error, :forbidden} = refused -> refused
+      {:error, reason} = refused when reason in [:forbidden, :not_its_environment] -> refused
+    end
+  end
+
+  # D-98, #647: another application's ephemeral environment is refused, and recorded, as an
+  # activation there is.
+  defp its_own_for_review(scope, application, version, environment) do
+    if Ehos.Environments.of_application?(environment, application.id) do
+      :ok
+    else
+      _ =
+        Audit.refused(scope, "manifest.review", :not_its_environment,
+          capability: @register,
+          scope: {:application, application.id, environment.id},
+          details: %{"digest" => version.digest}
+        )
+
+      {:error, :not_its_environment}
     end
   end
 
