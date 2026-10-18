@@ -927,17 +927,19 @@ defmodule Ehos.Promotions do
             decided_by: label(labels, promotion.decided_by_id)
           }
         end,
-      waiting:
-        for promotion <- waiting do
-          in_force = Applications.version_in_force(application, promotion.environment)
-
-          %{
-            promotion: promotion,
-            requested_by: label(labels, promotion.requested_by_id),
-            stale: (in_force && in_force.digest) != promotion.in_force_digest
-          }
-        end,
+      waiting: Enum.map(waiting, &waiting_one(application, &1, labels)),
       four_eyes: four_eyes?()
+    }
+  end
+
+  # #649: a waiting request, and whether the version in force has moved past it since.
+  defp waiting_one(application, promotion, labels) do
+    in_force = Applications.version_in_force(application, promotion.environment)
+
+    %{
+      promotion: promotion,
+      requested_by: label(labels, promotion.requested_by_id),
+      stale: (in_force && in_force.digest) != promotion.in_force_digest
     }
   end
 
