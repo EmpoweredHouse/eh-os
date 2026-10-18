@@ -8,6 +8,7 @@ defmodule Ehos.ApplicationsTest do
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest, ManifestVersion}
   alias Ehos.Audit.Event
+  alias Ehos.Environments.{Environment, Templates}
 
   @moduletag evidence: "D-32"
 
@@ -265,7 +266,7 @@ defmodule Ehos.ApplicationsTest do
       shared = environment_fixture(%{type: "production"})
 
       {:ok, template} =
-        Ehos.Environments.Templates.create(scope, %{
+        Templates.create(scope, %{
           "name" => "sandbox-#{System.unique_integer([:positive])}"
         })
 
@@ -275,7 +276,7 @@ defmodule Ehos.ApplicationsTest do
           expires = DateTime.utc_now() |> DateTime.add(3600) |> DateTime.truncate(:second)
 
           Repo.update_all(
-            from(e in Ehos.Environments.Environment, where: e.id == ^environment.id),
+            from(e in Environment, where: e.id == ^environment.id),
             set: [application_id: application.id, expires_at: expires, template_id: template.id]
           )
 

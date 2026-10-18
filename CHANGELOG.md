@@ -30,6 +30,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- An application's page, `GET /api/v1/applications/:name/versions` and `ehosctl apps show` listed
+  other applications' ephemeral environments to anyone bound at the whole platform. They list the
+  application's own ephemeral environments and the shared ones only (#647).
 - `helm uninstall` deleted the governance database, and with it the audit record, every person and
   every role binding. The chart now keeps its CloudNativePG `Cluster` and the network rule that
   confines it, as it keeps the data instances; a reinstall under the same release name takes them
