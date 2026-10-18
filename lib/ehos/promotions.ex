@@ -847,6 +847,8 @@ defmodule Ehos.Promotions do
     end
   end
 
+  def waiting(_scope), do: []
+
   # D-52, D-119: approving a promotion that changes the authority in force there is also
   # registering it, as `approvable/1` decides for the review.
   defp may_put_in_force?(person, promotion) do
@@ -855,8 +857,6 @@ defmodule Ehos.Promotions do
     Applications.authority_change(in_force, promotion.authority_digest) == "unchanged" or
       Authority.allowed?(person, @register, at(promotion))
   end
-
-  def waiting(_scope), do: []
 
   # Each scope the approval is held at, as a condition on a promotion.
   defp reached(:platform, _conditions), do: true
