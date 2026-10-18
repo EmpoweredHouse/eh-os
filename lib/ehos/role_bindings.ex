@@ -51,6 +51,7 @@ defmodule Ehos.RoleBindings do
           | :not_in_force
           | :already_bound
           | :platform_only
+          | :production_only
 
   @typedoc """
   A binding as the console lists it: `gone?` when the version in force no longer has its role, and
@@ -304,9 +305,16 @@ defmodule Ehos.RoleBindings do
   defp role_capabilities("ehos." <> _ = role, binding_scope) do
     case Map.fetch(Authority.roles(), role) do
       {:ok, capabilities} ->
-        if binding_scope != :platform and Authority.platform_only?(role),
-          do: {:error, :platform_only},
-          else: {:ok, :platform, capabilities, nil}
+        cond do
+          binding_scope != :platform and Authority.platform_only?(role) ->
+            {:error, :platform_only}
+
+          outside_production?(binding_scope) and Authority.production_only?(role) ->
+            {:error, :production_only}
+
+          true ->
+            {:ok, :platform, capabilities, nil}
+        end
 
       :error ->
         {:error, :unknown_role}
@@ -339,6 +347,12 @@ defmodule Ehos.RoleBindings do
 
   # P-6: an application role is bound in one environment, never at a wider scope.
   defp role_capabilities(_role, _binding_scope), do: {:error, :needs_environment}
+
+  # D-105: one environment that is not production, where approving a promotion holds nothing.
+  defp outside_production?({:application, _application, %Environment{type: type}}),
+    do: type != :production
+
+  defp outside_production?(_binding_scope), do: false
 
   @doc "The part of a role's name before its first dot: `ehos`, or the application it belongs to."
   @spec namespace(String.t()) :: String.t()
@@ -839,7 +853,8 @@ defmodule Ehos.RoleBindings do
 
   @doc """
   The scopes a binder may bind at, each with a label: every scope inside one where they hold
-  `ehos.role_binding.manage`, down to each application × environment.
+  `ehos.role_binding.manage`, down to each application × environment, but for an application in
+  another application's ephemeral environment (D-98, #647).
   """
   @spec scope_options(Scope.t() | nil) :: [{String.t(), Authority.scope()}]
   def scope_options(scope) do
@@ -854,6 +869,7 @@ defmodule Ehos.RoleBindings do
               {application.name, {:application, application.id}}
               | for(
                   environment <- environments,
+                  Environments.of_application?(environment, application.id),
                   do:
                     {"#{application.name} in #{environment.name}",
                      {:application, application.id, environment.id}}

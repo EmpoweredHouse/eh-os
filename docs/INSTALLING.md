@@ -17,7 +17,8 @@ Everything from "Install EHOS" on is the same on any provider
 > shows, and keep an eye on the provider's console for resources left behind.
 
 **Not for a client's data yet.** An installation made this way answers at a trial address, keeps
-its databases only on the server's disk, and sends no mail; see [What it does not do yet](#what-it-does-not-do-yet).
+its databases only on the server's disk, and sends no mail until it is given an SMTP server (step 3);
+see [What it does not do yet](#what-it-does-not-do-yet).
 
 ## What you need
 
@@ -185,6 +186,29 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   - `upgrade` keeps the values it finds unless given others. A change restarts every application;
     a lower idle limit reaches a refresh token at its next renewal.
   - They are the chart's `governance.signIn.absolute` and `idle`.
+- `--smtp-host` and `--mail-from` (`ehosctl` 0.16 and later) give EHOS the SMTP server it sends
+  mail through and the address it sends from
+  ([D-36](adr/0036-mail-over-verified-smtp.md)), so the console's invitations, and the sign-in links
+  people ask for on its login page, arrive by email. Without them it sends none, and says so.
+  - `--smtp-port` is 587 for STARTTLS unless given, 465 for TLS from the first byte; TLS is always
+    on, and the server's certificate and name are verified.
+  - `--smtp-username` is the user it authenticates as. Its password is read from `SMTP_PASSWORD`
+    alone, never an option, and kept in the Secret `ehos-smtp` in `ehos-system`. A new one
+    restarts the governance plane, which reads it when it starts. A later run without it keeps
+    that one, but only for the host and user it was given for.
+  - Any transactional provider that offers SMTP will do (Postmark, Mailgun, Amazon SES, Oracle's
+    Email Delivery, a Google Workspace relay). The sender's domain needs the SPF and DKIM records the
+    provider gives, or the mail is taken for spam. Oracle blocks port 25 out of its servers; 587 and
+    465 are open.
+  - `upgrade` keeps the server it finds unless given other values; `--no-mail` stops sending.
+    Settings made by hand with Helm are not kept or dropped without a word: `--smtp-host` and
+    `--mail-from` replace them.
+  - They are the chart's `governance.mail.from` and `governance.mail.smtp`.
+
+  ```bash
+  SMTP_PASSWORD="$(security find-generic-password -s ehos-smtp -w)" ehosctl upgrade \
+    --installation trial --smtp-host smtp.example.com --smtp-username ehos --mail-from ehos@example.com
+  ```
 
 ## 4 · Invite the first person
 
@@ -198,8 +222,9 @@ signs that person in once, within 15 minutes. The link is a password: open it yo
 paste it anywhere. The first person invited is the platform's administrator. With an `ehosctl`
 older than 0.8.0, `install` printed the `kubectl exec` line this replaces.
 
-Everyone after is invited the same way, or by the administrator in the console's **People**,
-which shows the same kind of link, since the installation sends no mail yet (#250). It is a
+Everyone after is invited by the administrator in the console's **People**. With an SMTP server
+(step 3), EHOS mails the person their link, and nobody else sees it. Without one, **People** shows
+the same kind of link as the command, and the person may also be invited with it. That link is a
 password too: send it to that person alone, in a direct message to an account you know is theirs,
 never in a channel, a ticket or a thread others read. If anyone else may have seen it, invite them
 again: a new invitation ends every earlier link (#446; with an EHOS older than 0.8.0 it did not,
@@ -213,7 +238,9 @@ none, since it would sign in whoever reads it
 ([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).
 
 A person who has joined cannot be invited again from the console. One who forgot their password
-gets a new link from `ehosctl server invite`, with their email, and only from it (#441). Run it
+asks for a sign-in link on the login page, which EHOS mails them when it has an SMTP server;
+without one, they get a new link from `ehosctl server invite`, with their email, and only from it
+(#441). Run it
 only once you know the request comes from them, and send the link as for an invitation.
 
 From here on, every step is also an `ehosctl` command, signed in with `ehosctl login
@@ -271,6 +298,13 @@ the candidate nor whoever asked for the promotion may approve it.
 - **An installation of one person** turns four eyes off when it is installed, with the chart's
   `governance.promotion.fourEyes: false`. Each approval is then recorded as a self-approval.
 - **Otherwise**, invite the process owner (step 4) and bind them.
+
+The application's first promotion puts its roles and capabilities in force in production, as does
+any later one that changes them. Approving such a promotion also needs `ehos.application.register`
+there ([D-119](adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). So bind the process owner `ehos.registrar` as well, the role that holds
+that alone, on the application in production. Until then, **Promotions** does not list the
+promotion as waiting for them; the application's own promotions page still shows it, and its
+review says what is missing.
 
 **1 · Register the application.** In the console, **Applications**, upload the manifest file; or
 `ehosctl apps register` with the same file.
@@ -505,7 +539,6 @@ Each is an issue, and none of it is needed for a trial:
 - **A client's domain and public certificates** instead of sslip.io and the installation's CA (#248).
 - **Backups** of the databases to object storage (#249), and of OpenBao's snapshots, which are taken
   by hand above.
-- **Mail**, so the console invites people itself (#250).
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
 - **`ehosctl` on Windows**: it has no Windows build.
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).

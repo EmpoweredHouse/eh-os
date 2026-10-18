@@ -18,7 +18,7 @@ What changes and where: modules, endpoints, records (`D-xx`), requirements and f
 
 ## In scope
 
-<!-- A change to the console or EHOS's API that a person or an operator uses: its ehosctl part, or the ehos-tools issue for it (docs/ehosctl.md). -->
+<!-- A change to the console or EHOS's API that a person uses: its ehosctl part, or the ehos-tools issue for it (docs/ehosctl.md). -->
 -
 
 ## Out of scope

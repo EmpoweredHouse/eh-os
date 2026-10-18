@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/527), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)
+**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)
 
 **Known gaps:** [G-16](../../ADR.md#g-16), [G-17](../../ADR.md#g-17)
 
@@ -30,14 +30,23 @@ withdrawn.
 1. **Requested** by a person who may deploy the application in that production environment. A
    pipeline and an agent cannot request one. The request names the candidate and the production
    environment and records the digest and the manifest. It is refused, with the reasons, when
-   production would refuse that deployment today, the authority it needs aside. A newer request
-   for the same environment withdraws the older one.
+   production would refuse that deployment today, the authority it needs aside. One request
+   waits per application there. The same person asking again for the same candidate gets the
+   request already waiting. A request someone else made is withdrawn only when the new one names
+   it as the one it replaces, and the console asks first; one of the person's own, or one
+   production has moved past, is withdrawn by the newer request
+   ([#649](https://github.com/EmpoweredHouse/eh-os/issues/649)).
 2. **Approved** by a person holding `ehos.release.approve` in that production environment: the
    process owner role, bound on the application, on that environment or on the whole platform, or
-   the administrator role. Approving decides the deployment to production again, in full: the same digest
+   the administrator role. The process owner role is refused in an environment that is not
+   production, where it would approve nothing
+   ([`Ehos.RoleBindings`](../../../lib/ehos/role_bindings.ex),
+   [#554](https://github.com/EmpoweredHouse/eh-os/issues/554)). Approving decides the deployment to production again, in full: the same digest
    and manifest, the collision checks with what production runs now, production's own secrets. If
    the candidate's authority differs from what production has in force, an application's first
-   promotion included, the approver must also hold `ehos.application.register`. The requester must still be able to deploy.
+   promotion included, the approver must also hold `ehos.application.register`, and such a
+   promotion waits only for someone who holds both
+   ([D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). The requester must still be able to deploy.
 3. **Refused**, with a reason, by the same people; or **withdrawn** by the requester, by anyone who
    may deploy there, or by EHOS when its candidate is no longer running.
 
@@ -55,10 +64,11 @@ is installed; each approval records whether four eyes was on, and whether the ap
 deployer or the requester.
 
 Four eyes counts people, not who wrote the code: a run of a pipeline counts as the person who
-started it. A secret the candidate uses, set in its environment or its environment template by someone else,
-makes them its deployer, so
-the original deployer could then approve it
-([#559](https://github.com/EmpoweredHouse/eh-os/issues/559)).
+started it. A secret the candidate uses, set in its environment or its environment template by
+someone else, rotates the candidate, and the rotation keeps its deployer: whoever set the secret is
+in the setting's record and the rotation's, never the deployer
+([`Ehos.Deployments.rotate/3`](../../../lib/ehos/deployments.ex),
+[the test](../../../test/ehos/promotions_test.exs), [#559](https://github.com/EmpoweredHouse/eh-os/issues/559)).
 
 ## What is not a promotion
 

@@ -42,8 +42,8 @@ internet can reach. This area answers them by linking the areas, not by repeatin
   Nothing contains it yet ([containing it](cross-cutting/governance-plane-containment.md)).
 - **Those who reach as far**: a compromised operator, the three controllers that read every secret
   in the cluster, and the installation administrator.
-- **Losing the server, or uninstalling EHOS.** Nothing backs up EHOS's database or an application's
-  data, OpenBao only by hand, and an uninstall deletes EHOS's database
+- **Losing the server.** Nothing backs up EHOS's database or an application's data, OpenBao only by
+  hand; an uninstall keeps all three, and deleting them after it is a deliberate act
   ([where the state lives](cross-cutting/where-state-lives.md#what-is-lost-with-what)).
 - **A property claimed but not tried.** Most of the nine are tested more narrowly than the test plan
   says, and two hold only in part

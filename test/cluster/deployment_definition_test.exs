@@ -85,6 +85,24 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     )
   end
 
+  # The operator writes the object it was just given (its finalizer, its status), and a replace
+  # sent meanwhile is refused as a conflict before admission sees it: asked again until the answer
+  # is admission's.
+  defp replaced(manifest, dir, attempts \\ 10) do
+    case as_governance("replace", manifest, dir) do
+      {output, status} when status != 0 and attempts > 1 ->
+        if output =~ "the object has been modified" do
+          Process.sleep(500)
+          replaced(manifest, dir, attempts - 1)
+        else
+          {output, status}
+        end
+
+      result ->
+        result
+    end
+  end
+
   defp refused(result, why) do
     {output, status} = result
     assert status != 0, "#{why} was admitted"
@@ -143,7 +161,7 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
           {deployment(application, environment, name, nil), "a binding removed"}
         ] do
       # A replace, since a server-side apply leaves a field another manager owns.
-      assert refused(as_governance("replace", changed, dir), why) =~ "does not move"
+      assert refused(replaced(changed, dir), why) =~ "does not move"
     end
 
     # The ambiguous pair: a-b in c and a in b-c share the object's name and the schema's.

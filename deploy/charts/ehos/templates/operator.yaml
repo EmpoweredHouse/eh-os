@@ -227,8 +227,7 @@ spec:
             {{- end }}
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
-        - name: tmp
-          emptyDir: {}
+        {{- include "ehos.tmpVolume" (dict "resources" .Values.operator.resources "default" "256Mi") | nindent 8 }}
         {{- if $pullSecret }}
         # The kubelet mounts it: the operator's account has no right to Secrets in its namespace.
         - name: pull-credential

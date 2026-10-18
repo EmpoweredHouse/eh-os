@@ -83,4 +83,4 @@ new one, or are invited again.
 | 409 | `not_in_force` | The role is not one of the version in force there |
 | 409 | `last_administrator` | The last `ehos.administrator` of the whole platform, held by someone not disabled, is kept |
 | 422 | `invalid` | A field: `principal` or `role` missing, a field that is not text, an `environment` without its `application` |
-| 422 | `unknown_role`, `platform_only`, `needs_environment`, `wrong_application` | Not a role; a role that holds only at the whole platform; an application's role bound outside one environment; a role of another application than the one named |
+| 422 | `unknown_role`, `platform_only`, `production_only`, `needs_environment`, `wrong_application` | Not a role; a role that holds only at the whole platform; a role that approves only in production (`ehos.process_owner`, D-105) bound in an environment that is not production; an application's role bound outside one environment; a role of another application than the one named |

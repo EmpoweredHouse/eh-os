@@ -440,7 +440,7 @@ defmodule Ehos.Operator.Binding do
       ],
       "volumes" => [
         %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}},
-        %{"name" => "tmp", "emptyDir" => %{}}
+        Environment.tmp_volume(settings)
       ]
     }
 

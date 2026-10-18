@@ -1,9 +1,11 @@
 # EHOS's API and `ehosctl`
 
-`ehosctl` is how a person does from a terminal what the console and EHOS's API let them do
+`ehosctl` has two planes: the governed plane, how a person does from a terminal what the console
+and EHOS's API let them do, and the platform plane, how the installation administrator makes a
+server and installs and upgrades EHOS, which no route of the API offers
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
-To keep the two in step, every route of EHOS's API, `/api/v1`, names here the `ehosctl` command
-that calls it, or the ehos-tools issue that will add one. A test
+To keep the governed plane in step with the API, every route of EHOS's API, `/api/v1`, names here
+the `ehosctl` command that calls it, or the ehos-tools issue that will add one. A test
 (`test/ehos_web/ehosctl_routes_test.exs`) reads this table and the router, and fails when a route
 has no row or a row names no route. So a pull request that adds or changes a route says which
 command uses it, or opens the issue for one in the same session (`AGENTS.md`, "Rules that are easy

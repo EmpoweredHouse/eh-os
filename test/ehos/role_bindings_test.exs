@@ -211,6 +211,31 @@ defmodule Ehos.RoleBindingsTest do
                RoleBindings.bind(c.admin, grace.id, "ehos.people_reader", :platform)
     end
 
+    @tag evidence: "D-105"
+    test "the process owner is bound in an environment only when it is a production one", c do
+      grace = person_fixture()
+      live = environment_fixture(%{type: "production"})
+
+      # #554: in staging it would approve nothing, since a promotion only reaches production.
+      assert RoleBindings.bind(
+               c.admin,
+               grace.id,
+               "ehos.process_owner",
+               {:application, c.app, c.staging}
+             ) ==
+               {:error, :production_only}
+
+      assert %Event{reason: "production_only", details: %{"role" => "ehos.process_owner"}} =
+               Repo.one!(
+                 from e in Event,
+                   where: e.action == "role_binding.bind" and e.subject_id == ^grace.id
+               )
+
+      for scope <- [{:application, c.app, live.id}, {:application, c.app}, :platform] do
+        assert {:ok, _binding} = RoleBindings.bind(c.admin, grace.id, "ehos.process_owner", scope)
+      end
+    end
+
     test "the same binding twice is refused", c do
       grace = person_fixture()
       scope = {:application, c.app, c.staging}

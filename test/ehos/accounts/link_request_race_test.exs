@@ -12,6 +12,8 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
 
   @moduletag evidence: "FM-21"
 
+  setup {Ehos.Unboxed, :global_bindings_lock}
+
   setup do
     [administrator, person] =
       Unboxed.run(fn ->

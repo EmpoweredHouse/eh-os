@@ -13,6 +13,18 @@ defmodule Ehos.Unboxed do
   alias Ecto.Adapters.SQL.Sandbox
   alias Ehos.Repo
 
+  @doc """
+  A setup callback for a module that uses this: role bindings' lock is the installation's one
+  again, as outside the test suite, until the test exits (`Ehos.Authority.lock_bindings/1`). Only
+  a test that is `async: false` may take it, since it changes the application's environment.
+  """
+  def global_bindings_lock(_context) do
+    before = Application.get_env(:ehos, Ehos.Authority, [])
+    Application.put_env(:ehos, Ehos.Authority, Keyword.put(before, :bindings_lock, :global))
+    ExUnit.Callbacks.on_exit(fn -> Application.put_env(:ehos, Ehos.Authority, before) end)
+    :ok
+  end
+
   @doc "Runs `fun` on a connection of its own, outside the sandbox."
   def run(fun), do: Sandbox.unboxed_run(Repo, fun)
 

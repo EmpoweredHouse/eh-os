@@ -9,7 +9,10 @@ defmodule EhosWeb.PromotionController do
     eyes holds. For a holder of `ehos.application.deploy`, `ehos.application.register` or
     `ehos.release.approve` in the application; 403, recorded as `promotion.read`, otherwise;
   - `POST /api/v1/applications/:name/promotions` with `{"candidate": <deployment id>,
-    "environment": <production environment>}` asks for a promotion: 201;
+    "environment": <production environment>}` asks for a promotion: 201. Someone else's request
+    waiting there is withdrawn only when `"replace"` names it; otherwise 409 `already_requested`,
+    with the one waiting as `waiting` (#649). The same person asking again for the same candidate
+    gets the request already waiting;
   - `GET /api/v1/promotions` lists the promotions waiting for the caller's approval, as the
     console's Promotions page does (`Ehos.Promotions.waiting/1`);
   - `GET /api/v1/promotions/:id` is its review, as the console shows it before an approval
@@ -25,8 +28,8 @@ defmodule EhosWeb.PromotionController do
   | --- | --- |
   | 403 | The caller does not hold what the decision needs there (`needs` says which), or is not a person |
   | 404 | No such application, environment, candidate or promotion |
-  | 409 | `not_a_candidate`, `not_production`, `would_be_refused` (with `refusals`), `not_requested`, `candidate_gone`, `self_approval`, `requester_cannot_deploy`, `changed`, or a refusal of production's deployment as `POST /api/v1/deployments` names it (`conflict` for one it does not name) |
-  | 422 | `invalid`: a parameter is missing, a refusal's reason is not text of 1 to 1024 characters, or the candidate's manifest is refused, with its reasons |
+  | 409 | `not_a_candidate`, `not_production`, `already_requested` (with `waiting`), `would_be_refused` (with `refusals`), `not_requested`, `candidate_gone`, `self_approval`, `requester_cannot_deploy`, `changed`, or a refusal of production's deployment as `POST /api/v1/deployments` names it (`conflict` for one it does not name) |
+  | 422 | `invalid`: a parameter is missing, `replace` is not a promotion's id, a refusal's reason is not text of 1 to 1024 characters, or the candidate's manifest is refused, with its reasons |
   | 503 | `secrets_unavailable`: the secret store did not answer, and the manifest declares secrets |
 
   A refusal answers `{"error", "message"}`, `docs/refusals.md`'s code and its sentence; every
@@ -114,8 +117,11 @@ defmodule EhosWeb.PromotionController do
   @doc false
   def create(conn, %{"name" => name} = params) do
     with {:ok, candidate} <- given(params, "candidate"),
-         {:ok, environment} <- given(params, "environment") do
-      case Promotions.request(conn.assigns.current_scope, name, candidate, environment) do
+         {:ok, environment} <- given(params, "environment"),
+         {:ok, replace} <- replace(params) do
+      case Promotions.request(conn.assigns.current_scope, name, candidate, environment,
+             replace: replace
+           ) do
         {:ok, promotion} ->
           conn |> put_status(:created) |> json(%{promotion: promotion(promotion)})
 
@@ -167,6 +173,20 @@ defmodule EhosWeb.PromotionController do
       _missing -> {:error, field}
     end
   end
+
+  # #649: the request someone else made there that this one replaces, by its id.
+  defp replace(params) do
+    case params["replace"] do
+      nil -> {:ok, nil}
+      given -> with :error <- Ecto.UUID.cast(given), do: {:error, :replace}
+    end
+  end
+
+  defp missing(conn, :replace),
+    do:
+      refuse(conn, :unprocessable_entity, :invalid, "replace names a promotion by its id.", %{
+        fields: %{"replace" => ["is not a promotion's id"]}
+      })
 
   defp missing(conn, field),
     do:
@@ -257,6 +277,16 @@ defmodule EhosWeb.PromotionController do
         :service_unavailable,
         :secrets_unavailable,
         "#{capitalised(Promotions.summary(:secrets_unavailable))}. Try again."
+      )
+
+  defp refused(conn, {:already_requested, waiting}),
+    do:
+      refuse(
+        conn,
+        :conflict,
+        :already_requested,
+        "#{capitalised(Promotions.summary(:already_requested))}.",
+        %{waiting: waiting}
       )
 
   defp refused(conn, {:would_be_refused, refusals}),

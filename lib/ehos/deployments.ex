@@ -545,7 +545,10 @@ defmodule Ehos.Deployments do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
 
-    with {:ok, environment} <- held(environment, Cluster.name(name, environment.name)),
+    # D-47: before the deployment's own locks and any role binding is read, so a binding being
+    # removed is waited for and then seen (#553). An approval took it already.
+    with :ok <- Authority.lock_bindings(:shared),
+         {:ok, environment} <- held(environment, Cluster.name(name, environment.name)),
          known = Applications.lock_application({:name, name}),
          at = authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
@@ -624,9 +627,13 @@ defmodule Ehos.Deployments do
   or the environment's own value set where it was given its template's default. A pinned version
   is kept as it is (FM-25). Each is a deployment of its own, recorded as `deployment.rotate` by
   `scope`: the latest in force there, with the same image and manifest and those secrets resolved
-  again, decided under the locks a deployment takes. Nothing is recorded for one that has nothing
-  to move, nor for one whose latest deployment was already given the same and did not stay in
-  force: a value its workload cannot start with is not rolled out again until it is set again.
+  again, decided under the locks a deployment takes. It keeps the deployer of the one it replaces,
+  and the identity that one was deployed through (D-110): `scope` is who rotated it, in its
+  record, never its deployer, so four eyes still knows who put the image there (D-105); the
+  governance plane's own pass names nobody, and the setter is in the setting's record. Nothing is
+  recorded for one that has nothing to move, nor for one whose latest deployment was already given
+  the same and did not stay in force: a value its workload cannot start with is not rolled out
+  again until it is set again.
 
   A setting moves the deployments where it was made, which its setter may manage: the
   environment's, or its template's ephemeral environments'. The decisions are made here; their
@@ -772,7 +779,7 @@ defmodule Ehos.Deployments do
     ]
 
     Audit.decide(scope, "deployment.rotate", entry, fn ->
-      deployment = rotation(scope, latest, spec)
+      deployment = rotation(latest, spec)
       {:ok, deployment, details: %{"deployment_id" => deployment.id}}
     end)
   end
@@ -787,7 +794,7 @@ defmodule Ehos.Deployments do
     )
   end
 
-  defp rotation(scope, latest, spec) do
+  defp rotation(latest, spec) do
     id = Ecto.UUID.generate()
 
     Repo.insert!(%Deployment{
@@ -803,28 +810,12 @@ defmodule Ehos.Deployments do
       object: latest.object,
       state: :pending,
       spec: Map.put(spec, "deployment", id),
-      deployed_by_id: deployed_by(scope, latest, spec),
-      # D-110: the governance plane's own pass keeps the identity a pipeline deployed through; a
-      # person's rotation is that person's, made directly.
-      deployed_through_id: if(is_nil(scope.person), do: latest.deployed_through_id)
+      # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
+      # deployer it replaces, whom four eyes compares an approver with, and the identity a
+      # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
+      deployed_by_id: latest.deployed_by_id,
+      deployed_through_id: latest.deployed_through_id
     })
-  end
-
-  # Whoever set the secret the rotation moves to; the governance plane's own pass names the person
-  # who set the newest version it gives, or else the one who decided the deployment it replaces.
-  defp deployed_by(%Scope{person: %{id: id}}, _latest, _spec), do: id
-
-  defp deployed_by(_scope, latest, spec) do
-    given = for secret <- spec["secrets"] || [], do: secret["versionId"]
-    before = for secret <- latest.spec["secrets"] || [], do: secret["versionId"]
-
-    Repo.one(
-      from v in Ehos.Secrets.Version,
-        where: v.id in ^(given -- before),
-        order_by: [desc: v.inserted_at],
-        limit: 1,
-        select: v.set_by_id
-    ) || latest.deployed_by_id
   end
 
   # D-99: each secret the workload declares, resolved where it is deployed, or the deployment is
@@ -1562,13 +1553,14 @@ defmodule Ehos.Deployments do
   @doc """
   The environments where `scope` may see the application's deployments, in the order of their
   names: those where it holds `ehos.application.deploy` or `ehos.application.register` for the
-  application.
+  application, but for another application's ephemeral environments (D-98, #647).
   """
   @spec visible_environments(Scope.t() | nil, Application.t()) :: [Environment.t()]
   def visible_environments(scope, %Application{id: id}) do
     held = held(scope)
 
     for environment <- Environments.list_environments(),
+        Environments.of_application?(environment, id),
         Enum.any?(held, &Authority.contains?(&1, {:application, id, environment.id})),
         do: environment
   end

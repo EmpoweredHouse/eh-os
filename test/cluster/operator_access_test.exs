@@ -251,19 +251,33 @@ defmodule Ehos.Cluster.OperatorAccessTest do
     assert as(operator, ["-n", managed | apply]) == {:denied, @writes}
   end
 
-  # D-62, #64: `mix ehos.cluster deploy` gives every application's Ingress the local CA's issuer.
+  # D-62, #64: `mix ehos.cluster deploy` gives every application's Ingress the local CA's issuer,
+  # and the chart Traefik's TLS entrypoint alone and HSTS (#578).
   test "an Ingress carries the installation's class and annotations, and sends to its own Service",
        %{operator: operator, managed: managed, name: name, tmp_dir: dir} do
     ingress = ingress("ledger", "ledger.#{name}.ehos.localhost")
+
+    # So each change below is refused for itself, not for an Ingress the policy refuses anyway.
+    assert create_as(operator, managed, ingress, dir) == :allowed
 
     for {change, why} <- [
           {&put_in(&1, ["spec", "ingressClassName"], "nginx"), "another class"},
           {&put_in(&1, ["metadata", "annotations"], %{}), "no annotation"},
           {&put_in(
              &1,
+             ["metadata", "annotations", "traefik.ingress.kubernetes.io/router.priority"],
+             "1000"
+           ), "one more annotation"},
+          {&put_in(
+             &1,
              ["metadata", "annotations", "traefik.ingress.kubernetes.io/router.middlewares"],
              "kube-system-strip@kubernetescrd"
-           ), "one more annotation"},
+           ), "another middleware, without HSTS"},
+          {&put_in(
+             &1,
+             ["metadata", "annotations", "traefik.ingress.kubernetes.io/router.entrypoints"],
+             "web,websecure"
+           ), "served on port 80 too"},
           {&put_in(
              &1,
              ["metadata", "annotations", "cert-manager.io/cluster-issuer"],
@@ -445,7 +459,14 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       "kind" => "Ingress",
       "metadata" => %{
         "name" => name,
-        "annotations" => %{"cert-manager.io/cluster-issuer" => "ehos-local-ca"}
+        # The installer's, and the chart's for addresses on HTTPS alone (#578).
+        "annotations" => %{
+          "cert-manager.io/cluster-issuer" => "ehos-local-ca",
+          "traefik.ingress.kubernetes.io/router.entrypoints" => "websecure",
+          "traefik.ingress.kubernetes.io/router.middlewares" =>
+            "ehos-system-ehos-application-hsts@kubernetescrd",
+          "traefik.ingress.kubernetes.io/router.tls" => "true"
+        }
       },
       "spec" => %{
         "rules" => [%{"host" => host, "http" => %{"paths" => [backend(name)]}}]

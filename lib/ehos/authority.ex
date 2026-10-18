@@ -136,6 +136,11 @@ defmodule Ehos.Authority do
     # production environment. No other role but the administrator's holds it, so an application's
     # administrators cannot bind it (D-31's escalation rule): whoever deploys does not approve.
     "ehos.process_owner" => ["ehos.release.approve"],
+    # D-119: registering an application's authority without administering it, for a process owner
+    # who approves a promotion that puts another authority in force. It holds no
+    # `ehos.role_binding.manage`, so with `ehos.process_owner` it still cannot hand the approval to
+    # someone who deploys.
+    "ehos.registrar" => ["ehos.application.register"],
     # D-80: reading the directory without managing it. It holds only at the whole platform.
     "ehos.people_reader" => ["ehos.people.read"]
   }
@@ -161,6 +166,10 @@ defmodule Ehos.Authority do
 
   # D-80: the roles that hold only at the whole platform, refused anywhere else.
   @platform_only_roles ["ehos.people_reader"]
+
+  # D-105: the roles that approve only in production, refused in one environment that is not
+  # production, where they would approve nothing (#554).
+  @production_only_roles ["ehos.process_owner"]
 
   # The roles that grant each capability, for allowed?/3.
   @roles_granting Map.new(@capability_names, fn capability ->
@@ -222,6 +231,13 @@ defmodule Ehos.Authority do
   @doc "Whether `role` may be bound only at the whole platform (D-80)."
   @spec platform_only?(role()) :: boolean()
   def platform_only?(role), do: role in @platform_only_roles
+
+  @doc """
+  Whether `role` may be bound in one environment only when it is a production one (D-105): at
+  the platform or at an application it holds in each of its production environments.
+  """
+  @spec production_only?(role()) :: boolean()
+  def production_only?(role), do: role in @production_only_roles
 
   @doc """
   Returns `capability` when it is in the catalogue, and raises otherwise, so an action cannot name
@@ -469,19 +485,56 @@ defmodule Ehos.Authority do
   Call it inside a transaction, before reading anything the decision rests on.
 
   A decision that only reads bindings, as a sign-in does, takes it `:shared`: it waits for every
-  change, and changes wait for it, but such decisions do not wait for each other.
+  change, and changes wait for it, but such decisions do not wait for each other: among them
+  sign-in, renewal, terminals, a deployment identity's exchange, requesting, approving, refusing
+  and withdrawing a promotion, deploying, setting and deleting a secret and issuing a credential in
+  the console (#553). Each takes it first in its transaction, before any other lock, as a change
+  does, so neither waits for the other while holding something it needs.
   """
   @spec lock_bindings(:exclusive | :shared) :: :ok
   def lock_bindings(mode \\ :exclusive)
 
-  def lock_bindings(:exclusive) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
-    :ok
-  end
+  # One lock for the installation. The test suite's sandbox keeps each test in a transaction of its
+  # own until it ends, which no other test sees, so there it is one lock per connection
+  # (`config/test.exs`): one lock would order tests that cannot affect each other, and deadlock two
+  # that each decide and then bind. A test outside the sandbox (`Ehos.Unboxed`) sets it back to the
+  # installation's one lock (#553). Only a build compiled so can switch it: a release whose
+  # run-time configuration sets it refuses to boot, and one set after boot is never read, so
+  # nothing at run time turns D-47 off.
+  if Elixir.Application.compile_env(:ehos, [__MODULE__, :bindings_lock]) == :per_connection do
+    def lock_bindings(:exclusive) do
+      _ =
+        if per_connection?(),
+          do: Repo.query!("SELECT pg_advisory_xact_lock($1, pg_backend_pid())", [@bindings_lock]),
+          else: Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
 
-  def lock_bindings(:shared) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock_shared($1)", [@bindings_lock])
-    :ok
+      :ok
+    end
+
+    def lock_bindings(:shared) do
+      _ =
+        if per_connection?(),
+          do:
+            Repo.query!("SELECT pg_advisory_xact_lock_shared($1, pg_backend_pid())", [
+              @bindings_lock
+            ]),
+          else: Repo.query!("SELECT pg_advisory_xact_lock_shared($1)", [@bindings_lock])
+
+      :ok
+    end
+
+    defp per_connection?,
+      do: Elixir.Application.get_env(:ehos, __MODULE__, [])[:bindings_lock] == :per_connection
+  else
+    def lock_bindings(:exclusive) do
+      _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
+      :ok
+    end
+
+    def lock_bindings(:shared) do
+      _ = Repo.query!("SELECT pg_advisory_xact_lock_shared($1)", [@bindings_lock])
+      :ok
+    end
   end
 
   @doc """

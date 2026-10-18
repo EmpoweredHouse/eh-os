@@ -12,6 +12,8 @@ defmodule Ehos.AgentsRaceTest do
 
   @moduletag evidence: "#344"
 
+  setup {Ehos.Unboxed, :global_bindings_lock}
+
   setup do
     {:ok, owner} =
       Unboxed.run(fn ->

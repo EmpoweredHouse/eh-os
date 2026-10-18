@@ -161,6 +161,29 @@ defmodule Ehos.Operator.WorkloadTest do
       assert variables["EHOS_SIGN_IN_IDLE"] == "1209600"
     end
 
+    # #586: every container of the pod writes to the one scratch volume, on the node's disk, at
+    # most the installation's size; the chart's 512Mi unless it says otherwise.
+    test "mount a /tmp of at most the installation's size into every container" do
+      assert %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => "512Mi"}} in pod(deployment())[
+               "volumes"
+             ]
+
+      pod =
+        pod(
+          deployment(
+            %{"seed" => %{"command" => ["/app/bin/seed"]}},
+            settings(%{tmp_size_limit: "1Gi"})
+          )
+        )
+
+      assert %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => "1Gi"}} in pod["volumes"]
+      assert Enum.map(pod["initContainers"], & &1["name"]) == ["migrate", "seed"]
+
+      for container <- pod["initContainers"] ++ pod["containers"] do
+        assert %{"name" => "tmp", "mountPath" => "/tmp"} in container["volumeMounts"]
+      end
+    end
+
     test "name no EHOS_CA_FILE when the installation's CA is not its own, and mount none" do
       deployment = deployment(%{}, settings(%{ehos_ca: false}))
 

@@ -431,8 +431,8 @@ defmodule Ehos.Operator.Workload do
   application's, and the component, so a binding's grants Job, which carries the application's
   label too, is never among them.
   """
-  @spec selector(t()) :: %{String.t() => String.t()}
-  def selector(%__MODULE__{application: application}),
+  @spec selector(names()) :: %{String.t() => String.t()}
+  def selector(%{application: application}),
     do: %{Binding.application_label() => application, @component => "workload"}
 
   @doc """
@@ -873,7 +873,7 @@ defmodule Ehos.Operator.Workload do
 
   # The CAs' certificates are the ConfigMaps trust-manager copies into every environment (D-59).
   defp volumes(workload, settings) do
-    [%{"name" => "tmp", "emptyDir" => %{}}] ++
+    [Environment.tmp_volume(settings)] ++
       if(settings.ehos_ca,
         do: [%{"name" => "ehos-ca", "configMap" => %{"name" => "ehos-ca"}}],
         else: []

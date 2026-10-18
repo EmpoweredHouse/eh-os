@@ -57,9 +57,15 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
 
 ## What is not TLS
 
-Every application's public address also answers plain HTTP on port 80, with no redirect or HSTS
-([#578](https://github.com/EmpoweredHouse/eh-os/issues/578)); the console redirects to HTTPS where TLS
-ends at its own Ingress. TLS ends at the ingress controller.
+Where TLS ends at the installation's own ingress controller, plain HTTP to the console is only
+redirected to HTTPS, and its answers carry HSTS (`EhosWeb.Plugs.ForceSSL`). The same holds for an
+application's public address where that controller is Traefik: the application's route is served on
+the controller's TLS entrypoint alone, and one route on port 80 redirects every name under the
+installation's ([`application-https.yaml`](../../../deploy/charts/ehos/templates/application-https.yaml),
+[#578](https://github.com/EmpoweredHouse/eh-os/issues/578)). With another controller the chart's
+switch for it must be turned off; then, or where TLS ends at a proxy in front, that controller or
+proxy must do both, or the application does. TLS ends at
+the ingress controller.
 From there to each workload and to the console, from a workload
 to the log collector, from the collector and the governance plane to the log store, and from the
 collector to a destination for traces bound inside the cluster over HTTP, traffic is plain HTTP, the

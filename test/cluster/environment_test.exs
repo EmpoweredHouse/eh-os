@@ -72,7 +72,8 @@ defmodule Ehos.Cluster.EnvironmentTest do
   # D-98: the quota and limits the governance plane writes into an ephemeral environment's spec
   # are applied; one above the chart's ceiling is refused by the operator, and nothing is made; a
   # production one naming any is refused by the API server.
-  # Every key the chart's ceiling, production's quota, bounds: the governance plane writes them all.
+  # Every key the chart's ephemeral quota names, which the governance plane writes; the ceiling's
+  # others the operator fills in.
   @within %{
     "pods" => "9",
     "limits.memory" => "1Gi",
@@ -123,7 +124,18 @@ defmodule Ehos.Cluster.EnvironmentTest do
 
     await_ready(within)
     hard = get!(["-n", "ehos-env-#{within}", "resourcequota", "ehos-environment"])["spec"]["hard"]
-    assert hard == @within
+
+    # #586: the disk is bounded by the ceiling's, which the spec leaves out, as the governance plane
+    # writes it; and the limits, which name no ephemeral-storage, are given the chart's for it.
+    assert hard ==
+             Map.merge(@within, %{
+               "requests.ephemeral-storage" => "2Gi",
+               "limits.ephemeral-storage" => "20Gi"
+             })
+
+    assert get!(["-n", "ehos-env-#{within}", "limitrange", "ehos-environment"])["spec"]["limits"]
+           |> hd()
+           |> get_in(["default", "ephemeral-storage"]) == "1Gi"
 
     assert get!(["-n", "ehos-env-#{within}", "limitrange", "ehos-environment"])["spec"]["limits"]
            |> hd()

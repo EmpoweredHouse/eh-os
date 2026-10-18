@@ -3,6 +3,11 @@ The governance database: a CloudNativePG Cluster, whose operator is a prerequisi
 CloudNativePG creates the database and its owner, and a secret `<cluster>-app` holding the
 owner's connection URL, which the migrations use. It also creates the runtime role the server
 connects as, from the password in governance-db-runtime-secret.yaml (D-39).
+
+The Cluster holds the audit record, every person and every role binding, so `helm uninstall` keeps
+it, its volume and its network rule, as it keeps the data instances; CloudNativePG's own secrets
+belong to the Cluster and stay with it. A reinstall under the same release name takes them back.
+Deleting it is a deliberate `kubectl delete` (README, "Uninstalling").
 */ -}}
 {{- with .Values.governance.database.cloudnativepg }}
 {{- if .enabled }}
@@ -11,6 +16,8 @@ kind: Cluster
 metadata:
   name: {{ include "ehos.databaseCluster" $ }}
   namespace: {{ include "ehos.namespace" $ }}
+  annotations:
+    helm.sh/resource-policy: keep
   labels:
     {{- include "ehos.labels" $ | nindent 4 }}
     app.kubernetes.io/component: governance-db
@@ -42,12 +49,15 @@ spec:
 # its migrations, its own instances, and CloudNativePG's operator, and nothing else in the
 # cluster: not an environment's pod, not EHOS's operator, which never connects to a database. The
 # rule is on the database's side, so it holds whatever the connecting pod's own rules are (G-23).
+# Kept with the database, which would otherwise be open to every pod after an uninstall.
 {{- $cnpg := include "ehos.cloudnativepgOperator" $ | fromJson }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ include "ehos.databaseCluster" $ }}
   namespace: {{ include "ehos.namespace" $ }}
+  annotations:
+    helm.sh/resource-policy: keep
   labels:
     {{- include "ehos.labels" $ | nindent 4 }}
     app.kubernetes.io/component: governance-db

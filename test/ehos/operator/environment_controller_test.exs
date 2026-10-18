@@ -101,8 +101,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert [
                {"Namespace", "ehos-env-production"},
                {"RoleBinding", "ehos-operator"},
-               {"ResourceQuota", "ehos-environment"},
-               {"LimitRange", "ehos-environment"} | policies
+               {"LimitRange", "ehos-environment"},
+               {"ResourceQuota", "ehos-environment"} | policies
              ] = made()
 
       assert length(policies) == 4
@@ -120,7 +120,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     defp ephemeral(spec), do: put_in(environment(3, finalizers: [@finalizer]), ["spec"], spec)
 
-    # Every write succeeds; `test` receives the ResourceQuota's and the LimitRange's specs.
+    # Every write succeeds; `test` receives the LimitRange's and the ResourceQuota's specs.
     defp expect_resources(test) do
       KubeMock
       |> expect(:create, 2, fn _conn, _manifest -> :ok end)
@@ -139,9 +139,13 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       limits = [
         %{
           "type" => "Container",
-          "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
-          "default" => %{"memory" => "256Mi"},
-          "max" => %{"memory" => "512Mi"}
+          "defaultRequest" => %{
+            "cpu" => "100m",
+            "memory" => "128Mi",
+            "ephemeral-storage" => "32Mi"
+          },
+          "default" => %{"memory" => "256Mi", "ephemeral-storage" => "256Mi"},
+          "max" => %{"memory" => "512Mi", "ephemeral-storage" => "512Mi"}
         }
       ]
 
@@ -150,7 +154,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         "pods" => "10",
         "limits.memory" => "1Gi",
         "requests.cpu" => "1",
-        "requests.memory" => "512Mi"
+        "requests.memory" => "512Mi",
+        "limits.ephemeral-storage" => "4Gi",
+        "requests.ephemeral-storage" => "512Mi"
       }
 
       result =
@@ -187,8 +193,45 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                            "count/jobs.batch" => "2",
                            "requests.cpu" => "2",
                            "requests.memory" => "4Gi",
-                           "limits.memory" => "8Gi"
+                           "limits.memory" => "8Gi",
+                           "requests.ephemeral-storage" => "2Gi",
+                           "limits.ephemeral-storage" => "20Gi"
                          }
+                       }}
+    end
+
+    # #586: an environment made before the chart bounded ephemeral-storage names none in its
+    # limits, which its quota, filled with the ceiling's, would otherwise refuse every pod for.
+    test "limits that name a resource nowhere get the chart's for it, and keep their own" do
+      expect_resources(self())
+
+      limits = [
+        %{
+          "type" => "Container",
+          "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+          "default" => %{"memory" => "256Mi"},
+          "max" => %{"memory" => "512Mi"}
+        }
+      ]
+
+      spec = %{"type" => "ephemeral", "quota" => %{"pods" => "5"}, "limits" => limits}
+
+      assert %{"status" => "True"} = ready(run(:add, ephemeral(spec)))
+
+      assert_received {"LimitRange",
+                       %{
+                         "limits" => [
+                           %{
+                             "type" => "Container",
+                             "defaultRequest" => %{
+                               "cpu" => "100m",
+                               "memory" => "128Mi",
+                               "ephemeral-storage" => "64Mi"
+                             },
+                             "default" => %{"memory" => "256Mi", "ephemeral-storage" => "1Gi"},
+                             "max" => %{"memory" => "512Mi", "ephemeral-storage" => "1Gi"}
+                           }
+                         ]
                        }}
     end
 
@@ -202,7 +245,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "above the ceiling are refused, and nothing is made" do
       for spec <- [
             %{"type" => "ephemeral", "quota" => %{"pods" => "30"}},
-            %{"type" => "ephemeral", "quota" => %{"requests.storage" => "1Ti"}},
+            %{"type" => "ephemeral", "quota" => %{"limits.ephemeral-storage" => "1Ti"}},
             %{
               "type" => "ephemeral",
               "quota" => %{"limits.memory" => "1Gi"},
@@ -306,11 +349,11 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     |> stub(:apply, fn _conn, manifest ->
       :counters.add(attempts, 1, 1)
 
-      if manifest["kind"] == "ResourceQuota" and :counters.get(attempts, 1) == 1 do
+      if manifest["kind"] == "LimitRange" and :counters.get(attempts, 1) == 1 do
         {:error,
          {:forbidden,
-          ~s(resourcequotas "ehos-environment" is forbidden: User "system:serviceaccount:) <>
-            ~s(ehos-system:ehos-operator" cannot patch resource "resourcequotas")}}
+          ~s(limitranges "ehos-environment" is forbidden: User "system:serviceaccount:) <>
+            ~s(ehos-system:ehos-operator" cannot patch resource "limitranges")}}
       else
         send(test, {:made, manifest["kind"], manifest["metadata"]["name"]})
         :ok
@@ -321,7 +364,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     result = run(:add, environment(1, finalizers: [@finalizer]))
 
     assert %{"status" => "True"} = ready(result)
-    assert {"ResourceQuota", "ehos-environment"} in made()
+    assert {"LimitRange", "ehos-environment"} in made()
   end
 
   test "an admission policy's refusal is final, and is not asked again" do
@@ -340,12 +383,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   test "a write the API server refuses leaves the environment not ready, saying which" do
     KubeMock
     |> expect(:create, 2, fn _conn, _manifest -> :ok end)
-    |> expect(:apply, fn _conn, _quota -> {:error, {:invalid, "spec.hard: Invalid value"}} end)
+    |> expect(:apply, fn _conn, _limits -> {:error, {:invalid, "spec.limits: Invalid value"}} end)
 
     result = run(:modify, environment(2, finalizers: [@finalizer]))
 
     assert %{"status" => "False", "reason" => "NotApplied", "message" => message} = ready(result)
-    assert message == "ResourceQuota ehos-environment: spec.hard: Invalid value"
+    assert message == "LimitRange ehos-environment: spec.limits: Invalid value"
   end
 
   test "a namespace the API server does not create is reported, and nothing else is tried" do

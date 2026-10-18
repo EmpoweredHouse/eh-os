@@ -27,6 +27,7 @@ defmodule Ehos.SecretsLockTest do
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
 
+  setup {Ehos.Unboxed, :global_bindings_lock}
   setup {Req.Test, :set_req_test_to_shared}
 
   setup do

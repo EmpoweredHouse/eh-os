@@ -205,6 +205,18 @@ defmodule Ehos.Operator.BindingTest do
       assert container["resources"]["limits"]["memory"]
     end
 
+    # #586: on the node's disk, a scratch volume bounded by the installation's size, in both Jobs.
+    test "writes to a /tmp of at most the installation's size" do
+      settings = %{settings() | tmp_size_limit: "64Mi"}
+
+      for job <- [Binding.grants_job(@binding, settings), Binding.reclaim_job(@binding, settings)] do
+        spec = job["spec"]["template"]["spec"]
+
+        assert %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => "64Mi"}} in spec["volumes"]
+        assert %{"name" => "tmp", "mountPath" => "/tmp"} in hd(spec["containers"])["volumeMounts"]
+      end
+    end
+
     test "is named within a Job's 63 characters, for an application's longest name" do
       long = %{@binding | application: String.duplicate("a", 63)}
       assert String.length(Binding.job_name(long, settings())) <= 63

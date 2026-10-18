@@ -8,8 +8,8 @@ defmodule Ehos.Operator.Environment do
        every Pod Security label set to `restricted`;
     2. the `RoleBinding` that gives the operator its rights there, through the `ClusterRole` the
        chart names for it, so it reads Secrets there and nowhere else;
-    3. the rest, which it may only write once that binding has taken effect: a `ResourceQuota` and
-       a `LimitRange` from the chart's settings, and the `NetworkPolicy` set: deny everything, then
+    3. the rest, which it may only write once that binding has taken effect: a `LimitRange` and a
+       `ResourceQuota` from the chart's settings, and the `NetworkPolicy` set: deny everything, then
        allow traffic inside the namespace, DNS, and the ingress controller's TLS port, which is how
        a workload fetches EHOS's keys; and, when the installation has one, the pull credential for
        its private registry, copied from the file the chart mounts into the operator (D-55).
@@ -19,7 +19,7 @@ defmodule Ehos.Operator.Environment do
   for its data resources (step 5) are the deployment's and the binding's, not the environment's.
   """
 
-  alias Ehos.Cluster.Quota
+  alias Ehos.Cluster.{Quantity, Quota}
 
   @pull_secret "ehos-pull"
 
@@ -37,7 +37,8 @@ defmodule Ehos.Operator.Environment do
     :issuer,
     :ingress,
     :ehos_ca,
-    :pull_credential
+    :pull_credential,
+    :tmp_size_limit
   ]
   defstruct @enforce_keys ++ [telemetry: nil, ephemeral: nil, sign_in_limits: nil]
 
@@ -70,7 +71,9 @@ defmodule Ehos.Operator.Environment do
       a workload sends OpenTelemetry to and whether it takes `"traces"` (only when the
       installation sends them on), or nil when the installation collects no logs (D-93);
     * `sign_in_limits` — how long a sign-in to an application lasts, `%{absolute: …, idle: …}`
-      in seconds, which every workload is given (D-113); always set by `settings/5`.
+      in seconds, which every workload is given (D-113); always set by `settings/5`;
+    * `tmp_size_limit` — the most a pod the operator makes may write to its `/tmp`, a quantity
+      such as `512Mi`: the `sizeLimit` of a workload's and a grants Job's scratch volume (#586).
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
@@ -88,7 +91,8 @@ defmodule Ehos.Operator.Environment do
           ehos_ca: boolean(),
           pull_credential: Path.t() | nil,
           telemetry: peer() | nil,
-          sign_in_limits: %{absolute: pos_integer(), idle: pos_integer()} | nil
+          sign_in_limits: %{absolute: pos_integer(), idle: pos_integer()} | nil,
+          tmp_size_limit: String.t()
         }
 
   @typedoc "Where some pods run, and the ports an environment's pods may reach them on."
@@ -145,7 +149,9 @@ defmodule Ehos.Operator.Environment do
          {:ok, ehos_ca} <- fetch(map, "ehosCa", &is_boolean/1, "true or false"),
          {:ok, telemetry} <- telemetry(map),
          {:ok, ephemeral} <- ephemeral(map),
-         {:ok, sign_in_limits} <- sign_in_limits(map) do
+         {:ok, sign_in_limits} <- sign_in_limits(map),
+         {:ok, tmp_size_limit} <-
+           fetch(map, "tmpSizeLimit", &size?/1, "a quantity of bytes, such as 512Mi") do
       {:ok,
        %__MODULE__{
          service_account: service_account,
@@ -164,7 +170,8 @@ defmodule Ehos.Operator.Environment do
          pull_credential: opts[:pull_credential],
          telemetry: telemetry,
          ephemeral: ephemeral,
-         sign_in_limits: sign_in_limits
+         sign_in_limits: sign_in_limits,
+         tmp_size_limit: tmp_size_limit
        }}
     end
   end
@@ -186,6 +193,15 @@ defmodule Ehos.Operator.Environment do
   end
 
   defp positive?(value), do: is_integer(value) and value > 0
+
+  # #586: written as the chart writes it, a quantity of at least a byte, so a pod's volume never
+  # asks for nothing or fails the API server's check. In thousandths, as the chart compares it.
+  defp size?(value) do
+    case is_binary(value) && Quantity.millicores(value) do
+      {:ok, thousandths} -> thousandths >= 1000
+      _not_one -> false
+    end
+  end
 
   # D-98: held to the ceiling as the chart and the governance plane hold them.
   defp ephemeral(map) do
@@ -216,11 +232,18 @@ defmodule Ehos.Operator.Environment do
   # Each key the ceiling bounds is held to it, and one the spec leaves out gets the ceiling's
   # value, so no EhosEnvironment drops a bound the chart sets, and a key the chart adds to the
   # ceiling later reaches environments made before it. A key the ceiling no longer names only
-  # narrows the namespace, and is kept.
+  # narrows the namespace, and is kept. A resource the spec's limits name nowhere gets the chart's
+  # ephemeral limits for it, for the same reason: ephemeral-storage (#586) reaches the limits of
+  # environments made before it, which the quota filled with it would refuse otherwise.
   def resources(%{"quota" => quota} = spec, %__MODULE__{ephemeral: ephemeral}) do
     ceiling = ephemeral.ceiling
     quota = Quota.normalized(quota)
-    limits = Quota.normalized_limits(Map.get(spec, "limits", []))
+
+    limits =
+      spec
+      |> Map.get("limits", [])
+      |> Quota.normalized_limits()
+      |> Quota.filled_limits(ephemeral.limits)
 
     with true <- is_map(quota) || {:error, "is not an object of quantities"},
          :ok <- Quota.check(Map.take(quota, Map.keys(ceiling)), ceiling),
@@ -399,17 +422,19 @@ defmodule Ehos.Operator.Environment do
   @spec contents(String.t(), t(), map(), [map()]) :: [map()]
   def contents(name, %__MODULE__{} = settings, quota, limits) do
     [
-      %{
-        "apiVersion" => "v1",
-        "kind" => "ResourceQuota",
-        "metadata" => metadata("ehos-environment", name),
-        "spec" => %{"hard" => quota}
-      },
+      # #586: the limits first, so no pod is made between a quota that bounds a new resource and the
+      # default for it, which the quota would refuse it for.
       %{
         "apiVersion" => "v1",
         "kind" => "LimitRange",
         "metadata" => metadata("ehos-environment", name),
         "spec" => %{"limits" => limits}
+      },
+      %{
+        "apiVersion" => "v1",
+        "kind" => "ResourceQuota",
+        "metadata" => metadata("ehos-environment", name),
+        "spec" => %{"hard" => quota}
       },
       network_policy(name, "ehos-default-deny", %{
         "policyTypes" => ["Ingress", "Egress"]
@@ -445,6 +470,17 @@ defmodule Ehos.Operator.Environment do
       })
     ]
   end
+
+  @doc """
+  The scratch volume every pod the operator makes in an environment mounts at `/tmp`, its root
+  filesystem being read-only: on the node's disk, at most the installation's `tmp_size_limit`
+  (#586). A pod that writes more is evicted, alone; what else it writes, its logs among them, is
+  held by its containers' `ephemeral-storage` limits, which the environment's `LimitRange` gives
+  them. A workload's and a grants Job's take it from here.
+  """
+  @spec tmp_volume(t()) :: map()
+  def tmp_volume(%{tmp_size_limit: size}),
+    do: %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => size}}
 
   @doc "The name of the pull credential's copy in each environment's namespace."
   @spec pull_secret_name() :: String.t()
