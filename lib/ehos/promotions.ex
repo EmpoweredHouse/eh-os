@@ -69,7 +69,7 @@ defmodule Ehos.Promotions do
           | :secrets_unavailable
           | :invalid_reason
           | :requester_cannot_deploy
-          | {:already_requested, Ecto.UUID.t()}
+          | {:already_requested, Ecto.UUID.t() | nil}
           | Deployments.refusal()
 
   @summaries %{
@@ -147,7 +147,12 @@ defmodule Ehos.Promotions do
           {:ok, Promotion.t()} | {:error, refusal()}
   def request(scope, name, candidate_id, environment_name, opts \\ [])
       when is_binary(name) and is_binary(candidate_id) and is_binary(environment_name) do
-    replace = Keyword.get(opts, :replace)
+    # Only an id names a request: anything else replaces nothing, and never reaches the record.
+    replace =
+      case Ecto.UUID.cast(Keyword.get(opts, :replace)) do
+        {:ok, id} -> id
+        :error -> nil
+      end
 
     with {:ok, application} <- application(name),
          {:ok, environment} <- environment(environment_name),
@@ -221,19 +226,29 @@ defmodule Ehos.Promotions do
     end
   end
 
-  defp decide_request(scope, entry, {application, environment, candidate, parsed, at}, replace) do
+  defp decide_request(scope, entry, it, replace, again? \\ false)
+
+  defp decide_request(
+         scope,
+         entry,
+         {application, environment, candidate, parsed, at} = it,
+         replace,
+         again?
+       ) do
     decided =
       Audit.decide(scope, "promotion.request", entry, fn ->
         requested(scope, {application, environment, candidate, parsed, at}, replace)
       end)
 
     case decided do
-      # Named, so the caller can review it and say it is the one they replace.
+      # Named, so the caller can review it and say it is the one they replace. Read after the
+      # decision, it is the one waiting now, which may have replaced the one that refused; one
+      # decided meanwhile leaves none, and the request is made again, once.
       {:error, :already_requested} ->
-        case waiting_there(application, environment) do
-          [waiting | _] -> {:error, {:already_requested, waiting.id}}
-          # Withdrawn meanwhile: asking again finds none.
-          [] -> {:error, {:already_requested, nil}}
+        case {waiting_there(application, environment), again?} do
+          {[waiting | _], _again?} -> {:error, {:already_requested, waiting.id}}
+          {[], false} -> decide_request(scope, entry, it, replace, true)
+          {[], true} -> {:error, {:already_requested, nil}}
         end
 
       # Production changed between the two checks; when it changed back, the record has the reasons.
@@ -296,7 +311,8 @@ defmodule Ehos.Promotions do
       else: {:error, :already_requested, details: %{"waiting" => Enum.map(others, & &1.id)}}
   end
 
-  # D-105, #649: the requests waiting for the application there, read under its lock.
+  # D-105, #649: the requests waiting for the application there; under its lock when a request
+  # decides, and after the decision to name the one waiting.
   defp waiting_there(application, environment) do
     Repo.all(
       from p in Promotion,

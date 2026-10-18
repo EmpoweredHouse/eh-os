@@ -178,8 +178,7 @@ defmodule EhosWeb.PromotionController do
   defp replace(params) do
     case params["replace"] do
       nil -> {:ok, nil}
-      id when is_binary(id) and id != "" -> {:ok, id}
-      _other -> {:error, :replace}
+      given -> with :error <- Ecto.UUID.cast(given), do: {:error, :replace}
     end
   end
 

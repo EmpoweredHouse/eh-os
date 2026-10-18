@@ -68,7 +68,8 @@ A request is refused, 409, when:
   (`would_be_refused`, with `refusals` saying why, as a deployment's preview does);
 - someone else's request waits there, still approvable against the version in force, and the
   call's `"replace"` does not name it (`already_requested`, #649). The answer names it as
-  `waiting`, so the caller can review it (`GET /api/v1/promotions/:id`) and, to withdraw it, ask
+  `waiting` (null in the rare case that it was decided meanwhile and a second attempt met another
+  that was decided too: ask again), so the caller can review it (`GET /api/v1/promotions/:id`) and, to withdraw it, ask
   again with `"replace": <that id>`. Its withdrawal is recorded under the caller. Naming the
   request the caller was shown means a request someone else made meanwhile is never withdrawn by
   mistake.

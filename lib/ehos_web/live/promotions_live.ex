@@ -15,8 +15,9 @@ defmodule EhosWeb.PromotionsLive do
 
   A promotion is reviewed at `?promotion=<id>`: what its approval binds to (the candidate's image
   and manifest digests, and the authority it puts in force against the version in force now), why
-  production would refuse it today, what was not checked, and whether four eyes holds. Approving, refusing with a reason and withdrawing go through `Ehos.Promotions`, which
-  checks and records each, as the API does.
+  production would refuse it today, what was not checked, and whether four eyes holds. Approving,
+  refusing with a reason and withdrawing go through `Ehos.Promotions`, which checks and records
+  each, as the API does.
   """
 
   use EhosWeb, :live_view
@@ -386,7 +387,12 @@ defmodule EhosWeb.PromotionsLive do
 
     case Promotions.review(scope, id, application.id) do
       {:ok, review} ->
-        {:noreply, assign(socket, review: review, reason_form: reason_form(), replacing: nil)}
+        # The notice stays while its own link shows the request it would replace.
+        replacing =
+          if match?(%{waiting: ^id}, socket.assigns.replacing), do: socket.assigns.replacing
+
+        {:noreply,
+         assign(socket, review: review, reason_form: reason_form(), replacing: replacing)}
 
       _other ->
         {:noreply,

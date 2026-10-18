@@ -276,8 +276,12 @@ defmodule EhosWeb.PromotionsLiveTest do
     view |> element("#promote-#{next.id}-#{c.production.name}") |> render_click()
 
     assert has_element?(view, "#replace-request")
-    assert has_element?(view, "#replacing-review-#{theirs.id}")
     assert Repo.reload!(theirs).state == :requested
+
+    # Its own link shows the request it would replace, and the notice stays.
+    view |> element("#replacing-review-#{theirs.id}") |> render_click()
+    assert has_element?(view, "#promotion-review")
+    assert has_element?(view, "#replace-request")
 
     view |> element("#replace") |> render_click()
 

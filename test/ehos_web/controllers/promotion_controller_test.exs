@@ -179,8 +179,10 @@ defmodule EhosWeb.PromotionControllerTest do
       })
     end
 
-    assert %{"error" => "invalid", "fields" => %{"replace" => _}} =
-             json_response(replacing.(true), 422)
+    for wrong <- [true, "yes", 7] do
+      assert %{"error" => "invalid", "fields" => %{"replace" => _}} =
+               json_response(replacing.(wrong), 422)
+    end
 
     assert %{"promotion" => %{"id" => mine, "state" => "requested"}} =
              json_response(replacing.(theirs), 201)

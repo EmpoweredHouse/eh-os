@@ -209,10 +209,18 @@ defmodule Ehos.PromotionsTest do
 
       assert id == theirs.id
 
-      # Replacing another than the one waiting is refused again, naming the one waiting.
-      assert Promotions.request(colleague, "ledger", c.candidate.id, c.production.name,
-               replace: Ecto.UUID.generate()
-             ) == {:error, {:already_requested, theirs.id}}
+      # Replacing another than the one waiting is refused again, naming the one waiting; what is
+      # not an id names none, and is not recorded.
+      for other <- [Ecto.UUID.generate(), "\u0000", %{"id" => theirs.id}] do
+        assert Promotions.request(colleague, "ledger", c.candidate.id, c.production.name,
+                 replace: other
+               ) == {:error, {:already_requested, theirs.id}}
+      end
+
+      assert Enum.all?(
+               events("promotion.request", :refused),
+               &(&1.details["replace"] in [nil] or Ecto.UUID.cast(&1.details["replace"]) != :error)
+             )
 
       assert {:ok, mine} =
                Promotions.request(colleague, "ledger", c.candidate.id, c.production.name,
