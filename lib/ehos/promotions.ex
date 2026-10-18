@@ -37,7 +37,7 @@ defmodule Ehos.Promotions do
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
-  alias Ehos.Applications.{Application, Manifest, ManifestVersion}
+  alias Ehos.Applications.{Application, Manifest, ManifestVersion, VersionInForce}
   alias Ehos.Applications.EhosYaml
   alias Ehos.Audit
   alias Ehos.Authority
@@ -820,7 +820,9 @@ defmodule Ehos.Promotions do
   @doc """
   The promotions waiting for an approval `scope` may give: requested, to a production environment
   where it holds `ehos.release.approve` for the application, oldest first. With four eyes, not
-  those it asked for or whose candidate it deployed.
+  those it asked for or whose candidate it deployed. One that puts another authority in force
+  there, an application's first among them, only where it holds `ehos.application.register` too
+  (D-52, D-119): it waits for someone who may give both.
   """
   @spec waiting(Scope.t() | nil) :: [Promotion.t()]
   def waiting(%Scope{person: %Person{} = person}) do
@@ -838,13 +840,47 @@ defmodule Ehos.Promotions do
             order_by: [asc: p.inserted_at],
             preload: [:application, :environment, candidate: :environment]
 
-        query
-        |> without_own(person, four_eyes?())
-        |> Repo.all()
+        promotions = query |> without_own(person, four_eyes?()) |> Repo.all()
+        in_force = in_force_of(promotions)
+        registers = Authority.scopes(person, @register)
+        Enum.filter(promotions, &may_put_in_force?(&1, in_force, registers))
     end
   end
 
   def waiting(_scope), do: []
+
+  # D-52, D-119: approving a promotion that changes the authority in force there is also
+  # registering it, as `approvable/1` decides for the review. What is in force, and where the
+  # person registers, are each read once for the whole list.
+  defp may_put_in_force?(promotion, in_force, registers) do
+    current = in_force[{promotion.application_id, promotion.environment_id}]
+
+    Applications.authority_change(current, promotion.authority_digest) == "unchanged" or
+      Enum.any?(registers, &Authority.contains?(&1, at(promotion)))
+  end
+
+  defp in_force_of([]), do: %{}
+
+  defp in_force_of(promotions) do
+    pairs = promotions |> Enum.map(&{&1.application_id, &1.environment_id}) |> Enum.uniq()
+
+    condition =
+      Enum.reduce(pairs, false, fn {application_id, environment_id}, conditions ->
+        dynamic(
+          [f],
+          ^conditions or
+            (f.application_id == ^application_id and f.environment_id == ^environment_id)
+        )
+      end)
+
+    Repo.all(
+      from f in VersionInForce,
+        join: v in assoc(f, :manifest_version),
+        where: ^condition,
+        select: {{f.application_id, f.environment_id}, v}
+    )
+    |> Map.new()
+  end
 
   # Each scope the approval is held at, as a condition on a promotion.
   defp reached(:platform, _conditions), do: true

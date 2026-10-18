@@ -178,7 +178,7 @@ concepts:
     area: authority
     title: Roles, capabilities and role bindings
     badge: built
-    records: [D-10, D-15, D-31, D-73, D-82, D-102, D-103, D-105]
+    records: [D-10, D-15, D-31, D-73, D-82, D-102, D-103, D-105, D-119]
     stages: [4]
   credentials-and-keys:
     area: authority
@@ -249,7 +249,7 @@ concepts:
     title: Promotion to production
     badge: built
     interim: true
-    records: [D-105, D-108]
+    records: [D-105, D-108, D-119]
     pulls: [517, 520, 527]
     gaps: [G-16, G-17]
   deployment-identity:

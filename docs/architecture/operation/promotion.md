@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/527), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)
+**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)
 
 **Known gaps:** [G-16](../../ADR.md#g-16), [G-17](../../ADR.md#g-17)
 
@@ -44,7 +44,9 @@ withdrawn.
    [#554](https://github.com/EmpoweredHouse/eh-os/issues/554)). Approving decides the deployment to production again, in full: the same digest
    and manifest, the collision checks with what production runs now, production's own secrets. If
    the candidate's authority differs from what production has in force, an application's first
-   promotion included, the approver must also hold `ehos.application.register`. The requester must still be able to deploy.
+   promotion included, the approver must also hold `ehos.application.register`, and such a
+   promotion waits only for someone who holds both
+   ([D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). The requester must still be able to deploy.
 3. **Refused**, with a reason, by the same people; or **withdrawn** by the requester, by anyone who
    may deploy there, or by EHOS when its candidate is no longer running.
 

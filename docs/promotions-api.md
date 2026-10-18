@@ -40,7 +40,9 @@ serves the specifications its manifest names (D-105, "What stays interim").
 
 - **The process owner.** `ehos.process_owner` holds `ehos.release.approve` alone, bound on an
   application or on an application in one production environment. `ehos.administrator` holds it
-  too. `ehos.application_administrator` does not, and cannot bind it.
+  too. `ehos.application_administrator` does not, and cannot bind it. A promotion that changes the
+  authority in force there also needs `ehos.application.register`, which a process owner gets
+  from `ehos.registrar`, bound on the application in production (D-119).
 - **Four eyes.** Neither the candidate's deployer nor the requester may approve (`self_approval`).
   An installation turns this off only with its chart's `governance.promotion.fourEyes: false`, and
   every approval records whether four eyes held and whether it was a self-approval.
@@ -51,7 +53,7 @@ serves the specifications its manifest names (D-105, "What stays interim").
 | Call | Answer |
 | --- | --- |
 | `GET /api/v1/applications/:name/promotions` | 200 `{"four_eyes", "candidates": [{"id", "environment", "image", "manifest_digest", "authority_digest", "by", "at", "addresses"}], "production": [names], "promotions": [{"id", "state", "candidate_id", "environment", "candidate_environment", "image", "image_digest", "manifest_digest", "authority_digest", "in_force_digest", "reason", "four_eyes", "self_approved", "deployment_id", "requested_by", "decided_by", "decided_at", "inserted_at"}]}`, the 50 newest promotions first |
-| `GET /api/v1/promotions` | 200 `{"promotions": [{…, "application", "environment", "candidate_environment"}]}`: those waiting for the caller's approval, oldest first; with four eyes, not those the caller asked for or whose candidate they deployed |
+| `GET /api/v1/promotions` | 200 `{"promotions": [{…, "application", "environment", "candidate_environment"}]}`: those waiting for the caller's approval, oldest first; with four eyes, not those the caller asked for or whose candidate they deployed; one that puts another authority in force there only when the caller also holds `ehos.application.register` there (D-119) |
 | `GET /api/v1/promotions/:id` | 200 the review an approver reads: `{"promotion", "there", "four_eyes", "self", "may_approve", "may_withdraw", "approvable", "in_force", "changed", "authority", "register", "refusals", "requester_can_deploy", "candidate_active", "diff", "described"}`. Production's side as it is now (`in_force`, `authority`, `diff`, `described`, `refusals`, `requester_can_deploy`) is given only when `there`: the caller holds `ehos.release.approve`, `ehos.application.deploy` or `ehos.application.register` in that production environment; otherwise each is null or empty. The promotion's own record, its `in_force_digest` at the request included, is the application's readers', as the list gives it. `requester_can_deploy` is null once the promotion is decided |
 | `POST /api/v1/applications/:name/promotions` with `{"candidate": <deployment id>, "environment": <production environment>}`, and `"replace": <promotion id>` to withdraw someone else's request waiting there | 201 `{"promotion"}`, `requested`. One request waits per application there: see *What a request checks* |
 | `POST /api/v1/promotions/:id/approve` | 200 `{"promotion", "deployment": {"id", "state", "failure"}}`. The production deployment is decided, its objects written, and it moves as every deployment does (`GET …/deployments`, [deployments-api.md](deployments-api.md)) |
