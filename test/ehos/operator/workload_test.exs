@@ -123,8 +123,20 @@ defmodule Ehos.Operator.WorkloadTest do
                "DATABASE_URL" =>
                  {:secret, %{"name" => "ehos-role-ehos-ledger-production-app", "key" => "uri"}},
                "DATABASE_SCHEMA" => "ehos_ledger_production",
-               "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt"
+               "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt",
+               "POOL_SIZE" => "8"
              }
+    end
+
+    # D-120, #648: two copies during a rollout fit the runtime role's limit; the owner's
+    # migration keeps Ecto.Migrator's own pool.
+    test "give the serving container a pool that fits two copies in the runtime role's limit" do
+      for {limit, pool} <- [{20, "8"}, {30, "13"}, {6, "1"}, {2, "1"}] do
+        deployment = deployment(%{}, settings(%{runtime_connection_limit: limit}))
+
+        assert variables(container(deployment))["POOL_SIZE"] == pool
+        refute Map.has_key?(variables(migration(deployment)), "POOL_SIZE")
+      end
     end
 
     test "give the migration the owner's DATABASE_URL and the serving container the runtime role's" do
@@ -136,8 +148,8 @@ defmodule Ehos.Operator.WorkloadTest do
       assert {:secret, %{"name" => "ehos-role-ehos-ledger-production-app"}} =
                variables(container(deployment))["DATABASE_URL"]
 
-      assert Map.delete(variables(migration(deployment)), "DATABASE_URL") ==
-               Map.delete(variables(container(deployment)), "DATABASE_URL")
+      assert Map.drop(variables(migration(deployment)), ["DATABASE_URL"]) ==
+               Map.drop(variables(container(deployment)), ["DATABASE_URL", "POOL_SIZE"])
     end
 
     test "name no database for a workload that needs none, and no migration runs" do

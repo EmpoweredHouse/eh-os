@@ -756,6 +756,7 @@ defmodule Ehos.Operator.Workload do
         secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
       ] ++
       database(workload.binding, role) ++
+      pool_size(workload.binding, settings, role) ++
       sign_in_limits(settings) ++
       client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload)
   end
@@ -853,6 +854,16 @@ defmodule Ehos.Operator.Workload do
       value("DATABASE_CA_CERT_FILE", @data_ca_dir <> "/ca.crt")
     ]
   end
+
+  # D-120: the serving container's pool, so that two copies during a rollout (`maxSurge: 1`) fit
+  # the connections the runtime role may hold, each with two beside its pool, such as Oban's
+  # notifier. The migration and seed run as the owner, one at a time, on Ecto.Migrator's own pool.
+  defp pool_size(nil, _settings, _role), do: []
+
+  defp pool_size(_binding, %{runtime_connection_limit: limit}, :app),
+    do: [value("POOL_SIZE", Integer.to_string(max(1, div(limit, 2) - 2)))]
+
+  defp pool_size(_binding, _settings, _role), do: []
 
   defp value(name, value), do: %{"name" => name, "value" => value}
 
