@@ -14,8 +14,8 @@ defmodule Ehos.Promotions do
     - the same person asking again for the same candidate, with production as it was, gets the
       request already waiting, and nothing new is made;
     - a request someone else made, still approvable against the version in force, is replaced only
-      with `replace: true`, and is otherwise refused as `:already_requested`, so nobody withdraws
-      another's request without being told;
+      when `replace:` names it, and is otherwise refused as `{:already_requested, id}`, naming the
+      one waiting, so nobody withdraws a request they were not shown;
     - any other waiting request (the person's own, or one the version in force has moved past) is
       withdrawn by the new one.
   - `approve/2`, by a person who holds `ehos.release.approve` there, and `ehos.application.register`
@@ -69,7 +69,7 @@ defmodule Ehos.Promotions do
           | :secrets_unavailable
           | :invalid_reason
           | :requester_cannot_deploy
-          | :already_requested
+          | {:already_requested, Ecto.UUID.t()}
           | Deployments.refusal()
 
   @summaries %{
@@ -97,6 +97,7 @@ defmodule Ehos.Promotions do
   @spec summary(term()) :: String.t()
   def summary(reason) when is_map_key(@summaries, reason), do: @summaries[reason]
   def summary({:would_be_refused, _refusals}), do: @summaries[:would_be_refused]
+  def summary({:already_requested, _waiting}), do: @summaries[:already_requested]
   def summary(reason), do: Deployments.summary(reason)
 
   @doc """
@@ -138,14 +139,15 @@ defmodule Ehos.Promotions do
 
   @doc """
   Asks to promote the candidate `candidate_id` of the application `name` to the production
-  environment `environment_name`, as a decision of `scope`. With `replace: true`, a request
-  someone else made there is withdrawn by this one. See the module's documentation.
+  environment `environment_name`, as a decision of `scope`. With `replace: id`, the request
+  someone else made there, when it is still `id`, is withdrawn by this one. See the module's
+  documentation.
   """
   @spec request(Scope.t() | nil, String.t(), String.t(), String.t(), keyword()) ::
           {:ok, Promotion.t()} | {:error, refusal()}
   def request(scope, name, candidate_id, environment_name, opts \\ [])
       when is_binary(name) and is_binary(candidate_id) and is_binary(environment_name) do
-    replace? = Keyword.get(opts, :replace, false) == true
+    replace = Keyword.get(opts, :replace)
 
     with {:ok, application} <- application(name),
          {:ok, environment} <- environment(environment_name),
@@ -158,7 +160,7 @@ defmodule Ehos.Promotions do
         "environment" => environment.name,
         "candidate_id" => candidate.id,
         "image" => candidate.image,
-        "replace" => replace?
+        "replace" => replace
       }
 
       entry = [capability: @deploy, scope: at, details: details]
@@ -172,7 +174,7 @@ defmodule Ehos.Promotions do
                scope,
                entry,
                {application, environment, candidate, parsed, at},
-               replace?
+               replace
              )
     end
   end
@@ -182,10 +184,10 @@ defmodule Ehos.Promotions do
          scope,
          entry,
          {application, environment, _candidate, parsed, _at} = it,
-         replace?
+         replace
        ) do
     case Deployments.refusals(environment, application, parsed) do
-      [] -> decide_request(scope, entry, it, replace?)
+      [] -> decide_request(scope, entry, it, replace)
       refusals -> would_be_refused(scope, entry, refusals)
     end
   end
@@ -219,13 +221,21 @@ defmodule Ehos.Promotions do
     end
   end
 
-  defp decide_request(scope, entry, {application, environment, candidate, parsed, at}, replace?) do
+  defp decide_request(scope, entry, {application, environment, candidate, parsed, at}, replace) do
     decided =
       Audit.decide(scope, "promotion.request", entry, fn ->
-        requested(scope, {application, environment, candidate, parsed, at}, replace?)
+        requested(scope, {application, environment, candidate, parsed, at}, replace)
       end)
 
     case decided do
+      # Named, so the caller can review it and say it is the one they replace.
+      {:error, :already_requested} ->
+        case waiting_there(application, environment) do
+          [waiting | _] -> {:error, {:already_requested, waiting.id}}
+          # Withdrawn meanwhile: asking again finds none.
+          [] -> {:error, {:already_requested, nil}}
+        end
+
       # Production changed between the two checks; when it changed back, the record has the reasons.
       {:error, :would_be_refused} ->
         case Deployments.refusals(environment, application, parsed) do
@@ -252,7 +262,7 @@ defmodule Ehos.Promotions do
     {:error, {:would_be_refused, refusals}}
   end
 
-  defp requested(scope, {application, environment, candidate, parsed, at}, replace?) do
+  defp requested(scope, {application, environment, candidate, parsed, at}, replace) do
     with :ok <- bindings_held(),
          :ok <- person(scope),
          :ok <- allowed(scope, @deploy, at),
@@ -271,18 +281,19 @@ defmodule Ehos.Promotions do
           {:ok, same, details: %{"promotion_id" => same.id, "already_waiting" => true}}
 
         nil ->
-          replacing(scope, {application, environment, candidate}, waiting, in_force, replace?)
+          replacing(scope, {application, environment, candidate}, waiting, in_force, replace)
       end
     end
   end
 
   # #649: someone else's request that could still be approved is withdrawn only when asked to.
-  defp replacing(scope, it, waiting, in_force, replace?) do
+  defp replacing(scope, it, waiting, in_force, replace) do
     others = Enum.filter(waiting, &others?(&1, scope, in_force && in_force.digest))
 
-    if others != [] and not replace?,
-      do: {:error, :already_requested, details: %{"waiting" => Enum.map(others, & &1.id)}},
-      else: new_request(scope, it, waiting, in_force)
+    # One waits at most (`promotions_one_requested_index`): the one the caller was shown.
+    if Enum.all?(others, &(&1.id == replace)),
+      do: new_request(scope, it, waiting, in_force),
+      else: {:error, :already_requested, details: %{"waiting" => Enum.map(others, & &1.id)}}
   end
 
   # D-105, #649: the requests waiting for the application there, read under its lock.
@@ -601,12 +612,16 @@ defmodule Ehos.Promotions do
     environment, image, digests, who deployed it and the addresses of its public entries;
   - `production`, the production environments it may be promoted to;
   - `promotions`, newest first, at most `limit`, each with who requested and who decided it;
+  - `waiting`, every promotion still requested, at most one per production environment, each with
+    who requested it and whether the version in force has moved past it (`stale`), so the console
+    leads to it however old it is (#649);
   - `four_eyes`, whether the installation keeps deployers from approving.
   """
   @type overview :: %{
           candidates: [map()],
           production: [Environment.t()],
           promotions: [map()],
+          waiting: [map()],
           four_eyes: boolean()
         }
 
@@ -873,10 +888,18 @@ defmodule Ehos.Promotions do
           preload: [:environment, candidate: :environment]
       )
 
+    waiting =
+      Repo.all(
+        from p in Promotion,
+          where: p.application_id == ^application.id and p.state == :requested,
+          preload: [:environment]
+      )
+
     labels =
       candidates
       |> Enum.map(& &1.deployed_by_id)
       |> Enum.concat(Enum.flat_map(promotions, &[&1.requested_by_id, &1.decided_by_id]))
+      |> Enum.concat(Enum.map(waiting, & &1.requested_by_id))
       |> Enum.reject(&is_nil/1)
       |> Accounts.principal_labels()
 
@@ -902,6 +925,16 @@ defmodule Ehos.Promotions do
             promotion: promotion,
             requested_by: label(labels, promotion.requested_by_id),
             decided_by: label(labels, promotion.decided_by_id)
+          }
+        end,
+      waiting:
+        for promotion <- waiting do
+          in_force = Applications.version_in_force(application, promotion.environment)
+
+          %{
+            promotion: promotion,
+            requested_by: label(labels, promotion.requested_by_id),
+            stale: (in_force && in_force.digest) != promotion.in_force_digest
           }
         end,
       four_eyes: four_eyes?()

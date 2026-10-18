@@ -201,7 +201,7 @@ defmodule Ehos.PromotionsTest do
 
       colleague = Scope.for_person(colleague)
 
-      assert request(c, colleague) == {:error, :already_requested}
+      assert request(c, colleague) == {:error, {:already_requested, theirs.id}}
       assert state(theirs) == :requested
 
       assert [%Event{reason: "already_requested", details: %{"waiting" => [id]}}] =
@@ -209,14 +209,31 @@ defmodule Ehos.PromotionsTest do
 
       assert id == theirs.id
 
+      # Replacing another than the one waiting is refused again, naming the one waiting.
+      assert Promotions.request(colleague, "ledger", c.candidate.id, c.production.name,
+               replace: Ecto.UUID.generate()
+             ) == {:error, {:already_requested, theirs.id}}
+
       assert {:ok, mine} =
                Promotions.request(colleague, "ledger", c.candidate.id, c.production.name,
-                 replace: true
+                 replace: theirs.id
                )
 
       assert state(theirs) == :withdrawn
       assert Repo.reload!(theirs).decided_by_id == colleague.person.id
       assert state(mine) == :requested
+    end
+
+    test "made again by the same person once production moved past it is a new request", c do
+      older = requested!(c)
+
+      Repo.update_all(from(p in Promotion, where: p.id == ^older.id),
+        set: [in_force_digest: "sha256:" <> String.duplicate("c", 64)]
+      )
+
+      assert {:ok, newer} = request(c)
+      assert newer.id != older.id
+      assert state(older) == :withdrawn
     end
 
     test "withdraws, without asking, someone else's request production has moved past", c do

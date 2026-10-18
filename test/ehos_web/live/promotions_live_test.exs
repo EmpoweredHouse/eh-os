@@ -290,6 +290,20 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute has_element?(view, "#replace-request")
   end
 
+  test "a waiting request production has moved past is linked beside Promote", c do
+    promotion = promoted(c, c.conn)
+
+    Repo.update_all(from(p in Promotion, where: p.id == ^promotion.id),
+      set: [in_force_digest: "sha256:" <> String.duplicate("c", 64)]
+    )
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#waiting-#{c.candidate.id}-#{c.production.name}")
+    assert has_element?(view, "#promote-#{c.candidate.id}-#{c.production.name}")
+  end
+
   test "a process owner finds Promotions in the navigation", c do
     {:ok, view, _html} = c.conn |> log_in_person(c.owner) |> live(~p"/me")
     assert has_element?(view, "#nav-promotions")

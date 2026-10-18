@@ -11,13 +11,14 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
-- Asking for a promotion no longer withdraws, without a word, a request someone else made for the
-  same application and production environment. The console's candidate row links the waiting
-  request's review instead of offering **Promote**, so an approver who may also deploy is led to
-  it. Asking for another candidate while someone else's request waits shows which one it would
-  withdraw, and replaces it only when the person says so; `POST
-  /api/v1/applications/:name/promotions` refuses it as `already_requested` (409) unless it says
-  `"replace": true`. Asking again for the same candidate gives the request already waiting (#649).
+- **Breaking:** asking for a promotion no longer withdraws, without a word, a request someone else
+  made for the same application and production environment. `POST
+  /api/v1/applications/:name/promotions` refuses it as `already_requested` (409), naming the one
+  waiting as `waiting`, unless `"replace"` names that request by its id. The console's candidate
+  row links the waiting request's review instead of offering **Promote**, so an approver who may
+  also deploy is led to it; asking for another candidate while someone else's request waits shows
+  that request and replaces it only when the person says so. The same person asking again for the
+  same candidate gets the request already waiting (#649).
 
 - **Breaking:** binding `ehos.process_owner` in an environment that is not production is refused as
   `production_only` (422 in EHOS's API), and the console offers it only at an application, in one

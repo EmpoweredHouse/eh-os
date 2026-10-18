@@ -9,11 +9,13 @@ defmodule EhosWeb.PromotionsLive do
   its address, to try it, and "Promote to <environment>" for each production environment where the
   person may deploy. Where a promotion of that candidate already waits, the row links its review
   instead, for anyone who reads the page, so an approver is led to it rather than to a request of
-  their own (#649). Asking while someone else's request waits there is refused until the person
-  says, on a notice that names it, that theirs replaces it. A promotion is reviewed at `?promotion=<id>`: what its approval binds to (the
-  candidate's image and manifest digests, and the authority it puts in force against the version
-  in force now), why production would refuse it today, what was not checked, and whether four eyes
-  holds. Approving, refusing with a reason and withdrawing go through `Ehos.Promotions`, which
+  their own (#649); one the version in force has moved past is linked beside "Promote". Asking
+  while someone else's request waits there is refused until the person says, on a notice that
+  names it, that theirs replaces that one.
+
+  A promotion is reviewed at `?promotion=<id>`: what its approval binds to (the candidate's image
+  and manifest digests, and the authority it puts in force against the version in force now), why
+  production would refuse it today, what was not checked, and whether four eyes holds. Approving, refusing with a reason and withdrawing go through `Ehos.Promotions`, which
   checks and records each, as the API does.
   """
 
@@ -80,27 +82,25 @@ defmodule EhosWeb.PromotionsLive do
             </.link>
           </:col>
           <:col :let={candidate} label="">
-            <%= for environment <- @overview.production do %>
-              <%= case waiting_for(@overview, candidate.deployment.id, environment.id) do %>
-                <% %{} = waiting -> %>
-                  <.link
-                    id={"waiting-#{candidate.deployment.id}-#{environment.name}"}
-                    patch={review_path(@application, waiting.promotion.id)}
-                    class="underline"
-                  >
-                    Review its promotion to {environment.name}
-                  </.link>
-                <% nil -> %>
-                  <.button
-                    :if={environment in @promotable}
-                    id={"promote-#{candidate.deployment.id}-#{environment.name}"}
-                    phx-click="request"
-                    phx-value-candidate={candidate.deployment.id}
-                    phx-value-environment={environment.name}
-                  >
-                    Promote to {environment.name}
-                  </.button>
-              <% end %>
+            <%= for environment <- @overview.production,
+                    waiting <- [waiting_for(@overview, candidate.deployment.id, environment.id)] do %>
+              <.link
+                :if={waiting}
+                id={"waiting-#{candidate.deployment.id}-#{environment.name}"}
+                patch={review_path(@application, waiting.promotion.id)}
+                class="underline"
+              >
+                Review its promotion to {environment.name}
+              </.link>
+              <.button
+                :if={environment in @promotable and (is_nil(waiting) or waiting.stale)}
+                id={"promote-#{candidate.deployment.id}-#{environment.name}"}
+                phx-click="request"
+                phx-value-candidate={candidate.deployment.id}
+                phx-value-environment={environment.name}
+              >
+                Promote to {environment.name}
+              </.button>
             <% end %>
           </:col>
         </.table>
@@ -110,19 +110,18 @@ defmodule EhosWeb.PromotionsLive do
           Asking for this one withdraws theirs.
           <span class="mt-2 flex flex-wrap items-center gap-2">
             <.link
-              :for={waiting <- @replacing.waiting}
-              id={"replacing-review-#{waiting.promotion.id}"}
-              patch={review_path(@application, waiting.promotion.id)}
+              id={"replacing-review-#{@replacing.waiting}"}
+              patch={review_path(@application, @replacing.waiting)}
               class="underline"
             >
-              Review the request by {waiting.requested_by || "someone else"}
+              Review the request by {@replacing.requested_by || "someone else"}
             </.link>
             <.button
               id="replace"
               phx-click="request"
               phx-value-candidate={@replacing.candidate}
               phx-value-environment={@replacing.environment}
-              phx-value-replace="true"
+              phx-value-replace={@replacing.waiting}
             >
               Withdraw it and ask for this one
             </.button>
@@ -387,7 +386,7 @@ defmodule EhosWeb.PromotionsLive do
 
     case Promotions.review(scope, id, application.id) do
       {:ok, review} ->
-        {:noreply, assign(socket, review: review, reason_form: reason_form())}
+        {:noreply, assign(socket, review: review, reason_form: reason_form(), replacing: nil)}
 
       _other ->
         {:noreply,
@@ -397,7 +396,8 @@ defmodule EhosWeb.PromotionsLive do
     end
   end
 
-  def handle_params(_params, _uri, socket), do: {:noreply, assign(socket, :review, nil)}
+  def handle_params(_params, _uri, socket),
+    do: {:noreply, assign(socket, review: nil, replacing: nil)}
 
   @impl true
   def handle_event(
@@ -407,9 +407,9 @@ defmodule EhosWeb.PromotionsLive do
       )
       when is_binary(candidate) and is_binary(environment) do
     %{current_scope: scope, application: application} = socket.assigns
-    replace? = params["replace"] == "true"
+    replace = params["replace"]
 
-    case Promotions.request(scope, application.name, candidate, environment, replace: replace?) do
+    case Promotions.request(scope, application.name, candidate, environment, replace: replace) do
       {:ok, promotion} ->
         {:noreply,
          socket
@@ -421,14 +421,15 @@ defmodule EhosWeb.PromotionsLive do
          |> push_patch(to: review_path(application, promotion.id))
          |> load()}
 
-      {:error, :already_requested} ->
+      {:error, {:already_requested, waiting}} when is_binary(waiting) ->
         socket = load(socket)
 
         {:noreply,
          assign(socket, :replacing, %{
            candidate: candidate,
            environment: environment,
-           waiting: others_waiting(socket.assigns.overview, scope, environment)
+           waiting: waiting,
+           requested_by: requested_by(socket.assigns.overview, waiting)
          })}
 
       {:error, reason} ->
@@ -484,24 +485,20 @@ defmodule EhosWeb.PromotionsLive do
         {:error, _reason} -> nil
       end
 
-    socket |> assign(review: review, reason_form: reason_form()) |> load()
+    socket |> assign(review: review, reason_form: reason_form(), replacing: nil) |> load()
   end
 
   # The promotion of the candidate waiting there, which its row links instead of a new request.
   defp waiting_for(overview, candidate_id, environment_id) do
     Enum.find(
-      overview.promotions,
-      &(&1.promotion.state == :requested and &1.promotion.candidate_id == candidate_id and
+      overview.waiting,
+      &(&1.promotion.candidate_id == candidate_id and
           &1.promotion.environment_id == environment_id)
     )
   end
 
-  defp others_waiting(overview, scope, environment) do
-    Enum.filter(
-      overview.promotions,
-      &(&1.promotion.state == :requested and &1.promotion.environment.name == environment and
-          &1.promotion.requested_by_id != scope.person.id)
-    )
+  defp requested_by(overview, id) do
+    Enum.find_value(overview.waiting, &(&1.promotion.id == id && &1.requested_by))
   end
 
   defp review_path(application, id),

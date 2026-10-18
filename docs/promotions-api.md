@@ -53,7 +53,7 @@ serves the specifications its manifest names (D-105, "What stays interim").
 | `GET /api/v1/applications/:name/promotions` | 200 `{"four_eyes", "candidates": [{"id", "environment", "image", "manifest_digest", "authority_digest", "by", "at", "addresses"}], "production": [names], "promotions": [{"id", "state", "candidate_id", "environment", "candidate_environment", "image", "image_digest", "manifest_digest", "authority_digest", "in_force_digest", "reason", "four_eyes", "self_approved", "deployment_id", "requested_by", "decided_by", "decided_at", "inserted_at"}]}`, the 50 newest promotions first |
 | `GET /api/v1/promotions` | 200 `{"promotions": [{…, "application", "environment", "candidate_environment"}]}`: those waiting for the caller's approval, oldest first; with four eyes, not those the caller asked for or whose candidate they deployed |
 | `GET /api/v1/promotions/:id` | 200 the review an approver reads: `{"promotion", "there", "four_eyes", "self", "may_approve", "may_withdraw", "approvable", "in_force", "changed", "authority", "register", "refusals", "requester_can_deploy", "candidate_active", "diff", "described"}`. Production's side as it is now (`in_force`, `authority`, `diff`, `described`, `refusals`, `requester_can_deploy`) is given only when `there`: the caller holds `ehos.release.approve`, `ehos.application.deploy` or `ehos.application.register` in that production environment; otherwise each is null or empty. The promotion's own record, its `in_force_digest` at the request included, is the application's readers', as the list gives it. `requester_can_deploy` is null once the promotion is decided |
-| `POST /api/v1/applications/:name/promotions` with `{"candidate": <deployment id>, "environment": <production environment>}`, and `"replace": true` to withdraw someone else's waiting request | 201 `{"promotion"}`, `requested`. One request waits per application there: see *What a request checks* |
+| `POST /api/v1/applications/:name/promotions` with `{"candidate": <deployment id>, "environment": <production environment>}`, and `"replace": <promotion id>` to withdraw someone else's request waiting there | 201 `{"promotion"}`, `requested`. One request waits per application there: see *What a request checks* |
 | `POST /api/v1/promotions/:id/approve` | 200 `{"promotion", "deployment": {"id", "state", "failure"}}`. The production deployment is decided, its objects written, and it moves as every deployment does (`GET …/deployments`, [deployments-api.md](deployments-api.md)) |
 | `POST /api/v1/promotions/:id/refuse` with `{"reason"}` | 200 `{"promotion"}`, `refused`, with the reason, 1 to 1024 characters, which is required |
 | `POST /api/v1/promotions/:id/withdraw` | 200 `{"promotion"}`, `withdrawn` |
@@ -67,16 +67,19 @@ A request is refused, 409, when:
 - production's deployment would be refused today, for anything but the authority it needs
   (`would_be_refused`, with `refusals` saying why, as a deployment's preview does);
 - someone else's request waits there, still approvable against the version in force, and the
-  call does not say `"replace": true` (`already_requested`, #649). Listing the application's
-  promotions shows it; replacing it withdraws it, recorded under the caller.
+  call's `"replace"` does not name it (`already_requested`, #649). The answer names it as
+  `waiting`, so the caller can review it (`GET /api/v1/promotions/:id`) and, to withdraw it, ask
+  again with `"replace": <that id>`. Its withdrawal is recorded under the caller. Naming the
+  request the caller was shown means a request someone else made meanwhile is never withdrawn by
+  mistake.
 
 One request waits per application there:
 
-- asking again for the same candidate, while production is as it was, answers with the request
-  already waiting, and makes no new one;
+- the same person asking again for the same candidate, while production is as it was, gets the
+  request already waiting (201, the same `id`), and no new one is made;
 - the caller's own older request, or one production has moved past since (it would be refused as
   `changed`), is withdrawn by the new one;
-- `replace` is `true` or `false`; anything else is refused, 422, as `invalid`.
+- `replace`, when given, is a promotion's id; anything else is refused, 422, as `invalid`.
 
 It keeps:
 

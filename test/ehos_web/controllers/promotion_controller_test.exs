@@ -155,7 +155,7 @@ defmodule EhosWeb.PromotionControllerTest do
   end
 
   # #649: someone else's waiting request is withdrawn only when the caller says so.
-  test "someone else's waiting request is replaced only with replace: true", c do
+  test "someone else's waiting request is replaced only when replace names it", c do
     %{"promotion" => %{"id" => theirs}} = json_response(request(build_conn(), c), 201)
 
     colleague = person_fixture()
@@ -166,7 +166,7 @@ defmodule EhosWeb.PromotionControllerTest do
       {:application, c.ephemeral.application_id}
     )
 
-    assert %{"error" => "already_requested"} =
+    assert %{"error" => "already_requested", "waiting" => ^theirs} =
              json_response(request(build_conn(), c, colleague), 409)
 
     replacing = fn replace ->
@@ -180,10 +180,10 @@ defmodule EhosWeb.PromotionControllerTest do
     end
 
     assert %{"error" => "invalid", "fields" => %{"replace" => _}} =
-             json_response(replacing.("yes"), 422)
+             json_response(replacing.(true), 422)
 
     assert %{"promotion" => %{"id" => mine, "state" => "requested"}} =
-             json_response(replacing.(true), 201)
+             json_response(replacing.(theirs), 201)
 
     assert mine != theirs
     assert Repo.get!(Ehos.Promotions.Promotion, theirs).state == :withdrawn
