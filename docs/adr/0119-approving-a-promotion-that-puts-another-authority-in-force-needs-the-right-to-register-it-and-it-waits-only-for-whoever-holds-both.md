@@ -62,8 +62,8 @@ whoever may only approve code could extend authority by promoting it. The user c
   whose process owner approves a first promotion binds them `ehos.registrar` as well, on the
   application in production, which is all the approval needs; on the whole application it also
   lets them register and activate versions in every other environment. `docs/INSTALLING.md` says
-  so, and so does the generated `DEVELOPMENT.md`
-  ([EmpoweredHouse/ehos-tools#297](https://github.com/EmpoweredHouse/ehos-tools/issues/297)). It is not
+  so. The `DEVELOPMENT.md` that `ehosctl init` generates does not yet, which is
+  [EmpoweredHouse/ehos-tools#297](https://github.com/EmpoweredHouse/ehos-tools/issues/297). It is not
   `ehos.application_administrator`, which also holds `ehos.role_binding.manage`: with
   `ehos.release.approve` beside it, a process owner would pass D-31's rule for binding
   `ehos.process_owner`, and could hand the approval to whoever deploys, which D-105's narrow role
