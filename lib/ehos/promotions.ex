@@ -264,23 +264,25 @@ defmodule Ehos.Promotions do
          {:ok, candidate} <- candidate(application, candidate.id, :locked),
          :ok <- would_be_allowed(environment, application, parsed) do
       in_force = Applications.version_in_force(application, environment)
-      in_force_digest = in_force && in_force.digest
       waiting = waiting_there(application, environment)
 
-      case Enum.find(waiting, &again?(&1, scope, candidate, in_force_digest)) do
+      case Enum.find(waiting, &again?(&1, scope, candidate, in_force && in_force.digest)) do
         %Promotion{} = same ->
           {:ok, same, details: %{"promotion_id" => same.id, "already_waiting" => true}}
 
         nil ->
-          others = Enum.filter(waiting, &others?(&1, scope, in_force_digest))
-
-          if others != [] and not replace? do
-            {:error, :already_requested, details: %{"waiting" => Enum.map(others, & &1.id)}}
-          else
-            new_request(scope, {application, environment, candidate}, waiting, in_force)
-          end
+          replacing(scope, {application, environment, candidate}, waiting, in_force, replace?)
       end
     end
+  end
+
+  # #649: someone else's request that could still be approved is withdrawn only when asked to.
+  defp replacing(scope, it, waiting, in_force, replace?) do
+    others = Enum.filter(waiting, &others?(&1, scope, in_force && in_force.digest))
+
+    if others != [] and not replace?,
+      do: {:error, :already_requested, details: %{"waiting" => Enum.map(others, & &1.id)}},
+      else: new_request(scope, it, waiting, in_force)
   end
 
   # D-105, #649: the requests waiting for the application there, read under its lock.
