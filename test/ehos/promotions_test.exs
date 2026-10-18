@@ -449,11 +449,27 @@ defmodule Ehos.PromotionsTest do
 
       bind_role(
         c.owner_person,
-        "ehos.application_administrator",
+        "ehos.registrar",
         {:application, c.application.id, c.production.id}
       )
 
       assert [%Promotion{}] = Promotions.waiting(c.owner)
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+    end
+  end
+
+  describe "an approval that changes no authority" do
+    # D-119: what is in force in production already grants what the candidate does.
+    setup c do
+      version = Repo.get!(Ehos.Applications.ManifestVersion, c.candidate.manifest_version_id)
+      {:ok, _} = Applications.activate(c.admin, version, c.production)
+      %{promotion: requested!(c)}
+    end
+
+    test "waits for the process owner alone, who approves it", c do
+      assert [%Promotion{id: id}] = Promotions.waiting(c.owner)
+      assert id == c.promotion.id
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
     end
   end
 

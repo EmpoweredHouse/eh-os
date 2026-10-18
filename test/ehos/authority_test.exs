@@ -94,6 +94,9 @@ defmodule Ehos.AuthorityTest do
       # D-102: an application's logs are read through a role bound for that alone.
       assert roles["ehos.log_reader"] == ["ehos.telemetry.read"]
 
+      # D-119: registering an application's authority without administering it.
+      assert roles["ehos.registrar"] == ["ehos.application.register"]
+
       # D-103: setting an application's secrets is apart from deploying it and running the platform.
       for role <- ~w(ehos.platform_operator ehos.log_reader ehos.people_reader),
           do: refute("ehos.secret.manage" in roles[role], role)

@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-10-18
 decision-makers: [Emil]
-consulted: [D-52, D-105, "#650", "#594"]
+consulted: [D-31, D-52, D-105, "#650", "#594"]
 ---
 
 # D-119 · Approving a promotion that puts another authority in force needs the right to register it, and such a promotion waits only for whoever holds both
@@ -58,10 +58,13 @@ whoever may only approve code could extend authority by promoting it. The user c
   `GET /api/v1/promotions`) lists a requested promotion that changes the authority in force there
   only to someone who also holds `ehos.application.register` there. To anyone else it is not
   waiting for them. The review page still says why, as it did.
-- **What to bind.** An installation whose process owner approves a first promotion binds them
-  `ehos.application_administrator` as well, or another role that holds
-  `ehos.application.register`, on the application or on it in production. `docs/INSTALLING.md`
-  says so. So does the generated `DEVELOPMENT.md` ([EmpoweredHouse/ehos-tools#297](https://github.com/EmpoweredHouse/ehos-tools/issues/297)).
+- **A role for it, `ehos.registrar`,** holds `ehos.application.register` alone. An installation
+  whose process owner approves a first promotion binds them `ehos.registrar` as well, on the
+  application or on it in production. `docs/INSTALLING.md` says so. It is not
+  `ehos.application_administrator`, which also holds `ehos.role_binding.manage`: with
+  `ehos.release.approve` beside it, a process owner would pass D-31's rule for binding
+  `ehos.process_owner`, and could hand the approval to whoever deploys, which D-105's narrow role
+  exists to prevent. So does the generated `DEVELOPMENT.md` ([EmpoweredHouse/ehos-tools#297](https://github.com/EmpoweredHouse/ehos-tools/issues/297)).
 - **Four eyes is unchanged.** The process owner who also registers still may not approve a
   candidate they deployed, or a promotion they asked for.
 
@@ -74,15 +77,22 @@ whoever may only approve code could extend authority by promoting it. The user c
 - Bad, because a small installation binds two roles to its process owner for the first promotion,
   and for any later one that changes the authority. Mitigation: the setup says so in one line, and
   later promotions that change only code need `ehos.release.approve` alone.
+- Bad, because the platform has one more role. It holds one capability that two roles already
+  held, so it widens nothing.
 - Neutral: an `ehos.administrator` holds both, so an installation of one person sees no change.
+- Neutral: other reasons a promotion cannot be approved today (production moved past it, its
+  requester may no longer deploy, its candidate went) still leave it listed, since its review says
+  what to do about each. Only the right the reader lacks keeps it from their list.
 
 ### Confirmation
+
+- `test/ehos/authority_test.exs`: `ehos.registrar` holds `ehos.application.register` alone.
 
 - `test/ehos/promotions_test.exs`, "an approval that expands authority":
   - "waits for an approver who also holds ehos.application.register (P-6)": the approval is
     refused without the second right, and taken with it;
   - "waits only for someone who may also register it there (D-119)": the promotion is listed as
-    waiting only once the process owner may register there.
+    waiting only once the process owner is bound `ehos.registrar` there.
 - [P-6](../TESTING.md#a1-the-nine-properties): an expansion stays waiting for approval.
 
 ## Pros and cons of the options
