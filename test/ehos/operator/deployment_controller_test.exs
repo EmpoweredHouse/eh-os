@@ -1520,6 +1520,63 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
 
+    # #642: on a node with no CPU to spare, a reclaim Job started beside the running workload was
+    # never scheduled, and the workload went only after the Job succeeded.
+    test "stops the workload first, and starts the reclaim Job only once its pods are gone", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      serving_pod(cluster, "ghcr.io/x/ledger@sha256:" <> String.duplicate("a", 64))
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          run(:modify, deployment(deleting: true) |> reclaiming())
+        end)
+
+      assert log =~ "The workload ledger is stopping (1 pods left)"
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      refute reclaim_job(cluster)
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
+      refute_received {:finalizers, _}
+
+      # What the Job needs is still there while it waits.
+      assert fetch(
+               cluster,
+               "Secret",
+               "ehos-env-production",
+               Binding.secret_name(@binding, :owner)
+             )
+
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+
+      remove(cluster, "Pod", "ehos-env-production", "ledger-1")
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] == []
+      assert reclaim_job(cluster)
+    end
+
+    test "holds the data when the workload's pods cannot be listed", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+
+      stub(KubeMock, :list, fn
+        _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout}
+        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          run(:modify, deployment(deleting: true) |> reclaiming())
+        end)
+
+      assert log =~ "Listing the pods of ledger"
+      refute reclaim_job(cluster)
+      refute_received {:finalizers, _}
+    end
+
     test "a role is made dropped with its object before the object goes", %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")

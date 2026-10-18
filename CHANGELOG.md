@@ -21,6 +21,10 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- Removing an ephemeral environment whose data is dropped never finished on a node with no CPU to
+  spare: the operator started the reclaim Job beside the application, which held the CPU the Job
+  waited for. The application now stops first, and the Job starts once none of its pods is left
+  (#642).
 - `helm uninstall` deleted the governance database, and with it the audit record, every person and
   every role binding. The chart now keeps its CloudNativePG `Cluster` and the network rule that
   confines it, as it keeps the data instances; a reinstall under the same release name takes them

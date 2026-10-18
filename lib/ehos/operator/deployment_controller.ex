@@ -1134,10 +1134,10 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # D-100, D-101: an ephemeral environment's data, dropped before what reaches it goes. First its
-  # entry in the apps Database, so CloudNativePG does not make the schema again; then the schema,
-  # by the reclaim Job as its owner, in the environment's namespace, which waits for this
-  # deployment to go (`Ehos.Operator.EnvironmentController`); then both roles, which CloudNativePG
+  # D-100, D-101: an ephemeral environment's data, dropped before what reaches it goes. First the
+  # workload stops; then its entry in the apps Database, so CloudNativePG does not make the schema
+  # again; then the schema, by the reclaim Job as its owner, in the environment's namespace, which
+  # waits for this deployment to go (`Ehos.Operator.EnvironmentController`); then both roles, which CloudNativePG
   # drops once their objects go with `delete`; then their passwords in ehos-data. Each step is
   # skipped once done, so a pass that stopped is finished by the next, and the finalizer is held
   # until all are. The Job is skipped once both roles' objects are gone: they go only after it
@@ -1149,6 +1149,7 @@ defmodule Ehos.Operator.DeploymentController do
          :reclaim <- production_kept(conn, binding),
          :ok <- schema_not_shared(conn, binding, resource),
          :ok <- each([:owner, :app], &role_made_to_reclaim(conn, binding, &1)),
+         :ok <- stopped(conn, resource),
          {:ok, settings} <- settings(),
          :ok <- schema_entry_removed(conn, binding),
          :ok <- schema_dropped_unless_roles_gone(conn, binding, settings),
@@ -1159,6 +1160,41 @@ defmodule Ehos.Operator.DeploymentController do
     else
       {:error, _reason, _message} = error -> error
       _nothing_to_drop -> :ok
+    end
+  end
+
+  # The workload stops before its data goes (#642): its Deployment is deleted, and nothing further
+  # is done while a pod of it is left, terminating or not. A workload still running holds the CPU
+  # the reclaim Job asks for, which on a node with none to spare it never gets, and it would write
+  # to a schema being dropped. What else the workload had made goes after the data, since the Job
+  # needs the owner's password and the network rule to the instance.
+  defp stopped(conn, resource) do
+    case removal(resource) do
+      {:ok, workload, _named} -> workload_stopped(conn, workload)
+      :none -> :ok
+    end
+  end
+
+  defp workload_stopped(conn, workload) do
+    namespace = Workload.namespace(workload)
+    labels = Workload.labels(workload)
+
+    with :ok <- removed_all(conn, "apps/v1", "Deployment", namespace, labels),
+         :ok <-
+           deleted(conn, "apps/v1", "Deployment", namespace, workload.application, "NotRemoved") do
+      case Kube.impl().list(conn, "v1", "Pod", namespace, Workload.selector(workload)) do
+        {:ok, []} ->
+          :ok
+
+        {:ok, pods} ->
+          {:error, "Stopping",
+           "The workload #{workload.application} is stopping (#{length(pods)} pods left); " <>
+             "its data is dropped once it has."}
+
+        {:error, reason} ->
+          {:error, "NotReclaimed",
+           "Listing the pods of #{workload.application}: #{describe(reason)}"}
+      end
     end
   end
 
