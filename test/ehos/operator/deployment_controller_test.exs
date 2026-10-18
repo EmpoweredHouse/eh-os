@@ -1585,6 +1585,63 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert reclaim_job(cluster)
     end
 
+    test "is not held by a pod that has ended, which runs nothing", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
+      serving_pod(cluster, "ghcr.io/x/ledger@sha256:" <> String.duplicate("a", 64))
+
+      update(
+        cluster,
+        "Pod",
+        "ehos-env-production",
+        "ledger-1",
+        &put_in(&1, ["status", "phase"], "Failed")
+      )
+
+      reclaim_pass()
+      assert reclaim_job(cluster)
+    end
+
+    test "scales to none a Deployment its labels name under another name", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
+
+      older =
+        fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+        |> put_in(["metadata", "name"], "ledger-old")
+        |> put_in(["spec", "replicas"], 1)
+
+      put(cluster, older)
+
+      assert reclaim_pass() =~ "it is scaled to none"
+
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger-old")["spec"]["replicas"] ==
+               0
+
+      assert_held(cluster)
+    end
+
+    test "holds the data when the workload's Deployment cannot be read", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+
+      stub(KubeMock, :get, fn
+        _conn, "apps/v1", "Deployment", _namespace, _name ->
+          {:error, :timeout}
+
+        _conn, _api, kind, namespace, name ->
+          case fetch(cluster, kind, namespace, name) do
+            nil -> {:error, :not_found}
+            object -> {:ok, object}
+          end
+      end)
+
+      assert reclaim_pass() =~ "Stopping the workload ledger (Deployment)"
+      assert_held(cluster)
+    end
+
     test "holds the data when the workload's pods cannot be listed", %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")

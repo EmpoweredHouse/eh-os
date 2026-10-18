@@ -246,7 +246,6 @@ defmodule Ehos.Cluster.TeardownTest do
   test "a production environment's deployment keeps its data, whatever its spec asks",
        %{production: c} do
     assert held(c) == "1,2"
-    full(c, dir)
 
     delete_as_governance!("ehosdeployment", c.deployment)
 

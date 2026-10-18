@@ -1178,24 +1178,45 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
+  # Every Deployment of the workload: the one named after it, and any its labels name, which an
+  # earlier version of EHOS may have named otherwise. Each is scaled to none in the same pass.
   defp workload_stopped(conn, workload) do
-    case deployment(conn, workload) do
-      {:ok, nil} ->
-        pods_gone(conn, workload)
+    with {:ok, deployments} <- deployments_of(conn, workload) do
+      held =
+        deployments
+        |> Enum.map(&scaled_to_none(conn, workload, &1))
+        |> Enum.find(&(&1 != :ok))
 
-      {:ok, %{"spec" => %{"replicas" => 0}} = current} ->
-        if scaled_down?(current),
-          do: pods_gone(conn, workload),
-          else: stopping(workload, "its replicas are going")
+      held || pods_gone(conn, workload)
+    end
+  end
 
-      {:ok, current} ->
-        case Kube.impl().merge(conn, current, %{"spec" => %{"replicas" => 0}}) do
-          :ok -> stopping(workload, "it is scaled to none")
-          {:error, reason} -> not_stopped(workload, "Deployment", reason)
-        end
+  defp deployments_of(conn, workload) do
+    namespace = Workload.namespace(workload)
 
-      {:error, reason} ->
-        not_stopped(workload, "Deployment", reason)
+    with {:ok, named} <- deployment(conn, workload),
+         {:ok, labelled} <-
+           Kube.impl().list(conn, "apps/v1", "Deployment", namespace, Workload.labels(workload)) do
+      # Listed, a built-in kind carries no kind or apiVersion, which a patch needs.
+      listed =
+        Enum.map(labelled, &Map.merge(%{"apiVersion" => "apps/v1", "kind" => "Deployment"}, &1))
+
+      {:ok, Enum.uniq_by(List.wrap(named) ++ listed, &get_in(&1, ["metadata", "name"]))}
+    else
+      {:error, reason} -> not_stopped(workload, "Deployment", reason)
+    end
+  end
+
+  defp scaled_to_none(_conn, workload, %{"spec" => %{"replicas" => 0}} = current) do
+    if scaled_down?(current),
+      do: :ok,
+      else: stopping(workload, "its replicas are going")
+  end
+
+  defp scaled_to_none(conn, workload, current) do
+    case Kube.impl().merge(conn, current, %{"spec" => %{"replicas" => 0}}) do
+      :ok -> stopping(workload, "it is scaled to none")
+      {:error, reason} -> not_stopped(workload, "Deployment", reason)
     end
   end
 
@@ -1207,25 +1228,37 @@ defmodule Ehos.Operator.DeploymentController do
       (status["replicas"] || 0) == 0
   end
 
+  # A pod that has ended (evicted, refused by its node) runs nothing, and its ReplicaSet does not
+  # delete it when scaled to none: only one that may still run holds the data.
   defp pods_gone(conn, workload) do
     namespace = Workload.namespace(workload)
 
     case Kube.impl().list(conn, "v1", "Pod", namespace, Workload.selector(workload)) do
-      {:ok, []} ->
-        :ok
-
       {:ok, pods} ->
-        names = Enum.map_join(pods, ", ", &get_in(&1, ["metadata", "name"]))
-
-        stopping(
-          workload,
-          "pods left: #{names}; one that stays terminating on a node that is gone is " <>
-            "force-deleted by hand (kubectl delete pod --force -n #{namespace})"
-        )
+        case Enum.reject(pods, &(get_in(&1, ["status", "phase"]) in ["Succeeded", "Failed"])) do
+          [] -> :ok
+          left -> stopping(workload, pods_left(left, namespace))
+        end
 
       {:error, reason} ->
         not_stopped(workload, "Pod", reason)
     end
+  end
+
+  @named_pods 5
+
+  defp pods_left(pods, namespace) do
+    names = Enum.map(pods, &get_in(&1, ["metadata", "name"]))
+    more = length(names) - @named_pods
+    listed = Enum.join(Enum.take(names, @named_pods), ", ")
+    listed = if more > 0, do: "#{listed} and #{more} more", else: listed
+
+    if Enum.any?(pods, &get_in(&1, ["metadata", "deletionTimestamp"])),
+      do:
+        "pods left: #{listed}; one that stays terminating because its node is gone may be " <>
+          "force-deleted once the node is confirmed down (kubectl delete pod --force -n " <>
+          "#{namespace})",
+      else: "pods left: #{listed}"
   end
 
   defp stopping(workload, why),
