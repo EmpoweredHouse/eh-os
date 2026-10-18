@@ -164,13 +164,98 @@ defmodule Ehos.PromotionsTest do
       assert id == promotion.id
     end
 
-    test "withdraws an older request for the same application there", c do
+    test "by the same person for another candidate withdraws their older one there", c do
       older = requested!(c)
-      newer = requested!(c)
+      other = candidate(c, ephemeral(c, "next-#{System.unique_integer([:positive])}"), @later)
+      {:ok, newer} = request(c, nil, other)
 
       assert state(older) == :withdrawn
       assert Repo.reload!(older).reason == "a newer promotion was requested"
       assert state(newer) == :requested
+    end
+
+    # #649: three clicks made three requests, each withdrawing the one before.
+    test "made again for the same candidate is the request already waiting", c do
+      waiting = requested!(c)
+
+      assert {:ok, again} = request(c)
+      assert again.id == waiting.id
+      assert state(waiting) == :requested
+      assert Repo.aggregate(Promotion, :count) == 1
+
+      allowed = events("promotion.request", :allowed)
+      assert length(allowed) == 2
+      assert [%Event{}] = Enum.filter(allowed, & &1.details["already_waiting"])
+    end
+
+    # #649: the approver, who may deploy too, clicked Promote and became the requester.
+    test "does not withdraw someone else's waiting request unless asked to replace it", c do
+      theirs = requested!(c)
+      colleague = person_fixture()
+
+      bind_role(
+        colleague,
+        "ehos.application_administrator",
+        {:application, c.application.id}
+      )
+
+      colleague = Scope.for_person(colleague)
+
+      assert request(c, colleague) == {:error, {:already_requested, theirs.id}}
+      assert state(theirs) == :requested
+
+      assert [%Event{reason: "already_requested", details: %{"waiting" => [id]}}] =
+               events("promotion.request", :refused)
+
+      assert id == theirs.id
+
+      # Replacing another than the one waiting is refused again, naming the one waiting; what is
+      # not an id names none, and is not recorded.
+      for other <- [Ecto.UUID.generate(), "\u0000", %{"id" => theirs.id}] do
+        assert Promotions.request(colleague, "ledger", c.candidate.id, c.production.name,
+                 replace: other
+               ) == {:error, {:already_requested, theirs.id}}
+      end
+
+      assert Enum.all?(
+               events("promotion.request", :refused),
+               &(&1.details["replace"] in [nil] or Ecto.UUID.cast(&1.details["replace"]) != :error)
+             )
+
+      assert {:ok, mine} =
+               Promotions.request(colleague, "ledger", c.candidate.id, c.production.name,
+                 replace: theirs.id
+               )
+
+      assert state(theirs) == :withdrawn
+      assert Repo.reload!(theirs).decided_by_id == colleague.person.id
+      assert state(mine) == :requested
+    end
+
+    test "made again by the same person once production moved past it is a new request", c do
+      older = requested!(c)
+
+      Repo.update_all(from(p in Promotion, where: p.id == ^older.id),
+        set: [in_force_digest: "sha256:" <> String.duplicate("c", 64)]
+      )
+
+      assert {:ok, newer} = request(c)
+      assert newer.id != older.id
+      assert state(older) == :withdrawn
+    end
+
+    test "withdraws, without asking, someone else's request production has moved past", c do
+      theirs = requested!(c)
+
+      Repo.update_all(from(p in Promotion, where: p.id == ^theirs.id),
+        set: [in_force_digest: "sha256:" <> String.duplicate("c", 64)]
+      )
+
+      colleague = person_fixture()
+      bind_role(colleague, "ehos.application_administrator", {:application, c.application.id})
+
+      assert {:ok, _mine} = request(c, Scope.for_person(colleague))
+      assert state(theirs) == :withdrawn
     end
 
     test "is refused to an environment that is not a production one", c do

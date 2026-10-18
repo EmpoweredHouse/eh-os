@@ -30,8 +30,12 @@ withdrawn.
 1. **Requested** by a person who may deploy the application in that production environment. A
    pipeline and an agent cannot request one. The request names the candidate and the production
    environment and records the digest and the manifest. It is refused, with the reasons, when
-   production would refuse that deployment today, the authority it needs aside. A newer request
-   for the same environment withdraws the older one.
+   production would refuse that deployment today, the authority it needs aside. One request
+   waits per application there. The same person asking again for the same candidate gets the
+   request already waiting. A request someone else made is withdrawn only when the new one names
+   it as the one it replaces, and the console asks first; one of the person's own, or one
+   production has moved past, is withdrawn by the newer request
+   ([#649](https://github.com/EmpoweredHouse/eh-os/issues/649)).
 2. **Approved** by a person holding `ehos.release.approve` in that production environment: the
    process owner role, bound on the application, on that environment or on the whole platform, or
    the administrator role. The process owner role is refused in an environment that is not
