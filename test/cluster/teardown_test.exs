@@ -2,7 +2,8 @@ defmodule Ehos.Cluster.TeardownTest do
   # D-100's confirmation, on the local cluster: a deployment in an ephemeral environment that asks
   # its data dropped, once it and its environment are deleted as the governance plane deletes them,
   # leaves no schema, no role, no password and no entry in the apps Database behind, and its
-  # namespace goes after it; the same deployment in a production environment keeps its data. The
+  # namespace goes after it, also when the namespace has room for nothing but the running workload
+  # (#642); the same deployment in a production environment keeps its data. The
   # reclaim Job runs EHOS's own image as the schema's owner, and the operator's admission policy
   # and Role let it do exactly this.
   use Ehos.ClusterCase, async: false
@@ -175,8 +176,38 @@ defmodule Ehos.Cluster.TeardownTest do
     |> String.contains?(c.schema)
   end
 
+  # #642: room in the namespace for the workload and nothing more, as on a node whose CPU is all
+  # requested, so the reclaim Job fits only once the workload has stopped.
+  defp full(c, dir) do
+    await("#{c.app}'s workload made no pod", 120, fn -> workload_pods(c) != [] end)
+
+    quota = %{
+      "apiVersion" => "v1",
+      "kind" => "ResourceQuota",
+      "metadata" => %{"name" => "cluster-test-full", "namespace" => "ehos-env-#{c.environment}"},
+      "spec" => %{"hard" => %{"requests.cpu" => "100m"}}
+    }
+
+    kubectl!(["apply", "-f", write!(quota, dir)])
+  end
+
+  defp workload_pods(c) do
+    kubectl!([
+      "-n",
+      "ehos-env-#{c.environment}",
+      "get",
+      "pods",
+      "-l",
+      "ehos.empowered.house/application=#{c.app},app.kubernetes.io/component=workload",
+      "-o",
+      "name"
+    ])
+    |> String.split("\n", trim: true)
+    |> Enum.filter(&String.starts_with?(&1, "pod/"))
+  end
+
   test "an ephemeral environment taken down leaves nothing of its data, and its namespace goes after",
-       %{ephemeral: c} do
+       %{ephemeral: c, tmp_dir: dir} do
     # A table the first migration would make, as the owner, through the instance's superuser here.
     kubectl!([
       "-n",
@@ -194,6 +225,7 @@ defmodule Ehos.Cluster.TeardownTest do
     ])
 
     assert held(c) == "1,2"
+    full(c, dir)
 
     delete_as_governance!("ehosdeployment", c.deployment)
     delete_as_governance!("ehosenvironment", c.environment)
@@ -214,6 +246,7 @@ defmodule Ehos.Cluster.TeardownTest do
   test "a production environment's deployment keeps its data, whatever its spec asks",
        %{production: c} do
     assert held(c) == "1,2"
+    full(c, dir)
 
     delete_as_governance!("ehosdeployment", c.deployment)
 
