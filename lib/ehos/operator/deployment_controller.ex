@@ -1232,7 +1232,9 @@ defmodule Ehos.Operator.DeploymentController do
   # delete it when scaled to none: only one that may still run holds the data.
   # By the workload's selector, and by each Deployment's own `matchLabels`, which one its labels
   # named may hold otherwise; its `matchExpressions` only narrow those, so what they leave out is
-  # waited for too.
+  # waited for too. One that selects by `matchExpressions` alone is not looked into: EHOS never
+  # makes one, and only the operator may label a pod template as the application's. A Job's pod
+  # (the reclaim Job's own, a grants Job) is never the workload's, so it never holds the stop.
   defp pods_gone(conn, workload, deployments) do
     namespace = Workload.namespace(workload)
 
@@ -1247,15 +1249,22 @@ defmodule Ehos.Operator.DeploymentController do
           )
       ])
 
-    with {:ok, pods} <- pods_of(conn, namespace, selectors) do
-      case Enum.reject(pods, &(get_in(&1, ["status", "phase"]) in ["Succeeded", "Failed"])) do
-        [] -> :ok
-        left -> stopping(workload, pods_left(left, namespace))
-      end
-    else
-      {:error, reason} -> not_stopped(workload, "Pod", reason)
+    case pods_of(conn, namespace, selectors) do
+      {:ok, pods} ->
+        case Enum.reject(pods, &(ended?(&1) or of_a_job?(&1))) do
+          [] -> :ok
+          left -> stopping(workload, pods_left(left, namespace))
+        end
+
+      {:error, reason} ->
+        not_stopped(workload, "Pod", reason)
     end
   end
+
+  defp ended?(pod), do: get_in(pod, ["status", "phase"]) in ["Succeeded", "Failed"]
+
+  defp of_a_job?(pod),
+    do: Enum.any?(get_in(pod, ["metadata", "ownerReferences"]) || [], &(&1["kind"] == "Job"))
 
   defp pods_of(conn, namespace, selectors) do
     Enum.reduce_while(selectors, {:ok, []}, fn selector, {:ok, found} ->

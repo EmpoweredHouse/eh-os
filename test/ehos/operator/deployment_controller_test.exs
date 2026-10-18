@@ -1649,6 +1649,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert reclaim_pass() =~ "pods left: ledger-other-1"
       assert_held(cluster)
+
+      # A Job's pod it selects too is not the workload's.
+      update(cluster, "Pod", "ehos-env-production", "ledger-other-1", fn pod ->
+        put_in(pod, ["metadata", "ownerReferences"], [%{"kind" => "Job", "name" => "a-job"}])
+      end)
+
+      reclaim_pass()
+      assert reclaim_job(cluster)
     end
 
     test "holds the data when the workload's Deployment cannot be read", %{cluster: cluster} do
