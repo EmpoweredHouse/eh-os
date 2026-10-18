@@ -11,6 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Promotions** and `GET /api/v1/promotions` list a promotion that puts another authority in force
+  there, an application's first among them, as waiting only for someone who may also register it
+  there (`ehos.application.register`), since approving it needs both (D-119). The installation guide
+  says to bind the process owner `ehos.application_administrator` as well (#650).
 - **Breaking:** asking for a promotion no longer withdraws, without a word, a request someone else
   made for the same application and production environment. `POST
   /api/v1/applications/:name/promotions` refuses it as `already_requested` (409), naming the one

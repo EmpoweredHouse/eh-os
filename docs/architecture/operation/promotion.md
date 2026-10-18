@@ -44,7 +44,9 @@ withdrawn.
    [#554](https://github.com/EmpoweredHouse/eh-os/issues/554)). Approving decides the deployment to production again, in full: the same digest
    and manifest, the collision checks with what production runs now, production's own secrets. If
    the candidate's authority differs from what production has in force, an application's first
-   promotion included, the approver must also hold `ehos.application.register`. The requester must still be able to deploy.
+   promotion included, the approver must also hold `ehos.application.register`, and such a
+   promotion waits only for someone who holds both
+   ([D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). The requester must still be able to deploy.
 3. **Refused**, with a reason, by the same people; or **withdrawn** by the requester, by anyone who
    may deploy there, or by EHOS when its candidate is no longer running.
 

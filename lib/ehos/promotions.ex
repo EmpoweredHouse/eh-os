@@ -820,7 +820,9 @@ defmodule Ehos.Promotions do
   @doc """
   The promotions waiting for an approval `scope` may give: requested, to a production environment
   where it holds `ehos.release.approve` for the application, oldest first. With four eyes, not
-  those it asked for or whose candidate it deployed.
+  those it asked for or whose candidate it deployed. One that puts another authority in force
+  there, an application's first among them, only where it holds `ehos.application.register` too
+  (D-52, D-119): it waits for someone who may give both.
   """
   @spec waiting(Scope.t() | nil) :: [Promotion.t()]
   def waiting(%Scope{person: %Person{} = person}) do
@@ -841,7 +843,17 @@ defmodule Ehos.Promotions do
         query
         |> without_own(person, four_eyes?())
         |> Repo.all()
+        |> Enum.filter(&may_put_in_force?(person, &1))
     end
+  end
+
+  # D-52, D-119: approving a promotion that changes the authority in force there is also
+  # registering it, as `approvable/1` decides for the review.
+  defp may_put_in_force?(person, promotion) do
+    in_force = Applications.version_in_force(promotion.application, promotion.environment)
+
+    Applications.authority_change(in_force, promotion.authority_digest) == "unchanged" or
+      Authority.allowed?(person, @register, at(promotion))
   end
 
   def waiting(_scope), do: []
