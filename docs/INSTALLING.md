@@ -193,13 +193,16 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   - `--smtp-port` is 587 for STARTTLS unless given, 465 for TLS from the first byte; TLS is always
     on, and the server's certificate and name are verified.
   - `--smtp-username` is the user it authenticates as. Its password is read from `SMTP_PASSWORD`
-    alone, never an option, and kept in the Secret `ehos-smtp` in `ehos-system`; a later run
-    without it keeps that one.
+    alone, never an option, and kept in the Secret `ehos-smtp` in `ehos-system`. A new one
+    restarts the governance plane, which reads it when it starts. A later run without it keeps
+    that one, but only for the host and user it was given for.
   - Any transactional provider that offers SMTP will do (Postmark, Mailgun, Amazon SES, Oracle's
     Email Delivery, a Google Workspace relay). The sender's domain needs the SPF and DKIM records the
     provider gives, or the mail is taken for spam. Oracle blocks port 25 out of its servers; 587 and
     465 are open.
   - `upgrade` keeps the server it finds unless given other values; `--no-mail` stops sending.
+    Settings made by hand with Helm are not kept or dropped without a word: `--smtp-host` and
+    `--mail-from` replace them.
   - They are the chart's `governance.mail.from` and `governance.mail.smtp`.
 
   ```bash
