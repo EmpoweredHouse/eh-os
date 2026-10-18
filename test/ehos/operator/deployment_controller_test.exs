@@ -1461,6 +1461,29 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     })
   end
 
+  # One pass of a deleted deployment that asks its data dropped, and what it logged.
+  defp reclaim_pass do
+    ExUnit.CaptureLog.capture_log(fn ->
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+    end)
+  end
+
+  # Nothing of the data has changed, and the finalizer is held.
+  defp assert_held(cluster) do
+    refute reclaim_job(cluster)
+    assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
+    refute_received {:finalizers, _}
+  end
+
+  # As the Deployment's controller reports once its replicas have gone.
+  defp scaled_down(cluster) do
+    update(cluster, "Deployment", "ehos-env-production", "ledger", fn deployment ->
+      deployment
+      |> put_in(["spec", "replicas"], 0)
+      |> Map.put("status", %{"observedGeneration" => 1, "replicas" => 0})
+    end)
+  end
+
   defp reclaim_job(cluster),
     do: fetch(cluster, "Job", "ehos-env-production", Binding.reclaim_job_name(@binding))
 
@@ -1481,6 +1504,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
          %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
 
       run(:modify, deployment(deleting: true) |> reclaiming())
 
@@ -1520,9 +1544,158 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
 
+    # #642: on a node with no CPU to spare, a reclaim Job started beside the running workload was
+    # never scheduled, and the workload went only after the Job succeeded.
+    test "stops the workload first, and starts the reclaim Job only once it has stopped", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      serving_pod(cluster, "ghcr.io/x/ledger@sha256:" <> String.duplicate("a", 64))
+
+      # Scaled to none, not deleted: its ReplicaSets make no pod while the schema is dropped.
+      assert reclaim_pass() =~ "is stopping before its data is dropped: it is scaled to none"
+
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")["spec"]["replicas"] ==
+               0
+
+      assert_held(cluster)
+
+      assert reclaim_pass() =~ "its replicas are going"
+      assert_held(cluster)
+
+      scaled_down(cluster)
+      assert reclaim_pass() =~ "pods left: ledger-1"
+      assert_held(cluster)
+
+      # What the Job needs is still there while it waits.
+      assert fetch(
+               cluster,
+               "Secret",
+               "ehos-env-production",
+               Binding.secret_name(@binding, :owner)
+             )
+
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+
+      remove(cluster, "Pod", "ehos-env-production", "ledger-1")
+      reclaim_pass()
+
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] == []
+      assert reclaim_job(cluster)
+    end
+
+    test "is not held by a pod that has ended, which runs nothing", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
+      serving_pod(cluster, "ghcr.io/x/ledger@sha256:" <> String.duplicate("a", 64))
+
+      update(
+        cluster,
+        "Pod",
+        "ehos-env-production",
+        "ledger-1",
+        &put_in(&1, ["status", "phase"], "Failed")
+      )
+
+      reclaim_pass()
+      assert reclaim_job(cluster)
+    end
+
+    test "scales to none a Deployment its labels name under another name", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
+
+      older =
+        fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+        |> put_in(["metadata", "name"], "ledger-old")
+        |> put_in(["spec", "replicas"], 1)
+
+      put(cluster, older)
+
+      assert reclaim_pass() =~ "it is scaled to none"
+
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger-old")["spec"]["replicas"] ==
+               0
+
+      assert_held(cluster)
+    end
+
+    test "waits for the pods of a labelled Deployment that selects them otherwise", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
+
+      other =
+        fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+        |> put_in(["metadata", "name"], "ledger-other")
+        |> put_in(["spec", "selector"], %{"matchLabels" => %{"custom" => "ledger"}})
+
+      put(cluster, other)
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "ledger-other-1",
+          "namespace" => "ehos-env-production",
+          "labels" => %{"custom" => "ledger"}
+        }
+      })
+
+      assert reclaim_pass() =~ "pods left: ledger-other-1"
+      assert_held(cluster)
+
+      # A Job's pod it selects too is not the workload's.
+      update(cluster, "Pod", "ehos-env-production", "ledger-other-1", fn pod ->
+        put_in(pod, ["metadata", "ownerReferences"], [%{"kind" => "Job", "name" => "a-job"}])
+      end)
+
+      reclaim_pass()
+      assert reclaim_job(cluster)
+    end
+
+    test "holds the data when the workload's Deployment cannot be read", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+
+      stub(KubeMock, :get, fn
+        _conn, "apps/v1", "Deployment", _namespace, _name ->
+          {:error, :timeout}
+
+        _conn, _api, kind, namespace, name ->
+          case fetch(cluster, kind, namespace, name) do
+            nil -> {:error, :not_found}
+            object -> {:ok, object}
+          end
+      end)
+
+      assert reclaim_pass() =~ "Stopping the workload ledger (Deployment)"
+      assert_held(cluster)
+    end
+
+    test "holds the data when the workload's pods cannot be listed", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
+
+      stub(KubeMock, :list, fn
+        _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout}
+        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      assert reclaim_pass() =~ "Stopping the workload ledger (Pod)"
+      assert_held(cluster)
+    end
+
     test "a role is made dropped with its object before the object goes", %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
       test = self()
 
       stub(KubeMock, :merge, fn _conn, object, changes ->
@@ -1570,6 +1743,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "skips the reclaim Job once both roles' objects are gone", %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
 
       for role <- [:owner, :app],
           do:
@@ -1620,6 +1794,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "keeps a schema another deployment names, and holds the finalizer", %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
 
       # `ehos_<app>_<env>` writes `-` as `_`: app ledger in production-x and app ledger-production
       # in x would both name this schema.
@@ -1721,6 +1896,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "a reclaim Job that failed is run again, and the finalizer held", %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
       run(:modify, deployment(deleting: true) |> reclaiming())
 
       reclaim_job_status(cluster, %{
