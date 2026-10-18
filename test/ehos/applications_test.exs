@@ -255,6 +255,41 @@ defmodule Ehos.ApplicationsTest do
       assert row.in_force.id == version.id
     end
 
+    # #647: an administrator saw tryout's preview under taxvision, and taxvision's under tryout.
+    @tag evidence: "D-98"
+    test "list another application's ephemeral environments under neither", %{scope: scope} do
+      submit_manifest!(scope.person)
+      submit_manifest!(scope.person, rename_manifest(manifest_fixture(), "ledger"))
+      taxvision = Applications.get_application_by_name("taxvision")
+      ledger = Applications.get_application_by_name("ledger")
+      shared = environment_fixture(%{type: "production"})
+
+      {:ok, template} =
+        Ehos.Environments.Templates.create(scope, %{
+          "name" => "sandbox-#{System.unique_integer([:positive])}"
+        })
+
+      [own, theirs] =
+        for application <- [taxvision, ledger] do
+          environment = environment_fixture()
+          expires = DateTime.utc_now() |> DateTime.add(3600) |> DateTime.truncate(:second)
+
+          Repo.update_all(
+            from(e in Ehos.Environments.Environment, where: e.id == ^environment.id),
+            set: [application_id: application.id, expires_at: expires, template_id: template.id]
+          )
+
+          environment
+        end
+
+      {:ok, %{environments: rows}} = Applications.overview(scope, taxvision)
+      listed = Enum.map(rows, & &1.id)
+
+      assert shared.id in listed
+      assert own.id in listed
+      refute theirs.id in listed
+    end
+
     @tag evidence: "D-31"
     test "need ehos.application.register for the application", %{scope: scope} do
       version = submit_manifest!(scope.person)

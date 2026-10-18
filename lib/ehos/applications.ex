@@ -442,9 +442,11 @@ defmodule Ehos.Applications do
           %{id: version.id, version: version, roles: described_roles(version)}
         end
 
-      # Someone bound in some environments sees only those.
+      # Someone bound in some environments sees only those; an ephemeral environment of another
+      # application is never this one's, whatever the binding reaches (D-98, #647).
       environments =
         for environment <- Ehos.Environments.list_environments(),
+            environment.application_id in [nil, application_id],
             Enum.any?(
               held,
               &Authority.contains?(&1, {:application, application_id, environment.id})
