@@ -1187,7 +1187,7 @@ defmodule Ehos.Operator.DeploymentController do
         |> Enum.map(&scaled_to_none(conn, workload, &1))
         |> Enum.find(&(&1 != :ok))
 
-      held || pods_gone(conn, workload)
+      held || pods_gone(conn, workload, deployments)
     end
   end
 
@@ -1230,19 +1230,43 @@ defmodule Ehos.Operator.DeploymentController do
 
   # A pod that has ended (evicted, refused by its node) runs nothing, and its ReplicaSet does not
   # delete it when scaled to none: only one that may still run holds the data.
-  defp pods_gone(conn, workload) do
+  # By the workload's selector, and by each Deployment's own `matchLabels`, which one its labels
+  # named may hold otherwise; its `matchExpressions` only narrow those, so what they leave out is
+  # waited for too.
+  defp pods_gone(conn, workload, deployments) do
     namespace = Workload.namespace(workload)
 
-    case Kube.impl().list(conn, "v1", "Pod", namespace, Workload.selector(workload)) do
-      {:ok, pods} ->
-        case Enum.reject(pods, &(get_in(&1, ["status", "phase"]) in ["Succeeded", "Failed"])) do
-          [] -> :ok
-          left -> stopping(workload, pods_left(left, namespace))
-        end
+    selectors =
+      Enum.uniq([
+        Workload.selector(workload)
+        | for(
+            deployment <- deployments,
+            match = get_in(deployment, ["spec", "selector", "matchLabels"]),
+            is_map(match) and match != %{},
+            do: match
+          )
+      ])
 
-      {:error, reason} ->
-        not_stopped(workload, "Pod", reason)
+    with {:ok, pods} <- pods_of(conn, namespace, selectors) do
+      case Enum.reject(pods, &(get_in(&1, ["status", "phase"]) in ["Succeeded", "Failed"])) do
+        [] -> :ok
+        left -> stopping(workload, pods_left(left, namespace))
+      end
+    else
+      {:error, reason} -> not_stopped(workload, "Pod", reason)
     end
+  end
+
+  defp pods_of(conn, namespace, selectors) do
+    Enum.reduce_while(selectors, {:ok, []}, fn selector, {:ok, found} ->
+      case Kube.impl().list(conn, "v1", "Pod", namespace, selector) do
+        {:ok, pods} ->
+          {:cont, {:ok, Enum.uniq_by(found ++ pods, &get_in(&1, ["metadata", "name"]))}}
+
+        {:error, reason} ->
+          {:halt, {:error, reason}}
+      end
+    end)
   end
 
   @named_pods 5

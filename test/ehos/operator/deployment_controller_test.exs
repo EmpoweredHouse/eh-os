@@ -1623,6 +1623,34 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert_held(cluster)
     end
 
+    test "waits for the pods of a labelled Deployment that selects them otherwise", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
+
+      other =
+        fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+        |> put_in(["metadata", "name"], "ledger-other")
+        |> put_in(["spec", "selector"], %{"matchLabels" => %{"custom" => "ledger"}})
+
+      put(cluster, other)
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "ledger-other-1",
+          "namespace" => "ehos-env-production",
+          "labels" => %{"custom" => "ledger"}
+        }
+      })
+
+      assert reclaim_pass() =~ "pods left: ledger-other-1"
+      assert_held(cluster)
+    end
+
     test "holds the data when the workload's Deployment cannot be read", %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
