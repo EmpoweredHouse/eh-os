@@ -253,12 +253,11 @@ defmodule Ehos.Applications do
 
     # D-58: and none passes a removal of the environment, which it would come to be named by.
     case Ehos.Environments.lock_current(environment.id) do
-      # D-98: only an ephemeral environment's own application is put in force there.
-      %Environment{application_id: owner} when owner not in [nil, version.application_id] ->
-        {:error, :not_its_environment}
-
-      %Environment{} ->
-        activate_in(person, version, environment, opts)
+      %Environment{} = current ->
+        # D-98: only an ephemeral environment's own application is put in force there.
+        if Ehos.Environments.of_application?(current, version.application_id),
+          do: activate_in(person, version, environment, opts),
+          else: {:error, :not_its_environment}
 
       nil ->
         {:error, :not_found}
@@ -496,7 +495,7 @@ defmodule Ehos.Applications do
              diff: map(),
              described: described_diff()
            }}
-          | {:error, :forbidden | :not_found}
+          | {:error, :forbidden | :not_found | :not_its_environment}
   def review(scope, %Application{} = application, version_id, environment_id) do
     uuid =
       case Ecto.UUID.cast(environment_id) do
@@ -507,11 +506,13 @@ defmodule Ehos.Applications do
     with :ok <- authorize_review(scope, application, version_id, environment_id, uuid),
          %ManifestVersion{} = version <- get_version(application, version_id),
          %Environment{} = environment <- uuid && Ehos.Environments.get_environment(uuid),
-         # Another application's ephemeral environment is none of this one's (D-98, #647).
+         # Another application's ephemeral environment is refused as an activation there is
+         # (D-98, #647).
          true <- Ehos.Environments.of_application?(environment, application.id) do
       {:ok, preview(application, version, environment)}
     else
-      falsy when falsy in [nil, false] -> {:error, :not_found}
+      nil -> {:error, :not_found}
+      false -> {:error, :not_its_environment}
       {:error, :forbidden} = refused -> refused
     end
   end
@@ -602,10 +603,12 @@ defmodule Ehos.Applications do
   them: by the application's name, the version's digest and the environment's name. Someone who
   may not review there is refused, and recorded with what they gave, before the version is looked
   up: in that environment, or for the whole application when no environment has that name, which
-  is then not found. An unknown application is told as `versions/2` tells it.
+  is then not found. Another application's ephemeral environment is `:not_its_environment`, as an
+  activation there is (D-98, #647). An unknown application is told as `versions/2` tells it.
   """
   @spec review_named(Scope.t() | nil, String.t(), String.t(), String.t()) ::
-          {:ok, map()} | {:error, :forbidden | :not_found | :no_application}
+          {:ok, map()}
+          | {:error, :forbidden | :not_found | :no_application | :not_its_environment}
   def review_named(scope, name, digest, environment_name)
       when is_binary(name) and is_binary(digest) and is_binary(environment_name) do
     given = %{"application" => name, "digest" => digest, "environment" => environment_name}

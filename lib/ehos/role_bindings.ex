@@ -853,7 +853,8 @@ defmodule Ehos.RoleBindings do
 
   @doc """
   The scopes a binder may bind at, each with a label: every scope inside one where they hold
-  `ehos.role_binding.manage`, down to each application × environment.
+  `ehos.role_binding.manage`, down to each application × environment, but for an application in
+  another application's ephemeral environment (D-98, #647).
   """
   @spec scope_options(Scope.t() | nil) :: [{String.t(), Authority.scope()}]
   def scope_options(scope) do

@@ -101,11 +101,26 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
     assert {:application, c.ledger.id, c.theirs.id} in scopes
   end
 
-  test "a version is not reviewed in another application's preview", c do
-    assert {:error, :not_found} =
+  test "a version is not reviewed in another application's preview, as it is not activated", c do
+    assert {:error, :not_its_environment} =
              Applications.review(c.scope, c.ledger, c.ledger_version.id, c.own.id)
+
+    assert {:error, :not_its_environment} =
+             Applications.review_named(c.scope, "ledger", c.ledger_version.digest, c.own.name)
 
     assert {:ok, _preview} =
              Applications.review(c.scope, c.ledger, c.ledger_version.id, c.theirs.id)
+  end
+
+  # Not only the platform's administrator: a binding for the whole application reaches every
+  # environment too (`Ehos.Authority.contains?/2`).
+  test "someone bound for the whole application sees none of another's previews", c do
+    registrar = person_fixture()
+    bind_role(registrar, "ehos.application_administrator", {:application, c.taxvision.id})
+    scope = Scope.for_person(registrar)
+
+    {:ok, %{environments: rows}} = Applications.overview(scope, c.taxvision)
+    refute c.theirs.id in Enum.map(rows, & &1.id)
+    refute c.theirs.id in ids(Deployments.visible_environments(scope, c.taxvision))
   end
 end
