@@ -71,7 +71,8 @@ defmodule EhosWeb.PromotionsLiveTest do
       owner: owner,
       production: production,
       ephemeral: ephemeral,
-      candidate: candidate
+      candidate: candidate,
+      template: name
     }
   end
 
@@ -227,6 +228,66 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert html =~ "needs.database"
     refute Repo.exists?(Promotion)
+  end
+
+  # #649: in step 6's check the approver, who may deploy too, clicked Promote, which withdrew the
+  # waiting request and made them its requester, so four eyes hid Approve.
+  test "an approver who may deploy is led to the waiting request, not offered Promote", c do
+    promotion = promoted(c, c.conn)
+    approver = person_fixture()
+    bind_role(approver, "ehos.process_owner", {:application, promotion.application_id})
+
+    bind_role(
+      approver,
+      "ehos.application_administrator",
+      {:application, promotion.application_id}
+    )
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(approver) |> live(~p"/applications/ledger/promotions")
+
+    refute has_element?(view, "#promote-#{c.candidate.id}-#{c.production.name}")
+
+    view |> element("#waiting-#{c.candidate.id}-#{c.production.name}") |> render_click()
+
+    assert has_element?(view, "#approve")
+    assert Repo.reload!(promotion).state == :requested
+  end
+
+  test "someone else's waiting request is replaced only once the notice is accepted", c do
+    theirs = promoted(c, c.conn)
+    colleague = person_fixture()
+    bind_role(colleague, "ehos.application_administrator", {:application, theirs.application_id})
+
+    {:ok, other} =
+      Environments.create_ephemeral(Scope.for_person(colleague), %{
+        "name" => "next-#{System.unique_integer([:positive])}",
+        "application" => "ledger",
+        "template" => c.template
+      })
+
+    later = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+    {:ok, next} = Deployments.deploy(Scope.for_person(colleague), other, later, File.read!(@v2))
+    Repo.update_all(from(d in Deployment, where: d.id == ^next.id), set: [state: :active])
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(colleague) |> live(~p"/applications/ledger/promotions")
+
+    view |> element("#promote-#{next.id}-#{c.production.name}") |> render_click()
+
+    assert has_element?(view, "#replace-request")
+    assert has_element?(view, "#replacing-review-#{theirs.id}")
+    assert Repo.reload!(theirs).state == :requested
+
+    view |> element("#replace") |> render_click()
+
+    assert Repo.reload!(theirs).state == :withdrawn
+
+    assert %Promotion{candidate_id: candidate_id} =
+             Repo.one!(from p in Promotion, where: p.state == :requested)
+
+    assert candidate_id == next.id
+    refute has_element?(view, "#replace-request")
   end
 
   test "a process owner finds Promotions in the navigation", c do

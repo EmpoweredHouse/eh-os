@@ -10,7 +10,14 @@ defmodule Ehos.Promotions do
     production environment. Refused when the candidate is not one, the environment is not a
     production one, or production's decision would be refused today, but for the authority it
     needs (`Ehos.Deployments.refusals/3`). It keeps the candidate's image and digests, and the
-    version in force in production, and withdraws an older request for the same application there.
+    version in force in production. One request waits per application there (#649):
+    - the same person asking again for the same candidate, with production as it was, gets the
+      request already waiting, and nothing new is made;
+    - a request someone else made, still approvable against the version in force, is replaced only
+      with `replace: true`, and is otherwise refused as `:already_requested`, so nobody withdraws
+      another's request without being told;
+    - any other waiting request (the person's own, or one the version in force has moved past) is
+      withdrawn by the new one.
   - `approve/2`, by a person who holds `ehos.release.approve` there, and `ehos.application.register`
     as well when the manifest's authority is not the one in force (D-52, P-6). With four eyes on,
     neither the candidate's deployer nor the requester may approve (`:self_approval`). The approval
@@ -62,6 +69,7 @@ defmodule Ehos.Promotions do
           | :secrets_unavailable
           | :invalid_reason
           | :requester_cannot_deploy
+          | :already_requested
           | Deployments.refusal()
 
   @summaries %{
@@ -79,7 +87,10 @@ defmodule Ehos.Promotions do
     invalid_reason: "a refusal's reason is text of 1 to 1024 characters",
     requester_cannot_deploy:
       "the requester no longer holds ehos.application.deploy there, so the promotion cannot be " <>
-        "approved; ask for it again"
+        "approved; ask for it again",
+    already_requested:
+      "someone else's promotion of this application waits there; review it, or replace it, which " <>
+        "withdraws theirs"
   }
 
   @doc "What a refusal says without its details, for the API and the console."
@@ -127,12 +138,15 @@ defmodule Ehos.Promotions do
 
   @doc """
   Asks to promote the candidate `candidate_id` of the application `name` to the production
-  environment `environment_name`, as a decision of `scope`. See the module's documentation.
+  environment `environment_name`, as a decision of `scope`. With `replace: true`, a request
+  someone else made there is withdrawn by this one. See the module's documentation.
   """
-  @spec request(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+  @spec request(Scope.t() | nil, String.t(), String.t(), String.t(), keyword()) ::
           {:ok, Promotion.t()} | {:error, refusal()}
-  def request(scope, name, candidate_id, environment_name)
+  def request(scope, name, candidate_id, environment_name, opts \\ [])
       when is_binary(name) and is_binary(candidate_id) and is_binary(environment_name) do
+    replace? = Keyword.get(opts, :replace, false) == true
+
     with {:ok, application} <- application(name),
          {:ok, environment} <- environment(environment_name),
          {:ok, candidate} <- deployment_of(application, candidate_id),
@@ -143,7 +157,8 @@ defmodule Ehos.Promotions do
         "application" => application.name,
         "environment" => environment.name,
         "candidate_id" => candidate.id,
-        "image" => candidate.image
+        "image" => candidate.image,
+        "replace" => replace?
       }
 
       entry = [capability: @deploy, scope: at, details: details]
@@ -152,14 +167,25 @@ defmodule Ehos.Promotions do
       checked = may_request(scope, application, environment, candidate, at)
 
       with :ok <- checked(scope, "promotion.request", entry, checked),
-           do: refused_or_decided(scope, entry, {application, environment, candidate, parsed, at})
+           do:
+             refused_or_decided(
+               scope,
+               entry,
+               {application, environment, candidate, parsed, at},
+               replace?
+             )
     end
   end
 
   # Said with its reasons before the decision, which checks again under the application's lock.
-  defp refused_or_decided(scope, entry, {application, environment, _candidate, parsed, _at} = it) do
+  defp refused_or_decided(
+         scope,
+         entry,
+         {application, environment, _candidate, parsed, _at} = it,
+         replace?
+       ) do
     case Deployments.refusals(environment, application, parsed) do
-      [] -> decide_request(scope, entry, it)
+      [] -> decide_request(scope, entry, it, replace?)
       refusals -> would_be_refused(scope, entry, refusals)
     end
   end
@@ -193,10 +219,10 @@ defmodule Ehos.Promotions do
     end
   end
 
-  defp decide_request(scope, entry, {application, environment, candidate, parsed, at}) do
+  defp decide_request(scope, entry, {application, environment, candidate, parsed, at}, replace?) do
     decided =
       Audit.decide(scope, "promotion.request", entry, fn ->
-        requested(scope, application, environment, candidate, parsed, at)
+        requested(scope, {application, environment, candidate, parsed, at}, replace?)
       end)
 
     case decided do
@@ -226,7 +252,7 @@ defmodule Ehos.Promotions do
     {:error, {:would_be_refused, refusals}}
   end
 
-  defp requested(scope, application, environment, candidate, parsed, at) do
+  defp requested(scope, {application, environment, candidate, parsed, at}, replace?) do
     with :ok <- bindings_held(),
          :ok <- person(scope),
          :ok <- allowed(scope, @deploy, at),
@@ -237,51 +263,86 @@ defmodule Ehos.Promotions do
          _application = Applications.lock_application(application.id),
          {:ok, candidate} <- candidate(application, candidate.id, :locked),
          :ok <- would_be_allowed(environment, application, parsed) do
-      now = DateTime.utc_now()
-
-      # D-105: a newer request withdraws an older one, so one waits per application there.
-      {_count, withdrew} =
-        Repo.update_all(
-          from(p in Promotion,
-            where:
-              p.application_id == ^application.id and p.environment_id == ^environment.id and
-                p.state == :requested,
-            select: p.id
-          ),
-          set: [
-            state: :withdrawn,
-            reason: "a newer promotion was requested",
-            decided_by_id: scope.person.id,
-            decided_at: now,
-            updated_at: now
-          ]
-        )
-
       in_force = Applications.version_in_force(application, environment)
+      in_force_digest = in_force && in_force.digest
+      waiting = waiting_there(application, environment)
 
-      promotion =
-        Repo.insert!(%Promotion{
-          application_id: application.id,
-          candidate_id: candidate.id,
-          environment_id: environment.id,
-          manifest_version_id: candidate.manifest_version_id,
-          image: candidate.image,
-          image_digest: candidate.image_digest,
-          manifest_digest: candidate.manifest_digest,
-          authority_digest: candidate.authority_digest,
-          in_force_digest: in_force && in_force.digest,
-          state: :requested,
-          requested_by_id: scope.person.id
-        })
+      case Enum.find(waiting, &again?(&1, scope, candidate, in_force_digest)) do
+        %Promotion{} = same ->
+          {:ok, same, details: %{"promotion_id" => same.id, "already_waiting" => true}}
 
-      {:ok, promotion,
-       details: %{
-         "promotion_id" => promotion.id,
-         "candidate_environment" => candidate.environment.name,
-         "in_force" => promotion.in_force_digest,
-         "withdrew" => withdrew
-       }}
+        nil ->
+          others = Enum.filter(waiting, &others?(&1, scope, in_force_digest))
+
+          if others != [] and not replace? do
+            {:error, :already_requested, details: %{"waiting" => Enum.map(others, & &1.id)}}
+          else
+            new_request(scope, {application, environment, candidate}, waiting, in_force)
+          end
+      end
     end
+  end
+
+  # D-105, #649: the requests waiting for the application there, read under its lock.
+  defp waiting_there(application, environment) do
+    Repo.all(
+      from p in Promotion,
+        where:
+          p.application_id == ^application.id and p.environment_id == ^environment.id and
+            p.state == :requested
+    )
+  end
+
+  # The same person asking again for the same candidate, with production as it was.
+  defp again?(promotion, scope, candidate, in_force_digest) do
+    promotion.requested_by_id == scope.person.id and promotion.candidate_id == candidate.id and
+      promotion.in_force_digest == in_force_digest
+  end
+
+  # Someone else's request that could still be approved, as far as production goes.
+  defp others?(promotion, scope, in_force_digest) do
+    promotion.requested_by_id != scope.person.id and promotion.in_force_digest == in_force_digest
+  end
+
+  defp new_request(scope, {application, environment, candidate}, waiting, in_force) do
+    now = DateTime.utc_now()
+    ids = Enum.map(waiting, & &1.id)
+
+    # D-105: a newer request withdraws the older ones, so one waits per application there.
+    {_count, withdrew} =
+      Repo.update_all(
+        from(p in Promotion, where: p.id in ^ids and p.state == :requested, select: p.id),
+        set: [
+          state: :withdrawn,
+          reason: "a newer promotion was requested",
+          decided_by_id: scope.person.id,
+          decided_at: now,
+          updated_at: now
+        ]
+      )
+
+    promotion =
+      Repo.insert!(%Promotion{
+        application_id: application.id,
+        candidate_id: candidate.id,
+        environment_id: environment.id,
+        manifest_version_id: candidate.manifest_version_id,
+        image: candidate.image,
+        image_digest: candidate.image_digest,
+        manifest_digest: candidate.manifest_digest,
+        authority_digest: candidate.authority_digest,
+        in_force_digest: in_force && in_force.digest,
+        state: :requested,
+        requested_by_id: scope.person.id
+      })
+
+    {:ok, promotion,
+     details: %{
+       "promotion_id" => promotion.id,
+       "candidate_environment" => candidate.environment.name,
+       "in_force" => promotion.in_force_digest,
+       "withdrew" => withdrew
+     }}
   end
 
   defp would_be_allowed(environment, application, parsed) do

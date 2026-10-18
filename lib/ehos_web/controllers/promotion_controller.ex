@@ -114,8 +114,11 @@ defmodule EhosWeb.PromotionController do
   @doc false
   def create(conn, %{"name" => name} = params) do
     with {:ok, candidate} <- given(params, "candidate"),
-         {:ok, environment} <- given(params, "environment") do
-      case Promotions.request(conn.assigns.current_scope, name, candidate, environment) do
+         {:ok, environment} <- given(params, "environment"),
+         {:ok, replace?} <- replace(params) do
+      case Promotions.request(conn.assigns.current_scope, name, candidate, environment,
+             replace: replace?
+           ) do
         {:ok, promotion} ->
           conn |> put_status(:created) |> json(%{promotion: promotion(promotion)})
 
@@ -167,6 +170,20 @@ defmodule EhosWeb.PromotionController do
       _missing -> {:error, field}
     end
   end
+
+  # #649: whether a request someone else made there is replaced, said only as a boolean.
+  defp replace(params) do
+    case Map.get(params, "replace", false) do
+      replace? when is_boolean(replace?) -> {:ok, replace?}
+      _other -> {:error, :replace}
+    end
+  end
+
+  defp missing(conn, :replace),
+    do:
+      refuse(conn, :unprocessable_entity, :invalid, "replace is true or false.", %{
+        fields: %{"replace" => ["is not a boolean"]}
+      })
 
   defp missing(conn, field),
     do:

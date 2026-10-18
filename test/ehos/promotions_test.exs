@@ -164,13 +164,73 @@ defmodule Ehos.PromotionsTest do
       assert id == promotion.id
     end
 
-    test "withdraws an older request for the same application there", c do
+    test "by the same person for another candidate withdraws their older one there", c do
       older = requested!(c)
-      newer = requested!(c)
+      other = candidate(c, ephemeral(c, "next-#{System.unique_integer([:positive])}"), @later)
+      {:ok, newer} = request(c, nil, other)
 
       assert state(older) == :withdrawn
       assert Repo.reload!(older).reason == "a newer promotion was requested"
       assert state(newer) == :requested
+    end
+
+    # #649: three clicks made three requests, each withdrawing the one before.
+    test "made again for the same candidate is the request already waiting", c do
+      waiting = requested!(c)
+
+      assert {:ok, again} = request(c)
+      assert again.id == waiting.id
+      assert state(waiting) == :requested
+      assert Repo.aggregate(Promotion, :count) == 1
+
+      allowed = events("promotion.request", :allowed)
+      assert length(allowed) == 2
+      assert [%Event{}] = Enum.filter(allowed, & &1.details["already_waiting"])
+    end
+
+    # #649: the approver, who may deploy too, clicked Promote and became the requester.
+    test "does not withdraw someone else's waiting request unless asked to replace it", c do
+      theirs = requested!(c)
+      colleague = person_fixture()
+
+      bind_role(
+        colleague,
+        "ehos.application_administrator",
+        {:application, c.application.id}
+      )
+
+      colleague = Scope.for_person(colleague)
+
+      assert request(c, colleague) == {:error, :already_requested}
+      assert state(theirs) == :requested
+
+      assert [%Event{reason: "already_requested", details: %{"waiting" => [id]}}] =
+               events("promotion.request", :refused)
+
+      assert id == theirs.id
+
+      assert {:ok, mine} =
+               Promotions.request(colleague, "ledger", c.candidate.id, c.production.name,
+                 replace: true
+               )
+
+      assert state(theirs) == :withdrawn
+      assert Repo.reload!(theirs).decided_by_id == colleague.person.id
+      assert state(mine) == :requested
+    end
+
+    test "withdraws, without asking, someone else's request production has moved past", c do
+      theirs = requested!(c)
+
+      Repo.update_all(from(p in Promotion, where: p.id == ^theirs.id),
+        set: [in_force_digest: "sha256:" <> String.duplicate("c", 64)]
+      )
+
+      colleague = person_fixture()
+      bind_role(colleague, "ehos.application_administrator", {:application, c.application.id})
+
+      assert {:ok, _mine} = request(c, Scope.for_person(colleague))
+      assert state(theirs) == :withdrawn
     end
 
     test "is refused to an environment that is not a production one", c do
