@@ -27,7 +27,9 @@ GitHub (`docs/releases.md`).
   `governance.ingress.annotations`, and the governance plane takes up a renewed one without a
   restart. Traefik names each connection's client in a PROXY protocol v2 header, and the governance
   plane holds a client to `governance.ingress.connectionsPerClient` connections (100), bounds a
-  handshake to ten seconds and holds at most a thousand connections. Its redirect
+  handshake to ten seconds and holds at most a thousand connections; `ehosctl` has k3s's Traefik
+  keep clients' addresses for it (`externalTrafficPolicy: Local`), and where something in front
+  hides them every client counts as one. Its redirect
   of plain HTTP and its HSTS follow the listener a request came in on, never `X-Forwarded-Proto`. The page for when EHOS is unavailable is gone, with its `unavailablePage`
   values: while the governance plane is down, a connection to the console's address fails rather
   than answering 503, and during the upgrade itself for the minute until the new governance pod is

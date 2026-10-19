@@ -154,7 +154,9 @@ governance:
     annotations: {}
     # -- How many connections one client may hold open to the console at once, with
     # `tls.secretName` set (D-117): Traefik names each connection's client in a PROXY protocol
-    # header, and the governance plane closes one more before its handshake.
+    # header, and the governance plane closes one more before its handshake. The client is the
+    # address Traefik sees: its own where Traefik's Service has `externalTrafficPolicy: Local`, as
+    # `ehosctl` sets on k3s, and one address for every client behind something that hides them.
     connectionsPerClient: 100
     tls:
       # -- The Secret holding the console's certificate and key (`tls.crt`, `tls.key`). Set: the

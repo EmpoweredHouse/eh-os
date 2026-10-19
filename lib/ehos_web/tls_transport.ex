@@ -10,15 +10,23 @@ defmodule EhosWeb.TLSTransport do
   bound one client's share:
 
   - a client holds at most `connections_per_client` connections at once (100 unless configured);
-    one more is closed before its handshake, so no client can take all of the listener's;
+    one more is closed before its handshake, so no client can take all of the listener's. An IPv6
+    client is counted by its /64, which one holder commonly has whole;
   - a connection must send its header and finish its handshake within `handshake_timeout`
     milliseconds (ten seconds unless configured), or it is closed;
   - `Plug.Conn`'s `remote_ip` is the client's, as the header says (`peername/1`).
 
+  It holds only as far as the client's own address reaches the ingress controller: the installer
+  keeps it there (k3s's Traefik with `externalTrafficPolicy: Local`), and where something in front
+  hides it, every client counts as one.
+
   A connection without a valid header is closed: only the ingress controller is meant to reach
-  this port. The header is believed as it comes, so whoever reaches the port another way can name
-  any address; that changes nothing but whose share a connection counts against. A `LOCAL` header,
-  which Traefik sends for its own health checks, counts against the ingress controller's address.
+  this port. The header is believed as it comes, so a pod in the cluster that reaches the port
+  directly can name any address, and so use up that address's share or set the `remote_ip` a
+  request is seen from; nothing of EHOS decides by `remote_ip`. A `LOCAL` header, which Traefik
+  sends for its own health checks, and a `PROXY` one whose family is unspecified count against the
+  address the connection comes from. Checking and counting a client's connections are two steps,
+  so connections opened at the same instant may pass the limit by a few.
 
   The TLS options are the listener's own, set aside when it listens and used for each handshake.
   Settings: `config :ehos, EhosWeb.TLSTransport, connections_per_client: …, handshake_timeout: …`.
@@ -121,22 +129,28 @@ defmodule EhosWeb.TLSTransport do
     {:ok, {{a, b, c, d, e, f, g, h}, port}}
   end
 
-  # LOCAL, the proxy's own connection: the address it comes from.
+  # LOCAL, the proxy's own connection, and PROXY with an unspecified family: the address the
+  # connection comes from, as the protocol says.
   defp client(0x20, _family, _rest, socket), do: :inet.peername(socket)
+  defp client(0x21, 0x00, _rest, socket), do: :inet.peername(socket)
   defp client(_version_command, _family, _rest, _socket), do: {:error, :unsupported_proxy_header}
 
   # One more connection of the client's, counted while this process lives; the registry forgets it
   # when the connection ends.
   defp admit({address, _port}) do
     limit = setting(:connections_per_client, 100)
+    counted = counted_as(address)
 
-    if length(Registry.lookup(clients(), address)) < limit do
-      {:ok, _owner} = Registry.register(clients(), address, nil)
+    if length(Registry.lookup(clients(), counted)) < limit do
+      {:ok, _owner} = Registry.register(clients(), counted, nil)
       :ok
     else
       {:error, :too_many_connections_from_client}
     end
   end
+
+  defp counted_as({a, b, c, d, _e, _f, _g, _h}), do: {a, b, c, d, 0, 0, 0, 0}
+  defp counted_as(address), do: address
 
   defp remaining(deadline), do: max(deadline - System.monotonic_time(:millisecond), 0)
 

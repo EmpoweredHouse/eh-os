@@ -216,7 +216,9 @@ the new key, and once every workload has restarted with both certificates, remov
   its TLS port, and an `IngressRoute` sends plain HTTP to its plain listener, which only
   redirects. Traefik names each connection's client in a PROXY protocol v2 header, and the
   governance plane holds a client to `governance.ingress.connectionsPerClient` connections, bounds
-  a TLS handshake to ten seconds and holds at most a thousand connections in all.
+  a TLS handshake to ten seconds and holds at most a thousand connections in all. A client is the
+  address Traefik sees, its own only where nothing in front hides it: the installer sets k3s's
+  Traefik to `externalTrafficPolicy: Local`.
   While the governance plane has no ready pod, a connection to the console's address fails:
   nothing else can answer for it over TLS. Without the Secret, a plain Ingress serves the console
   to a proxy in front that ends TLS.

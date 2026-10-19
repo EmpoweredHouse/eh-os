@@ -173,12 +173,32 @@ defmodule EhosWeb.TLSCertificateTest do
       port
     end
 
-    # A PROXY protocol v2 header, as Traefik's ServersTransportTCP sends it, naming `client`.
+    @signature <<13, 10, 13, 10, 0, 13, 10, 81, 85, 73, 84, 10>>
+
+    # A PROXY protocol v2 header, as Traefik's ServersTransportTCP sends it, naming `client`; or a
+    # LOCAL one, naming none.
+    defp proxy_header(:local), do: <<@signature, 0x20, 0x00, 0::16>>
+
     defp proxy_header({a, b, c, d}) do
       addresses = <<a, b, c, d, 127, 0, 0, 1, 40_000::16, 4443::16>>
+      <<@signature, 0x21, 0x11, byte_size(addresses)::16, addresses::binary>>
+    end
 
-      <<13, 10, 13, 10, 0, 13, 10, 81, 85, 73, 84, 10, 0x21, 0x11, byte_size(addresses)::16,
-        addresses::binary>>
+    defp proxy_header({_, _, _, _, _, _, _, _} = address) do
+      source = for group <- Tuple.to_list(address), into: <<>>, do: <<group::16>>
+      addresses = <<source::binary, 0::128, 40_000::16, 4443::16>>
+      <<@signature, 0x21, 0x21, byte_size(addresses)::16, addresses::binary>>
+    end
+
+    # The address a request over a connection naming `client` is seen from.
+    defp remote_ip(port, client) do
+      {:ok, socket} = connect(port, client)
+
+      :ok =
+        :ssl.send(socket, "GET / HTTP/1.1\r\nhost: ehos.localhost\r\nconnection: close\r\n\r\n")
+
+      {:ok, response} = recv_all(socket)
+      response |> String.split("\r\n\r\n") |> List.last()
     end
 
     # A connection as it arrives from the ingress controller: the header, then TLS.
@@ -211,13 +231,21 @@ defmodule EhosWeb.TLSCertificateTest do
       tmp_dir: dir
     } do
       port = start_listener(dir)
-      {:ok, socket} = connect(port, {203, 0, 113, 7})
 
-      :ok =
-        :ssl.send(socket, "GET / HTTP/1.1\r\nhost: ehos.localhost\r\nconnection: close\r\n\r\n")
+      assert remote_ip(port, {203, 0, 113, 7}) == "203.0.113.7"
+      assert remote_ip(port, {0x2001, 0xDB8, 0, 0, 0, 0, 0, 7}) == "2001:db8::7"
+      # Traefik's own connections: the address they come from.
+      assert remote_ip(port, :local) == "127.0.0.1"
+    end
 
-      assert {:ok, response} = recv_all(socket)
-      assert response =~ ~r/\r\n\r\n203\.0\.113\.7$/
+    test "counts an IPv6 client by its /64", %{tmp_dir: dir} do
+      port = start_listener(dir)
+
+      for host <- 1..3,
+          do: assert({:ok, _held} = connect(port, {0x2001, 0xDB8, 1, 2, 0, 0, 0, host}))
+
+      assert {:error, _closed} = connect(port, {0x2001, 0xDB8, 1, 2, 9, 9, 9, 9})
+      assert {:ok, _other} = connect(port, {0x2001, 0xDB8, 1, 3, 0, 0, 0, 1})
     end
 
     test "closes a connection that sends no PROXY header", %{tmp_dir: dir} do

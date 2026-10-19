@@ -52,7 +52,8 @@ eh-os, with a small ehos-tools part.
 - The console's Ingresses give way to a Traefik `IngressRouteTCP` that passes its host through by
   SNI to the governance plane's TLS port, with a PROXY protocol v2 header naming each client, by
   which the governance plane holds each client to its share of connections and bounds its
-  handshake (D-117's correction). On the bundled
+  handshake (D-117's correction); the installer has k3s's Traefik keep clients' addresses
+  (`externalTrafficPolicy: Local`, ehos-tools#324). On the bundled
   Traefik, which still reads every namespace, the route lives in `ehos-system`.
 - The page for when EHOS is unavailable goes, since nothing can answer for the console's address
   over TLS but the governance plane: `unavailable.yaml`, its values and tests. P-7's wording, the
