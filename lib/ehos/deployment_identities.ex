@@ -184,7 +184,7 @@ defmodule Ehos.DeploymentIdentities do
           {:error, :revoked, %{identity | on_behalf_of: person}}
 
         true ->
-          {:ok, %{identity | on_behalf_of: person, environment: pinned(claims)}}
+          {:ok, %{identity | on_behalf_of: person, reaches: pinned(claims)}}
       end
     else
       _none -> :not_an_identity

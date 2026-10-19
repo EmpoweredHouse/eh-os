@@ -341,7 +341,8 @@ defmodule EhosWeb.EnvironmentsLive do
   def refusal(:name_not_its_own),
     do:
       "A pipeline names the environments it makes after its application: " <>
-        "<application>-<anything>, such as ledger-pr-12."
+        "<application>-<anything>, such as ledger-pr-12; a pull request's run names only its own, " <>
+        "<application>-pr-<number>."
 
   def refusal(:not_ephemeral),
     do: "Only an ephemeral environment that belongs to an application expires and is extended."

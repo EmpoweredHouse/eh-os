@@ -255,6 +255,19 @@ defmodule Ehos.DeploymentIdentitiesTest do
                ref_protected: false
              }) == []
     end
+
+    # D-121: a branch beside pull requests, unprotected, is an unpinned way in for their authors.
+    test "a trust that accepts pull requests and an unprotected branch is warned of" do
+      assert DeploymentIdentity.warnings(%DeploymentIdentity{
+               refs: ["refs/pull/*/merge", "refs/heads/main"],
+               ref_protected: false
+             }) == [:pull_requests, :branches]
+
+      assert DeploymentIdentity.warnings(%DeploymentIdentity{
+               refs: ["refs/pull/*/merge", "refs/heads/main"],
+               ref_protected: true
+             }) == [:pull_requests]
+    end
   end
 
   describe "untrust/3" do

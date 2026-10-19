@@ -401,7 +401,11 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
             {:post, ~p"/api/v1/environments/#{colleagues}/extend"},
             {:delete, ~p"/api/v1/environments/#{colleagues}?confirm=#{colleagues}"},
             {:post,
-             "/api/v1/deployments?" <> URI.encode_query(%{environment: colleagues, image: @image})}
+             "/api/v1/deployments?" <> URI.encode_query(%{environment: colleagues, image: @image})},
+            {:post,
+             "/api/v1/deployments/preview?" <> URI.encode_query(%{environment: colleagues})},
+            {:get,
+             ~p"/api/v1/applications/#{c.application.name}/environments/#{colleagues}/deployments"}
           ] do
         assert as_pull_request.(method, path).status == 404, "#{method} #{path}"
       end
@@ -554,6 +558,30 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
                c.identity,
                "ehos.application.deploy",
                {:application, c.application.id}
+             )
+    end
+
+    # D-121: held in the domain too, not only where the API finds an environment by its name.
+    test "a pull request's credential extends and removes no other preview, however it is given one",
+         c do
+      {:ok, colleagues} =
+        Environments.create_ephemeral(c.admin, %{
+          "name" => "#{c.application.name}-pr-8",
+          "application" => c.application.name,
+          "template" => c.template
+        })
+
+      pinned =
+        Scope.deployment_identity(%{c.identity | reaches: "#{c.application.name}-pr-7"}, c.grace)
+
+      assert Environments.extend(pinned, colleagues, 3600) == {:error, :not_found}
+      assert Environments.remove(pinned, colleagues, colleagues.name) == {:error, :not_found}
+      assert Repo.reload!(colleagues).removed_at == nil
+
+      refute Authority.allowed?(
+               %{c.identity | reaches: "#{c.application.name}-pr-7"},
+               "ehos.application.deploy",
+               {:application, c.application.id, colleagues.id}
              )
     end
 

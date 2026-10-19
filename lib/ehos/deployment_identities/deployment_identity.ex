@@ -57,7 +57,7 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
 
     # D-121: the one ephemeral environment a pull request's credential reaches, by name, set when a
     # call is admitted from the credential; nil for a credential of any other ref.
-    field :environment, :string, virtual: true
+    field :reaches, :string, virtual: true
 
     timestamps(type: :utc_datetime, updated_at: false)
   end
@@ -112,11 +112,12 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
 
   @doc """
   What a console shows beside a trust before it is set or while it holds (D-110): that a
-  repository's setting must stay off when it accepts pull requests, and that a tag is anyone's to
-  push when the trust does not require a protected ref. A ref names its namespace (`heads`,
+  repository's setting must stay off when it accepts pull requests, that a tag is anyone's to
+  push when the trust does not require a protected ref, and that a branch beside pull requests,
+  unprotected, gives a pull request's author the reach D-121 keeps from their pull request. A ref names its namespace (`heads`,
   `tags`, `pull`), so its first segment says which it accepts.
   """
-  @spec warnings(t() | Ecto.Changeset.t()) :: [:pull_requests | :tags]
+  @spec warnings(t() | Ecto.Changeset.t()) :: [:pull_requests | :tags | :branches]
   def warnings(%Ecto.Changeset{} = changeset) do
     refs = get_field(changeset, :refs)
 
@@ -131,7 +132,10 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
 
     [
       "pull" in namespaces && :pull_requests,
-      (not protected and "tags" in namespaces) && :tags
+      (not protected and "tags" in namespaces) && :tags,
+      # D-121: a pull request's run reaches its own preview alone, but a branch's run reaches them
+      # all, and an author who can push a branch it accepts can run there instead.
+      (not protected and "pull" in namespaces and "heads" in namespaces) && :branches
     ]
     |> Enum.filter(& &1)
   end

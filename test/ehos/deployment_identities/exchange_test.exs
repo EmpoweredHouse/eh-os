@@ -146,6 +146,20 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
       assert [%Event{details: %{"reaches" => ^reaches}}] = rows(c)
     end
 
+    test "for a pull request's ref that names no number, reaches no environment at all", c do
+      Repo.update_all(
+        from(d in Ehos.DeploymentIdentities.DeploymentIdentity, where: d.id == ^c.trust.id),
+        set: [refs: ["refs/pull/*/merge", "refs/pull/*/head"]]
+      )
+
+      for ref <- ["refs/pull/7/head", "refs/pull/0/merge", "refs/pull/07/merge"] do
+        token = token(claims_for(c, %{"ref" => ref, "jti" => Ecto.UUID.generate()}))
+        {:ok, %{"access_token" => credential}} = exchange(token)
+
+        assert {:ok, %{"ehos_environment" => ""}} = Credentials.verify(credential, "ehos"), ref
+      end
+    end
+
     test "for a run of a branch, names none, so it reaches the application's previews", c do
       Repo.update_all(
         from(d in Ehos.DeploymentIdentities.DeploymentIdentity, where: d.id == ^c.trust.id),

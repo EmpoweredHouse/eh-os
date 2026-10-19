@@ -130,6 +130,11 @@ defmodule EhosWeb.DeploymentTrustsLive do
             It accepts tags without requiring a protected ref: anyone who can write to the
             repository can push a tag that no ruleset protects.
           </.notice>
+          <.notice :if={:branches in @warnings} id="warning-branches">
+            It accepts pull requests and branches without requiring a protected ref. A pull
+            request's run reaches its own preview alone, but a branch's reaches every preview of
+            the application, and anyone who can push a branch it accepts can run there.
+          </.notice>
 
           <.button id="trust" type="submit" variant="primary">Trust</.button>
         </.form>
@@ -252,6 +257,9 @@ defmodule EhosWeb.DeploymentTrustsLive do
     do: "Keep \"Send write tokens to workflows from fork pull requests\" off in the repository."
 
   defp warned(:tags), do: "Any tag anyone with write access pushes is accepted."
+
+  defp warned(:branches),
+    do: "A branch anyone with write access pushes reaches every preview, not one pull request's."
 
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 end

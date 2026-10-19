@@ -56,7 +56,8 @@ The user chose it on 18 October 2026.
 - **At the exchange.** When the token's `ref` is `refs/pull/<n>/merge`, the credential carries the
   environment's name, `ehos_environment`: `<application>-pr-<n>`. The exchange's record says so.
 - **On each call.** A credential that carries a name reaches only the ephemeral environment of its
-  application with that name. Any other environment is no environment to it: `not_found`, as one
+  application with that name, both where an environment is found by its name and where extending
+  or removing one decides. Any other environment is no environment to it: `not_found`, as one
   of another application is. It may make only an environment of that name (`name_not_its_own`
   otherwise), and it lists or reads no other.
 - **Any other ref** (`refs/heads/…`, `refs/tags/…`) carries no name and reaches the application's
@@ -72,6 +73,19 @@ The user chose it on 18 October 2026.
   be, in the API's documentation.
 - Bad, because cleaning up another pull request's leftover preview needs a run of another ref, or a
   person. That is what the template's `preview-remove` on close, and expiry (D-98), already do.
+- Bad, because it holds only as far as the trust's refs let it. A trust that also accepts an
+  unprotected branch lets a pull request's author push that branch and run there, unpinned.
+  Mitigation: the trust shows a `branches` warning for that combination; the template's trust
+  accepts `refs/pull/*/merge` alone.
+- Bad, because two repositories trusting one application share its pull requests' numbers, and
+  so the pull requests numbered alike reach the same preview. Mitigation: most applications have
+  one repository; a pin per trust is a follow-up.
+- Bad, because `<application>-pr-<n>` is the only name a pull request may make, so an environment
+  of that name made otherwise (by a person, or by an application whose own name ends in `-pr`)
+  blocks it until removed or expired. An application of 50 characters or more gets a name too
+  long to make at all.
+- Neutral: a `refs/pull/…` ref that names no number reaches no environment, rather than all of
+  them.
 - Neutral: a re-run started by someone else keeps the original pusher as `actor` (#597's note).
   Who is recorded is unchanged by this record.
 

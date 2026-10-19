@@ -322,8 +322,8 @@ defmodule Ehos.Authority do
   defp identity_reaches?(_identity, _capability, _scope), do: false
 
   # D-121: a pull request's credential reaches its own preview alone, by name.
-  defp pinned_to(%DeploymentIdentity{environment: nil}), do: dynamic(true)
-  defp pinned_to(%DeploymentIdentity{environment: name}), do: dynamic([e], e.name == ^name)
+  defp pinned_to(%DeploymentIdentity{reaches: nil}), do: dynamic(true)
+  defp pinned_to(%DeploymentIdentity{reaches: name}), do: dynamic([e], e.name == ^name)
 
   defp within_owner?(principal, capability, scope) do
     case owner(principal) do

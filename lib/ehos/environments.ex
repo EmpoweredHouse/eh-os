@@ -237,7 +237,7 @@ defmodule Ehos.Environments do
   # D-110: a pipeline names what it makes `<application>-…`, so whether a name is taken tells it
   # only of its own application's names, never another's or production's.
   # D-121: a pull request's credential names only its own preview.
-  defp named_for(%Scope{deployment_identity: %{environment: pinned}}, _application, name)
+  defp named_for(%Scope{deployment_identity: %{reaches: pinned}}, _application, name)
        when is_binary(pinned) do
     if name == pinned, do: :ok, else: {:error, :name_not_its_own}
   end
@@ -340,6 +340,7 @@ defmodule Ehos.Environments do
       with %Environment{} = locked <- lock_current(environment.id, :update),
            {:ok, application} <- owner(locked),
            :ok <- deploys(scope, application),
+           :ok <- reached(scope, locked),
            {:ok, expires_at} <- Ephemeral.expires_at(DateTime.utc_now(:second), expires_in) do
         extended = locked |> Ecto.Changeset.change(expires_at: expires_at) |> Repo.update!()
 
@@ -714,10 +715,18 @@ defmodule Ehos.Environments do
 
   defp may_remove(scope, %Environment{type: :ephemeral} = environment) do
     {:ok, application} = owner(environment)
-    deploys(scope, application)
+
+    with :ok <- deploys(scope, application), do: reached(scope, environment)
   end
 
   defp may_remove(_scope, _environment), do: {:error, :forbidden}
+
+  # D-121: a pull request's credential acts on its own preview alone, whichever way it was found.
+  defp reached(%Scope{deployment_identity: %{reaches: pinned}}, %Environment{name: name})
+       when is_binary(pinned) and pinned != name,
+       do: {:error, :not_found}
+
+  defp reached(_scope, _environment), do: :ok
 
   # D-100: a person types the name; the release command is a person at a server already.
   defp name_confirmed(%Scope{via: :release}, _environment, _confirm), do: :ok
@@ -975,7 +984,7 @@ defmodule Ehos.Environments do
     case get_environment_by_name(name) do
       %Environment{type: :ephemeral, application_id: ^app} = environment ->
         # D-121: a pull request's credential sees its own preview alone.
-        if identity.environment in [nil, environment.name], do: environment
+        if identity.reaches in [nil, environment.name], do: environment
 
       _other ->
         nil
