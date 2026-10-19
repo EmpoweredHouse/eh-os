@@ -126,13 +126,14 @@ with #674 under it. Ends with it on `main`.
 - `Ehos.Landscape.Document.read/2` (name settled on the issue): an application's name and one
   document's bytes in; what EHOS keeps and its digest, the number of a version it skips, or the
   reasons it refuses, out. It touches no table and no deployment.
-- In order: at most a size in bytes, decoded, then bounded in depth, list lengths and keys per
-  object before anything else reads it; no NUL; a `schema` of the form `eh_os_contract.graph.v<n>`,
-  `<n>` from 1 to 9999 with no leading zero, another version skipped; for version 1, a domain's;
-  the publisher rules (only the domain named as the application publishes, under names that begin
-  with the application's name and a dot); keys, kinds and values the copy of the schema does not
-  know dropped, a node or relation with one dropped with it; the rest validated against the copy;
-  the digest over the canonical form of what is kept (JCS, as a manifest's).
+- In order, as its issue says: a size in bytes, decoded; no NUL, before any reason quotes it;
+  bounded in depth, list lengths, keys per object and lists and objects in all, then in each node or
+  relation; a `schema` of the form `eh_os_contract.graph.v<n>`, another version skipped; for
+  version 1, a domain's; what the copy of the schema does not know dropped, a node or relation
+  holding such a value whole, and whatever names a dropped node with it; the rest validated against
+  the copy node by node, stopping at the reasons enough; ids unique and the publisher rules (only the
+  domain named as the application publishes, under names that begin with the application's name and
+  a dot); the digest over the canonical form of what is kept (JCS, as a manifest's).
 - Tests: each refusal and the skip from D-123's Confirmation, `my` under `my-shop.…` among them;
   eh-os-contract's fixture domains kept as they are; an unknown key, kind and value dropped; the
   worst document the bounds let through, timed.
