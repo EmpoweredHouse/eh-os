@@ -37,7 +37,7 @@ defmodule Ehos.Mailer.MessageTest do
 
   test "an email has the subject, an HTML part and a text part, each with every line and the link" do
     message = message()
-    email = Message.email("jan@example.com", {"EHOS", "no-reply@example.com"}, message)
+    {:ok, email} = Message.email("jan@example.com", {"EHOS", "no-reply@example.com"}, message)
 
     assert email.subject == message.subject
     assert email.to == [{"", "jan@example.com"}]
@@ -62,7 +62,7 @@ defmodule Ehos.Mailer.MessageTest do
   end
 
   test "the HTML links nowhere but the message's link, and fetches nothing when it is opened" do
-    html = Message.html(message())
+    {:ok, html} = Message.html(message())
 
     assert attribute(html, "href") |> Enum.uniq() == [String.replace(@url, "&", "&amp;")]
     assert attribute(html, "src") == []
@@ -72,10 +72,19 @@ defmodule Ehos.Mailer.MessageTest do
   end
 
   test "the HTML is styled with the light theme's tokens, inline, and no custom property" do
-    html = Message.html(message())
+    {:ok, html} = Message.html(message())
     tokens = Theme.tokens()
 
-    for key <- [:canvas, :surface, :border, :text_primary, :text_secondary, :lime, :on_accent] do
+    for key <- [
+          :canvas,
+          :surface,
+          :border,
+          :divider,
+          :text_primary,
+          :text_secondary,
+          :lime,
+          :on_accent
+        ] do
       assert html =~ tokens[key], "the HTML does not use #{key}, #{tokens[key]}"
     end
 
@@ -84,7 +93,7 @@ defmodule Ehos.Mailer.MessageTest do
   end
 
   test "a value with markup in it is shown as text, in every part" do
-    html =
+    {:ok, html} =
       Message.html(
         message(%{
           installation: ~s(<b>"x"</b>),
@@ -98,5 +107,12 @@ defmodule Ehos.Mailer.MessageTest do
     refute html =~ "<img"
     assert html =~ "&lt;script&gt;alert(1)&lt;/script&gt; invited you."
     assert html =~ "&lt;b&gt;&quot;x&quot;&lt;/b&gt;"
+  end
+
+  test "a word mrml cannot render, such as one with a control character, is an error, not a crash" do
+    assert {:error, {:render, reason}} =
+             Message.email("jan@example.com", "ehos@localhost", message(%{heading: "a\u0000b"}))
+
+    assert is_binary(reason)
   end
 end

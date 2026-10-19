@@ -47,28 +47,36 @@ defmodule Ehos.Mailer.Message do
 
   @doc """
   The message `message` as an email to `recipient` from `from`: its subject, an HTML part and a
-  text part.
+  text part. `{:error, {:render, reason}}` when mrml cannot render it, as with a control character
+  in one of its words.
   """
-  @spec email(Swoosh.Email.Recipient.t(), Swoosh.Email.Recipient.t(), t()) :: Swoosh.Email.t()
+  @spec email(Swoosh.Email.Recipient.t(), Swoosh.Email.Recipient.t(), t()) ::
+          {:ok, Swoosh.Email.t()} | {:error, {:render, String.t()}}
   def email(recipient, from, message) do
-    new()
-    |> to(recipient)
-    |> from(from)
-    |> subject(message.subject)
-    |> html_body(html(message))
-    |> text_body(text(message))
+    with {:ok, html} <- html(message) do
+      {:ok,
+       new()
+       |> to(recipient)
+       |> from(from)
+       |> subject(message.subject)
+       |> html_body(html)
+       |> text_body(text(message))}
+    end
   end
 
-  @doc "The message's HTML part."
-  @spec html(t()) :: String.t()
+  @doc "The message's HTML part, or why mrml could not render it."
+  @spec html(t()) :: {:ok, String.t()} | {:error, {:render, String.t()}}
   def html(message) do
-    # D-122: no default fonts, so mrml adds no stylesheet from another origin.
-    {:ok, html} =
-      [message: message, t: Theme.tokens()]
-      |> render_mjml()
-      |> Mjml.to_html(fonts: %{}, keep_comments: false)
+    # The tokens are the design system's, read when EHOS compiled, and escaped like everything else.
+    tokens = Map.new(Theme.tokens(), fn {key, value} -> {key, e(value)} end)
 
-    html
+    # D-122: no default fonts, so mrml adds no stylesheet from another origin.
+    case [message: message, t: tokens]
+         |> render_mjml()
+         |> Mjml.to_html(fonts: %{}, keep_comments: false) do
+      {:ok, html} -> {:ok, html}
+      {:error, reason} -> {:error, {:render, reason}}
+    end
   end
 
   @doc "The message's plain-text part."

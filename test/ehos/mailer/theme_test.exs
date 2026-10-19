@@ -2,7 +2,7 @@ defmodule Ehos.Mailer.ThemeTest do
   # D-122: the mail is styled from ehos_design's tokens (D-72), from a copy read when EHOS compiles.
   use ExUnit.Case, async: true
 
-  alias Ehos.Mailer.Theme
+  alias Ehos.Mailer.{Stylesheet, Theme}
 
   @moduletag evidence: "D-122"
 
@@ -26,8 +26,8 @@ defmodule Ehos.Mailer.ThemeTest do
 
   test "the tokens are the package's light theme, with the brand's constants" do
     css = File.read!(@package)
-    root = Theme.declarations(css, ":root")
-    light = Theme.declarations(css, ~s([data-theme="light"]))
+    root = Stylesheet.declarations(css, ":root")
+    light = Stylesheet.declarations(css, ~s([data-theme="light"]))
     tokens = Theme.tokens()
 
     assert tokens.canvas == light["canvas"]
@@ -52,32 +52,36 @@ defmodule Ehos.Mailer.ThemeTest do
     end
   end
 
-  test "a translucent hairline is laid over the canvas as the solid colour it shows" do
-    assert solid_border("rgba(0, 0, 0, 0.5)", "#FFFFFF") == "#808080"
-    assert solid_border("rgba(255, 255, 255, 0.25)", "#000000") == "#404040"
-    assert Theme.tokens().border =~ ~r/^#[0-9A-F]{6}$/
+  test "a translucent hairline is the solid colour it shows over what is under it" do
+    assert Stylesheet.solid("rgba(0, 0, 0, 0.5)", "#FFFFFF") == "#808080"
+    assert Stylesheet.solid("rgba(255, 255, 255, .25)", "#000000") == "#404040"
+    assert Stylesheet.solid("#1B1813", "#FFFFFF") == "#1B1813"
+
+    tokens = Theme.tokens()
+    # The panel's border lies on the canvas; the divider inside it, on the panel's surface.
+    assert tokens.border == Stylesheet.solid(light_value("border-soft"), tokens.canvas)
+    assert tokens.divider == Stylesheet.solid(light_value("border-soft"), tokens.surface)
+    assert tokens.border != tokens.divider
   end
 
-  # The border the theme makes of `border` over `canvas`, every other token it reads given plainly.
-  defp solid_border(border, canvas) do
-    plain =
-      ~w(surface-3 text-primary text-secondary text-tertiary accent-ink lime on-accent sans mono
-         h3-size h3-track h3-lh body-size body-track body-lh caption-size caption-lh eyebrow-size
-         eyebrow-track record-size radius-sm radius-lg)
-      |> Enum.map_join("\n", &"  --#{&1}: x;")
+  test "a stylesheet without the light theme, or without a token the mail uses, is refused" do
+    css = File.read!(@package)
 
-    css = """
+    assert_raise ArgumentError, ~r/no block \[data-theme="light"\]/, fn ->
+      css
+      |> String.replace(~s([data-theme="light"] {), "[data-theme=light] {")
+      |> Stylesheet.tokens()
+    end
 
-    :root {
-    #{plain}
-      --canvas: #{canvas};
-    }
+    assert_raise ArgumentError, ~r/does not define --lime-deep/, fn ->
+      css |> String.replace("--lime-deep:", "--lime-darker:") |> Stylesheet.tokens()
+    end
+  end
 
-    [data-theme="light"] {
-      --border-soft: #{border};
-    }
-    """
-
-    Theme.light(css).border
+  defp light_value(name) do
+    @package
+    |> File.read!()
+    |> Stylesheet.declarations(~s([data-theme="light"]))
+    |> Map.fetch!(name)
   end
 end
