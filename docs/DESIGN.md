@@ -125,8 +125,10 @@ Use the component before writing markup: it already follows the rules.
   secondary button beside the section's heading opens it in place of the page's content, and the
   page comes back once it is done. Its address says so (`?new`, `?set=…`), so Back and a reload
   keep it, and the page's lists are read again whenever they are shown.
-- **A form in a row with its action**, such as a filter and its button, levels the button with the
-  field: the field's margin and padding are dropped (`[&_.fieldset]:mb-0 [&_.fieldset]:py-0`).
+- **A form in a row with its action**, such as a filter and its button, levels the button with its
+  `<.input>` fields: the form is `class="form-row"` (`assets/css/app.css`). It tells a refusal in a
+  flash or a notice, not under a field, since an error under a field would lift the button with
+  it; a form that needs errors at its fields stacks its fields and puts the action below them.
 - **A button that removes something for good** (an environment, a template, a secret, a trust) is
   `variant="danger"`: a secondary button in the error colour, as signing out is in the account
   menu. One that only undoes a binding, which can be bound again, stays secondary.

@@ -93,7 +93,7 @@ defmodule EhosWeb.EnvironmentLive do
           for={@extend_form}
           id="extend-environment"
           phx-submit="extend"
-          class="flex items-end gap-2 [&_.fieldset]:mb-0 [&_.fieldset]:py-0"
+          class="form-row gap-2"
         >
           <.input
             field={@extend_form[:hours]}
