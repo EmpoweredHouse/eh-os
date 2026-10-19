@@ -115,6 +115,12 @@ Use the component before writing markup: it already follows the rules.
   hairline, 12px radius.
 - **A table** sits in a panel. Its column heads are mono uppercase labels in tertiary text, its rows
   are separated by faint hairlines and brighten on hover, and actions sit at the right end of a row.
+- **A list and its forms.** A page that lists things keeps to the list: creating one is a primary
+  button at the right of the page's header, which opens the form in the list's place and comes
+  back to it once it creates, and changing one is **Edit** at the end of its row, which opens its
+  own page. A form never opens inside a table's row.
+- **A form in a row with its action**, such as a filter and its button, levels the button with the
+  field: the field's bottom margin is dropped (`[&_.fieldset]:mb-0 [&_.fieldset]:pb-0`).
 - **Forms** put the label above the field and the action below it. A field is `surface-2` with a
   soft hairline; focus turns the hairline lime and adds the ring.
 - **Density.** 13–14px for interface text, 28px of page padding, 24px between blocks.

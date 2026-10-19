@@ -28,6 +28,10 @@ GitHub (`docs/releases.md`).
   upgrade restarts every workload with a database, and so does a later change of either connection
   limit that changes the pool it gives (D-120, #648).
 - EHOS's own logs are called **Logs** in the console, and come after **Audit** in its menu.
+- **Templates** and **Environments** are lists, each with a **New template** or **New environment**
+  button that opens its form in place of the list, and back once it creates. A template's quota,
+  limits and resources are changed on its own page, from **Edit** in its row, instead of in a
+  section that opened inside the table and pushed the row's actions out of it.
 - The emails EHOS sends, an invitation, a sign-in link and a link that confirms a new address,
   look like the console: the installation's name in the subject and the header, the
   EmpoweredHouse colours and type on a light background, a button with the link written out under

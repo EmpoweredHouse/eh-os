@@ -21,6 +21,139 @@ defmodule EhosWeb.TemplatesLive do
   alias EhosWeb.ResourcesLive
 
   @impl true
+  def render(%{live_action: :new} = assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        New template
+        <:subtitle>
+          An ephemeral environment made from it gets its quota, limits and seed profile.
+          <.link navigate={~p"/templates"} class="underline">Back to the templates</.link>
+        </:subtitle>
+      </.header>
+
+      <.form for={@form} id="template-form" phx-change="validate" phx-submit="create">
+        <.input
+          field={@form[:name]}
+          type="text"
+          label={"Name, at most #{Template.max_name_length()} characters"}
+          autocomplete="off"
+        />
+        <.input
+          field={@form[:seed_profile]}
+          type="text"
+          label="Seed profile, handed to each application's seed (optional)"
+          autocomplete="off"
+        />
+        <.input field={@form[:default]} type="checkbox" label="The installation's default" />
+        <.quota_inputs
+          prefix="template"
+          id="template-quota"
+          keys={@quota_keys}
+          defaults={@default_quota}
+          quota={if is_map(@form[:quota].value), do: @form[:quota].value, else: %{}}
+          errors={@form[:quota].errors}
+        />
+        <.input
+          field={@form[:limits]}
+          type="textarea"
+          value={limits_text(@form[:limits].value)}
+          label="Limits, as a LimitRange's limits in JSON (empty: the installation's)"
+        />
+        <.button variant="primary" id="create-template" phx-disable-with="Creating...">
+          Create
+        </.button>
+      </.form>
+    </Layouts.app>
+    """
+  end
+
+  def render(%{live_action: :edit} = assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        <span class="font-mono">{@template.name}</span>
+        <:subtitle>
+          Its quota, limits and resources, for the ephemeral environments made from it from now on.
+          <.link navigate={~p"/templates"} class="underline">Back to the templates</.link>
+        </:subtitle>
+      </.header>
+
+      <section class="space-y-3">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Quota and limits</h2>
+        <.form for={@resources_form} id="template-resources-form" phx-submit="resources">
+          <input type="hidden" name="resources[template]" value={@template.name} />
+          <.quota_inputs
+            prefix="resources"
+            id="template-resources-quota"
+            keys={@quota_keys}
+            defaults={@default_quota}
+            quota={@template.quota || %{}}
+          />
+          <.input
+            name="resources[limits]"
+            id="template-limits-input"
+            type="textarea"
+            label="Limits, as a LimitRange's limits in JSON (empty: the installation's)"
+            value={limits_text(@template.limits)}
+          />
+          <.button variant="primary" id="template-resources-button">Save</.button>
+        </.form>
+      </section>
+
+      <section class="space-y-3">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Resources</h2>
+        <p class="text-[13px] text-fg-tertiary">
+          The resource an environment made from it gets for each kind of need. Only resources
+          serving non-production are offered.
+        </p>
+        <.table id="template-bindings" rows={@template.bindings} align="middle">
+          <:col :let={binding} label="Kind">{binding.kind}</:col>
+          <:col :let={binding} label="Resource">
+            <span id={"template-binding-#{binding.kind}"} class="font-mono">
+              {binding.resource.name}
+            </span>
+          </:col>
+          <:col :let={binding} label="">
+            <div class="flex justify-end">
+              <.button
+                id={"template-unbind-#{binding.kind}"}
+                class="btn btn-ghost btn-sm"
+                phx-click="unbind"
+                phx-value-template={@template.name}
+                phx-value-kind={binding.kind}
+              >
+                Remove
+              </.button>
+            </div>
+          </:col>
+          <:empty>It names no resource yet.</:empty>
+        </.table>
+        <.form
+          :if={@bindable != []}
+          for={@bind_form}
+          id="template-bind"
+          phx-submit="bind"
+          class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
+        >
+          <input type="hidden" name="binding[template]" value={@template.name} />
+          <div class="w-64">
+            <.input
+              name="binding[resource]"
+              id="template-bind-resource"
+              type="select"
+              label="Resource"
+              value={nil}
+              options={Enum.map(@bindable, &{&1.name, &1.name})}
+            />
+          </div>
+          <.button id="template-bind-button">Name it</.button>
+        </.form>
+      </section>
+    </Layouts.app>
+    """
+  end
+
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
@@ -29,11 +162,16 @@ defmodule EhosWeb.TemplatesLive do
         <:subtitle>
           What an ephemeral environment is made from: its default resources and its seed profile.
         </:subtitle>
+        <:actions>
+          <.button :if={@manage?} variant="primary" id="new-template" navigate={~p"/templates/new"}>
+            New template
+          </.button>
+        </:actions>
       </.header>
 
       <.table id="templates" rows={@streams.templates} align="middle">
         <:col :let={{id, template}} label="Name">
-          <span class="font-mono">{template.name}</span>
+          <span class="whitespace-nowrap font-mono">{template.name}</span>
           <span :if={template.default} id={"#{id}-default"} class="ml-2 text-sm text-fg-tertiary">
             default
           </span>
@@ -46,70 +184,24 @@ defmodule EhosWeb.TemplatesLive do
           <span :if={template.limits} id={"#{id}-limits"} class="block text-sm text-fg-tertiary">
             Limits of its own
           </span>
-          <.disclosure
-            :if={@manage?}
-            id={"#{id}-resources"}
-            title="Change its quota and limits"
-            class="mt-2"
-          >
-            <.form for={@resources_form} id={"#{id}-resources-form"} phx-submit="resources">
-              <input type="hidden" name="resources[template]" value={template.name} />
-              <.quota_inputs
-                prefix="resources"
-                id={"#{id}-quota-inputs"}
-                keys={@quota_keys}
-                defaults={@default_quota}
-                quota={template.quota || %{}}
-              />
-              <.input
-                name="resources[limits]"
-                id={"#{id}-limits-input"}
-                type="textarea"
-                label="Limits, as a LimitRange's limits in JSON (empty: the installation's)"
-                value={limits_text(template.limits)}
-              />
-              <.button id={"#{id}-resources-button"} class="btn btn-secondary btn-sm">Save</.button>
-            </.form>
-          </.disclosure>
         </:col>
         <:col :let={{id, template}} label="Resources">
           <ul id={"#{id}-bindings"} class="space-y-1">
             <li :for={binding <- template.bindings} id={"#{id}-binding-#{binding.kind}"}>
               {binding.kind}: <span class="font-mono">{binding.resource.name}</span>
-              <.button
-                :if={@manage?}
-                id={"#{id}-unbind-#{binding.kind}"}
-                class="btn btn-ghost btn-xs"
-                phx-click="unbind"
-                phx-value-template={template.name}
-                phx-value-kind={binding.kind}
-              >
-                Remove
-              </.button>
             </li>
             <li :if={template.bindings == []} class="text-fg-tertiary">None yet</li>
           </ul>
-          <.form
-            :if={@manage? and @bindable != []}
-            for={@bind_form}
-            id={"#{id}-bind"}
-            phx-submit="bind"
-            class="mt-2 flex items-center gap-2"
-          >
-            <input type="hidden" name="binding[template]" value={template.name} />
-            <select
-              name="binding[resource]"
-              id={"#{id}-bind-resource"}
-              class="select select-sm min-w-0 flex-1"
-              aria-label="Resource"
-            >
-              {Phoenix.HTML.Form.options_for_select(Enum.map(@bindable, &{&1.name, &1.name}), nil)}
-            </select>
-            <.button id={"#{id}-bind-button"} class="btn btn-secondary btn-sm">Name</.button>
-          </.form>
         </:col>
         <:col :let={{id, template}} :if={@manage?} label="">
-          <div class="flex gap-2">
+          <div class="flex justify-end gap-2 whitespace-nowrap">
+            <.button
+              id={"#{id}-edit"}
+              class="btn btn-secondary btn-sm"
+              navigate={~p"/templates/#{template.name}/edit"}
+            >
+              Edit
+            </.button>
             <.button
               :if={not template.default}
               id={"#{id}-make-default"}
@@ -136,42 +228,6 @@ defmodule EhosWeb.TemplatesLive do
           </span>
         </:empty>
       </.table>
-
-      <section :if={@manage?} class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Create a template</h2>
-        <.form for={@form} id="template-form" phx-change="validate" phx-submit="create">
-          <.input
-            field={@form[:name]}
-            type="text"
-            label={"Name, at most #{Template.max_name_length()} characters"}
-            autocomplete="off"
-          />
-          <.input
-            field={@form[:seed_profile]}
-            type="text"
-            label="Seed profile, handed to each application's seed (optional)"
-            autocomplete="off"
-          />
-          <.input field={@form[:default]} type="checkbox" label="The installation's default" />
-          <.quota_inputs
-            prefix="template"
-            id="template-quota"
-            keys={@quota_keys}
-            defaults={@default_quota}
-            quota={if is_map(@form[:quota].value), do: @form[:quota].value, else: %{}}
-            errors={@form[:quota].errors}
-          />
-          <.input
-            field={@form[:limits]}
-            type="textarea"
-            value={limits_text(@form[:limits].value)}
-            label="Limits, as a LimitRange's limits in JSON (empty: the installation's)"
-          />
-          <.button variant="primary" id="create-template" phx-disable-with="Creating...">
-            Create
-          </.button>
-        </.form>
-      </section>
     </Layouts.app>
     """
   end
@@ -224,7 +280,39 @@ defmodule EhosWeb.TemplatesLive do
      |> assign(:bind_form, to_form(%{}, as: :binding))
      |> assign(:resources_form, to_form(%{}, as: :resources))
      |> assign(:form, to_form(Templates.change_template()))
-     |> load()}
+     |> assign(:template, nil)}
+  end
+
+  @impl true
+  def handle_params(params, _uri, socket) do
+    case socket.assigns.live_action do
+      :index ->
+        {:noreply, socket |> assign(:page_title, "Templates") |> load()}
+
+      # Changing them needs ehos.environment.manage: someone who may only see them is shown the list.
+      _new_or_edit when not socket.assigns.manage? ->
+        {:noreply, push_navigate(socket, to: ~p"/templates")}
+
+      :new ->
+        {:noreply,
+         socket
+         |> assign(:page_title, "New template")
+         |> assign(:form, to_form(Templates.change_template()))}
+
+      :edit ->
+        case Templates.get_template_by_name(params["name"]) do
+          nil ->
+            {:noreply,
+             socket |> put_flash(:error, refusal(:not_found)) |> push_navigate(to: ~p"/templates")}
+
+          template ->
+            {:noreply,
+             socket
+             |> assign(:page_title, template.name)
+             |> assign(:template, template)
+             |> load()}
+        end
+    end
   end
 
   @impl true
@@ -241,8 +329,7 @@ defmodule EhosWeb.TemplatesLive do
         {:noreply,
          socket
          |> put_flash(:info, "Created #{template.name}.")
-         |> assign(:form, to_form(Templates.change_template()))
-         |> load()}
+         |> push_navigate(to: ~p"/templates")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :form, to_form(Map.put(changeset, :action, :insert)))}
@@ -403,8 +490,19 @@ defmodule EhosWeb.TemplatesLive do
 
     socket
     |> assign(:bindable, bindable)
-    |> stream(:templates, Templates.list_templates(), reset: true)
+    |> load_page()
   end
+
+  # The list on its page; on a template's own, the template read again, or the list when it was
+  # removed meanwhile.
+  defp load_page(%{assigns: %{live_action: :edit, template: %Template{name: name}}} = socket) do
+    case Templates.get_template_by_name(name) do
+      nil -> socket |> put_flash(:error, refusal(:not_found)) |> push_navigate(to: ~p"/templates")
+      template -> assign(socket, :template, template)
+    end
+  end
+
+  defp load_page(socket), do: stream(socket, :templates, Templates.list_templates(), reset: true)
 
   @doc false
   @spec refusal(atom() | Ecto.Changeset.t()) :: String.t()

@@ -96,10 +96,16 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/environments")
 
+      # The list opens the form in its place, and shows again once it creates.
       for name <- ["production-eu", "production-us"] do
+        view |> element("#new-environment") |> render_click()
+        refute has_element?(view, "#environments")
+
         view
         |> form("#environment-form", environment: %{name: name, type: "production"})
         |> render_submit()
+
+        assert_patch(view, ~p"/environments")
 
         assert Environments.get_environment_by_name(name).type == :production
       end
@@ -117,7 +123,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
       stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
 
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
       render_async(view)
 
       view
@@ -132,7 +138,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
     test "shows what is wrong with a name before anything is created", %{conn: conn} do
       statuses({:ok, %{}})
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
 
       view
       |> form("#environment-form", environment: %{name: "Prod", type: "production"})
@@ -154,7 +160,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       statuses({:ok, %{}})
       stub(ClusterMock, :environment_status, fn _name -> {:error, :timeout} end)
 
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
 
       view
       |> form("#environment-form", environment: %{name: "uat", type: "production"})
@@ -179,7 +185,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         schema: "ehos_#{application.name}_p"
       })
 
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
 
       view
       |> form("#environment-form",
@@ -211,9 +217,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         {:application, version.application_id, environment.id}
       )
 
-      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
+      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments?new")
 
+      refute has_element?(view, "#new-environment")
       refute has_element?(view, "#environment-form")
+      assert has_element?(view, "#environments")
     end
   end
 

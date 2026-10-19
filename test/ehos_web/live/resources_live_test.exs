@@ -239,7 +239,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       production = resource_fixture(name: "prod-db")
       other = resource_fixture(name: "test-db", serves: :non_production)
 
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
 
       # Only what serves production is offered to a production environment (D-57); an ephemeral
       # one takes its defaults from its template (D-98).
@@ -342,7 +342,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
     test "the creation form takes only text as its resource", %{conn: conn} do
       stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
 
       render_change(view, "validate", %{
         "environment" => %{

@@ -116,7 +116,8 @@ defmodule EhosWeb.Navigation do
          id: "nav-templates",
          label: "Templates",
          to: ~p"/templates",
-         icon: "hero-document-duplicate"
+         icon: "hero-document-duplicate",
+         nested?: true
        }},
       # D-82: and its resources; classifying and binding need ehos.resource.manage.
       {EhosWeb.ResourcesLive,

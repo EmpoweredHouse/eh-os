@@ -33,27 +33,44 @@ defmodule EhosWeb.TemplatesLiveTest do
     {:ok, view, _html} = live(conn, ~p"/templates")
     assert has_element?(view, "#no-templates")
 
-    view
-    |> form("#template-form", template: %{name: "standard", seed_profile: "demo"})
-    |> render_submit()
+    # The list opens the form on a page of its own, which goes back to the list once it creates.
+    {:ok, view, _html} =
+      view
+      |> element("#new-template")
+      |> render_click()
+      |> follow_redirect(conn, ~p"/templates/new")
+
+    {:ok, view, _html} =
+      view
+      |> form("#template-form", template: %{name: "standard", seed_profile: "demo"})
+      |> render_submit()
+      |> follow_redirect(conn, ~p"/templates")
 
     template = Templates.get_template_by_name("standard")
     row = "#templates-#{template.id}"
     assert has_element?(view, "#{row}-seed-profile", "demo")
     refute has_element?(view, "#{row}-default")
 
-    # Only a resource serving non-production is offered (D-57).
-    assert has_element?(view, "#{row}-bind-resource option[value=trials]")
-    refute has_element?(view, "#{row}-bind-resource option[value=live]")
+    # Its resources are named on its own page, where only those serving non-production are
+    # offered (D-57).
+    {:ok, edit, _html} =
+      view
+      |> element("#{row}-edit")
+      |> render_click()
+      |> follow_redirect(conn, ~p"/templates/standard/edit")
 
-    view |> form("#{row}-bind", binding: %{resource: resource.name}) |> render_submit()
-    assert has_element?(view, "#{row}-binding-postgres", "trials")
+    assert has_element?(edit, "#template-bind-resource option[value=trials]")
+    refute has_element?(edit, "#template-bind-resource option[value=live]")
 
+    edit |> form("#template-bind", binding: %{resource: resource.name}) |> render_submit()
+    assert has_element?(edit, "#template-binding-postgres", "trials")
+
+    edit |> element("#template-unbind-postgres") |> render_click()
+    refute has_element?(edit, "#template-binding-postgres")
+
+    {:ok, view, _html} = live(conn, ~p"/templates")
     view |> element("#{row}-make-default") |> render_click()
     assert has_element?(view, "#{row}-default")
-
-    view |> element("#{row}-unbind-postgres") |> render_click()
-    refute has_element?(view, "#{row}-binding-postgres")
 
     view |> element("#{row}-remove") |> render_click()
     refute has_element?(view, row)
@@ -63,11 +80,25 @@ defmodule EhosWeb.TemplatesLiveTest do
   test "someone who may only see the templates gets no form", %{conn: conn, operator: operator} do
     {:ok, template} = Templates.create(operator, %{"name" => "standard"})
 
-    {:ok, view, _html} = live(log_in_person(conn, platform_viewer_fixture()), ~p"/templates")
+    viewer_conn = log_in_person(conn, platform_viewer_fixture())
+    {:ok, view, _html} = live(viewer_conn, ~p"/templates")
 
     assert has_element?(view, "#templates-#{template.id}", "standard")
-    refute has_element?(view, "#template-form")
+    refute has_element?(view, "#new-template")
+    refute has_element?(view, "#templates-#{template.id}-edit")
     refute has_element?(view, "#templates-#{template.id}-remove")
+
+    # Its pages for changing them lead back to the list.
+    for path <- [~p"/templates/new", ~p"/templates/standard/edit"] do
+      assert {:error, {:live_redirect, %{to: "/templates"}}} = live(viewer_conn, path)
+    end
+  end
+
+  test "a template that is not there is said so, and the list shown", %{conn: conn} do
+    assert {:error, {:live_redirect, %{to: "/templates", flash: %{"error" => error}}}} =
+             live(conn, ~p"/templates/nothing/edit")
+
+    assert error == EhosWeb.TemplatesLive.refusal(:not_found)
   end
 
   test "a crafted removal by someone who may not is refused and recorded, named or not",
@@ -106,7 +137,7 @@ defmodule EhosWeb.TemplatesLiveTest do
   end
 
   test "a crafted quota that is not an object is refused as the field, not a crash", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/templates")
+    {:ok, view, _html} = live(conn, ~p"/templates/new")
 
     for event <- ["validate", "create"], quota <- ["lots", ["pods"]] do
       render_hook(view, event, %{"template" => %{"name" => "crafted", "quota" => quota}})
@@ -131,7 +162,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
   test "gives a template a quota and limits, changes them, and says why one above the ceiling is refused",
        %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/templates")
+    {:ok, view, _html} = live(conn, ~p"/templates/new")
 
     view
     |> form("#template-form",
@@ -156,26 +187,32 @@ defmodule EhosWeb.TemplatesLiveTest do
              }
            ]
 
+    {:ok, list, _html} = live(conn, ~p"/templates")
     row = "#templates-#{template.id}"
-    assert has_element?(view, "#{row}-quota", "pods 10")
-    assert has_element?(view, "#{row}-limits")
+    assert has_element?(list, "#{row}-quota", "pods 10")
+    assert has_element?(list, "#{row}-limits")
+
+    {:ok, edit, _html} = live(conn, ~p"/templates/large/edit")
+    assert has_element?(edit, "#template-resources-quota-pods[value='10']")
 
     # Every field emptied gives the quota and limits back to the installation.
-    view
-    |> form("#{row}-resources-form", resources: %{quota: %{"pods" => ""}, limits: ""})
+    edit
+    |> form("#template-resources-form", resources: %{quota: %{"pods" => ""}, limits: ""})
     |> render_submit()
 
-    assert has_element?(view, "#{row}-quota", "The installation's")
+    assert has_element?(edit, "#flash-info", "large's quota and limits are saved.")
     assert %{quota: nil, limits: nil} = Templates.get_template_by_name("large")
 
-    view
-    |> form("#{row}-resources-form", resources: %{quota: %{"pods" => "21"}})
+    edit
+    |> form("#template-resources-form", resources: %{quota: %{"pods" => "21"}})
     |> render_submit()
 
-    assert render(view) =~ "Its quota: pods is more than the ceiling&#39;s 20."
+    assert render(edit) =~ "Its quota: pods is more than the ceiling&#39;s 20."
     assert Templates.get_template_by_name("large").quota == nil
 
     # In the creation form, the same reason is shown at the quota.
+    {:ok, view, _html} = live(conn, ~p"/templates/new")
+
     view
     |> form("#template-form", template: %{name: "huge", quota: %{"pods" => "21"}})
     |> render_change()

@@ -1,7 +1,8 @@
 defmodule EhosWeb.EnvironmentsLive do
   @moduledoc """
-  Every environment, with its type and what the operator reported about it, and the form that
-  creates one (D-55, D-57, D-58), with its default resource for a database (D-54).
+  Every environment, with its type and what the operator reported about it, and, at `?new` in its
+  place, the form that creates one (D-55, D-57, D-58), with its default resource for a database
+  (D-54).
 
   Whoever holds a platform capability at any scope may see the environments, since their
   bindings, credentials and deployments name them; nobody else does (D-82). Creating a production
@@ -30,18 +31,36 @@ defmodule EhosWeb.EnvironmentsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
+      <.header :if={not @creating?}>
         Environments
         <:subtitle>
           Each is a namespace the operator makes and keeps: ehos-env-&lt;name&gt;.
         </:subtitle>
+        <:actions>
+          <.button
+            :if={@types != []}
+            variant="primary"
+            id="new-environment"
+            patch={~p"/environments?new"}
+          >
+            New environment
+          </.button>
+        </:actions>
       </.header>
 
-      <p :if={@unknown?} id="cluster-unknown" class="text-sm text-fg-tertiary">
+      <.header :if={@creating?}>
+        New environment
+        <:subtitle>
+          The operator makes its namespace, ehos-env-&lt;name&gt;, once it is created.
+          <.link patch={~p"/environments"} class="underline">Back to the environments</.link>
+        </:subtitle>
+      </.header>
+
+      <p :if={@unknown? and not @creating?} id="cluster-unknown" class="text-sm text-fg-tertiary">
         The cluster could not be asked what the operator reported.
       </p>
 
-      <.table id="environments" rows={@streams.environments}>
+      <.table :if={not @creating?} id="environments" rows={@streams.environments}>
         <:col :let={{_id, row}} label="Name">
           <.link navigate={~p"/environments/#{row.environment.name}"}>
             {row.environment.name}
@@ -64,8 +83,7 @@ defmodule EhosWeb.EnvironmentsLive do
         <:empty><span id="no-environments">There are no environments yet.</span></:empty>
       </.table>
 
-      <section :if={@types != []} class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Create an environment</h2>
+      <section :if={@creating?} class="space-y-3">
         <.form for={@form} id="environment-form" phx-change="validate" phx-submit="create">
           <.input
             field={@form[:name]}
@@ -151,8 +169,17 @@ defmodule EhosWeb.EnvironmentsLive do
      |> choosing(first)
      |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))
      |> assign(:statuses, :pending)
+     |> assign(:creating?, false)
      |> load()
      |> ask()}
+  end
+
+  # `?new` opens the form in place of the list, for someone offered a type to create.
+  @impl true
+  def handle_params(params, _uri, socket) do
+    creating? = Map.has_key?(params, "new") and socket.assigns.types != []
+    title = if creating?, do: "New environment", else: "Environments"
+    {:noreply, assign(socket, creating?: creating?, page_title: title)}
   end
 
   @impl true
@@ -219,7 +246,8 @@ defmodule EhosWeb.EnvironmentsLive do
          |> assign(:chosen, socket.assigns.initial)
          |> choosing(socket.assigns.first_type)
          |> checking(environment.name)
-         |> load()}
+         |> load()
+         |> push_patch(to: ~p"/environments")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :form, to_form(Map.put(changeset, :action, :insert)))}
