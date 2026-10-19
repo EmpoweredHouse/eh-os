@@ -58,6 +58,9 @@ server decides promotions. */}}
   value: {{ $signIn.absolute | int64 | quote }}
 - name: EHOS_SIGN_IN_IDLE
   value: {{ $signIn.idle | int64 | quote }}
+{{- /* D-125: the proxy the server reaches the internet through; the migrations never leave. */}}
+- name: EHOS_EGRESS_PROXY
+  value: {{ include "ehos.egressProxyAddress" . | quote }}
 - name: SIGNING_KEYS_DIR
   value: {{ include "ehos.signingKeysDir" . | quote }}
 {{- /* #464: the server reads the logs; the migrations never talk to the store. */}}
