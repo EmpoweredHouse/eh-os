@@ -180,8 +180,54 @@ defmodule Ehos.Operator.WorkloadTest do
       assert {:secret, %{"name" => "ehos-role-ehos-ledger-production-app"}} =
                variables(container(deployment))["DATABASE_URL"]
 
-      assert Map.drop(variables(migration(deployment)), ["DATABASE_URL", "POOL_SIZE"]) ==
-               Map.drop(variables(container(deployment)), ["DATABASE_URL", "POOL_SIZE"])
+      # Otherwise the same, but for the pool its role's limit gives (D-120), and the session key and
+      # the endpoint's switch, which the migration is not given (#576).
+      serving_only = ["DATABASE_URL", "POOL_SIZE", "SECRET_KEY_BASE", "PHX_SERVER"]
+
+      assert Map.drop(variables(migration(deployment)), serving_only) ==
+               Map.drop(variables(container(deployment)), serving_only)
+
+      refute Map.has_key?(variables(migration(deployment)), "PHX_SERVER")
+    end
+
+    # #576: a migration or a seed that writes its environment to the logs writes no secret of the
+    # application's. The configuration phx.new writes needs some SECRET_KEY_BASE at boot, so they
+    # get a fixed text, the same for every application, read from no Secret.
+    test "give the migration and the seed neither the session key nor a declared secret" do
+      smtp = %{
+        "name" => "smtp_password",
+        "path" => "environments/production/ledger/smtp_password",
+        "version" => 1,
+        "pinned" => false
+      }
+
+      deployment =
+        deployment(%{
+          "seed" => %{"command" => ["/app/bin/seed"], "profile" => "demo"},
+          "secrets" => [smtp]
+        })
+
+      assert [migrate, seed] = pod(deployment)["initContainers"]
+
+      for init <- [migrate, seed] do
+        variables = variables(init)
+
+        refute Map.has_key?(variables, "SMTP_PASSWORD"), init["name"]
+        assert "not-a-key-" <> _ = variables["SECRET_KEY_BASE"]
+
+        # From no Secret but its own database role's.
+        assert [{:secret, %{"name" => "ehos-role-ehos-ledger-production-owner"}}] =
+                 for({_name, {:secret, _ref} = ref} <- variables, do: ref)
+      end
+
+      assert variables(seed)["EHOS_SEED_PROFILE"] == "demo"
+      assert variables(migrate)["SECRET_KEY_BASE"] == variables(seed)["SECRET_KEY_BASE"]
+
+      assert {:secret, %{"name" => "ehos-secret-key-base-ledger"}} =
+               variables(container(deployment))["SECRET_KEY_BASE"]
+
+      assert {:secret, %{"key" => "SMTP_PASSWORD"}} =
+               variables(container(deployment))["SMTP_PASSWORD"]
     end
 
     test "name no database for a workload that needs none, and no migration runs" do
@@ -205,9 +251,11 @@ defmodule Ehos.Operator.WorkloadTest do
       assert variables["EHOS_SIGN_IN_IDLE"] == "1209600"
     end
 
-    # #586: every container of the pod writes to the one scratch volume, on the node's disk, at
-    # most the installation's size; the chart's 512Mi unless it says otherwise.
-    test "mount a /tmp of at most the installation's size into every container" do
+    # #586: every container of the pod writes to a scratch volume on the node's disk, at most the
+    # installation's size; the chart's 512Mi unless it says otherwise. #576: the migration and the
+    # seed share one of their own, so nothing they leave in /tmp is what the serving container,
+    # which holds the secrets, finds there.
+    test "mount a /tmp of at most the installation's size, the serving container's its own" do
       assert %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => "512Mi"}} in pod(deployment())[
                "volumes"
              ]
@@ -221,11 +269,25 @@ defmodule Ehos.Operator.WorkloadTest do
         )
 
       assert %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => "1Gi"}} in pod["volumes"]
+      assert %{"name" => "init-tmp", "emptyDir" => %{"sizeLimit" => "1Gi"}} in pod["volumes"]
       assert Enum.map(pod["initContainers"], & &1["name"]) == ["migrate", "seed"]
 
-      for container <- pod["initContainers"] ++ pod["containers"] do
-        assert %{"name" => "tmp", "mountPath" => "/tmp"} in container["volumeMounts"]
+      for container <- pod["initContainers"] do
+        assert [%{"name" => "init-tmp"}] =
+                 Enum.filter(container["volumeMounts"], &(&1["mountPath"] == "/tmp"))
       end
+
+      assert [%{"name" => "tmp"}] =
+               Enum.filter(
+                 container(%{"spec" => %{"template" => %{"spec" => pod}}})["volumeMounts"],
+                 &(&1["mountPath"] == "/tmp")
+               )
+
+      # A workload with neither runs no init container, and has no volume for them.
+      refute Enum.any?(
+               pod(deployment(%{"data" => nil, "migrate" => nil}))["volumes"],
+               &(&1["name"] == "init-tmp")
+             )
     end
 
     test "name no EHOS_CA_FILE when the installation's CA is not its own, and mount none" do
@@ -393,19 +455,18 @@ defmodule Ehos.Operator.WorkloadTest do
         "pinned" => false
       }
 
-    test "are each given as the name in upper case, from one Secret, to every container" do
+    test "are each given as the name in upper case, from one Secret, to the serving container alone" do
       workload = workload!(%{"secrets" => [secret("smtp_password", 2), secret("api_key", 1)]})
       name = Workload.secrets_name(workload)
       built = Workload.deployment(workload, settings())
+      variables = variables(container(built))
 
-      for container <- [container(built), migration(built)] do
-        variables = variables(container)
+      assert variables["SMTP_PASSWORD"] == {:secret, %{"name" => name, "key" => "SMTP_PASSWORD"}}
+      assert variables["API_KEY"] == {:secret, %{"name" => name, "key" => "API_KEY"}}
 
-        assert variables["SMTP_PASSWORD"] ==
-                 {:secret, %{"name" => name, "key" => "SMTP_PASSWORD"}}
-
-        assert variables["API_KEY"] == {:secret, %{"name" => name, "key" => "API_KEY"}}
-      end
+      # #576: the migration is given none.
+      refute Map.has_key?(variables(migration(built)), "SMTP_PASSWORD")
+      refute Map.has_key?(variables(migration(built)), "API_KEY")
 
       assert Workload.secrets(workload, %{"smtp_password" => "s", "api_key" => "k"})["stringData"] ==
                %{"SMTP_PASSWORD" => "s", "API_KEY" => "k"}
