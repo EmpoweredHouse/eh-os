@@ -110,7 +110,9 @@ Use the component before writing markup: it already follows the rules.
   error colour, signing out.
 - **The top bar** holds the colour theme as a three-way segmented control: the system's, light,
   dark. The system's is the default.
-- **A page** starts with its title at 21px, weight 500, and a one-line subtitle in tertiary text.
+- **A page** starts with its title at 21px, weight 500, and a subtitle in tertiary text: what the
+  page is for, what is done there and by whom, in a sentence or three, then `<.docs_link>` to its
+  part of the documentation, which opens on GitHub at the version that runs (`EhosWeb.Docs`).
   Content follows on the canvas, and anything grouped sits in a panel: `surface-1`, a faint
   hairline, 12px radius.
 - **A table** sits in a panel. Its column heads are mono uppercase labels in tertiary text, its rows
@@ -124,7 +126,10 @@ Use the component before writing markup: it already follows the rules.
   page comes back once it is done. Its address says so (`?new`, `?set=…`), so Back and a reload
   keep it, and the page's lists are read again whenever they are shown.
 - **A form in a row with its action**, such as a filter and its button, levels the button with the
-  field: the field's bottom margin is dropped (`[&_.fieldset]:mb-0 [&_.fieldset]:pb-0`).
+  field: the field's margin and padding are dropped (`[&_.fieldset]:mb-0 [&_.fieldset]:py-0`).
+- **A button that removes something for good** (an environment, a template, a secret, a trust) is
+  `variant="danger"`: a secondary button in the error colour, as signing out is in the account
+  menu. One that only undoes a binding, which can be bound again, stays secondary.
 - **Forms** put the label above the field and the action below it. A field is `surface-2` with a
   soft hairline; focus turns the hairline lime and adds the ring.
 - **Density.** 13–14px for interface text, 28px of page padding, 24px between blocks.

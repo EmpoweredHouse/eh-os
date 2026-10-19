@@ -33,6 +33,9 @@ defmodule EhosWeb.DeploymentTrustsLive do
           GitHub Actions in a trusted repository may deploy {@application.name}'s candidates to its
           ephemeral environments, with no stored secret, on behalf of the person whose GitHub
           account started the run. Never to production, never an approval.
+          <.docs_link path="architecture/operation/deployment-identity.md">
+            A deployment's own identity
+          </.docs_link>
           <.link navigate={~p"/applications/#{@application.name}"} class="underline">
             Back to {@application.name}
           </.link>
@@ -100,6 +103,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
           <:col :let={{_id, trust}} :if={@manage?} label="">
             <.button
               id={"untrust-#{trust.id}"}
+              variant="danger"
               phx-click="untrust"
               phx-value-id={trust.id}
               data-confirm={"Stop trusting #{trust.repository}? Its credentials stop working at once."}

@@ -25,6 +25,9 @@ defmodule EhosWeb.GitHubAccountsLive do
           A run of GitHub Actions in a trusted repository deploys a candidate on behalf of the
           person its GitHub account is linked to, who may then not approve its promotion. Linking
           takes you and a people manager.
+          <.docs_link path="architecture/operation/deployment-identity.md">
+            A deployment's own identity
+          </.docs_link>
         </:subtitle>
       </.header>
 
@@ -44,6 +47,7 @@ defmodule EhosWeb.GitHubAccountsLive do
           <:col :let={{_id, account}} label="">
             <.button
               id={"remove-#{account.id}"}
+              variant="danger"
               phx-click="remove"
               phx-value-id={account.id}
               data-confirm={"Remove #{account.login}? Its runs are then attributed to nobody."}
@@ -117,8 +121,10 @@ defmodule EhosWeb.GitHubAccountsLive do
             </.button>
             <.button
               id={"refuse-#{account.id}"}
+              variant="danger"
               phx-click="remove"
               phx-value-id={account.id}
+              data-confirm={"Refuse #{account.login} as #{account.person.email}'s GitHub account? The claim is removed."}
             >
               Refuse
             </.button>

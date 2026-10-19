@@ -19,7 +19,11 @@ defmodule EhosWeb.MyActivityLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
         My activity
-        <:subtitle>The decisions made in your name or your agents', allowed and refused.</:subtitle>
+        <:subtitle>
+          The decisions made in your name or your agents', allowed and refused, as EHOS's audit
+          record keeps them.
+          <.docs_link path="architecture/evidence/what-is-recorded.md">What gets recorded</.docs_link>
+        </:subtitle>
       </.header>
 
       <.audit_table id="my-activity" rows={@streams.events}>

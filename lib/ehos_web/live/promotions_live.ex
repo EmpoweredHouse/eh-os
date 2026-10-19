@@ -44,6 +44,7 @@ defmodule EhosWeb.PromotionsLive do
         <:subtitle>
           A version reaches production only by promotion: tried in an ephemeral environment, then
           approved by the application's process owner.
+          <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
           <.link navigate={~p"/applications/#{@application.name}"} class="underline">
             Back to {@application.name}
           </.link>
@@ -89,7 +90,7 @@ defmodule EhosWeb.PromotionsLive do
                 :if={waiting}
                 id={"waiting-#{candidate.deployment.id}-#{environment.name}"}
                 patch={review_path(@application, waiting.promotion.id)}
-                class="underline"
+                class="underline whitespace-nowrap"
               >
                 Review its promotion to {environment.name}
               </.link>
@@ -99,6 +100,7 @@ defmodule EhosWeb.PromotionsLive do
                 phx-click="request"
                 phx-value-candidate={candidate.deployment.id}
                 phx-value-environment={environment.name}
+                class="btn btn-secondary whitespace-nowrap"
               >
                 Promote to {environment.name}
               </.button>
@@ -252,7 +254,11 @@ defmodule EhosWeb.PromotionsLive do
       </.list>
 
       <.list :if={@review.there?}>
-        <:item title="In force now">{@review.in_force || "none"}</:item>
+        <:item title="In force now">
+          <span id="review-in-force" class={@review.in_force && "font-mono text-xs break-all"}>
+            {@review.in_force || "none"}
+          </span>
+        </:item>
         <:item title="Capabilities added">
           <.capability_list
             names={@review.diff.capabilities_added}
@@ -311,7 +317,7 @@ defmodule EhosWeb.PromotionsLive do
           for={@reason_form}
           id="refuse-form"
           phx-submit="refuse"
-          class="flex items-start gap-2 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
+          class="flex items-start gap-2 [&_.fieldset]:mb-0 [&_.fieldset]:py-0"
         >
           <input type="hidden" name="promotion" value={@review.promotion.id} />
           <.input field={@reason_form[:reason]} type="text" placeholder="Why it is refused" />

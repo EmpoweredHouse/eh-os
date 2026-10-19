@@ -24,8 +24,8 @@ defmodule EhosWeb.EhosYamlLive do
         Check ehos.yaml
         <:subtitle>
           Paste or upload an ehos.yaml, or a manifest generated from one, to see what EHOS makes
-          of it. Nothing is recorded. The format is described in docs/ehos-yaml.md, and its schema
-          is served at <span class="font-mono">{@schema_path}</span>.
+          of it. Nothing is recorded. Its schema is served at <span class="font-mono">{@schema_path}</span>.
+          <.docs_link path="ehos-yaml.md">ehos.yaml, what a workload needs</.docs_link>
         </:subtitle>
       </.header>
 

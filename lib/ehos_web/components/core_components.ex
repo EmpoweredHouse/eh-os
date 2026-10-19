@@ -104,20 +104,34 @@ defmodule EhosWeb.CoreComponents do
       <.button navigate={~p"/"}>Home</.button>
 
   One primary action per view. Without a variant a button is secondary: a raised surface with a
-  hairline.
+  hairline. `danger` is a secondary one in the error colour, for what removes something for good,
+  as signing out is in the account menu. With a variant, `class` adds to it, a size say; without
+  one, it is the whole class.
   """
   attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
-  attr :class, :string
-  attr :variant, :string, values: ~w(primary)
+  attr :class, :any, default: nil
+  attr :variant, :string, values: ~w(primary danger)
   slot :inner_block, required: true
 
   def button(%{rest: rest} = assigns) do
-    variants = %{"primary" => "btn-primary", nil => "btn-secondary"}
+    variants = %{
+      "primary" => "btn-primary",
+      # ehos_design's .btn-secondary comes after the utilities in their layer, so its border and
+      # hover are taken over with `!`.
+      "danger" => "btn-secondary border-error-border! text-error-ink hover:bg-error-soft!",
+      nil => "btn-secondary"
+    }
 
     assigns =
-      assign_new(assigns, :class, fn ->
-        ["btn", Map.fetch!(variants, assigns[:variant])]
-      end)
+      assign(
+        assigns,
+        :class,
+        case {assigns[:variant], assigns.class} do
+          {nil, nil} -> ["btn", "btn-secondary"]
+          {nil, class} -> class
+          {variant, class} -> ["btn", Map.fetch!(variants, variant), class]
+        end
+      )
 
     if rest[:href] || rest[:navigate] || rest[:patch] do
       ~H"""
@@ -294,6 +308,30 @@ defmodule EhosWeb.CoreComponents do
       <.icon name="hero-exclamation-circle" class="size-4" />
       {render_slot(@inner_block)}
     </p>
+    """
+  end
+
+  @doc """
+  A link to a page of EHOS's documentation, `path` under `docs/`, as it is at the version that runs
+  (`EhosWeb.Docs`). It opens beside the console.
+
+      <.docs_link path="architecture/operation/promotion.md">How promotion works</.docs_link>
+  """
+  attr :path, :string, required: true
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def docs_link(assigns) do
+    ~H"""
+    <a
+      href={EhosWeb.Docs.url(@path)}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="inline-flex items-center gap-1 whitespace-nowrap underline"
+      {@rest}
+    >
+      <.icon name="hero-book-open" class="size-3.5" />{render_slot(@inner_block)}
+    </a>
     """
   end
 

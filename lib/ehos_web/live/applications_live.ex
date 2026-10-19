@@ -18,7 +18,10 @@ defmodule EhosWeb.ApplicationsLive do
       <.header :if={not @uploading?}>
         Applications
         <:subtitle>
-          An application exists from its first manifest on. See docs/manifest.md for the schema.
+          The applications EHOS governs. An application exists from its first manifest on, which
+          names its roles and what it offers and needs; each new manifest is a version, put in
+          force in an environment on the application's page.
+          <.docs_link path="manifest.md">The application manifest</.docs_link>
         </:subtitle>
         <:actions>
           <.button variant="primary" id="new-manifest" patch={~p"/applications?new"}>
@@ -30,8 +33,8 @@ defmodule EhosWeb.ApplicationsLive do
       <.header :if={@uploading?}>
         Upload a manifest
         <:subtitle>
-          It registers the application when it is new, or adds a version of it. See
-          docs/manifest.md for the schema.
+          It registers the application when it is new, or adds a version of it.
+          <.docs_link path="manifest.md">The application manifest</.docs_link>
           <.link id="back-to-applications" patch={~p"/applications"} class="underline">
             Back to the applications
           </.link>

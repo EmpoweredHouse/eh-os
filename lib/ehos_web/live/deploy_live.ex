@@ -34,8 +34,13 @@ defmodule EhosWeb.DeployLive do
       <.header>
         Deploy
         <:subtitle>
-          An image, by digest, with its ehos.manifest/v2 or later, to an environment. See
-          docs/manifest.md for the manifest.
+          An image, pinned by its digest, with its ehos.manifest/v2 or later, to an environment
+          where you may deploy. EHOS decides all of it first and shows what would change before
+          anything reaches the cluster; production is reached only by promotion.
+          <.docs_link path="architecture/operation/deployment-lifecycle.md">
+            A deployment and its lifecycle
+          </.docs_link>
+          <.docs_link path="manifest.md">The application manifest</.docs_link>
         </:subtitle>
       </.header>
 

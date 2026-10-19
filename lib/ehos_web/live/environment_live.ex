@@ -39,7 +39,11 @@ defmodule EhosWeb.EnvironmentLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
         {@environment.name}
-        <:subtitle>A {@environment.type} environment.</:subtitle>
+        <:subtitle>
+          A {@environment.type} environment: what the operator reports of it, what is deployed
+          there, and the resources its applications keep their data on.
+          <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
+        </:subtitle>
       </.header>
 
       <.resource_form
@@ -89,7 +93,7 @@ defmodule EhosWeb.EnvironmentLive do
           for={@extend_form}
           id="extend-environment"
           phx-submit="extend"
-          class="flex items-end gap-2 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
+          class="flex items-end gap-2 [&_.fieldset]:mb-0 [&_.fieldset]:py-0"
         >
           <.input
             field={@extend_form[:hours]}
@@ -244,7 +248,7 @@ defmodule EhosWeb.EnvironmentLive do
           </p>
           <.form for={@remove_form} id="remove-environment" phx-submit="remove">
             <.input field={@remove_form[:confirm]} type="text" label="Its name" autocomplete="off" />
-            <.button id="remove-button" class="btn btn-secondary">Remove</.button>
+            <.button id="remove-button" variant="danger">Remove</.button>
           </.form>
         </section>
       <% end %>
