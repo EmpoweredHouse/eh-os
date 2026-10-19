@@ -196,7 +196,7 @@ concepts:
     area: authority
     title: The people directory
     badge: built
-    records: [D-36, D-80, D-81, D-82]
+    records: [D-36, D-80, D-81, D-82, D-122]
     stages: [11]
   enforcement-points:
     area: authority
@@ -256,7 +256,7 @@ concepts:
     area: operation
     title: A deployment's own identity
     badge: building
-    records: [D-110, D-114]
+    records: [D-110, D-114, D-121]
     plans: [stage-8-environments-and-promotion.md]
   deployment-lifecycle:
     area: operation

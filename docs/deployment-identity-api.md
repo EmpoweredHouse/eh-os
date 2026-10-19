@@ -48,7 +48,11 @@ An answer carries `warnings`:
   from fork pull requests" must stay off, since with it on a fork's pull request gets a token whose
   claims do not say it is a fork's;
 - `tags`, when it accepts `refs/tags/…` without `ref_protected`: anyone who can write to the
-  repository can push a tag no ruleset protects.
+  repository can push a tag no ruleset protects;
+- `branches`, when it accepts `refs/pull/…` and also `refs/heads/…` or `refs/tags/…` without
+  `ref_protected`: a pull request's run reaches its own preview alone (D-121), but a branch's or a
+  tag's run reaches every preview of the application, and anyone who can push one it accepts can
+  run there.
 
 ## Who may do what
 
@@ -194,6 +198,21 @@ person's.
 only names that start with its application's name and a dash, `ledger-pr-12` for `ledger`
 (`name_not_its_own` otherwise): whether a name is taken then tells it only of its own
 application's.
+
+**A pull request's run reaches its own preview alone**
+([D-121](adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md)). When the token's `ref` is `refs/pull/<n>/merge`, the credential names one
+environment, `ehos_environment`: `<application>-pr-<n>`, `ledger-pr-12` for pull request 12. On
+every route above it reaches that environment alone. Any other is no environment to it
+(`not_found`), and it makes no environment of another name (`name_not_its_own`). A run of any
+other ref, a push to `main` or a run started by hand, names none and reaches the application's
+ephemeral environments, to clean them up, for example. The exchange's record says which one a
+credential reaches, as `reaches`. A `refs/pull/…` ref that names no pull request's number reaches
+no environment at all.
+
+This holds as far as the trust's refs let it: a trust that also accepts an unprotected branch
+lets a pull request's author push that branch and run there, unpinned (the `branches` warning).
+Two repositories trusting one application share its pull requests' numbers, so the pull requests
+numbered alike in each reach the same preview.
 
 **Two locks.** The router admits it on those routes alone. On them, `Ehos.Authority` allows a
 deployment identity only `ehos.application.deploy`, and `ehos.application.register` for a first

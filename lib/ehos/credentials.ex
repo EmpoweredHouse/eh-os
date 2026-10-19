@@ -368,23 +368,36 @@ defmodule Ehos.Credentials do
   Issues the credential of an application's deployment identity acting for `person` (D-110):
   D-33's for the audience `ehos`, ten minutes, its subject the identity, an empty `cap`, the
   `client_id` `github-actions`, `ehos_on_behalf_of`, the person's id, and `ehos_github_id`, the
-  GitHub account whose run it was issued for, which each call checks is still linked. No
+  GitHub account whose run it was issued for, which each call checks is still linked, and, for a
+  pull request's run, `ehos_environment`, the one ephemeral environment it reaches (D-121). No
   application accepts the audience `ehos` (FM-17). Not recorded here: the exchange that issues it
   records it.
   """
-  @spec issue_for_deployment_identity(DeploymentIdentity.t(), Person.t(), pos_integer()) ::
-          issued()
+  @spec issue_for_deployment_identity(
+          DeploymentIdentity.t(),
+          Person.t(),
+          pos_integer(),
+          String.t() | nil
+        ) :: issued()
   def issue_for_deployment_identity(
         %DeploymentIdentity{} = identity,
         %Person{} = person,
-        github_id
+        github_id,
+        reaches \\ nil
       )
-      when is_integer(github_id) do
-    sign(identity, @ehos, [], %{
+      when is_integer(github_id) and (is_binary(reaches) or is_nil(reaches)) do
+    claims = %{
       "client_id" => Exchange.client_id(),
       "ehos_on_behalf_of" => person.id,
       "ehos_github_id" => github_id
-    })
+    }
+
+    sign(
+      identity,
+      @ehos,
+      [],
+      if(reaches, do: Map.put(claims, "ehos_environment", reaches), else: claims)
+    )
   end
 
   @doc """

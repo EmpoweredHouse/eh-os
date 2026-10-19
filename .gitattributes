@@ -2,3 +2,5 @@
 # is checked byte for byte against the ehos_design package's file, so git must never convert its
 # line endings.
 deploy/charts/ehos/files/unavailable/colors_and_type.css -text
+# The mail's copy of the same file, read when EHOS compiles (D-122), is checked the same way.
+priv/mail/colors_and_type.css -text

@@ -64,7 +64,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
         "repository" => "EmpoweredHouse/ledger",
         "repository_owner_id" => 101,
         "repository_id" => repository_id,
-        "refs" => ["refs/pull/*/merge"]
+        "refs" => ["refs/pull/*/merge", "refs/heads/main"]
       })
 
     grace = person_fixture()
@@ -98,12 +98,19 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     Map.put(c, :credential, credential(c))
   end
 
-  defp credential(c) do
+  # A run of the main branch, which reaches every ephemeral environment of its application
+  # (D-110); a pull request's run reaches its own alone (D-121).
+  defp credential(c, changes \\ %{"ref" => "refs/heads/main", "event_name" => "push"}) do
     claims =
-      claims(%{
-        "repository_id" => to_string(c.repository_id),
-        "actor_id" => to_string(c.actor_id)
-      })
+      claims(
+        Map.merge(
+          %{
+            "repository_id" => to_string(c.repository_id),
+            "actor_id" => to_string(c.actor_id)
+          },
+          changes
+        )
+      )
 
     {:ok, %{"access_token" => credential}} =
       SignIn.token(%{
@@ -379,6 +386,69 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
       assert Repo.get!(Environment, c.production.id).removed_at == nil
     end
 
+    # D-121, #597: a pull request's run cannot reach a colleague's preview of another.
+    test "a pull request's credential reaches its own preview alone", c do
+      own = "#{c.application.name}-pr-7"
+      {_conn, colleagues} = ephemeral(c, "#{c.application.name}-pr-8")
+      pull_request = credential(c, %{})
+
+      as_pull_request = fn method, path ->
+        build_conn() |> as(pull_request) |> dispatch(@endpoint, method, path, File.read!(@v2))
+      end
+
+      for {method, path} <- [
+            {:get, ~p"/api/v1/environments/#{colleagues}"},
+            {:post, ~p"/api/v1/environments/#{colleagues}/extend"},
+            {:delete, ~p"/api/v1/environments/#{colleagues}?confirm=#{colleagues}"},
+            {:post,
+             "/api/v1/deployments?" <> URI.encode_query(%{environment: colleagues, image: @image})},
+            {:post,
+             "/api/v1/deployments/preview?" <> URI.encode_query(%{environment: colleagues})},
+            {:get,
+             ~p"/api/v1/applications/#{c.application.name}/environments/#{colleagues}/deployments"}
+          ] do
+        assert as_pull_request.(method, path).status == 404, "#{method} #{path}"
+      end
+
+      assert Repo.get_by!(Environment, name: colleagues).removed_at == nil
+
+      made =
+        build_conn()
+        |> as(pull_request)
+        |> post(~p"/api/v1/environments", %{
+          name: "#{c.application.name}-pr-9",
+          type: "ephemeral",
+          application: c.application.name,
+          template: c.template
+        })
+
+      assert %{"error" => "name_not_its_own"} = json_response(made, 422)
+
+      mine =
+        build_conn()
+        |> as(pull_request)
+        |> post(~p"/api/v1/environments", %{
+          name: own,
+          type: "ephemeral",
+          application: c.application.name,
+          template: c.template
+        })
+
+      assert %{"environment" => %{"name" => ^own}} = json_response(mine, 201)
+
+      assert %{"deployment" => _id} =
+               json_response(
+                 as_pull_request.(
+                   :post,
+                   "/api/v1/deployments?" <> URI.encode_query(%{environment: own, image: @image})
+                 ),
+                 201
+               )
+
+      removed = as_pull_request.(:delete, ~p"/api/v1/environments/#{own}?confirm=#{own}")
+      assert removed.status == 200
+    end
+
     test "it makes only names after its application, so a taken name tells it of no other's", c do
       {conn, _name} = ephemeral(c, c.production.name)
       assert %{"error" => "name_not_its_own"} = json_response(conn, 422)
@@ -488,6 +558,30 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
                c.identity,
                "ehos.application.deploy",
                {:application, c.application.id}
+             )
+    end
+
+    # D-121: held in the domain too, not only where the API finds an environment by its name.
+    test "a pull request's credential extends and removes no other preview, however it is given one",
+         c do
+      {:ok, colleagues} =
+        Environments.create_ephemeral(c.admin, %{
+          "name" => "#{c.application.name}-pr-8",
+          "application" => c.application.name,
+          "template" => c.template
+        })
+
+      pinned =
+        Scope.deployment_identity(%{c.identity | reaches: "#{c.application.name}-pr-7"}, c.grace)
+
+      assert Environments.extend(pinned, colleagues, 3600) == {:error, :not_found}
+      assert Environments.remove(pinned, colleagues, colleagues.name) == {:error, :not_found}
+      assert Repo.reload!(colleagues).removed_at == nil
+
+      refute Authority.allowed?(
+               %{c.identity | reaches: "#{c.application.name}-pr-7"},
+               "ehos.application.deploy",
+               {:application, c.application.id, colleagues.id}
              )
     end
 

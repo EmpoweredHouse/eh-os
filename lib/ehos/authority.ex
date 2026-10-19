@@ -306,7 +306,7 @@ defmodule Ehos.Authority do
        do: true
 
   defp identity_reaches?(
-         %DeploymentIdentity{application_id: app},
+         %DeploymentIdentity{application_id: app} = identity,
          _capability,
          {:application, app, env}
        ) do
@@ -314,11 +314,16 @@ defmodule Ehos.Authority do
       from e in Environment,
         where:
           e.id == ^env and e.type == :ephemeral and e.application_id == ^app and
-            is_nil(e.removed_at)
+            is_nil(e.removed_at),
+        where: ^pinned_to(identity)
     )
   end
 
   defp identity_reaches?(_identity, _capability, _scope), do: false
+
+  # D-121: a pull request's credential reaches its own preview alone, by name.
+  defp pinned_to(%DeploymentIdentity{reaches: nil}), do: dynamic(true)
+  defp pinned_to(%DeploymentIdentity{reaches: name}), do: dynamic([e], e.name == ^name)
 
   defp within_owner?(principal, capability, scope) do
     case owner(principal) do
@@ -349,6 +354,7 @@ defmodule Ehos.Authority do
       Repo.all(
         from e in Environment,
           where: e.application_id == ^app and e.type == :ephemeral and is_nil(e.removed_at),
+          where: ^pinned_to(identity),
           select: e.id
       )
       |> Enum.map(&{:application, app, &1})

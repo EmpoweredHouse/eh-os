@@ -11,6 +11,12 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- The emails EHOS sends, an invitation, a sign-in link and a link that confirms a new address,
+  look like the console: the installation's name in the subject and the header, the
+  EmpoweredHouse colours and type on a light background, a button with the link written out under
+  it, and a notice that the link works once, for how long, and must not be forwarded. An
+  invitation names who sent it. Each message also has a plain-text part with the same words and
+  link, and loads nothing from elsewhere when it is opened (D-122, #663).
 - **Promotions** and `GET /api/v1/promotions` list a promotion that puts another authority in force
   there, an application's first among them, as waiting only for someone who may also register it
   there (`ehos.application.register`), since approving it needs both (D-119). A new platform role,
@@ -54,6 +60,13 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- **Breaking:** a pull request's pipeline credential reaches only that pull request's ephemeral
+  environment, `<application>-pr-<number>`, not every preview of its application: another
+  environment is `not_found` to it, and it makes no environment of another name
+  (`name_not_its_own`). A run of a branch or one started by hand reaches the application's previews
+  as before, and a `refs/pull/…` ref that names no number reaches none. A trust that accepts pull
+  requests beside an unprotected branch or tag, a way round that pin, now carries the warning
+  `branches`, in the console and in the API's `warnings` (D-121, #597).
 - Every application's public address answers on HTTPS alone where TLS ends at its Ingress
   (`environments.ingress.tls`, which the installer sets): plain HTTP to it, or to any name under
   `governance.host`, is redirected to HTTPS (301, or 308 for any method but GET), and every answer

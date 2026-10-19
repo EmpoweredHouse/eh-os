@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/stage-8-environments-and-promotion.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)
+**Records:** [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-121](../../adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md)
 
 <!-- /generated -->
 
@@ -50,7 +50,10 @@ person who manages people, not they, confirms the claim. Either may remove the l
   preview, make and read deployments, and read which EHOS this is and what it accepts. Every other
   route refuses it as a pipeline's
   ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)).
-- **Only its application's ephemeral environments.** It never reaches production, a promotion, a
+- **Only its application's ephemeral environments, and for a pull request's run only its own.** A
+  run of `refs/pull/<n>/merge` reaches `<application>-pr-<n>` alone, so one pull request cannot
+  remove or deploy over another's preview
+  ([D-121](../../adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md)). It never reaches production, a promotion, a
   secret's value through the API, or a role binding. Where its person holds
   `ehos.application.register`, it may also put a changed authority in force with a deployment
   there. The environments it makes are named after the application; a name being taken can still
