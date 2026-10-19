@@ -15,8 +15,8 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.People.Agreements
   alias Ehos.Resources
-  alias Ehos.Secrets
   alias Ehos.RoleBindings
+  alias Ehos.Secrets
   alias Ehos.Telemetry
 
   @moduletag evidence: "D-98"
