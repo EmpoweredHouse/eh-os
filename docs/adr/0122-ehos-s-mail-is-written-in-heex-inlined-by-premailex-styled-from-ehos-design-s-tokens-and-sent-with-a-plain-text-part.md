@@ -93,8 +93,9 @@ proposal.
 - Good, because everything that renders a message is Elixir: a failure is an ordinary exception
   in one process, and the build fetches nothing beyond Hex.
 - Good, because HEEx escapes every value, so a person's name or address shows as text. Floki,
-  writing the HTML again for `premailex`, escapes it again as long as its `encode_raw_html` setting
-  keeps its default; a test of a value with markup in it fails otherwise.
+  which reads the HTML for `premailex` and writes it out again, keeps it escaped as long as its
+  `encode_raw_html` setting keeps its default; a test of a value with markup in it fails
+  otherwise.
 - Good, because the look is the design system's, and a raised `ehos_design` that changes a token
   fails a test until the mail's copy is replaced, as it already does for the chart.
 - Good, because a message opened offline is complete, and opening it tells nobody anything.

@@ -135,5 +135,6 @@ defmodule Ehos.Mailer.MessageTest do
 
     assert html =~ ~s(<!--[if mso]><table role="presentation" width="560")
     assert html =~ "<!--[if mso]></td></tr></table><![endif]-->"
+    assert html =~ ~r/<div[^>]*class="preview"[^>]*style="[^"]*mso-hide: all/
   end
 end

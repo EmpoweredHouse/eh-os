@@ -5,8 +5,9 @@ defmodule Ehos.Mailer.Message do
   `premailex` moves into each element's `style`, and a plain-text part with the same words and the
   same link.
 
-  A message is its words (`t:t/0`), each a plain string, which HEEx escapes and Floki, writing the
-  HTML again for `premailex`, escapes again, so a name or an address cannot change the markup. Nothing in the HTML names another origin but the link itself: no
+  A message is its words (`t:t/0`), each a plain string. HEEx escapes them, and Floki, which reads
+  the HTML for `premailex` and writes it out again, keeps them escaped, so a name or an address
+  cannot change the markup. Nothing in the HTML names another origin but the link itself: no
   image, font or stylesheet is fetched when the message is opened.
   """
 
@@ -22,8 +23,8 @@ defmodule Ehos.Mailer.Message do
 
     * `:installation` — the installation's name, in the header and the footer
     * `:subject` — the subject, which the HTML's title repeats
-    * `:preview` — the line a mail program shows beside the subject
-    * `:label` — the small uppercase label above the heading
+    * `:preview` — the line a mail program shows beside the subject, in the HTML part only
+    * `:label` — the small uppercase label above the heading, in the HTML part only
     * `:heading`, `:paragraphs` — what the message says
     * `:action`, `:url` — the button and where it leads, the link written out under it too
     * `:link_hint` — the line above the written-out link, in the HTML part only
@@ -59,7 +60,7 @@ defmodule Ehos.Mailer.Message do
   table { border-collapse: collapse; }
   .canvas { width: 100%; background-color: #{@t.canvas}; }
   .outer { padding: 40px 12px; }
-  .container { width: 100%; max-width: 560px; border-collapse: separate; }
+  .container { width: 100%; max-width: 560px; border-collapse: separate; border-spacing: 0; }
   .wordmark { padding: 0 12px 20px; font-family: #{@t.sans}; font-size: 17px; font-weight: 500; letter-spacing: -0.012em; line-height: 1.3; color: #{@t.text_primary}; }
   .installation { font-family: #{@t.mono}; font-size: #{@t.eyebrow_size}; font-weight: 400; letter-spacing: #{@t.eyebrow_track}; text-transform: uppercase; color: #{@t.text_tertiary}; }
   .panel { padding: 36px 32px 32px; background-color: #{@t.surface}; border: 1px solid #{@t.border}; border-radius: #{@t.radius_lg}; }
