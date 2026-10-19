@@ -18,7 +18,7 @@ and a resize ([D-84](0084-up-takes-the-server-s-size-in-the-provider-s-own-terms
 It is lost only when the instance is terminated, by `ehosctl server up --replace`, by a move to
 another availability domain, or by `down`.
 
-Since 19 October 2026 parties outside the installation admit it by its address:
+Two parties outside the installation now admit it by its address:
 
 - **A mail relay.** The `taxvision` and `rehmed` installations send mail through Google Workspace's
   SMTP relay, which admits each by its IP alone, with no user or password
@@ -76,10 +76,22 @@ what leaves the server but not the console's host or anyone's bookmark, and adds
   turn an ephemeral address into a reserved one: the next `up` with this module deletes the
   ephemeral address and attaches a new, reserved one. Whatever was told the old address must be
   told the new one, and the console's host, which names the old one, is given again
-  (`ehosctl install --host`). Every application's address changes with it.
+  (`ehosctl install --host`, which issues the installation's CA again for the new host with the
+  same key). Every application's address changes with it.
   Mitigation: `up` changes the server in place, never replaces it. A plan of this module against
   `taxvision`'s state on 19 October 2026 showed 1 to add, 1 to change in place and 0 to destroy.
   The guide says what to tell whom.
+- Bad, because **the old address is released at once**, and Oracle may give it to someone else's
+  machine. That machine then answers at every old host name, and could get a publicly trusted
+  certificate for them. It could also send mail as the installation through a relay that still
+  admits the old address. Mitigations:
+  - the guide says to pause the pipelines that name the console before the move;
+  - it says to take the old address out of the relay's rule, and out of any allow-list, at once
+    after it;
+  - `ehosctl server up` says the same when it sees the address change.
+
+  The same holds today for every `down` and, on Oracle, every replacement; after the move it holds
+  only for `down`.
 - Bad, because between the first boot of a new server and its reserved address being attached, the
   server cannot reach the internet. That takes tens of seconds, since OpenTofu attaches it as soon
   as the instance runs. Mitigation: the first-boot document already retries its downloads for

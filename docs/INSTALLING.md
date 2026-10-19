@@ -393,7 +393,8 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
-  every database on it, after asking. There are no backups yet (#249): this cannot be undone.
+  every database on it, after asking. It releases the server's address, which Oracle, AWS or GCP
+  may give to someone else: take it out of whatever admits it first, such as a mail relay's rule. There are no backups yet (#249): this cannot be undone.
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
 - **The address** outlives the server: `up --replace` and another availability domain keep it, and
@@ -401,13 +402,22 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   ([D-124](adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
   On Oracle, a server made by an EHOS release before 0.11.0 has an ephemeral address instead.
   `ehosctl server up --version 0.11.0` (or later) moves it to a reserved one once. That gives it a
-  **new address**, in place, without making the server again. Then:
-  - tell the new address to whatever admits the old one, such as a mail relay's rule or an API key
-    bound to the server's address;
+  **new address**, in place, without making the server again. Oracle may give the old one to
+  someone else's machine at once, which then answers at every old host name, and sends mail as
+  you through a relay that still admits the old address. So:
+  - before the move, pause the pipelines that name the console (`EHOSCTL_URL`);
+  - at once after it, take the old address out of whatever admits it, such as a mail relay's rule
+    or an API key bound to the server's address, and give it the new one;
   - open the tunnel again;
   - run `ehosctl install --version <the version that runs> --host ehos.<a-b-c-d>.sslip.io` with the
-    new address, since the console's host still names the old one. Every application's address
-    changes with it, and with them each pipeline's `EHOSCTL_URL`.
+    new address (`ehosctl` 0.17 and later), since the console's host still names the old one.
+    Every application's address changes with it. It also issues the installation's CA again for the
+    new host, with the same key, so replace every copy of its certificate you gave out, such as a
+    pipeline's `EHOSCTL_CA_FILE`. Give the pipelines their new `EHOSCTL_URL`, and tell people to
+    stop using the old addresses.
+
+  If `up` stops after the old address is deleted but before the new one is attached, the server
+  has no public address: run `up` again, which attaches it.
 
 ### Backing up and restoring OpenBao
 
