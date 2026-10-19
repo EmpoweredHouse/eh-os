@@ -887,8 +887,8 @@ jobs:
       # D-92, #422: the newest EHOS release first, from GHCR by digest, with a person invited, and
       # the build under test over it, so every pull request runs its migrations over the last
       # release's data (test/cluster/upgrade_test.exs). The job's own token reads eh-os's release
-      # (EHOS_RELEASE_TOKEN; GITHUB_TOKEN reads ehos-tools and eh-os-contract alone) and its packages (`packages:
-      # read` above), and is the cluster's pull credential, written before the release is
+      # (EHOS_RELEASE_TOKEN; GITHUB_TOKEN reads ehos-tools and eh-os-contract alone) and its
+      # packages (`packages: read` above), and is the cluster's pull credential, written before the release is
       # installed, so the build's deploy gives it to the operator; the step below checks it reads
       # ehos-ledger's package too. The pull request's code that `mix` runs
       # here holds it, as the step below explains it may anyway: it reads no more than that.
@@ -959,7 +959,8 @@ jobs:
       # `mix` and the test aliases before the suite (`ecto.create`, `ecto.migrate`) hold it, and
       # Linux keeps it in the starting environment of this step's shell and the test's BEAM
       # (`/proc/<pid>/environ`), which ehos-ledger's code verify runs could read as the same user.
-      # A token of the same scope already reached ehos-ledger's `mix.exs` in its deps step.
+      # A token of a wider scope, ehos-tools and eh-os-contract, already reached ehos-ledger's
+      # `mix.exs` in its deps step.
       - id: ehosctl-release
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:

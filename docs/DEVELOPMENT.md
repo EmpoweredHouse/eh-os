@@ -25,17 +25,18 @@ The console's design system, `ehos_design`, comes from the private repository
 [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools)
 ([D-72](adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)), so
 `mix deps.get` needs Git credentials for GitHub that may read it: run `gh auth setup-git` once.
-The canvas that draws contracts' graphs, `eh_os_contract_graph`, comes from the private
-[eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract)
-([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)),
-which the same credentials must read. In development, `/dev/graph` draws its example documents
-under the console's content security policy.
 The code that installs EHOS, into the local cluster or onto a server, comes from there too, as
 `ehos_platform`
 ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)),
 which `ehosctl` shares. To try a change to it before it is released, point eh-os at a checkout of
 ehos-tools: `EHOS_PLATFORM_PATH=~/src/ehos-tools mix deps.get`, and the same variable for every
 `mix` command after it. Never commit `mix.lock` written so.
+
+The canvas that draws contracts' graphs, `eh_os_contract_graph`, comes from the private
+[eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract)
+([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)),
+which the same credentials must read. In development, `/dev/graph` draws its example documents
+under the console's content security policy.
 
 ## The fast loop: Phoenix on this machine
 

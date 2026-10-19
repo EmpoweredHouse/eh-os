@@ -31,10 +31,12 @@ defmodule Ehos.GraphSchemaTest do
     assert schema["$id"] == "urn:eh-os-contract:schema:graph.v1"
   end
 
+  # Only stdout is compared with the copy, so a warning of git's on stderr cannot change it; git
+  # prints why it failed there, to the test's output.
   defp git!(dir, args) do
-    case System.cmd("git", ["-C", dir | args], stderr_to_stdout: true) do
+    case System.cmd("git", ["-C", dir | args]) do
       {out, 0} -> out
-      {out, status} -> flunk("git #{Enum.join(args, " ")} in #{dir} exited #{status}: #{out}")
+      {_out, status} -> flunk("git #{Enum.join(args, " ")} in #{dir} exited #{status}")
     end
   end
 end
