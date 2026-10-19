@@ -323,7 +323,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
          |> assign(:serves, Resources.serves(environment))
          |> assign(:bindable, bindable(socket.assigns.current_scope, environment))
-         |> assign(:applications, Resources.applications(socket.assigns.current_scope))
+         |> assign(:applications, applications(socket.assigns.current_scope, environment))
          |> assign(:default_form, to_form(%{}, as: :default))
          |> assign(:override_form, to_form(%{}, as: :override))
          |> load_bindings()
@@ -340,6 +340,13 @@ defmodule EhosWeb.EnvironmentLive do
   end
 
   defp preloaded(environment), do: Ehos.Repo.preload(environment, [:application, :template])
+
+  # D-98, #654: an ephemeral environment of an application holds that one alone, so only it is
+  # offered a resource there.
+  defp applications(scope, %{application_id: owner}) when not is_nil(owner),
+    do: Enum.filter(Resources.applications(scope), &(&1.id == owner))
+
+  defp applications(scope, _environment), do: Resources.applications(scope)
 
   @impl true
   def handle_info(:refresh, socket), do: {:noreply, ask(socket)}

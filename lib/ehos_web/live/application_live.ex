@@ -835,10 +835,6 @@ defmodule EhosWeb.ApplicationLive do
   defp secret_refusal({:invalid, field, rule}, _name, _application, _environment),
     do: "A secret's #{field} is #{rule}."
 
-  defp secret_refusal(:not_its_environment, _name, application, environment),
-    do:
-      "#{environment.name} is an ephemeral environment of another application: #{application.name} has no secrets there."
-
   defp secret_refusal({:in_use, _deployments}, name, _application, environment),
     do:
       "#{name} is what a deployment in #{environment.name} runs with; it is deleted once no deployment that may be in force resolves to it."

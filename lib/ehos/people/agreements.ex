@@ -153,7 +153,8 @@ defmodule Ehos.People.Agreements do
   environment `environment_id` may read the company's people (D-81).
 
   Refused, and recorded: `:forbidden` without `ehos.people.manage` at the platform; `:not_found`
-  when the application is not one or the environment was removed; `:not_requested` unless a
+  when the application is not one, the environment was removed, or it is another application's
+  ephemeral environment (D-98, #654); `:not_requested` unless a
   deployment of the application in force there asks, as `requests/1` says. An agreement already
   given is given again without a change, and recorded.
   """

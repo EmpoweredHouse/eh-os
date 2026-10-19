@@ -226,7 +226,9 @@ defmodule Ehos.SecretsTest do
       assert [%{outcome: :refused, reason: "secrets_unavailable"}] = events("secret.set")
     end
 
-    test "is refused in an ephemeral environment of another application", c do
+    # D-98, #654: as a name that is none, so naming one tells nothing of whether it exists.
+    test "is refused in an ephemeral environment of another application, as for a name that is none",
+         c do
       openbao()
       other = Repo.insert!(%Ehos.Applications.Application{name: "other"})
 
@@ -240,7 +242,7 @@ defmodule Ehos.SecretsTest do
           expires_at: DateTime.add(DateTime.utc_now(:second), 3600)
         })
 
-      assert {:error, :not_its_environment} =
+      assert {:error, :not_found} =
                Secrets.set(
                  c.admin,
                  c.application.name,

@@ -210,9 +210,9 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
                {:error, :not_found}
     end
 
-    test "its secrets are not listed there, as none is set there", c do
+    test "its secrets are not found there, as for a name that is none", c do
       assert Secrets.list(c.scope, "taxvision", {:environment, c.theirs.name}) ==
-               {:error, :not_its_environment}
+               {:error, :not_found}
     end
   end
 end
