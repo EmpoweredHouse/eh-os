@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-11.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-36](../../adr/0036-mail-over-verified-smtp.md), [D-80](../../adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)
+**Records:** [D-36](../../adr/0036-mail-over-verified-smtp.md), [D-80](../../adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-122](../../adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)
 
 <!-- /generated -->
 
@@ -42,8 +42,9 @@ verified unless the installation turns that off; an installation without one say
 and still invites people (`Ehos.Mailer.SMTP`,
 [D-36](../../adr/0036-mail-over-verified-smtp.md)). Each message names the installation, carries
 its words and its link both as HTML and as plain text, and loads nothing from elsewhere when it is
-opened; how its HTML is made is proposed in
-[D-122](../../adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md).
+opened. Its HTML is written in HEEx, styled from the design system's tokens and inlined before it
+is sent
+([D-122](../../adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)).
 
 ## An application reading it
 

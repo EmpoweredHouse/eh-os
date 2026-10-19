@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-19
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-36, D-72, "#663"]
 ---
 
@@ -58,8 +58,8 @@ without it.
 Chosen option: **"HEEx with `premailex`"**, because it keeps the mail in Elixir and HEEx, which
 EHOS's console is already written in and which escapes every value by itself, with no native code
 and nothing fetched when EHOS compiles. Emil chose it over MJML on 19 October 2026, under #663,
-after weighing MJML's native code and its download from GitHub; MJML was the assistant's first
-proposal.
+after weighing MJML's native code and its download from GitHub, and accepted this record the same
+day; MJML was the assistant's first proposal.
 
 - One layout, `Ehos.Mailer.Message`, wraps every message: a header with the wordmark as text and the
   installation's name, a panel with a heading, paragraphs, one lime button and the link written out
