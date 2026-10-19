@@ -89,7 +89,10 @@ needs nothing of a running workload, and leaves one copy of each fact.
   same commit as the image and the manifest (`mix eh_os_contract.graph --domain <name>`), and
   submits them with the deployment. They are optional: a deployment without them is one whose
   application has no box. A manifest version registered alone carries none, since it deploys no
-  code. A promotion makes production's deployment from the candidate's, and names its documents.
+  code. A promotion makes production's deployment from the candidate's, and names its documents;
+  a rotation of secrets makes a deployment from the one it replaces
+  ([D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)),
+  and names that one's.
 - **How they arrive at EHOS.** As bytes read raw, under a limit of their own, the number of
   documents a deployment may carry times the size each may have, and never through a decoder that
   has not been given those bounds; a request past that limit is answered as one past the manifest's
@@ -125,29 +128,34 @@ needs nothing of a running workload, and leaves one copy of each fact.
   changed; each deployment names the documents it carried. So the history of an environment says
   what each deployment declared, and a document deployed many times is kept once.
 - **Where the landscape is kept.** Nowhere. When someone reads an environment's landscape, EHOS
-  takes the documents of the deployment EHOS holds as serving each application there, its latest
-  `active` one, and joins them with `Landscape.join/1`. During a rollout, and after one stalls and
-  the operator puts the last available workload back, that is the deployment before it, which stays
-  `active` until a later one becomes active
+  takes the documents of each application's latest `active` deployment there and joins them with
+  `Landscape.join/1`. A deployment stays `active` until a later one becomes active
   ([D-65](0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md),
   [D-67](0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)),
-  not the one being rolled out or the one that failed. An application with no `active` deployment
-  there has no box. Joining is a function of documents EHOS already holds, so a kept copy could
+  so while later ones are `pending` or `activating`, and after one fails, the landscape draws the
+  earlier one, never one being rolled out or one that failed. So it is not always the deployment
+  the application's page calls in force, which may be a later one still being rolled out.
+  `active` says the deployment's workload became available, not that it runs now: after a stall
+  the operator puts the last available workload back, or scales the workload to zero where it
+  cannot ([#108](https://github.com/EmpoweredHouse/eh-os/issues/108)), and the box is drawn
+  either way. An application with no `active` deployment there has no box. Joining is a function of documents EHOS already holds, so a kept copy could
   only fall behind them.
 - **Who sees what.** An application's boxes are joined only for a reader who may open that
   application's page in that environment, which today is a holder of `ehos.application.register`
-  or `ehos.application.deploy` there (`EhosWeb.Authorize`, `Ehos.Deployments.visible_environments/2`).
+  or `ehos.application.deploy` there (`EhosWeb.Authorize`, as
+  `Ehos.Deployments.visible_environments/2` applies it to one application).
   The landscape draws no box and no contract of an application the reader may not see. A name a
   visible application subscribes to is drawn as that application declares it, as coming from
   outside the set when its publisher is hidden. Since a name EHOS keeps begins with its
   publisher's name and a dot, the reader learns which application publishes it, as the subscribing
-  application's own document already says; the landscape names no other application they may not see. Which
-  applications a reader may see in an environment is read once per landscape, not once per
-  application.
+  application's own document already says; the landscape names no other application they may not
+  see. Which applications a reader may see in an environment is read once per landscape, from the
+  scopes they hold, and not by asking for each application which environments it is visible in.
 - **What the picture leaves out, said beside it.** A domain that neither publishes nor subscribes
-  has no box. Beside the picture, the console names the applications the reader may see that sent
-  no documents, and the domains with nothing published or subscribed, so neither is mistaken for
-  the other.
+  has no box, and neither has an application with no `active` deployment there. Beside the
+  picture, the console names the applications the reader may see that have no `active` deployment
+  there, those whose `active` deployment sent no documents, and the domains with nothing published
+  or subscribed, so none is mistaken for another.
 - **How it is drawn.** The console's page draws it with `eh_os_contract_graph`'s canvas. EHOS
   depends on that package by a released version, as it depends on `ehos_design`, and serves its
   script under its own content security policy, which the package is built for
@@ -178,8 +186,8 @@ applications and is bounded by nothing else.
 - Good, because the console and an application's dashboard draw with one component, so the two
   pictures of a domain never differ.
 - Bad, because the pipeline has work to do: the application template's workflow and `ehosctl`'s
-  deployment write and send the documents, in ehos-tools. Until an application is deployed again
-  by a pipeline that does, it has no box. Mitigation: the console names, beside the picture, the
+  deployment write and send the documents, in ehos-tools. Until an application has an `active`
+  deployment from a pipeline that does, it has no box. Mitigation: the console names, beside the picture, the
   applications the reader may see that sent no documents.
 - Bad, because `POST /api/v1/deployments` takes the manifest's own bytes as its body today, so
   carrying documents changes the route's shape or adds a route: a change to `ehos.api` that
@@ -234,10 +242,13 @@ None of these exists yet; each is written with the code that builds this decisio
 - a test fails when EHOS's copy of `graph.v1.json` differs from the one `eh_os_contract_graph`'s
   version is built against;
 - the worst document the bounds let through is timed, its reasons included;
-- a landscape read for an environment joins the documents of each application's latest `active`
-  deployment there, the one before a stalled rollout included, for each application the reader may
-  open there, and no other, and names no other application, beside the picture
-  included, except as the beginning of a name one of them subscribes to;
+- a landscape read for an environment joins, for each application the reader may open there and
+  no other, the documents of its latest `active` deployment there and of no other deployment: with
+  a later one `pending`, `activating` or `failed`, the earlier one's; with none `active`, no box,
+  and the application named beside the picture; after a rotation of secrets, the documents of the
+  deployment it replaced;
+- neither the picture nor what is said beside it names any other application, except as the
+  beginning of a name a visible one subscribes to;
 - the console's landscape page sets no `style` attribute and raises no violation under
   `default-src 'self'`, as the package's own test holds for its canvas;
 - the API's route for it is in [docs/ehosctl.md](../ehosctl.md), which
