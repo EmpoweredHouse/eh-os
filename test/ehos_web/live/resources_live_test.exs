@@ -276,6 +276,22 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#deployed")
     end
 
+    test "goes to the environments when the environment was removed while its form was open",
+         %{conn: conn, operator: operator} do
+      stub(ClusterMock, :delete_environment, fn "review-p" -> :ok end)
+      environment = environment_fixture(%{name: "review-p"})
+      trial = resource_fixture(name: "test-db", serves: :non_production)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/review-p?#{[set: "default"]}")
+      {:ok, _} = Environments.remove(operator, environment, "review-p")
+
+      view
+      |> form("#default-resource-form", default: %{resource: trial.id})
+      |> render_submit()
+
+      assert_redirect(view, ~p"/environments")
+    end
+
     test "leaves a resource's class form once its capability is gone", %{
       conn: conn,
       operator: operator
