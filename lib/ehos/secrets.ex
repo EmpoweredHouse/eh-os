@@ -110,6 +110,31 @@ defmodule Ehos.Secrets do
     end
   end
 
+  @doc """
+  `set/5` for a caller that answers a person, the console's page and EHOS's API: an exception, an
+  exit or a throw inside it, whose report could carry the value, is logged by its kind or module
+  alone and answered `{:error, :secrets_unavailable}`, as OpenBao not answering is (#506).
+  """
+  @spec set_guarded(Scope.t() | nil, String.t(), where(), String.t(), term()) ::
+          {:ok,
+           %{
+             secret: Secret.t(),
+             version: pos_integer(),
+             rotated: [Ehos.Deployments.Deployment.t()]
+           }}
+          | {:error, refusal()}
+  def set_guarded(scope, application, where, name, value) do
+    set(scope, application, where, name, value)
+  rescue
+    exception ->
+      Logger.error("Setting a secret failed: #{inspect(exception.__struct__)}")
+      {:error, :secrets_unavailable}
+  catch
+    kind, _reason ->
+      Logger.error("Setting a secret failed: #{kind}")
+      {:error, :secrets_unavailable}
+  end
+
   # After the setting has committed: what goes wrong moving the deployments leaves the setting as
   # it is, told, and the poller's pass moves them (Ehos.Deployments.rotate_lagging/0).
   defp rotated({:ok, %{secret: secret} = set}, scope) do

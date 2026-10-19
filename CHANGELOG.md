@@ -68,6 +68,9 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- Setting a secret through EHOS's API is guarded as the console's page is: a crash inside it is
+  answered 503 `secrets_unavailable`, and its log names only the error's kind, so no crash report
+  carries the value (#506).
 - **Breaking:** a pull request's pipeline credential reaches only that pull request's ephemeral
   environment, `<application>-pr-<number>`, not every preview of its application: another
   environment is `not_found` to it, and it makes no environment of another name

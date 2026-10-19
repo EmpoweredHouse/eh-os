@@ -32,8 +32,6 @@ defmodule EhosWeb.ApplicationLive do
 
   import EhosWeb.CapabilityComponents
 
-  require Logger
-
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
@@ -742,17 +740,8 @@ defmodule EhosWeb.ApplicationLive do
   # A crash here would put the event, value and all, in the process's crash report: an exception,
   # an exit (a pool's checkout that timed out) or a throw is told as the store's failure, and its
   # kind alone is logged.
-  defp set_secret(scope, application, where, name, value) do
-    Secrets.set(scope, application.name, where, name, value)
-  rescue
-    exception ->
-      Logger.error("Setting a secret failed: #{inspect(exception.__struct__)}")
-      {:error, :secrets_unavailable}
-  catch
-    kind, _reason ->
-      Logger.error("Setting a secret failed: #{kind}")
-      {:error, :secrets_unavailable}
-  end
+  defp set_secret(scope, application, where, name, value),
+    do: Secrets.set_guarded(scope, application.name, where, name, value)
 
   # D-103: the list for whoever may manage or deploy there; nothing for anyone else.
   defp assign_secrets(socket, application, environment) do
