@@ -1,9 +1,10 @@
 defmodule Ehos.Operator.OwnedController do
   @moduledoc """
   Watches what the operator made for deployments, the `Deployment`, the `Service`s, the
-  `Ingress`es and the network rule in each environment's namespace, and reconciles their owner on
-  any change (D-55): a `kubectl` edit is undone, and a `Deployment` whose rollout moves is reported,
-  within one pass rather than at the owner's next periodic one.
+  `Ingress`es, the network rule and the Jobs in each environment's namespace, and reconciles their
+  owner on any change (D-55): a `kubectl` edit is undone, a `Deployment` whose rollout moves is
+  reported, and an owner being removed takes its next step once what it waits for has moved
+  (#652), each within one pass rather than at the owner's next periodic one.
 
   The objects carry no owner reference, which cannot cross namespaces, so the owner is found by
   their labels: the `EhosDeployment` `<application>-<environment>` in EHOS's namespace, for an
@@ -71,10 +72,8 @@ defmodule Ehos.Operator.OwnedController do
            Ehos.Cluster.namespace(),
            name
          ) do
-      # Being deleted, its own pass removes what it made: each removal it sees is not another.
-      {:ok, %{"metadata" => %{"deletionTimestamp" => _when}}} ->
-        :none
-
+      # Being deleted, it is reconciled too, which goes on with its removal: the Deployment scaled
+      # to none, or a Job done, lets it take the next step now rather than at its periodic pass.
       {:ok, owner} ->
         {:ok, owner}
 

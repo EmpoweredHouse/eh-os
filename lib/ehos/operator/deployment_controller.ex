@@ -1128,9 +1128,11 @@ defmodule Ehos.Operator.DeploymentController do
       :ok ->
         release(axn)
 
-      {:error, _reason, message} ->
+      # #652: the hold is written to the object as well as logged, so `kubectl get` and
+      # `kubectl describe` say what the removal waits for.
+      {:error, reason, message} ->
         Logger.warning("Deployment #{resource["metadata"]["name"]}: #{message}")
-        axn
+        condition(axn, "Removed", "False", reason, message)
     end
   end
 
@@ -1149,8 +1151,9 @@ defmodule Ehos.Operator.DeploymentController do
          :reclaim <- production_kept(conn, binding),
          :ok <- schema_not_shared(conn, binding, resource),
          :ok <- each([:owner, :app], &role_made_to_reclaim(conn, binding, &1)),
-         :ok <- stopped(conn, resource),
          {:ok, settings} <- settings(),
+         :ok <- grants_stopped(conn, binding, settings),
+         :ok <- stopped(conn, resource),
          :ok <- schema_entry_removed(conn, binding),
          :ok <- schema_dropped_unless_roles_gone(conn, binding, settings),
          :ok <- each([:owner, :app], &role_dropped(conn, binding, &1)) do
@@ -1162,6 +1165,19 @@ defmodule Ehos.Operator.DeploymentController do
       _nothing_to_drop -> :ok
     end
   end
+
+  # #652: a grants Job still running holds CPU the reclaim Job needs, on a node that may have none
+  # to spare, and only grants on a schema about to go: it is stopped first, its pod with it.
+  defp grants_stopped(conn, binding, settings),
+    do:
+      deleted(
+        conn,
+        "batch/v1",
+        "Job",
+        Binding.namespace(binding),
+        Binding.job_name(binding, settings),
+        "NotReclaimed"
+      )
 
   # The workload stops before its data goes (#642). A workload still running holds the CPU the
   # reclaim Job asks for, which on a node with none to spare it never gets, and it would write to a

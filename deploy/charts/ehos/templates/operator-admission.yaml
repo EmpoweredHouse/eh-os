@@ -420,8 +420,9 @@ spec:
         namespaceObject.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
     - name: keys
       expression: >-
-        ['app.kubernetes.io/managed-by', 'ehos.empowered.house/application',
-         'ehos.empowered.house/environment', 'ehos.empowered.house/image']
+        ['app.kubernetes.io/managed-by', 'app.kubernetes.io/component',
+         'ehos.empowered.house/application', 'ehos.empowered.house/environment',
+         'ehos.empowered.house/image']
     # The labels a pod made from the object carries: the pod's own, or its template's.
     - name: labels
       expression: >-
@@ -457,7 +458,7 @@ spec:
     - expression: "!variables.managed || !variables.touched || variables.allowed"
       message: >-
         In an environment, only EHOS's operator, and the controllers that make its workloads' pods,
-        set or change the labels that name a pod's application, environment and image.
+        set or change the labels that name a pod's application, environment, image and component.
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1

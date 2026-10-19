@@ -1544,6 +1544,31 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
 
+    # #652: a grants Job still running holds CPU the reclaim Job needs, and grants only on a schema
+    # about to go; and what a removal waits for is written to the object, not only logged.
+    test "stops the grants Job first, and writes what the removal waits for to the object", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      serving_pod(cluster, "ghcr.io/x/ledger@sha256:" <> String.duplicate("a", 64))
+      grants = Binding.job_name(@binding, settings())
+      assert fetch(cluster, "Job", "ehos-env-production", grants)
+
+      ExUnit.CaptureLog.capture_log(fn ->
+        result = run(:reconcile, deployment(deleting: true) |> reclaiming())
+        send(self(), {:result, result})
+      end)
+
+      assert_received {:result, result}
+      refute fetch(cluster, "Job", "ehos-env-production", grants)
+
+      assert %{"status" => "False", "reason" => "Stopping", "message" => message} =
+               Enum.find(status(result)["conditions"], &(&1["type"] == "Removed"))
+
+      assert message =~ "is stopping before its data is dropped"
+    end
+
     # #642: on a node with no CPU to spare, a reclaim Job started beside the running workload was
     # never scheduled, and the workload went only after the Job succeeded.
     test "stops the workload first, and starts the reclaim Job only once it has stopped", %{

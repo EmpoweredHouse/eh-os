@@ -60,14 +60,18 @@ defmodule Ehos.Operator.OwnedControllerTest do
     |> OwnedController.call(OwnedController.init([]))
   end
 
-  test "an owner being deleted is left to its own pass, which removes what it made" do
+  # #652: each step of a removal waited for the owner's periodic pass; a change to what it waits
+  # for, its Deployment scaled to none or a Job done, now wakes it to take the next.
+  test "an owner being deleted is reconciled too, which goes on with its removal" do
     expect(KubeMock, :get, fn _conn, _api, "EhosDeployment", "ehos-system", "ledger-production" ->
       {:ok, %{"metadata" => %{"name" => "ledger-production", "deletionTimestamp" => "now"}}}
     end)
 
-    :delete
-    |> axn(resource: object(@labels), conn: %K8s.Conn{})
+    :modify
+    |> axn(resource: object(@labels), conn: %K8s.Conn{}, operator: Ehos.RecordingOperator)
     |> OwnedController.call(OwnedController.init([]))
+
+    assert_received {:passed, :reconcile, "ledger-production"}
   end
 
   test "an object of another application's labels is not read for an owner" do
@@ -76,14 +80,15 @@ defmodule Ehos.Operator.OwnedControllerTest do
     |> OwnedController.call(OwnedController.init([]))
   end
 
-  test "the operator watches the four kinds it makes for deployments, by its labels, everywhere" do
+  test "the operator watches the five kinds it makes for deployments, by its labels, everywhere" do
     owned = Manager.owned()
 
     assert Enum.map(owned, &{&1.query.api_version, &1.query.name}) == [
              {"apps/v1", "Deployment"},
              {"v1", "Service"},
              {"networking.k8s.io/v1", "Ingress"},
-             {"networking.k8s.io/v1", "NetworkPolicy"}
+             {"networking.k8s.io/v1", "NetworkPolicy"},
+             {"batch/v1", "Job"}
            ]
 
     for %{query: query, controller: controller} <- owned do

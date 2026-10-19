@@ -492,6 +492,23 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert status != 0
     assert refused =~ "ValidatingAdmissionPolicy 'ehos-environment-labels'"
 
+    # #652: the component label too, which the stop step before a removal waits on: taken off a
+    # running pod, its ReplicaSet would let it go, and the removal would not wait for it.
+    {refused, status} =
+      kubectl([
+        "-n",
+        env_namespace,
+        "label",
+        "pod",
+        pod,
+        "--overwrite",
+        "app.kubernetes.io/component=something-else",
+        "--dry-run=server"
+      ])
+
+    assert status != 0
+    assert refused =~ "ValidatingAdmissionPolicy 'ehos-environment-labels'"
+
     # The same through the pod's status, which keeps a label it is sent.
     {refused, status} =
       kubectl([
