@@ -139,7 +139,8 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert %Promotion{state: :refused, reason: "not before the audit"} = Repo.reload!(promotion)
 
     # #689: a refused one changed nothing, and needs no one's register right.
-    assert has_element?(view, "#authority-unchanged", "so nothing changed")
+    assert has_element?(view, "#not-applied")
+    refute has_element?(view, "#authority-unchanged")
     refute has_element?(view, "#register-needed")
   end
 

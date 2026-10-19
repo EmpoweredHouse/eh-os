@@ -218,16 +218,25 @@ defmodule EhosWeb.PromotionsLive do
         approves it.
       </.notice>
 
-      <.notice :if={@review.authority == "unchanged"} id="authority-unchanged">
-        <%= case @review.promotion.state do %>
-          <% :requested -> %>
-            It grants what the version in force grants, so approving it changes no one's authority in {@review.promotion.environment.name}.
-          <% :approved -> %>
-            It granted what the version in force when it was asked for granted, so it changed no
-            one's authority in {@review.promotion.environment.name}.
-          <% _refused_or_withdrawn -> %>
-            It grants what the version in force when it was asked for granted. It was {@review.promotion.state}, so nothing changed in {@review.promotion.environment.name}.
-        <% end %>
+      <.notice
+        :if={@review.authority == "unchanged" and @review.promotion.state == :requested}
+        id="authority-unchanged"
+      >
+        It grants what the version in force grants, so approving it changes no one's authority in {@review.promotion.environment.name}.
+      </.notice>
+
+      <.notice
+        :if={@review.authority == "unchanged" and @review.promotion.state == :approved}
+        id="authority-unchanged"
+      >
+        It granted what the version in force when it was asked for granted, so it changed no one's
+        authority in {@review.promotion.environment.name}.
+      </.notice>
+
+      <%!-- #689: what follows is what approving it would have changed, against the version then. --%>
+      <.notice :if={@review.promotion.state in [:refused, :withdrawn]} id="not-applied">
+        It was {@review.promotion.state}, so nothing changed in {@review.promotion.environment.name}:
+        what follows is what approving it would have changed.
       </.notice>
 
       <.notice

@@ -511,6 +511,16 @@ defmodule Ehos.PromotionsTest do
       assert review.diff.roles_added != []
       refute review.register.needed
     end
+
+    test "needs no one's register right once refused, though it would have changed authority",
+         c do
+      promotion = requested!(c)
+      assert {:ok, _} = Promotions.refuse(c.owner, promotion.id, "not now")
+
+      assert {:ok, review} = Promotions.review(c.owner, promotion.id)
+      assert review.authority == "changed"
+      refute review.register.needed
+    end
   end
 
   describe "an approval that changes no authority" do
