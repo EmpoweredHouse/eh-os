@@ -178,6 +178,7 @@ defmodule EhosWeb.TLSCertificateTest do
     # A PROXY protocol v2 header, as Traefik's ServersTransportTCP sends it, naming `client`; or a
     # LOCAL one, naming none.
     defp proxy_header(:local), do: <<@signature, 0x20, 0x00, 0::16>>
+    defp proxy_header(:unspecified), do: <<@signature, 0x21, 0x00, 0::16>>
 
     defp proxy_header({a, b, c, d}) do
       addresses = <<a, b, c, d, 127, 0, 0, 1, 40_000::16, 4443::16>>
@@ -236,6 +237,8 @@ defmodule EhosWeb.TLSCertificateTest do
       assert remote_ip(port, {0x2001, 0xDB8, 0, 0, 0, 0, 0, 7}) == "2001:db8::7"
       # Traefik's own connections: the address they come from.
       assert remote_ip(port, :local) == "127.0.0.1"
+      # A PROXY header with no addresses: the same, as the protocol says.
+      assert remote_ip(port, :unspecified) == "127.0.0.1"
     end
 
     test "counts an IPv6 client by its /64", %{tmp_dir: dir} do
@@ -246,6 +249,12 @@ defmodule EhosWeb.TLSCertificateTest do
 
       assert {:error, _closed} = connect(port, {0x2001, 0xDB8, 1, 2, 9, 9, 9, 9})
       assert {:ok, _other} = connect(port, {0x2001, 0xDB8, 1, 3, 0, 0, 0, 1})
+
+      # An IPv4 address written as IPv6 is its own client, not one with every other such.
+      for last <- 1..3,
+          do: assert({:ok, _held} = connect(port, {0, 0, 0, 0, 0, 0xFFFF, 0xC633, 0x6400 + last}))
+
+      assert {:ok, _other} = connect(port, {0, 0, 0, 0, 0, 0xFFFF, 0xC633, 0x6409})
     end
 
     test "closes a connection that sends no PROXY header", %{tmp_dir: dir} do

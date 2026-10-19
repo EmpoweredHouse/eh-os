@@ -14,8 +14,9 @@ behind k3s's load balancer may be one for every client. Traefik opens each conne
 governance plane with a PROXY protocol v2 header naming the client, and the governance plane holds
 each client to its share of connections, bounds a handshake to ten seconds and holds at most a
 thousand connections in all (`EhosWeb.TLSTransport`). The installer has k3s's Traefik keep each
-client's address (`externalTrafficPolicy: Local`); where something in front hides it, every client
-counts as one. Where this record says Traefik limits connections per client, read this.
+client's address (`externalTrafficPolicy: Local`), on a single-node server as EHOS installs; a
+client entering through a node with no Traefik pod counts as that node, and where something in
+front hides addresses, every client counts as one. Where this record says Traefik limits connections per client, read this.
 
 Amends:
 [D-45](0045-local-cluster-serves-ehos-over-tls.md) (the console's TLS ending at its Ingress through

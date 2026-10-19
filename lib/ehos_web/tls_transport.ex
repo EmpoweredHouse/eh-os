@@ -149,6 +149,10 @@ defmodule EhosWeb.TLSTransport do
     end
   end
 
+  # An IPv4 address written as IPv6 (::ffff:a.b.c.d) is that IPv4 address; any other by its /64.
+  defp counted_as({0, 0, 0, 0, 0, 0xFFFF, ab, cd}),
+    do: {div(ab, 256), rem(ab, 256), div(cd, 256), rem(cd, 256)}
+
   defp counted_as({a, b, c, d, _e, _f, _g, _h}), do: {a, b, c, d, 0, 0, 0, 0}
   defp counted_as(address), do: address
 

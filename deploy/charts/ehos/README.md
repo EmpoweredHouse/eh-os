@@ -218,7 +218,8 @@ the new key, and once every workload has restarted with both certificates, remov
   governance plane holds a client to `governance.ingress.connectionsPerClient` connections, bounds
   a TLS handshake to ten seconds and holds at most a thousand connections in all. A client is the
   address Traefik sees, its own only where nothing in front hides it: the installer sets k3s's
-  Traefik to `externalTrafficPolicy: Local`.
+  Traefik to `externalTrafficPolicy: Local`, and a client entering through a node with no Traefik
+  pod counts as that node.
   While the governance plane has no ready pod, a connection to the console's address fails:
   nothing else can answer for it over TLS. Without the Secret, a plain Ingress serves the console
   to a proxy in front that ends TLS.
@@ -329,7 +330,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.host | string | `""` | The public host name of the console. Required; also the host the application generates URLs for. |
 | governance.ingress.annotations | object | `{}` | Annotations for that Ingress. With `tls.secretName` set, the console is Traefik's TCP route and none is made; a `cert-manager.io/cluster-issuer` here is then read as `tls.clusterIssuer`, and a `cert-manager.io/issuer`, an issuer in `ehos-system`, when neither names one. |
 | governance.ingress.className | string | `"traefik"` | Ingress class, for the Ingress made when TLS ends at a proxy in front. k3s bundles Traefik. |
-| governance.ingress.connectionsPerClient | int | `100` | How many connections one client may hold open to the console at once, with `tls.secretName` set (D-117): Traefik names each connection's client in a PROXY protocol header, and the governance plane closes one more before its handshake. The client is the address Traefik sees: its own where Traefik's Service has `externalTrafficPolicy: Local`, as `ehosctl` sets on k3s, and one address for every client behind something that hides them. |
+| governance.ingress.connectionsPerClient | int | `100` | How many connections one client may hold open to the console at once, with `tls.secretName` set (D-117): Traefik names each connection's client in a PROXY protocol header, and the governance plane closes one more before its handshake. The client is the address Traefik sees: its own where Traefik's Service has `externalTrafficPolicy: Local`, as `ehosctl` sets on k3s, and the node's for a client entering through a node with no Traefik pod or for every client behind something that hides them. |
 | governance.ingress.enabled | bool | `true` | Expose the console through the ingress controller. Health endpoints are never exposed: they are served on an internal port the Service does not carry (docs/architecture/cross-cutting/properties.md). |
 | governance.ingress.tls.clusterIssuer | string | `""` | The cert-manager ClusterIssuer the chart's Certificate for `governance.host` is issued from, into `secretName`. Empty: the Secret is filled by something else, by hand or by another controller, and the governance plane does not start until it is. |
 | governance.ingress.tls.secretName | string | `""` | The Secret holding the console's certificate and key (`tls.crt`, `tls.key`). Set: the governance plane ends the console's TLS itself (D-117), Traefik passes `governance.host` through to it by SNI, unopened, and plain HTTP to the host is redirected and HTTPS answered with HSTS by the governance plane. The local cluster and `ehosctl` set it. Empty: TLS ends at a proxy in front, which must redirect plain HTTP and send HSTS itself; EHOS cannot tell, and does neither. |
