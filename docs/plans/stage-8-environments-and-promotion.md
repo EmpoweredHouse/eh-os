@@ -18,7 +18,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 4 · A candidate, its approval and its promotion | ☑ merged on 16 October 2026 (`307f1c5a`), started on 15 October 2026; D-105 accepted (PR #516), amended by D-108 (a second PostgreSQL instance, `trial`); 4a promotions and API merged (`737f2f8c`); 4b the console merged (`1b59fd30`); 4c production only by promotion merged (`307f1c5a`) | [#515](https://github.com/EmpoweredHouse/eh-os/issues/515); PR #516, PR #517, PR #520, PR #527 |
 | 5 · A deployment identity for CI | ☑ closed on 17 October 2026 by its closing check, started on 16 October 2026; code merged (`cda07e5f`); D-110 accepted and merged (`221dd0d5`), amending D-39; 5a trusts merged (`72b42cf2`); 5b the exchange merged (`370846f2`); 5c GitHub accounts merged (`e9645bc3`); 5d what the credential may call merged (`cda07e5f`); #530 closed with the code; D-114 amends D-110 where the code settled it (PR #556, `9761d698`); `ehosctl`'s trusts, GitHub accounts and exchange in CI merged in EmpoweredHouse/ehos-tools#253 (`26ffa3c4`, T-18, renumbered since T-17 went to ehos-tools' review gate) and `env create --app`, `extend` and `remove --confirm` in EmpoweredHouse/ehos-tools#256 (`ccffd244`, part of EmpoweredHouse/ehos-tools#224), both run against the local cluster; `docs/ehosctl.md` names them (PR #564, `851bb85f`, and PR #566, `b501bd98`, merged). its closing check passed on taxvision, upgraded to EHOS 0.9.0 (released for it, with `ehosctl` 0.13.0): EmpoweredHouse/ehos_taxvision#10's `preview` job made `taxvision-pr-10`, deployed its candidate there with no stored secret, was refused production and removed it, recorded on #530 | [#530](https://github.com/EmpoweredHouse/eh-os/issues/530); PR #533, PR #539, PR #541, PR #546, PR #548, PR #556, PR #564, PR #566; EmpoweredHouse/ehos-tools#247, EmpoweredHouse/ehos-tools#253, EmpoweredHouse/ehos-tools#256 |
 | 6 · The template deploys a pull request and removes it (ehos-tools) | ☑ closed on 18 October 2026 by its closing check, started on 17 October 2026: the generated CI's preview merged (EmpoweredHouse/ehos-tools#267, `2762aae`); the template's seed merged, on eh-os-contract 0.6.0 and `ehos.yaml/v4` (EmpoweredHouse/ehos-tools#273, `0a6616e`); a generated project's deploying as candidate then promotion merged (EmpoweredHouse/ehos-tools#275, `035cafee`); `ehos_app` 0.15.0 released (`ehos_app-v0.15.0`, EmpoweredHouse/ehos-tools#281) and `ehosctl` 0.14.0, which creates from it, released (`v0.14.0`, EmpoweredHouse/ehos-tools#282); its closing check passed on taxvision, raised to 2 OCPUs: `tryout`, made by `ehosctl init` 0.14.0 in EmpoweredHouse/tryout, got a seeded preview on its pull request, extended on a second push and removed on close, and its merge was promoted by its process owner, recorded on #594; registering before the first preview documented (EmpoweredHouse/ehos-tools#287, `468f699`); found and filed: #642, #647, #649, #650, EmpoweredHouse/ehos-tools#295 | [#594](https://github.com/EmpoweredHouse/eh-os/issues/594); EmpoweredHouse/ehos-tools#266, EmpoweredHouse/ehos-tools#267, EmpoweredHouse/ehos-tools#244, EmpoweredHouse/ehos-tools#273, EmpoweredHouse/ehos-tools#275, EmpoweredHouse/ehos-tools#281, EmpoweredHouse/ehos-tools#282, EmpoweredHouse/ehos-tools#287 |
-| 7 · The closing test | ☐ | |
+| 7 · The closing test | ◐ tightened on 19 October 2026; runs once EHOS 0.11.0, `ehos_app` and `ehosctl` 0.17.0 are released and taxvision upgraded | [#685](https://github.com/EmpoweredHouse/eh-os/issues/685) |
 | 8 · Close the stage | ☐ | |
 
 **Current:** step 6's findings, then the milestone's triage, before step 7. Every EHOS finding of step 6 is merged (#642, #649, #647, #650, #648, #597), and in ehos-tools `ehosctl`'s `branches` warning (EmpoweredHouse/ehos-tools#307), the generated guide on `ehos.registrar` (EmpoweredHouse/ehos-tools#297), the preview's comment after a close and the download under `_build` (EmpoweredHouse/ehos-tools#295) and `ehosctl secret` (EmpoweredHouse/ehos-tools#245, `docs/ehosctl.md`'s rows in PR #679). The triage was decided with Emil on 19 October 2026: 23 follow-ups moved to the new milestones *Safe change* and *Hardening*, each with its reason, and seven kept here. Of those, merged: the API's guard on setting a secret (#506, PR #680) and the cluster test that an environment's type does not change (#482, PR #676); open: each instance's network rule (#523, PR #678, where narrowing the old rule in place rather than deleting it is recorded on #523 for Emil to object to), another application's preview answered as none wherever it is named (#654, PR #683), and a removal's grants Job, hold and waits (#652, PR #684); settled in step 7: `trial`'s memory with several candidates (#524) and whether a merged pull request's preview is removed (#672).
@@ -30,7 +30,7 @@ came back unsealed after a restart and the application kept serving while it was
 
 1. Merge PR #678, PR #683 and PR #684 once their Cluster job passes.
 2. Releases (the user's go-ahead): EHOS 0.11.0 first, since the generated guide binds `ehos.registrar`, then `ehos_app` and `ehosctl` 0.17.0; then upgrade taxvision, which restarts every workload with a database (D-120).
-3. Step 7, the closing test: tighten it in this plan and open its issue (`ehos-dev:stage-issue`), with #524 and #672 in it.
+3. Step 7, the closing test (#685), with #524 and #672 in it.
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
@@ -335,21 +335,32 @@ EmpoweredHouse/ehos_taxvision#10.
 
 ### 7 · The closing test
 
-On the Cluster job and on a server:
+Runs once EHOS 0.11.0 and `ehos_app` and `ehosctl` 0.17.0 are released and taxvision is upgraded to
+them (the user's approval), with `tryout`'s template moved to `ehos_app` 0.17.0. Each case runs on
+the Cluster job (`test/cluster/closing_test.exs` and the tests it names) and on taxvision with
+`tryout`:
 
 1. CI opens a pull request's ephemeral environment from a template, with no stored secret, and its
    link serves the change on seeded data, with the template's sandbox secret;
 2. nothing in that environment reaches production's data, secrets or addresses (FM-23, P-3 across
-   workloads, the ingress rule);
-3. the candidate is promoted by its process owner, the same digest (FM-26), the collision check run
-   again (FM-27), the approval recorded, and the deployer's own approval refused;
+   workloads, the ingress rule), nor another application's previews (#654), and `trial` reaches no
+   pod of `shared` (#523);
+3. the candidate is promoted by its process owner, bound `ehos.process_owner` and `ehos.registrar`
+   in production as the generated guide says (D-119): the same digest (FM-26), the collision check
+   run again (FM-27), the approval recorded, and the deployer's own approval refused. On taxvision
+   the user approves, signed in as the second account;
 4. a direct deployment to production is refused, and so is a deployment credential used as a
    runtime one (FM-17);
-5. a secret rotated while a workload is pinned to the previous version, which keeps running (FM-25),
-   and no principal reads a value back (FM-24);
-6. the environment expires and is gone; FM-22 recorded as not applicable, with the reason.
+5. a secret is rotated with `ehosctl secret rotate` while a workload is pinned to the previous
+   version, which keeps running (FM-25), and no principal reads a value back (FM-24);
+6. the environment expires and is gone, and a merged pull request's preview is removed or the
+   generated guide says it expires (#672); FM-22 recorded as not applicable, with the reason.
 
-**It ends** when both pass and the stage's row in `docs/TESTING.md` holds.
+On taxvision, `trial`'s memory is measured with three candidates at once, and its `shared_buffers`
+sized from it (#524).
+
+**It ends** when both runs pass, each recorded on the step's issue, and the stage's row in
+`docs/TESTING.md` holds.
 
 ### 8 · Close the stage
 
