@@ -25,10 +25,10 @@ that is the whole of what joins them.
 | `ehos_platform` | ehos-tools | The code that makes a server and installs or upgrades EHOS on a cluster | `ehosctl`; eh-os's own local cluster and tests |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with | Developers, through `ehosctl init` |
 | `ehos_design` | ehos-tools | The design system: colours, type, components | The console and every application |
-| `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier and the application's routes | Inside every application's workload |
+| `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier, the application's routes, and `eh_os_contract_graph`, which draws contracts' graphs | Inside every application's workload; the console, for `eh_os_contract_graph` |
 
-EHOS depends on two of the others, `ehos_platform` and `ehos_design`, by a released version. None of
-them depends on EHOS
+EHOS depends on three of the others, `ehos_platform`, `ehos_design` and `eh_os_contract_graph`, by a
+released version. None of them depends on EHOS
 ([D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
 The console and the applications share one look because both take it from `ehos_design`
 ([D-72](../../adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)).

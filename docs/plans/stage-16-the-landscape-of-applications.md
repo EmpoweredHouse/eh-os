@@ -172,6 +172,9 @@ with #674 under it. Ends with it on `main`.
 
 - A page per environment, linked from the environment's page, drawing the landscape with the
   package's canvas, and the lists beside it; a box leads to the application's page.
+- The canvas's script loaded only by the pages that draw: since step 1 it is in the console's one
+  bundle, about 37 KB more gzipped on every page (#691's review); esbuild's splitting and an
+  `import()` on the hook's first mount, or a bundle of its own, decided on the issue.
 - Tests: the page for a reader who sees two applications and one who sees one; no violation of the
   content security policy.
 - Depends on steps 1 and 5.

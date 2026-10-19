@@ -5,13 +5,17 @@ defmodule Ehos.GraphSchemaTest do
   # The dependency is a sparse checkout of eh-os-contract, which still holds the whole commit (#691).
   use ExUnit.Case, async: true
 
-  alias Mix.Dep.Lock
-
   @copy "priv/schemas/graph.v1.json"
   @upstream "packages/eh_os_contract/priv/schema/graph.v1.json"
 
   test "the copy of graph.v1.json is the schema of the commit eh_os_contract_graph is pinned to" do
-    {:git, _url, pinned, _opts} = Lock.read()[:eh_os_contract_graph]
+    # Read as test/ehos/dev/pins_test.exs reads its pin: mix.lock is plain text.
+    [_, pinned] =
+      Regex.run(
+        ~r/"eh_os_contract_graph": \{:git, "https:\/\/github\.com\/EmpoweredHouse\/eh-os-contract\.git", "([0-9a-f]{40})"/,
+        File.read!("mix.lock")
+      )
+
     checkout = Mix.Project.deps_paths()[:eh_os_contract_graph]
 
     assert checkout |> git!(["rev-parse", "HEAD"]) |> String.trim() == pinned,
@@ -28,7 +32,9 @@ defmodule Ehos.GraphSchemaTest do
   end
 
   defp git!(dir, args) do
-    {out, 0} = System.cmd("git", ["-C", dir | args], stderr_to_stdout: true)
-    out
+    case System.cmd("git", ["-C", dir | args], stderr_to_stdout: true) do
+      {out, 0} -> out
+      {out, status} -> flunk("git #{Enum.join(args, " ")} in #{dir} exited #{status}: #{out}")
+    end
   end
 end
