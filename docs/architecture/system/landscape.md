@@ -31,7 +31,8 @@ one application at a time, in the dashboard an application may mount.
   and submits them with the deployment, beside the image and the
   [application manifest](../agreement/application-manifest.md). EHOS keeps each once, as it keeps a
   manifest version, and each deployment names the ones it carried, so a promotion carries them to
-  production and an environment's history says what each deployment declared. EHOS asks no running
+  production, a rotation of secrets to the deployment it makes, and an environment's history says
+  what each deployment declared. EHOS asks no running
   application for them.
 - **How EHOS reads them.** Read raw, and bounded before anything reads them, in number, size,
   depth, the length of every list and the keys of every object; refused with its reasons, with the

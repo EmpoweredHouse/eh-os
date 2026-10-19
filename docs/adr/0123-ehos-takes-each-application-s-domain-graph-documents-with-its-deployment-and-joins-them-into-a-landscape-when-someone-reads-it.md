@@ -138,8 +138,8 @@ needs nothing of a running workload, and leaves one copy of each fact.
   `active` says the deployment's workload became available, not that it runs now: after a stall
   the operator puts the last available workload back, or scales the workload to zero where it
   cannot ([#108](https://github.com/EmpoweredHouse/eh-os/issues/108)), and the box is drawn
-  either way. An application with no `active` deployment there has no box. Joining is a function of documents EHOS already holds, so a kept copy could
-  only fall behind them.
+  either way. An application with no `active` deployment there has no box. Joining is a function
+  of documents EHOS already holds, so a kept copy could only fall behind them.
 - **Who sees what.** An application's boxes are joined only for a reader who may open that
   application's page in that environment, which today is a holder of `ehos.application.register`
   or `ehos.application.deploy` there (`EhosWeb.Authorize`, as
@@ -150,7 +150,11 @@ needs nothing of a running workload, and leaves one copy of each fact.
   publisher's name and a dot, the reader learns which application publishes it, as the subscribing
   application's own document already says; the landscape names no other application they may not
   see. Which applications a reader may see in an environment is read once per landscape, from the
-  scopes they hold, and not by asking for each application which environments it is visible in.
+  scopes they hold and the rule `visible_environments/2` applies with them, that an ephemeral
+  environment holds nothing of an application but its own
+  ([D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md),
+  [#647](https://github.com/EmpoweredHouse/eh-os/issues/647)), and not by asking for each
+  application which environments it is visible in.
 - **What the picture leaves out, said beside it.** A domain that neither publishes nor subscribes
   has no box, and neither has an application with no `active` deployment there. Beside the
   picture, the console names the applications the reader may see that have no `active` deployment
@@ -178,7 +182,8 @@ applications and is bounded by nothing else.
 ### Consequences
 
 - Good, because the picture of an environment is what was deployed there, kept for every
-  deployment, and is shown while an application is down or not yet started.
+  deployment, and is shown while an application is down, once a deployment of it has been
+  `active` there.
 - Good, because the governance plane calls no application, holds no credential for one, and a
   workload offers EHOS nothing new to reach.
 - Good, because an application made from the template is covered by its pipeline, without
@@ -187,8 +192,9 @@ applications and is bounded by nothing else.
   pictures of a domain never differ.
 - Bad, because the pipeline has work to do: the application template's workflow and `ehosctl`'s
   deployment write and send the documents, in ehos-tools. Until an application has an `active`
-  deployment from a pipeline that does, it has no box. Mitigation: the console names, beside the picture, the
-  applications the reader may see that sent no documents.
+  deployment from a pipeline that does, it has no box. Mitigation: the console names, beside the
+  picture, the applications the reader may see that have no `active` deployment there, and those
+  whose `active` deployment sent no documents.
 - Bad, because `POST /api/v1/deployments` takes the manifest's own bytes as its body today, so
   carrying documents changes the route's shape or adds a route: a change to `ehos.api` that
   `ehosctl` follows, and that raises the oldest `ehosctl` EHOS serves in full if the old shape goes
@@ -242,11 +248,13 @@ None of these exists yet; each is written with the code that builds this decisio
 - a test fails when EHOS's copy of `graph.v1.json` differs from the one `eh_os_contract_graph`'s
   version is built against;
 - the worst document the bounds let through is timed, its reasons included;
-- a landscape read for an environment joins, for each application the reader may open there and
-  no other, the documents of its latest `active` deployment there and of no other deployment: with
-  a later one `pending`, `activating` or `failed`, the earlier one's; with none `active`, no box,
-  and the application named beside the picture; after a rotation of secrets, the documents of the
-  deployment it replaced;
+- a landscape read for an environment joins, for each application the reader may open there and no
+  other, so none in another application's ephemeral environment, even for a reader whose binding
+  covers the whole application, the documents of its latest `active` deployment there and of no
+  other deployment: with a later one `pending`, `activating` or `failed`, the earlier one's; with
+  none `active`, no box, and the application named beside the picture as one with no `active`
+  deployment there, not as one whose deployment sent no documents; once a rotation of secrets is
+  `active`, the documents of the deployment it was made from;
 - neither the picture nor what is said beside it names any other application, except as the
   beginning of a name a visible one subscribes to;
 - the console's landscape page sets no `style` attribute and raises no violation under
@@ -264,7 +272,7 @@ None of these exists yet; each is written with the code that builds this decisio
 - Good, because promotion and history already follow a deployment, and the documents follow
   with it.
 - Bad, because the pipeline has one more thing to write and send, and an application already
-  deployed shows nothing until it is deployed again.
+  deployed shows nothing until a deployment of it from such a pipeline becomes `active`.
 
 ### Fetched from the running application
 
