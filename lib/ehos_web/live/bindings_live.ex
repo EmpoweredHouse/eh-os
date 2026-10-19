@@ -1,32 +1,37 @@
 defmodule EhosWeb.BindingsLive do
   @moduledoc """
-  Role bindings, and binding them, at `?new` in the list's place, and unbinding them (D-31), for
-  whoever holds `ehos.role_binding.manage` somewhere. Each sees the bindings inside the scopes they
-  manage, and may bind only there.
+  Role bindings, by principal (#703), for whoever holds `ehos.role_binding.manage` somewhere: at
+  `/bindings` each person or agent who holds a role inside the scopes the viewer manages, with how
+  many and where; at `/bindings/:principal` one principal's bindings, by scope, each unbound there
+  (D-31). Binding is at `?new` on either, in the list's place: where first, then any of the roles
+  that can be bound there, each its own binding.
 
   A platform role is bound only by someone who holds every capability it grants in that scope; an
   application role only in one environment, as the version in force there declares it (D-32); an
-  agent never beyond its owner (FM-18). `Ehos.RoleBindings` decides, and the page says why it
-  refused.
+  agent never beyond its owner (FM-18). `Ehos.RoleBindings` decides each role, and the page says
+  why it refused.
   """
 
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: "ehos.role_binding.manage", scope: :anywhere
 
   import EhosWeb.BindingComponents
-  import EhosDesign.Components, only: [picker: 1]
   import EhosWeb.CapabilityComponents
 
+  alias Ehos.Accounts
   alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.Environments
   alias Ehos.RoleBindings
 
+  # A crafted event may send any number of roles; no place offers more than this.
+  @max_roles 200
+
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header :if={not @binding?}>
+      <.header :if={not @binding? and is_nil(@principal)}>
         Role bindings
         <:subtitle>
           Who holds which role, and where. What a person or an agent may do is never a property of
@@ -39,18 +44,37 @@ defmodule EhosWeb.BindingsLive do
         </:subtitle>
         <:actions>
           <.button variant="primary" id="new-binding" patch={~p"/bindings?new"}>
-            Bind a role
+            Bind roles
+          </.button>
+        </:actions>
+      </.header>
+
+      <.header :if={not @binding? and @principal}>
+        <span id="principal-name">{@principal.label}</span>
+        <:subtitle>
+          {if @principal.kind == :agent, do: "An agent", else: "A person"}: the roles bound to
+          them where you manage bindings, by where they hold.
+          <.link id="back-to-bindings" patch={~p"/bindings"} class="underline">
+            Back to the bindings
+          </.link>
+        </:subtitle>
+        <:actions>
+          <.button
+            variant="primary"
+            id="new-binding"
+            patch={~p"/bindings/#{@principal.id}?new"}
+          >
+            Bind roles
           </.button>
         </:actions>
       </.header>
 
       <.header :if={@binding?}>
-        Bind a role
+        Bind roles
         <:subtitle>
-          To a person or an agent, where you manage bindings.
-          <.link id="back-to-bindings" patch={~p"/bindings"} class="underline">
-            Back to the bindings
-          </.link>
+          {if @principal, do: "To #{@principal.label}", else: "To a person or an agent"}, where you
+          manage bindings: choose where, then the roles. Each is its own binding.
+          <.link id="back-to-bindings" patch={@back} class="underline">Back</.link>
         </:subtitle>
       </.header>
 
@@ -60,73 +84,110 @@ defmodule EhosWeb.BindingsLive do
         id="bind-form"
         phx-change="draft"
         phx-submit="bind"
-        class="space-y-2"
+        class="max-w-2xl space-y-2"
       >
+        <%= if @principal do %>
+          <input type="hidden" name="binding[principal_id]" value={@principal.id} />
+        <% else %>
+          <.input
+            field={@bind_form[:principal_id]}
+            type="select"
+            label="Principal"
+            options={@principal_options}
+            prompt="Choose a person or an agent"
+            required
+          />
+        <% end %>
         <.input
-          field={@bind_form[:principal_id]}
+          field={@bind_form[:scope]}
           type="select"
-          label="Principal"
-          options={@principal_options}
-          prompt="Choose a person or an agent"
+          label="Where"
+          options={@places}
+          prompt="Choose where they hold"
           required
         />
-        <.picker
-          id="role"
-          name="binding[role_key]"
-          label="Role"
-          placeholder="Choose a role"
-          value={@role && @role.key}
-          options={role_options(@role_groups)}
-        />
-        <%= case @role && @role.scopes do %>
-          <% nil -> %>
-            <.input
-              name="binding[scope]"
-              id="binding_scope"
-              type="select"
-              label="Where"
-              options={[]}
-              prompt="Choose a role first"
-              value=""
-              disabled
-            />
-          <% [{label, encoded}] -> %>
-            <div class="fieldset mb-2">
-              <span class="label mb-1">Where</span>
-              <p id="binding_scope_only" class="text-sm text-fg">{label}</p>
-              <input type="hidden" id="binding_scope_value" name="binding[scope]" value={encoded} />
-            </div>
-          <% scopes -> %>
-            <.input
-              field={@bind_form[:scope]}
-              type="select"
-              label="Where"
-              options={scopes}
-              prompt="Choose where it holds"
-              required
-            />
-        <% end %>
-        <.button variant="primary" id="bind-button" phx-disable-with="Binding...">Bind</.button>
+        <fieldset :if={@roles_here != []} id="binding-roles" class="space-y-3 pt-1">
+          <legend class="label mb-1">Roles</legend>
+          <section :for={{group, roles} <- @roles_here} class="space-y-1.5">
+            <h3 class="eh-eyebrow">{group}</h3>
+            <label
+              :for={role <- roles}
+              id={"binding-role-#{role.key}"}
+              class="flex cursor-pointer items-start gap-2.5 text-[13.5px]"
+            >
+              <input
+                type="checkbox"
+                name="binding[roles][]"
+                value={role.key}
+                checked={role.key in @chosen}
+                class="checkbox checkbox-sm mt-0.5"
+              />
+              <span>
+                <span class="text-fg">{role.title}</span>
+                <span class="block text-xs text-fg-tertiary">{role.subtitle}</span>
+              </span>
+            </label>
+          </section>
+        </fieldset>
+        <p
+          :if={@bind_form[:scope].value in [nil, ""]}
+          id="binding-roles-later"
+          class="text-sm text-fg-tertiary"
+        >
+          The roles that can be bound there are listed once you choose where.
+        </p>
+        <div class="pt-2">
+          <.button variant="primary" id="bind-button" phx-disable-with="Binding...">
+            {bind_label(@chosen)}
+          </.button>
+        </div>
       </.form>
 
-      <.table :if={not @binding?} id="bindings" rows={@streams.bindings}>
-        <:col :let={{_id, listed}} label="Principal">{listed.principal}</:col>
-        <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
-        <:col :let={{_id, listed}} label="Scope"><.binding_scope binding={listed.binding} /></:col>
-        <:action :let={{_id, listed}}>
-          <.link
-            id={"unbind-#{listed.binding.id}"}
-            phx-click="unbind"
-            phx-value-id={listed.binding.id}
-            data-confirm={"Remove #{listed.binding.role} from #{listed.principal}?"}
-          >
-            Unbind
-          </.link>
-        </:action>
+      <.table :if={not @binding? and is_nil(@principal)} id="principals" rows={@streams.principals}>
+        <:col :let={{_id, held}} label="Principal">
+          <.link patch={~p"/bindings/#{held.id}"} class="underline">{held.label}</.link>
+        </:col>
+        <:col :let={{_id, held}} label="Kind">{held.kind}</:col>
+        <:col :let={{_id, held}} label="Roles">{held.count}</:col>
+        <:col :let={{_id, held}} label="Where">{held.where}</:col>
         <:empty>No role is bound within your scope yet.</:empty>
       </.table>
 
-      <div class="space-y-3">
+      <div
+        :if={not @binding? and @principal}
+        id="principal-scopes"
+        phx-update="stream"
+        class="space-y-5"
+      >
+        <p id="principal-scopes-empty" class="hidden text-sm text-fg-tertiary only:block">
+          No role is bound to them within your scope.
+        </p>
+        <section :for={{id, group} <- @streams.groups} id={id} class="space-y-2">
+          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
+            <.binding_scope binding={group.binding} />
+          </h2>
+          <div class="rounded-lg border border-line-faint bg-surface-1">
+            <div
+              :for={listed <- group.listed}
+              id={"bindings-#{listed.binding.id}"}
+              class="flex items-center justify-between gap-3 border-b border-line-faint px-4 py-2.5 last:border-b-0"
+            >
+              <span><.binding_role listed={listed} /></span>
+              <.link
+                id={"unbind-#{listed.binding.id}"}
+                phx-click="unbind"
+                phx-value-id={listed.binding.id}
+                data-confirm={"Remove #{listed.binding.role} from #{listed.principal}?"}
+                class="text-sm underline"
+              >
+                Unbind
+              </.link>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div :if={is_nil(@principal) or @binding?} class="space-y-3">
         <.disclosure
           :if={@application_roles != []}
           id="application-roles"
@@ -169,32 +230,70 @@ defmodule EhosWeb.BindingsLive do
      socket
      |> assign(:principal_options, [])
      |> assign(:platform_roles, platform_roles())
-     |> assign(:binding?, false)}
+     |> assign(:application_roles, [])
+     |> assign(:principal, nil)
+     |> assign(:binding?, false)
+     |> stream_configure(:principals, dom_id: &"principals-#{&1.id}")
+     |> stream_configure(:groups, dom_id: & &1.id)
+     |> stream(:principals, [])
+     |> stream(:groups, [])}
   end
 
-  # `?new` opens the form in place of the list. The list is read whenever it is shown: what was
-  # streamed to it while the form stood in its place is gone. The form is offered afresh each
-  # time it opens.
+  # `?new` opens the form in place of the list, or of the principal's bindings. What is listed is
+  # read whenever it is shown: what was streamed to it while the form stood in its place is gone.
+  # The form is offered afresh each time it opens.
   @impl true
   def handle_params(params, _uri, socket) do
-    binding? = Map.has_key?(params, "new")
-    title = if binding?, do: "Bind a role", else: "Role bindings"
+    case principal(params) do
+      :unknown ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "There is no such person or agent to bind.")
+         |> push_navigate(to: ~p"/bindings")}
 
-    socket =
-      socket
-      |> assign(binding?: binding?, page_title: title)
-      |> assign(:bind_form, to_form(%{}, as: :binding))
-      |> assign(:role, nil)
+      principal ->
+        binding? = Map.has_key?(params, "new")
 
-    if binding? do
-      scope = socket.assigns.current_scope
+        socket =
+          socket
+          |> assign(principal: principal, binding?: binding?)
+          |> assign(:page_title, title(binding?, principal))
+          |> assign(:back, back(principal))
+          |> assign(:bind_form, to_form(%{}, as: :binding))
+          |> assign(:chosen, [])
 
-      {:noreply,
-       socket |> assign(:principal_options, RoleBindings.principal_options(scope)) |> offer()}
-    else
-      {:noreply, load(socket)}
+        if binding? do
+          scope = socket.assigns.current_scope
+
+          {:noreply,
+           socket
+           |> assign(:principal_options, RoleBindings.principal_options(scope))
+           |> offer()
+           |> roles_here()}
+        else
+          {:noreply, load(socket)}
+        end
     end
   end
+
+  # The principal the address names, as the form offers it, or nil at the list's.
+  defp principal(%{"principal" => id}) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         %{kind: kind, label: label} <- Accounts.principal_labels([id])[id] do
+      %{id: id, kind: kind, label: label}
+    else
+      _unknown -> :unknown
+    end
+  end
+
+  defp principal(_params), do: nil
+
+  defp title(true, _principal), do: "Bind roles"
+  defp title(false, nil), do: "Role bindings"
+  defp title(false, principal), do: principal.label
+
+  defp back(nil), do: ~p"/bindings"
+  defp back(principal), do: ~p"/bindings/#{principal.id}"
 
   # What the binder may bind, and where: read again with the bindings, since binding or unbinding
   # changes what the binder holds.
@@ -203,33 +302,65 @@ defmodule EhosWeb.BindingsLive do
     scope_options = RoleBindings.scope_options(scope)
     application_roles = application_roles(scope_options)
 
+    role_groups =
+      role_groups(scope, scope_options, socket.assigns.platform_roles, application_roles)
+
+    # The places where some role can be bound, in the order the binder's scopes come.
+    places =
+      for {label, binding_scope} <- scope_options,
+          encoded = encode(binding_scope),
+          Enum.any?(role_groups, fn {_group, roles} -> Enum.any?(roles, &here?(&1, encoded)) end),
+          do: {label, encoded}
+
     socket
     |> assign(:scopes, Map.new(scope_options, fn {_label, s} -> {encode(s), s} end))
-    |> assign(
-      :role_groups,
-      role_groups(scope, scope_options, socket.assigns.platform_roles, application_roles)
-    )
+    |> assign(:role_groups, role_groups)
+    |> assign(:places, places)
     |> assign(
       :application_roles,
       Enum.map(application_roles, fn {label, _scope, roles} -> {label, roles} end)
     )
-    |> reoffer_role()
   end
 
-  # The role chosen, as it is offered now: one the binder may no longer bind is chosen no more, so
-  # "Where" never lists the scopes of a role the picker no longer shows.
-  defp reoffer_role(%{assigns: %{role: %{key: key}}} = socket),
-    do: assign(socket, :role, offered_role(socket, key))
+  defp here?(role, encoded), do: Enum.any?(role.scopes, fn {_label, e} -> e == encoded end)
 
-  defp reoffer_role(socket), do: socket
+  # The roles that can be bound where the form says, grouped as they are offered; the roles chosen
+  # are kept only as far as they are among them.
+  defp roles_here(socket) do
+    encoded = socket.assigns.bind_form[:scope].value
+
+    groups =
+      if encoded in [nil, ""],
+        do: [],
+        else:
+          for(
+            {group, roles} <- socket.assigns.role_groups,
+            roles = Enum.filter(roles, &here?(&1, encoded)),
+            roles != [],
+            do: {group, roles}
+          )
+
+    keys = for {_group, roles} <- groups, role <- roles, do: role.key
+
+    socket
+    |> assign(:roles_here, groups)
+    |> assign(:chosen, Enum.filter(socket.assigns.chosen, &(&1 in keys)))
+  end
 
   # EhosWeb.Authorize has let only someone who manages bindings somewhere this far.
   defp load(socket) do
     case RoleBindings.list_bindings(socket.assigns.current_scope) do
       {:ok, listed} ->
-        socket
-        |> offer()
-        |> stream(:bindings, listed, reset: true, dom_id: &"bindings-#{&1.binding.id}")
+        socket = offer(socket)
+
+        case socket.assigns.principal do
+          nil ->
+            stream(socket, :principals, principals(listed), reset: true)
+
+          principal ->
+            listed = Enum.filter(listed, &(&1.binding.principal_id == principal.id))
+            stream(socket, :groups, groups(listed), reset: true)
+        end
 
       # The binder removed their own last binding that manages bindings: the page is no longer theirs.
       {:error, :forbidden} ->
@@ -237,45 +368,116 @@ defmodule EhosWeb.BindingsLive do
     end
   end
 
+  # Each principal holding a role here: how many, and where, in short.
+  defp principals(listed) do
+    listed
+    |> Enum.group_by(& &1.binding.principal_id)
+    |> Enum.map(fn {id, [first | _] = held} ->
+      %{
+        id: id,
+        label: first.principal,
+        kind: first.kind,
+        count: length(held),
+        where: where(Enum.map(held, & &1.binding))
+      }
+    end)
+    |> Enum.sort_by(&String.downcase(&1.label))
+  end
+
+  # "the whole platform, rehmed, ledger (2 environments)": an application named alone holds at the
+  # application; its environments are counted.
+  defp where(bindings) do
+    platform = if Enum.any?(bindings, &is_nil(&1.application_id)), do: ["the whole platform"]
+
+    applications =
+      bindings
+      |> Enum.reject(&is_nil(&1.application_id))
+      |> Enum.group_by(& &1.application.name)
+      |> Enum.sort()
+      |> Enum.map(fn {name, held} ->
+        case held |> Enum.map(& &1.environment_id) |> Enum.reject(&is_nil/1) |> Enum.uniq() do
+          [] -> name
+          [_one] -> "#{name} (1 environment)"
+          environments -> "#{name} (#{length(environments)} environments)"
+        end
+      end)
+
+    Enum.join((platform || []) ++ applications, ", ")
+  end
+
+  # A principal's bindings by where they hold: the whole platform, then each application, at the
+  # application and then in each of its environments.
+  defp groups(listed) do
+    listed
+    |> Enum.group_by(&{&1.binding.application_id, &1.binding.environment_id})
+    |> Enum.map(fn {{application_id, environment_id}, [first | _] = held} ->
+      %{
+        id: group_id(application_id, environment_id),
+        binding: first.binding,
+        listed: Enum.sort_by(held, & &1.binding.role),
+        order: order(first.binding)
+      }
+    end)
+    |> Enum.sort_by(& &1.order)
+  end
+
+  defp group_id(nil, _environment_id), do: "scope-platform"
+  defp group_id(application_id, nil), do: "scope-#{application_id}"
+  defp group_id(application_id, environment_id), do: "scope-#{application_id}-#{environment_id}"
+
+  defp order(%{application: nil}), do: {0, "", 0, ""}
+  defp order(%{application: application, environment: nil}), do: {1, application.name, 0, ""}
+
+  defp order(%{application: application, environment: environment}),
+    do: {1, application.name, 1, environment.name}
+
+  defp bind_label([_one]), do: "Bind 1 role"
+  defp bind_label([_ | _] = chosen), do: "Bind #{length(chosen)} roles"
+  defp bind_label([]), do: "Bind"
+
   @impl true
-  # What is entered so far is kept, so choosing a role does not reset the principal; and the role
-  # comes back with it when a form is recovered after a reconnect. The picker sends its choice as
-  # `binding[role_key]` with the form's change (D-86): where it can be bound follows from it.
+  # What is entered so far is kept, so choosing where does not reset the principal; and the roles
+  # chosen come back with it when a form is recovered after a reconnect. The roles listed follow
+  # from where.
   def handle_event("draft", params, socket) do
     binding = if is_map(params), do: params["binding"]
-    draft = strings(binding, ["principal_id", "scope", "role_key"])
-    role = offered_role(socket, draft["role_key"])
+    draft = strings(binding, ["principal_id", "scope"])
 
     {:noreply,
      socket
-     |> assign(:bind_form, to_form(Map.delete(draft, "role_key"), as: :binding))
-     |> assign(:role, role)}
+     |> assign(:bind_form, to_form(draft, as: :binding))
+     |> assign(:chosen, keys(binding))
+     |> roles_here()}
   end
 
   def handle_event("bind", params, socket) do
     # Only strings reach the decision and the form: a crafted event can send anything.
     binding = if is_map(params), do: params["binding"]
-    params = strings(binding, ["principal_id", "role_key", "scope"])
-    %{"principal_id" => principal_id, "role_key" => key, "scope" => encoded} = params
-    # The role offered under the key the picker sent; a key the page did not offer, as a crafted
-    # event sends, goes to the decision as a role's name, to be refused and recorded there.
-    role =
-      case offered_role(socket, key) do
-        %{name: name} -> name
-        # Without the suffix that tells two descriptions of one role apart, so the decision is
-        # about the role, and its refusal says why.
-        nil -> key |> String.trim() |> String.replace(~r/~\d+\z/, "")
-      end
+    params = strings(binding, ["principal_id", "scope"])
+    %{"principal_id" => principal_id, "scope" => encoded} = params
+    keys = keys(binding)
 
-    # A scope the binder does not manage is refused as not offered; whether the role holds there,
+    # A scope the binder does not manage is refused as not offered; whether each role holds there,
     # `RoleBindings.bind/4` decides.
     binding_scope = Map.get(socket.assigns.scopes, encoded, :not_offered)
 
-    if role == "" do
+    if keys == [] do
       # Nothing was asked for: no decision to record.
-      {:noreply, put_flash(socket, :error, "Choose a role.")}
+      {:noreply,
+       socket
+       |> put_flash(:error, "Choose a role.")
+       |> assign(:bind_form, to_form(params, as: :binding))
+       |> roles_here()}
     else
-      bind(socket, params, principal_id, role, binding_scope)
+      decided =
+        for key <- keys do
+          role = role_name(socket, key)
+
+          {key, role,
+           RoleBindings.bind(socket.assigns.current_scope, principal_id, role, binding_scope)}
+        end
+
+      bound(socket, params, decided)
     end
   end
 
@@ -296,24 +498,67 @@ defmodule EhosWeb.BindingsLive do
     end
   end
 
-  defp bind(socket, params, principal_id, role, binding_scope) do
-    case RoleBindings.bind(socket.assigns.current_scope, principal_id, role, binding_scope) do
-      {:ok, binding} ->
+  # The role offered under the key the form sent; a key the page did not offer, as a crafted event
+  # sends, goes to the decision as a role's name, to be refused and recorded there, without the
+  # suffix that tells two descriptions of one role apart, so its refusal says why.
+  defp role_name(socket, key) do
+    case offered_role(socket, key) do
+      %{name: name} -> name
+      nil -> key |> String.trim() |> String.replace(~r/~\d+\z/, "")
+    end
+  end
+
+  # Each role decided on its own: what was bound is said, and what was refused stays chosen in the
+  # form with why beside it; once nothing was refused, back to where the form was opened from.
+  defp bound(socket, params, decided) do
+    made = for {_key, role, {:ok, binding}} <- decided, do: {role, binding}
+    refused = for {key, role, {:error, reason}} <- decided, do: {key, role, reason}
+    scope = socket.assigns.current_scope
+
+    socket =
+      case made do
+        [] ->
+          socket
+
+        _made ->
+          put_flash(
+            socket,
+            :info,
+            "Bound #{Enum.map_join(made, ", ", &elem(&1, 0))}." <>
+              Enum.find_value(made, "", fn {_role, binding} ->
+                note = pending_note(scope, binding)
+                if note != "", do: note
+              end)
+          )
+      end
+
+    case refused do
+      [] ->
+        {:noreply, push_patch(socket, to: socket.assigns.back)}
+
+      refused ->
         {:noreply,
          socket
          |> put_flash(
-           :info,
-           "Bound #{role}." <> pending_note(socket.assigns.current_scope, binding)
+           :error,
+           Enum.map_join(refused, " ", fn {_key, role, reason} -> refusal(reason, role) end)
          )
-         |> push_patch(to: ~p"/bindings")}
-
-      {:error, reason} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, refusal(reason, role))
-         |> assign(:bind_form, to_form(params, as: :binding))}
+         |> assign(:bind_form, to_form(params, as: :binding))
+         |> assign(:chosen, Enum.map(refused, &elem(&1, 0)))
+         |> offer()
+         |> roles_here()}
     end
   end
+
+  # The roles a form sent: text only, each once, and no more than any place offers.
+  defp keys(%{"roles" => roles}) when is_list(roles) do
+    roles
+    |> Enum.filter(&(is_binary(&1) and &1 != ""))
+    |> Enum.uniq()
+    |> Enum.take(@max_roles)
+  end
+
+  defp keys(_binding), do: []
 
   defp encode(:platform), do: "platform"
   defp encode({:application, application_id}), do: "application:#{application_id}"
@@ -399,14 +644,6 @@ defmodule EhosWeb.BindingsLive do
     for %{type: :production, id: id} <- Environments.list_environments(),
         into: MapSet.new(),
         do: id
-  end
-
-  # The picker's options: each role offered, its title and what it grants, in its group.
-  defp role_options(groups) do
-    for {group, roles} <- groups do
-      {group,
-       for(role <- roles, do: %{value: role.key, title: role.title, subtitle: role.subtitle})}
-    end
   end
 
   defp offered_role(_socket, key) when key in [nil, ""], do: nil

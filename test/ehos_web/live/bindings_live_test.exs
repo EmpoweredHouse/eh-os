@@ -38,90 +38,155 @@ defmodule EhosWeb.BindingsLiveTest do
     view
   end
 
+  defp open_principal(conn, person, principal) do
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/bindings/#{principal.id}")
+    view
+  end
+
   # The form, which the list opens in its place.
   defp open_form(conn, person) do
     {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/bindings?new")
     view
   end
 
-  # #295: the role is picked from the list, and where it holds follows from it: the scope sent is
-  # one the form shows for that role, never one added to the request.
-  defp bind(view, principal, role, scope) do
-    choose(view, role)
+  # #703: where first, then the roles that can be bound there: each role sent is one the form
+  # lists for that place, never one added to the request.
+  defp bind(view, principal, roles, scope) do
+    place(view, principal, scope)
+    for role <- roles, do: assert(has_element?(view, checkbox(role)), "#{role} is not offered")
 
-    if has_element?(view, "#binding_scope_only") do
-      assert has_element?(view, ~s(#binding_scope_value[value="#{scope}"]))
-
-      view
-      |> form("#bind-form", binding: %{principal_id: principal.id})
-      |> render_submit()
-    else
-      view
-      |> form("#bind-form", binding: %{principal_id: principal.id, scope: scope})
-      |> render_submit()
-    end
+    view
+    |> form("#bind-form", binding: %{principal_id: principal.id, scope: scope, roles: roles})
+    |> render_submit()
   end
 
-  # The picker sends its choice with the form's change, as its hook dispatches it (D-86). The list
-  # opens the form in its place.
-  defp choose(view, role) do
+  # The list opens the form in its place; choosing where lists the roles there.
+  defp place(view, principal, scope) do
     if has_element?(view, "#new-binding"), do: view |> element("#new-binding") |> render_click()
-    assert has_element?(view, option(role)), "#{role} is not offered"
-    view |> element("#bind-form") |> render_change(%{binding: %{role_key: role}})
+
+    view
+    |> form("#bind-form", binding: %{principal_id: principal.id, scope: scope})
+    |> render_change()
   end
 
-  defp option(role), do: "#role-listbox [role=option][data-value='#{role}']"
+  defp checkbox(role), do: ~s(#binding-roles input[type=checkbox][value="#{role}"])
 
-  test "an administrator binds an application role in one environment, and sees it listed", c do
+  defp staging(c), do: "application:#{c.app}:#{c.staging.id}"
+
+  test "an administrator binds an application role in one environment, and sees it by its holder",
+       c do
     grace = person_fixture()
     view = open(c.conn, c.administrator)
 
-    bind(view, grace, "taxvision.accountant", "application:#{c.app}:#{c.staging.id}")
+    bind(view, grace, ["taxvision.accountant"], staging(c))
+
+    assert_patch(view, ~p"/bindings")
+    assert has_element?(view, "#principals-#{grace.id}", grace.email)
+    assert has_element?(view, "#principals-#{grace.id}", "taxvision (1 environment)")
 
     binding = Repo.get_by!(RoleBinding, principal_id: grace.id)
-    assert has_element?(view, "#bindings-#{binding.id}", grace.email)
-    assert has_element?(view, "#bindings-#{binding.id}", "taxvision in staging")
+    view = open_principal(c.conn, c.administrator, grace)
+    assert has_element?(view, "#principal-name", grace.email)
+    assert has_element?(view, "#scope-#{c.app}-#{c.staging.id}", "taxvision in staging")
+    assert has_element?(view, "#scope-#{c.app}-#{c.staging.id} #bindings-#{binding.id}")
+    # Only theirs: the administrator's own binding is on the administrator's page.
+    refute has_element?(view, "#scope-platform")
   end
 
-  describe "choosing the role (#295)" do
-    test "lists the roles grouped, each with its title and what it grants", c do
+  # #703: several roles in one place, each its own binding, decided and recorded as one is.
+  test "binds several roles in one place at once, each its own binding", c do
+    grace = person_fixture()
+    view = open_principal(c.conn, c.administrator, grace)
+    view |> element("#new-binding") |> render_click()
+    assert_patch(view, ~p"/bindings/#{grace.id}?new")
+
+    html = bind(view, grace, ["ehos.platform_operator", "ehos.people_reader"], "platform")
+
+    assert html =~ "Bound ehos.platform_operator, ehos.people_reader."
+    assert_patch(view, ~p"/bindings/#{grace.id}")
+
+    assert ["ehos.people_reader", "ehos.platform_operator"] ==
+             Repo.all(
+               from b in RoleBinding,
+                 where: b.principal_id == ^grace.id,
+                 order_by: b.role,
+                 select: b.role
+             )
+
+    assert Repo.aggregate(from(e in Event, where: e.action == "role_binding.bind"), :count) == 2
+    assert has_element?(view, "#scope-platform", "the whole platform")
+  end
+
+  test "a role refused among several is said by role, and stays chosen", c do
+    app_admin = person_fixture()
+    bind_role(app_admin, "ehos.application_administrator", {:application, c.app})
+    grace = person_fixture()
+    view = open_form(c.conn, app_admin)
+    place(view, grace, staging(c))
+
+    render_submit(view, "bind", %{
+      "binding" => %{
+        "principal_id" => grace.id,
+        "scope" => staging(c),
+        "roles" => ["taxvision.accountant", "ehos.administrator"]
+      }
+    })
+
+    assert has_element?(view, "#flash-info", "Bound taxvision.accountant.")
+    assert has_element?(view, "#flash-error", "every capability ehos.administrator grants")
+    assert Repo.get_by(RoleBinding, principal_id: grace.id, role: "taxvision.accountant")
+    refute Repo.get_by(RoleBinding, principal_id: grace.id, role: "ehos.administrator")
+    assert has_element?(view, "#bind-form")
+  end
+
+  test "a role refused that is offered there stays chosen, beside why", c do
+    grace = person_fixture()
+    bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+    view = open_form(c.conn, c.administrator)
+
+    bind(view, grace, ["taxvision.accountant", "ehos.log_reader"], staging(c))
+
+    assert has_element?(view, "#flash-info", "Bound ehos.log_reader.")
+    assert has_element?(view, "#flash-error", "taxvision.accountant is bound there already.")
+    assert has_element?(view, checkbox("taxvision.accountant") <> "[checked]")
+    refute has_element?(view, checkbox("ehos.log_reader") <> "[checked]")
+  end
+
+  describe "choosing where, then the roles (#703)" do
+    test "lists the roles there grouped, each with its title and what it grants", c do
       view = open_form(c.conn, c.administrator)
+      refute has_element?(view, "#binding-roles")
+      assert has_element?(view, "#binding-roles-later")
 
-      assert has_element?(view, "#role-listbox .eh-listbox-group-label", "Platform")
-      assert has_element?(view, "#role-listbox .eh-listbox-group-label", "taxvision")
-      assert has_element?(view, option("ehos.administrator"))
+      place(view, c.administrator, staging(c))
 
-      [row] =
-        view
-        |> render()
-        |> LazyHTML.from_document()
-        |> LazyHTML.query(option("taxvision.accountant"))
-        |> Enum.to_list()
+      assert has_element?(view, "#binding-roles h3", "Platform")
+      assert has_element?(view, "#binding-roles h3", "taxvision")
 
       # The title is the role's label from the contract; the subtitle, its name and what it grants.
-      assert LazyHTML.text(row) =~ "taxvision.accountant — "
+      assert has_element?(view, "#binding-role-taxvision\\.accountant", "taxvision.accountant — ")
     end
 
     test "an application role is offered only where its version is in force", c do
-      view = open(c.conn, c.administrator)
-      choose(view, "taxvision.accountant")
+      view = open_form(c.conn, c.administrator)
 
-      options =
+      places =
         view
         |> render()
         |> LazyHTML.from_document()
         |> LazyHTML.query("#binding_scope option[value]")
         |> Enum.map(&(&1 |> LazyHTML.attribute("value") |> List.first()))
-        |> Enum.reject(&(&1 == ""))
 
-      assert Enum.sort(options) ==
-               Enum.sort([
-                 "application:#{c.app}:#{c.staging.id}",
-                 "application:#{c.app}:#{c.production.id}"
-               ])
+      assert staging(c) in places
+      assert "application:#{c.app}:#{c.production.id}" in places
+
+      place(view, c.administrator, "platform")
+      refute has_element?(view, checkbox("taxvision.accountant"))
+      place(view, c.administrator, staging(c))
+      assert has_element?(view, checkbox("taxvision.accountant"))
     end
 
-    test "a role two versions describe differently is a row for each, saying where", c do
+    test "a role two versions describe differently is listed in each place as it is there", c do
       document =
         manifest_fixture()
         |> Map.update!("roles", fn roles ->
@@ -137,56 +202,37 @@ defmodule EhosWeb.BindingsLiveTest do
       {:ok, _} = Applications.activate(admin, version, production)
 
       view = open_form(c.conn, c.administrator)
-
-      rows =
-        view
-        |> render()
-        |> LazyHTML.from_document()
-        |> LazyHTML.query("#role-listbox [role=option][data-value^='taxvision.accountant']")
-
-      texts = Enum.map(rows, &LazyHTML.text/1)
-
-      assert length(texts) == 2
-      assert Enum.any?(texts, &(&1 =~ "Główna księgowa (taxvision in production)"))
-      assert Enum.any?(texts, &(&1 =~ "(taxvision in staging)"))
+      place(view, c.administrator, "application:#{c.app}:#{c.production.id}")
+      assert has_element?(view, "#binding-roles", "Główna księgowa (taxvision in production)")
+      refute has_element?(view, "#binding-roles", "(taxvision in staging)")
     end
 
-    test "a role chosen and then no longer offered, after the page reloads, is chosen no more",
-         c do
+    test "a role chosen and then no longer offered there is chosen no more", c do
       grace = person_fixture()
-      view = open(c.conn, c.administrator)
-      bind(view, grace, "ehos.people_reader", "platform")
-      binding = Repo.get_by!(RoleBinding, principal_id: grace.id)
+      view = open_form(c.conn, c.administrator)
+      place(view, grace, staging(c))
 
-      choose(view, "taxvision.accountant")
-      assert has_element?(view, "#binding_scope:not([disabled])")
+      view
+      |> form("#bind-form",
+        binding: %{principal_id: grace.id, scope: staging(c), roles: ["taxvision.accountant"]}
+      )
+      |> render_change()
 
-      # A version whose role is another, in force in both environments: the one chosen can be
-      # bound nowhere now.
-      document =
-        Map.update!(manifest_fixture(), "roles", fn roles ->
-          Enum.map(roles, fn
-            %{"name" => "taxvision.accountant"} = role ->
-              %{role | "name" => "taxvision.bookkeeper"}
+      assert has_element?(view, checkbox("taxvision.accountant") <> "[checked]")
 
-            role ->
-              role
-          end)
-        end)
+      # Chosen where it cannot be bound, it is dropped, not sent.
+      view
+      |> element("#bind-form")
+      |> render_change(%{
+        binding: %{
+          principal_id: grace.id,
+          scope: "platform",
+          roles: ["taxvision.accountant", "ehos.people_reader"]
+        }
+      })
 
-      version = submit_manifest!(c.administrator, document)
-      admin = Scope.for_person(c.administrator)
-
-      for environment <- [c.staging, c.production] do
-        {:ok, _} = Applications.activate(admin, version, environment)
-      end
-
-      # Unbinding reloads what the page offers.
-      render_hook(view, "unbind", %{"id" => binding.id})
-
-      refute has_element?(view, option("taxvision.accountant"))
-      assert has_element?(view, "#role-control .eh-picker-placeholder")
-      assert has_element?(view, "#binding_scope[disabled]")
+      refute has_element?(view, checkbox("taxvision.accountant"))
+      assert has_element?(view, "#bind-button", "Bind 1 role")
     end
 
     test "a key the page did not offer is decided as its role, without the suffix of a description",
@@ -197,8 +243,8 @@ defmodule EhosWeb.BindingsLiveTest do
       render_hook(view, "bind", %{
         "binding" => %{
           "principal_id" => grace.id,
-          "role_key" => "taxvision.accountant~9",
-          "scope" => "application:#{c.app}:#{c.staging.id}"
+          "roles" => ["taxvision.accountant~9"],
+          "scope" => staging(c)
         }
       })
 
@@ -209,20 +255,13 @@ defmodule EhosWeb.BindingsLiveTest do
     @tag evidence: "D-105"
     test "the process owner is offered only where it approves, never in staging", c do
       live = environment_fixture(%{type: "production"})
-      view = open(c.conn, c.administrator)
-      choose(view, "ehos.process_owner")
+      view = open_form(c.conn, c.administrator)
 
+      place(view, c.administrator, staging(c))
+      refute has_element?(view, checkbox("ehos.process_owner"))
+      place(view, c.administrator, "platform")
+      assert has_element?(view, checkbox("ehos.process_owner"))
       assert has_element?(view, "#binding_scope option", "taxvision in #{live.name}")
-      assert has_element?(view, "#binding_scope option", "the whole platform")
-      refute has_element?(view, "#binding_scope option", "taxvision in staging")
-    end
-
-    test "a role that holds in one place alone is bound there without asking", c do
-      view = open(c.conn, c.administrator)
-      choose(view, "ehos.people_reader")
-
-      assert has_element?(view, "#binding_scope_only", "the whole platform")
-      refute has_element?(view, "#binding_scope")
     end
 
     test "a form sent with no role says so, and records nothing", c do
@@ -230,28 +269,31 @@ defmodule EhosWeb.BindingsLiveTest do
       view = open_form(c.conn, c.administrator)
       before = Repo.aggregate(Event, :count)
 
-      html = view |> form("#bind-form", binding: %{principal_id: grace.id}) |> render_submit()
+      html =
+        view
+        |> form("#bind-form", binding: %{principal_id: grace.id, scope: "platform"})
+        |> render_submit()
 
       assert html =~ "Choose a role."
       assert Repo.aggregate(Event, :count) == before
     end
 
-    test "the role chosen comes back with a form recovered after a reconnect", c do
+    test "the roles chosen come back with a form recovered after a reconnect", c do
       view = open_form(c.conn, c.administrator)
 
       view
       |> form("#bind-form")
-      |> render_change(%{"binding" => %{"role_key" => "ehos.people_reader"}})
+      |> render_change(%{
+        "binding" => %{"scope" => "platform", "roles" => ["ehos.people_reader"]}
+      })
 
-      assert has_element?(view, "#binding_scope_only", "the whole platform")
+      assert has_element?(view, checkbox("ehos.people_reader") <> "[checked]")
     end
 
-    test "the person chosen stays chosen when the role is", c do
+    test "the person chosen stays chosen when where is", c do
       grace = person_fixture()
       view = open_form(c.conn, c.administrator)
-
-      view |> form("#bind-form", binding: %{principal_id: grace.id}) |> render_change()
-      choose(view, "taxvision.accountant")
+      place(view, grace, staging(c))
 
       assert has_element?(view, ~s(#binding_principal_id option[selected][value="#{grace.id}"]))
     end
@@ -277,15 +319,16 @@ defmodule EhosWeb.BindingsLiveTest do
        c do
     app_admin = person_fixture()
     bind_role(app_admin, "ehos.application_administrator", {:application, c.app})
-    view = open(c.conn, app_admin)
+    view = open_form(c.conn, app_admin)
 
-    # FM-17: they hold less than it grants anywhere they manage, so the list has it nowhere.
-    refute has_element?(view, option("ehos.administrator"))
+    # FM-17: they hold less than it grants anywhere they manage, so no place lists it.
+    place(view, app_admin, "application:#{c.app}")
+    refute has_element?(view, checkbox("ehos.administrator"))
 
     render_hook(view, "bind", %{
       "binding" => %{
         "principal_id" => app_admin.id,
-        "role_key" => "ehos.administrator",
+        "roles" => ["ehos.administrator"],
         "scope" => "application:#{c.app}"
       }
     })
@@ -303,10 +346,10 @@ defmodule EhosWeb.BindingsLiveTest do
       {:application, c.app, c.staging.id}
     )
 
-    view = open(c.conn, staging_admin)
     grace = person_fixture()
-    choose(view, "taxvision.accountant")
-    assert has_element?(view, "#binding_scope_only", "taxvision in staging")
+    view = open_form(c.conn, staging_admin)
+    place(view, grace, staging(c))
+    assert has_element?(view, checkbox("taxvision.accountant"))
 
     refute has_element?(
              view,
@@ -317,7 +360,7 @@ defmodule EhosWeb.BindingsLiveTest do
       render_submit(view, "bind", %{
         "binding" => %{
           "principal_id" => grace.id,
-          "role_key" => "taxvision.accountant",
+          "roles" => ["taxvision.accountant"],
           "scope" => "application:#{c.app}:#{c.production.id}"
         }
       })
@@ -342,7 +385,9 @@ defmodule EhosWeb.BindingsLiveTest do
     )
 
     view = open(c.conn, staging_admin)
+    assert has_element?(view, "#principals-#{grace.id}", "taxvision (1 environment)")
 
+    view = open_principal(c.conn, staging_admin, grace)
     assert has_element?(view, "#bindings-#{in_staging.id}")
     refute has_element?(view, "#bindings-#{in_production.id}")
   end
@@ -351,11 +396,13 @@ defmodule EhosWeb.BindingsLiveTest do
     grace = person_fixture()
     binding = bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
     [own] = Repo.all_by(RoleBinding, principal_id: c.administrator.id)
-    view = open(c.conn, c.administrator)
+    view = open_principal(c.conn, c.administrator, grace)
 
     view |> element("#unbind-#{binding.id}") |> render_click()
     refute has_element?(view, "#bindings-#{binding.id}")
+    assert has_element?(view, "#principal-scopes-empty")
 
+    view = open_principal(c.conn, c.administrator, c.administrator)
     html = view |> element("#unbind-#{own.id}") |> render_click()
     assert html =~ "last administrator"
     assert has_element?(view, "#bindings-#{own.id}")
@@ -370,7 +417,7 @@ defmodule EhosWeb.BindingsLiveTest do
     version = submit_manifest!(c.administrator, renamed)
     {:ok, _} = Applications.activate(Scope.for_person(c.administrator), version, c.staging)
 
-    view = open(c.conn, c.administrator)
+    view = open_principal(c.conn, c.administrator, grace)
 
     assert has_element?(view, "#bindings-#{binding.id} .role-gone")
   end
@@ -382,13 +429,18 @@ defmodule EhosWeb.BindingsLiveTest do
     {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
     agents = bind_role(agent, "taxvision.accountant", {:application, c.app, c.staging.id})
 
-    refute has_element?(open(c.conn, c.administrator), "#bindings-#{agents.id} .beyond-owner")
+    refute has_element?(
+             open_principal(c.conn, c.administrator, agent),
+             "#bindings-#{agents.id} .beyond-owner"
+           )
 
-    view = open(c.conn, c.administrator)
+    view = open_principal(c.conn, c.administrator, owner)
     view |> element("#unbind-#{owners.id}") |> render_click()
-    # The page itself, not only a new one, shows what the removal did to the agent.
-    assert has_element?(view, "#bindings-#{agents.id} .beyond-owner")
-    assert has_element?(open(c.conn, c.administrator), "#bindings-#{agents.id} .beyond-owner")
+
+    assert has_element?(
+             open_principal(c.conn, c.administrator, agent),
+             "#bindings-#{agents.id} .beyond-owner"
+           )
   end
 
   @tag evidence: "D-47"
@@ -399,29 +451,28 @@ defmodule EhosWeb.BindingsLiveTest do
     {:ok, _person, _token} = Ehos.Accounts.invite_person(invited.email)
     view = open(c.conn, manager)
 
-    html = bind(view, invited, "taxvision.accountant", "application:#{c.app}:#{c.staging.id}")
+    html = bind(view, invited, ["taxvision.accountant"], staging(c))
 
     assert html =~ "Bound taxvision.accountant."
     refute html =~ "sign-in link"
   end
 
   # The list is not rendered while the form is open, so what was streamed to it then is gone.
-  test "lists the bindings again when the form is left", c do
-    own = Repo.get_by!(RoleBinding, principal_id: c.administrator.id)
+  test "lists the principals again when the form is left", c do
     view = open_form(c.conn, c.administrator)
-    refute has_element?(view, "#bindings")
+    refute has_element?(view, "#principals")
 
     view |> element("#back-to-bindings") |> render_click()
 
     assert_patch(view, ~p"/bindings")
-    assert has_element?(view, "#bindings-#{own.id}")
+    assert has_element?(view, "#principals-#{c.administrator.id}")
   end
 
   test "a crafted bind or unbind event is refused, not a crash", c do
     view = open_form(c.conn, c.administrator)
 
     render_hook(view, "bind", %{
-      "binding" => %{"principal_id" => %{"x" => "y"}, "role_key" => %{}, "scope" => ["a"]}
+      "binding" => %{"principal_id" => %{"x" => "y"}, "roles" => %{}, "scope" => ["a"]}
     })
 
     # A role that is not text is no role: nothing is asked for, and nothing recorded.
@@ -430,7 +481,7 @@ defmodule EhosWeb.BindingsLiveTest do
     render_hook(view, "bind", %{
       "binding" => %{
         "principal_id" => %{"x" => "y"},
-        "role_key" => "ehos.people_reader",
+        "roles" => ["ehos.people_reader", %{"x" => "y"}],
         "scope" => ["a"]
       }
     })
@@ -460,7 +511,7 @@ defmodule EhosWeb.BindingsLiveTest do
     render_hook(view, "bind", %{
       "binding" => %{
         "principal_id" => c.administrator.id,
-        "role_key" => long,
+        "roles" => [long],
         "scope" => "application:#{c.app}:#{c.staging.id}"
       }
     })
@@ -478,7 +529,7 @@ defmodule EhosWeb.BindingsLiveTest do
     other = person_fixture()
     bind_role(other, "ehos.administrator")
     [own] = Repo.all_by(RoleBinding, principal_id: c.administrator.id)
-    view = open(c.conn, c.administrator)
+    view = open_principal(c.conn, c.administrator, c.administrator)
 
     view |> element("#unbind-#{own.id}") |> render_click()
 
@@ -486,6 +537,34 @@ defmodule EhosWeb.BindingsLiveTest do
 
     # #340: the page lists again after the change, which is not a read anyone was refused.
     refute Repo.exists?(from e in Ehos.Audit.Event, where: e.action == "role_binding.read")
+  end
+
+  test "an address that names no one goes back to the principals", c do
+    for id <- [Ecto.UUID.generate(), "not-an-id"] do
+      assert {:error, {:live_redirect, %{to: "/bindings", flash: flash}}} =
+               c.conn |> log_in_person(c.administrator) |> live(~p"/bindings/#{id}")
+
+      assert flash["error"] =~ "no such person or agent"
+    end
+  end
+
+  test "lists each principal with how many roles they hold, and where", c do
+    grace = person_fixture()
+    bind_role(grace, "ehos.people_reader")
+    bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+    bind_role(grace, "taxvision.accountant", {:application, c.app, c.production.id})
+
+    view = open(c.conn, c.administrator)
+
+    assert has_element?(view, "#principals-#{grace.id}", "3")
+
+    assert has_element?(
+             view,
+             "#principals-#{grace.id}",
+             "the whole platform, taxvision (2 environments)"
+           )
+
+    assert has_element?(view, ~s(#principals-#{grace.id} a[href="/bindings/#{grace.id}"]))
   end
 
   test "someone who manages no bindings is sent away", c do
