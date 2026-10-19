@@ -146,7 +146,8 @@ A version is raised when a consumer of the previous one would read the new one w
 consumer and a producer work together when what the consumer accepts includes what the producer
 produces, and each one's `requires` holds. A graph document is optional to a deployment, so an EHOS
 that accepts only `eh_os_contract.graph/v1` still works with an `eh_os_contract` that produces a
-later version: it skips those documents and draws nothing of them (D-123).
+later version: it skips those documents and draws nothing of them (D-123). A check of what works
+together, built from `accepts` and `produces`, has to treat this interface as optional.
 
 ## What an installation says about itself: `GET /api/v1`
 

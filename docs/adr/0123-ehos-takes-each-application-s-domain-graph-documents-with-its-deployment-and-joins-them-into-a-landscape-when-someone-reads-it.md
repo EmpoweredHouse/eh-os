@@ -97,30 +97,33 @@ needs nothing of a running workload, and leaves one copy of each fact.
   documents a deployment may carry times the size each may have, and never through a decoder that
   has not been given those bounds; a request past that limit is answered as one past the manifest's
   is today, 413 and unrecorded (`EhosWeb.Plugs.RawBody`).
-- **How EHOS reads them.** Bounded before anything else reads them, as `.claude/review.md` asks of
-  decoded data: each one's size, its depth, the length of each of its lists and the number of keys
-  of each of its objects, with at most as many reasons kept as for a manifest
-  ([D-38](0038-manifest-schema-and-digest.md)). Then, in this order: it must be JSON, hold no NUL
-  (as a manifest may not, [D-49](0049-unstorable-text-is-refused-where-a-request-enters.md)), and
-  have a `schema` of the form `eh_os_contract.graph.v<n>`, where `<n>` is a whole number from 1 to
-  9999 written in ASCII digits with no leading zero; a document of version 1 must also be of
-  `"kind": "domain"`, and a deployment carries at most one of version 1 for each domain. A document
-  that fails any of these is refused with its reasons, and the deployment with it: neither the
-  documents nor the deployment is kept, and the refusal is recorded as a refused deployment is.
-  `releases.md` names the interface `eh_os_contract.graph/v1`
-  ([interfaces](../releases.md#interfaces)).
-- **Another version of the format.** A document that passes those checks and names a version
-  other than 1, as a future `graph.v2` will, is skipped, not refused: EHOS keeps none of it but the
-  number of its version, once for each number, and the deployment goes on. A skipped document
-  counts towards the number a deployment may carry, as any other does. Its domain is not known,
-  since EHOS does not read it, so a deployment may carry documents EHOS reads and documents it
-  skips: the first are drawn, and the second are named beside the picture. A newer version does not
-  stop a deployment because a picture is not a reason to, and an application that moves to a newer
-  eh-os-contract would otherwise not deploy to an EHOS released before it. A document that is
-  malformed, past a bound or drawn under another application's name still stops one: it is a fault
-  of the pipeline or an attempt to draw another's publication, seen at the first deployment that
-  carries it. What is skipped is not kept to be read later, so its domains have no box until the
-  application is deployed again to an EHOS that reads that version.
+- **How EHOS reads them.** Decoded as JSON by a decoder given its bounds before it reads anything,
+  as `.claude/review.md` asks of decoded data: each one's size, its depth, the length of each of its
+  lists and the number of keys of each of its objects, with at most as many reasons kept as for a
+  manifest ([D-38](0038-manifest-schema-and-digest.md)); one that is not JSON or is past a bound
+  fails there. Then, in this order: it must hold no NUL (as a manifest may not,
+  [D-49](0049-unstorable-text-is-refused-where-a-request-enters.md)), and have a `schema` of the
+  form `eh_os_contract.graph.v<n>`, where `<n>` is a whole number from 1 to 9999 written in ASCII
+  digits with no leading zero; a document of version 1 must also be of `"kind": "domain"`, and a
+  deployment carries at most one of version 1 for each domain. A document that fails any of these is
+  refused with its reasons, and the deployment with it: neither the documents nor the deployment is
+  kept, and the refusal is recorded as a refused deployment is. `releases.md` names the interface
+  `eh_os_contract.graph/v1` ([interfaces](../releases.md#interfaces)).
+- **Another version of the format.** A document that passes those checks and names a version other
+  than 1, as a future `graph.v2` will, is skipped, not refused: EHOS keeps none of it but the number
+  of its version, once for each number, and the deployment goes on. A skipped document counts
+  towards the number a deployment may carry, as any other does. EHOS does not read a skipped
+  document, so it does not know its domain, and the rule of one document for each domain covers only
+  version 1: a deployment may carry a domain's document of version 1 and one of version 2, as a
+  pipeline might while it moves between them. What EHOS reads is drawn, and beside the picture the
+  console says which versions it did not read, not that a domain is missing. A newer version does
+  not stop a deployment because a picture is not a reason to, and an application that moves to a
+  newer eh-os-contract would otherwise not deploy to an EHOS released before it. A document that is
+  malformed or past a bound, or one of version 1 drawn under another application's name, still stops
+  one: it is a fault of the pipeline or an attempt to draw another's publication, seen at the first
+  deployment that carries it. What is skipped is not kept to be read later, and a promotion or a
+  rotation of secrets carries what was kept without submitting documents again, so what EHOS skipped
+  is drawn only once the pipeline submits a new deployment to an EHOS that reads that version.
 - **Who may publish what.** A document is refused, with the deployment, when a domain other than
   the one named as the application publishes, or a name it publishes under does not begin with the
   application's name followed by a dot, the separator of a name's parts: the rule eh-os-contract
@@ -175,9 +178,9 @@ needs nothing of a running workload, and leaves one copy of each fact.
   has no box, and neither has an application with no `active` deployment there. Beside the
   picture, the console names the applications the reader may see that have no `active` deployment
   there, those whose `active` deployment sent no documents, those whose `active` deployment sent
-  documents of a version EHOS did not read when it took that deployment, with the version and that
-  they are drawn once it is deployed again to an EHOS that reads it, and the domains with nothing
-  published or subscribed, so none is mistaken for another.
+  documents of a version EHOS did not read when they were submitted, with the version and that
+  they are drawn once the pipeline submits a new deployment to an EHOS that reads it, and the
+  domains with nothing published or subscribed, so none is mistaken for another.
 - **How it is drawn.** The console's page draws it with `eh_os_contract_graph`'s canvas. EHOS
   depends on that package by a released version, as it depends on `ehos_design`, and serves its
   script under its own content security policy, which the package is built for
@@ -210,13 +213,14 @@ applications and is bounded by nothing else.
   pictures of a domain never differ.
 - Good, because an application on a newer eh-os-contract deploys to an older EHOS: a document of a
   version EHOS does not read is skipped, not a reason to refuse the deployment.
-- Bad, because such an application's domains have no box until it is deployed again to an EHOS
-  that reads its version. Mitigation: the console names, beside the picture, the applications
-  whose documents it did not read, with their version.
+- Bad, because what EHOS skipped of such an application is not drawn until its pipeline submits a
+  new deployment to an EHOS that reads that version; a promotion or a rotation does not bring it
+  back. Mitigation: the console names, beside the picture, the applications whose documents it did
+  not read, with their version.
 - Bad, because what a newer `graph.v1` adds is dropped until EHOS's copy of the schema and its
   `eh_os_contract_graph` are raised, in a release of EHOS, and stays dropped from a deployment
-  already taken, since EHOS keeps only what it knew. Mitigation: none in EHOS; a deployment after
-  the release draws it.
+  already taken, and from a promotion or a rotation made from one, since EHOS keeps only what it
+  knew. Mitigation: none in EHOS; a deployment the pipeline submits after the release draws it.
 - Bad, because the pipeline has work to do: the application template's workflow and `ehosctl`'s
   deployment write and send the documents, in ehos-tools. Until an application has an `active`
   deployment from a pipeline that does, it has no box. Mitigation: the console names, beside the
@@ -274,9 +278,12 @@ None of these exists yet; each is written with the code that builds this decisio
   under `my-shop.…`) is refused with its reasons, keeps neither, and is recorded as refused; a
   request past the documents' own limit is answered 413;
 - a deployment carrying a document of `eh_os_contract.graph.v2` is kept without it and names the
-  number 2, once however many it carried; one whose `v2` document holds a NUL is refused; its
+  number 2, once however many it carried; one whose `v2` document holds a NUL is refused, and one
+  whose documents of both versions together pass the limit on their number is refused; its
   application is named beside the picture with that version, and a promotion or a rotation made
-  from it names the number too;
+  from it names the number too, also when it is made after EHOS is raised to one that reads `v2`;
+- a deployment carrying a domain's document of version 1 and one of version 2 draws that domain
+  from the first and names version 2 beside the picture;
 - a test fails when EHOS's copy of `graph.v1.json` differs from the one `eh_os_contract_graph`'s
   version is built against;
 - the worst document the bounds let through is timed, its reasons included;

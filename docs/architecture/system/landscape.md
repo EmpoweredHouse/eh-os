@@ -38,10 +38,11 @@ one application at a time, in the dashboard an application may mount.
   deployment, when a document is past a bound, not a domain's, or publishes under a name that is not
   its application's. A well-formed document of another version of the format, such as a future
   `graph.v2`, is skipped and the deployment goes on, so a newer eh-os-contract does not stop one by
-  its version alone; its domains are drawn once the application is deployed again to an EHOS that
-  reads that version. EHOS keeps only what the format holds as EHOS knows it, dropping what it does
-  not know without refusing it, since the format belongs to eh-os-contract and grows only by
-  addition, and keeps each document once, by a digest it computes itself.
+  its version alone; what was skipped is drawn once the pipeline submits a new deployment, not a
+  promotion or a rotation, to an EHOS that reads that version. EHOS keeps only what the format holds
+  as EHOS knows it, dropping what it does not know without refusing it, since the format belongs to
+  eh-os-contract and grows only by addition, and keeps each document once, by a digest it computes
+  itself.
 - **The landscape is joined when it is read.** EHOS takes the documents of each application's
   latest `active` deployment in the environment, which stays the one drawn while a later one is
   rolled out and after one fails, and joins them by the names facts are published under, with the
@@ -55,9 +56,9 @@ one application at a time, in the dashboard an application may mount.
 - **What it leaves out, said beside it.** A domain with nothing published or subscribed has no box,
   and neither has an application with no `active` deployment there. Beside the picture, the console
   names the applications the reader may see that have no `active` deployment there, those whose
-  `active` deployment sent no documents, those whose `active` deployment sent documents of a version
-  EHOS did not read, with the version, and the domains with nothing published or subscribed, so none
-  is mistaken for another.
+  `active` deployment sent no documents, those whose `active` deployment carries documents of a
+  version EHOS did not read when they were submitted, with the version, and the domains with nothing
+  published or subscribed, so none is mistaken for another.
 - **Where it is drawn.** In the console, by the same component that draws a domain in an
   application's own dashboard, so the two pictures never differ; and as a document through EHOS's
   API, for `ehosctl`.
