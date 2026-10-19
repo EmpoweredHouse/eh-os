@@ -30,9 +30,9 @@ defmodule EhosWeb.BindingsLive do
         Role bindings
         <:subtitle>
           Who holds which role, and where. What a person or an agent may do is never a property of
-          theirs: it is a role bound to them, a platform role at the whole platform or at an
-          application, an application's role in one of its environments, and it ends when the
-          binding is removed.
+          theirs: it is a role bound to them, a platform role at the whole platform, at an
+          application or in one of its environments, an application's role in one of its
+          environments, and it ends when the binding is removed.
           <.docs_link path="architecture/authority/roles-and-capabilities.md">
             Roles, capabilities and role bindings
           </.docs_link>

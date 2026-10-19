@@ -6,6 +6,17 @@ defmodule EhosWeb.DocsTest do
 
   @pages Path.wildcard("lib/ehos_web/**/*.{ex,heex}")
 
+  test "a release links to its tag, whatever commit it was built from" do
+    sha = String.duplicate("a1", 20)
+    assert EhosWeb.Docs.url("manifest.md", "0.11.0", sha) =~ "/blob/v0.11.0/docs/"
+  end
+
+  test "a commit that is not a SHA names nothing, and links to main" do
+    for commit <- ["HEAD", "unknown", "abc", String.duplicate("a", 41)] do
+      assert EhosWeb.Docs.url("manifest.md", "0.12.0-dev", commit) =~ "/blob/main/docs/"
+    end
+  end
+
   test "a version that is not a release's links to its commit, or to main" do
     assert EhosWeb.Docs.url("manifest.md", "0.12.0+build.7", nil) =~ "/blob/main/docs/"
     assert EhosWeb.Docs.url("manifest.md", "not a version", "") =~ "/blob/main/docs/"

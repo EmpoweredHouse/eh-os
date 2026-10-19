@@ -1,7 +1,7 @@
 defmodule EhosWeb.PeopleLive do
   @moduledoc """
-  The installation's people, invited, joined or disabled, and, at `?new` in the list's place, the
-  invitation of new ones (D-35).
+  The installation's people, invited or joined, and disabled for a people manager, and, at `?new`
+  in the list's place, the invitation of new ones (D-35).
   Seeing them needs `ehos.people.read`, which `ehos.people.manage` implies (D-80); inviting,
   renaming, disabling and re-enabling need `ehos.people.manage` (D-31), and are shown only to its
   holders.
