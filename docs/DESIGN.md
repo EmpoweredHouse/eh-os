@@ -186,10 +186,9 @@ maintainer takes it to the design system, and it arrives with the next refresh.
 
 To move the console to a new release, change the `ref:` of `ehos_design` in `mix.exs` to the commit
 its tag `ehos_design-vX.Y.Z` points to, and the version requirement with it, then run
-`mix deps.get`. If the release changed the tokens, `test/ehos_web/design_system_test.exs` fails
-until `deploy/charts/ehos/files/unavailable/colors_and_type.css` is replaced with the package's
-`priv/css/colors_and_type.css`, which it says how to do, and `test/ehos/mailer/theme_test.exs`
-fails the same way until `priv/mail/colors_and_type.css` is replaced too. Read the package's changelog for removed
+`mix deps.get`. If the release changed the tokens, `test/ehos/mailer/theme_test.exs` fails until
+`priv/mail/colors_and_type.css` is replaced with the package's `priv/css/colors_and_type.css`,
+which it says how to do. Read the package's changelog for removed
 or renamed tokens, and look at the console in both themes.
 
 One thing is open: whether the family's marks may be committed is for the founders, so the console
