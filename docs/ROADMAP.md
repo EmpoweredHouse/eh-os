@@ -437,6 +437,10 @@ Less certain, and each will be planned properly when the stage before it is done
   and approve any widening of permissions separately. D-16's build stage, which Stage 8 leaves out, comes here:
   the running image's specifications checked against its manifest before it is promoted. This is also where EHOS can tell the engine
   which processes should have started, so that "nothing ever happened" becomes detectable.
+- **The landscape of applications.** The console's picture of an environment's applications as one
+  system, from the graph document each domain sends with its deployment, decided in
+  [D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)
+  and listed for building in [#674](https://github.com/EmpoweredHouse/eh-os/issues/674).
 - **The client's provider.** The server module for wherever the first client's installation runs,
   AWS or GCP beside Oracle Cloud, before that installation; scoped in
   [Stage 10's plan](plans/stage-10-first-installation-outside-the-local-cluster.md#the-next-provider).
