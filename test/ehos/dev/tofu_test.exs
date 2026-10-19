@@ -92,6 +92,33 @@ defmodule Ehos.Dev.TofuTest do
     assert String.replace(version, "+", "-") == local
   end
 
+  # D-124: the address a server is reached at, and leaves from, outlives the server, so a server
+  # made again keeps the console's host and what outside the installation admits by address. Each
+  # module's `public_ip` is an address resource of its own, never the instance's: an Elastic IP,
+  # a static address, or a reserved one beside an instance that takes no ephemeral one.
+  test "every module's address is a resource of its own that outlives the server" do
+    outlives = %{
+      "aws" => "aws_eip.server.public_ip",
+      "gcp" => "google_compute_address.server.address",
+      "oci" => "oci_core_public_ip.server.ip_address"
+    }
+
+    for module <- Tofu.root_modules("deploy/tofu") do
+      provider = Path.basename(module)
+      outputs = File.read!(Path.join(module, "outputs.tf"))
+
+      assert [_, value] = Regex.run(~r/output "public_ip" \{.*?\n  value\s*=\s*(\S+)/s, outputs),
+             "#{module}/outputs.tf has no public_ip"
+
+      assert value == Map.fetch!(outlives, provider), "#{module}'s public_ip is #{value}"
+    end
+
+    main = File.read!("deploy/tofu/oci/main.tf")
+    assert main =~ ~r/resource "oci_core_public_ip" "server" \{[^}]*lifetime\s*=\s*"RESERVED"/s
+    assert main =~ ~r/assign_public_ip\s*=\s*false/
+    refute main =~ ~r/assign_public_ip\s*=\s*true/
+  end
+
   # A mistake in the first-boot document shows only on the next server made from nothing, as a
   # first boot in `status: error` (#261). So the document is rendered by OpenTofu's own
   # templatefile(), the function every module renders it with, and each command is parsed by dash,

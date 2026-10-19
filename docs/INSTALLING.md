@@ -75,7 +75,7 @@ twice each:
 
 | Provider | Server | Where to compare the host key it prints |
 | --- | --- | --- |
-| Oracle | `VM.Standard.A1.Flex`, 2 OCPUs, 12 GB, ARM | the instance's console history in Oracle's console |
+| Oracle | `VM.Standard.A1.Flex`, 2 OCPUs, 12 GB, ARM, with a reserved address | the instance's console history in Oracle's console |
 | AWS | EC2 `t4g.large`, 2 vCPUs, 8 GB, ARM, with an Elastic IP | the instance's system log (*Actions*, *Monitor and troubleshoot*) |
 | GCP | `e2-standard-2`, 2 vCPUs, 8 GB, x86, with a static address | the instance's serial port output |
 
@@ -396,6 +396,18 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   every database on it, after asking. There are no backups yet (#249): this cannot be undone.
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
+- **The address** outlives the server: `up --replace` and another availability domain keep it, and
+  only `down` releases it
+  ([D-124](adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
+  On Oracle, a server made by an EHOS release before 0.11.0 has an ephemeral address instead.
+  `ehosctl server up --version 0.11.0` (or later) moves it to a reserved one once. That gives it a
+  **new address**, in place, without making the server again. Then:
+  - tell the new address to whatever admits the old one, such as a mail relay's rule or an API key
+    bound to the server's address;
+  - open the tunnel again;
+  - run `ehosctl install --version <the version that runs> --host ehos.<a-b-c-d>.sslip.io` with the
+    new address, since the console's host still names the old one. Every application's address
+    changes with it, and with them each pipeline's `EHOSCTL_URL`.
 
 ### Backing up and restoring OpenBao
 
@@ -504,7 +516,7 @@ secrets, and the reviewer is what stops that. Give it these secrets:
 | --- | --- |
 | `EHOS_STATE_PASSPHRASE` | A passphrase of its own for the check's state, at least 16 characters; keep a copy, since it is what opens the state if `down` ever fails |
 | `OCI_TENANCY_OCID`, `OCI_REGION` | The tenancy and its home region, as in `~/.oci/config` |
-| `OCI_USER_OCID`, `OCI_FINGERPRINT`, `OCI_PRIVATE_KEY` | An API key of a user made for the check, in a group whose policy lets it manage the networks and instances `deploy/tofu/oci` makes in the tenancy and nothing else; the key's PEM, whole |
+| `OCI_USER_OCID`, `OCI_FINGERPRINT`, `OCI_PRIVATE_KEY` | An API key of a user made for the check, in a group whose policy lets it manage the networks, reserved public addresses and instances `deploy/tofu/oci` makes in the tenancy and nothing else (`virtual-network-family` holds the addresses); the key's PEM, whole |
 
 The images are pulled, and eh-os's releases read, with the job's own token, so no registry token is
 stored; the `ehos-ledger` package must grant this repository read access (*Manage Actions access*),

@@ -11,6 +11,12 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** a server on Oracle has a reserved public address, which `up --replace` and
+  another availability domain keep and only `down` releases, as AWS's Elastic IP and GCP's static
+  address already were. A server made by an earlier release moves to it on its next `ehosctl
+  server up` with this release's modules. That gives it a new address once, in place, without
+  making the server again. Whatever admits the old address must be told the new one, and the
+  console's host given again with `ehosctl install --host` (D-124).
 - The emails EHOS sends, an invitation, a sign-in link and a link that confirms a new address,
   look like the console: the installation's name in the subject and the header, the
   EmpoweredHouse colours and type on a light background, a button with the link written out under
