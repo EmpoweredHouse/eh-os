@@ -123,7 +123,7 @@ concepts:
     area: application
     title: What a workload is given at start
     badge: built
-    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99]
+    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-120]
     stages: [5, 9, 11, 15]
     pulls: [500, 512]
     gaps: [G-2]

@@ -33,7 +33,8 @@ defmodule Ehos.Operator.Workload do
       (D-99).
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
-  role's `DATABASE_URL` to the serving container, the owner's to the migration. The health port is
+  role's `DATABASE_URL` to the serving container, the owner's to the migration, each with a
+  `POOL_SIZE` that fits that role's connection limit (D-120). The health port is
   on no `Service`.
 
   Every object carries the managed-by label, which the admission policies recognise, and the
@@ -739,7 +740,8 @@ defmodule Ehos.Operator.Workload do
 
   @doc """
   The variables a container of the workload is given (D-56): `role` is `:app` for the serving
-  container and `:owner` for the migration, whose `DATABASE_URL` is the owner's.
+  container and `:owner` for the migration and the seed, whose `DATABASE_URL` and `POOL_SIZE` are
+  the owner's (D-120).
   """
   @spec env(t(), settings(), Binding.role()) :: [map()]
   def env(%__MODULE__{} = workload, settings, role) do
@@ -755,9 +757,9 @@ defmodule Ehos.Operator.Workload do
         value("PHX_SERVER", "true"),
         secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
       ] ++
-      database(workload.binding, role) ++
+      database(workload, settings, role) ++
       sign_in_limits(settings) ++
-      client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload)
+      client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload, role)
   end
 
   # D-113: how long a sign-in to an application lasts, in seconds, so the application's own session
@@ -769,11 +771,16 @@ defmodule Ehos.Operator.Workload do
     ]
 
   # D-99: each secret the workload declares, as its name in upper case, from its Secret.
-  defp given_secrets(%__MODULE__{secrets: []}), do: []
+  defp given_secrets(%__MODULE__{secrets: []}, _role), do: []
 
-  defp given_secrets(workload) do
+  # D-120: a declared `pool_size` is the serving container's choice; the owner's containers keep
+  # the pool their role's limit gives, so the one variable is never given twice.
+  defp given_secrets(workload, role) do
     name = secrets_name(workload)
-    for secret <- workload.secrets, do: secret(variable(secret.name), name, variable(secret.name))
+
+    for secret <- workload.secrets,
+        not (role == :owner and variable(secret.name) == "POOL_SIZE"),
+        do: secret(variable(secret.name), name, variable(secret.name))
   end
 
   # D-93: where a workload sends its logs, and its traces when the installation sends them on, over
@@ -844,15 +851,49 @@ defmodule Ehos.Operator.Workload do
     end
   end
 
-  defp database(nil, _role), do: []
+  defp database(%__MODULE__{binding: nil}, _settings, _role), do: []
 
-  defp database(binding, role) do
+  defp database(%__MODULE__{binding: binding} = workload, settings, role) do
     [
       secret("DATABASE_URL", Binding.secret_name(binding, role), "uri"),
       value("DATABASE_SCHEMA", binding.schema),
       value("DATABASE_CA_CERT_FILE", @data_ca_dir <> "/ca.crt")
-    ]
+    ] ++ pool_size(workload, settings, role)
   end
+
+  # D-120: a pool that fits the role's limit. The serving container's: two copies during a rollout
+  # (`maxSurge: 1`), each with two connections beside its pool, such as Oban's notifier. The
+  # owner's, for the migration and the seed, which run one at a time in a pod: one copy, with two
+  # beside it; a migration on `Ecto.Migrator.with_repo` keeps the pool that sets. A workload that
+  # declares a secret `pool_size` chose its serving container's pool, which is then that secret.
+  defp pool_size(%__MODULE__{secrets: secrets}, settings, :app) do
+    if Enum.any?(secrets, &(variable(&1.name) == "POOL_SIZE")),
+      do: [],
+      else: [value("POOL_SIZE", Integer.to_string(pool(settings, :app)))]
+  end
+
+  defp pool_size(_workload, settings, :owner),
+    do: [value("POOL_SIZE", Integer.to_string(pool(settings, :owner)))]
+
+  @doc """
+  The `POOL_SIZE` a container of the workload is given for `role` (D-120): half the runtime role's
+  connection limit less two for the serving container, the owner's limit less two for the
+  migration and the seed, at least 1.
+
+      iex> Ehos.Operator.Workload.pool(%{runtime_connection_limit: 20, owner_connection_limit: 5}, :app)
+      8
+      iex> Ehos.Operator.Workload.pool(%{runtime_connection_limit: 20, owner_connection_limit: 5}, :owner)
+      3
+  """
+  @spec pool(
+          %{runtime_connection_limit: pos_integer(), owner_connection_limit: pos_integer()},
+          Binding.role()
+        ) :: pos_integer()
+  def pool(%{runtime_connection_limit: limit}, :app) when is_integer(limit),
+    do: max(1, div(limit, 2) - 2)
+
+  def pool(%{owner_connection_limit: limit}, :owner) when is_integer(limit),
+    do: max(1, limit - 2)
 
   defp value(name, value), do: %{"name" => name, "value" => value}
 
