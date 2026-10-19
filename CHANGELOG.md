@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- A decided promotion's review, in the console and `GET /api/v1/promotions/:id`, said an
+  approved one changed no one's authority, compared with the version it had itself put in force.
+  `authority`, `diff` and `described` are now against the version in force when it was asked for,
+  and the console shows that version beside the one in force now. A decided promotion's
+  `register.needed` is false, and a refused or withdrawn one says nothing changed (#689).
+
 ## [0.12.0] - 2026-10-19
 
 ### Changed
@@ -33,11 +41,6 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
-- A decided promotion's review, in the console and `GET /api/v1/promotions/:id`, said an
-  approved one changed no one's authority, compared with the version it had itself put in force.
-  `authority`, `diff` and `described` are now against the version in force when it was asked for,
-  and the console shows that version beside the one in force now. A decided promotion's
-  `register.needed` is false, and a refused or withdrawn one says nothing changed (#689).
 - **Promote to <environment>** no longer breaks over two lines in its candidate's row.
 - A promotion's review breaks the digest **In force now** as it does its manifest's, instead of
   running past the panel.
