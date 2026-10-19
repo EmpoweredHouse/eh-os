@@ -7,6 +7,10 @@ consulted: [cert-manager v1.21 ingress-shim and ClusterIssuer, CoreDNS 1.14.6 re
 
 # D-62 · On the local cluster, each application's address gets a certificate of its own from the cluster's CA, through a `ClusterIssuer` an admission policy confines to EHOS's namespaces and their names, and CoreDNS gives pods every name under `ehos.localhost`
 
+*Amended by [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md) (accepted, 19 October
+2026, not built yet):* an address's certificate is issued in `ehos-addresses`, and the authority's policy ties its name
+to its environment by label rather than by namespace.
+
 Clarifies [D-45](0045-local-cluster-serves-ehos-over-tls.md) for the addresses
 [D-55](0055-operator-realises-environments-and-deployments.md) gives applications, as Stage 5's plan
 asks in step 6. D-45 stays in force for the console.

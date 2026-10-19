@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-17
-decision-makers: []
+decision-makers: [Emil]
 consulted: ["#579 and its comment", "the local cluster's RBAC, asked as every service account on 17 October 2026", "Traefik v3.6's Kubernetes providers, pkg/provider/kubernetes/ingress, crd and gateway, client.go", "the Traefik chart 40.1.0's rbac/role.yaml, _podtemplate.tpl and values.yaml", "the cloudnative-pg chart 0.29.1", "the cert-manager chart v1.21.2 and cert-manager's best-practice page", "k3s's packaged-components page", "ehos-tools' EhosPlatform.Install on main", "two rounds of two reviews of this record's pull request"]
 ---
 
 # D-117 · The ingress controller reads only namespaces of its own and passes the console's address through; cert-manager and CloudNativePG's operator are counted as the platform
 
-Would amend, once accepted:
+Amends:
 [D-45](0045-local-cluster-serves-ehos-over-tls.md) (the console's TLS ending at its Ingress through
 k3s's bundled Traefik, HSTS and the redirect behind it, and the name rewrite to that Traefik);
 [D-55](0055-operator-realises-environments-and-deployments.md) (where the operator writes an
@@ -132,7 +132,7 @@ What makes this a decision rather than a setting:
 
 ## Decision outcome
 
-Proposed: **"Confine Traefik to namespaces of its own and pass the console's address through it"**,
+Chosen option: **"Confine Traefik to namespaces of its own and pass the console's address through it"**,
 because it is the option that both keeps the internet-facing process away from every Secret but the
 applications' certificates and takes it out of the path of what applications trust as EHOS
 (driver 1), without adding a component that reads every Secret (driver 2) or restarting the ingress
@@ -321,7 +321,7 @@ To be written, with the implementation:
 ## More information
 
 Decided under [#579](https://github.com/EmpoweredHouse/eh-os/issues/579): proposed on 17 October
-2026, for the user to accept, change or reject. Found by the security review of #573's pull request.
+2026, and accepted by Emil on 19 October 2026; not built yet. Found by the security review of #573's pull request.
 The two rounds of review of this record's pull request moved it from confining CloudNativePG's
 operator to passing the console's address through, and found #619, #631, #632 and #633.
 

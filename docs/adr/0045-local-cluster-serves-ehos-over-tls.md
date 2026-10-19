@@ -7,6 +7,12 @@ consulted: [eh_os_contract_auth as merged, k3s v1.36.4 CoreDNS manifest, cert-ma
 
 # D-45 · The local cluster serves EHOS at `https://ehos.localhost`, with a certificate from cert-manager and a CA of the cluster's own, under the same name from inside the cluster
 
+*Amended by [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md) (accepted, 19 October
+2026, not built yet):* the console's TLS no longer ends at an Ingress through k3s's bundled Traefik: a Traefik EHOS
+installs in `ehos-ingress` passes the console's address through by SNI, and the governance plane
+ends TLS itself and sends the redirect and HSTS from its own listener; the name rewrite points at
+that Traefik.
+
 Clarified by [D-62](0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md) for
 applications' addresses: the CA moves behind a `ClusterIssuer` an admission policy confines, and
 CoreDNS gives pods every name under `ehos.localhost`.
