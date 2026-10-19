@@ -82,7 +82,7 @@ The facts it publishes are read from its log; there is no second table of them
 - **No graph of which application depends on which** is kept, so nothing can say what a change
   would break ([dependencies and collisions](../system/dependencies-and-collisions.md)). The
   [landscape](../system/landscape.md) planned in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), proposed, would keep each
-  deployment's domain documents and join them only when read.
+  domain's graph document as deployed, and join them only when read.
 
 ## Where the detail is
 
