@@ -110,7 +110,7 @@ defmodule EhosWeb.ApplicationLive do
       </p>
 
       <.deployments
-        :if={@tab not in [:versions, nil]}
+        :if={is_nil(@setting) and @tab not in [:versions, nil]}
         application={@application}
         environment={@environment}
         history={@history}
@@ -119,7 +119,7 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.sign_in_requests
-        :if={@tab not in [:versions, nil] and @sign_in != []}
+        :if={is_nil(@setting) and @tab not in [:versions, nil] and @sign_in != []}
         application={@application}
         environment={@environment}
         requests={@sign_in}
@@ -127,22 +127,35 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.secrets
-        :if={@tab not in [:versions, nil] and @secrets}
+        :if={is_nil(@setting) and @tab not in [:versions, nil] and @secrets}
         application={@application}
         environment={@environment}
         secrets={@secrets}
         manage?={@secrets_manage?}
+      />
+
+      <.secret_form
+        :if={@setting == :secret}
+        application={@application}
+        environment={@environment}
         form={@secret_form}
       />
 
       <.people_reading
-        :if={@tab not in [:versions, nil] and @people}
+        :if={is_nil(@setting) and @tab not in [:versions, nil] and @people}
         application={@application}
         environment={@environment}
         request={@people}
       />
 
-      <div :if={@tab == :versions} id="versions-tab" class="space-y-6">
+      <.default_form
+        :if={@setting == :default}
+        application={@application}
+        defaults={@defaults}
+        form={@default_form}
+      />
+
+      <div :if={@tab == :versions and is_nil(@setting)} id="versions-tab" class="space-y-6">
         <.table id="environments" rows={@streams.environments} align="middle">
           <:col :let={{_id, row}} label="Environment">
             {row.environment.name}
@@ -256,12 +269,7 @@ defmodule EhosWeb.ApplicationLive do
           <:empty>No version is submitted yet.</:empty>
         </.table>
 
-        <.template_defaults
-          :if={@defaults}
-          application={@application}
-          defaults={@defaults}
-          form={@default_form}
-        />
+        <.template_defaults :if={@defaults} application={@application} defaults={@defaults} />
       </div>
     </Layouts.app>
     """
@@ -448,13 +456,24 @@ defmodule EhosWeb.ApplicationLive do
   attr :environment, :map, required: true
   attr :secrets, :list, required: true
   attr :manage?, :boolean, required: true
-  attr :form, :any, required: true
 
-  # D-99, D-103: what is set, and by whom, never a value; the form sends one once, and is emptied.
+  # D-99, D-103: what is set, and by whom, never a value; a value is set on a form of its own.
   defp secrets(assigns) do
     ~H"""
     <section id="secrets" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Secrets</h2>
+      <div class="flex items-center justify-between gap-6">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Secrets</h2>
+        <.button
+          :if={@manage?}
+          id="new-secret"
+          class="btn btn-secondary btn-sm"
+          patch={
+            ~p"/applications/#{@application.name}?#{[environment: @environment.name, set: "secret"]}"
+          }
+        >
+          Set a secret
+        </.button>
+      </div>
       <p class="text-sm">
         The credentials {@application.name} gets in {@environment.name}. Nobody reads a value back here, or anywhere: you see that it is set, its version, and who set it when.
       </p>
@@ -480,17 +499,35 @@ defmodule EhosWeb.ApplicationLive do
           </.button>
         </:col>
       </.table>
+    </section>
+    """
+  end
 
-      <.form
-        :if={@manage?}
-        for={@form}
-        id="secret-form"
-        phx-submit="set_secret"
-        class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
-      >
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
+  attr :form, :any, required: true
+
+  # D-99: the form sends a value once, and is emptied whatever happens.
+  defp secret_form(assigns) do
+    ~H"""
+    <section id="secret-setting" class="space-y-3">
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
+        Set a secret in {@environment.name}
+      </h2>
+      <p class="text-sm">
+        A new value is a new version; deployments given the secret unpinned roll to it. Nobody reads it back.
+        <.link
+          id="back-to-secrets"
+          patch={~p"/applications/#{@application.name}?#{[environment: @environment.name]}"}
+          class="underline"
+        >
+          Back to {@environment.name}
+        </.link>
+      </p>
+      <.form for={@form} id="secret-form" phx-submit="set_secret">
         <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
-        <.button id="set-secret" type="submit">Set</.button>
+        <.button variant="primary" id="set-secret" type="submit">Set</.button>
       </.form>
     </section>
     """
@@ -498,14 +535,23 @@ defmodule EhosWeb.ApplicationLive do
 
   attr :application, :map, required: true
   attr :defaults, :list, required: true
-  attr :form, :any, required: true
 
   # D-98, D-99: what an ephemeral environment made from each template resolves a secret to when it
   # has no value of its own; for whoever manages the application's secrets, never a value.
   defp template_defaults(assigns) do
     ~H"""
     <section id="template-defaults" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Template defaults</h2>
+      <div class="flex items-center justify-between gap-6">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Template defaults</h2>
+        <.button
+          :if={@defaults != []}
+          id="new-default"
+          class="btn btn-secondary btn-sm"
+          patch={~p"/applications/#{@application.name}?#{[set: "default"]}"}
+        >
+          Set a default
+        </.button>
+      </div>
       <p class="text-sm">
         The secrets {@application.name} gets in an ephemeral environment made from a template, when the environment has no value of its own. Production never gets them.
       </p>
@@ -541,14 +587,30 @@ defmodule EhosWeb.ApplicationLive do
           </:col>
         </.table>
       </div>
+    </section>
+    """
+  end
 
-      <.form
-        :if={@defaults != []}
-        for={@form}
-        id="default-form"
-        phx-submit="set_default"
-        class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
-      >
+  attr :application, :map, required: true
+  attr :defaults, :list, required: true
+  attr :form, :any, required: true
+
+  # D-98, D-99: as an environment's secret is set, the value sent once and the form emptied.
+  defp default_form(assigns) do
+    ~H"""
+    <section id="default-setting" class="space-y-3">
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Set a template default</h2>
+      <p class="text-sm">
+        What {@application.name} gets in an ephemeral environment made from the template, when the environment has no value of its own.
+        <.link
+          id="back-to-versions"
+          patch={~p"/applications/#{@application.name}"}
+          class="underline"
+        >
+          Back to the versions
+        </.link>
+      </p>
+      <.form for={@form} id="default-form" phx-submit="set_default">
         <.input
           field={@form[:template]}
           type="select"
@@ -557,7 +619,7 @@ defmodule EhosWeb.ApplicationLive do
         />
         <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
-        <.button id="set-default" type="submit">Set</.button>
+        <.button variant="primary" id="set-default" type="submit">Set</.button>
       </.form>
     </section>
     """
@@ -645,6 +707,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:secrets_manage?, false)
      |> assign(:secret_form, empty_secret_form())
      |> assign(:default_form, empty_default_form())
+     |> assign(:setting, nil)
      |> assign_defaults()
      |> assign(:logs?, false)
      |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
@@ -677,7 +740,7 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   @impl true
-  def handle_params(%{"environment" => name}, _uri, socket) when is_binary(name) do
+  def handle_params(%{"environment" => name} = params, _uri, socket) when is_binary(name) do
     case Enum.find(socket.assigns.tabs, &(&1.name == name)) do
       nil ->
         {:noreply,
@@ -686,23 +749,40 @@ defmodule EhosWeb.ApplicationLive do
          |> push_patch(to: ~p"/applications/#{socket.assigns.application.name}")}
 
       environment ->
-        {:noreply, open_tab(socket, environment)}
+        {:noreply, socket |> open_tab(environment) |> setting(params)}
     end
   end
 
   # Without an environment, a holder of ehos.application.register sees the versions, and anyone
   # else their first environment.
-  def handle_params(_params, _uri, socket) do
+  def handle_params(params, _uri, socket) do
     case socket.assigns do
       %{register?: true} ->
-        {:noreply, assign(socket, tab: :versions, environment: nil, logs?: false)}
+        {:noreply,
+         socket |> assign(tab: :versions, environment: nil, logs?: false) |> setting(params)}
 
       %{tabs: [environment | _]} ->
-        {:noreply, open_tab(socket, environment)}
+        {:noreply, socket |> open_tab(environment) |> setting(params)}
 
       %{tabs: []} ->
-        {:noreply, assign(socket, tab: nil, environment: nil, logs?: false)}
+        {:noreply, assign(socket, tab: nil, environment: nil, logs?: false, setting: nil)}
     end
+  end
+
+  # `set` opens a secret's form in place of its environment's tab, or a template default's in
+  # place of the versions, for whoever may set it there, each time emptied.
+  defp setting(socket, params) do
+    setting =
+      case {params["set"], socket.assigns} do
+        {"secret", %{tab: tab, secrets_manage?: true}} when tab not in [:versions, nil] -> :secret
+        {"default", %{tab: :versions, defaults: [_ | _]}} -> :default
+        _none -> nil
+      end
+
+    socket
+    |> assign(:setting, setting)
+    |> assign(:secret_form, empty_secret_form())
+    |> assign(:default_form, empty_default_form())
   end
 
   defp open_tab(socket, environment) do
@@ -773,16 +853,23 @@ defmodule EhosWeb.ApplicationLive do
     given = if is_map(params["secret"]), do: params["secret"], else: %{}
     name = given["name"]
 
-    socket =
-      case set_secret(scope, application, {:environment, environment.name}, name, given["value"]) do
-        {:ok, set} ->
-          put_flash(socket, :info, set_said(name, "in #{environment.name}", set))
+    case set_secret(scope, application, {:environment, environment.name}, name, given["value"]) do
+      {:ok, set} ->
+        {:noreply,
+         socket
+         |> assign(:secret_form, empty_secret_form())
+         |> put_flash(:info, set_said(name, "in #{environment.name}", set))
+         |> push_patch(
+           to: ~p"/applications/#{application.name}?#{[environment: environment.name]}"
+         )}
 
-        {:error, reason} ->
-          put_flash(socket, :error, secret_refusal(reason, name, application, environment))
-      end
-
-    {:noreply, socket |> assign(:secret_form, empty_secret_form()) |> open_tab(environment)}
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:secret_form, empty_secret_form())
+         |> put_flash(:error, secret_refusal(reason, name, application, environment))
+         |> open_tab(environment)}
+    end
   end
 
   defp set_default_event(params, socket) do
@@ -790,16 +877,22 @@ defmodule EhosWeb.ApplicationLive do
     given = if is_map(params["default"]), do: params["default"], else: %{}
     {template, name} = {to_string(given["template"]), given["name"]}
 
-    socket =
-      case set_secret(scope, application, {:template, template}, name, given["value"]) do
-        {:ok, set} ->
-          put_flash(socket, :info, set_said(name, "as #{template}'s default", set))
+    case set_secret(scope, application, {:template, template}, name, given["value"]) do
+      {:ok, set} ->
+        {:noreply,
+         socket
+         |> assign(:default_form, empty_default_form())
+         |> put_flash(:info, set_said(name, "as #{template}'s default", set))
+         |> assign_defaults()
+         |> push_patch(to: ~p"/applications/#{application.name}")}
 
-        {:error, reason} ->
-          put_flash(socket, :error, default_refusal(reason, name, application, template))
-      end
-
-    {:noreply, socket |> assign(:default_form, empty_default_form()) |> assign_defaults()}
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:default_form, empty_default_form())
+         |> put_flash(:error, default_refusal(reason, name, application, template))
+         |> assign_defaults()}
+    end
   end
 
   # D-103: the list for whoever may manage or deploy there; nothing for anyone else.

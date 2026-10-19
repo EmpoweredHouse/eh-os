@@ -56,13 +56,18 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert has_element?(view, "#no-secrets")
 
+    # The tab opens the form in its place, and shows again once it is set.
+    view |> element("#new-secret") |> render_click()
+    refute has_element?(view, "#secrets")
+
     html =
       view
       |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
       |> render_submit()
 
+    assert_patch(view, ~p"/applications/taxvision?#{[environment: "staging"]}")
     refute html =~ @value
-    assert html =~ "smtp_password is set in staging, version 1."
+    assert render(view) =~ "smtp_password is set in staging, version 1."
     assert has_element?(view, "#secret-smtp_password", c.administrator.email)
     # The form is emptied: no value stays in it.
     refute render(view) =~ @value
@@ -88,16 +93,26 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       live(log_in_person(c.conn, operator), ~p"/applications/taxvision?environment=staging")
 
     assert has_element?(view, "#secret-smtp_password")
-    refute has_element?(view, "#secret-form")
+    refute has_element?(view, "#new-secret")
     refute has_element?(view, "#delete-secret-smtp_password")
     refute html =~ @value
+
+    # The form's address shows them the tab.
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, operator),
+        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+      )
+
+    refute has_element?(view, "#secret-form")
+    assert has_element?(view, "#secret-smtp_password")
   end
 
   test "an invalid name is said, and nothing is set", c do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?environment=staging"
+        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
       )
 
     html =
@@ -105,7 +120,12 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       |> form("#secret-form", secret: %{name: "DATABASE_URL", value: @value})
       |> render_submit()
 
+    # The form stays, emptied, with the reason beside it.
     assert html =~ "A secret&#39;s name is a lowercase word"
+    assert has_element?(view, "#secret-form")
+    refute render(view) =~ @value
+
+    view |> element("#back-to-secrets") |> render_click()
     assert has_element?(view, "#no-secrets")
   end
 
@@ -115,7 +135,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?environment=staging"
+        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
       )
 
     Req.Test.stub(SecretStore, fn _conn -> exit(:timeout) end)
@@ -132,6 +152,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert log =~ "Setting a secret failed: exit"
     refute log =~ @value
+    view |> element("#back-to-secrets") |> render_click()
     assert has_element?(view, "#no-secrets")
   end
 
@@ -179,6 +200,10 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert has_element?(view, "#no-defaults-sandbox")
 
+    # The versions open the form in their place, and show again once it is set.
+    view |> element("#new-default") |> render_click()
+    refute has_element?(view, "#versions-tab")
+
     html =
       view
       |> form("#default-form",
@@ -186,8 +211,9 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       )
       |> render_submit()
 
+    assert_patch(view, ~p"/applications/taxvision")
     refute html =~ @value
-    assert html =~ "smtp_password is set as sandbox&#39;s default, version 1."
+    assert render(view) =~ "smtp_password is set as sandbox&#39;s default, version 1."
     assert has_element?(view, "#default-sandbox-smtp_password", c.administrator.email)
 
     view |> element("#delete-default-sandbox-smtp_password") |> render_click()
