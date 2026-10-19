@@ -68,6 +68,10 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- Setting a secret through EHOS's API is guarded as the console's page is: a crash inside it is
+  answered 503 `secrets_unavailable`, and its log names only the error's module or kind and where
+  it was, so no crash report carries the value; on the page, a crash in the handler after the
+  setting is told on the page, not reported with the form it was sent (#506).
 - **Breaking:** another application's ephemeral environment is no environment of this one's
   wherever it is named, as it is where environments are listed (D-98, #654): a role binding for an
   application there is refused, by name as a name that is none and by id `not_its_environment`

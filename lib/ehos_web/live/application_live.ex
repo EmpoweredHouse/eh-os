@@ -32,8 +32,6 @@ defmodule EhosWeb.ApplicationLive do
 
   import EhosWeb.CapabilityComponents
 
-  require Logger
-
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
@@ -44,6 +42,9 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
+
+  @form_failed "Something failed after the form was sent, so the page may not show what was set: " <>
+                 "look at the list before setting the value again."
 
   @impl true
   def render(assigns) do
@@ -742,16 +743,63 @@ defmodule EhosWeb.ApplicationLive do
   # A crash here would put the event, value and all, in the process's crash report: an exception,
   # an exit (a pool's checkout that timed out) or a throw is told as the store's failure, and its
   # kind alone is logged.
-  defp set_secret(scope, application, where, name, value) do
-    Secrets.set(scope, application.name, where, name, value)
+  defp set_secret(scope, application, where, name, value),
+    do: Secrets.set_guarded(scope, application.name, where, name, value)
+
+  # #506: a form that carries a secret's value is handled whole inside this guard. A crash in the
+  # handler after the setting, gathering the tab again say, would end the LiveView with the event,
+  # value and all, as its crash report's last message. Here it is logged by its kind and where it
+  # was, and the view goes on with the socket it had, which rendered before and holds no value,
+  # told to look before setting the value again. A crash rendering the new state comes after the
+  # handler has returned, and is not covered: a template's bug, not a setting's.
+  @doc false
+  @spec guard_secret_event(Phoenix.LiveView.Socket.t(), (-> {:noreply,
+                                                             Phoenix.LiveView.Socket.t()})) ::
+          {:noreply, Phoenix.LiveView.Socket.t()}
+  def guard_secret_event(socket, handle) do
+    handle.()
   rescue
     exception ->
-      Logger.error("Setting a secret failed: #{inspect(exception.__struct__)}")
-      {:error, :secrets_unavailable}
+      Secrets.log_crash("A secret's form failed", exception, __STACKTRACE__)
+      {:noreply, put_flash(socket, :error, @form_failed)}
   catch
     kind, _reason ->
-      Logger.error("Setting a secret failed: #{kind}")
-      {:error, :secrets_unavailable}
+      Secrets.log_crash("A secret's form failed", kind, __STACKTRACE__)
+      {:noreply, put_flash(socket, :error, @form_failed)}
+  end
+
+  defp set_secret_event(params, environment, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+    given = if is_map(params["secret"]), do: params["secret"], else: %{}
+    name = given["name"]
+
+    socket =
+      case set_secret(scope, application, {:environment, environment.name}, name, given["value"]) do
+        {:ok, set} ->
+          put_flash(socket, :info, set_said(name, "in #{environment.name}", set))
+
+        {:error, reason} ->
+          put_flash(socket, :error, secret_refusal(reason, name, application, environment))
+      end
+
+    {:noreply, socket |> assign(:secret_form, empty_secret_form()) |> open_tab(environment)}
+  end
+
+  defp set_default_event(params, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+    given = if is_map(params["default"]), do: params["default"], else: %{}
+    {template, name} = {to_string(given["template"]), given["name"]}
+
+    socket =
+      case set_secret(scope, application, {:template, template}, name, given["value"]) do
+        {:ok, set} ->
+          put_flash(socket, :info, set_said(name, "as #{template}'s default", set))
+
+        {:error, reason} ->
+          put_flash(socket, :error, default_refusal(reason, name, application, template))
+      end
+
+    {:noreply, socket |> assign(:default_form, empty_default_form()) |> assign_defaults()}
   end
 
   # D-103: the list for whoever may manage or deploy there; nothing for anyone else.
@@ -937,22 +985,8 @@ defmodule EhosWeb.ApplicationLive do
     do: {:noreply, socket}
 
   # D-99: the value goes to OpenBao and is kept in no assign: the form is emptied whatever happens.
-  def handle_event("set_secret", params, %{assigns: %{environment: %{} = environment}} = socket) do
-    %{current_scope: scope, application: application} = socket.assigns
-    given = if is_map(params["secret"]), do: params["secret"], else: %{}
-    name = given["name"]
-
-    socket =
-      case set_secret(scope, application, {:environment, environment.name}, name, given["value"]) do
-        {:ok, set} ->
-          put_flash(socket, :info, set_said(name, "in #{environment.name}", set))
-
-        {:error, reason} ->
-          put_flash(socket, :error, secret_refusal(reason, name, application, environment))
-      end
-
-    {:noreply, socket |> assign(:secret_form, empty_secret_form()) |> open_tab(environment)}
-  end
+  def handle_event("set_secret", params, %{assigns: %{environment: %{} = environment}} = socket),
+    do: guard_secret_event(socket, fn -> set_secret_event(params, environment, socket) end)
 
   def handle_event(
         "delete_secret",
@@ -982,22 +1016,8 @@ defmodule EhosWeb.ApplicationLive do
     do: {:noreply, socket}
 
   # D-99: as an environment's secret is set, the value kept in no assign.
-  def handle_event("set_default", params, socket) do
-    %{current_scope: scope, application: application} = socket.assigns
-    given = if is_map(params["default"]), do: params["default"], else: %{}
-    {template, name} = {to_string(given["template"]), given["name"]}
-
-    socket =
-      case set_secret(scope, application, {:template, template}, name, given["value"]) do
-        {:ok, set} ->
-          put_flash(socket, :info, set_said(name, "as #{template}'s default", set))
-
-        {:error, reason} ->
-          put_flash(socket, :error, default_refusal(reason, name, application, template))
-      end
-
-    {:noreply, socket |> assign(:default_form, empty_default_form()) |> assign_defaults()}
-  end
+  def handle_event("set_default", params, socket),
+    do: guard_secret_event(socket, fn -> set_default_event(params, socket) end)
 
   def handle_event("delete_default", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns

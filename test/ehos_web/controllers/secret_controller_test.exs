@@ -152,6 +152,34 @@ defmodule EhosWeb.SecretControllerTest do
              |> json_response(503)
   end
 
+  test "a crash while setting is 503 secrets_unavailable, and no log carries the value (#506)",
+       %{conn: conn} = c do
+    # The store raises with what it was sent, value included: a crash report of that exception
+    # would carry it.
+    Req.Test.stub(SecretStore, fn conn ->
+      case conn.request_path do
+        "/v1/auth/kubernetes/login" ->
+          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+
+        _write ->
+          {:ok, body, _conn} = Plug.Conn.read_body(conn)
+          raise ArgumentError, "store crashed on #{body}"
+      end
+    end)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert %{"error" => "secrets_unavailable"} =
+                 conn
+                 |> as(c.administrator)
+                 |> put(base(c) <> "/key", Jason.encode!(%{value: @value}))
+                 |> json_response(503)
+      end)
+
+    assert log =~ "Setting a secret failed: ArgumentError"
+    refute log =~ @value
+  end
+
   test "a secret that is none, or an application that is none, is 404", %{conn: conn} = c do
     assert %{"error" => "not_found"} =
              conn |> as(c.administrator) |> delete(base(c) <> "/nothing") |> json_response(404)

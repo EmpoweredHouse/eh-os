@@ -109,6 +109,60 @@ defmodule Ehos.Secrets do
     end
   end
 
+  @doc """
+  `set/5` for a caller that answers a person, the console's page and EHOS's API: an exception, an
+  exit or a throw inside it, whose report could carry the value, is logged by its kind or module
+  alone and answered `{:error, :secrets_unavailable}`, as OpenBao not answering is (#506).
+  """
+  @spec set_guarded(Scope.t() | nil, String.t(), where(), String.t(), term()) ::
+          {:ok,
+           %{
+             secret: Secret.t(),
+             version: pos_integer(),
+             rotated: [Ehos.Deployments.Deployment.t()]
+           }}
+          | {:error, refusal()}
+  def set_guarded(scope, application, where, name, value) do
+    set(scope, application, where, name, value)
+  rescue
+    exception ->
+      log_crash("Setting a secret failed", exception, __STACKTRACE__)
+      {:error, :secrets_unavailable}
+  catch
+    kind, _reason ->
+      log_crash("Setting a secret failed", kind, __STACKTRACE__)
+      {:error, :secrets_unavailable}
+  end
+
+  @doc """
+  Logs a crash where a secret's value may be among the arguments: the exception's module, or the
+  kind of an exit or a throw, never its message or reason, and the stacktrace with each frame's
+  arguments replaced by their count, so the file and line say where it was (#506).
+  """
+  @spec log_crash(String.t(), Exception.t() | :exit | :throw | :error, Exception.stacktrace()) ::
+          :ok
+  def log_crash(what, kind_or_exception, stacktrace) do
+    kind =
+      case kind_or_exception do
+        %{__exception__: true, __struct__: module} -> inspect(module)
+        kind -> to_string(kind)
+      end
+
+    frames =
+      Enum.map(stacktrace, fn
+        {module, function, arguments, location} when is_list(arguments) ->
+          {module, function, length(arguments), location}
+
+        {function, arguments, location} when is_list(arguments) ->
+          {function, length(arguments), location}
+
+        frame ->
+          frame
+      end)
+
+    Logger.error("#{what}: #{kind}\n" <> Exception.format_stacktrace(frames))
+  end
+
   # After the setting has committed: what goes wrong moving the deployments leaves the setting as
   # it is, told, and the poller's pass moves them (Ehos.Deployments.rotate_lagging/0).
   defp rotated({:ok, %{secret: secret} = set}, scope) do
