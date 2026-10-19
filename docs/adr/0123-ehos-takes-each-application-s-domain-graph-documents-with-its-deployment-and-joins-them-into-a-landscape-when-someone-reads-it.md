@@ -19,8 +19,9 @@ that EHOS's console draws applications' contracts:
 - the package `eh_os_contract_graph` draws one, in HEEx cards laid out by dagre, and is the same
   component in an application's dashboard and in the console;
 - its function `EhOsContract.GraphRenderer.Landscape.join/1` joins several applications' domain
-  documents into one **landscape**, a box per domain and a card per name a fact is published under,
-  with an arrow from every contract that publishes it and to every contract that subscribes to it;
+  documents into one **landscape**: a box per domain that publishes or subscribes, and a card per
+  name a fact is published under, with an arrow from every contract that publishes it and to every
+  contract that subscribes to it;
 - "the Console fetches the documents and owns the screen", reading them "from each application's
   JSON API".
 
@@ -39,9 +40,10 @@ Three things in eh-os bear on it:
 - **The application template does not mount the JSON API**, so an application made from it serves
   no `graph.v1` document
   ([what is generated](../architecture/agreement/generated-outputs.md#where-what-runs-falls-short)).
-- **EHOS calls no route of an application.** The governance plane's own calls go to OpenBao, the
-  log store and GitHub's keys (`Req` in `lib/ehos/`), and an application decides each call from the
-  credential it carries, none of which names EHOS itself
+- **EHOS calls no route of an application.** Besides the cluster's API, the governance plane
+  calls OpenBao, the log store, GitHub's keys and the mail relay (`Req` and `K8s.Client` in
+  `lib/ehos/`, `Ehos.Mailer`), and an application decides each call from the credential it carries,
+  none of which names EHOS itself
   ([reachability](../architecture/application/reachability.md)). A compromised governance plane
   reaches every application by what it deploys
   ([D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)),
@@ -77,26 +79,34 @@ Chosen option: **"Submitted with the deployment"**, with the landscape **joined 
 kept nowhere**, because it ties the picture to what was deployed as D-16 ties the specification,
 needs nothing of a running workload, and leaves one copy of each fact.
 
-- **What EHOS reads.** Each of an application's domain documents, the `graph.v1` document of
-  `"kind": "domain"`: its contexts, its contracts and process modules, its actors, and what it
-  publishes and subscribes to by the name on the wire. Not a contract's or a process module's own
-  document, and never an overlay (`graph_overlay.v1`): what the application's log says stays in the
+- **What EHOS reads.** Each of an application's domains' graph documents, the `graph.v1` document
+  of `"kind": "domain"`: its contexts, its contracts and process modules, its actors, and the names
+  it publishes facts under and subscribes to. Not a contract's or a process module's own document,
+  and never an overlay (`graph_overlay.v1`): what the application's log says stays in the
   application, as its conformance report does
   ([who gets told](../architecture/evidence/who-gets-told.md)).
 - **When and how it arrives.** The application's pipeline writes one document per domain, from the
   same commit as the image and the manifest (`mix eh_os_contract.graph --domain <name>`), and
-  submits them with the deployment. They are optional: a deployment without them is a deployment
-  whose application has no box. A manifest version registered alone carries none, since it
-  deploys no code. A promotion makes production's deployment from the candidate's, and its
-  documents with it.
-- **How EHOS reads them.** Bounded as the manifest is ([D-38](0038-manifest-schema-and-digest.md)):
-  a document too large, not JSON, or not a domain document is refused with its reasons, and the
-  deployment with it, before anything is stored. A key EHOS does not know is kept and ignored, not
-  refused, because `graph.v1` is eh-os-contract's and changes only by addition (`graph-renderer.md`,
-  the amendment of 15 October). The documents carry no version of their own; EHOS takes them as
-  `eh_os_contract.graph/v1`, which [releases.md](../releases.md#interfaces) lists.
-- **Where they are kept.** With the deployment, never changed, so the history of an environment
-  says what each deployment declared.
+  submits them with the deployment. They are optional: a deployment without them is one whose
+  application has no box. A manifest version registered alone carries none, since it deploys no
+  code. A promotion makes production's deployment from the candidate's, and names its documents.
+- **How EHOS reads them.** Bounded before anything else reads them, as `.claude/review.md` asks of
+  decoded data: how many documents a deployment carries, each one's size, its depth and the length
+  of each of its lists, with at most as many reasons kept as for a manifest
+  ([D-38](0038-manifest-schema-and-digest.md)). A document past a bound, not JSON, not of
+  `"kind": "domain"`, or whose `schema` is not `eh_os_contract.graph.v1` is refused with its
+  reasons, and the deployment with it: neither the documents nor the deployment is kept, and the
+  refusal is recorded as any refused deployment is. `releases.md` names the interface
+  `eh_os_contract.graph/v1` ([interfaces](../releases.md#interfaces)).
+- **What EHOS keeps of them.** The keys of `graph.v1` that EHOS's own copy of eh-os-contract knows,
+  and no other: a key it does not know is dropped, not refused, since `graph.v1` is eh-os-contract's
+  and changes only by addition (`graph-renderer.md`, the amendment of 15 October), so a newer
+  engine's document is still taken, and nothing an application adds beyond the format reaches the
+  console or the API.
+- **Where they are kept.** Once per application, by the digest of the document as submitted, as
+  manifest versions are, never changed; each deployment names the documents it carried. So the
+  history of an environment says what each deployment declared, and a document deployed many times
+  is kept once.
 - **Where the landscape is kept.** Nowhere. When someone reads an environment's landscape, EHOS
   takes the documents of each application's current deployment there and joins them with
   `Landscape.join/1`. Joining is a function of documents EHOS already holds, so a kept copy could
@@ -104,9 +114,15 @@ needs nothing of a running workload, and leaves one copy of each fact.
 - **Who sees what.** An application's boxes are joined only for a reader who may open that
   application's page in that environment, which today is a holder of `ehos.application.register`
   or `ehos.application.deploy` there (`EhosWeb.Authorize`, `Ehos.Deployments.visible_environments/2`).
-  A name subscribed to whose publisher the reader may not see is drawn as coming from outside the
-  set, which the function already does, so the landscape names no application the reader may not
-  see.
+  The landscape draws no box and no contract of an application the reader may not see. A name a
+  visible application subscribes to is drawn as that application declares it, as coming from
+  outside the set when its publisher is hidden. A name begins with the name of the application that
+  publishes it (eh-os-contract's `EhOsContract.Auth`), so the reader learns which application
+  publishes it, as the subscribing application's own document already says.
+- **What the picture leaves out, said beside it.** A domain that neither publishes nor subscribes
+  has no box. Beside the picture, the console names the applications the reader may see that sent
+  no documents, and the domains with nothing published or subscribed, so neither is mistaken for
+  the other.
 - **How it is drawn.** The console's page draws it with `eh_os_contract_graph`'s canvas. EHOS
   depends on that package by a released version, as it depends on `ehos_design`, and serves its
   script under its own content security policy, which the package is built for
@@ -121,8 +137,8 @@ needs nothing of a running workload, and leaves one copy of each fact.
   it.
 
 *Rejected for the landscape:* keeping the joined graph and refreshing it on each deployment, which
-is a cache of a pure function with one more way to be wrong, and nothing to gain while an
-installation holds tens of applications, not thousands.
+is a cache of a pure function with one more way to be wrong. Its cost is bounded by the bounds
+above: the documents of one deployment per application the reader may see.
 
 ### Consequences
 
@@ -136,9 +152,12 @@ installation holds tens of applications, not thousands.
   pictures of a domain never differ.
 - Bad, because the pipeline has work to do: the application template's workflow and `ehosctl`'s
   deployment write and send the documents, in ehos-tools. Until an application is deployed again
-  by a pipeline that does, it has no box. Mitigation: the landscape lists the applications of the
-  environment that have no documents, so a missing box is never mistaken for an application with
-  nothing on the wire.
+  by a pipeline that does, it has no box. Mitigation: the console names, beside the picture, the
+  applications the reader may see that sent no documents.
+- Bad, because `POST /api/v1/deployments` takes the manifest's own bytes as its body today, so
+  carrying documents changes the route's shape or adds a route: a change to `ehos.api` that
+  `ehosctl` follows, and that raises the oldest `ehosctl` EHOS serves in full if the old shape goes
+  ([releases.md](../releases.md#what-an-installation-says-about-itself-get-apiv1)).
 - Bad, because eh-os-contract's amendment says the console reads the documents from each
   application's JSON API; it needs a dated correction pointing here
   ([EmpoweredHouse/eh-os-contract#344](https://github.com/EmpoweredHouse/eh-os-contract/issues/344)).
@@ -152,10 +171,19 @@ installation holds tens of applications, not thousands.
   Mitigation: the landscape is shown as what applications declare, and nothing is granted,
   delivered or refused from it.
 - Bad, because the console draws text another application wrote. Mitigation: the package renders
-  every label through HEEx, which escapes it, under `default-src 'self'`, and a document's size is
-  bounded before it is stored.
+  every label through HEEx, which escapes it, under `default-src 'self'`; a document is bounded
+  before it is read, and keeps only the keys of the format.
+- Bad, because every read of a landscape decodes and joins the documents of every application the
+  reader may see. Mitigation: the bounds give it a ceiling, one deployment's documents per
+  application; the record says when to revisit.
+- Bad, because a label or a source in a document is free text in the client's language and may
+  name a person, such as someone interviewed for the material. EHOS keeps a document for as long as
+  the application's manifest versions, which is for good, and shows it to whoever may open the
+  application. Mitigation: none in EHOS; a contract that names a person names them in the
+  application's code too, and erasing it is a change of the contract and a new deployment, with
+  the old document still kept. This record accepts that, as the manifest's labels already do.
 - Neutral: the landscape is not the dependency graph [D-16](../ADR.md#d-16) and
-  [G-16](../ADR.md#g-16) need. It holds the names on the wire each side declares, not which fields a
+  [G-16](../ADR.md#g-16) need. It holds the names each side declares, not which fields a
   reader uses, and it decides nothing.
 - Neutral: [D-41](0041-integration-events-publish-consumes-and-inbox.md), proposed, would carry
   publications and subscriptions in the manifest so that EHOS grants them. Both would come from the
@@ -166,10 +194,14 @@ installation holds tens of applications, not thousands.
 
 None of these exists yet; each is written with the code that builds this decision:
 
-- a deployment submitted with domain documents keeps them, and one whose document is too large, not
-  JSON or not a domain document is refused with its reasons and stores nothing;
+- a deployment submitted with domain documents keeps them once per digest, without a key the
+  format does not have; one carrying too many documents, a document past a bound, not JSON, not a
+  domain's or of another `schema` is refused with its reasons, keeps neither, and is recorded as
+  refused;
+- the worst document the bounds let through is timed, its reasons included;
 - a landscape read for an environment joins the current deployment's documents of each application
-  the reader may open there, and no other;
+  the reader may open there, and no other, and names no other application, beside the picture
+  included;
 - the console's landscape page sets no `style` attribute and raises no violation under
   `default-src 'self'`, as the package's own test holds for its canvas;
 - the API's route for it is in [docs/ehosctl.md](../ehosctl.md), which
@@ -182,8 +214,8 @@ None of these exists yet; each is written with the code that builds this decisio
 - Good, because it is D-16's rule, applied to a picture: what EHOS knows of an application comes
   with the package it deploys.
 - Good, because it needs no route of a running application and no credential to call one.
-- Good, because promotion, history and teardown already follow a deployment, and the documents
-  follow with it.
+- Good, because promotion and history already follow a deployment, and the documents follow
+  with it.
 - Bad, because the pipeline has one more thing to write and send, and an application already
   deployed shows nothing until it is deployed again.
 

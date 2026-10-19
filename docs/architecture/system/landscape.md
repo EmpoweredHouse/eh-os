@@ -10,38 +10,46 @@
 
 A company's applications form one system only where one publishes a fact another subscribes to,
 and nobody sees that system whole from inside any one of them. The **landscape** is the picture of
-it for one environment: a box for each domain of each application there, and between the boxes,
-each name a fact is published under, with an arrow from every contract that publishes it and to
-every contract that subscribes to it.
+it for one environment: a box for each domain there that publishes or subscribes, and between the
+boxes, each name a fact is published under, with an arrow from every contract that publishes it
+and to every contract that subscribes to it.
 
-The design is proposed in D-123, not yet accepted: EHOS takes each application's domain documents
-with its deployment, joins them when someone reads the landscape, and keeps nothing joined
+The design is proposed in D-123, not yet accepted: EHOS takes each domain's graph document with
+the application's deployment, joins them when someone reads the landscape, and keeps nothing joined
 ([D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)).
 
-What runs today: nothing of it in EHOS. eh-os-contract writes the documents and draws them, one
-application at a time, in the dashboard an application may mount.
+What runs today: nothing of it in EHOS. eh-os-contract writes the graph documents and draws them,
+one application at a time, in the dashboard an application may mount.
 
 ## The design proposed
 
-- **What an application gives.** One document per domain, written by eh-os-contract from the
-  contracts: its contexts, contracts, process modules and actors, and what it publishes and
-  subscribes to, by the name on the wire. Never what its log says about them, which stays in the
-  application with its [conformance](../evidence/conformance.md).
+- **What an application gives.** One graph document per domain, written by eh-os-contract from the
+  contracts: its contexts, contracts, process modules and actors, and the names it publishes facts
+  under and subscribes to. Never what its log says about them, which stays in the application with
+  its [conformance](../evidence/conformance.md).
 - **When it arrives.** The application's pipeline writes the documents from the commit it builds
   and submits them with the deployment, beside the image and the
-  [application manifest](../agreement/application-manifest.md). They are kept with that deployment,
-  so a promotion carries them to production and an environment's history says what each deployment
-  declared. EHOS asks no running application for them.
-- **How EHOS reads them.** Bounded and refused with its reasons, as the manifest is, when a document
-  is too large or not a domain's; a key EHOS does not know is ignored, since the format belongs to
-  eh-os-contract and grows only by addition.
+  [application manifest](../agreement/application-manifest.md). EHOS keeps each once, as it keeps a
+  manifest version, and each deployment names the ones it carried, so a promotion carries them to
+  production and an environment's history says what each deployment declared. EHOS asks no running
+  application for them.
+- **How EHOS reads them.** Bounded before anything reads them, in number, size, depth and the length
+  of every list, and refused with its reasons, with the deployment, when a document is past a bound
+  or not a domain's. EHOS keeps only the keys of the format it knows, and drops the rest without
+  refusing them, since the format belongs to eh-os-contract and grows only by addition.
 - **The landscape is joined when it is read.** EHOS takes the documents of each application's
-  current deployment in the environment and joins them by the names on the wire, with the function
-  eh-os-contract provides for it. Nothing joined is kept, so it cannot fall behind what was
-  deployed.
+  current deployment in the environment and joins them by the names facts are published under, with
+  the function eh-os-contract provides for it. Nothing joined is kept, so it cannot fall behind
+  what was deployed.
 - **Who sees what.** A reader sees the boxes of the applications whose page they may open in that
-  environment. A name whose publisher they may not see is drawn as coming from outside, so the
-  landscape names no application hidden from them.
+  environment, and no contract of any other. A name a visible application subscribes to is drawn
+  as that application declares it, as coming from outside when its publisher is hidden; since a
+  name begins with its publisher's, the reader learns which application publishes it, as the
+  subscribing application's own document already says.
+- **What it leaves out, said beside it.** A domain with nothing published or subscribed has no box.
+  Beside the picture, the console names the applications the reader may see that sent no
+  documents, and the domains with nothing published or subscribed, so neither is mistaken for the
+  other.
 - **Where it is drawn.** In the console, by the same component that draws a domain in an
   application's own dashboard, so the two pictures never differ; and as a document through EHOS's
   API, for `ehosctl`.
@@ -59,6 +67,9 @@ application at a time, in the dashboard an application may mount.
   need, and checking a change against it is not designed.
 - **Whether a fact crosses.** It draws a subscription whether or not it is granted or delivered;
   delivery is [how a fact crosses a boundary](fact-delivery.md).
+- **A person's name, once written.** A label in a graph document is free text in the client's
+  language and may name a person. EHOS keeps every document as long as the application's manifest
+  versions, which is for good, and erases nothing from them.
 
 ## Where the detail is
 
