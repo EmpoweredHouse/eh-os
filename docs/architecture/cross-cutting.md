@@ -69,8 +69,8 @@ falls short of a concept, or departs from it as a record allows, its page says h
 
 ## Where the rest is
 
-- How each property and failure is tested: [TESTING.md](../TESTING.md), which names some tests that
-  do not exist yet ([#583](https://github.com/EmpoweredHouse/eh-os/issues/583)).
+- How each property and failure is tested, and what no test tries yet:
+  [TESTING.md, A.1](../TESTING.md#a1-the-nine-properties).
 - What is still undecided, and what it blocks: [ADR.md](../ADR.md#known-gaps).
 - What the chart installs, and what it keeps on uninstall: the chart's
   [README](../../deploy/charts/ehos/README.md).

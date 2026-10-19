@@ -29,12 +29,14 @@ defmodule Ehos.Operator.Workload do
       other applications its pages call, `EHOS_SIGN_IN_APPLICATIONS` (D-68);
     * when its spec has `secrets`, because its manifest declares them, one immutable Secret
       `ehos-secrets-<application>-<hash>` holding each at the version the governance plane
-      resolved, read from OpenBao, and each given to every container as its name in upper case
-      (D-99).
+      resolved, read from OpenBao, and each given to the serving container as its name in upper
+      case (D-99).
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
-  role's `DATABASE_URL` to the serving container, the owner's to the migration. The health port is
-  on no `Service`.
+  role's `DATABASE_URL` to the serving container, the owner's to the migration, each with a
+  `POOL_SIZE` that fits that role's connection limit (D-120). The migration and the seed are given
+  no secret of the application's, and in place of `SECRET_KEY_BASE` a fixed text that is not a key
+  (#576). The health port is on no `Service`.
 
   Every object carries the managed-by label, which the admission policies recognise, and the
   environment's and application's labels, by which the operator finds them again.
@@ -114,6 +116,11 @@ defmodule Ehos.Operator.Workload do
   # The members of the private key file (D-68), and of its public half, which lacks "d".
   @private_members ~w(alg crv d kid kty use x)
   @data_ca_dir "/etc/ehos/data-ca"
+
+  # #576: what the migration and the seed are given as `SECRET_KEY_BASE`, the same everywhere and
+  # no key: the configuration `phx.new` writes raises at boot without one, and they seal nothing.
+  @no_key_base "not-a-key-ehos-gives-migrations-and-seeds-no-session-key-see-eh-os-issue-576"
+  @init_tmp "init-tmp"
 
   @doc """
   The workload an `EhosDeployment`, as the API server returned it, asks for: `{:ok, workload}`,
@@ -672,7 +679,7 @@ defmodule Ehos.Operator.Workload do
       "command" => command,
       "env" => env(workload, settings, :owner) ++ variables,
       "securityContext" => container_security(),
-      "volumeMounts" => mounts(workload, settings)
+      "volumeMounts" => mounts(workload, settings, @init_tmp)
     }
   end
 
@@ -701,7 +708,7 @@ defmodule Ehos.Operator.Workload do
       "startupProbe" =>
         probe(health.live, health.port, %{"periodSeconds" => 2, "failureThreshold" => 60}),
       "securityContext" => container_security(),
-      "volumeMounts" => mounts(workload, settings) ++ sign_in_mount(workload)
+      "volumeMounts" => mounts(workload, settings, "tmp") ++ sign_in_mount(workload)
     }
   end
 
@@ -739,7 +746,11 @@ defmodule Ehos.Operator.Workload do
 
   @doc """
   The variables a container of the workload is given (D-56): `role` is `:app` for the serving
-  container and `:owner` for the migration, whose `DATABASE_URL` is the owner's.
+  container and `:owner` for the migration and the seed, whose `DATABASE_URL` and `POOL_SIZE` are
+  the owner's (D-120). Only the serving container is given the session key and the declared
+  secrets (#576): a script that writes its environment out, or a dependency of it that does, would
+  put them in the logs. The rest is not secret, and an application's configuration may read it at
+  boot.
   """
   @spec env(t(), settings(), Binding.role()) :: [map()]
   def env(%__MODULE__{} = workload, settings, role) do
@@ -751,14 +762,22 @@ defmodule Ehos.Operator.Workload do
     ] ++
       if(settings.ehos_ca, do: [value("EHOS_CA_FILE", @ca_dir <> "/ca.crt")], else: []) ++
       phx_host(workload, settings) ++
-      [
-        value("PHX_SERVER", "true"),
-        secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
-      ] ++
-      database(workload.binding, role) ++
+      server(role) ++
+      [key_base(workload, role)] ++
+      database(workload, settings, role) ++
       sign_in_limits(settings) ++
-      client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload)
+      client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload, role)
   end
+
+  # D-56: what a release made by `mix phx.gen.release` needs to start its endpoint, which only the
+  # serving container does (#576).
+  defp server(:app), do: [value("PHX_SERVER", "true")]
+  defp server(_role), do: []
+
+  defp key_base(workload, :app),
+    do: secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
+
+  defp key_base(_workload, _role), do: value("SECRET_KEY_BASE", @no_key_base)
 
   # D-113: how long a sign-in to an application lasts, in seconds, so the application's own session
   # ends when EHOS's does. Given to every container, as D-56's variables are, whatever it serves.
@@ -768,10 +787,13 @@ defmodule Ehos.Operator.Workload do
       value("EHOS_SIGN_IN_IDLE", Integer.to_string(idle))
     ]
 
-  # D-99: each secret the workload declares, as its name in upper case, from its Secret.
-  defp given_secrets(%__MODULE__{secrets: []}), do: []
+  # D-99: each secret the workload declares, as its name in upper case, from its Secret, to the
+  # serving container alone (#576). A declared `pool_size` is so the serving container's choice
+  # alone, and the owner's containers keep the pool their role's limit gives (D-120).
+  defp given_secrets(%__MODULE__{secrets: []}, _role), do: []
+  defp given_secrets(_workload, role) when role != :app, do: []
 
-  defp given_secrets(workload) do
+  defp given_secrets(workload, :app) do
     name = secrets_name(workload)
     for secret <- workload.secrets, do: secret(variable(secret.name), name, variable(secret.name))
   end
@@ -844,23 +866,60 @@ defmodule Ehos.Operator.Workload do
     end
   end
 
-  defp database(nil, _role), do: []
+  defp database(%__MODULE__{binding: nil}, _settings, _role), do: []
 
-  defp database(binding, role) do
+  defp database(%__MODULE__{binding: binding} = workload, settings, role) do
     [
       secret("DATABASE_URL", Binding.secret_name(binding, role), "uri"),
       value("DATABASE_SCHEMA", binding.schema),
       value("DATABASE_CA_CERT_FILE", @data_ca_dir <> "/ca.crt")
-    ]
+    ] ++ pool_size(workload, settings, role)
   end
+
+  # D-120: a pool that fits the role's limit. The serving container's: two copies during a rollout
+  # (`maxSurge: 1`), each with two connections beside its pool, such as Oban's notifier. The
+  # owner's, for the migration and the seed, which run one at a time in a pod: one copy, with two
+  # beside it; a migration on `Ecto.Migrator.with_repo` keeps the pool that sets. A workload that
+  # declares a secret `pool_size` chose its serving container's pool, which is then that secret.
+  defp pool_size(%__MODULE__{secrets: secrets}, settings, :app) do
+    if Enum.any?(secrets, &(variable(&1.name) == "POOL_SIZE")),
+      do: [],
+      else: [value("POOL_SIZE", Integer.to_string(pool(settings, :app)))]
+  end
+
+  defp pool_size(_workload, settings, :owner),
+    do: [value("POOL_SIZE", Integer.to_string(pool(settings, :owner)))]
+
+  @doc """
+  The `POOL_SIZE` a container of the workload is given for `role` (D-120): half the runtime role's
+  connection limit less two for the serving container, the owner's limit less two for the
+  migration and the seed, at least 1.
+
+      iex> Ehos.Operator.Workload.pool(%{runtime_connection_limit: 20, owner_connection_limit: 5}, :app)
+      8
+      iex> Ehos.Operator.Workload.pool(%{runtime_connection_limit: 20, owner_connection_limit: 5}, :owner)
+      3
+  """
+  @spec pool(
+          %{runtime_connection_limit: pos_integer(), owner_connection_limit: pos_integer()},
+          Binding.role()
+        ) :: pos_integer()
+  def pool(%{runtime_connection_limit: limit}, :app) when is_integer(limit),
+    do: max(1, div(limit, 2) - 2)
+
+  def pool(%{owner_connection_limit: limit}, :owner) when is_integer(limit),
+    do: max(1, limit - 2)
 
   defp value(name, value), do: %{"name" => name, "value" => value}
 
   defp secret(name, secret, key),
     do: %{"name" => name, "valueFrom" => %{"secretKeyRef" => %{"name" => secret, "key" => key}}}
 
-  defp mounts(workload, settings) do
-    [%{"name" => "tmp", "mountPath" => "/tmp"}] ++
+  # #576: the migration and the seed write to a /tmp of their own, so nothing they leave there is
+  # read by the serving container, which holds the secrets, and nothing it leaves is read by them
+  # when the pod's sandbox starts again.
+  defp mounts(workload, settings, scratch) do
+    [%{"name" => scratch, "mountPath" => "/tmp"}] ++
       if(settings.ehos_ca,
         do: [%{"name" => "ehos-ca", "mountPath" => @ca_dir, "readOnly" => true}],
         else: []
@@ -874,6 +933,10 @@ defmodule Ehos.Operator.Workload do
   # The CAs' certificates are the ConfigMaps trust-manager copies into every environment (D-59).
   defp volumes(workload, settings) do
     [Environment.tmp_volume(settings)] ++
+      if(workload.migrate != [] or workload.seed != nil,
+        do: [Environment.tmp_volume(settings, @init_tmp)],
+        else: []
+      ) ++
       if(settings.ehos_ca,
         do: [%{"name" => "ehos-ca", "configMap" => %{"name" => "ehos-ca"}}],
         else: []

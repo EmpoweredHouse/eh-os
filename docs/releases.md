@@ -129,6 +129,7 @@ documents already are, `<name>/v<N>`:
 | `ehos.manifest` | An application's manifest ([manifest.md](manifest.md)) | `eh_os_contract` | `ehos` |
 | `ehos.credential` | The credential EHOS issues (D-33) | `ehos` | `eh_os_contract_auth` |
 | `eh_os_contract.api` | An application's routes, `/api/commands\|records\|queries/<app>.<name>` | `eh_os_contract` | `ehosctl call` |
+| `eh_os_contract.graph` | A contract's, a process module's or a domain's graph of facts, the `graph.v1` document (`mix eh_os_contract.graph`) | `eh_os_contract` | `eh_os_contract_graph`; `ehos`, a domain's, with a deployment, decided, not built yet ([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)) |
 
 A document's version is in the document (`schema:`), and the API's in its URL, `/api/v1`. Before
 1.0 `ehos.api/v1` may still change in a minor release, with a **Breaking:** line; `/api/v2` opens
@@ -136,11 +137,17 @@ only when old clients must keep working past a break. The routes answered at `/a
 and still do through 0.5, each call they accept answered with a `deprecation` header (RFC 9745)
 and logged with who made it; 0.6 removes them. A
 page's `link` to the next one names its `/api/v1` path, whichever path the page was asked at.
-`ehos.credential` and `eh_os_contract.api` carry theirs only in releases.
+`ehos.credential` and `eh_os_contract.api` carry theirs only in releases. A graph document names
+its own, `eh_os_contract.graph.v1`, and changes only by addition: a reader of `/v1` reads every
+later one by ignoring what it does not know, a key, a kind or a value added since. EHOS will skip
+a graph document of another version and keep the deployment it came with (D-123, not built yet).
 
 A version is raised when a consumer of the previous one would read the new one wrongly. A
 consumer and a producer work together when what the consumer accepts includes what the producer
-produces, and each one's `requires` holds.
+produces, and each one's `requires` holds. A graph document is optional to a deployment, so an EHOS
+that accepts only `eh_os_contract.graph/v1` still works with an `eh_os_contract` that produces a
+later version: it will skip those documents and draw nothing of them (D-123). A check of what works
+together, built from `accepts` and `produces`, has to treat this interface as optional.
 
 ## What an installation says about itself: `GET /api/v1`
 

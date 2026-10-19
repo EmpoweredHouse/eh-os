@@ -49,7 +49,10 @@ no longer published, need the dependency graph, which does not exist yet ([D-105
 
 - **The edges.** EHOS knows only which applications' pages call which, and the sign-in agreements
   between them; it records nothing of which fields of a command one application sends to another, and nothing
-  of what is published or subscribed ([how a fact crosses a boundary](fact-delivery.md)).
+  of what is published or subscribed ([how a fact crosses a boundary](fact-delivery.md)). The
+  [landscape](landscape.md), decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md) and not built yet, will hold the names each
+  side declares it publishes facts under and subscribes to, for reading only: not the fields a
+  reader uses.
 - **Versions that mean something.** A published fact carries its version in its name, and two
   versions can be published side by side; nothing tracks who still reads the old one, so nothing
   says when it may stop.

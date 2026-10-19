@@ -16,7 +16,9 @@ business agreed in a form code can be held to. EHOS reads one thing from it: wha
 ## What it says
 
 - **The domain**: its parts, the people and systems that act in it, the personal data it holds, the
-  outside systems it depends on. The domain's name is the application's name in EHOS.
+  outside systems it depends on. An application has one domain or several; one of them has the
+  application's name in EHOS, and only that one publishes (eh-os-contract's `EhOsContract.Auth`
+  refuses to start otherwise).
 - **What decides.** Units that hold state and the rules that guard it: each **command** a unit
   accepts, who may issue it, the **facts** it records, and the reasons it refuses; the invariants
   that must always hold, each with an example of a refusal; the states a thing moves through.

@@ -11,6 +11,20 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- A workload is given `POOL_SIZE`, sized to its database role's connection limit: half the
+  runtime role's less two for the serving container (8 with the default 20), so that two copies fit
+  while a rollout runs, and the owner's less two for the migration and the seed (3 with the default
+  5). Before, a Phoenix application's default pool of 10, with Oban's notifier, made the new copy
+  fail part of its connections with `too_many_connections` until the old one stopped. An
+  application that declares a secret `pool_size` gives its serving container that instead. The
+  upgrade restarts every workload with a database, and so does a later change of either connection
+  limit that changes the pool it gives (D-120, #648).
+- The emails EHOS sends, an invitation, a sign-in link and a link that confirms a new address,
+  look like the console: the installation's name in the subject and the header, the
+  EmpoweredHouse colours and type on a light background, a button with the link written out under
+  it, and a notice that the link works once, for how long, and must not be forwarded. An
+  invitation names who sent it. Each message also has a plain-text part with the same words and
+  link, and loads nothing from elsewhere when it is opened (D-122, #663).
 - **Promotions** and `GET /api/v1/promotions` list a promotion that puts another authority in force
   there, an application's first among them, as waiting only for someone who may also register it
   there (`ehos.application.register`), since approving it needs both (D-119). A new platform role,
@@ -54,6 +68,13 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- **Breaking:** a pull request's pipeline credential reaches only that pull request's ephemeral
+  environment, `<application>-pr-<number>`, not every preview of its application: another
+  environment is `not_found` to it, and it makes no environment of another name
+  (`name_not_its_own`). A run of a branch or one started by hand reaches the application's previews
+  as before, and a `refs/pull/…` ref that names no number reaches none. A trust that accepts pull
+  requests beside an unprotected branch or tag, a way round that pin, now carries the warning
+  `branches`, in the console and in the API's `warnings` (D-121, #597).
 - Every application's public address answers on HTTPS alone where TLS ends at its Ingress
   (`environments.ingress.tls`, which the installer sets): plain HTTP to it, or to any name under
   `governance.host`, is redirected to HTTPS (301, or 308 for any method but GET), and every answer
@@ -95,6 +116,19 @@ GitHub (`docs/releases.md`).
   `ephemeral-storage` take the installation's. An installation that sets its own `environments.limits` or
   `environments.ephemeral.limits` must add `ephemeral-storage` to them: the chart refuses the
   upgrade and says which key is missing, rather than leave every new pod refused by its quota.
+- **Breaking:** **A workload's migration and seed are no longer given its secrets** (#576). The
+  `migrate` and `seed` containers get neither the application's `SECRET_KEY_BASE` nor any secret
+  its `ehos.yaml` declares, nor `PHX_SERVER`, and write to a `/tmp` of their own, so a script that
+  writes its environment to the logs writes none of them, and nothing they leave in `/tmp` is
+  read by the serving container, which gets everything as before. Since the `config/runtime.exs`
+  that `phx.new` writes raises at boot without `SECRET_KEY_BASE`, they are given a fixed text in
+  its place that is no key, the same in every installation: what a migration or a seed signs or
+  encrypts with it anyone can forge or read, and the serving container cannot. An application
+  whose configuration reads a declared secret at boot with `System.fetch_env!/1` must read it
+  with `System.get_env/1`, or only where it serves: otherwise its migration fails, and the rollout
+  the upgrade starts, and every rollout after it, stalls after three minutes
+  (`ProgressDeadlineExceeded`) while the pods from before the upgrade keep serving the version they
+  run. The upgrade restarts every workload that has a migration or a seed.
 
 ## [0.10.0] - 2026-10-17
 

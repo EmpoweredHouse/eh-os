@@ -137,6 +137,43 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
       assert row.details["run_id"] == 40_001
     end
 
+    # D-121, #597: a pull request's run reaches only its own preview.
+    test "for a pull request's run, names the one environment it reaches", c do
+      {:ok, %{"access_token" => credential}} = exchange(token(claims_for(c)))
+
+      assert {:ok, %{"ehos_environment" => reaches}} = Credentials.verify(credential, "ehos")
+      assert reaches == "#{c.application.name}-pr-7"
+      assert [%Event{details: %{"reaches" => ^reaches}}] = rows(c)
+    end
+
+    test "for a pull request's ref that names no number, reaches no environment at all", c do
+      Repo.update_all(
+        from(d in Ehos.DeploymentIdentities.DeploymentIdentity, where: d.id == ^c.trust.id),
+        set: [refs: ["refs/pull/*/merge", "refs/pull/*/head"]]
+      )
+
+      for ref <- ["refs/pull/7/head", "refs/pull/0/merge", "refs/pull/07/merge"] do
+        token = token(claims_for(c, %{"ref" => ref, "jti" => Ecto.UUID.generate()}))
+        {:ok, %{"access_token" => credential}} = exchange(token)
+
+        assert {:ok, %{"ehos_environment" => ""}} = Credentials.verify(credential, "ehos"), ref
+      end
+    end
+
+    test "for a run of a branch, names none, so it reaches the application's previews", c do
+      Repo.update_all(
+        from(d in Ehos.DeploymentIdentities.DeploymentIdentity, where: d.id == ^c.trust.id),
+        set: [refs: ["refs/pull/*/merge", "refs/heads/main"]]
+      )
+
+      token = token(claims_for(c, %{"ref" => "refs/heads/main", "event_name" => "push"}))
+      {:ok, %{"access_token" => credential}} = exchange(token)
+
+      assert {:ok, claims} = Credentials.verify(credential, "ehos")
+      refute Map.has_key?(claims, "ehos_environment")
+      assert [%Event{details: %{"reaches" => nil}}] = rows(c)
+    end
+
     @tag evidence: "FM-17"
     test "its credential is for no application", c do
       {:ok, %{"access_token" => credential}} = exchange(token(claims_for(c)))
