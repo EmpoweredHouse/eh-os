@@ -5,7 +5,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
   candidates to its ephemeral environments, on behalf of the person whose GitHub account started
   the run, and for which refs.
 
-  The page opens to whoever holds `ehos.role_binding.manage` or `ehos.application.deploy` within
+  The form opens at `?new`, in the list's place. The page opens to whoever holds `ehos.role_binding.manage` or `ehos.application.deploy` within
   the application; the list is for holders of either at the application itself, and setting and
   removing a trust for holders of both, as `Ehos.DeploymentIdentities` checks and records each, as
   the API does. The form warns, before a trust is set, when it accepts pull requests or tags, and
@@ -26,7 +26,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
+      <.header :if={not @trusting?}>
         {@application.name}'s deployments from CI
         <:subtitle>
           GitHub Actions in a trusted repository may deploy {@application.name}'s candidates to its
@@ -36,14 +36,39 @@ defmodule EhosWeb.DeploymentTrustsLive do
             Back to {@application.name}
           </.link>
         </:subtitle>
+        <:actions>
+          <.button
+            :if={@manage?}
+            variant="primary"
+            id="new-trust-button"
+            patch={~p"/applications/#{@application.name}/deployment-trusts?new"}
+          >
+            Trust a repository
+          </.button>
+        </:actions>
       </.header>
 
-      <p :if={not @listable?} id="trusts-unseen" class="text-sm">
+      <.header :if={@trusting?}>
+        Trust a repository
+        <:subtitle>
+          Its GitHub Actions may deploy {@application.name}'s candidates to its ephemeral
+          environments.
+          <.link
+            id="back-to-trusts"
+            patch={~p"/applications/#{@application.name}/deployment-trusts"}
+            class="underline"
+          >
+            Back to the trusted repositories
+          </.link>
+        </:subtitle>
+      </.header>
+
+      <p :if={not @trusting? and not @listable?} id="trusts-unseen" class="text-sm">
         Seeing {@application.name}'s trusts needs ehos.role_binding.manage or
         ehos.application.deploy on the whole application.
       </p>
 
-      <section :if={@listable?} id="trusts" class="space-y-3">
+      <section :if={not @trusting? and @listable?} id="trusts" class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Trusted repositories</h2>
         <p :if={@trusts_count == 0} id="no-trusts" class="text-sm text-fg-tertiary">
           No repository is trusted: {@application.name} is deployed only by people.
@@ -84,8 +109,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
         </.table>
       </section>
 
-      <section :if={@manage?} id="new-trust" class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Trust a repository</h2>
+      <section :if={@trusting?} id="new-trust" class="space-y-3">
         <p class="text-sm">
           EHOS names a repository by GitHub's ids, which a rename or a repository made again under
           the same name does not keep.
@@ -149,10 +173,26 @@ defmodule EhosWeb.DeploymentTrustsLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(:form, blank_form())
-     |> assign(:warnings, [])
-     |> stream_configure(:trusts, dom_id: &"trust-#{&1.id}")
-     |> load()}
+     |> assign(:trusting?, false)
+     |> assign(
+       :manage?,
+       DeploymentIdentities.manageable?(socket.assigns.current_scope, socket.assigns.application)
+     )
+     |> stream_configure(:trusts, dom_id: &"trust-#{&1.id}")}
+  end
+
+  # `?new` opens the form in place of the list, for someone who may set a trust, afresh each time.
+  # The list is read whenever it is shown: what was streamed to it while the form stood in its
+  # place is gone.
+  @impl true
+  def handle_params(params, _uri, socket) do
+    trusting? = Map.has_key?(params, "new") and socket.assigns.manage?
+    title = if trusting?, do: "Trust a repository", else: "Deployments from CI"
+    socket = assign(socket, trusting?: trusting?, page_title: title)
+
+    if trusting?,
+      do: {:noreply, socket |> assign(:form, blank_form()) |> assign(:warnings, [])},
+      else: {:noreply, load(socket)}
   end
 
   @impl true
@@ -173,9 +213,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
         {:noreply,
          socket
          |> put_flash(:info, "#{trust.repository} is trusted.")
-         |> assign(:form, blank_form())
-         |> assign(:warnings, [])
-         |> load()}
+         |> push_patch(to: ~p"/applications/#{application.name}/deployment-trusts")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply,
