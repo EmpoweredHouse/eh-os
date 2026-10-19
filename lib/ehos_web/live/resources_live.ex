@@ -6,8 +6,8 @@ defmodule EhosWeb.ResourcesLive do
 
   Whoever holds a platform capability at any scope may see it, as the environments, whose pages
   name the resources they bind (D-82). Setting a resource's class needs `ehos.resource.manage` on
-  the whole platform: the form is shown only to its holders, and only for a resource whose class
-  is not set, since it is set once. `Ehos.Resources.classify/3` checks both again.
+  the whole platform: the form, at `?classify=<name>` in the list's place, is shown only to its
+  holders, and only for a resource whose class is not set, since it is set once. `Ehos.Resources.classify/3` checks both again.
   """
 
   use EhosWeb, :live_view
@@ -19,14 +19,58 @@ defmodule EhosWeb.ResourcesLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
+      <.header :if={@classifying}>
+        Set <span class="font-mono">{@classifying.name}</span>'s class
+        <:subtitle>
+          Whether it serves production environments or non-production ones. It is set once and
+          never changes (D-57).
+          <.link id="back-to-resources" patch={~p"/resources"} class="underline">
+            Back to the resources
+          </.link>
+        </:subtitle>
+      </.header>
+
+      <.form
+        :if={@classifying}
+        for={@classify_form}
+        id="classify-form"
+        phx-submit="classify"
+      >
+        <input type="hidden" name="resource[id]" value={@classifying.id} />
+        <.input
+          name="resource[serves]"
+          id="classify-serves"
+          type="select"
+          label="It serves"
+          value="non_production"
+          options={[
+            {"Non-production environments", "non_production"},
+            {"Production environments", "production"}
+          ]}
+        />
+        <.button
+          variant="primary"
+          id="classify-button"
+          phx-disable-with="Setting..."
+          data-confirm="A resource's class is set once and never changes. Set it?"
+        >
+          Set
+        </.button>
+      </.form>
+
+      <.header :if={is_nil(@classifying)}>
         Resources
         <:subtitle>
           What satisfies an application's needs. The chart installs each one, and EHOS registers it.
         </:subtitle>
       </.header>
 
-      <.table id="resources" rows={@streams.resources} align="middle">
+      <.table
+        :if={is_nil(@classifying)}
+        id="resources"
+        rows={@streams.resources}
+        align="middle"
+      >
         <:col :let={{_id, resource}} label="Name">
           <span class="font-mono">{resource.name}</span>
         </:col>
@@ -38,38 +82,14 @@ defmodule EhosWeb.ResourcesLive do
           <span :if={is_nil(resource.serves) and not @manage?} id={"#{id}-serves"}>
             Not set yet
           </span>
-          <.form
+          <.button
             :if={is_nil(resource.serves) and @manage?}
-            for={@classify_form}
             id={"#{id}-classify"}
-            phx-submit="classify"
-            class="flex items-center gap-2"
+            class="btn btn-secondary btn-sm"
+            patch={~p"/resources?#{[classify: resource.name]}"}
           >
-            <input type="hidden" name="resource[id]" value={resource.id} />
-            <%!-- The column's head is its label, as the review's version picker has. --%>
-            <select
-              name="resource[serves]"
-              id={"#{id}-serves-select"}
-              class="select select-sm min-w-0 flex-1"
-              aria-label="Serves"
-            >
-              {Phoenix.HTML.Form.options_for_select(
-                [
-                  {"Non-production environments", "non_production"},
-                  {"Production environments", "production"}
-                ],
-                "non_production"
-              )}
-            </select>
-            <.button
-              id={"#{id}-classify-button"}
-              class="btn btn-secondary btn-sm"
-              phx-disable-with="Setting..."
-              data-confirm="A resource's class is set once and never changes. Set it?"
-            >
-              Set
-            </.button>
-          </.form>
+            Set its class
+          </.button>
         </:col>
         <:empty>
           <span id="no-resources">
@@ -88,7 +108,26 @@ defmodule EhosWeb.ResourcesLive do
      socket
      |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
      |> assign(:classify_form, to_form(%{}, as: :resource))
-     |> load()}
+     |> assign(:classifying, nil)
+     |> stream(:resources, [])}
+  end
+
+  # `?classify=<name>` opens the form for a resource whose class is not set, in place of the list,
+  # for whoever may set it. The list is read whenever it is shown: what was streamed to it while the
+  # form stood in its place is gone.
+  @impl true
+  def handle_params(params, _uri, socket) do
+    classifying =
+      with true <- socket.assigns.manage?,
+           name when is_binary(name) <- params["classify"],
+           %{serves: nil} = resource <- Resources.get_resource_by_name(name) do
+        resource
+      else
+        _not_offered -> nil
+      end
+
+    socket = assign(socket, :classifying, classifying)
+    {:noreply, if(classifying, do: socket, else: load(socket))}
   end
 
   @impl true
@@ -105,7 +144,7 @@ defmodule EhosWeb.ResourcesLive do
             {:noreply,
              socket
              |> put_flash(:info, "#{classified.name} serves #{serves(classified.serves)}.")
-             |> load()}
+             |> push_patch(to: ~p"/resources")}
 
           {:error, reason} ->
             {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}

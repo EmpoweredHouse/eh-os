@@ -32,7 +32,10 @@ GitHub (`docs/releases.md`).
   **deployments from CI** and **My roles**' agents are lists, each with a button (**New
   template**, **New environment**, **Invite someone**, **Upload a manifest**, **Bind a role**,
   **Trust a repository**, **New agent**) that opens its form in place of the list, and back once
-  it is done. A template's quota,
+  it is done. An application's secret and template default, an environment's default resource
+  and an application's resource there, and a resource's class are set the same way, from **Set a
+  secret**, **Set a default**, **Change the default**, **Give an application a resource** and
+  **Set its class**, instead of in a form under their list or in a table's row. A template's quota,
   limits and resources are changed on its own page, from **Edit** in its row, instead of in a
   section that opened inside the table and pushed the row's actions out of it.
 - The emails EHOS sends, an invitation, a sign-in link and a link that confirms a new address,

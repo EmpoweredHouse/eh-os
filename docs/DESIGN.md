@@ -117,8 +117,12 @@ Use the component before writing markup: it already follows the rules.
   are separated by faint hairlines and brighten on hover, and actions sit at the right end of a row.
 - **A list and its forms.** A page that lists things keeps to the list: creating one is a primary
   button at the right of the page's header, which opens the form in the list's place and comes
-  back to it once it creates, and changing one is **Edit** at the end of its row, which opens its
-  own page. A form never opens inside a table's row.
+  back to it once it creates, and changing one is a button at the end of its row (**Edit**, **Set
+  its class**), which opens its own form. A form never opens inside a table's row.
+- **A page about one thing** (an application, an environment) keeps a section's form apart too: a
+  secondary button beside the section's heading opens it in place of the page's content, and the
+  page comes back once it is done. Its address says so (`?new`, `?set=…`), so Back and a reload
+  keep it, and the page's lists are read again whenever they are shown.
 - **A form in a row with its action**, such as a filter and its button, levels the button with the
   field: the field's bottom margin is dropped (`[&_.fieldset]:mb-0 [&_.fieldset]:pb-0`).
 - **Forms** put the label above the field and the action below it. A field is `surface-2` with a
