@@ -129,6 +129,7 @@ documents already are, `<name>/v<N>`:
 | `ehos.manifest` | An application's manifest ([manifest.md](manifest.md)) | `eh_os_contract` | `ehos` |
 | `ehos.credential` | The credential EHOS issues (D-33) | `ehos` | `eh_os_contract_auth` |
 | `eh_os_contract.api` | An application's routes, `/api/commands\|records\|queries/<app>.<name>` | `eh_os_contract` | `ehosctl call` |
+| `eh_os_contract.graph` | A contract's, a process module's or a domain's graph of facts, the `graph.v1` document (`mix eh_os_contract.graph`) | `eh_os_contract` | `eh_os_contract_graph`; `ehos`, a domain's, with a deployment, planned ([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), proposed) |
 
 A document's version is in the document (`schema:`), and the API's in its URL, `/api/v1`. Before
 1.0 `ehos.api/v1` may still change in a minor release, with a **Breaking:** line; `/api/v2` opens
@@ -136,7 +137,8 @@ only when old clients must keep working past a break. The routes answered at `/a
 and still do through 0.5, each call they accept answered with a `deprecation` header (RFC 9745)
 and logged with who made it; 0.6 removes them. A
 page's `link` to the next one names its `/api/v1` path, whichever path the page was asked at.
-`ehos.credential` and `eh_os_contract.api` carry theirs only in releases.
+`ehos.credential`, `eh_os_contract.api` and `eh_os_contract.graph` carry theirs only in releases;
+a `graph.v1` document changes only by addition, so a reader of `/v1` reads every later one.
 
 A version is raised when a consumer of the previous one would read the new one wrongly. A
 consumer and a producer work together when what the consumer accepts includes what the producer

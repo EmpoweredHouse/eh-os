@@ -53,6 +53,11 @@ carries its version in its address
 | `ehos.credential` | EHOS | `eh_os_contract` | Who is calling, and what their roles grant |
 | `eh_os_contract.api` | `eh_os_contract` | `ehosctl` | A command or a query called from the terminal |
 
+Planned, in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), proposed: EHOS would accept a second interface from `eh_os_contract`, beside the manifest,
+`eh_os_contract.graph`, each domain's graph document, submitted with a deployment, and would
+draw it with `eh_os_contract_graph`, a package of eh-os-contract's it would then depend on
+([the landscape of applications](../system/landscape.md)).
+
 Each release also describes itself, in a `release.json` that `ehosctl` and the installation code
 read ([releases and compatibility](releases-and-compatibility.md)). An installation describes itself
 at `GET /api/v1`, from the code that runs: what it produces and accepts, and which routes it serves.
