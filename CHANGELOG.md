@@ -14,6 +14,9 @@ GitHub (`docs/releases.md`).
 - A button that removes something for good is in the error colour: removing an environment or a
   template, deleting a secret or a template default, no longer trusting a repository, and removing
   a GitHub account or refusing one claimed, which now asks first.
+- Each console page's description says what the page is for and what is done there, and links
+  to its part of EHOS's documentation on GitHub, at the tag of the version that runs, or for a
+  build between releases at the commit it was built from.
 - EHOS's own logs are called **Logs** in the console, and come after **Audit** in its menu.
 - **Templates**, **Environments**, **People**, **Applications**, **Bindings**, an application's
   **deployments from CI** and **My roles**' agents are lists, each with a button (**New
@@ -29,6 +32,8 @@ GitHub (`docs/releases.md`).
 ### Fixed
 
 - **Promote to <environment>** no longer breaks over two lines in its candidate's row.
+- A promotion's review breaks the digest **In force now** as it does its manifest's, instead of
+  running past the panel.
 - The **Read** and **Follow** buttons on a logs page, **Extend** on an ephemeral environment's
   page and **Refuse** on a promotion's review sit level with the fields beside them instead of
   below them.

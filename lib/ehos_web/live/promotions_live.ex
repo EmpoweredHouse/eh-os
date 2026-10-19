@@ -44,6 +44,7 @@ defmodule EhosWeb.PromotionsLive do
         <:subtitle>
           A version reaches production only by promotion: tried in an ephemeral environment, then
           approved by the application's process owner.
+          <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
           <.link navigate={~p"/applications/#{@application.name}"} class="underline">
             Back to {@application.name}
           </.link>
@@ -253,7 +254,11 @@ defmodule EhosWeb.PromotionsLive do
       </.list>
 
       <.list :if={@review.there?}>
-        <:item title="In force now">{@review.in_force || "none"}</:item>
+        <:item title="In force now">
+          <span id="review-in-force" class={@review.in_force && "font-mono text-xs break-all"}>
+            {@review.in_force || "none"}
+          </span>
+        </:item>
         <:item title="Capabilities added">
           <.capability_list
             names={@review.diff.capabilities_added}

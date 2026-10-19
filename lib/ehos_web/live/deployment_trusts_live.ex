@@ -33,6 +33,9 @@ defmodule EhosWeb.DeploymentTrustsLive do
           GitHub Actions in a trusted repository may deploy {@application.name}'s candidates to its
           ephemeral environments, with no stored secret, on behalf of the person whose GitHub
           account started the run. Never to production, never an approval.
+          <.docs_link path="architecture/operation/deployment-identity.md">
+            A deployment's own identity
+          </.docs_link>
           <.link navigate={~p"/applications/#{@application.name}"} class="underline">
             Back to {@application.name}
           </.link>

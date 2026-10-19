@@ -25,6 +25,9 @@ defmodule EhosWeb.GitHubAccountsLive do
           A run of GitHub Actions in a trusted repository deploys a candidate on behalf of the
           person its GitHub account is linked to, who may then not approve its promotion. Linking
           takes you and a people manager.
+          <.docs_link path="architecture/operation/deployment-identity.md">
+            A deployment's own identity
+          </.docs_link>
         </:subtitle>
       </.header>
 

@@ -45,7 +45,12 @@ defmodule EhosWeb.MyRolesLive do
 
       <.header :if={not @creating_agent?}>
         My roles
-        <:subtitle>The roles bound to you and to your agents, and where they hold.</:subtitle>
+        <:subtitle>
+          The roles bound to you and to your agents, and where they hold, with the applications you
+          may open. An agent is bound roles in your name, never beyond what you hold; it is issued
+          no credential yet, so it does not act.
+          <.docs_link path="architecture/authority/principals.md">Who can act</.docs_link>
+        </:subtitle>
       </.header>
 
       <.table :if={not @creating_agent?} id="my-bindings" rows={@streams.bindings}>

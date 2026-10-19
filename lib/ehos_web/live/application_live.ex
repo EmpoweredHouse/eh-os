@@ -55,6 +55,9 @@ defmodule EhosWeb.ApplicationLive do
         <:subtitle>
           Its manifest versions, which one is in force in each environment, and what is deployed
           there.
+          <.docs_link path="architecture/operation/deployment-lifecycle.md">
+            A deployment and its lifecycle
+          </.docs_link>
         </:subtitle>
       </.header>
 

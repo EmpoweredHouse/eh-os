@@ -312,6 +312,30 @@ defmodule EhosWeb.CoreComponents do
   end
 
   @doc """
+  A link to a page of EHOS's documentation, `path` under `docs/`, as it is at the version that runs
+  (`EhosWeb.Docs`). It opens beside the console.
+
+      <.docs_link path="architecture/operation/promotion.md">How promotion works</.docs_link>
+  """
+  attr :path, :string, required: true
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def docs_link(assigns) do
+    ~H"""
+    <a
+      href={EhosWeb.Docs.url(@path)}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="inline-flex items-center gap-1 whitespace-nowrap underline"
+      {@rest}
+    >
+      <.icon name="hero-book-open" class="size-3.5" />{render_slot(@inner_block)}
+    </a>
+    """
+  end
+
+  @doc """
   Renders a header with title.
   """
   slot :inner_block, required: true

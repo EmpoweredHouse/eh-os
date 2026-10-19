@@ -22,6 +22,9 @@ defmodule EhosWeb.LogsLive do
         {@application.name}'s logs
         <:subtitle>
           What its workloads wrote, newest first, as EHOS keeps them for seven days.
+          <.docs_link path="architecture/operation/logs-and-telemetry.md">
+            Logs and telemetry
+          </.docs_link>
           <.link navigate={~p"/applications/#{@application.name}"} class="underline">
             Back to {@application.name}
           </.link>

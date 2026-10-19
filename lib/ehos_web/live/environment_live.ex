@@ -39,7 +39,11 @@ defmodule EhosWeb.EnvironmentLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
         {@environment.name}
-        <:subtitle>A {@environment.type} environment.</:subtitle>
+        <:subtitle>
+          A {@environment.type} environment: what the operator reports of it, what is deployed
+          there, and the resources its applications keep their data on.
+          <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
+        </:subtitle>
       </.header>
 
       <.resource_form
