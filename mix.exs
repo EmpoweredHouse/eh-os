@@ -155,6 +155,10 @@ defmodule Ehos.MixProject do
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
+      # D-122: the HTML of EHOS's mail is written in HEEx, and premailex moves its stylesheet into
+      # inline styles, reading the HTML with Floki, which is plain Elixir.
+      {:premailex, "~> 1.0"},
+      {:floki, "~> 0.38"},
       {:req, "~> 0.5"},
       # D-80: the people API is rate-limited per principal, in memory on each node.
       {:hammer, "~> 7.5"},

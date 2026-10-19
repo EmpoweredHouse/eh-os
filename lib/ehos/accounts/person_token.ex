@@ -14,6 +14,14 @@ defmodule Ehos.Accounts.PersonToken do
   @change_email_validity_in_days 7
   @session_validity_in_days 14
 
+  @doc "How long a sign-in link, an invitation's included, works: minutes after it was made."
+  @spec magic_link_validity_in_minutes() :: pos_integer()
+  def magic_link_validity_in_minutes, do: @magic_link_validity_in_minutes
+
+  @doc "How long a link that confirms a new address works: days after it was made."
+  @spec change_email_validity_in_days() :: pos_integer()
+  def change_email_validity_in_days, do: @change_email_validity_in_days
+
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
   schema "people_tokens" do

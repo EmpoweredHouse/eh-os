@@ -401,7 +401,7 @@ defmodule Ehos.Accounts do
 
     # Mailed once the invitation has committed, so a relay that refuses cannot undo it.
     case decided do
-      {:ok, {person, url}} -> deliver_invitation(delivery, person, url)
+      {:ok, {person, url}} -> deliver_invitation(delivery, person, url, inviter(scope))
       {:error, _reason} = refused -> refused
     end
   end
@@ -432,15 +432,19 @@ defmodule Ehos.Accounts do
          do: {:ok, person, magic_link_url_fun.(token)}
   end
 
-  defp deliver_invitation("link", person, url), do: {:ok, person, {:link, url}}
-  defp deliver_invitation("none", person, _url), do: {:ok, person, :none}
+  defp deliver_invitation("link", person, url, _inviter), do: {:ok, person, {:link, url}}
+  defp deliver_invitation("none", person, _url, _inviter), do: {:ok, person, :none}
 
   # A relay that refuses leaves the person, who can be invited again.
-  defp deliver_invitation("mail", person, url) do
+  defp deliver_invitation("mail", person, url, inviter) do
     with {:ok, person} <-
-           person |> PersonNotifier.deliver_login_instructions(url) |> mailed(person),
+           person |> PersonNotifier.deliver_invitation(url, inviter) |> mailed(person),
          do: {:ok, person, :mailed}
   end
+
+  # D-122: the invitation names the person who invited, not an agent or a pipeline.
+  defp inviter(%Scope{person: %Person{} = person}), do: person
+  defp inviter(_scope), do: nil
 
   defp fetch_or_register_person(email) do
     case get_person_by_email(email) do
