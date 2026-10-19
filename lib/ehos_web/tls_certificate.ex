@@ -99,7 +99,9 @@ defmodule EhosWeb.TLSCertificate do
 
   defp schedule(ms), do: Process.send_after(self(), :check, ms)
 
-  # The chain, leaf first, and the key, as :ssl takes them in `certs_keys`.
+  # The chain, leaf first, and the key, as :ssl takes them in `certs_keys`. The directory is the
+  # chart's mount, from the release's configuration, never anything a request names.
+  # sobelow_skip ["Traversal.FileModule"]
   defp read(directory) do
     with {:ok, chain_pem} <- File.read(Path.join(directory, "tls.crt")),
          {:ok, key_pem} <- File.read(Path.join(directory, "tls.key")),
