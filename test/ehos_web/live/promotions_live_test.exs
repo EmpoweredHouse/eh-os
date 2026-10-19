@@ -293,6 +293,12 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert Repo.reload!(promotion).state == :requested
     assert has_element?(view, "#refuse-form textarea", long)
 
+    view
+    |> form("#refuse-form", refusal: %{reason: String.duplicate("a", 16_385)})
+    |> render_submit()
+
+    refute has_element?(view, "#refuse-form textarea", "aaaa")
+
     view |> form("#refuse-form", refusal: %{reason: "not before the audit"}) |> render_submit()
     assert %Promotion{state: :refused, reason: "not before the audit"} = Repo.reload!(promotion)
     assert_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")

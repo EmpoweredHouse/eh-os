@@ -399,7 +399,6 @@ defmodule EhosWeb.PromotionsLive do
           type="textarea"
           label="Why it is refused"
           rows="3"
-          maxlength="1024"
         />
         <div class="flex flex-wrap items-center gap-2">
           <.button id="refuse" type="submit">Refuse</.button>
@@ -597,8 +596,9 @@ defmodule EhosWeb.PromotionsLive do
   # Anything else a client sends names nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
-  # What a crafted request sends where the reason's text is, kept only as text.
-  defp written(reason) when is_binary(reason), do: reason
+  # What was written, kept to be shortened: text only, and not past a few times what a reason may
+  # be, which only a crafted request sends.
+  defp written(reason) when is_binary(reason) and byte_size(reason) <= 16_384, do: reason
   defp written(_other), do: ""
 
   # Back to the review, which its address reads again (#710).
