@@ -28,7 +28,14 @@ defmodule EhosWeb.BindingsLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header :if={not @binding?}>
         Role bindings
-        <:subtitle>Who holds which role, and where.</:subtitle>
+        <:subtitle>
+          Who holds which role, and where. What a person or an agent may do is never theirs alone:
+          it is a role bound to them, at the whole platform, at an application, or in one of its
+          environments, and it ends when the binding is removed.
+          <.docs_link path="architecture/authority/roles-and-capabilities.md">
+            Roles, capabilities and role bindings
+          </.docs_link>
+        </:subtitle>
         <:actions>
           <.button variant="primary" id="new-binding" patch={~p"/bindings?new"}>
             Bind a role

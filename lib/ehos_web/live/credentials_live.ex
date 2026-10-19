@@ -24,6 +24,9 @@ defmodule EhosWeb.CredentialsLive do
         <:subtitle>
           A credential proves who you are to an application, or to EHOS's API, and carries what
           your roles there grant. It lasts ten minutes; ask for a new one when it expires.
+          <.docs_link path="architecture/authority/credentials-and-keys.md">
+            Credentials and keys
+          </.docs_link>
         </:subtitle>
       </.header>
 

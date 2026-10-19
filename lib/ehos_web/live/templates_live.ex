@@ -162,7 +162,13 @@ defmodule EhosWeb.TemplatesLive do
       <.header>
         Templates
         <:subtitle>
-          What an ephemeral environment is made from: its default resources and its seed profile.
+          What an ephemeral environment is made from: the resource it gets for each kind of need,
+          the seed profile its applications fill their data with, and its quota and limits within
+          the installation's. The installation's default is the template an environment is made
+          from when none is named.
+          <.docs_link path="architecture/operation/ephemeral-environments.md">
+            Ephemeral environments and templates
+          </.docs_link>
         </:subtitle>
         <:actions>
           <.button :if={@manage?} variant="primary" id="new-template" navigate={~p"/templates/new"}>

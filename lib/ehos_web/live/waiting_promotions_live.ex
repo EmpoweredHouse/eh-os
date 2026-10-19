@@ -18,8 +18,10 @@ defmodule EhosWeb.WaitingPromotionsLive do
       <.header>
         Promotions waiting for you
         <:subtitle>
-          Versions tried in an ephemeral environment, asked to reach production, which you may
-          approve or refuse.
+          Candidates tried in an ephemeral environment and asked to reach production, which you may
+          approve or refuse as their application's process owner. Approving says the candidate does
+          what was agreed; with four eyes, whoever deployed it or asked for it does not approve it.
+          <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
         </:subtitle>
       </.header>
 

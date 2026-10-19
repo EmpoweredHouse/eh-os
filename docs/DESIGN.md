@@ -110,7 +110,9 @@ Use the component before writing markup: it already follows the rules.
   error colour, signing out.
 - **The top bar** holds the colour theme as a three-way segmented control: the system's, light,
   dark. The system's is the default.
-- **A page** starts with its title at 21px, weight 500, and a one-line subtitle in tertiary text.
+- **A page** starts with its title at 21px, weight 500, and a subtitle in tertiary text: what the
+  page is for, what is done there and by whom, in a sentence or three, then `<.docs_link>` to its
+  part of the documentation, which opens on GitHub at the version that runs (`EhosWeb.Docs`).
   Content follows on the canvas, and anything grouped sits in a panel: `surface-1`, a faint
   hairline, 12px radius.
 - **A table** sits in a panel. Its column heads are mono uppercase labels in tertiary text, its rows

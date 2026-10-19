@@ -30,7 +30,15 @@ defmodule EhosWeb.PeopleLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header :if={not @inviting?}>
         People
-        <:subtitle>Everyone who has been invited to this installation.</:subtitle>
+        <:subtitle>
+          Everyone who can sign in to this installation: invited, joined or disabled. Someone
+          joins by an invitation, whose link signs them in once; what they may do comes from the
+          roles bound to them, on the Bindings page. An application reads this list only where a
+          people manager agrees.
+          <.docs_link path="architecture/authority/people-directory.md">
+            The people directory
+          </.docs_link>
+        </:subtitle>
         <:actions>
           <.button :if={@manager?} variant="primary" id="invite-person" patch={~p"/people?new"}>
             Invite someone

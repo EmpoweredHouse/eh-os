@@ -34,7 +34,13 @@ defmodule EhosWeb.EnvironmentsLive do
       <.header :if={not @creating?}>
         Environments
         <:subtitle>
-          Each is a namespace the operator makes and keeps: ehos-env-&lt;name&gt;.
+          Where applications run, each with its own data, credentials and policies: production
+          environments, and ephemeral ones, where a change is tried before it is promoted. Each is a
+          namespace the operator makes and keeps, ehos-env-&lt;name&gt;.
+          <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
+          <.docs_link path="architecture/operation/ephemeral-environments.md">
+            Ephemeral environments
+          </.docs_link>
         </:subtitle>
         <:actions>
           <.button

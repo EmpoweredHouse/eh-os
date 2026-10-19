@@ -18,7 +18,12 @@ defmodule EhosWeb.AuditLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
         Audit record
-        <:subtitle>The newest {@limit} decisions within your scope, allowed and refused.</:subtitle>
+        <:subtitle>
+          The newest {@limit} decisions within your scope, allowed and refused. Every decision EHOS
+          takes is recorded with who asked and, when it was refused, why; nothing in it is changed
+          or removed.
+          <.docs_link path="architecture/evidence/what-is-recorded.md">What gets recorded</.docs_link>
+        </:subtitle>
       </.header>
 
       <.audit_table id="audit-events" rows={@streams.events}>

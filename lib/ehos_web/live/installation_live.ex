@@ -24,7 +24,13 @@ defmodule EhosWeb.InstallationLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
         Installation
-        <:subtitle>Where EHOS runs, and what it and its applications use now.</:subtitle>
+        <:subtitle>
+          Where EHOS runs, and what it and its applications use now. An installation is one EHOS
+          for one company, and serves no other.
+          <.docs_link path="architecture/platform/installation-and-upgrade.md">
+            Installation and upgrade
+          </.docs_link>
+        </:subtitle>
       </.header>
 
       <.list>
