@@ -114,6 +114,25 @@ defmodule EhosWeb.ApplicationsLiveTest do
     assert render(view) =~ "The manifest is larger than 1 MiB."
   end
 
+  test "a file chosen and left is chosen no more when the form opens again", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
+
+    view
+    |> file_input("#manifest-upload", :manifest, [
+      %{name: "manifest.txt", content: "{}", type: "text/plain"}
+    ])
+    |> render_upload("manifest.txt")
+
+    assert render(view) =~ "A manifest is a .json file."
+
+    view |> element("#back-to-applications") |> render_click()
+    view |> element("#new-manifest") |> render_click()
+
+    refute render(view) =~ "A manifest is a .json file."
+    view |> form("#manifest-upload") |> render_submit()
+    assert has_element?(view, "#manifest-refusals li", "Choose a manifest to upload.")
+  end
+
   test "submitting without a file asks for one", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/applications?new")
 

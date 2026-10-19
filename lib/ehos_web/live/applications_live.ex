@@ -84,6 +84,8 @@ defmodule EhosWeb.ApplicationsLive do
      |> assign(:refusals, [])
      |> assign(:upload_form, to_form(%{}))
      |> assign(:uploading?, false)
+     # Defined empty, so the list's place is there when the form is opened first.
+     |> stream(:applications, [])
      |> allow_upload(:manifest,
        accept: ~w(.json),
        max_entries: 1,
@@ -103,8 +105,16 @@ defmodule EhosWeb.ApplicationsLive do
       {:noreply, socket}
     else
       {:ok, applications} = Applications.list_applications(socket.assigns.current_scope)
-      {:noreply, stream(socket, :applications, applications, reset: true)}
+      {:noreply, socket |> forget_files() |> stream(:applications, applications, reset: true)}
     end
+  end
+
+  # A file chosen on a form that was left is not kept for the next one: an entry still in progress
+  # would refuse the next upload's consumption.
+  defp forget_files(socket) do
+    Enum.reduce(socket.assigns.uploads.manifest.entries, socket, fn entry, socket ->
+      cancel_upload(socket, :manifest, entry.ref)
+    end)
   end
 
   @impl true

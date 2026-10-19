@@ -174,6 +174,18 @@ defmodule EhosWeb.PeopleLiveTest do
       assert has_element?(view, "#people-#{administrator.id}")
     end
 
+    # D-39: an event for the list, sent while the form stands in its place, is answered.
+    test "an event for the list is answered while the form is open", %{conn: conn} do
+      {_view, administrator} = administer(conn)
+      other = person_fixture()
+      {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people?new")
+
+      render_click(view, "disable", %{"id" => other.id})
+
+      assert has_element?(view, "#flash-info", "#{other.email} is disabled.")
+      assert has_element?(view, "#invite-form")
+    end
+
     test "shows why an address is refused", %{conn: conn} do
       {view, _administrator} = administer(conn)
       view |> element("#invite-person") |> render_click()

@@ -56,7 +56,7 @@ defmodule EhosWeb.PeopleLive do
         </.button>
       </.form>
 
-      <.notice :if={@invitation_link} id="invitation-link">
+      <.notice :if={@inviting? and @invitation_link} id="invitation-link">
         <p>
           This installation does not send email. Give {@invitation_link.email} this link: it signs
           them in once, within 15 minutes.
@@ -199,7 +199,9 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:name_form, to_form(%{"name" => ""}, as: :person))
      |> assign(:invite_form, invite_form())
      |> assign(:invitation_link, nil)
-     |> assign(:inviting?, false)}
+     |> assign(:inviting?, false)
+     # Defined empty, so an event for the list sent while the form is open finds it.
+     |> stream(:people, [])}
   end
 
   # `?new` opens the invitation in place of the list, for a people manager. The list is read
@@ -215,8 +217,12 @@ defmodule EhosWeb.PeopleLive do
     else
       {:ok, people} = Accounts.list_people(socket.assigns.current_scope)
 
+      # The link was shown once, on the form: it is not kept for the list.
       {:noreply,
-       socket |> assign(:editing, nil) |> assign_reading() |> stream(:people, people, reset: true)}
+       socket
+       |> assign(editing: nil, invitation_link: nil)
+       |> assign_reading()
+       |> stream(:people, people, reset: true)}
     end
   end
 

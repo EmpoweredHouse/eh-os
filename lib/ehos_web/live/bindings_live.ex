@@ -157,11 +157,9 @@ defmodule EhosWeb.BindingsLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    scope = socket.assigns.current_scope
-
     {:ok,
      socket
-     |> assign(:principal_options, RoleBindings.principal_options(scope))
+     |> assign(:principal_options, [])
      |> assign(:platform_roles, platform_roles())
      |> assign(:binding?, false)}
   end
@@ -180,7 +178,14 @@ defmodule EhosWeb.BindingsLive do
       |> assign(:bind_form, to_form(%{}, as: :binding))
       |> assign(:role, nil)
 
-    {:noreply, if(binding?, do: offer(socket), else: load(socket))}
+    if binding? do
+      scope = socket.assigns.current_scope
+
+      {:noreply,
+       socket |> assign(:principal_options, RoleBindings.principal_options(scope)) |> offer()}
+    else
+      {:noreply, load(socket)}
+    end
   end
 
   # What the binder may bind, and where: read again with the bindings, since binding or unbinding

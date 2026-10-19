@@ -50,6 +50,16 @@ defmodule EhosWeb.PeopleLiveMailTest do
       refute has_element?(view, "#invitation-link", email)
     end
 
+    test "the link is not shown once the form is left", %{view: view} do
+      email = unique_person_email()
+      view |> form("#invite-form", invitation: %{email: email}) |> render_submit()
+      assert has_element?(view, "#invitation-link", email)
+
+      view |> element("#back-to-people") |> render_click()
+
+      refute has_element?(view, "#invitation-link")
+    end
+
     @tag evidence: "D-47"
     test "an administrator invites again someone who holds roles, and is shown the link", %{
       view: view
