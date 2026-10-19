@@ -137,6 +137,7 @@ the reviewed agreement (driver 2), and the accountant never leaves the applicati
 
 ## More information
 
-No issue yet. Accepted by Emil on 16 October 2026. Shaped in conversation, from an earlier version in
-which the application granted as itself, set aside because it reverses D-81. Revisit with D-40,
-and with #100, which decides how people from outside the company are kept.
+Built by [#719](https://github.com/EmpoweredHouse/eh-os/issues/719). Accepted by Emil on 16
+October 2026. Shaped in conversation, from an earlier version in which the application granted as
+itself, set aside because it reverses D-81. Revisit with D-40, and with #100, which decides how
+people from outside the company are kept.
