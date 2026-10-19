@@ -25,6 +25,15 @@ defmodule EhosWeb.Plugs.ForceSSLTest do
                ["https://#{EhosWeb.Endpoint.host()}/people/log-in?x=1"]
     end
 
+    # Plug.SSL serves `localhost` over plain HTTP by default; any pod reaching the Service could
+    # name it.
+    test "redirects a plain-HTTP request that names localhost too" do
+      conn = conn(:get, "http://localhost/people/log-in") |> call(true)
+
+      assert conn.halted
+      assert conn.status == 301
+    end
+
     test "never redirects to the host a request names" do
       conn = conn(:get, "http://evil.example/people/log-in") |> call(true)
 

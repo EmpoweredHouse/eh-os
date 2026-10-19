@@ -213,10 +213,11 @@ the new key, and once every workload has restarted with both certificates, remov
 - The console's address (`governance.ingress`). With `governance.ingress.tls.secretName`, the
   governance plane ends the console's TLS itself, with the certificate the chart asks cert-manager
   for (D-117): a Traefik `IngressRouteTCP` passes `governance.host` through by SNI, unopened, to
-  its TLS port, with a limit on each client's open connections, and an `IngressRoute` sends plain
-  HTTP to its plain listener, which only redirects. While the governance plane has no ready pod,
-  a connection to the console's address fails: nothing else can answer for it over TLS. Without
-  the Secret, a plain Ingress serves the console to a proxy in front that ends TLS.
+  its TLS port, and an `IngressRoute` sends plain HTTP to its plain listener, which only
+  redirects. It bounds a TLS handshake to ten seconds and holds at most a thousand connections.
+  While the governance plane has no ready pod, a connection to the console's address fails:
+  nothing else can answer for it over TLS. Without the Secret, a plain Ingress serves the console
+  to a proxy in front that ends TLS.
 - Application addresses on HTTPS alone (`environments.ingress.httpsOnly`, on by default, Traefik
   only), where TLS ends at the application Ingresses (`environments.ingress.tls`): every Ingress
   the operator makes is served on Traefik's `websecure` entrypoint alone, with a `headers`
@@ -322,9 +323,8 @@ Kubernetes: `>=1.33.0-0`
 | governance.database.secretName | string | `""` | With `cloudnativepg.enabled` false: the secret holding the URL the migrations connect with, as the database's owner. |
 | governance.database.tls | bool | `true` | With `cloudnativepg.enabled` false: encrypt the connection and verify the database's certificate. `false` sends the password and the governance data unencrypted; it is refused with CloudNativePG or together with `caSecretName` (D-30). |
 | governance.host | string | `""` | The public host name of the console. Required; also the host the application generates URLs for. |
-| governance.ingress.annotations | object | `{}` | Annotations for that Ingress. With `tls.secretName` set, the console is Traefik's TCP route and none is made; a `cert-manager.io/cluster-issuer` here is then read as `tls.clusterIssuer`. |
+| governance.ingress.annotations | object | `{}` | Annotations for that Ingress. With `tls.secretName` set, the console is Traefik's TCP route and none is made; a `cert-manager.io/cluster-issuer` here is then read as `tls.clusterIssuer`, and a `cert-manager.io/issuer`, an issuer in `ehos-system`, when neither names one. |
 | governance.ingress.className | string | `"traefik"` | Ingress class, for the Ingress made when TLS ends at a proxy in front. k3s bundles Traefik. |
-| governance.ingress.connectionsPerClient | int | `100` | How many connections one client may hold open to the console at once, at the ingress controller (D-117): the governance plane ends each one's TLS itself. |
 | governance.ingress.enabled | bool | `true` | Expose the console through the ingress controller. Health endpoints are never exposed: they are served on an internal port the Service does not carry (docs/architecture/cross-cutting/properties.md). |
 | governance.ingress.tls.clusterIssuer | string | `""` | The cert-manager ClusterIssuer the chart's Certificate for `governance.host` is issued from, into `secretName`. Empty: the Secret is filled by something else, by hand or by another controller, and the governance plane does not start until it is. |
 | governance.ingress.tls.secretName | string | `""` | The Secret holding the console's certificate and key (`tls.crt`, `tls.key`). Set: the governance plane ends the console's TLS itself (D-117), Traefik passes `governance.host` through to it by SNI, unopened, and plain HTTP to the host is redirected and HTTPS answered with HSTS by the governance plane. The local cluster and `ehosctl` set it. Empty: TLS ends at a proxy in front, which must redirect plain HTTP and send HSTS itself; EHOS cannot tell, and does neither. |

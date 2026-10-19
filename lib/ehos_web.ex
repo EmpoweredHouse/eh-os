@@ -17,7 +17,7 @@ defmodule EhosWeb do
   those modules here.
   """
 
-  use Boundary, deps: [Ehos, Ehos.Cluster], exports: [Endpoint, Health, Telemetry, TLSCertificate]
+  use Boundary, deps: [Ehos, Ehos.Cluster], exports: [Endpoint, Health, Telemetry, TLSCertificate, TLSTransport]
 
   def static_paths, do: ~w(assets images js favicon.ico robots.txt)
 

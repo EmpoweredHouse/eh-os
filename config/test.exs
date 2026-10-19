@@ -92,3 +92,7 @@ config :ehos, Ehos.Telemetry,
   url: "http://store.test:9428",
   password_file: Path.expand("../test/support/telemetry-store-password", __DIR__),
   req_options: [plug: {Req.Test, Ehos.Telemetry.Store}]
+
+# D-117: how long the console's TLS listener waits for a handshake, short enough for a test to see
+# it end.
+config :ehos, EhosWeb.TLSTransport, handshake_timeout: 300

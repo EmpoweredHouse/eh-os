@@ -50,8 +50,9 @@ defmodule Ehos.Cluster.ClosingTest do
     %{credentials: credentials}
   end
 
+  # D-117: the governance plane ends its own TLS, so with it stopped nothing answers for its address.
   test "EHOS is stopped: its address answers with no key set" do
-    assert {:ok, %Req.Response{status: 503}} = request("/.well-known/jwks.json")
+    assert {:error, %Req.TransportError{}} = request("/.well-known/jwks.json", retry: false)
   end
 
   test "a call without a credential is refused before anything is decided" do

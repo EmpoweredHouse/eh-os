@@ -25,11 +25,12 @@ GitHub (`docs/releases.md`).
   administrators' sessions (D-117, #579). The chart asks cert-manager for the console's
   certificate itself, from `governance.ingress.tls.clusterIssuer` or the issuer named in
   `governance.ingress.annotations`, and the governance plane takes up a renewed one without a
-  restart. Its redirect of plain HTTP and its HSTS follow the listener a request came in on, never
-  `X-Forwarded-Proto`. The page for when EHOS is unavailable is gone, with its `unavailablePage`
+  restart, bounds a handshake to ten seconds and holds at most a thousand connections. Its redirect
+  of plain HTTP and its HSTS follow the listener a request came in on, never `X-Forwarded-Proto`. The page for when EHOS is unavailable is gone, with its `unavailablePage`
   values: while the governance plane is down, a connection to the console's address fails rather
-  than answering 503. An installation made before this release is upgraded with an `ehosctl` that
-  hands the console's certificate over to the chart first.
+  than answering 503, and during the upgrade itself for the minute until the new governance pod is
+  ready. An installation made before this release is upgraded with an `ehosctl` that hands the
+  console's certificate over to the chart first.
 
 ## [0.12.0] - 2026-10-19
 

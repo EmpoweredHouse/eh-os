@@ -21,7 +21,9 @@ defmodule EhosWeb.Plugs.ForceSSL do
   def init(opts) do
     %{
       # The console's own host, never the request's, so a redirect cannot be pointed elsewhere.
-      ssl: Plug.SSL.init(hsts: true, host: {EhosWeb.Endpoint, :host, []}),
+      # `exclude: []`: Plug.SSL would otherwise serve `localhost` over plain HTTP, which any pod
+      # reaching the governance plane's Service could name.
+      ssl: Plug.SSL.init(hsts: true, exclude: [], host: {EhosWeb.Endpoint, :host, []}),
       enabled?: Keyword.get(opts, :enabled?, &__MODULE__.enabled?/0)
     }
   end

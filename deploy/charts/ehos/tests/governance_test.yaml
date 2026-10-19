@@ -711,25 +711,11 @@ tests:
             entryPoints: [websecure]
             routes:
               - match: HostSNI(`ehos.example.com`)
-                middlewares:
-                  - name: ehos-governance-connections
                 services:
                   - name: ehos-governance
                     port: https
             tls:
               passthrough: true
-
-  - it: limits the connections one client holds open to the console
-    set:
-      governance.ingress.tls.secretName: ehos-governance-tls
-      governance.ingress.connectionsPerClient: 40
-    documentSelector:
-      path: kind
-      value: MiddlewareTCP
-    asserts:
-      - equal:
-          path: spec.inFlightConn.amount
-          value: 40
 
   - it: sends plain HTTP to the console's host to the governance plane, which redirects it
     set:
@@ -852,6 +838,22 @@ tests:
       - equal:
           path: spec.issuerRef.name
           value: ehos-local-ca
+
+  - it: asks an issuer in EHOS's namespace when the annotation names one
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.annotations:
+        cert-manager.io/issuer: ehos-issuer
+    documentSelector:
+      path: kind
+      value: Certificate
+    asserts:
+      - equal:
+          path: spec.issuerRef
+          value:
+            group: cert-manager.io
+            kind: Issuer
+            name: ehos-issuer
 
   - it: makes no Certificate when no issuer is named, for a Secret filled otherwise
     set:

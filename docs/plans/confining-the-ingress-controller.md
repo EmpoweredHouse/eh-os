@@ -50,7 +50,8 @@ eh-os, with a small ehos-tools part.
   of the Ingress annotation; the Secret keeps its name, `ehos-governance-tls`, which the installer
   waits for.
 - The console's Ingresses give way to a Traefik `IngressRouteTCP` that passes its host through by
-  SNI to the governance plane's TLS port, with a limit on connections per client. On the bundled
+  SNI to the governance plane's TLS port; the governance plane bounds handshakes and connections
+  itself, since behind k3s's load balancer a limit per client at Traefik is one for all. On the bundled
   Traefik, which still reads every namespace, the route lives in `ehos-system`.
 - The page for when EHOS is unavailable goes, since nothing can answer for the console's address
   over TLS but the governance plane: `unavailable.yaml`, its values and tests. P-7's wording, the

@@ -149,11 +149,9 @@ governance:
     # -- Ingress class, for the Ingress made when TLS ends at a proxy in front. k3s bundles Traefik.
     className: traefik
     # -- Annotations for that Ingress. With `tls.secretName` set, the console is Traefik's TCP route
-    # and none is made; a `cert-manager.io/cluster-issuer` here is then read as `tls.clusterIssuer`.
+    # and none is made; a `cert-manager.io/cluster-issuer` here is then read as `tls.clusterIssuer`,
+    # and a `cert-manager.io/issuer`, an issuer in `ehos-system`, when neither names one.
     annotations: {}
-    # -- How many connections one client may hold open to the console at once, at the ingress
-    # controller (D-117): the governance plane ends each one's TLS itself.
-    connectionsPerClient: 100
     tls:
       # -- The Secret holding the console's certificate and key (`tls.crt`, `tls.key`). Set: the
       # governance plane ends the console's TLS itself (D-117), Traefik passes `governance.host`
