@@ -25,16 +25,18 @@ runcmd:
   # a failed check in an item of its own would not stop the next from running the script. A
   # failure here ends the first boot in `status: error`, which `ehosctl server up` reports.
   # A network made in the same apply may not reach the internet yet at first boot: on 8 October
-  # every connection was refused at once for more than 30 s (#237). The script is fetched with
-  # retries until about five minutes have passed (`--retry-max-time` governs; the count only
-  # caps it), each attempt bounded. The install, whose own downloads neither retry nor time out,
+  # every connection was refused at once for more than 30 s (#237). On Oracle the server has no
+  # route out until its reserved address is attached, after it runs (D-124); should attaching it
+  # fail, `up` run again attaches it. So the script is fetched with retries until about fifteen
+  # minutes have passed (`--retry-max-time` governs; the count only caps it), each attempt
+  # bounded. The install, whose own downloads neither retry nor time out,
   # runs up to three times, each for at most ten minutes. A wrong checksum of the script is not
   # retried.
   - - sh
     - -c
     - >-
       set -eu;
-      curl -sSfL --connect-timeout 10 --max-time 60 --retry 100 --retry-delay 5 --retry-max-time 240 --retry-all-errors 'https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh' -o /root/k3s-install.sh;
+      curl -sSfL --connect-timeout 10 --max-time 60 --retry 200 --retry-delay 5 --retry-max-time 900 --retry-all-errors 'https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh' -o /root/k3s-install.sh;
       echo '${k3s_install_sha256}  /root/k3s-install.sh' | sha256sum -c -;
       for attempt in 1 2 3; do
       INSTALL_K3S_VERSION='${k3s_version}' timeout 600 sh /root/k3s-install.sh && break;

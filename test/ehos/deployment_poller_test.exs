@@ -41,6 +41,28 @@ defmodule Ehos.DeploymentPollerTest do
              "the deployments' objects could not be listed: the Kubernetes API did not answer in time"
   end
 
+  test "a pass deletes the secrets' values OpenBao has not deleted yet (#503, #506)" do
+    test = self()
+    stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+
+    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+      case conn.method do
+        "POST" ->
+          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+
+        "DELETE" ->
+          send(test, {:deleted, conn.request_path})
+          Plug.Conn.send_resp(conn, 204, "")
+      end
+    end)
+
+    :ok = Ehos.Secrets.queued(["environments/a/app/key"])
+
+    assert {:ok, []} = Poller.pass()
+    assert_received {:deleted, "/v1/ehos/metadata/environments/a/app/key"}
+    assert Ehos.Repo.all(Ehos.Secrets.Deletion) == []
+  end
+
   test "is started on a governance node when enabled, and not otherwise" do
     previous = Application.get_env(:ehos, Poller)
     on_exit(fn -> Application.put_env(:ehos, Poller, previous) end)

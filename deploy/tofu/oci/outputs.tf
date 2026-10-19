@@ -1,6 +1,6 @@
 output "public_ip" {
-  description = "The server's public address. SSH reaches it as `ubuntu` from the addresses in ssh_from."
-  value       = oci_core_instance.server.public_ip
+  description = "The server's public address, reserved (D-124). SSH reaches it as `ubuntu` from the addresses in ssh_from."
+  value       = oci_core_public_ip.server.ip_address
 }
 
 output "ssh_user" {

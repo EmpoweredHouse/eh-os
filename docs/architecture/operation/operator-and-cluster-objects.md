@@ -94,8 +94,6 @@ environment a pod belongs to.
 
 ## Where what runs falls short
 
-- **An environment's type can still be changed on its object**, though production's data is not
-  dropped for it ([#482](https://github.com/EmpoweredHouse/eh-os/issues/482)).
 - **An environment's own objects, changed by hand, come back only at the next pass**, and no test
   changes them ([#130](https://github.com/EmpoweredHouse/eh-os/issues/130)).
 

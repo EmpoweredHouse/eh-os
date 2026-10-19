@@ -11,6 +11,12 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** a server on Oracle has a reserved public address, which `up --replace` and
+  another availability domain keep and only `down` releases, as AWS's Elastic IP and GCP's static
+  address already were. A server made by an earlier release moves to it on its next `ehosctl
+  server up` with this release's modules. That gives it a new address once, in place, without
+  making the server again. Whatever admits the old address must be told the new one, and the
+  console's host given again with `ehosctl install --host` (D-124).
 - A workload is given `POOL_SIZE`, sized to its database role's connection limit: half the
   runtime role's less two for the serving container (8 with the default 20), so that two copies fit
   while a rollout runs, and the owner's less two for the migration and the seed (3 with the default
@@ -74,6 +80,10 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- Setting a secret through EHOS's API is guarded as the console's page is: a crash inside it is
+  answered 503 `secrets_unavailable`, and its log names only the error's module or kind and where
+  it was, so no crash report carries the value; on the page, a crash in the handler after the
+  setting is told on the page, not reported with the form it was sent (#506).
 - **Breaking:** a pull request's pipeline credential reaches only that pull request's ephemeral
   environment, `<application>-pr-<number>`, not every preview of its application: another
   environment is `not_found` to it, and it makes no environment of another name
