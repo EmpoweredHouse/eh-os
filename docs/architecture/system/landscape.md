@@ -35,8 +35,10 @@ one application at a time, in the dashboard an application may mount.
   what each deployment declared. EHOS asks no running application for them.
 - **How EHOS reads them.** Read raw, and bounded before anything reads them, in number, size, depth,
   the length of every list and the keys of every object; refused with its reasons, with the
-  deployment, when a document is past a bound, not a domain's, or publishes under a name that is not
-  its application's. A well-formed document of another version of the format, such as a future
+  deployment, when a document is past a bound, not JSON, holds a NUL, has no `schema` of the
+  format's form, or, of version 1, is not a domain's, is a second for one domain, fails EHOS's copy
+  of the schema, or is published by a domain other than the application's or under a name that is
+  not its application's. A well-formed document of another version of the format, such as a future
   `graph.v2`, is skipped and the deployment goes on, so a newer eh-os-contract does not stop one by
   its version alone; what was skipped is drawn once the pipeline submits a new deployment, not a
   promotion or a rotation, to an EHOS that reads that version. EHOS keeps only what the format holds
@@ -77,8 +79,12 @@ one application at a time, in the dashboard an application may mount.
 - **Whether a fact crosses.** It draws a subscription whether or not it is granted or delivered;
   delivery is [how a fact crosses a boundary](fact-delivery.md).
 - **A person's name, once written.** A label in a graph document is free text in the client's
-  language and may name a person, its `source` most of all. EHOS keeps the whole of every document
-  as long as the application's manifest versions, which is for good, and erases nothing from them.
+  language and may name a person, its `source` most of all. EHOS keeps every document, as far as
+  the format holds it, as long as the application's manifest versions, which is for good, and
+  erases nothing from them.
+- **A fast read whatever the number of applications.** Each read joins one deployment's documents
+  for every application the reader may see, so its cost grows with their number; a join remembered
+  by the documents' digests is the remedy D-123 leaves for when reads grow slow.
 
 ## Where the detail is
 
