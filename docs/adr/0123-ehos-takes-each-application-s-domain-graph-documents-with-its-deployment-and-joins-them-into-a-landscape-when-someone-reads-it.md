@@ -106,8 +106,9 @@ needs nothing of a running workload, and leaves one copy of each fact.
 - **Who may publish what.** A document is refused, with the deployment, when a domain other than
   the one named as the application publishes, or a name it publishes under does not begin with the
   application's name followed by a dot, the separator of a name's parts: the rule eh-os-contract
-  holds an application to when it starts (`EhOsContract.Auth`), which EHOS holds the document to as
-  it arrives. The dot matters, since one application's name can begin another's (`my` and
+  holds an application to when its contracts compile (the name's first part is its domain's) and
+  when it starts (`EhOsContract.Auth`, only the domain named as the application publishes), which
+  EHOS holds the document to as it arrives. The dot matters, since one application's name can begin another's (`my` and
   `my-shop`): without it, `my` could publish under `my-shop.order_placed.v1`. So a document cannot
   draw its application as the publisher of another's name.
 - **What EHOS keeps of them.** What `graph.v1` holds as EHOS knows it, and nothing else. EHOS keeps a
@@ -133,8 +134,8 @@ needs nothing of a running workload, and leaves one copy of each fact.
   The landscape draws no box and no contract of an application the reader may not see. A name a
   visible application subscribes to is drawn as that application declares it, as coming from
   outside the set when its publisher is hidden. Since a name EHOS keeps begins with its
-  publisher's name and a dot, the reader learns which application publishes it, as the subscribing application's
-  own document already says; the landscape names no other application they may not see. Which
+  publisher's name and a dot, the reader learns which application publishes it, as the subscribing
+  application's own document already says; the landscape names no other application they may not see. Which
   applications a reader may see in an environment is read once per landscape, not once per
   application.
 - **What the picture leaves out, said beside it.** A domain that neither publishes nor subscribes
@@ -221,7 +222,8 @@ None of these exists yet; each is written with the code that builds this decisio
 - a deployment submitted with domain documents keeps them once per digest EHOS computes, without a
   key, kind or value its copy of the schema does not have; one carrying a document past a bound,
   not JSON, holding a NUL, not a domain's, of another `schema`, failing the copy, or publishing
-  under another application's name is refused with its reasons, keeps neither, and is recorded as
+  under a name that does not begin with its application's and a dot (`my` under `my-shop.…`) is
+  refused with its reasons, keeps neither, and is recorded as
   refused; a request past the documents' own limit is answered 413;
 - a test fails when EHOS's copy of `graph.v1.json` differs from the one `eh_os_contract_graph`'s
   version is built against;
