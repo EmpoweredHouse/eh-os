@@ -139,7 +139,8 @@ and logged with who made it; 0.6 removes them. A
 page's `link` to the next one names its `/api/v1` path, whichever path the page was asked at.
 `ehos.credential` and `eh_os_contract.api` carry theirs only in releases. A graph document names
 its own, `eh_os_contract.graph.v1`, and changes only by addition: a reader of `/v1` reads every
-later one by ignoring what it does not know, a key, a kind or a value added since.
+later one by ignoring what it does not know, a key, a kind or a value added since. EHOS skips a
+graph document of another version and keeps the deployment it came with (D-123).
 
 A version is raised when a consumer of the previous one would read the new one wrongly. A
 consumer and a producer work together when what the consumer accepts includes what the producer

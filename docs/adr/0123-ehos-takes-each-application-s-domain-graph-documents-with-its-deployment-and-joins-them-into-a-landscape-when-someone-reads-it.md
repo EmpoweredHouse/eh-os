@@ -102,10 +102,17 @@ needs nothing of a running workload, and leaves one copy of each fact.
   of each of its objects, with at most as many reasons kept as for a manifest
   ([D-38](0038-manifest-schema-and-digest.md)). A document past a bound, not JSON, holding a NUL
   (as a manifest may not, [D-49](0049-unstorable-text-is-refused-where-a-request-enters.md)),
-  not of `"kind": "domain"`, or whose `schema` is not `eh_os_contract.graph.v1` is refused with its
-  reasons, and the deployment with it: neither the documents nor the deployment is kept, and the
-  refusal is recorded as a refused deployment is. `releases.md` names the interface
-  `eh_os_contract.graph/v1` ([interfaces](../releases.md#interfaces)).
+  with no `schema` of the form `eh_os_contract.graph.v<n>`, or of `eh_os_contract.graph.v1` but not
+  of `"kind": "domain"`, is refused with its reasons, and the deployment with it: neither the
+  documents nor the deployment is kept, and the refusal is recorded as a refused deployment is.
+  `releases.md` names the interface `eh_os_contract.graph/v1`
+  ([interfaces](../releases.md#interfaces)).
+- **Another version of the format.** A document whose `schema` names a version other than `v1`, as
+  `eh_os_contract.graph.v2` will, is skipped, not refused: EHOS keeps none of it, and the deployment
+  goes on and keeps the name of each version it skipped. It is still bounded first. A picture is not
+  a reason to stop a deployment, and an application that moves to a newer eh-os-contract would
+  otherwise not deploy to an EHOS released before it. Its box is missing until an EHOS that reads
+  that version is installed.
 - **Who may publish what.** A document is refused, with the deployment, when a domain other than
   the one named as the application publishes, or a name it publishes under does not begin with the
   application's name followed by a dot, the separator of a name's parts: the rule eh-os-contract
@@ -158,8 +165,9 @@ needs nothing of a running workload, and leaves one copy of each fact.
 - **What the picture leaves out, said beside it.** A domain that neither publishes nor subscribes
   has no box, and neither has an application with no `active` deployment there. Beside the
   picture, the console names the applications the reader may see that have no `active` deployment
-  there, those whose `active` deployment sent no documents, and the domains with nothing published
-  or subscribed, so none is mistaken for another.
+  there, those whose `active` deployment sent no documents, those whose `active` deployment sent
+  documents of a version this EHOS does not read, with the version, and the domains with nothing
+  published or subscribed, so none is mistaken for another.
 - **How it is drawn.** The console's page draws it with `eh_os_contract_graph`'s canvas. EHOS
   depends on that package by a released version, as it depends on `ehos_design`, and serves its
   script under its own content security policy, which the package is built for
@@ -190,6 +198,12 @@ applications and is bounded by nothing else.
   mounting eh-os-contract's web package or deciding who may read its JSON API.
 - Good, because the console and an application's dashboard draw with one component, so the two
   pictures of a domain never differ.
+- Good, because an application on a newer eh-os-contract deploys to an older EHOS: a document of a
+  version EHOS does not read is skipped, not a reason to refuse the deployment.
+- Bad, because such an application has no box until an EHOS that reads its version is installed,
+  and what a newer `graph.v1` adds is dropped until EHOS's copy of the schema and its
+  `eh_os_contract_graph` are raised, in a release of EHOS. Mitigation: the console names, beside the
+  picture, the applications whose documents it does not read, with their version.
 - Bad, because the pipeline has work to do: the application template's workflow and `ehosctl`'s
   deployment write and send the documents, in ehos-tools. Until an application has an `active`
   deployment from a pipeline that does, it has no box. Mitigation: the console names, beside the
@@ -240,11 +254,13 @@ applications and is bounded by nothing else.
 None of these exists yet; each is written with the code that builds this decision:
 
 - a deployment submitted with domain documents keeps them once per digest EHOS computes, without a
-  key, kind or value its copy of the schema does not have; one carrying a document past a bound,
-  not JSON, holding a NUL, not a domain's, of another `schema`, failing the copy, or publishing
-  under a name that does not begin with its application's and a dot (`my` under `my-shop.…`) is
-  refused with its reasons, keeps neither, and is recorded as
-  refused; a request past the documents' own limit is answered 413;
+  key, kind or value its copy of the schema does not have; one carrying a document past a bound, not
+  JSON, holding a NUL, with no `schema` of the format's, not a domain's, failing the copy, or
+  publishing under a name that does not begin with its application's and a dot (`my` under
+  `my-shop.…`) is refused with its reasons, keeps neither, and is recorded as refused; a request
+  past the documents' own limit is answered 413;
+- a deployment carrying a document of `eh_os_contract.graph.v2` is kept without it, names the
+  version it skipped, and its application is named beside the picture with that version;
 - a test fails when EHOS's copy of `graph.v1.json` differs from the one `eh_os_contract_graph`'s
   version is built against;
 - the worst document the bounds let through is timed, its reasons included;
