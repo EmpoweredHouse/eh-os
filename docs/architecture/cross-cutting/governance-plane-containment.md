@@ -15,7 +15,7 @@ boundary](governance-plane-trust.md)). Containing it means that what it writes c
 a workload that is given an application's secrets and data, and that what it writes to the cluster
 and to its record leaves a trace it cannot rewrite. D-104 left this to a record of its own; none is
 written. The plan its badge links names it as a follow-up, with no step of its own, and of it only
-the closed way out runs today.
+the narrowed way out runs today.
 
 ## What it would take
 
@@ -39,8 +39,9 @@ Each piece closes one path, and only together do they contain it:
   ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569), [G-21](../../ADR.md#g-21)).
 - **The cluster's own audit log**, kept where the governance plane cannot write, so its writes to
   EHOS's objects are seen ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
-- **A way out closed**, built: its pods reach only what they use, and the internet only through a
-  proxy that admits GitHub's token host ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+- **A way out narrowed**, built: its pods reach only what they use, and the internet only through
+  a proxy that admits GitHub's token host, leaving the mail relay's port, GitHub's API behind that
+  host's front end ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)) and DNS ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
 
 ## What it would still leave
 
@@ -60,8 +61,8 @@ Each piece closes one path, and only together do they contain it:
   ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560),
   [#624](https://github.com/EmpoweredHouse/eh-os/issues/624)).
 - **Every log**, which it reads by design.
-- **Mail from EHOS's address**, since the mail server is something it uses: to any recipient, the
-  one way out its network rule leaves, seen in the relay's own log.
+- **Mail from EHOS's address**, since the mail server is something it uses: to any recipient,
+  seen in the relay's own log.
 - **What the others reach.** The operator, the controllers that read every secret in the cluster,
   and the installation administrator are untouched by all of the above
   ([its trust boundary](governance-plane-trust.md#others-who-reach-as-far)).

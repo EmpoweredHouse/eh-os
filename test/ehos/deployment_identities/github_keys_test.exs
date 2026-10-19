@@ -193,7 +193,9 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
   test "a proxy is host:port, or EHOS does not start" do
     assert [
              connect_options: [
-               proxy: {:http, "t-egress-proxy.ehos-system.svc.cluster.local", 3128, []}
+               proxy:
+                 {:http, "t-egress-proxy.ehos-system.svc.cluster.local", 3128,
+                  [timeout: 5_000, tunnel_timeout: 5_000]}
              ]
            ] =
              GitHubKeys.proxy_options("t-egress-proxy.ehos-system.svc.cluster.local:3128")

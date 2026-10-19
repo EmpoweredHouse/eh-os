@@ -928,10 +928,11 @@ refuses the API server's.
 {{- end -}}
 
 {{- /*
-D-125: every public address, as one NetworkPolicy peer: everything but the private ranges, the
-shared range carriers use, loopback, link-local (the cloud's metadata service, 169.254.169.254,
-among it) and the ranges reserved for documentation and multicast. The cluster's pods and Services
-are in the private ranges on every installation EHOS makes.
+D-125: every public IPv4 address, as one NetworkPolicy peer: everything but the private ranges,
+the shared range carriers use, loopback, link-local (the cloud's metadata service, 169.254.169.254,
+among it), the protocol and benchmarking ranges, the ranges reserved for documentation, and
+multicast and above. The cluster's pods and Services are in the private ranges on every
+installation EHOS makes. No IPv6 address is admitted at all.
 */ -}}
 {{- define "ehos.publicAddresses" -}}
 - ipBlock:
@@ -944,8 +945,11 @@ are in the private ranges on every installation EHOS makes.
       - 169.254.0.0/16
       - 172.16.0.0/12
       - 192.0.0.0/24
+      - 192.0.2.0/24
       - 192.168.0.0/16
       - 198.18.0.0/15
+      - 198.51.100.0/24
+      - 203.0.113.0/24
       - 224.0.0.0/3
 {{- end -}}
 
@@ -962,7 +966,8 @@ are in the private ranges on every installation EHOS makes.
 D-125: Squid's configuration. It admits CONNECT to port 443 of the hosts named, matched by name
 with no reverse lookup (`-n`), so an address written as a number is refused; and refuses every
 other request, plain HTTP among them. It caches nothing, writes its log to standard output and
-keeps its pid in /tmp, on a read-only root.
+keeps its pid in /tmp, on a read-only root. Its file descriptors are capped: Squid sizes its tables
+from the container's limit, a million on k3s, which alone would fill its memory limit.
 */ -}}
 {{- define "ehos.egressProxyConfig" -}}
 http_port 3128
@@ -979,5 +984,6 @@ cache_log stdio:/dev/stderr
 pid_filename /tmp/squid.pid
 coredump_dir /tmp
 pinger_enable off
+max_filedescriptors 4096
 shutdown_lifetime 1 seconds
 {{- end -}}

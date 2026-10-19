@@ -41,8 +41,10 @@ This page states both halves, and what would contain it, which is only an idea.
   [README](../../../deploy/charts/ehos/README.md)).
 - **A network rule of its own.** Its pods reach the cluster's DNS and API, its database, OpenBao,
   the log store and the mail relay's port, and the internet only through a proxy that admits GitHub's
-  token host; not another namespace's pods, the node or the cloud's metadata service. Mail through
-  the relay is the way out that is left, and the relay keeps its own log of it
+  token host; not another namespace's pods, the node or the cloud's metadata service. What it
+  leaves open: the mail relay's port, to every public address unless the relay's are given;
+  GitHub's API, behind the token host's front end
+  ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); and the cluster's DNS
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
 
 ## What no interface returns

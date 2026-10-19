@@ -42,7 +42,11 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     with [host, port] <- String.split(address, ":"),
          true <- host != "",
          {port, ""} when port in 1..65_535 <- Integer.parse(port) do
-      [connect_options: [proxy: {:http, host, port, []}]]
+      [
+        connect_options: [
+          proxy: {:http, host, port, [timeout: @timeout_ms, tunnel_timeout: @timeout_ms]}
+        ]
+      ]
     else
       _not_an_address ->
         raise ArgumentError, "EHOS_EGRESS_PROXY must be host:port, not #{inspect(address)}"

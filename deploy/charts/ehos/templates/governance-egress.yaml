@@ -15,7 +15,8 @@ the components it calls admit it on their own side.
 {{- $egress := $governance.egress | default dict -}}
 {{- $proxyValues := $egress.proxy | default dict -}}
 {{- $proxy := include "ehos.egressProxy" . -}}
-{{- $image := include "ehos.pinnedImage" (dict "name" "governance.egress.proxy.imageName (`helm upgrade --reuse-values` from a release before D-125 leaves it unset: pass the chart's values)" "image" $proxyValues.imageName) -}}
+{{- $given := required "governance.egress.proxy.imageName is required (`helm upgrade --reuse-values` from a release before D-125 leaves it unset: pass the chart's values)" $proxyValues.imageName -}}
+{{- $image := include "ehos.pinnedImage" (dict "name" "governance.egress.proxy.imageName" "image" $given) -}}
 {{- $hosts := required "governance.egress.proxy.allowedHosts is required (`helm upgrade --reuse-values` from a release before D-125 leaves it unset: pass the chart's values)" $proxyValues.allowedHosts -}}
 {{- range $hosts }}
 {{- if not (regexMatch "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" .) }}
@@ -85,7 +86,8 @@ spec:
           protocol: TCP
     {{- if $smtp.host }}
     # The SMTP relay, which the mail client reaches directly: it has no proxy option. By its
-    # addresses where they are given, else every public address on its port alone.
+    # addresses where they are given, else every public address on its port alone, so a relay on
+    # a private address, in the cluster or beside it, needs its addresses given.
     - to:
         {{- if $smtpCidrs }}
         {{- range $smtpCidrs }}
@@ -124,7 +126,7 @@ metadata:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: egress-proxy
 spec:
-  replicas: {{ $proxyValues.replicas | default 1 }}
+  replicas: {{ if hasKey $proxyValues "replicas" }}{{ $proxyValues.replicas }}{{ else }}1{{ end }}
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "egress-proxy") | nindent 6 }}
@@ -154,9 +156,11 @@ spec:
           readinessProbe:
             tcpSocket:
               port: proxy
+            timeoutSeconds: 5
           livenessProbe:
             tcpSocket:
               port: proxy
+            timeoutSeconds: 5
           resources:
             {{- toYaml $proxyValues.resources | nindent 12 }}
           securityContext:

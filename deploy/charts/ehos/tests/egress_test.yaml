@@ -117,8 +117,11 @@ tests:
                     - 169.254.0.0/16
                     - 172.16.0.0/12
                     - 192.0.0.0/24
+                    - 192.0.2.0/24
                     - 192.168.0.0/16
                     - 198.18.0.0/15
+                    - 198.51.100.0/24
+                    - 203.0.113.0/24
                     - 224.0.0.0/3
             ports:
               - port: 587
@@ -277,3 +280,23 @@ tests:
       - contains:
           path: spec.egress[1].to[0].ipBlock.except
           content: 169.254.0.0/16
+
+  - it: runs no proxy when it is given no replicas
+    set:
+      governance.egress.proxy.replicas: 0
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 0
+
+  - it: caps Squid's file descriptors, which it would otherwise size from the container's limit
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^max_filedescriptors 4096$"

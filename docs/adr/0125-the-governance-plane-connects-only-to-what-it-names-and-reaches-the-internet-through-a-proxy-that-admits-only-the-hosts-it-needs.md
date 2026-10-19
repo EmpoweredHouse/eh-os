@@ -74,9 +74,10 @@ What makes this a decision rather than a rule to add:
 ## Decision outcome
 
 Proposed: **"The same NetworkPolicy, and HTTPS only through a proxy in `ehos-system` that admits
-named hosts"**, because it is the only option that leaves mail, which a relay logs, as the one way
-out, without a component that reaches beyond its own pod or a change to the cluster's network.
-Option 1 leaves HTTPS open to every public host, the easiest way out and one no one sees. Option 4
+named hosts"**, because it is the only option that closes HTTPS to every host but the ones named,
+without a component that reaches beyond its own pod or a change to the cluster's network. It does
+not close every way out: the SMTP port, GitHub's front end and DNS stay (Consequences). Option 1
+leaves HTTPS open to every public host, the easiest way out and one no one sees. Option 4
 adds a controller that writes NetworkPolicies across the cluster, kept for a name's TTL and admitting
 every host that shares an address with it. Option 5 replaces the network k3s brings.
 
@@ -84,16 +85,19 @@ every host that shares an address with it. Option 5 replaces the network k3s bri
   egress only, and admits: the cluster's DNS; the API server's own addresses
   (`ehos.apiServerEgress`); the governance database, OpenBao and the log store, each by its pods'
   labels and its port; the proxy, by its pods' labels, on 3128; and the SMTP relay's port, to the
-  addresses in `governance.egress.smtp.cidrs`, or, when that is empty, to every public address:
-  `0.0.0.0/0` except the private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), the
-  shared range (`100.64.0.0/10`), loopback and link-local (`169.254.0.0/16`). With no relay set,
-  no SMTP rule is made. Nothing else; in particular no port 443 outside the cluster.
+  addresses in `governance.egress.smtp.cidrs`, or, when that is empty, to every public IPv4
+  address: `0.0.0.0/0` except the private ranges (`10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`), the shared range (`100.64.0.0/10`), loopback, link-local (`169.254.0.0/16`),
+  the reserved and documentation ranges and multicast. A relay on a private address therefore needs
+  its addresses given. With no relay set, no SMTP rule is made. Nothing else, and no IPv6 address;
+  in particular no port 443 outside the cluster.
 - **The proxy.** Squid, from Canonical's `ubuntu/squid` image on Ubuntu 24.04 LTS, pinned by
   digest, one replica in `ehos-system`. It admits `CONNECT` to port 443 of the hosts in
   `governance.egress.proxy.allowedHosts`, `token.actions.githubusercontent.com` by default, matched
   by name with no reverse lookup, so an address written as a number is refused; it refuses every
-  other request, plain HTTP among them. It caches nothing, writes its log to standard output, runs
-  as an unprivileged user on a read-only root, and has no service account token. Its own
+  other request, plain HTTP among them. It caches nothing, writes its log to standard output, caps
+  its file descriptors at 4096 (Squid sizes its tables from the container's limit, a million on
+  k3s), runs as an unprivileged user on a read-only root, and has no service account token. Its own
   NetworkPolicy admits only the governance plane's pods, on 3128, and lets it reach the cluster's
   DNS and port 443 of public addresses, the same ranges excepted.
 - **The governance plane uses it.** The chart gives the governance plane `EHOS_EGRESS_PROXY`, the
@@ -105,17 +109,28 @@ every host that shares an address with it. Option 5 replaces the network k3s bri
 
 ### Consequences
 
-- Good, because a flaw in the governance plane can no longer open a connection to a host of its
-  own, nor read the cloud's metadata, nor reach the kubelet or another namespace's pods: what it
-  sends out goes through a relay that logs it, or to GitHub's token host.
+- Good, because a flaw in the governance plane can no longer reach the cloud's metadata, the
+  kubelet or another namespace's pods, nor any host over HTTPS but the ones named.
 - Good, because the hosts the governance plane may reach on the internet are written in one value,
   and the proxy's log says every one it reached.
 - Bad, because the SMTP port stays open to every public address unless an installation lists its
-  relay's, so a flaw can still speak SMTP to a server of its own. Mitigated by naming the value in
-  the chart's README and INSTALLING.md; a relay without fixed addresses cannot be narrowed further.
-- Bad, because GitHub's token host shares its addresses with the rest of GitHub's front end, and the
-  proxy checks the name in `CONNECT`, not the name inside the tunnel's TLS. Whoever runs code in the
-  governance plane can therefore reach other GitHub services through it, a channel GitHub logs.
+  relay's, so a flaw can still open a connection to a server of its own on that port, which no
+  relay sees. Mitigated by naming the value in the chart's README and INSTALLING.md; a relay
+  without fixed addresses, such as Google's, cannot be narrowed further.
+- Bad, because GitHub's token host shares its front end with the rest of GitHub, and the proxy
+  checks the name in `CONNECT`, not the name inside the tunnel's TLS: whoever runs code in the
+  governance plane can reach GitHub's API through it, with a token of their own, and write what it
+  reads to a repository they control. Closing it takes a proxy that checks the TLS server name,
+  which Canonical's Squid, built with GnuTLS, cannot
+  ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)).
+- Bad, because the cluster's DNS forwards to the internet's, so a name under a domain of the
+  attacker's carries a little data out with every lookup. It is slow, and closing it would take a
+  resolver that answers only the cluster's names, which every pod needs to reach the API's.
+- Bad, because a rendering of the chart without a cluster to read (`helm template`, a GitOps
+  controller) cannot read the API server's addresses and falls back to `dataResources.apiServer`,
+  whose default admits port 6443 of every address; an installation that renders so sets it.
+- Bad, because, as for every NetworkPolicy, a new pod's first instant is not yet under the rule
+  ([G-23](../ADR.md#g-23)).
 - Bad, because a new outbound call the governance plane needs, a second identity provider or an
   HTTP mail API, is refused until its host is added to the value, and fails on a server while it
   works on a workstation.
@@ -132,12 +147,13 @@ every host that shares an address with it. Option 5 replaces the network k3s bri
 
 - **`test/cluster/governance_egress_test.exs`**: from a governance pod, a connection to a public
   address on 443 and on another port, to `169.254.169.254:80`, to the node's kubelet and to a pod in
-  an environment is refused; to the governance database, OpenBao, the log store and the API server
-  it is made; through the proxy, `token.actions.githubusercontent.com` answers and `example.com` is
-  refused, as is a `CONNECT` to an address written as a number.
+  another namespace (the ingress controller's) is refused; to the governance database, OpenBao, the
+  log store and the API server it is made; through the proxy, `token.actions.githubusercontent.com`
+  answers and `example.com` is refused with Squid's 403, as is a `CONNECT` to an address written as
+  a number.
 - **The chart's tests** (`deploy/charts/ehos/tests/egress_test.yaml`): the rule's peers and ports, the
-  SMTP rule by `cidrs` or by public ranges and none without a relay, the proxy's configuration from
-  `allowedHosts`, its image pinned by digest.
+  SMTP rule by `cidrs` or by public ranges, the proxy's configuration from `allowedHosts`, its cap
+  on file descriptors, its image pinned by digest.
 - **`Ehos.DeploymentIdentities.GitHubKeys`**'s tests: the proxy is used when configured and not
   otherwise.
 
@@ -152,8 +168,7 @@ every host that shares an address with it. Option 5 replaces the network k3s bri
 
 ### The same NetworkPolicy, and HTTPS through Squid
 
-- Good, because HTTPS leaves only for the hosts named, and the way out that is left is mail through
-  a relay that logs it.
+- Good, because HTTPS leaves only for the hosts named.
 - Good, because Squid's `dstdomain` and `CONNECT` rules are its own documented settings, in use for
   decades, and Canonical's image runs it unprivileged on a read-only root, tested on 19 October 2026.
 - Bad, because it is one more image, published only on Canonical's `edge` risk.

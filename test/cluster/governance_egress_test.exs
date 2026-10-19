@@ -24,9 +24,23 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
     |> last_line()
   end
 
+  # A pod's address, never empty: a missing pod would make every refusal pass.
   defp pod_ip(ns, selector) do
-    kubectl!(["-n", ns, "get", "pod", "-l", selector, "-o", "jsonpath={.items[0].status.podIP}"])
-    |> last_line()
+    ip =
+      kubectl!([
+        "-n",
+        ns,
+        "get",
+        "pod",
+        "-l",
+        selector,
+        "-o",
+        "jsonpath={.items[0].status.podIP}"
+      ])
+      |> last_line()
+
+    assert ip =~ ~r/^\d+\.\d+\.\d+\.\d+$/, "no pod in #{ns} for #{selector}"
+    ip
   end
 
   describe "what it names" do
@@ -84,13 +98,15 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       outcome =
         case Req.get(url, [retry: false, redirect: false, receive_timeout: 10_000] ++ options) do
           {:ok, %Req.Response{status: status}} -> "status:" <> Integer.to_string(status)
-          {:error, _} -> "refused"
+          {:error, %{reason: {:proxy, {:unexpected_status, status}}}} -> "proxy:" <> Integer.to_string(status)
+          {:error, error} -> "error:" <> inspect(error)
         end
 
       IO.puts(url <> "=" <> outcome)
     end
     """
 
+    # Squid's own refusal, 403, not a failure of DNS or of the proxy, which would also be an error.
     test "GitHub's token host answers, and any other host, or an address as a number, is refused" do
       output = in_governance!(["/app/bin/ehos", "eval", @fetch])
 
@@ -103,8 +119,8 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       assert results["https://token.actions.githubusercontent.com/.well-known/jwks"] ==
                "status:200"
 
-      assert results["https://example.com/"] == "refused"
-      assert results["https://140.82.113.21/"] == "refused"
+      assert results["https://example.com/"] == "proxy:403"
+      assert results["https://140.82.113.21/"] == "proxy:403"
     end
   end
 end
