@@ -34,7 +34,13 @@ without it.
 **Next:** the track's follow-ups, each a small pull request. Step 12's review left five, now
 merged: #605 and #606 in #610, #607 in #613, #612 in #618, #614 in #626. Open: #602 (`graph.v1` in
 EHOS's console, a proposed record first), #621 (the deployment poller killed mid-pass when
-stopped), and the security ones. `ehos-dev` 0.5.1, whose architecture skill knows the lines are
+stopped), and the security ones. Of those, six are merged: #559 in #629, #553 in #643, #554
+in #645, #584 in #627, #578 in #628, #586 in #641; #583 is in #669. Two records wait for the user:
+D-117 in #636 (for #579) and D-118 in #646 (closes #576, its template half
+EmpoweredHouse/ehos-tools#286). The rest wait for the user to start them: in the cluster #582,
+the implementation of #579, #577, and #560 with #562; personal data, #570 and #574, each a record
+first; containing the governance plane, #513, #569 with #571, and #561, perhaps a stage of its
+own; and #575, #563, #555. `ehos-dev` 0.5.1, whose architecture skill knows the lines are
 generated, is tagged and named by all three repositories (#616). Step 11 (#598) ends with the first
 record written with `ehos-dev:architecture`. Step 10, the reading test, needs two readers who were
 not in the room, one of them not technical, whom the user brings.
