@@ -195,6 +195,15 @@ only names that start with its application's name and a dash, `ledger-pr-12` for
 (`name_not_its_own` otherwise): whether a name is taken then tells it only of its own
 application's.
 
+**A pull request's run reaches its own preview alone**
+([D-121](adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md)). When the token's `ref` is `refs/pull/<n>/merge`, the credential names one
+environment, `ehos_environment`: `<application>-pr-<n>`, `ledger-pr-12` for pull request 12. On
+every route above it reaches that environment alone. Any other is no environment to it
+(`not_found`), and it makes no environment of another name (`name_not_its_own`). A run of any
+other ref, a push to `main` or a run started by hand, names none and reaches the application's
+ephemeral environments, to clean them up, for example. The exchange's record says which one a
+credential reaches, as `reaches`.
+
 **Two locks.** The router admits it on those routes alone. On them, `Ehos.Authority` allows a
 deployment identity only `ehos.application.deploy`, and `ehos.application.register` for a first
 deployment's authority (D-52), only on its application and in its application's ephemeral

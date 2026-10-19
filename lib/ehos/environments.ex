@@ -236,6 +236,12 @@ defmodule Ehos.Environments do
 
   # D-110: a pipeline names what it makes `<application>-…`, so whether a name is taken tells it
   # only of its own application's names, never another's or production's.
+  # D-121: a pull request's credential names only its own preview.
+  defp named_for(%Scope{deployment_identity: %{environment: pinned}}, _application, name)
+       when is_binary(pinned) do
+    if name == pinned, do: :ok, else: {:error, :name_not_its_own}
+  end
+
   defp named_for(%Scope{deployment_identity: %{}}, application, name) when is_binary(name) do
     if String.starts_with?(name, application.name <> "-"),
       do: :ok,
@@ -965,10 +971,14 @@ defmodule Ehos.Environments do
   (D-110). Nil otherwise. It decides no capability.
   """
   @spec visible_named(Scope.t() | nil, term()) :: Environment.t() | nil
-  def visible_named(%Scope{deployment_identity: %{application_id: app}}, name) do
+  def visible_named(%Scope{deployment_identity: %{application_id: app} = identity}, name) do
     case get_environment_by_name(name) do
-      %Environment{type: :ephemeral, application_id: ^app} = environment -> environment
-      _other -> nil
+      %Environment{type: :ephemeral, application_id: ^app} = environment ->
+        # D-121: a pull request's credential sees its own preview alone.
+        if identity.environment in [nil, environment.name], do: environment
+
+      _other ->
+        nil
     end
   end
 

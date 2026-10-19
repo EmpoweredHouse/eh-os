@@ -55,6 +55,10 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
     # The person a credential of the identity acts for, set when a call is admitted, never stored.
     field :on_behalf_of, :any, virtual: true
 
+    # D-121: the one ephemeral environment a pull request's credential reaches, by name, set when a
+    # call is admitted from the credential; nil for a credential of any other ref.
+    field :environment, :string, virtual: true
+
     timestamps(type: :utc_datetime, updated_at: false)
   end
 

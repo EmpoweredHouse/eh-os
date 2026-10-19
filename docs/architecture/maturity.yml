@@ -256,7 +256,7 @@ concepts:
     area: operation
     title: A deployment's own identity
     badge: building
-    records: [D-110, D-114]
+    records: [D-110, D-114, D-121]
     plans: [stage-8-environments-and-promotion.md]
   deployment-lifecycle:
     area: operation

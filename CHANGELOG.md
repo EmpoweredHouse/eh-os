@@ -54,6 +54,10 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- A pull request's pipeline credential reaches only that pull request's ephemeral environment,
+  `<application>-pr-<number>`, not every preview of its application: another environment is
+  `not_found` to it, and it makes no environment of another name (`name_not_its_own`). A run of a
+  branch or one started by hand reaches the application's previews as before (D-121, #597).
 - Every application's public address answers on HTTPS alone where TLS ends at its Ingress
   (`environments.ingress.tls`, which the installer sets): plain HTTP to it, or to any name under
   `governance.host`, is redirected to HTTPS (301, or 308 for any method but GET), and every answer

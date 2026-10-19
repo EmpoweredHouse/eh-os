@@ -184,7 +184,7 @@ defmodule Ehos.DeploymentIdentities do
           {:error, :revoked, %{identity | on_behalf_of: person}}
 
         true ->
-          {:ok, %{identity | on_behalf_of: person}}
+          {:ok, %{identity | on_behalf_of: person, environment: pinned(claims)}}
       end
     else
       _none -> :not_an_identity
@@ -192,6 +192,10 @@ defmodule Ehos.DeploymentIdentities do
   end
 
   def admitted(_claims), do: :not_an_identity
+
+  # D-121: the environment a pull request's credential is held to.
+  defp pinned(%{"ehos_environment" => name}) when is_binary(name), do: name
+  defp pinned(_claims), do: nil
 
   # The identity, and in the same query the person it acts for while they are not disabled and the
   # GitHub account the credential names is still linked to them; nil for the person otherwise.
