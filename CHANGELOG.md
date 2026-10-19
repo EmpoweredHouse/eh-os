@@ -11,6 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- A form whose capability is taken while it is open, an environment's resource or a resource's
+  class, goes back to its page instead of being refused at each submit. The new environment's form
+  reads the templates, and which is the default, each time it opens. A form's address opened by
+  someone it is not offered to takes them to the page's own (#688).
 - A decided promotion's review, in the console and `GET /api/v1/promotions/:id`, said an
   approved one changed no one's authority, compared with the version it had itself put in force.
   `authority`, `diff` and `described` are now against the version in force when it was asked for,
