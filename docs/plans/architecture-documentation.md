@@ -38,8 +38,9 @@ half in EmpoweredHouse/eh-os-contract#371; building it is #674. Open: #621 (the 
 stopped), and the security ones. Of those, six are merged: #559 in #629, #553 in #643, #554
 in #645, #584 in #627, #578 in #628, #586 in #641, #583 in #669, and #576 in #646 with D-118
 accepted (its template half, EmpoweredHouse/ehos-tools#286, is open). D-117 (for #579) is
-accepted, in #636. The rest wait for the user to start them: in the cluster #582, the
-implementation of #579 after D-117, #577, and #560 with #562; personal data, #570 and #574, each a record
+accepted, in #636. Phase 1, in the cluster, is started: #582 is in #694 with D-125 proposed;
+then the implementation of #579 after D-117, #577, and #560 with #562. The rest wait for the
+user to start them: personal data, #570 and #574, each a record
 first; containing the governance plane, #513, #569 with #571, and #561, perhaps a stage of its
 own; and #575, #563, #555. `ehos-dev` 0.5.1, whose architecture skill knows the lines are
 generated, is tagged and named by all three repositories (#616). Step 11 (#598) is done: D-123 is
