@@ -290,8 +290,10 @@ defmodule EhosWeb.AgreementControllerTest do
   # D-98, #654: another application's preview holds nothing of this one, so it is answered as an
   # environment that is none, as the console never offers it.
   test "another application's preview is none of this one's, for its sign-in and its people", c do
-    submit_manifest!(c.administrator, v2("ledger"))
+    # taxvision before ledger, the order every other async test registers them in: two
+    # transactions taking the two names in opposite orders deadlock on their unique index.
     taxvision = submit_manifest!(c.administrator).application_id
+    submit_manifest!(c.administrator, v2("ledger"))
 
     {:ok, template} = Templates.create(c.admin, %{"name" => "sandbox"})
     preview = environment_fixture()
