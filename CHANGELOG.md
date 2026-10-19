@@ -9,8 +9,16 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-10-19
+
 ### Changed
 
+- **Breaking:** a server on Oracle has a reserved public address, which `up --replace` and
+  another availability domain keep and only `down` releases, as AWS's Elastic IP and GCP's static
+  address already were. A server made by an earlier release moves to it on its next `ehosctl
+  server up` with this release's modules. That gives it a new address once, in place, without
+  making the server again. Whatever admits the old address must be told the new one, and the
+  console's host given again with `ehosctl install --host` (D-124).
 - A workload is given `POOL_SIZE`, sized to its database role's connection limit: half the
   runtime role's less two for the serving container (8 with the default 20), so that two copies fit
   while a rollout runs, and the owner's less two for the migration and the seed (3 with the default
@@ -49,6 +57,12 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- Removing an ephemeral environment stops a binding's grants Jobs still running before anything
+  else, so they hold no CPU the reclaim Job needs on a full node; what the removal waits for is
+  written to its `EhosDeployment` as a `Removed` condition, seen with `kubectl describe`, besides
+  the operator's log; a step that waits on the workload's Deployment or a Job is taken once it has
+  moved, rather than at the next periodic pass; and in an environment only the operator and its
+  workloads' controllers may mark a pod `app.kubernetes.io/component=workload` or unmark it (#652).
 - Removing an ephemeral environment whose data is dropped never finished on a node with no CPU to
   spare: the operator started the reclaim Job beside the application, which held the CPU the Job
   waited for. The application now stops first, and the Job starts once none of its pods is left
@@ -72,6 +86,12 @@ GitHub (`docs/releases.md`).
   answered 503 `secrets_unavailable`, and its log names only the error's module or kind and where
   it was, so no crash report carries the value; on the page, a crash in the handler after the
   setting is told on the page, not reported with the form it was sent (#506).
+- Each PostgreSQL instance's pods reach only their own instance's: `trial`, where candidates'
+  databases live, no longer reaches `shared`'s on 5432 or 8000 (D-108, #523). An upgrade narrows
+  the earlier namespace-wide rule, `ehos-data-same-namespace`, in place. An instance removed from
+  `dataResources.postgres` before this release, or made by hand in the data namespace, gets no
+  rule of its own, so its replicas no longer reach each other: give it one like
+  `ehos-data-same-instance-<name>`.
 - **Breaking:** another application's ephemeral environment is no environment of this one's
   wherever it is named, as it is where environments are listed (D-98, #654): a role binding for an
   application there is refused, by name as a name that is none and by id `not_its_environment`

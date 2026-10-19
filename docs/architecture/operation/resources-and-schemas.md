@@ -63,7 +63,9 @@ address at start ([what a workload is given at start](../application/given-at-st
 - **Privileges.** Each role reaches only its own schema. Every application on a resource shares one
   database, and an instance's superuser is off.
 - **The network.** A workload reaches only the instance its application is bound to, on its database
-  port, by a rule the operator writes for it.
+  port, by a rule the operator writes for it. An instance's own pods reach no other instance's, so
+  `trial`, where candidates' databases live, does not reach `shared`, production's
+  ([#523](https://github.com/EmpoweredHouse/eh-os/issues/523)).
 - **Encryption.** A connection is only over TLS, verified against the installation's data
   certificate authority ([certificates](certificates.md)).
 
@@ -90,9 +92,6 @@ A person has no governed way in to look at an application's data; one is
 - **An instance's connections are not counted.** Each role has a connection limit, and nothing adds
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)).
-- **`trial`'s pods can reach `shared`'s** inside the data's namespace, so the line between
-  production and non-production holds there by credentials alone
-  ([#523](https://github.com/EmpoweredHouse/eh-os/issues/523)).
 - **Only CloudNativePG.** A database the company already runs cannot be registered as a resource.
 
 ## Where the detail is

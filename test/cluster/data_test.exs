@@ -12,13 +12,16 @@ defmodule Ehos.Cluster.DataTest do
   @instance "shared"
 
   setup_all do
-    await("#{@instance} was not healthy", 120, fn ->
-      phase =
-        kubectl!(["-n", @data, "get", "cluster", @instance, "-o", "jsonpath={.status.phase}"])
-        |> last_line()
+    # trial too: the test of the line between the two instances runs in it.
+    for instance <- [@instance, "trial"] do
+      await("#{instance} was not healthy", 120, fn ->
+        phase =
+          kubectl!(["-n", @data, "get", "cluster", instance, "-o", "jsonpath={.status.phase}"])
+          |> last_line()
 
-      phase == "Cluster in healthy state"
-    end)
+        phase == "Cluster in healthy state"
+      end)
+    end
 
     :ok
   end
@@ -112,6 +115,42 @@ defmodule Ehos.Cluster.DataTest do
 
     assert probe(environment, target, 5432, dir) =~ "reached"
     assert probe(other, target, 5432, dir) =~ "blocked"
+  end
+
+  # #523, D-108: trial, where candidates' databases live, reaches no pod of shared, production's.
+  # Its pod reaching its own address is the control, that the probe and the server work: it stays
+  # inside the pod, where no network rule applies. Each instance here has one pod, so a rule's
+  # replication between two is shown by the chart's tests alone.
+  test "trial's pod reaches no pod of shared on 5432" do
+    ip = fn pod ->
+      kubectl!(["-n", @data, "get", "pod", pod, "-o", "jsonpath={.status.podIP}"]) |> last_line()
+    end
+
+    # pg_isready exits 0 when a server accepts connections, 2 when nothing answers in time.
+    ready = fn target ->
+      {_output, status} =
+        kubectl([
+          "-n",
+          @data,
+          "exec",
+          "trial-1",
+          "-c",
+          "postgres",
+          "--",
+          "pg_isready",
+          "-h",
+          target,
+          "-p",
+          "5432",
+          "-t",
+          "5"
+        ])
+
+      status
+    end
+
+    assert ready.(ip.("trial-1")) == 0
+    assert ready.(ip.("#{@instance}-1")) == 2
   end
 
   # D-54, D-55: ehos-data admits a namespace labelled as the operator's, so nobody else, a

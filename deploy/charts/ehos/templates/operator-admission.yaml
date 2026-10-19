@@ -383,7 +383,9 @@ spec:
 # impersonate those accounts is the cluster's administrator, whom nothing here bounds. A pod's
 # labels can also be written through its status, which every account that may update a pod's status
 # could otherwise do. app.kubernetes.io/managed-by counts only as ehos-operator, the one value the
-# collector trusts: a chart's own value there is not the operator's to guard. Unlike the policies
+# collector trusts, and app.kubernetes.io/component only as workload, by which the stop step before
+# a removal finds a workload's pods (#652): a chart's own value there is not the operator's to
+# guard. Unlike the policies
 # above, this one has nothing to refuse outside an environment, so it is matched only there, and the
 # kubelets' status updates elsewhere never reach it.
 {{- $labelsPolicy := include "ehos.name" (dict "context" . "component" "environment-labels") }}
@@ -420,8 +422,15 @@ spec:
         namespaceObject.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
     - name: keys
       expression: >-
-        ['app.kubernetes.io/managed-by', 'ehos.empowered.house/application',
-         'ehos.empowered.house/environment', 'ehos.empowered.house/image']
+        ['app.kubernetes.io/managed-by', 'app.kubernetes.io/component',
+         'ehos.empowered.house/application', 'ehos.empowered.house/environment',
+         'ehos.empowered.house/image']
+    # Common keys a chart sets too, guarded by the operator's value alone: managed-by, which the
+    # collector trusts, and component, by which the stop step before a removal finds a workload's
+    # pods (#652).
+    - name: byValue
+      expression: >-
+        {'app.kubernetes.io/managed-by': 'ehos-operator', 'app.kubernetes.io/component': 'workload'}
     # The labels a pod made from the object carries: the pod's own, or its template's.
     - name: labels
       expression: >-
@@ -440,10 +449,10 @@ spec:
       expression: >-
         request.operation == 'CREATE' ?
           variables.keys.exists(k, k in variables.labels &&
-            (k != 'app.kubernetes.io/managed-by' || variables.labels[k] == 'ehos-operator')) :
-          variables.keys.exists(k, k == 'app.kubernetes.io/managed-by' ?
-            (variables.labels[?k].orValue('') == 'ehos-operator') !=
-              (variables.oldLabels[?k].orValue('') == 'ehos-operator') :
+            (!(k in variables.byValue) || variables.labels[k] == variables.byValue[k])) :
+          variables.keys.exists(k, k in variables.byValue ?
+            (variables.labels[?k].orValue('') == variables.byValue[k]) !=
+              (variables.oldLabels[?k].orValue('') == variables.byValue[k]) :
             variables.labels[?k] != variables.oldLabels[?k])
     - name: allowed
       expression: >-
@@ -457,7 +466,8 @@ spec:
     - expression: "!variables.managed || !variables.touched || variables.allowed"
       message: >-
         In an environment, only EHOS's operator, and the controllers that make its workloads' pods,
-        set or change the labels that name a pod's application, environment and image.
+        set or change the labels that name a pod's application, environment and image, or mark it
+        as a workload's.
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
