@@ -303,6 +303,37 @@ defmodule Ehos.Landscape.DocumentTest do
   # .claude/review.md: the worst documents the bounds let through are timed, their reasons
   # included. JSV's account of what it finds wrong costs in proportion to how much, so each shape
   # fills a bound with wrong values: every list of the document, one node, many nodes, one key.
+  describe "a document refused for its shape, never crashing on it" do
+    test "a kind of node or relation that is not a list" do
+      for {path, value} <- [
+            {["nodes", "contract"], %{"a" => 1}},
+            {["nodes", "publication"], %{"a" => 1}},
+            {["relations", "publishes"], %{"a" => 1}},
+            {["nodes", "contract"], "x"}
+          ] do
+        assert {:error, [_ | _] = reasons} =
+                 read("ledger", put_in(decoded("ledger"), path, value)),
+               inspect(path)
+
+        assert Enum.any?(reasons, &(&1 =~ "/" <> Enum.join(path, "/"))), inspect(reasons)
+      end
+    end
+
+    test "a document with no relations, a node of it dropped, is told relations are required" do
+      ledger = decoded("ledger")
+      [subdomain | rest] = ledger["nodes"]["subdomain"]
+
+      document =
+        ledger
+        |> Map.delete("relations")
+        |> put_in(["nodes", "subdomain"], [Map.put(subdomain, "type", "mythical") | rest])
+
+      assert {:error, reasons} = read("ledger", document)
+      assert Enum.any?(reasons, &(&1 =~ "relations"))
+      refute Enum.any?(reasons, &(&1 =~ "/relations:"))
+    end
+  end
+
   describe "the worst documents the bounds let through" do
     setup do
       # The first read builds the schema's validators, once per node.
@@ -348,6 +379,39 @@ defmodule Ehos.Landscape.DocumentTest do
             do: Map.merge(one, %{"id" => "entity:#{i}"})
 
       assert_quick(put_in(rehmed, ["nodes", "entity"], entities))
+    end
+
+    test "one node of many numbers, refused at the node's bound" do
+      taxvision = decoded("taxvision")
+      [actor | rest] = taxvision["nodes"]["actor"]
+      numbers = Enum.to_list(1..10_000)
+
+      big =
+        Map.merge(actor, %{
+          "scope" => numbers,
+          "responsibilities" => numbers,
+          "capabilities" => numbers
+        })
+
+      assert_quick(put_in(taxvision, ["nodes", "actor"], [big | rest]))
+    end
+
+    test "dropped nodes sharing one id, each named by many others" do
+      ledger = decoded("ledger")
+      [subdomain | others] = ledger["nodes"]["subdomain"]
+      dropped = Map.put(subdomain, "type", "mythical")
+      subjects = for _ <- 1..4_000, do: %{"id" => "subject:x", "source" => subdomain["id"]}
+      externals = for i <- 1..4_000, do: %{"id" => "external:#{i}", "source" => "subject:x"}
+
+      document =
+        ledger
+        |> put_in(["nodes", "subdomain"], [dropped | others])
+        |> update_in(["nodes", "subject"], &(subjects ++ &1))
+        |> update_in(["nodes", "external"], &(externals ++ &1))
+
+      bytes = Jason.encode!(document)
+      {microseconds, _result} = :timer.tc(fn -> Document.read("ledger", bytes) end)
+      assert microseconds < 500_000, "took #{div(microseconds, 1000)} ms"
     end
 
     test "one long key over many values, refused at a bound" do

@@ -11,7 +11,8 @@ defmodule Ehos.Landscape.Document do
   2. refuses a NUL anywhere, which EHOS cannot store (D-49), before any reason quotes the document;
   3. bounds it before anything else reads it: at most `max_depth/0` levels, `max_items/0` entries
      in a list, `max_keys/0` keys in an object and `max_values/0` lists and objects in all, and,
-     once it is known to be a domain's of version 1, `max_entry_values/0` in one node or relation;
+     once it is known to be a domain's of version 1, `max_entry_values/0` values of every kind in
+     one node or relation;
   4. reads its version from `schema`, `eh_os_contract.graph.v<n>` with `<n>` from 1 to 9999 in
      ASCII digits and no leading zero, and skips any version but 1, refusing what is not of that
      form;
@@ -59,13 +60,14 @@ defmodule Ehos.Landscape.Document do
   @max_items 10_000
   # The format's objects have at most 15 known keys.
   @max_keys 1_000
-  # The fixtures hold at most 176 lists and objects in all, and 13 in one node. JSV's account of
-  # the values it finds wrong in one node or relation costs in proportion to how many there are, and
-  # validation stops at the reasons enough, so the whole document is bounded, and each node or
-  # relation more tightly: one entity of 9,000 wrong fields took 1.5 s before it, and a megabyte of
-  # wrong field types 16 s before both (#702).
+  # The fixtures hold at most 176 lists and objects in all, and 55 values in one node. JSV's
+  # account of the values it finds wrong in one node or relation costs in proportion to how many
+  # there are, and validation stops at the reasons enough, so the whole document is bounded in lists
+  # and objects, and each node or relation in values of every kind: one entity of 9,000 wrong
+  # fields took 1.5 s before it, an actor of 30,000 numbers 0.8 s, and a megabyte of wrong field
+  # types 16 s before both (#702).
   @max_values 20_000
-  @max_entry_values 1_000
+  @max_entry_values 2_000
   @max_reasons 50
   @max_reason_length 256
 
@@ -97,7 +99,7 @@ defmodule Ehos.Landscape.Document do
   @spec max_values() :: pos_integer()
   def max_values, do: @max_values
 
-  @doc "A node or a relation of more than this many lists and objects is refused."
+  @doc "A node or a relation of more than this many values, of every kind, is refused."
   @spec max_entry_values() :: pos_integer()
   def max_entry_values, do: @max_entry_values
 
@@ -245,8 +247,8 @@ defmodule Ehos.Landscape.Document do
       {{section, kind, index}, _entry} ->
         {:error,
          [
-           "#{place([index, kind, section])} holds more than #{@max_entry_values} lists and " <>
-             "objects; a node or a relation may hold at most that many"
+           "#{place([index, kind, section])} holds more than #{@max_entry_values} values; a node " <>
+             "or a relation may hold at most that many"
          ]}
     end
   end
@@ -256,7 +258,7 @@ defmodule Ehos.Landscape.Document do
   defp values([], count), do: count
   defp values([%{} = map | rest], count), do: values(Map.values(map) ++ rest, count + 1)
   defp values([list | rest], count) when is_list(list), do: values(list ++ rest, count + 1)
-  defp values([_scalar | rest], count), do: values(rest, count)
+  defp values([_scalar | rest], count), do: values(rest, count + 1)
 
   # D-123: graph.v1 grows only by addition, so a newer engine's document is taken, and what the
   # copy does not know is dropped rather than refused. A node or a relation is the unit dropped
@@ -381,10 +383,12 @@ defmodule Ehos.Landscape.Document do
       kept
     else
       entries = Map.new(entries(kept))
-      gone = cascade(MapSet.to_list(dropped), named_by(entries), entries, MapSet.new())
+      gone = cascade(MapSet.to_list(dropped), named_by(entries), entries, {dropped, MapSet.new()})
 
       Enum.reduce(@sections, kept, fn section, document ->
-        Map.update(document, section, %{}, &without(&1, section, gone))
+        if Map.has_key?(document, section),
+          do: Map.update!(document, section, &without(&1, section, gone)),
+          else: document
       end)
     end
   end
@@ -431,13 +435,26 @@ defmodule Ehos.Landscape.Document do
   defp strings([%{} = value | rest], acc), do: strings(Map.values(value) ++ rest, acc)
   defp strings([_other | rest], acc), do: strings(rest, acc)
 
-  defp cascade([], _named_by, _entries, gone), do: gone
+  # Each id is followed once, however many dropped nodes share it, so the work is linear.
+  defp cascade([], _named_by, _entries, {_followed, gone}), do: gone
 
-  defp cascade([id | ids], named_by, entries, gone) do
+  defp cascade([id | ids], named_by, entries, {followed, gone}) do
     newly = Enum.reject(Map.get(named_by, id, []), &MapSet.member?(gone, &1))
     gone = Enum.reduce(newly, gone, &MapSet.put(&2, &1))
-    more = for {"nodes", _kind, _index} = place <- newly, id = node_id(entries[place]), do: id
-    cascade(more ++ ids, named_by, entries, gone)
+
+    more =
+      for {"nodes", _kind, _index} = place <- newly,
+          id = node_id(entries[place]),
+          not MapSet.member?(followed, id),
+          uniq: true,
+          do: id
+
+    cascade(
+      more ++ ids,
+      named_by,
+      entries,
+      {Enum.reduce(more, followed, &MapSet.put(&2, &1)), gone}
+    )
   end
 
   defp node_id(%{"id" => id}) when is_binary(id), do: id
@@ -495,10 +512,14 @@ defmodule Ehos.Landscape.Document do
   # The document with each kind of node and relation left as an empty list, for its own keys.
   defp emptied(section, document) do
     case Map.get(document, section) do
-      %{} = kinds -> Map.put(document, section, Map.new(kinds, fn {kind, _} -> {kind, []} end))
+      %{} = kinds -> Map.put(document, section, Map.new(kinds, &emptied_kind/1))
       _other -> document
     end
   end
+
+  # A kind that is not a list is left as it is, for the schema to refuse.
+  defp emptied_kind({kind, list}) when is_list(list), do: {kind, []}
+  defp emptied_kind(other), do: other
 
   defp check({value, key, at}, reasons, root) do
     case JSV.validate(value, root, key: key) do
