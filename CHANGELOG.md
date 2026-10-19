@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-10-19
+
 ### Changed
 
 - A button that removes something for good is in the error colour: removing an environment or a
