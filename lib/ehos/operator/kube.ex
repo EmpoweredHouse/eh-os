@@ -46,6 +46,12 @@ defmodule Ehos.Operator.Kube do
   """
   @callback merge(K8s.Conn.t(), object :: map(), changes :: map()) :: :ok | {:error, error()}
 
+  @doc """
+  Applies `object`'s `status` to its status subresource, as bonny's pipeline does after a pass, for
+  a pass that ends before that step: a removal, whose pipeline is halted (#652).
+  """
+  @callback apply_status(K8s.Conn.t(), object :: map()) :: :ok | {:error, error()}
+
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()
   def timeout, do: 10_000

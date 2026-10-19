@@ -52,7 +52,8 @@ defmodule Ehos.Operator.Manager do
     {"apps/v1", "Deployment"},
     {"v1", "Service"},
     {"networking.k8s.io/v1", "Ingress"},
-    {"networking.k8s.io/v1", "NetworkPolicy"}
+    {"networking.k8s.io/v1", "NetworkPolicy"},
+    {"batch/v1", "Job"}
   ]
 
   @doc false

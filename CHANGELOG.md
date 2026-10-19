@@ -57,6 +57,12 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- Removing an ephemeral environment stops a binding's grants Jobs still running before anything
+  else, so they hold no CPU the reclaim Job needs on a full node; what the removal waits for is
+  written to its `EhosDeployment` as a `Removed` condition, seen with `kubectl describe`, besides
+  the operator's log; a step that waits on the workload's Deployment or a Job is taken once it has
+  moved, rather than at the next periodic pass; and in an environment only the operator and its
+  workloads' controllers may mark a pod `app.kubernetes.io/component=workload` or unmark it (#652).
 - Removing an ephemeral environment whose data is dropped never finished on a node with no CPU to
   spare: the operator started the reclaim Job beside the application, which held the CPU the Job
   waited for. The application now stops first, and the Job starts once none of its pods is left

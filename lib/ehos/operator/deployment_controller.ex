@@ -1128,9 +1128,26 @@ defmodule Ehos.Operator.DeploymentController do
       :ok ->
         release(axn)
 
-      {:error, _reason, message} ->
+      # #652: the hold is written to the object as well as logged, so `kubectl describe` says what
+      # the removal waits for. Written here: this pass's pipeline is
+      # halted (`finalize/2`), so bonny's own status step does not run after it. A hold that has
+      # not changed writes the same status, which makes no event.
+      {:error, reason, message} ->
         Logger.warning("Deployment #{resource["metadata"]["name"]}: #{message}")
-        axn
+        held = condition(axn, "Removed", "False", reason, message)
+        written = put_in(resource["status"], held.status)
+
+        case Kube.impl().apply_status(conn, written) do
+          :ok ->
+            held
+
+          {:error, error} ->
+            Logger.warning(
+              "Writing #{resource["metadata"]["name"]}'s hold to its status: #{describe(error)}"
+            )
+
+            held
+        end
     end
   end
 
@@ -1149,6 +1166,7 @@ defmodule Ehos.Operator.DeploymentController do
          :reclaim <- production_kept(conn, binding),
          :ok <- schema_not_shared(conn, binding, resource),
          :ok <- each([:owner, :app], &role_made_to_reclaim(conn, binding, &1)),
+         :ok <- grants_stopped(conn, binding),
          :ok <- stopped(conn, resource),
          {:ok, settings} <- settings(),
          :ok <- schema_entry_removed(conn, binding),
@@ -1162,6 +1180,30 @@ defmodule Ehos.Operator.DeploymentController do
       _nothing_to_drop -> :ok
     end
   end
+
+  # #652: a grants Job still running holds CPU the reclaim Job needs, on a node that may have none
+  # to spare, and only grants on a schema about to go: it is stopped first, its pod with it. Every
+  # one of the binding's, not only the one this operator's settings name: one an earlier image or
+  # pull credential started has another name. The reclaim Job carries the same labels, and stays.
+  defp grants_stopped(conn, binding) do
+    namespace = Binding.namespace(binding)
+
+    case Kube.impl().list(conn, "batch/v1", "Job", namespace, Binding.labels(binding)) do
+      {:ok, jobs} ->
+        jobs
+        |> Enum.map(&get_in(&1, ["metadata", "name"]))
+        |> Enum.filter(&grants_job?(&1, binding))
+        |> each(&deleted(conn, "batch/v1", "Job", namespace, &1, "NotReclaimed"))
+
+      {:error, error} ->
+        {:error, "NotReclaimed", "Listing the grants Jobs: #{describe(error)}"}
+    end
+  end
+
+  defp grants_job?(name, binding),
+    do:
+      is_binary(name) and String.starts_with?(name, "ehos-grants-") and
+        name != Binding.reclaim_job_name(binding)
 
   # The workload stops before its data goes (#642). A workload still running holds the CPU the
   # reclaim Job asks for, which on a node with none to spare it never gets, and it would write to a

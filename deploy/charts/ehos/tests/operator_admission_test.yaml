@@ -201,9 +201,13 @@ tests:
           value:
             matchLabels:
               app.kubernetes.io/managed-by: ehos-operator
+      # managed-by and component, keys a chart sets too, are guarded by the operator's value alone.
+      - matchRegex:
+          path: spec.variables[?(@.name == "byValue")].expression
+          pattern: "'app\\.kubernetes\\.io/managed-by': 'ehos-operator', 'app\\.kubernetes\\.io/component': 'workload'"
       - matchRegex:
           path: spec.variables[?(@.name == "touched")].expression
-          pattern: "(?s)k != 'app\\.kubernetes\\.io/managed-by' \\|\\| variables\\.labels\\[k\\] == 'ehos-operator'.*\\(variables\\.oldLabels\\[\\?k\\]\\.orValue\\(''\\) == 'ehos-operator'\\)"
+          pattern: "(?s)!\\(k in variables\\.byValue\\) \\|\\| variables\\.labels\\[k\\] == variables\\.byValue\\[k\\].*\\(variables\\.oldLabels\\[\\?k\\]\\.orValue\\(''\\) == variables\\.byValue\\[k\\]\\)"
       - contains:
           path: spec.matchConstraints.resourceRules
           content:

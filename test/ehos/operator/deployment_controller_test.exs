@@ -76,6 +76,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       :ok
     end)
 
+    stub(KubeMock, :apply_status, fn _conn, object ->
+      send(test, {:status_applied, object["metadata"]["name"], object["status"]})
+      :ok
+    end)
+
     put(cluster, Environment.namespace("production"))
     %{cluster: cluster}
   end
@@ -1542,6 +1547,42 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end
 
       refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+
+    # #652: a grants Job still running holds CPU the reclaim Job needs, and grants only on a schema
+    # about to go; and what a removal waits for is written to the object, not only logged.
+    test "stops the grants Job first, and writes what the removal waits for to the object", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      serving_pod(cluster, "ghcr.io/x/ledger@sha256:" <> String.duplicate("a", 64))
+      grants = Binding.job_name(@binding, settings())
+      assert fetch(cluster, "Job", "ehos-env-production", grants)
+
+      # One an earlier image or pull credential started, under another name.
+      put(cluster, %{
+        "apiVersion" => "batch/v1",
+        "kind" => "Job",
+        "metadata" => %{
+          "name" => "ehos-grants-ledger-earlier",
+          "namespace" => "ehos-env-production",
+          "labels" => Binding.labels(@binding)
+        }
+      })
+
+      reclaim_pass()
+      refute fetch(cluster, "Job", "ehos-env-production", grants)
+      refute fetch(cluster, "Job", "ehos-env-production", "ehos-grants-ledger-earlier")
+
+      # Written to the object by the pass itself: a removal's pipeline is halted before bonny's
+      # own status step.
+      assert_received {:status_applied, "ledger-production", status}
+
+      assert %{"status" => "False", "reason" => "Stopping", "message" => message} =
+               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+
+      assert message =~ "is stopping before its data is dropped"
     end
 
     # #642: on a node with no CPU to spare, a reclaim Job started beside the running workload was

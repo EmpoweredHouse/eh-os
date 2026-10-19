@@ -64,6 +64,23 @@ defmodule Ehos.Operator.Kube.Client do
     patch |> K8s.Client.patch(:merge) |> run(conn)
   end
 
+  # As bonny's own status step applies it, under the same field manager, and bounded as every call
+  # here is.
+  @impl true
+  def apply_status(conn, object) do
+    object = object |> Bonny.Resource.drop_managed_fields() |> Bonny.Resource.drop_rv()
+
+    object["apiVersion"]
+    |> K8s.Client.apply(
+      {object["kind"], "Status"},
+      [namespace: object["metadata"]["namespace"], name: object["metadata"]["name"]],
+      object,
+      field_manager: @field_manager,
+      force: true
+    )
+    |> run(conn)
+  end
+
   defp path(nil, name), do: [name: name]
   defp path(namespace, name), do: [namespace: namespace, name: name]
 
