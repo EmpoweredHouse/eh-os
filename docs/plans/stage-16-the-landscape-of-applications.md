@@ -207,8 +207,10 @@ On the local cluster, in `test/cluster/`, with the released `ehosctl`:
 
 ### 9 · Close the stage
 
-The evidence record from the milestone's closing comments, the roadmap's status line, and the
-milestone closed.
+Before it, [#701](https://github.com/EmpoweredHouse/eh-os/issues/701): EHOS reads `graph.v1`'s
+schema from the package it pins, and its own copy goes, with D-123 amended (the user, 19 October
+2026). Then the evidence record from the milestone's closing comments, the roadmap's status line,
+and the milestone closed.
 
 ## Not in this stage
 
