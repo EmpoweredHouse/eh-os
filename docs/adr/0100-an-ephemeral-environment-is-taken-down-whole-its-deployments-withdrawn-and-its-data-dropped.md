@@ -7,6 +7,10 @@ consulted: []
 
 # D-100 · An ephemeral environment is taken down whole: its deployments withdrawn, what names it removed, and its data dropped; and no environment is removed by accident
 
+*Amended by [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md) (accepted, 19 October
+2026, not built yet):* taking an environment down also removes its addresses and their certificates in
+`ehos-addresses`.
+
 Amends [D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md),
 which says an expired environment's deployment is withdrawn and its bindings removed without saying
 how, and [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md), whose data is kept when its

@@ -18,7 +18,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
   setup %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people")
+    {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people?new")
     forget_sent_email()
     %{view: view}
   end
@@ -48,6 +48,16 @@ defmodule EhosWeb.PeopleLiveMailTest do
       # The next invitation replaces it; it is not kept on the page.
       view |> form("#invite-form", invitation: %{email: unique_person_email()}) |> render_submit()
       refute has_element?(view, "#invitation-link", email)
+    end
+
+    test "the link is not shown once the form is left", %{view: view} do
+      email = unique_person_email()
+      view |> form("#invite-form", invitation: %{email: email}) |> render_submit()
+      assert has_element?(view, "#invitation-link", email)
+
+      view |> element("#back-to-people") |> render_click()
+
+      refute has_element?(view, "#invitation-link")
     end
 
     @tag evidence: "D-47"
@@ -87,7 +97,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
       # The console says so to whoever binds, when there was a link to end.
       other = unconfirmed_person_fixture()
       {:ok, _person, _token} = Accounts.invite_person(other.email)
-      {:ok, bindings, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
+      {:ok, bindings, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings?new")
 
       # The role picker sends its choice with the form's change (D-86).
       bindings
@@ -145,7 +155,10 @@ defmodule EhosWeb.PeopleLiveMailTest do
     # The page offers the people who exist when it opens.
     {:ok, page, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
 
+    # The list opens the form in its place, and shows again once it binds.
     bind = fn view, person ->
+      view |> element("#new-binding") |> render_click()
+
       view
       |> element("#bind-form")
       |> render_change(%{binding: %{role_key: "ehos.platform_operator"}})

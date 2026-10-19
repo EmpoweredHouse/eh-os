@@ -7,6 +7,12 @@ consulted: [ehos-knowledge architecture/api-gateway.md]
 
 # D-55 · The operator realises an environment as a namespace it creates and labels, and a deployment as a workload pinned to its digest behind a route EHOS assigns; it reads Secrets only in those namespaces, and admission policies confine every write it makes
 
+*Amended by [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md) (accepted, 19 October
+2026, not built yet):* an application's public address is written in `ehos-addresses`, not its environment's
+namespace, as an Ingress and an `ExternalName` Service naming the address's own Service; the policy
+ties its host to its environment by label; and the environments' network rules name
+`ehos-ingress` as the ingress controller's namespace.
+
 *Amended by [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) (accepted, 17 October 2026):* the admission policy that refuses `createrole` and role memberships on a `DatabaseRole` admits one exception, `ehos_sessions`, with exactly `LOGIN`, `CREATEROLE`, membership in `pg_signal_backend` and a connection limit of 3.
 
 *Amended by [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md) (accepted, 17 October 2026):* its consequence about a compromised governance plane no longer counts on the cluster's audit log, which no installation keeps, and the operator's confinement does not bound which application or environment a workload is deployed as, its migrations' commands or how many workloads it makes.

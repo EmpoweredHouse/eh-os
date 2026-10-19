@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-26](../../adr/0026-one-image-two-roles.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-115](../../adr/0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md), [D-118](../../adr/0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md)
+**Records:** [D-26](../../adr/0026-one-image-two-roles.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-115](../../adr/0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-118](../../adr/0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21), [G-23](../../ADR.md#g-23)
 
@@ -131,7 +131,12 @@ writes to OpenBao or adds to the logs.
   ([the operator](../operation/operator-and-cluster-objects.md)).
 - **Three controllers the installation brings**, the ingress controller, cert-manager and
   CloudNativePG's operator, read every secret in the cluster, the key that signs credentials
-  included ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)).
+  included ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)). Decided, not built: EHOS
+  installs its own ingress controller, which reads only namespaces of its own and passes the
+  console's HTTPS through unopened, and counts the other two as the platform; that ingress
+  controller still sees every application's traffic, and [#631](https://github.com/EmpoweredHouse/eh-os/issues/631) and
+  [#632](https://github.com/EmpoweredHouse/eh-os/issues/632) stay open
+  ([D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).
 - **The installation administrator** reaches everything with the cluster's own access, and can
   sign in from the server as any person not disabled: only the invitation is recorded, under no
   principal, and what they then do is recorded as that person

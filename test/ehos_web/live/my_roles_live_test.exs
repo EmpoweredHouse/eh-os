@@ -62,13 +62,27 @@ defmodule EhosWeb.MyRolesLiveTest do
     grace = person_fixture()
     {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
 
+    # The list opens the form in the page's place, and shows again once it creates.
+    view |> element("#new-agent") |> render_click()
+    refute has_element?(view, "#my-agents")
+    refute has_element?(view, "#my-bindings")
+    refute has_element?(view, "#my-github-accounts")
+
+    # Left without creating, the page reads its lists again.
+    view |> element("#back-to-my-roles") |> render_click()
+    assert_patch(view, ~p"/me")
+    assert has_element?(view, "#my-bindings")
+
+    view |> element("#new-agent") |> render_click()
     view |> form("#agent-form", agent: %{name: "month-closer"}) |> render_submit()
 
+    assert_patch(view, ~p"/me")
     [agent] = Agents.list_agents(Scope.for_person(grace))
     assert agent.owner_id == grace.id
     assert has_element?(view, "#my-agents-#{agent.id}", "month-closer")
     refute has_element?(view, "#my-agents_empty:only-child")
 
+    view |> element("#new-agent") |> render_click()
     html = view |> form("#agent-form", agent: %{name: "month-closer"}) |> render_submit()
     assert html =~ "you have one already"
   end
@@ -78,7 +92,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     grace = person_fixture()
     scope = Scope.for_person(grace)
     for n <- 1..Agents.max_agents(), do: {:ok, _} = Agents.create_agent(scope, "a#{n}")
-    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me?new")
 
     html = view |> form("#agent-form", agent: %{name: "one more"}) |> render_submit()
     assert html =~ EhosWeb.MyRolesLive.refusal(:too_many_agents)

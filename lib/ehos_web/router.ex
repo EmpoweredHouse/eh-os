@@ -364,6 +364,8 @@ defmodule EhosWeb.Router do
       live "/environments", EnvironmentsLive, :index
       live "/environments/:name", EnvironmentLive, :show
       live "/templates", TemplatesLive, :index
+      live "/templates/new", TemplatesLive, :new
+      live "/templates/:name/edit", TemplatesLive, :edit
       live "/resources", ResourcesLive, :index
       live "/installation", InstallationLive, :index
       live "/bindings", BindingsLive, :index

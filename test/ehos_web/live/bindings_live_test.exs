@@ -38,6 +38,12 @@ defmodule EhosWeb.BindingsLiveTest do
     view
   end
 
+  # The form, which the list opens in its place.
+  defp open_form(conn, person) do
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/bindings?new")
+    view
+  end
+
   # #295: the role is picked from the list, and where it holds follows from it: the scope sent is
   # one the form shows for that role, never one added to the request.
   defp bind(view, principal, role, scope) do
@@ -56,8 +62,10 @@ defmodule EhosWeb.BindingsLiveTest do
     end
   end
 
-  # The picker sends its choice with the form's change, as its hook dispatches it (D-86).
+  # The picker sends its choice with the form's change, as its hook dispatches it (D-86). The list
+  # opens the form in its place.
   defp choose(view, role) do
+    if has_element?(view, "#new-binding"), do: view |> element("#new-binding") |> render_click()
     assert has_element?(view, option(role)), "#{role} is not offered"
     view |> element("#bind-form") |> render_change(%{binding: %{role_key: role}})
   end
@@ -77,7 +85,7 @@ defmodule EhosWeb.BindingsLiveTest do
 
   describe "choosing the role (#295)" do
     test "lists the roles grouped, each with its title and what it grants", c do
-      view = open(c.conn, c.administrator)
+      view = open_form(c.conn, c.administrator)
 
       assert has_element?(view, "#role-listbox .eh-listbox-group-label", "Platform")
       assert has_element?(view, "#role-listbox .eh-listbox-group-label", "taxvision")
@@ -128,7 +136,7 @@ defmodule EhosWeb.BindingsLiveTest do
       production = Repo.get!(Ehos.Environments.Environment, c.production.id)
       {:ok, _} = Applications.activate(admin, version, production)
 
-      view = open(c.conn, c.administrator)
+      view = open_form(c.conn, c.administrator)
 
       rows =
         view
@@ -219,7 +227,7 @@ defmodule EhosWeb.BindingsLiveTest do
 
     test "a form sent with no role says so, and records nothing", c do
       grace = person_fixture()
-      view = open(c.conn, c.administrator)
+      view = open_form(c.conn, c.administrator)
       before = Repo.aggregate(Event, :count)
 
       html = view |> form("#bind-form", binding: %{principal_id: grace.id}) |> render_submit()
@@ -229,7 +237,7 @@ defmodule EhosWeb.BindingsLiveTest do
     end
 
     test "the role chosen comes back with a form recovered after a reconnect", c do
-      view = open(c.conn, c.administrator)
+      view = open_form(c.conn, c.administrator)
 
       view
       |> form("#bind-form")
@@ -240,7 +248,7 @@ defmodule EhosWeb.BindingsLiveTest do
 
     test "the person chosen stays chosen when the role is", c do
       grace = person_fixture()
-      view = open(c.conn, c.administrator)
+      view = open_form(c.conn, c.administrator)
 
       view |> form("#bind-form", binding: %{principal_id: grace.id}) |> render_change()
       choose(view, "taxvision.accountant")
@@ -397,8 +405,20 @@ defmodule EhosWeb.BindingsLiveTest do
     refute html =~ "sign-in link"
   end
 
+  # The list is not rendered while the form is open, so what was streamed to it then is gone.
+  test "lists the bindings again when the form is left", c do
+    own = Repo.get_by!(RoleBinding, principal_id: c.administrator.id)
+    view = open_form(c.conn, c.administrator)
+    refute has_element?(view, "#bindings")
+
+    view |> element("#back-to-bindings") |> render_click()
+
+    assert_patch(view, ~p"/bindings")
+    assert has_element?(view, "#bindings-#{own.id}")
+  end
+
   test "a crafted bind or unbind event is refused, not a crash", c do
-    view = open(c.conn, c.administrator)
+    view = open_form(c.conn, c.administrator)
 
     render_hook(view, "bind", %{
       "binding" => %{"principal_id" => %{"x" => "y"}, "role_key" => %{}, "scope" => ["a"]}

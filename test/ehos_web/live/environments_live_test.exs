@@ -96,16 +96,54 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/environments")
 
+      # The list opens the form in its place, and shows again once it creates.
       for name <- ["production-eu", "production-us"] do
+        view |> element("#new-environment") |> render_click()
+        refute has_element?(view, "#environments")
+
         view
         |> form("#environment-form", environment: %{name: name, type: "production"})
         |> render_submit()
+
+        assert_patch(view, ~p"/environments")
 
         assert Environments.get_environment_by_name(name).type == :production
       end
 
       assert has_element?(view, "#environments a[href='/environments/production-us']")
       assert has_element?(view, "#flash-info", "The operator is making its namespace.")
+    end
+
+    # The list is not rendered while the form is open, so what was streamed to it then is gone.
+    test "lists the environments again when the form is left without creating", %{conn: conn} do
+      statuses({:ok, %{}})
+      environment = environment_fixture(%{name: "production-eu", type: "production"})
+
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      render_async(view)
+      assert has_element?(view, "#environment-form")
+
+      view |> element("#back-to-environments") |> render_click()
+
+      assert_patch(view, ~p"/environments")
+      assert has_element?(view, "#environments-#{environment.id}-state")
+    end
+
+    test "opens the form afresh after it was left", %{conn: conn} do
+      statuses({:ok, %{}})
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
+
+      view
+      |> form("#environment-form", environment: %{name: "Prod", type: "production"})
+      |> render_change()
+
+      assert has_element?(view, "#environment-form", "must be lowercase letters")
+
+      view |> element("#back-to-environments") |> render_click()
+      view |> element("#new-environment") |> render_click()
+
+      refute has_element?(view, "#environment-form", "must be lowercase letters")
+      refute has_element?(view, "#environment-form input[value=Prod]")
     end
 
     # One refresh loop per page: creating does not start another beside it.
@@ -117,7 +155,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
       stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
 
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
       render_async(view)
 
       view
@@ -132,7 +170,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
     test "shows what is wrong with a name before anything is created", %{conn: conn} do
       statuses({:ok, %{}})
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
 
       view
       |> form("#environment-form", environment: %{name: "Prod", type: "production"})
@@ -154,7 +192,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       statuses({:ok, %{}})
       stub(ClusterMock, :environment_status, fn _name -> {:error, :timeout} end)
 
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
 
       view
       |> form("#environment-form", environment: %{name: "uat", type: "production"})
@@ -179,7 +217,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         schema: "ehos_#{application.name}_p"
       })
 
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
 
       view
       |> form("#environment-form",
@@ -211,9 +249,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         {:application, version.application_id, environment.id}
       )
 
-      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
+      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments?new")
 
+      refute has_element?(view, "#new-environment")
       refute has_element?(view, "#environment-form")
+      assert has_element?(view, "#environments")
     end
   end
 
