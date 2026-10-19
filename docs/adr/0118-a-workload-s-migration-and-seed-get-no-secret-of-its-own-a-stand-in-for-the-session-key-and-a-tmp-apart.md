@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-17
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-56, D-98, D-99, D-104, D-115, "#576", "EmpoweredHouse/ehos-tools#286", "phx.new 1.8's config/runtime.exs"]
 ---
 
 # D-118 · A workload's migration and seed get no secret of its own, a stand-in for the session key and a /tmp apart
 
-Would amend, once accepted: [D-56](0056-what-a-workload-is-given-at-start.md) (who is given
+Amends [D-56](0056-what-a-workload-is-given-at-start.md) (who is given
 `SECRET_KEY_BASE`, `PHX_SERVER` and the declared secrets) and [D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)
 (what it says a compromised governance plane's migrations are given).
 
@@ -137,7 +137,7 @@ it needs one for the secrets either
 ## More information
 
 Decided under [#576](https://github.com/EmpoweredHouse/eh-os/issues/576), whose comments hold the
-discussion. The template's half is
+discussion; Emil accepted it on 19 October 2026. The template's half is
 [EmpoweredHouse/ehos-tools#286](https://github.com/EmpoweredHouse/ehos-tools/issues/286): once
 applications read `SECRET_KEY_BASE` only where they serve, EHOS can stop giving the stand-in, which a
 record superseding this one would say.

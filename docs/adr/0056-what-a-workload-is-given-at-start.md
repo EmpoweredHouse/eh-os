@@ -7,6 +7,11 @@ consulted: [test/apps/ledger/deploy/ledger.yaml; ehos-tools docs/spike.md]
 
 # D-56 · A workload is given, at start, its environment variables, a mounted CA and the database role for its purpose, and nothing that needs the governance plane afterwards
 
+*Amended by [D-118](0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md) (accepted, 19 October
+2026):* the `migrate` and `seed` init containers are given no declared secret, a fixed stand-in
+in place of `SECRET_KEY_BASE`, no `PHX_SERVER`, and a `/tmp` of their own; the serving container
+is given everything as before (#576).
+
 *Amended by [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md) (accepted, 13 October
 2026):* a workload is also given each secret its `ehos.yaml` declares, as an environment variable
 named after the secret in upper case (`smtp_password` becomes `SMTP_PASSWORD`), from a Secret the
