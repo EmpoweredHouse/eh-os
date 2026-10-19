@@ -171,6 +171,32 @@ defmodule Ehos.Cluster.EnvironmentTest do
     assert output =~ "A production environment names no quota or limits of its own."
   end
 
+  # D-98, D-101, #482: the operator drops a deployment's data only where its environment says it
+  # is ephemeral, so the API server refuses an update that retypes a production environment as
+  # one, even from the governance plane that writes them. Deleting it and making it again under
+  # its name is another object, which the governance plane does only once the name is free.
+  @tag :own_environment
+  test "keeps the type it was made with: an update does not retype a production one ephemeral",
+       %{tmp_dir: dir} do
+    name = "cluster-test-#{System.unique_integer([:positive])}"
+    production = name |> environment() |> put_in(["spec", "type"], "production")
+    as_governance = ["--as", service_account("governance"), "-n", namespace()]
+
+    kubectl!(as_governance ++ ["apply", "-f", write!(production, dir)])
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosenvironment", name, "--wait=false"])
+    end)
+
+    retyped = put_in(production, ["spec", "type"], "ephemeral")
+
+    assert {output, status} =
+             kubectl(as_governance ++ ["apply", "--dry-run=server", "-f", write!(retyped, dir)])
+
+    assert status != 0
+    assert output =~ "An environment's type does not change."
+  end
+
   @tag evidence: "D-58"
   test "deleted, keeps its finalizer until its namespace is gone, then goes", %{
     name: name,
