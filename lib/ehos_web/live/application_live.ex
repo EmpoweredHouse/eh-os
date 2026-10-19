@@ -772,7 +772,9 @@ defmodule EhosWeb.ApplicationLive do
 
       %{tabs: []} ->
         {:noreply,
-         assign(socket, tab: nil, environment: nil, logs?: false, setting: nil, gathered: nil)}
+         socket
+         |> assign(tab: nil, environment: nil, logs?: false, gathered: nil)
+         |> setting(params)}
     end
   end
 
