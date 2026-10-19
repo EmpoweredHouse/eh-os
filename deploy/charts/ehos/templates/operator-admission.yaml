@@ -383,7 +383,9 @@ spec:
 # impersonate those accounts is the cluster's administrator, whom nothing here bounds. A pod's
 # labels can also be written through its status, which every account that may update a pod's status
 # could otherwise do. app.kubernetes.io/managed-by counts only as ehos-operator, the one value the
-# collector trusts: a chart's own value there is not the operator's to guard. Unlike the policies
+# collector trusts, and app.kubernetes.io/component only as workload, by which the stop step before
+# a removal finds a workload's pods (#652): a chart's own value there is not the operator's to
+# guard. Unlike the policies
 # above, this one has nothing to refuse outside an environment, so it is matched only there, and the
 # kubelets' status updates elsewhere never reach it.
 {{- $labelsPolicy := include "ehos.name" (dict "context" . "component" "environment-labels") }}
