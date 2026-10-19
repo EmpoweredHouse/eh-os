@@ -6,8 +6,10 @@ defmodule EhosWeb.DocsTest do
 
   @pages Path.wildcard("lib/ehos_web/**/*.{ex,heex}")
 
-  test "a version that does not parse links to main" do
-    assert EhosWeb.Docs.url("manifest.md", "not a version") =~ "/blob/main/docs/manifest.md"
+  test "a version that is not a release's links to its commit, or to main" do
+    assert EhosWeb.Docs.url("manifest.md", "0.12.0+build.7", nil) =~ "/blob/main/docs/"
+    assert EhosWeb.Docs.url("manifest.md", "not a version", "") =~ "/blob/main/docs/"
+    assert EhosWeb.Docs.url("manifest.md", "0.12.0+build.7", "abc1234") =~ "/blob/abc1234/docs/"
   end
 
   test "every page of the documentation the console links to is there" do

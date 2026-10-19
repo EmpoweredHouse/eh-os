@@ -33,8 +33,8 @@ defmodule EhosWeb.ApplicationsLive do
       <.header :if={@uploading?}>
         Upload a manifest
         <:subtitle>
-          It registers the application when it is new, or adds a version of it. See
-          docs/manifest.md for the schema.
+          It registers the application when it is new, or adds a version of it.
+          <.docs_link path="manifest.md">The application manifest</.docs_link>
           <.link id="back-to-applications" patch={~p"/applications"} class="underline">
             Back to the applications
           </.link>

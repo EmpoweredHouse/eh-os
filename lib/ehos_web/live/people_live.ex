@@ -1,6 +1,6 @@
 defmodule EhosWeb.PeopleLive do
   @moduledoc """
-  The people who can sign in, invited, joined or disabled, and, at `?new` in the list's place, the
+  The installation's people, invited, joined or disabled, and, at `?new` in the list's place, the
   invitation of new ones (D-35).
   Seeing them needs `ehos.people.read`, which `ehos.people.manage` implies (D-80); inviting,
   renaming, disabling and re-enabling need `ehos.people.manage` (D-31), and are shown only to its
@@ -31,9 +31,9 @@ defmodule EhosWeb.PeopleLive do
       <.header :if={not @inviting?}>
         People
         <:subtitle>
-          Everyone who can sign in to this installation: invited, joined or disabled. Someone
-          joins by an invitation, whose link signs them in once; what they may do comes from the
-          roles bound to them, on the Bindings page. An application reads this list only where a
+          The people of this installation: who has been invited and who has joined, and for a
+          people manager who is disabled. Someone joins by an invitation, whose link signs them in
+          once; what they may do comes from the roles bound to them, on the Bindings page. An application reads this list only where a
           people manager agrees.
           <.docs_link path="architecture/authority/people-directory.md">
             The people directory

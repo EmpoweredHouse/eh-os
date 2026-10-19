@@ -62,7 +62,8 @@ defmodule EhosWeb.ResourcesLive do
         Resources
         <:subtitle>
           What satisfies an application's needs: the PostgreSQL instances the chart installs and
-          EHOS registers, on which each application gets a schema of its own in each environment.
+          EHOS registers, on which an application that asks for a database gets a schema of its own
+          in each environment.
           A resource serves production environments or non-production ones, never both, so a
           candidate never reaches production's data.
           <.docs_link path="architecture/operation/resources-and-schemas.md">

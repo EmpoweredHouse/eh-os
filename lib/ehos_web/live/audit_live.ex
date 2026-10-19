@@ -19,9 +19,10 @@ defmodule EhosWeb.AuditLive do
       <.header>
         Audit record
         <:subtitle>
-          The newest {@limit} decisions within your scope, allowed and refused. Every decision EHOS
-          takes is recorded with who asked and, when it was refused, why; nothing in it is changed
-          or removed.
+          The newest {@limit} decisions within your scope, allowed and refused: who asked, or EHOS
+          itself, what was decided and, for a refusal, why. A read is recorded when it is refused,
+          and a flood of the same refusal as one counted row; the linked page says what is left
+          out.
           <.docs_link path="architecture/evidence/what-is-recorded.md">What gets recorded</.docs_link>
         </:subtitle>
       </.header>

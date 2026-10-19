@@ -44,6 +44,7 @@ defmodule EhosWeb.PromotionsLive do
         <:subtitle>
           A version reaches production only by promotion: tried in an ephemeral environment, then
           approved by the application's process owner.
+          <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
           <.link navigate={~p"/applications/#{@application.name}"} class="underline">
             Back to {@application.name}
           </.link>
