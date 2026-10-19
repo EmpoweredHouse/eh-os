@@ -111,8 +111,9 @@ tests:
           storageSize: 5Gi
           storageClass: fast
     asserts:
+      # The namespace, its Role and RoleBinding, five rules, and a Cluster and its rule each.
       - hasDocuments:
-          count: 10
+          count: 12
       - equal:
           path: spec.storage.storageClass
           value: fast
@@ -151,6 +152,56 @@ tests:
               protocol: TCP
             - port: 5432
               protocol: TCP
+
+  # #523: an instance's pods reach their own instance's alone, not the other's (D-108).
+  - it: lets each instance's pods reach their own instance's, and no other's
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-same-instance-trial
+    asserts:
+      - equal:
+          path: spec
+          value:
+            podSelector:
+              matchLabels:
+                cnpg.io/cluster: trial
+            policyTypes: ["Ingress", "Egress"]
+            ingress:
+              - from:
+                  - podSelector:
+                      matchLabels:
+                        cnpg.io/cluster: trial
+            egress:
+              - to:
+                  - podSelector:
+                      matchLabels:
+                        cnpg.io/cluster: trial
+
+  # #523: the rule that let every pod reach every other keeps its name, so an upgrade narrows it in
+  # place, to the pods of no instance.
+  - it: narrows the namespace-wide rule to pods that belong to no instance
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-same-namespace
+    asserts:
+      - equal:
+          path: spec.podSelector
+          value:
+            matchExpressions:
+              - key: cnpg.io/cluster
+                operator: DoesNotExist
+      - equal:
+          path: spec.ingress[0].from[0].podSelector
+          value:
+            matchExpressions:
+              - key: cnpg.io/cluster
+                operator: DoesNotExist
+      - equal:
+          path: spec.egress[0].to[0].podSelector
+          value:
+            matchExpressions:
+              - key: cnpg.io/cluster
+                operator: DoesNotExist
 
   - it: denies everything else to every pod in ehos-data
     documentSelector:
