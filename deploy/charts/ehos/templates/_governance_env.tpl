@@ -62,6 +62,9 @@ server decides promotions. */}}
 - name: EHOS_TLS_CONNECTIONS_PER_CLIENT
   value: {{ .Values.governance.ingress.connectionsPerClient | default 100 | int | quote }}
 {{- end }}
+{{- /* D-125: the proxy the server reaches the internet through; the migrations never leave. */}}
+- name: EHOS_EGRESS_PROXY
+  value: {{ include "ehos.egressProxyAddress" . | quote }}
 - name: SIGNING_KEYS_DIR
   value: {{ include "ehos.signingKeysDir" . | quote }}
 {{- /* #464: the server reads the logs; the migrations never talk to the store. */}}

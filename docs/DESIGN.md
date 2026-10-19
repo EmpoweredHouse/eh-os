@@ -123,7 +123,9 @@ Use the component before writing markup: it already follows the rules.
 - **A page about one thing** (an application, an environment) keeps a section's form apart too: a
   secondary button beside the section's heading opens it in place of the page's content, and the
   page comes back once it is done. Its address says so (`?new`, `?set=…`), so Back and a reload
-  keep it, and the page's lists are read again whenever they are shown.
+  keep it, and the page's lists are read again whenever they are shown. A form's address opened by
+  someone it is not offered to, and a form whose right went before it was sent, go back to the
+  page's own address (#688, #699).
 - **A form in a row with its action**, such as a filter and its button, levels the button with its
   `<.input>` fields: the form is `class="form-row"` (`assets/css/app.css`). It tells a refusal in a
   flash or a notice, not under a field, since an error under a field would lift the button with

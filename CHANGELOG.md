@@ -11,11 +11,22 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- A form whose capability is taken while it is open, an environment's resource or a resource's
+  class, goes back to its page instead of being refused at each submit, and to the environments
+  when the environment was removed meanwhile. The new environment's form
+  reads the templates, and which is the default, each time it opens. A form's address opened by
+  someone it is not offered to takes them to the page's own (#688).
 - A decided promotion's review, in the console and `GET /api/v1/promotions/:id`, said an
   approved one changed no one's authority, compared with the version it had itself put in force.
   `authority`, `diff` and `described` are now against the version in force when it was asked for,
   and the console shows that version beside the one in force now. A decided promotion's
   `register.needed` is false, and a refused or withdrawn one says nothing changed (#689).
+- An application's secret refused to someone no longer managing secrets leaves its form and its
+  address, as does a trust refused to someone who may no longer set one, instead of being refused
+  at each submit. **Environments** offers **New environment**, its types, and the applications an
+  ephemeral one may be made for, by the rights held each time the list or the form is shown, not
+  when the page opened; creating refused for a right no longer held opens the form again with what
+  is offered now, or goes back to the list once nothing is (#699).
 
 ### Security
 
@@ -91,6 +102,14 @@ GitHub (`docs/releases.md`).
   `dataResources.postgres` before this release, or made by hand in the data namespace, gets no
   rule of its own, so its replicas no longer reach each other: give it one like
   `ehos-data-same-instance-<name>`.
+- **Breaking:** the governance plane connects only to what it uses: the cluster's DNS and API,
+  its database, OpenBao, the log store and the SMTP server's port. It reaches the internet only
+  through a proxy in `ehos-system`, Squid, that admits GitHub's token host and nothing else over
+  HTTPS, so neither another namespace's pods, the node nor the cloud's metadata service is reached
+  from it (D-125, #582). An installation whose governance database is outside the cluster loses it
+  on upgrade unless it names it in `governance.egress.extraRules`, and one whose SMTP server is on
+  a private address loses mail unless it gives it in `governance.egress.smtp.cidrs`; there, a server
+  with fixed public addresses can narrow the SMTP port to them.
 
 ## [0.11.0] - 2026-10-19
 

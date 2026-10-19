@@ -134,7 +134,13 @@ defmodule EhosWeb.ResourcesLive do
       end
 
     socket = assign(socket, :classifying, classifying)
-    {:noreply, if(classifying, do: socket, else: load(socket))}
+
+    cond do
+      classifying -> {:noreply, socket}
+      # #688: a class form not offered, to this person or for this resource, is the list.
+      Map.has_key?(params, "classify") -> {:noreply, push_patch(socket, to: ~p"/resources")}
+      true -> {:noreply, load(socket)}
+    end
   end
 
   @impl true
@@ -153,10 +159,14 @@ defmodule EhosWeb.ResourcesLive do
              |> put_flash(:info, "#{classified.name} serves #{serves(classified.serves)}.")
              |> push_patch(to: ~p"/resources")}
 
-          # A class set meanwhile leaves nothing to set: the list says what it is.
-          {:error, :already_set} ->
+          # A class set meanwhile, or a capability gone, leaves nothing to set here: the list says
+          # what it is.
+          {:error, reason} when reason in [:already_set, :forbidden] ->
             {:noreply,
-             socket |> put_flash(:error, refusal(:already_set)) |> push_patch(to: ~p"/resources")}
+             socket
+             |> put_flash(:error, refusal(reason))
+             |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
+             |> push_patch(to: ~p"/resources")}
 
           {:error, reason} ->
             {:noreply,

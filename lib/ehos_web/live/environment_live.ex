@@ -399,7 +399,7 @@ defmodule EhosWeb.EnvironmentLive do
   # form stood in their place is gone.
   @impl true
   def handle_params(params, _uri, socket) do
-    socket = load_bindings(socket)
+    socket = bindings_once(socket)
 
     %{manage_resources?: manage?, default_used?: used?, applications: applications} =
       socket.assigns
@@ -417,7 +417,17 @@ defmodule EhosWeb.EnvironmentLive do
       |> assign(:default_form, to_form(%{}, as: :default))
       |> assign(:override_form, to_form(%{}, as: :override))
 
-    {:noreply, if(setting, do: socket, else: deployed(socket, socket.assigns.environment))}
+    cond do
+      setting ->
+        {:noreply, socket}
+
+      # #688: a form's address, for someone it is not offered to, is the page's.
+      is_binary(params["set"]) ->
+        {:noreply, to_page_as_read(socket)}
+
+      true ->
+        {:noreply, deployed(socket, socket.assigns.environment)}
+    end
   end
 
   # A form's field, or nil for a crafted request that sends something else where the form's is.
@@ -581,18 +591,30 @@ defmodule EhosWeb.EnvironmentLive do
              |> put_flash(:info, "#{done} #{resource.name}.")
              |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")}
 
-          # The form stays, with the reason beside it, while it may still change the default.
-          {:error, reason} ->
-            socket = socket |> put_flash(:error, ResourcesLive.refusal(reason)) |> load_bindings()
-
+          # The environment removed meanwhile, or the resource: its page is no longer there.
+          {:error, :not_found} ->
             {:noreply,
-             if(socket.assigns.setting == :default and socket.assigns.default_used?,
-               do: push_patch(socket, to: ~p"/environments/#{socket.assigns.environment.name}"),
-               else: socket
-             )}
+             socket
+             |> put_flash(:error, ResourcesLive.refusal(:not_found))
+             |> push_navigate(to: ~p"/environments")}
+
+          # The form stays, with the reason beside it, while it may still change what it sets:
+          # not once the capability is gone, nor once the default is used.
+          {:error, reason} ->
+            socket =
+              socket
+              |> put_flash(:error, ResourcesLive.refusal(reason))
+              |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
+              |> load_bindings()
+
+            {:noreply, if(still_settable?(socket), do: socket, else: to_page_as_read(socket))}
         end
     end
   end
+
+  defp still_settable?(%{assigns: %{manage_resources?: false}}), do: false
+  defp still_settable?(%{assigns: %{setting: :default, default_used?: true}}), do: false
+  defp still_settable?(_socket), do: true
 
   defp given(%{} = params, form, field) do
     case params[form] do
@@ -606,6 +628,19 @@ defmodule EhosWeb.EnvironmentLive do
   # Only someone who is offered the resources has them read.
   defp bindable(scope, environment),
     do: if(Resources.manage?(scope), do: Resources.bindable(environment), else: [])
+
+  # #699: back to the page with the bindings just read, which the patch, in the same message, does
+  # not read again. Only for a caller that read them after anything it changed.
+  defp to_page_as_read(socket) do
+    socket
+    |> assign(:bindings_read?, true)
+    |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")
+  end
+
+  defp bindings_once(%{assigns: %{bindings_read?: true}} = socket),
+    do: assign(socket, :bindings_read?, false)
+
+  defp bindings_once(socket), do: load_bindings(socket)
 
   defp load_bindings(socket) do
     {defaults, overrides} =

@@ -1046,7 +1046,24 @@ tests:
           count: 13
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 24
+          count: 25
+
+  # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
+  - it: gives the server the egress proxy's address, and the migrations none
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_EGRESS_PROXY
+            value: ehos-egress-proxy.ehos-system.svc.cluster.local:3128
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_EGRESS_PROXY
+            value: ehos-egress-proxy.ehos-system.svc.cluster.local:3128
 
   - it: verifies the database with CloudNativePG's CA, mounting only its certificate
     documentSelector:

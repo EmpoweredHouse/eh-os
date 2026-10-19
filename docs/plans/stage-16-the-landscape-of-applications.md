@@ -13,7 +13,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 19 October 2026 | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/14); [#674](https://github.com/EmpoweredHouse/eh-os/issues/674) |
 | 1 · EHOS's copy of the format, and the drawing package | ☑ merged on 19 October 2026 (`a862f33c`) | [#691](https://github.com/EmpoweredHouse/eh-os/issues/691); PR #695; follow-ups #701, EmpoweredHouse/eh-os-contract#377 |
-| 2 · Reading a graph document | ☐ | |
+| 2 · Reading a graph document | ☑ merged on 19 October 2026 (`0ce1d0fa`) | [#702](https://github.com/EmpoweredHouse/eh-os/issues/702); PR #707 |
 | 3 · Keeping the documents with a deployment | ☐ | |
 | 4 · The documents arrive with a deployment | ☐ | |
 | 5 · Reading a landscape | ☐ | |
@@ -22,17 +22,17 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 1 (#691) is done: EHOS depends on `eh_os_contract_graph` 0.4.0 and keeps its
-copy of `graph.v1.json`, held by a test to the pinned commit's schema, and `/dev/graph` draws the
-package's examples in development. The copy goes in #701, before the stage closes. Stage 8 is still
-in progress (its step 7, the closing test).
+**Current:** step 2 (#702) is done: `Ehos.Landscape.Document.read/2` reads one domain's graph
+document, refuses what is broken, too large or claims another application's facts, skips another
+version of the format, and keeps what the copy of the schema knows under EHOS's own digest; nothing
+calls it yet. Stage 8 is still in progress (its step 7, the closing test).
 
 **Next:**
 
-1. Step 2, reading a graph document: it touches no deployment, so it may start while Stage 8
-   closes; its issue is opened when it starts.
-2. Steps 3 and 4 wait for Stage 8 to close, since Stage 8's closing test runs deployments and
-   promotions on released versions, and step 4 changes the route `ehosctl deploy` calls.
+1. Steps 3 and 4, keeping the documents with a deployment and taking them with it, wait for Stage 8
+   to close, since Stage 8's closing test runs deployments and promotions on released versions, and
+   step 4 changes the route `ehosctl deploy` calls. Steps 5 to 7 depend on step 3, so nothing more
+   of the stage starts before Stage 8 closes.
 
 ## Context
 
@@ -123,15 +123,21 @@ with #674 under it. Ends with it on `main`.
 
 ### 2 · Reading a graph document
 
-- One module that takes a document's bytes and returns what EHOS keeps, or the reasons it refuses,
-  or a skipped version: a decoder given its bounds before it reads (size, depth, list lengths, keys
-  per object), then no NUL, the `schema`'s form, for version 1 the kind and the publisher rules, the
-  keys, kinds and values the copy does not know dropped, the rest validated against the copy, and
-  the digest over the canonical form. The bounds' numbers are decided on the issue, with the worst
-  document they let through timed.
+- `Ehos.Landscape.Document.read/2` (name settled on the issue): an application's name and one
+  document's bytes in; what EHOS keeps and its digest, the number of a version it skips, or the
+  reasons it refuses, out. It touches no table and no deployment.
+- In order, as its issue says: a size in bytes, decoded; no NUL, before any reason quotes it;
+  bounded in depth, list lengths, keys per object and lists and objects in all, then in each node or
+  relation; a `schema` of the form `eh_os_contract.graph.v<n>`, another version skipped; for
+  version 1, a domain's; what the copy of the schema does not know dropped, a node or relation
+  holding such a value whole, and whatever names a dropped node with it; the rest validated against
+  the copy node by node, stopping at the reasons enough; ids unique and the publisher rules (only the
+  domain named as the application publishes, under names that begin with the application's name and
+  a dot); the digest over the canonical form of what is kept (JCS, as a manifest's).
 - Tests: each refusal and the skip from D-123's Confirmation, `my` under `my-shop.…` among them;
-  eh-os-contract's fixtures read and kept; an unknown key dropped at every level.
-- Depends on step 1. Pure: it touches no deployment.
+  eh-os-contract's fixture domains kept as they are; an unknown key, kind and value dropped; the
+  worst document the bounds let through, timed.
+- Depends on step 1. Ends with the module merged, nothing calling it yet.
 
 ### 3 · Keeping the documents with a deployment
 

@@ -195,9 +195,20 @@ defmodule EhosWeb.DeploymentTrustsLive do
     title = if trusting?, do: "Trust a repository", else: "Deployments from CI"
     socket = assign(socket, trusting?: trusting?, page_title: title)
 
-    if trusting?,
-      do: {:noreply, socket |> assign(:form, blank_form()) |> assign(:warnings, [])},
-      else: {:noreply, load(socket)}
+    cond do
+      trusting? ->
+        {:noreply, socket |> assign(:form, blank_form()) |> assign(:warnings, [])}
+
+      # #688: the form's address, for someone who may not set a trust, is the list's.
+      Map.has_key?(params, "new") ->
+        {:noreply,
+         push_patch(socket,
+           to: ~p"/applications/#{socket.assigns.application.name}/deployment-trusts"
+         )}
+
+      true ->
+        {:noreply, load(socket)}
+    end
   end
 
   @impl true
@@ -225,6 +236,13 @@ defmodule EhosWeb.DeploymentTrustsLive do
          socket
          |> assign(:form, to_form(%{changeset | params: params}, as: :trust, action: :insert))
          |> assign(:warnings, DeploymentIdentity.warnings(changeset))}
+
+      # #699: the right to set a trust is gone, so the form is too; the list says what is left.
+      {:error, :forbidden} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, said(:forbidden, :trust))
+         |> push_patch(to: ~p"/applications/#{application.name}/deployment-trusts")}
 
       # The form stays, for the reason to be read beside it; the list is read when it is shown.
       {:error, reason} ->

@@ -150,26 +150,12 @@ defmodule EhosWeb.EnvironmentsLive do
   @impl true
   def mount(_params, _session, socket) do
     scope = socket.assigns.current_scope
-    manage? = Environments.manage?(scope)
-    ephemeral_applications = Environments.ephemeral_applications(scope)
-
-    # D-98: each type offered to those who may make it.
-    types =
-      if(manage?, do: [Production: "production"], else: []) ++
-        if(ephemeral_applications != [], do: [Ephemeral: "ephemeral"], else: [])
-
-    first = if manage?, do: :production, else: :ephemeral
-    templates = Templates.list_templates()
-    default = Enum.find(templates, & &1.default)
 
     {:ok,
      socket
-     |> assign(:types, types)
-     |> assign(:first_type, first)
-     |> assign(:ephemeral_applications, ephemeral_applications)
-     |> assign(:templates, templates)
+     |> assign(:templates, [])
      |> assign(:settings, Ephemeral.settings())
-     |> assign(:initial, %{"template" => default && default.name})
+     |> assign(:initial, %{"template" => nil})
      |> assign(:manage_resources?, Resources.manage?(scope))
      |> assign(:statuses, :pending)
      |> assign(:creating?, false)
@@ -181,21 +167,62 @@ defmodule EhosWeb.EnvironmentsLive do
   # read whenever it is shown: what was streamed to it while the form stood in its place is gone.
   @impl true
   def handle_params(params, _uri, socket) do
+    socket = offered_unless_read(socket)
     creating? = Map.has_key?(params, "new") and socket.assigns.types != []
     title = if creating?, do: "New environment", else: "Environments"
     socket = assign(socket, creating?: creating?, page_title: title)
-    {:noreply, if(creating?, do: fresh_form(socket), else: load(socket))}
+
+    cond do
+      creating? -> {:noreply, fresh_form(socket)}
+      # #688: the form's address, for someone offered no type, is the list's.
+      Map.has_key?(params, "new") -> {:noreply, to_list_as_offered(socket)}
+      true -> {:noreply, load(socket)}
+    end
   end
 
-  # The form as it first opens, each time it is opened.
-  defp fresh_form(socket) do
-    first = socket.assigns.first_type
+  # D-98: each type offered to those who may make it, with the applications an ephemeral one may be
+  # made for, read together so that they agree, each time the list or the form is shown, for rights
+  # gained or lost since (#699).
+  defp offered(socket) do
+    scope = socket.assigns.current_scope
+    manage? = Environments.manage?(scope)
+    ephemeral_applications = Environments.ephemeral_applications(scope)
+
+    types =
+      if(manage?, do: [Production: "production"], else: []) ++
+        if(ephemeral_applications != [], do: [Ephemeral: "ephemeral"], else: [])
 
     socket
+    |> assign(:types, types)
+    |> assign(:first_type, if(manage?, do: :production, else: :ephemeral))
+    |> assign(:ephemeral_applications, ephemeral_applications)
+  end
+
+  # Back to the list with what is offered just read, which the patch, in the same message, does not
+  # read again.
+  defp to_list_as_offered(socket),
+    do: socket |> assign(:offered_read?, true) |> push_patch(to: ~p"/environments")
+
+  defp offered_unless_read(%{assigns: %{offered_read?: true}} = socket),
+    do: assign(socket, :offered_read?, false)
+
+  defp offered_unless_read(socket), do: offered(socket)
+
+  # The form as it first opens, each time it is opened: the templates, and which is the default,
+  # read again, for one made or made the default since it was last opened.
+  defp fresh_form(socket) do
+    first = socket.assigns.first_type
+    templates = Templates.list_templates()
+    default = Enum.find(templates, & &1.default)
+    initial = %{"template" => default && default.name}
+
+    socket
+    |> assign(:templates, templates)
+    |> assign(:initial, initial)
     |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))
     |> assign(:resource, "")
     |> assign(:type, first)
-    |> assign(:chosen, socket.assigns.initial)
+    |> assign(:chosen, initial)
     # Its resources read again, for a class set since it was last opened.
     |> assign(:serves, nil)
     |> choosing(first)
@@ -271,6 +298,14 @@ defmodule EhosWeb.EnvironmentsLive do
            :error,
            refusal({:schema_too_long, Resources.too_long_in(params["name"])})
          )}
+
+      # #699: a right to make it gone meanwhile: the form opens again, afresh, with what is offered
+      # now, or the list once nothing is.
+      {:error, :forbidden} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, refusal(:forbidden))
+         |> push_patch(to: ~p"/environments?new")}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason))}

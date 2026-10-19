@@ -97,15 +97,38 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     refute has_element?(view, "#delete-secret-smtp_password")
     refute html =~ @value
 
-    # The form's address shows them the tab.
-    {:ok, view, _html} =
-      live(
-        log_in_person(c.conn, operator),
-        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
-      )
+    # The form's address takes them to the tab's (#688), which is gathered once (#699).
+    assert {:error, {:live_redirect, %{to: "/applications/taxvision?environment=staging"}}} =
+             live(
+               log_in_person(c.conn, operator),
+               ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+             )
 
-    refute has_element?(view, "#secret-form")
-    assert has_element?(view, "#secret-smtp_password")
+    {_html, read} =
+      Ehos.Queries.made_by(view.pid, fn ->
+        render_patch(view, ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}")
+      end)
+
+    assert_patch(view, ~p"/applications/taxvision?#{[environment: "staging"]}")
+    assert Enum.count(read, &(&1 == "people_agreements")) == 1
+  end
+
+  # #688, and the review of #700: someone with no tab to show is taken from a form's address too:
+  # one who may deploy the application, which has no environment left.
+  test "a form's address, for someone with no tab, is the application's", c do
+    Mox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn "staging" -> :ok end)
+
+    {:ok, _} =
+      Ehos.Environments.remove(Scope.for_person(c.administrator), c.environment, "staging")
+
+    deployer = person_fixture()
+    bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})
+
+    {:ok, view, _html} = live(log_in_person(c.conn, deployer), ~p"/applications/taxvision")
+    assert has_element?(view, "#no-tabs")
+
+    assert {:error, {:live_redirect, %{to: "/applications/taxvision"}}} =
+             live(log_in_person(c.conn, deployer), ~p"/applications/taxvision?#{[set: "secret"]}")
   end
 
   test "an invalid name is said, and nothing is set", c do
@@ -238,6 +261,62 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert_patch(view, ~p"/applications/taxvision")
     assert has_element?(view, "#versions-#{version.id}")
+  end
+
+  # The review of #699: a secret set by someone whose binding goes as it is set, whose tab is then
+  # no longer theirs, leads to the application's page, gathered inside the event's guard (#506).
+  test "a secret set as its tab is taken goes to the application's page", c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+      )
+
+    Req.Test.stub(SecretStore, fn conn ->
+      case {conn.method, conn.request_path} do
+        {"POST", "/v1/auth/kubernetes/login"} ->
+          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+
+        {"POST", "/v1/ehos/data/" <> _path} ->
+          Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
+          Req.Test.json(conn, %{"data" => %{"version" => 1}})
+      end
+    end)
+
+    view
+    |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
+    |> render_submit()
+
+    assert_patch(view, ~p"/applications/taxvision")
+    assert has_element?(view, "#flash-error", "may no longer see")
+    refute render(view) =~ @value
+  end
+
+  # #699: a secret refused to someone no longer managing them leaves its form, and its address.
+  test "a secret refused to someone no longer managing secrets goes back to the tab's address",
+       c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+      )
+
+    Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
+    bind_role(c.administrator, "ehos.platform_operator")
+
+    # The tab is gathered once, inside the event's guard, and not again by the patch (#506).
+    {_html, read} =
+      Ehos.Queries.made_by(view.pid, fn ->
+        view
+        |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
+        |> render_submit()
+      end)
+
+    assert Enum.count(read, &(&1 == "people_agreements")) == 1
+    assert_patch(view, ~p"/applications/taxvision?#{[environment: "staging"]}")
+    assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
+    refute has_element?(view, "#secret-form")
+    refute render(view) =~ @value
   end
 
   # A refusal that leaves the person no defaults to see shows the versions, not a form of nothing.

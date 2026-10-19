@@ -24,6 +24,7 @@ so that it does not, or says what stops with it.
 | **OpenBao** | Every workload, which has its values from when it started, and restarts with them | Deploying, promoting and setting a value that needs it ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
 | **The log collector or the log store** | Every workload; nothing waits on its logs | Reading logs; lines in flight may be lost ([logs and telemetry](../operation/logs-and-telemetry.md)) |
 | **A database instance** | Applications on other instances | Every application whose data is on it |
+| **The governance plane's egress proxy** | Everything but GitHub's keys, which each governance pod keeps for six hours | A pipeline's exchange, once the kept keys are six hours old, at once after the governance plane restarts, and for a key GitHub has just begun to sign with ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)) |
 
 **When the governance plane returns**, it reads what the cluster did meanwhile and brings each
 deployment's record up to date ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)). A rollout that stalled has its last available workload put

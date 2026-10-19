@@ -1,0 +1,435 @@
+defmodule Ehos.Landscape.DocumentTest do
+  # D-123's Confirmation, for what reads one document (#702): what is refused, what is skipped,
+  # what is dropped, what is kept and by which digest, and how long the worst document takes.
+  use ExUnit.Case, async: true
+
+  alias Ehos.Landscape.Document
+
+  @fixtures Path.join(Mix.Project.deps_paths()[:eh_os_contract_graph], "test/fixtures")
+
+  defp fixture(name), do: @fixtures |> Path.join("domain.#{name}.json") |> File.read!()
+  defp decoded(name), do: name |> fixture() |> Jason.decode!()
+  defp read(application, %{} = document), do: Document.read(application, Jason.encode!(document))
+
+  defp node_ids(document),
+    do: for({_kind, list} <- document["nodes"], node <- list, into: MapSet.new(), do: node["id"])
+
+  # Every string an entry holds that is the id of a node of the document as it came: what EHOS
+  # keeps names no node it dropped.
+  defp names_only_kept_nodes?(kept, original) do
+    ids = node_ids(original)
+    kept_ids = node_ids(kept)
+
+    for section <- ["nodes", "relations"],
+        {_kind, list} <- kept[section],
+        entry <- list,
+        name <- strings(Map.delete(entry, "id")),
+        MapSet.member?(ids, name),
+        reduce: true do
+      ok -> ok and MapSet.member?(kept_ids, name)
+    end
+  end
+
+  defp strings(value) when is_binary(value), do: [value]
+  defp strings(value) when is_list(value), do: Enum.flat_map(value, &strings/1)
+  defp strings(%{} = value), do: value |> Map.values() |> Enum.flat_map(&strings/1)
+  defp strings(_other), do: []
+
+  describe "a document EHOS keeps" do
+    test "eh-os-contract's fixture domains are kept whole, named by EHOS's own digest" do
+      for name <- ~w(ledger taxvision rehmed) do
+        assert {:ok, kept} = Document.read(name, fixture(name))
+        assert kept.document == decoded(name)
+        assert kept.domain == name
+        assert "sha256:" <> hex = kept.digest
+        assert byte_size(hex) == 64
+        refute kept.digest == kept.document["digest"]
+      end
+    end
+
+    test "the digest is the canonical form's, whatever order the keys came in" do
+      {:ok, kept} = Document.read("ledger", fixture("ledger"))
+
+      reordered =
+        decoded("ledger") |> Enum.reverse() |> Jason.OrderedObject.new() |> Jason.encode!()
+
+      assert {:ok, %{digest: digest}} = Document.read("ledger", reordered)
+      assert digest == kept.digest
+    end
+  end
+
+  describe "what EHOS does not know is dropped" do
+    test "a key it does not know, at the top and inside a node" do
+      document =
+        decoded("ledger")
+        |> Map.put("drawn_by", "a newer engine")
+        |> update_in(["nodes", "publication"], fn [first | rest] ->
+          [Map.put(first, "colour", "red") | rest]
+        end)
+
+      assert {:ok, kept} = read("ledger", document)
+      assert kept.document == decoded("ledger")
+    end
+
+    test "a kind of node or of relation it does not know" do
+      document =
+        decoded("ledger")
+        |> put_in(["nodes", "hologram"], [%{"id" => "hologram:x"}])
+        |> put_in(["relations", "teleports"], [%{"id" => "t", "from" => "a", "to" => "b"}])
+
+      assert {:ok, kept} = read("ledger", document)
+      assert kept.document == decoded("ledger")
+    end
+
+    test "a node with a value outside an enum goes, and the relations to it with it" do
+      taxvision = decoded("taxvision")
+      accountable = MapSet.new(taxvision["relations"]["accountable_for"], & &1["from"])
+      actor = Enum.find(taxvision["nodes"]["actor"], &MapSet.member?(accountable, &1["id"]))
+      assert actor
+
+      unknown =
+        update_in(taxvision, ["nodes", "actor"], fn actors ->
+          Enum.map(actors, &if(&1 == actor, do: Map.put(&1, "actor_kind", "mythical"), else: &1))
+        end)
+
+      assert {:ok, kept} = read("taxvision", unknown)
+      refute actor["id"] in Enum.map(kept.document["nodes"]["actor"], & &1["id"])
+
+      for {_type, list} <- kept.document["relations"], relation <- list do
+        refute actor["id"] in [relation["from"], relation["to"]]
+      end
+    end
+
+    test "a field holding a value the copy does not know drops the node it is in" do
+      rehmed = decoded("rehmed")
+      [entity] = rehmed["nodes"]["entity"]
+
+      unknown =
+        put_in(rehmed, ["nodes", "entity"], [
+          update_in(entity, ["fields", Access.at(0)], &Map.put(&1, "kept", "somewhere_new"))
+        ])
+
+      assert {:ok, kept} = read("rehmed", unknown)
+      assert kept.document["nodes"]["entity"] == []
+      assert names_only_kept_nodes?(kept.document, rehmed)
+    end
+
+    test "a field's type of a shape the copy does not know drops its node, not the document" do
+      rehmed = decoded("rehmed")
+      [money | rest] = rehmed["nodes"]["value"]
+
+      shaped =
+        put_in(rehmed, ["nodes", "value"], [Map.put(money, "type", %{"map" => "string"}) | rest])
+
+      assert {:ok, kept} = read("rehmed", shaped)
+      refute money["id"] in node_ids(kept.document)
+      assert names_only_kept_nodes?(kept.document, rehmed)
+    end
+
+    test "a subdomain dropped takes what names it, and what names that, and nothing else" do
+      rehmed = decoded("rehmed")
+      [core | rest] = rehmed["nodes"]["subdomain"]
+      unknown = put_in(rehmed, ["nodes", "subdomain"], [Map.put(core, "type", "mythical") | rest])
+
+      assert {:ok, kept} = read("rehmed", unknown)
+      refute core["id"] in node_ids(kept.document)
+
+      refute Enum.any?(kept.document["nodes"]["context"], &(&1["subdomain"] == core["id"]))
+      assert length(kept.document["nodes"]["subdomain"]) == length(rest)
+      assert names_only_kept_nodes?(kept.document, rehmed)
+    end
+  end
+
+  describe "a refusal says why" do
+    test "a value of the wrong type deep inside a node is refused with its place" do
+      rehmed = decoded("rehmed")
+      [entity] = rehmed["nodes"]["entity"]
+
+      wrong =
+        put_in(rehmed, ["nodes", "entity"], [
+          put_in(entity, ["fields", Access.at(0), "name"], 7)
+        ])
+
+      assert {:error, [_ | _] = reasons} = read("rehmed", wrong)
+      assert Enum.any?(reasons, &(&1 =~ "/nodes/entity/0/fields/0/name"))
+    end
+
+    test "two nodes of one id" do
+      taxvision = decoded("taxvision")
+      [publication] = taxvision["nodes"]["publication"]
+      twice = put_in(taxvision, ["nodes", "publication"], [publication, publication])
+
+      assert {:error, [reason]} = read("taxvision", twice)
+      assert reason =~ "two nodes have the id"
+    end
+
+    test "a publishes relation to no publication of the document" do
+      taxvision = decoded("taxvision")
+
+      dangling =
+        update_in(taxvision, ["relations", "publishes"], fn [relation] ->
+          [Map.put(relation, "to", "taxvision.anything")]
+        end)
+
+      assert {:error, [reason]} = read("taxvision", dangling)
+      assert reason =~ "no publication of the document"
+    end
+
+    test "a key with a NUL is refused for the NUL, before a bound would quote it" do
+      long = List.duplicate(0, Document.max_items() + 1)
+      assert {:error, [reason]} = read("ledger", %{"a\u0000b" => long})
+      assert reason =~ "NUL"
+      refute String.contains?(reason, <<0>>)
+    end
+
+    test "a key with a line break or a direction mark is quoted in a reason, never written raw" do
+      long = List.duplicate(0, Document.max_items() + 1)
+      assert {:error, [reason]} = read("ledger", %{"a\nb\u202Ec" => long})
+      refute reason =~ "\n"
+      refute reason =~ "\u202E"
+    end
+  end
+
+  describe "a document refused" do
+    test "past the size EHOS reads" do
+      bytes = String.duplicate(" ", Document.max_bytes() + 1)
+      assert {:error, [reason]} = Document.read("ledger", bytes)
+      assert reason =~ "at most #{Document.max_bytes()}"
+    end
+
+    test "not JSON, or not an object" do
+      assert {:error, [reason]} = Document.read("ledger", "{\"schema\":")
+      assert reason =~ "not JSON"
+
+      assert {:error, ["the graph document must be a JSON object"]} =
+               Document.read("ledger", "[]")
+    end
+
+    test "nesting past the bound, a list too long, an object of too many keys" do
+      deep = Enum.reduce(1..(Document.max_depth() + 1), 1, fn _, inner -> [inner] end)
+      assert {:error, [reason]} = read("ledger", %{"schema" => "x", "deep" => deep})
+      assert reason =~ "nests deeper than #{Document.max_depth()}"
+
+      long = List.duplicate(1, Document.max_items() + 1)
+      assert {:error, [reason]} = read("ledger", %{"long" => long})
+      assert reason =~ "at most #{Document.max_items()}"
+
+      wide = Map.new(0..Document.max_keys(), &{"k#{&1}", &1})
+      assert {:error, [reason]} = read("ledger", wide)
+      assert reason =~ "at most #{Document.max_keys()}"
+    end
+
+    test "holding a NUL, in a version EHOS would read or one it would skip" do
+      ledger =
+        put_in(decoded("ledger"), ["nodes", "publication", Access.at(0), "label"], "a\u0000b")
+
+      assert {:error, [reason]} = read("ledger", ledger)
+      assert reason =~ "NUL"
+
+      newer = %{"schema" => "eh_os_contract.graph.v2", "note" => "a\u0000b"}
+      assert {:error, [reason]} = read("ledger", newer)
+      assert reason =~ "NUL"
+    end
+
+    test "with a schema not of the format's form" do
+      for schema <- ~w(eh_os_contract.graph.v0 eh_os_contract.graph.v01 eh_os_contract.graph.v1.0
+                       eh_os_contract.graph.V2 eh_os_contract.graph.v10000 graph.v1) do
+        assert {:error, [reason]} = read("ledger", Map.put(decoded("ledger"), "schema", schema)),
+               schema
+
+        assert reason =~ "eh_os_contract.graph.v<n>"
+      end
+
+      assert {:error, [reason]} = read("ledger", Map.delete(decoded("ledger"), "schema"))
+      assert reason =~ "names no schema"
+    end
+
+    test "of version 1 and not a domain's" do
+      assert {:error, [reason]} = read("ledger", Map.put(decoded("ledger"), "kind", "contract"))
+      assert reason =~ "a domain's"
+    end
+
+    test "failing the copy of the schema, with the place of each reason" do
+      document = put_in(decoded("ledger"), ["nodes", "publication", Access.at(0), "name"], 7)
+
+      assert {:error, reasons} = read("ledger", document)
+      assert Enum.any?(reasons, &(&1 =~ "/nodes/publication/0/name"))
+    end
+
+    test "publishing from a domain other than the one named as the application" do
+      assert {:error, [reason]} = Document.read("payroll", fixture("ledger"))
+      assert reason =~ "only the domain named as the application"
+    end
+
+    test "publishing under a name that begins with another application's, my under my-shop" do
+      my =
+        decoded("ledger")
+        |> Map.put("name", "my")
+        |> update_in(["nodes", "publication"], fn publications ->
+          Enum.map(publications, &Map.update!(&1, "name", fn name -> "my-shop." <> name end))
+        end)
+
+      assert {:error, [reason | _]} = read("my", my)
+      assert reason =~ ~s(does not begin with "my.")
+    end
+
+    test "a domain that only subscribes may name another application's facts" do
+      rehmed = decoded("rehmed")
+      assert rehmed["relations"]["publishes"] == []
+      assert {:ok, _kept} = read("someone-else", rehmed)
+    end
+
+    test "with at most the reasons a manifest gives, each cut to its length" do
+      long_name = String.duplicate("x", 1_000)
+
+      document =
+        update_in(decoded("taxvision"), ["nodes", "contract"], fn contracts ->
+          for i <- 1..100,
+              contract = hd(contracts),
+              do: Map.put(contract, "id", i) |> Map.put("name", long_name)
+        end)
+
+      assert {:error, reasons} = read("taxvision", document)
+      assert length(reasons) <= Document.max_reasons()
+      assert Enum.all?(reasons, &(String.length(&1) <= Document.max_reason_length()))
+    end
+  end
+
+  test "a document of another version of the format is skipped, its number kept" do
+    assert {:skipped, 2} = read("ledger", %{"schema" => "eh_os_contract.graph.v2", "kind" => "x"})
+    assert {:skipped, 9999} = read("ledger", %{"schema" => "eh_os_contract.graph.v9999"})
+  end
+
+  # .claude/review.md: the worst documents the bounds let through are timed, their reasons
+  # included. JSV's account of what it finds wrong costs in proportion to how much, so each shape
+  # fills a bound with wrong values: every list of the document, one node, many nodes, one key.
+  describe "a document refused for its shape, never crashing on it" do
+    test "a kind of node or relation that is not a list" do
+      for {path, value} <- [
+            {["nodes", "contract"], %{"a" => 1}},
+            {["nodes", "publication"], %{"a" => 1}},
+            {["relations", "publishes"], %{"a" => 1}},
+            {["nodes", "contract"], "x"}
+          ] do
+        assert {:error, [_ | _] = reasons} =
+                 read("ledger", put_in(decoded("ledger"), path, value)),
+               inspect(path)
+
+        assert Enum.any?(reasons, &(&1 =~ "/" <> Enum.join(path, "/"))), inspect(reasons)
+      end
+    end
+
+    test "a document with no relations, a node of it dropped, is told relations are required" do
+      ledger = decoded("ledger")
+      [subdomain | rest] = ledger["nodes"]["subdomain"]
+
+      document =
+        ledger
+        |> Map.delete("relations")
+        |> put_in(["nodes", "subdomain"], [Map.put(subdomain, "type", "mythical") | rest])
+
+      assert {:error, reasons} = read("ledger", document)
+      assert Enum.any?(reasons, &(&1 =~ "relations"))
+      refute Enum.any?(reasons, &(&1 =~ "/relations:"))
+    end
+  end
+
+  describe "the worst documents the bounds let through" do
+    setup do
+      # The first read builds the schema's validators, once per node.
+      Document.read("ledger", fixture("ledger"))
+      :ok
+    end
+
+    test "every list of nodes and relations full of empty objects" do
+      ledger = decoded("ledger")
+
+      kinds =
+        for section <- ["nodes", "relations"], {kind, _} <- ledger[section], do: {section, kind}
+
+      per = div(Document.max_values() - 100, length(kinds))
+
+      worst =
+        Enum.reduce(kinds, ledger, fn {section, kind}, document ->
+          put_in(document, [section, kind], List.duplicate(%{}, per))
+        end)
+
+      assert_quick(worst)
+    end
+
+    test "one node as large as a node may be, every value in it wrong" do
+      rehmed = decoded("rehmed")
+      [entity] = rehmed["nodes"]["entity"]
+      field = %{"name" => 1, "label" => 1, "required" => 1, "type" => "id"}
+      fields = List.duplicate(field, Document.max_entry_values() - 10)
+
+      assert_quick(put_in(rehmed, ["nodes", "entity"], [Map.put(entity, "fields", fields)]))
+    end
+
+    test "as many nodes as fit, each wrong" do
+      rehmed = decoded("rehmed")
+      [entity] = rehmed["nodes"]["entity"]
+      field = %{"name" => 1, "label" => 1, "required" => 1, "type" => "id"}
+
+      one = Map.merge(entity, %{"id" => "entity:99999", "fields" => [field, field, field]})
+      fit = div(Document.max_bytes() - 50_000, byte_size(Jason.encode!(one)) + 1)
+
+      entities =
+        for i <- 1..min(fit, div(Document.max_values() - 1000, 5)),
+            do: Map.merge(one, %{"id" => "entity:#{i}"})
+
+      assert_quick(put_in(rehmed, ["nodes", "entity"], entities))
+    end
+
+    test "one node of many numbers, refused at the node's bound" do
+      taxvision = decoded("taxvision")
+      [actor | rest] = taxvision["nodes"]["actor"]
+      numbers = Enum.to_list(1..10_000)
+
+      big =
+        Map.merge(actor, %{
+          "scope" => numbers,
+          "responsibilities" => numbers,
+          "capabilities" => numbers
+        })
+
+      assert_quick(put_in(taxvision, ["nodes", "actor"], [big | rest]))
+    end
+
+    test "dropped nodes sharing one id, each named by many others" do
+      ledger = decoded("ledger")
+      [subdomain | others] = ledger["nodes"]["subdomain"]
+      dropped = Map.put(subdomain, "type", "mythical")
+      subjects = for _ <- 1..4_000, do: %{"id" => "subject:x", "source" => subdomain["id"]}
+      externals = for i <- 1..4_000, do: %{"id" => "external:#{i}", "source" => "subject:x"}
+
+      document =
+        ledger
+        |> put_in(["nodes", "subdomain"], [dropped | others])
+        |> update_in(["nodes", "subject"], &(subjects ++ &1))
+        |> update_in(["nodes", "external"], &(externals ++ &1))
+
+      bytes = Jason.encode!(document)
+      {microseconds, _result} = :timer.tc(fn -> Document.read("ledger", bytes) end)
+      assert microseconds < 500_000, "took #{div(microseconds, 1000)} ms"
+    end
+
+    test "one long key over many values, refused at a bound" do
+      key = String.duplicate("k", 500_000)
+      inner = "[" <> Enum.join(List.duplicate("0", 2000), ",") <> "]"
+      bytes = ~s({"#{key}": [#{Enum.join(List.duplicate(inner, 100), ",")}]})
+
+      assert_quick(bytes)
+    end
+  end
+
+  defp assert_quick(document) do
+    bytes = if is_binary(document), do: document, else: Jason.encode!(document)
+    assert byte_size(bytes) <= Document.max_bytes()
+
+    {microseconds, result} = :timer.tc(fn -> Document.read("ledger", bytes) end)
+
+    assert {:error, [_ | _]} = result
+    assert microseconds < 500_000, "took #{div(microseconds, 1000)} ms"
+  end
+end
