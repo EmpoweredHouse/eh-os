@@ -70,10 +70,36 @@ defmodule Ehos.Application do
       # D-110: GitHub's OIDC keys, and the exchanges refused before a trust is known, counted.
       Ehos.DeploymentIdentities.GitHubKeys,
       Ehos.DeploymentIdentities.Refusals
-    ] ++ trusted() ++ [EhosWeb.Endpoint] ++ health_server() ++ poller() ++ expirer() ++ pruner()
+    ] ++
+      trusted() ++
+      tls() ++ [EhosWeb.Endpoint] ++ health_server() ++ poller() ++ expirer() ++ pruner()
   end
 
   def children(:operator), do: [Ehos.Operator]
+
+  # D-117: when the governance plane ends the console's TLS, the certificate's keeper starts before
+  # the endpoint, whose HTTPS listener asks it at each handshake. The listener's options are put in
+  # the endpoint's configuration here rather than in config/runtime.exs, since they hold a function.
+  defp tls do
+    with true <- Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint),
+         [_ | _] = settings <- Application.get_env(:ehos, EhosWeb.TLSCertificate, []) do
+      directory = Keyword.fetch!(settings, :directory)
+      endpoint = Application.fetch_env!(:ehos, EhosWeb.Endpoint)
+
+      https = [
+        ip: {0, 0, 0, 0, 0, 0, 0, 0},
+        port: Keyword.fetch!(settings, :port),
+        thousand_island_options: [
+          transport_options: EhosWeb.TLSCertificate.ssl_options(directory)
+        ]
+      ]
+
+      Application.put_env(:ehos, EhosWeb.Endpoint, Keyword.put(endpoint, :https, https))
+      [{EhosWeb.TLSCertificate, directory: directory}]
+    else
+      _ -> []
+    end
+  end
 
   # The probes' own listener, on an internal port (see EhosWeb.Health). It listens exactly when the
   # endpoint does (PHX_SERVER, `mix phx.server`), so a node that serves nothing - `mix run`,

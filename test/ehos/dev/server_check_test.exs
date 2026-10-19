@@ -992,7 +992,10 @@ defmodule Ehos.Dev.ServerCheckTest do
     governance = Process.get(:governance)
     path = if url.query, do: url.path <> "?" <> url.query, else: url.path
     Process.put(:console, (Process.get(:console) || []) ++ [{method, path, governance}])
-    {:ok, %{status: if(governance == :down, do: 503, else: 200), body: ""}}
+
+    if governance == :down,
+      do: {:error, %Req.TransportError{reason: :closed}},
+      else: {:ok, %{status: 200, body: ""}}
   end
 
   defp ledger_http(headers) do

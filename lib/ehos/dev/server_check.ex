@@ -15,7 +15,8 @@ defmodule Ehos.Dev.ServerCheck do
     5. `ehos-ledger` deployed through the functions the console calls, by the script the Cluster
        job's closing test runs in the governance pod (`Ehos.FirstDeployment`);
     6. ledger serving at its address: a command recorded with a credential EHOS issued;
-    7. the governance plane down (P-7, FM-11): the console answers 503 and refuses a deployment,
+    7. the governance plane down (P-7, FM-11): a connection to the console fails, a deployment
+       through the API among them (D-117),
        ledger still decides with the credentials issued before, and the governance plane is put
        back;
     8. G-23 measured, not asserted: three pods in the environment try the governance pod
@@ -553,18 +554,19 @@ defmodule Ehos.Dev.ServerCheck do
   # kubectl may merge a warning into what it prints; a pod is named `pod/<name>`.
   defp pod?(line), do: String.starts_with?(String.trim(line), "pod/")
 
-  # Traefik takes a moment to see the governance plane's endpoints gone and to route to the page.
+  # D-117: the governance plane ends the console's TLS, so with no pod of it nothing answers for its
+  # address; Traefik takes a moment to see its endpoints gone.
   defp console_unavailable(ctx) do
     with :ok <-
-           await(ctx, "EHOS's address did not answer 503", 30, 1_000, fn ->
-             match?({:ok, %{status: 503}}, console(ctx, :get, "/"))
+           await(ctx, "EHOS's address still answered", 30, 1_000, fn ->
+             match?({:error, _}, console(ctx, :get, "/"))
            end) do
       case console(ctx, :post, "/api/v1/deployments?environment=#{@environment}") do
-        {:ok, %{status: 503}} ->
+        {:error, _} ->
           :ok
 
         result ->
-          {:error, "A deployment through the API was not refused with 503: " <> describe(result)}
+          {:error, "A deployment through the API was answered: " <> describe(result)}
       end
     end
   end
@@ -573,7 +575,7 @@ defmodule Ehos.Dev.ServerCheck do
     case {ledger_command(ctx, ctx.clerk), ledger_command(ctx, ctx.auditor)} do
       {{:ok, 200, _recorded}, {:ok, 403, _refused}} ->
         {:ok,
-         "The console answered 503 and refused a deployment; ledger recorded the clerk's entry " <>
+         "The console and a deployment through the API did not connect; ledger recorded the clerk's entry " <>
            "and refused the auditor's, its credentials verified locally"}
 
       {clerk, auditor} ->

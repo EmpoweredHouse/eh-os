@@ -1,5 +1,6 @@
 defmodule EhosWeb.Plugs.ForceSSLTest do
-  # When TLS ends at EHOS's own Ingress, plain HTTP is only redirected (D-45's review).
+  # When the governance plane ends the console's TLS itself, plain HTTP is only redirected, and
+  # how a request arrived is the listener it came in on, never a header (D-117).
   use ExUnit.Case, async: true
 
   import Plug.Conn
@@ -13,7 +14,7 @@ defmodule EhosWeb.Plugs.ForceSSLTest do
 
   defp call(conn, enabled?), do: ForceSSL.call(conn, ForceSSL.init(enabled?: fn -> enabled? end))
 
-  describe "when TLS ends at the Ingress" do
+  describe "when the governance plane ends the console's TLS" do
     test "redirects a request that arrived over plain HTTP to the console's own host" do
       conn = conn(:get, "http://#{@request_host}/people/log-in?x=1") |> call(true)
 
@@ -31,21 +32,29 @@ defmodule EhosWeb.Plugs.ForceSSLTest do
       assert URI.parse(location).host == EhosWeb.Endpoint.host()
     end
 
-    test "passes a request the Ingress received over TLS, with HSTS" do
-      conn =
-        conn(:get, "http://#{@request_host}/")
-        |> put_req_header("x-forwarded-proto", "https")
-        |> call(true)
+    test "passes a request that came in on its HTTPS listener, with HSTS" do
+      conn = conn(:get, "https://#{@request_host}/") |> call(true)
 
       refute conn.halted
-      assert conn.scheme == :https
       assert [hsts] = get_resp_header(conn, "strict-transport-security")
       assert hsts =~ "max-age="
     end
+
+    # Nothing in front of EHOS opens the console's TLS any more, so the header is a client's word.
+    test "redirects a plain-HTTP request that claims to have come over TLS" do
+      conn =
+        conn(:get, "http://#{@request_host}/people/log-in")
+        |> put_req_header("x-forwarded-proto", "https")
+        |> call(true)
+
+      assert conn.halted
+      assert conn.status == 301
+      assert get_resp_header(conn, "strict-transport-security") == []
+    end
   end
 
-  describe "when TLS ends in front of the Ingress, or in development and tests" do
-    # The Ingress sees plain HTTP there and says so: a redirect would loop.
+  describe "when TLS ends at a proxy in front, or in development and tests" do
+    # Every request arrives on the plain-HTTP listener there: a redirect would loop.
     test "changes nothing" do
       conn = conn(:get, "http://localhost:4000/") |> call(false)
 
@@ -55,7 +64,7 @@ defmodule EhosWeb.Plugs.ForceSSLTest do
     end
   end
 
-  test "is off unless the release says TLS ends at its Ingress" do
+  test "is off unless the release ends the console's TLS itself" do
     refute ForceSSL.enabled?()
   end
 end

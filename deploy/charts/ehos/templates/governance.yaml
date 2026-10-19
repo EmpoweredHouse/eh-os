@@ -162,6 +162,11 @@ spec:
           ports:
             - name: http
               containerPort: 4000
+            {{- if (.Values.governance.ingress.tls | default dict).secretName }}
+            # D-117: the console's TLS, which the governance plane ends itself.
+            - name: https
+              containerPort: 4443
+            {{- end }}
             # The probes' own listener. It is in the pod spec only: neither the Service nor the
             # Ingress carries it, so health is never reachable from outside
             # (docs/architecture/cross-cutting/properties.md).
@@ -204,6 +209,13 @@ spec:
             - name: kube-api
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
+            {{- if (.Values.governance.ingress.tls | default dict).secretName }}
+            # D-117: the console's certificate and key, which cert-manager renews in place and the
+            # server reads again (EhosWeb.TLSCertificate).
+            - name: console-tls
+              mountPath: /etc/ehos/tls
+              readOnly: true
+            {{- end }}
             {{- if include "ehos.telemetryReadable" . }}
             # #464: the password the store asks of whoever reads it (D-94).
             - name: telemetry-store
@@ -242,6 +254,18 @@ spec:
           secret:
             secretName: {{ include "ehos.signingKeysSecret" . }}
             defaultMode: 288
+        {{- with (.Values.governance.ingress.tls | default dict).secretName }}
+        # The console's key, readable by the owner and the group only, as the signing keys are.
+        - name: console-tls
+          secret:
+            secretName: {{ . }}
+            defaultMode: 288
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        {{- end }}
         {{- with $databaseCa }}
         # Only the CA's certificate: CloudNativePG's secret also holds the CA's private key.
         - name: database-ca
@@ -279,54 +303,121 @@ spec:
     - name: http
       port: 80
       targetPort: http
+    {{- if ($.Values.governance.ingress.tls | default dict).secretName }}
+    - name: https
+      port: 443
+      targetPort: https
+    {{- end }}
 {{- if .Values.governance.ingress.enabled }}
+{{- $tlsSecret := ($.Values.governance.ingress.tls | default dict).secretName }}
+{{- if $tlsSecret }}
 {{- /*
-Two Ingresses for one host when the page for when EHOS is unavailable is on: the console's paths,
-answered with its HTML, and those programs call, answered with its JSON (templates/unavailable.yaml).
-Traefik's router for the longer path wins. Of sign-in's endpoints (D-64), the two an application's
-server calls are programs' paths (#127); authorization and end-session, which a browser opens, are
-the console's.
+D-117: the governance plane ends the console's TLS itself. Traefik passes the console's host
+through by SNI, unopened, to the governance plane's TLS port, so it holds no key of the console's
+and sees none of its traffic: the keys applications fetch, sign-ins and administrators' sessions
+reach EHOS encrypted end to end. A client may hold only so many connections open at once. Plain
+HTTP to the console's host reaches the governance plane's plain listener, which only redirects
+(EhosWeb.Plugs.ForceSSL).
 */}}
-{{- $paths := list (dict "kind" "page" "suffix" "" "paths" (list "/")) }}
-{{- if include "ehos.unavailablePageEnabled" . }}
-{{- $paths = append $paths (dict "kind" "api" "suffix" "-api" "paths" (list "/api" "/.well-known" "/schemas" "/oauth/token" "/oauth/revoke" "/oauth/userinfo")) }}
-{{- end }}
-{{- range $paths }}
-{{- $annotations := include "ehos.ingressAnnotations" (dict "context" $ "kind" .kind) }}
+{{- $issuer := ($.Values.governance.ingress.tls.clusterIssuer | default (get ($.Values.governance.ingress.annotations | default dict) "cert-manager.io/cluster-issuer")) }}
+{{- if $issuer }}
 ---
-apiVersion: networking.k8s.io/v1
-kind: Ingress
+apiVersion: cert-manager.io/v1
+kind: Certificate
 metadata:
-  name: {{ printf "%s%s" $name .suffix }}
+  name: {{ $tlsSecret }}
   namespace: {{ $namespace }}
   labels:
     {{- include "ehos.labels" $ | nindent 4 }}
     app.kubernetes.io/component: governance
-  {{- with $annotations }}
+spec:
+  secretName: {{ $tlsSecret }}
+  dnsNames:
+    - {{ $host | quote }}
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: {{ $issuer }}
+{{- end }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: MiddlewareTCP
+metadata:
+  name: {{ $name }}-connections
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  inFlightConn:
+    amount: {{ $.Values.governance.ingress.connectionsPerClient | default 100 | int }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: {{ printf "HostSNI(`%s`)" $host | quote }}
+      middlewares:
+        - name: {{ $name }}-connections
+      services:
+        - name: {{ $name }}
+          port: https
+  tls:
+    passthrough: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ $name }}-http
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  entryPoints: [web]
+  routes:
+    - kind: Rule
+      match: {{ printf "Host(`%s`)" $host | quote }}
+      services:
+        - name: {{ $name }}
+          port: http
+{{- else }}
+{{- /*
+TLS ends at a proxy in front of the ingress controller: the console is served over plain HTTP to
+it, and that proxy redirects and sends HSTS.
+*/}}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: governance
+  {{- with $.Values.governance.ingress.annotations }}
   annotations:
-    {{- . | nindent 4 }}
+    {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
   ingressClassName: {{ $.Values.governance.ingress.className }}
-  {{- /* D-45: a missing value, as under --reuse-values, is no TLS section, as before. */}}
-  {{- with ($.Values.governance.ingress.tls | default dict).secretName }}
-  tls:
-    - hosts:
-        - {{ $host | quote }}
-      secretName: {{ . | quote }}
-  {{- end }}
   rules:
     - host: {{ $host | quote }}
       http:
         paths:
-          {{- range .paths }}
-          - path: {{ . }}
+          - path: /
             pathType: Prefix
             backend:
               service:
                 name: {{ $name }}
                 port:
                   name: http
-          {{- end }}
 {{- end }}
 {{- end }}

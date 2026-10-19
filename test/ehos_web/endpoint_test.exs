@@ -51,7 +51,7 @@ defmodule EhosWeb.EndpointTest do
   end
 
   describe "the endpoint" do
-    test "redirects plain HTTP before anything else once TLS ends at the Ingress" do
+    test "redirects plain HTTP before anything else once the governance plane ends TLS" do
       Application.put_env(:ehos, EhosWeb.Plugs.ForceSSL, enabled: true)
       on_exit(fn -> Application.delete_env(:ehos, EhosWeb.Plugs.ForceSSL) end)
 

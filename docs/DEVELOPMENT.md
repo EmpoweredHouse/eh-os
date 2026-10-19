@@ -126,8 +126,9 @@ What it does, in order:
    copies into every environment, waiting until every pod is ready and the certificate is issued.
    Every application's `Ingress` asks the same CA for a certificate of its own, and the pull
    credential below, when there is one, is given to every environment.
-   Since TLS ends at that Ingress, the console redirects plain HTTP and sends HSTS, and its session
-   cookie is `Secure`.
+   The governance plane ends the console's TLS itself, with that secret, and Traefik passes the
+   console's address through to it (D-117); it redirects plain HTTP and sends HSTS, and its
+   session cookie is `Secure`.
 
 ### The certificate
 

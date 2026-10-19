@@ -206,20 +206,17 @@ the new key, and once every workload has restarted with both certificates, remov
   gone, and the kept rules still admit any namespace labelled as the operator's.
 - The secrets it generates once and keeps: the session key, the runtime database role's password,
   and the keys that sign credentials, which only the governance plane's server mounts.
-- The governance plane: a Deployment, a Service and an Ingress for the console. Migrations run in
-  an init container before the server starts. Its service account
-  may write EHOS objects in `ehos-system` and nothing else, and its token is mounted in the
-  server's container only. Health endpoints are served on an internal port that neither the Service
-  nor the Ingress carries.
-- The page for when EHOS is unavailable (`unavailablePage`, on by default, Traefik only): a small
-  web server in `ehos-system`, which only the ingress controller reaches and which reaches nothing,
-  and Traefik `errors` middlewares on the console's Ingresses. While the governance plane has no
-  ready pod and the web server runs, the console's address answers 503 with a page saying that EHOS
-  is unavailable and that running applications keep serving, and `/api`, `/.well-known`,
-  `/schemas`, `/oauth/token` and `/oauth/userinfo`, on a second Ingress, with the same as JSON,
-  which also carries OAuth's `"error": "temporarily_unavailable"`. Nothing EHOS serves through the
-  Ingress answers 503, so a 503 there means EHOS is unavailable: with the page, or, with the web
-  server down too, Traefik's own. With the web server down alone, the console still answers.
+- The governance plane: a Deployment and a Service. Migrations run in an init container before
+  the server starts. Its service account may write EHOS objects in `ehos-system` and nothing else,
+  and its token is mounted in the server's container only. Health endpoints are served on an
+  internal port that the Service does not carry.
+- The console's address (`governance.ingress`). With `governance.ingress.tls.secretName`, the
+  governance plane ends the console's TLS itself, with the certificate the chart asks cert-manager
+  for (D-117): a Traefik `IngressRouteTCP` passes `governance.host` through by SNI, unopened, to
+  its TLS port, with a limit on each client's open connections, and an `IngressRoute` sends plain
+  HTTP to its plain listener, which only redirects. While the governance plane has no ready pod,
+  a connection to the console's address fails: nothing else can answer for it over TLS. Without
+  the Secret, a plain Ingress serves the console to a proxy in front that ends TLS.
 - Application addresses on HTTPS alone (`environments.ingress.httpsOnly`, on by default, Traefik
   only), where TLS ends at the application Ingresses (`environments.ingress.tls`): every Ingress
   the operator makes is served on Traefik's `websecure` entrypoint alone, with a `headers`
@@ -244,7 +241,7 @@ binding, and its network rule; `ehos-data`, its instances and their rules; OpenB
 log store's; the data CA's certificate and key; and the secrets the chart generated once. Everything
 else goes: the governance plane, the operator, OpenBao's and the log store's servers, the collector,
 the issuers that sign the instances' certificates, the trust-manager `Bundle`s that copy the CAs
-into every environment, the page for when EHOS is unavailable, the admission policies and the
+into every environment, the console's routes and Certificate, the admission policies and the
 roles. An application's pod keeps running but cannot start again until a reinstall, since the CA
 copies it mounts go with their `Bundle`s (#622). Nothing backs the governance database up yet
 (#249), so an uninstall run by mistake must not be the end of it. Its CloudNativePG instances keep

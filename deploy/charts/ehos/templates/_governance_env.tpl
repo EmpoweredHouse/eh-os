@@ -16,11 +16,6 @@ the migrations and `runtime` for the server: only the database role differs (D-3
   value: {{ include "ehos.urlScheme" . | quote }}
 - name: PHX_URL_PORT
   value: {{ $url.port | default 443 | quote }}
-{{- /* D-45: TLS ends at this Ingress, so plain HTTP reaching it is redirected. */}}
-{{- if (.Values.governance.ingress.tls | default dict).secretName }}
-- name: PHX_FORCE_SSL
-  value: "true"
-{{- end }}
 - name: PORT
   value: "4000"
 - name: HEALTH_PORT
@@ -58,6 +53,13 @@ server decides promotions. */}}
   value: {{ $signIn.absolute | int64 | quote }}
 - name: EHOS_SIGN_IN_IDLE
   value: {{ $signIn.idle | int64 | quote }}
+{{- /* D-117: the server ends the console's TLS itself, with the certificate mounted here. */}}
+{{- if (.Values.governance.ingress.tls | default dict).secretName }}
+- name: EHOS_TLS_DIR
+  value: /etc/ehos/tls
+- name: EHOS_TLS_PORT
+  value: "4443"
+{{- end }}
 - name: SIGNING_KEYS_DIR
   value: {{ include "ehos.signingKeysDir" . | quote }}
 {{- /* #464: the server reads the logs; the migrations never talk to the store. */}}
