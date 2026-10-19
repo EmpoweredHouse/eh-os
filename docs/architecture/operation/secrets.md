@@ -53,8 +53,10 @@ written to EHOS's record. Listing a secret's name and versions needs that capabi
    cluster.
 2. **The operator reads those versions** from OpenBao and writes them into one cluster secret,
    which is never changed, in the environment's namespace.
-3. **The workload gets each value as an environment variable at start**, its migrations and seed
-   included. A running workload keeps its values while OpenBao is down.
+3. **The workload gets each value as an environment variable at start**, in the container that
+   serves; its migrations and seed get none
+   ([#576](https://github.com/EmpoweredHouse/eh-os/issues/576)). A running workload keeps its
+   values while OpenBao is down.
 
 **Setting a new value rolls the deployments that use it.** A version can be pinned instead. Each
 roll keeps the deployer of the deployment it replaces; whoever set the value is in the setting's
@@ -88,8 +90,9 @@ add lines to those logs, so a line there is not proof that OpenBao wrote it
 - **A secret for a system outside the installation is given to a workload that cannot reach it.**
   Outbound traffic is denied by default, and no governed way lets a declared outside dependency
   through ([G-1](../../ADR.md#g-1)).
-- **`ehosctl` has no secret commands yet**; the console and EHOS's API set them
-  ([EmpoweredHouse/ehos-tools#245](https://github.com/EmpoweredHouse/ehos-tools/issues/245)).
+- **`ehosctl secret` is not in a released `ehosctl` yet**: it is merged for 0.17.0
+  ([EmpoweredHouse/ehos-tools#245](https://github.com/EmpoweredHouse/ehos-tools/issues/245)); until then
+  the console and EHOS's API set secrets.
 - **Nothing bounds the total size** of a workload's secrets, and the operator's own check accepts any
   of the application's environment template defaults ([#509](https://github.com/EmpoweredHouse/eh-os/issues/509)).
 - **Only signed images should be given secrets**, which would narrow what a compromised governance

@@ -62,6 +62,20 @@ defmodule Ehos.Cluster.SecretStoreTest do
     refute log =~ "the-value"
   end
 
+  test "an answer that fails to be read is logged by the exception's module, never its message (#506)" do
+    # A body that claims to be JSON and is not: the decoding error's message holds the body.
+    openbao(fn conn ->
+      conn
+      |> Plug.Conn.put_resp_content_type("application/json")
+      |> Plug.Conn.send_resp(200, "not json, and the-value-in-the-body")
+    end)
+
+    log = capture_log(fn -> assert SecretStore.read("x", 1) == {:error, :unavailable} end)
+
+    assert log =~ ~r/OpenBao: read failed: [A-Z][\w.]*Error/
+    refute log =~ "the-value-in-the-body"
+  end
+
   test "a refused login is unavailable, and nothing else is asked" do
     Req.Test.stub(SecretStore, fn conn ->
       send(self(), :asked)

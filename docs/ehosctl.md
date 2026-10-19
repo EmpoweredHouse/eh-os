@@ -38,12 +38,12 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/deployment-trusts | `ehosctl trust list` |
 | POST | /api/v1/applications/:name/deployment-trusts | `ehosctl trust add` |
 | DELETE | /api/v1/applications/:name/deployment-trusts/:id | `ehosctl trust remove` |
-| GET | /api/v1/applications/:name/environments/:environment/secrets | EmpoweredHouse/ehos-tools#245, `ehosctl secret list` |
-| PUT | /api/v1/applications/:name/environments/:environment/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret set` |
-| DELETE | /api/v1/applications/:name/environments/:environment/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret delete` |
-| GET | /api/v1/applications/:name/templates/:template/secrets | EmpoweredHouse/ehos-tools#245, `ehosctl secret list --template` |
-| PUT | /api/v1/applications/:name/templates/:template/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret set --template` |
-| DELETE | /api/v1/applications/:name/templates/:template/secrets/:secret | EmpoweredHouse/ehos-tools#245, `ehosctl secret delete --template` |
+| GET | /api/v1/applications/:name/environments/:environment/secrets | `ehosctl secret list` |
+| PUT | /api/v1/applications/:name/environments/:environment/secrets/:secret | `ehosctl secret set`, `secret rotate` |
+| DELETE | /api/v1/applications/:name/environments/:environment/secrets/:secret | `ehosctl secret delete` |
+| GET | /api/v1/applications/:name/templates/:template/secrets | `ehosctl secret list --template` |
+| PUT | /api/v1/applications/:name/templates/:template/secrets/:secret | `ehosctl secret set --template`, `secret rotate --template` |
+| DELETE | /api/v1/applications/:name/templates/:template/secrets/:secret | `ehosctl secret delete --template` |
 | GET | /api/v1/applications/:name/environments/:environment/sign-in | `ehosctl apps sign-in list` |
 | POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in withdraw` |

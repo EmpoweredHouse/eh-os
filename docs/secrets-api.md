@@ -6,8 +6,9 @@ values in OpenBao, in the installation, and nobody reads one back, an administra
 ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md),
 [FM-24](TESTING.md#environments-and-promotion)). These calls set, list and delete them, through the
 same functions as the application's page in the console, with the same capabilities and the same
-audit record. `ehosctl secret` will be built on them
-([EmpoweredHouse/ehos-tools#245](https://github.com/EmpoweredHouse/ehos-tools/issues/245), open). Set
+audit record. `ehosctl secret list | set | rotate | delete` calls them, from `ehosctl` 0.17.0,
+not yet released ([EmpoweredHouse/ehos-tools#245](https://github.com/EmpoweredHouse/ehos-tools/issues/245)):
+`set` and `rotate` read a value from a file or a pipe, never from an argument or a terminal. Set
 by Stage 8's step 3 ([#503](https://github.com/EmpoweredHouse/eh-os/issues/503)).
 
 ## Calling it
@@ -69,9 +70,10 @@ It is also refused, `secrets_unavailable`, while OpenBao does not answer
 version, never its value.
 
 The operator reads those versions from OpenBao with a role of its own, writes them into one
-immutable Secret in the environment's namespace, and gives every container of the workload, its
-migration and seed included, each as an environment variable named after it in upper case:
-`smtp_password` becomes `SMTP_PASSWORD`. A running workload keeps the Secret it started with while
+immutable Secret in the environment's namespace, and gives the workload's serving container each
+as an environment variable named after it in upper case: `smtp_password` becomes `SMTP_PASSWORD`.
+Its migration and seed are given none, so a configuration they load at boot must not require one
+(#576). A running workload keeps the Secret it started with while
 OpenBao is down, and restarts with it. Once a rollout is done, the Secrets it no longer names go.
 
 Setting a secret moves each deployment in force whose secrets now resolve otherwise: one given it
