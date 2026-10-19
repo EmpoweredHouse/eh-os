@@ -46,15 +46,18 @@ ENV MIX_ENV="prod"
 
 # install mix dependencies
 COPY mix.exs mix.lock ./
-# ehos_design (D-72) is read from ehos-tools, which is private, with a GitHub token passed as the
-# build secret `github_token`, as ehos_app's Dockerfile reads it. It reaches this step alone and no
+# ehos_design (D-72) is read from ehos-tools, and eh_os_contract_graph (D-123) from eh-os-contract,
+# which are private, with a GitHub token that reads both, passed as the build secret
+# `github_token`, as ehos_app's Dockerfile reads it. It reaches this step alone and no
 # layer of the image, and mix.lock keeps the plain URL:
 #
 #     docker build --secret id=github_token,env=GITHUB_TOKEN .
 RUN --mount=type=secret,id=github_token,required=true \
-  GIT_CONFIG_COUNT=1 \
+  GIT_CONFIG_COUNT=2 \
   GIT_CONFIG_KEY_0="url.https://x-access-token:$(cat /run/secrets/github_token)@github.com/EmpoweredHouse/ehos-tools.insteadOf" \
   GIT_CONFIG_VALUE_0="https://github.com/EmpoweredHouse/ehos-tools" \
+  GIT_CONFIG_KEY_1="url.https://x-access-token:$(cat /run/secrets/github_token)@github.com/EmpoweredHouse/eh-os-contract.insteadOf" \
+  GIT_CONFIG_VALUE_1="https://github.com/EmpoweredHouse/eh-os-contract" \
   mix deps.get --only $MIX_ENV
 RUN mkdir config
 
@@ -115,6 +118,13 @@ ENV MIX_ENV="prod"
 # Only copy the final release from the build stage. It stays owned by root, so the user that runs
 # it can read its code but not change it; the release writes only under /tmp (rel/env.sh.eex).
 COPY --from=builder /app/_build/${MIX_ENV}/rel/ehos ./
+
+# D-123: the console's bundle carries eh_os_contract_graph's script, which carries dagre, d3-zoom and
+# the d3 modules it imports; their licences ask that their notices travel with the code (#691).
+COPY --from=builder \
+  /app/deps/eh_os_contract_graph/packages/eh_os_contract_graph/NOTICE \
+  /app/deps/eh_os_contract_graph/packages/eh_os_contract_graph/LICENSE \
+  ./licenses/eh_os_contract_graph/
 
 # D-91: the commit this image is built from, which EHOS says it runs (`Ehos.Version.commit/0`).
 # After the release, so a new commit changes no layer before it.

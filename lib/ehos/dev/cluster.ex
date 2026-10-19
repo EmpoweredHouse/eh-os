@@ -181,9 +181,10 @@ defmodule Ehos.Dev.Cluster do
       listeners reachable on loopback.
     * `:progress` — a function called with a line describing each step before it runs.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
-    * `:github_token` — a GitHub token that may read EmpoweredHouse/ehos-tools, which the image's
-      build fetches `ehos_design` from (D-72). Defaults to `GITHUB_TOKEN`; without either, the
-      token of the GitHub CLI, from `gh auth token`.
+    * `:github_token` — a GitHub token that may read EmpoweredHouse/ehos-tools and
+      EmpoweredHouse/eh-os-contract, which the image's build fetches `ehos_design` (D-72) and
+      `eh_os_contract_graph` (D-123) from. Defaults to `GITHUB_TOKEN`; without either, the token of
+      the GitHub CLI, from `gh auth token`.
     * `:secret_dir` — where the token is written for `docker build`, while it runs. Defaults to
       `#{@secret_dir}`.
     * `:from_release` — an EHOS release, `"newest"` or a version, installed before the build, so
@@ -631,8 +632,10 @@ defmodule Ehos.Dev.Cluster do
       do: {:ok, token},
       else:
         {:error,
-         "Building EHOS's image needs a GitHub token that may read EmpoweredHouse/ehos-tools, " <>
-           "where ehos_design comes from (D-72). Set GITHUB_TOKEN, or sign in with `gh auth login`"}
+         "Building EHOS's image needs a GitHub token that may read EmpoweredHouse/ehos-tools " <>
+           "and EmpoweredHouse/eh-os-contract, where ehos_design (D-72) and " <>
+           "eh_os_contract_graph (D-123) come from. Set GITHUB_TOKEN, or sign in with " <>
+           "`gh auth login`"}
   end
 
   # The runner merges stderr into the output, so a warning of gh's may come before or after the

@@ -575,7 +575,8 @@ defmodule Ehos.Dev.ClusterTest do
       assert value_of(ehos, "--set-file") == "environments.caCertificate=#{ca_file()}"
     end
 
-    # D-72: the Dockerfile fetches ehos_design from ehos-tools, which is private.
+    # D-72, D-123: the Dockerfile fetches ehos_design from ehos-tools and eh_os_contract_graph from
+    # eh-os-contract, which are private.
     test "builds the image with the GitHub token as a build secret, in a file only this user reads" do
       record_calls(exists: true)
 

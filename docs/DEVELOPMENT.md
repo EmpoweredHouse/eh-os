@@ -32,6 +32,12 @@ which `ehosctl` shares. To try a change to it before it is released, point eh-os
 ehos-tools: `EHOS_PLATFORM_PATH=~/src/ehos-tools mix deps.get`, and the same variable for every
 `mix` command after it. Never commit `mix.lock` written so.
 
+The canvas that draws contracts' graphs, `eh_os_contract_graph`, comes from the private
+[eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract)
+([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)),
+which the same credentials must read. In development, `/dev/graph` draws its example documents
+under the console's content security policy.
+
 ## The fast loop: Phoenix on this machine
 
 For almost all work: the governance plane runs from source with live reload, against the compose
@@ -83,8 +89,9 @@ mix ehos.cluster ledger    # build and deploy the closing test's application on 
 mix ehos.cluster down      # delete the cluster and everything in it
 ```
 
-Building the image fetches `ehos_design` from ehos-tools too, inside Docker, where your Git
-credentials are not. `up` and `deploy` take a token that may read ehos-tools from `GITHUB_TOKEN`, or
+Building the image fetches `ehos_design` from ehos-tools and `eh_os_contract_graph` from
+eh-os-contract too, inside Docker, where your Git credentials are not. `up` and `deploy` take a
+token that may read both from `GITHUB_TOKEN`, or
 else from the GitHub CLI (`gh auth token`), and pass it to `docker build` as the build secret
 `github_token`, which no layer of the image keeps.
 
@@ -233,7 +240,8 @@ It runs `mix ehos.cluster up --from-release newest`, then `mix test --only clust
 `mix ehos.cluster down`. Before them it fetches `ledger`'s dependencies with a token from the
 `ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
 `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. The same App mints a second token that may read
-`ehos-tools` only, for EHOS's own dependencies and its image, as in every job that fetches them.
+`ehos-tools` and `eh-os-contract`, for EHOS's own dependencies and its image, as in every job that
+fetches them.
 
 `--from-release` installs the newest EHOS release first, from GHCR by digest, and invites the
 cluster tests' administrator into it; the build is then deployed over it, so every pull request runs
@@ -319,8 +327,8 @@ installation administrator:
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
 | `mix deps.get` failed … `could not read Username for 'https://github.com'` (closing test, `mix ehos.cluster ledger`) | Git has no credentials for the private `eh-os-contract`, which `mix.lock` fetches over HTTPS. Run `gh auth setup-git` once, then run it again |
-| `mix ehos.cluster up` or `deploy` says it needs a GitHub token | Building the image fetches `ehos_design` from the private ehos-tools. Set `GITHUB_TOKEN`, or sign in with `gh auth login`, then run it again |
-| The image's build fails at `mix deps.get` with `could not read Username` or a 404 for ehos-tools | The token may not read ehos-tools. `GITHUB_TOKEN`, when set, is used before `gh auth token`: unset it, or give it a token that may read the repository |
+| `mix ehos.cluster up` or `deploy` says it needs a GitHub token | Building the image fetches `ehos_design` from the private ehos-tools and `eh_os_contract_graph` from the private eh-os-contract. Set `GITHUB_TOKEN`, or sign in with `gh auth login`, then run it again |
+| The image's build fails at `mix deps.get` with `could not read Username` or a 404 for ehos-tools or eh-os-contract | The token may not read that repository. `GITHUB_TOKEN`, when set, is used before `gh auth token`: unset it, or give it a token that may read both |
 | `Port 443 is in use` or `Port 5111 is in use` | Something else listens there: stop it. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |

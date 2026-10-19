@@ -1,7 +1,7 @@
 <!-- title: EHOS's components, across their repositories -->
-<!-- desc: In ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS; in a client's repository, an application with eh_os_contract inside it. ehosctl calls EHOS's API, the installation code installs EHOS from a release, the application template makes the application, which submits its manifest to EHOS, and EHOS issues the credentials eh_os_contract checks. -->
+<!-- desc: In ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS, which draws graphs with eh-os-contract's eh_os_contract_graph; in a client's repository, an application with eh_os_contract inside it. ehosctl calls EHOS's API, the installation code installs EHOS from a release, the application template makes the application, which submits its manifest to EHOS, and EHOS issues the credentials eh_os_contract checks. -->
 <!-- words: application template, application, governance plane, operator -->
-<!-- technical: ehosctl, ehos_platform, ehos_design, ehos, eh_os_contract, ehos.api/v1, ehos.manifest, ehos.credential -->
+<!-- technical: ehosctl, ehos_platform, ehos_design, ehos, eh_os_contract, eh_os_contract_graph, ehos.api/v1, ehos.manifest, ehos.credential -->
 <!-- verbs: installs, makes -->
 <!-- parts: ehosctl = ehosctl-planes, platform = installation-and-upgrade, template = application-template, design = components-and-interfaces, ehos = components-and-interfaces, client = how-a-command-runs, library = components-and-interfaces -->
 <svg viewBox="0 0 1000 720" xmlns="http://www.w3.org/2000/svg">
@@ -88,6 +88,7 @@
   <text class="name" x="760" y="136" text-anchor="middle">ehos</text>
   <text class="sub" x="760" y="154" text-anchor="middle">governance plane · operator · chart</text>
   <text class="sub" x="760" y="170" text-anchor="middle">says at GET /api/v1 what it accepts</text>
+  <text class="sub" x="760" y="186" text-anchor="middle">draws graphs with eh_os_contract_graph</text>
 
   <!-- A client's application, with eh_os_contract inside it -->
   <rect class="knock" x="584" y="332" width="352" height="120" rx="6"/>

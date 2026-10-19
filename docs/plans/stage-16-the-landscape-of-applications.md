@@ -12,7 +12,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 19 October 2026 | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/14); [#674](https://github.com/EmpoweredHouse/eh-os/issues/674) |
-| 1 · EHOS's copy of the format, and the drawing package | ☐ | |
+| 1 · EHOS's copy of the format, and the drawing package | ◐ started on 19 October 2026 | [#691](https://github.com/EmpoweredHouse/eh-os/issues/691) |
 | 2 · Reading a graph document | ☐ | |
 | 3 · Keeping the documents with a deployment | ☐ | |
 | 4 · The documents arrive with a deployment | ☐ | |
@@ -105,16 +105,20 @@ with #674 under it. Ends with it on `main`.
 
 ### 1 · EHOS's copy of the format, and the drawing package
 
-- EHOS's copy of `graph.v1.json` in `priv/`, and a test that fails when it differs from the one the
-  pinned `eh_os_contract_graph` is built against (how that one is found is decided on the issue; see
-  "Work in other repositories").
-- `eh_os_contract_graph` as a dependency, by a released version pinned as `ehos_design` is (D-72),
-  its script and stylesheet in EHOS's assets, served under EHOS's own content security policy; the
-  notices of dagre, d3-zoom and its modules in the image's.
-- Tests: the copy's test; a page with the canvas raises no violation of `default-src 'self'` and
-  sets no `style` attribute, as the package's own test holds for its canvas.
-- Depends on nothing. Ends with the package drawing a fixture document on a page of the console
-  that is not linked yet.
+- `eh_os_contract_graph` 0.4.0 as a dependency, from eh-os-contract's commit tagged `v0.7.0`,
+  pinned as `ehos_design` is (D-72). eh-os-contract is private, so every job that fetches the
+  dependencies, and the image's build, also read it with the CI GitHub App's token.
+- Its script imported into EHOS's bundle with its hook registered, and its stylesheet into EHOS's;
+  its `NOTICE` and `LICENSE`, which carry dagre's, d3-zoom's and the d3 modules' notices, copied
+  into the image.
+- EHOS's copy of `graph.v1.json` in `priv/schemas/`, and a test that fails when it differs from the
+  schema of the commit the dependency is pinned to, read from the dependency's own checkout.
+- A page in development only, `/dev/graph`, drawing eh-os-contract's fixture documents under the
+  console's content security policy, to see the canvas in a browser.
+- Tests: the copy's; the canvas rendered by EHOS's endpoint sets no `style` attribute and carries
+  no inline script or style.
+- Depends on nothing. Ends with the canvas drawing a fixture in EHOS in development, with no
+  violation of the policy in the browser's console.
 
 ### 2 · Reading a graph document
 
@@ -168,6 +172,9 @@ with #674 under it. Ends with it on `main`.
 
 - A page per environment, linked from the environment's page, drawing the landscape with the
   package's canvas, and the lists beside it; a box leads to the application's page.
+- The canvas's script loaded only by the pages that draw: since step 1 it is in the console's one
+  bundle, about 37 KB more gzipped on every page (#691's review); esbuild's splitting and an
+  `import()` on the hook's first mount, or a bundle of its own, decided on the issue.
 - Tests: the page for a reader who sees two applications and one who sees one; no violation of the
   content security policy.
 - Depends on steps 1 and 5.
@@ -200,8 +207,10 @@ On the local cluster, in `test/cluster/`, with the released `ehosctl`:
 
 ### 9 · Close the stage
 
-The evidence record from the milestone's closing comments, the roadmap's status line, and the
-milestone closed.
+Before it, [#701](https://github.com/EmpoweredHouse/eh-os/issues/701): EHOS reads `graph.v1`'s
+schema from the package it pins, and its own copy goes, with D-123 amended (the user, 19 October
+2026). Then the evidence record from the milestone's closing comments, the roadmap's status line,
+and the milestone closed.
 
 ## Not in this stage
 

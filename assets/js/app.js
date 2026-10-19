@@ -25,13 +25,15 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/ehos"
 // D-86: the design system's components' hooks, such as the role picker's keyboard.
 import {hooks as designHooks} from "phoenix-colocated/ehos_design"
+// D-123: the graph canvas's hook, from eh_os_contract_graph: its layout, pan, zoom and panels.
+import {EhOsContractGraph} from "../../deps/eh_os_contract_graph/packages/eh_os_contract_graph/priv/static/eh_os_contract_graph.esm.js"
 import topbar from "../vendor/topbar"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, ...designHooks},
+  hooks: {...colocatedHooks, ...designHooks, EhOsContractGraph},
 })
 
 // Show progress bar on live navigation and form submits
