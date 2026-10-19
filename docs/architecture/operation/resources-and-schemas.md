@@ -90,9 +90,6 @@ A person has no governed way in to look at an application's data; one is
 - **An instance's connections are not counted.** Each role has a connection limit, and nothing adds
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)).
-- **`trial`'s pods can reach `shared`'s** inside the data's namespace, so the line between
-  production and non-production holds there by credentials alone
-  ([#523](https://github.com/EmpoweredHouse/eh-os/issues/523)).
 - **Only CloudNativePG.** A database the company already runs cannot be registered as a resource.
 
 ## Where the detail is

@@ -76,9 +76,6 @@ the environment template's defaults among them ([secrets](secrets.md)).
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).
 - **`ehosctl` cannot keep environment templates yet**; the console and EHOS's API can
   ([EmpoweredHouse/ehos-tools#224](https://github.com/EmpoweredHouse/ehos-tools/issues/224)).
-- **The `trial` instance's pods can reach the production instance's**, inside the data's namespace;
-  the line between them holds by credentials alone there
-  ([#523](https://github.com/EmpoweredHouse/eh-os/issues/523)).
 
 ## Where the detail is
 

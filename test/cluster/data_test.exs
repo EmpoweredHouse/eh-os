@@ -114,6 +114,40 @@ defmodule Ehos.Cluster.DataTest do
     assert probe(other, target, 5432, dir) =~ "blocked"
   end
 
+  # #523, D-108: trial, where candidates' databases live, reaches no pod of shared, production's:
+  # each instance's pods reach their own instance's alone.
+  test "trial's pods reach their own instance on 5432, and not shared's" do
+    ip = fn pod ->
+      kubectl!(["-n", @data, "get", "pod", pod, "-o", "jsonpath={.status.podIP}"]) |> last_line()
+    end
+
+    # pg_isready exits 0 or 1 when a server answers, 2 when nothing does within the timeout.
+    ready = fn target ->
+      {_output, status} =
+        kubectl([
+          "-n",
+          @data,
+          "exec",
+          "trial-1",
+          "-c",
+          "postgres",
+          "--",
+          "pg_isready",
+          "-h",
+          target,
+          "-p",
+          "5432",
+          "-t",
+          "5"
+        ])
+
+      status
+    end
+
+    assert ready.(ip.("trial-1")) in [0, 1]
+    assert ready.(ip.("#{@instance}-1")) == 2
+  end
+
   # D-54, D-55: ehos-data admits a namespace labelled as the operator's, so nobody else, a
   # cluster administrator included, may make one or label one so.
   test "only the operator marks a namespace as an environment's", %{tmp_dir: dir} do
