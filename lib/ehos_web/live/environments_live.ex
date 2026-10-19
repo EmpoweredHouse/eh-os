@@ -170,16 +170,18 @@ defmodule EhosWeb.EnvironmentsLive do
      |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))
      |> assign(:statuses, :pending)
      |> assign(:creating?, false)
-     |> load()
+     |> assign(:unknown?, false)
      |> ask()}
   end
 
-  # `?new` opens the form in place of the list, for someone offered a type to create.
+  # `?new` opens the form in place of the list, for someone offered a type to create. The list is
+  # read whenever it is shown: what was streamed to it while the form stood in its place is gone.
   @impl true
   def handle_params(params, _uri, socket) do
     creating? = Map.has_key?(params, "new") and socket.assigns.types != []
     title = if creating?, do: "New environment", else: "Environments"
-    {:noreply, assign(socket, creating?: creating?, page_title: title)}
+    socket = assign(socket, creating?: creating?, page_title: title)
+    {:noreply, if(creating?, do: socket, else: load(socket))}
   end
 
   @impl true
@@ -246,7 +248,6 @@ defmodule EhosWeb.EnvironmentsLive do
          |> assign(:chosen, socket.assigns.initial)
          |> choosing(socket.assigns.first_type)
          |> checking(environment.name)
-         |> load()
          |> push_patch(to: ~p"/environments")}
 
       {:error, %Ecto.Changeset{} = changeset} ->

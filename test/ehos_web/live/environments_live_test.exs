@@ -114,6 +114,21 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert has_element?(view, "#flash-info", "The operator is making its namespace.")
     end
 
+    # The list is not rendered while the form is open, so what was streamed to it then is gone.
+    test "lists the environments again when the form is left without creating", %{conn: conn} do
+      statuses({:ok, %{}})
+      environment = environment_fixture(%{name: "production-eu", type: "production"})
+
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      render_async(view)
+      assert has_element?(view, "#environment-form")
+
+      view |> element("a", "Back to the environments") |> render_click()
+
+      assert_patch(view, ~p"/environments")
+      assert has_element?(view, "#environments-#{environment.id}-state")
+    end
+
     # One refresh loop per page: creating does not start another beside it.
     test "shows a new environment as being checked, and asks the cluster no more often", %{
       conn: conn

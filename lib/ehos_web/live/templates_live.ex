@@ -299,19 +299,12 @@ defmodule EhosWeb.TemplatesLive do
          |> assign(:page_title, "New template")
          |> assign(:form, to_form(Templates.change_template()))}
 
+      # Read by load/1, which goes back to the list when there is no such template.
       :edit ->
-        case Templates.get_template_by_name(params["name"]) do
-          nil ->
-            {:noreply,
-             socket |> put_flash(:error, refusal(:not_found)) |> push_navigate(to: ~p"/templates")}
+        name = params["name"]
 
-          template ->
-            {:noreply,
-             socket
-             |> assign(:page_title, template.name)
-             |> assign(:template, template)
-             |> load()}
-        end
+        {:noreply,
+         socket |> assign(:page_title, name) |> assign(:template, %Template{name: name}) |> load()}
     end
   end
 
@@ -335,7 +328,7 @@ defmodule EhosWeb.TemplatesLive do
         {:noreply, assign(socket, :form, to_form(Map.put(changeset, :action, :insert)))}
 
       {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
+        {:noreply, put_flash(socket, :error, refusal(reason))}
     end
   end
 
