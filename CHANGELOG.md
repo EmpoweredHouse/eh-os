@@ -25,8 +25,8 @@ GitHub (`docs/releases.md`).
   address, as does a trust refused to someone who may no longer set one, instead of being refused
   at each submit. **Environments** offers **New environment**, its types, and the applications an
   ephemeral one may be made for, by the rights held each time the list or the form is shown, not
-  when the page opened, and the form goes back to the list once creating is refused for a right
-  no longer held (#699).
+  when the page opened; creating refused for a right no longer held opens the form again with what
+  is offered now, or goes back to the list once nothing is (#699).
 
 ## [0.12.0] - 2026-10-19
 

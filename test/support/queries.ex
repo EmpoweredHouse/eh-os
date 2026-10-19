@@ -21,6 +21,8 @@ defmodule Ehos.Queries do
 
     try do
       result = fun.()
+      # Every query `pid` made before it answers this is in the mailbox once it has answered.
+      _state = :sys.get_state(pid)
       {result, collect(id, [])}
     after
       :telemetry.detach(id)

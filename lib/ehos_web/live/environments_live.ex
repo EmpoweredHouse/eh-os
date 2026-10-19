@@ -153,7 +153,6 @@ defmodule EhosWeb.EnvironmentsLive do
 
     {:ok,
      socket
-     |> assign(:types, nil)
      |> assign(:templates, [])
      |> assign(:settings, Ephemeral.settings())
      |> assign(:initial, %{"template" => nil})
@@ -168,7 +167,7 @@ defmodule EhosWeb.EnvironmentsLive do
   # read whenever it is shown: what was streamed to it while the form stood in its place is gone.
   @impl true
   def handle_params(params, _uri, socket) do
-    socket = offered_once(socket)
+    socket = offered_unless_read(socket)
     creating? = Map.has_key?(params, "new") and socket.assigns.types != []
     title = if creating?, do: "New environment", else: "Environments"
     socket = assign(socket, creating?: creating?, page_title: title)
@@ -204,10 +203,10 @@ defmodule EhosWeb.EnvironmentsLive do
   defp to_list_as_offered(socket),
     do: socket |> assign(:offered_read?, true) |> push_patch(to: ~p"/environments")
 
-  defp offered_once(%{assigns: %{offered_read?: true}} = socket),
+  defp offered_unless_read(%{assigns: %{offered_read?: true}} = socket),
     do: assign(socket, :offered_read?, false)
 
-  defp offered_once(socket), do: offered(socket)
+  defp offered_unless_read(socket), do: offered(socket)
 
   # The form as it first opens, each time it is opened: the templates, and which is the default,
   # read again, for one made or made the default since it was last opened.
@@ -300,11 +299,13 @@ defmodule EhosWeb.EnvironmentsLive do
            refusal({:schema_too_long, Resources.too_long_in(params["name"])})
          )}
 
-      # #699: the right to make it gone meanwhile; the form stays while another type is offered.
+      # #699: a right to make it gone meanwhile: the form opens again, afresh, with what is offered
+      # now, or the list once nothing is.
       {:error, :forbidden} ->
-        socket = socket |> put_flash(:error, refusal(:forbidden)) |> offered()
-
-        {:noreply, if(socket.assigns.types == [], do: to_list_as_offered(socket), else: socket)}
+        {:noreply,
+         socket
+         |> put_flash(:error, refusal(:forbidden))
+         |> push_patch(to: ~p"/environments?new")}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason))}
