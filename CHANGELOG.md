@@ -60,6 +60,13 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- **Breaking:** a pull request's pipeline credential reaches only that pull request's ephemeral
+  environment, `<application>-pr-<number>`, not every preview of its application: another
+  environment is `not_found` to it, and it makes no environment of another name
+  (`name_not_its_own`). A run of a branch or one started by hand reaches the application's previews
+  as before, and a `refs/pull/…` ref that names no number reaches none. A trust that accepts pull
+  requests beside an unprotected branch or tag, a way round that pin, now carries the warning
+  `branches`, in the console and in the API's `warnings` (D-121, #597).
 - Every application's public address answers on HTTPS alone where TLS ends at its Ingress
   (`environments.ingress.tls`, which the installer sets): plain HTTP to it, or to any name under
   `governance.host`, is redirected to HTTPS (301, or 308 for any method but GET), and every answer
