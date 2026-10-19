@@ -590,6 +590,26 @@ defmodule Ehos.AccountsTest do
     end
   end
 
+  describe "invite_person/4 by mail" do
+    @describetag evidence: "D-122"
+
+    test "names the person who invited, and the invited person's address, in both parts" do
+      manager = person_fixture()
+      {:ok, manager} = Repo.update(Person.name_changeset(manager, %{name: "Anna Nowak"}))
+      Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
+      email = unique_person_email()
+
+      {:ok, _, :mailed} = Accounts.invite_person(Scope.for_person(manager), email, &tokened/1)
+
+      assert_received {:email, %Swoosh.Email{to: [{"", ^email}]} = sent}
+
+      for part <- [sent.html_body, sent.text_body] do
+        assert part =~ "Anna Nowak (#{manager.email}) invited you"
+        assert part =~ email
+      end
+    end
+  end
+
   describe "invite_person/4 again" do
     @describetag evidence: "D-35"
 
