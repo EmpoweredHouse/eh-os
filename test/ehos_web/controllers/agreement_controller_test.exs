@@ -16,6 +16,7 @@ defmodule EhosWeb.AgreementControllerTest do
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
+  alias Ehos.Environments.{Environment, Templates}
   alias Ehos.People
   alias Ehos.Repo
   alias Ehos.SignIn
@@ -292,11 +293,11 @@ defmodule EhosWeb.AgreementControllerTest do
     submit_manifest!(c.administrator, v2("ledger"))
     taxvision = submit_manifest!(c.administrator).application_id
 
-    {:ok, template} = Ehos.Environments.Templates.create(c.admin, %{"name" => "sandbox"})
+    {:ok, template} = Templates.create(c.admin, %{"name" => "sandbox"})
     preview = environment_fixture()
     expires = DateTime.utc_now() |> DateTime.add(3600) |> DateTime.truncate(:second)
 
-    Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^preview.id),
+    Repo.update_all(from(e in Environment, where: e.id == ^preview.id),
       set: [application_id: taxvision, expires_at: expires, template_id: template.id]
     )
 

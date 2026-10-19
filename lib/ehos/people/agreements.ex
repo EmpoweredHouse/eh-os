@@ -207,6 +207,8 @@ defmodule Ehos.People.Agreements do
              Environments.lock_current(environment_id, :share) || :not_found,
            %Application{} = application <-
              Applications.lock_application(application_id) || :not_found,
+           # D-98, #654: another application's preview is none of this one's, however named.
+           true <- Environments.of_application?(environment, application.id) || :not_found,
            {:ok, value} <- decided.(application, environment) do
         # An allowed decision names the workload it is for as its subject, so the workload's record
         # shows each agreement and withdrawal; a refused one is found by the application's scope.

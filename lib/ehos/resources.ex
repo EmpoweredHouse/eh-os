@@ -87,6 +87,7 @@ defmodule Ehos.Resources do
           | :schema_too_long
           | :schema_too_long_elsewhere
           | :schema_reserved
+          | :not_its_environment
 
   @typedoc "Why a need cannot be bound, as `resolve/4` answers it."
   @type unresolved ::
@@ -515,12 +516,20 @@ defmodule Ehos.Resources do
            {:ok, environment} <- locked(environment),
            {:ok, resource} <- current(resource),
            :ok <- on_its_side(environment, resource),
+           :ok <- its_own(environment, application),
            :ok <- fits(schema),
            :ok <- fits_elsewhere(application),
            existing = locked_binding(environment, resource.kind, application.id),
            :ok <- unused(existing),
            do: put_own(existing, environment, application, resource, schema)
     end)
+  end
+
+  # D-98, #654: another application's ephemeral environment holds nothing of this one.
+  defp its_own(environment, application) do
+    if Environments.of_application?(environment, application.id),
+      do: :ok,
+      else: {:error, :not_its_environment}
   end
 
   defp put_own(existing, environment, application, resource, schema) do

@@ -6,10 +6,11 @@ defmodule Ehos.Repo.BindingsInOtherEnvironmentsMigrationTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Templates}
 
   @moduletag evidence: "D-98"
 
@@ -33,7 +34,7 @@ defmodule Ehos.Repo.BindingsInOtherEnvironmentsMigrationTest do
 
     # Ledger's preview, and an environment that belongs to no application.
     {:ok, template} =
-      Ehos.Environments.Templates.create(Ehos.Accounts.Scope.for_person(administrator), %{
+      Templates.create(Scope.for_person(administrator), %{
         "name" => "sandbox"
       })
 

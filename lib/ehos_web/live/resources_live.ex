@@ -152,6 +152,10 @@ defmodule EhosWeb.ResourcesLive do
 
   def refusal(:used), do: "A deployment has used this binding, so it does not move."
 
+  def refusal(:not_its_environment),
+    do:
+      "That is an ephemeral environment of another application, which holds nothing of this one."
+
   def refusal(:schema_taken),
     do: "Another binding has that schema's name. Name the application or environment otherwise."
 

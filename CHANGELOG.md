@@ -70,9 +70,11 @@ GitHub (`docs/releases.md`).
 
 - **Breaking:** another application's ephemeral environment is no environment of this one's
   wherever it is named, as it is where environments are listed (D-98, #654): a role binding for an
-  application there is refused, `not_its_environment` (409), and the upgrade removes any made
-  before, each recorded as EHOS's own `role_binding.unbind`; the application's deployment
-  history, its logs and its agreements there are `not_found`.
+  application there is refused, by name as a name that is none and by id `not_its_environment`
+  (409), and the upgrade removes any made before, each recorded as EHOS's own
+  `role_binding.unbind`; binding the application's resource there and listing its secrets there
+  are `not_its_environment` (409); its deployment history, its logs, its sign-in and its people
+  agreements there are `not_found`.
 - **Breaking:** a pull request's pipeline credential reaches only that pull request's ephemeral
   environment, `<application>-pr-<number>`, not every preview of its application: another
   environment is `not_found` to it, and it makes no environment of another name

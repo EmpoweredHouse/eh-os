@@ -129,6 +129,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 409 | `too_many_for_application`, `too_many_ephemeral` | The application, or the installation, has as many ephemeral environments as the installation allows |
 | 409 | `template_above_ceiling` | The template's quota or limits are more than the installation's ceiling now allows (the chart lowered it after the template was set); the decision's record names the template and why. Change the template first |
 | 409 | `being_removed` | An environment of that name is still being removed from the cluster; try again shortly |
+| 409 | `not_its_environment` | Binding an application's resource in an ephemeral environment of another application, which holds nothing of this one (D-98, #654) |
 | 409 | `already_set`, `not_classified`, `used`, `schema_taken`, `conflict` | A resource's class is set already, or not yet; a binding a deployment used; a schema's name another binding's; a binding that changed meanwhile |
 | 409 | `default_taken` | Another decision made a different template the default meanwhile; trying again takes the place from it |
 | 422 | `invalid` | A field: an environment's name or type, with `fields`; a missing `resource`; a class that is neither |

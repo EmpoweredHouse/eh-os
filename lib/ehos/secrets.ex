@@ -75,7 +75,9 @@ defmodule Ehos.Secrets do
     given = given(application, where)
 
     with {:ok, app, place, at} <- found(scope, application, where, "secret.read", given),
-         :ok <- may(scope, [@manage, @deploy], at, "secret.read", given) do
+         :ok <- may(scope, [@manage, @deploy], at, "secret.read", given),
+         # D-98, #654: as setting one is refused there, so is listing them.
+         :ok <- its_own(app, place) do
       {:ok, listed(app, place)}
     end
   end

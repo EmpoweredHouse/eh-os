@@ -143,9 +143,28 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
                  {:application, c.taxvision.id, c.theirs.id}
                )
 
-      assert {:error, :not_its_environment} =
+      # By name it is a name that is none, so naming one tells nothing of whether it exists.
+      assert RoleBindings.bind_named(
+               c.scope,
+               grace.id,
+               "ehos.log_reader",
+               "taxvision",
+               c.theirs.name
+             ) ==
                RoleBindings.bind_named(
                  c.scope,
+                 grace.id,
+                 "ehos.log_reader",
+                 "taxvision",
+                 "nothing"
+               )
+
+      manager = person_fixture()
+      bind_role(manager, "ehos.application_administrator", {:application, c.taxvision.id})
+
+      assert {:error, :forbidden} =
+               RoleBindings.bind_named(
+                 Scope.for_person(manager),
                  grace.id,
                  "ehos.log_reader",
                  "taxvision",
@@ -171,6 +190,25 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
       assert {:ok, _history} = Deployments.history_named(c.scope, "taxvision", c.own.name)
 
       assert Telemetry.read(c.scope, {"taxvision", c.theirs.name}, %{}) == {:error, :not_found}
+    end
+
+    test "no resource of the application is bound there", c do
+      resource = Ehos.ResourcesFixtures.resource_fixture(serves: :non_production)
+
+      assert {:error, :not_its_environment} =
+               Ehos.Resources.bind_application(c.scope, c.theirs, c.taxvision, resource)
+
+      assert {:ok, _binding} =
+               Ehos.Resources.bind_application(c.scope, c.own, c.taxvision, resource)
+    end
+
+    test "no people agreement is decided there, named by its id either", c do
+      assert Ehos.People.Agreements.agree(c.scope, c.taxvision.id, c.theirs.id) == {:error, :not_found}
+    end
+
+    test "its secrets are not listed there, as none is set there", c do
+      assert Ehos.Secrets.list(c.scope, "taxvision", {:environment, c.theirs.name}) ==
+               {:error, :not_its_environment}
     end
   end
 end
