@@ -383,9 +383,9 @@ defmodule Ehos.Credentials do
         %DeploymentIdentity{} = identity,
         %Person{} = person,
         github_id,
-        environment \\ nil
+        reaches \\ nil
       )
-      when is_integer(github_id) and (is_binary(environment) or is_nil(environment)) do
+      when is_integer(github_id) and (is_binary(reaches) or is_nil(reaches)) do
     claims = %{
       "client_id" => Exchange.client_id(),
       "ehos_on_behalf_of" => person.id,
@@ -396,7 +396,7 @@ defmodule Ehos.Credentials do
       identity,
       @ehos,
       [],
-      if(environment, do: Map.put(claims, "ehos_environment", environment), else: claims)
+      if(reaches, do: Map.put(claims, "ehos_environment", reaches), else: claims)
     )
   end
 

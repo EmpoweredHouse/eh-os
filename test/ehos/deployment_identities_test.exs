@@ -243,7 +243,7 @@ defmodule Ehos.DeploymentIdentitiesTest do
       assert DeploymentIdentity.warnings(%DeploymentIdentity{
                refs: ["refs/pull/*/merge", "refs/tags/*"],
                ref_protected: false
-             }) == [:pull_requests, :tags]
+             }) == [:pull_requests, :tags, :branches]
 
       assert DeploymentIdentity.warnings(%DeploymentIdentity{
                refs: ["refs/tags/*"],

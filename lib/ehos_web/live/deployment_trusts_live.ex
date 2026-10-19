@@ -8,7 +8,8 @@ defmodule EhosWeb.DeploymentTrustsLive do
   The page opens to whoever holds `ehos.role_binding.manage` or `ehos.application.deploy` within
   the application; the list is for holders of either at the application itself, and setting and
   removing a trust for holders of both, as `Ehos.DeploymentIdentities` checks and records each, as
-  the API does. The form warns, before a trust is set, when it accepts pull requests or tags.
+  the API does. The form warns, before a trust is set, when it accepts pull requests or tags, and
+  when it accepts pull requests beside an unprotected branch or tag (D-121).
   """
 
   use EhosWeb, :live_view
@@ -131,9 +132,10 @@ defmodule EhosWeb.DeploymentTrustsLive do
             repository can push a tag that no ruleset protects.
           </.notice>
           <.notice :if={:branches in @warnings} id="warning-branches">
-            It accepts pull requests and branches without requiring a protected ref. A pull
-            request's run reaches its own preview alone, but a branch's reaches every preview of
-            the application, and anyone who can push a branch it accepts can run there.
+            It accepts pull requests, and branches or tags without requiring a protected ref. A
+            pull request's run reaches its own preview alone, but a branch's or a tag's reaches
+            every preview of the application, and anyone who can push one it accepts can run
+            there.
           </.notice>
 
           <.button id="trust" type="submit" variant="primary">Trust</.button>
@@ -259,7 +261,9 @@ defmodule EhosWeb.DeploymentTrustsLive do
   defp warned(:tags), do: "Any tag anyone with write access pushes is accepted."
 
   defp warned(:branches),
-    do: "A branch anyone with write access pushes reaches every preview, not one pull request's."
+    do:
+      "A branch or tag anyone with write access pushes reaches every preview, not one pull " <>
+        "request's."
 
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 end

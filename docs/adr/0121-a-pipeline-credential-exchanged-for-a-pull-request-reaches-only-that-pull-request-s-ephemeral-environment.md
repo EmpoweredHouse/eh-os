@@ -82,8 +82,8 @@ The user chose it on 18 October 2026.
   one repository; a pin per trust is #660.
 - Bad, because `<application>-pr-<n>` is the only name a pull request may make, so an environment
   of that name made otherwise (by a person, or by an application whose own name ends in `-pr`)
-  blocks it until removed or expired. An application of 50 characters or more gets a name too
-  long to make at all.
+  blocks it until removed or expired. An application whose name and the pull request's number
+  make more than 54 characters (`Environment.max_name_length/0`) gets a name too long to make.
 - Neutral: a `refs/pull/…` ref that names no number reaches no environment, rather than all of
   them.
 - Neutral: a re-run started by someone else keeps the original pusher as `actor` (#597's note).
@@ -96,7 +96,12 @@ The user chose it on 18 October 2026.
   `<app>-pr-7` for `refs/pull/7/merge`, and absent for `refs/heads/main`.
 - `test/ehos_web/deployment_identity_api_test.exs`, "a pull request's credential reaches its own
   preview alone": it is answered `not_found` for a colleague's `<app>-pr-8` on every route, makes
-  no `<app>-pr-9`, and makes, deploys to and removes its own `<app>-pr-7`.
+  no `<app>-pr-9`, and makes, deploys to and removes its own `<app>-pr-7`; and "a pull request's
+  credential extends and removes no other preview, however it is given one", in the domain.
+- `test/ehos/deployment_identities/exchange_test.exs`, "for a pull request's ref that names no
+  number, reaches no environment at all".
+- `test/ehos/deployment_identities_test.exs`: a trust that accepts pull requests beside an
+  unprotected branch or tag is warned of (`branches`).
 
 ## Pros and cons of the options
 

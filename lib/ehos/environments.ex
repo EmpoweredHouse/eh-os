@@ -239,7 +239,7 @@ defmodule Ehos.Environments do
   # D-121: a pull request's credential names only its own preview.
   defp named_for(%Scope{deployment_identity: %{reaches: pinned}}, _application, name)
        when is_binary(pinned) do
-    if name == pinned, do: :ok, else: {:error, :name_not_its_own}
+    if pinned != "" and name == pinned, do: :ok, else: {:error, :name_not_its_own}
   end
 
   defp named_for(%Scope{deployment_identity: %{}}, application, name) when is_binary(name) do
@@ -690,7 +690,7 @@ defmodule Ehos.Environments do
   @spec extend?(Scope.t() | nil, Environment.t()) :: boolean()
   def extend?(scope, %Environment{application_id: id} = environment) when not is_nil(id) do
     {:ok, application} = owner(environment)
-    deploys(scope, application) == :ok
+    deploys(scope, application) == :ok and reached(scope, environment) == :ok
   end
 
   def extend?(_scope, _environment), do: false

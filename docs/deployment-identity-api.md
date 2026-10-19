@@ -49,9 +49,10 @@ An answer carries `warnings`:
   claims do not say it is a fork's;
 - `tags`, when it accepts `refs/tags/…` without `ref_protected`: anyone who can write to the
   repository can push a tag no ruleset protects;
-- `branches`, when it accepts both `refs/pull/…` and `refs/heads/…` without `ref_protected`: a
-  pull request's run reaches its own preview alone (D-121), but a branch's run reaches every
-  preview of the application, and anyone who can push a branch it accepts can run there.
+- `branches`, when it accepts `refs/pull/…` and also `refs/heads/…` or `refs/tags/…` without
+  `ref_protected`: a pull request's run reaches its own preview alone (D-121), but a branch's or a
+  tag's run reaches every preview of the application, and anyone who can push one it accepts can
+  run there.
 
 ## Who may do what
 

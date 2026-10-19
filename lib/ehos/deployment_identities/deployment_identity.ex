@@ -113,8 +113,9 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
   @doc """
   What a console shows beside a trust before it is set or while it holds (D-110): that a
   repository's setting must stay off when it accepts pull requests, that a tag is anyone's to
-  push when the trust does not require a protected ref, and that a branch beside pull requests,
-  unprotected, gives a pull request's author the reach D-121 keeps from their pull request. A ref names its namespace (`heads`,
+  push when the trust does not require a protected ref, and that a branch or a tag beside pull
+  requests, unprotected, gives a pull request's author the reach D-121 keeps from their pull
+  request. A ref names its namespace (`heads`,
   `tags`, `pull`), so its first segment says which it accepts.
   """
   @spec warnings(t() | Ecto.Changeset.t()) :: [:pull_requests | :tags | :branches]
@@ -133,9 +134,10 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
     [
       "pull" in namespaces && :pull_requests,
       (not protected and "tags" in namespaces) && :tags,
-      # D-121: a pull request's run reaches its own preview alone, but a branch's run reaches them
-      # all, and an author who can push a branch it accepts can run there instead.
-      (not protected and "pull" in namespaces and "heads" in namespaces) && :branches
+      # D-121: a pull request's run reaches its own preview alone, but a branch's or a tag's run
+      # reaches them all, and an author who can push one it accepts can run there instead.
+      (not protected and "pull" in namespaces and
+         Enum.any?(namespaces, &(&1 in ["heads", "tags"]))) && :branches
     ]
     |> Enum.filter(& &1)
   end

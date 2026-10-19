@@ -354,7 +354,7 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   defp issued(identity, application, person, claims) do
     scope = Scope.deployment_identity(identity, person)
 
-    reaches = pull_request_environment(application, claims)
+    reaches = reaches(application, claims)
 
     entry = [
       capability: @deploy,
@@ -411,14 +411,14 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   # D-121: a pull request's run reaches only its own preview, `<application>-pr-<number>`, the name
   # D-114 and the template give it; any other ref reaches the application's previews (D-110). A
   # pull request's ref that says no number reaches no environment at all, rather than all of them.
-  defp pull_request_environment(application, %{ref: "refs/pull/" <> rest}) do
+  defp reaches(application, %{ref: "refs/pull/" <> rest}) do
     case Regex.run(~r/\A([1-9][0-9]{0,9})\/merge\z/, rest) do
       [_ref, number] -> "#{application.name}-pr-#{number}"
       nil -> ""
     end
   end
 
-  defp pull_request_environment(_application, _claims), do: nil
+  defp reaches(_application, _claims), do: nil
 
   defp trust_held?(identity) do
     Repo.exists?(
