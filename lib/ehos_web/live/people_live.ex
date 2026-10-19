@@ -220,17 +220,23 @@ defmodule EhosWeb.PeopleLive do
     title = if inviting?, do: "Invite someone", else: "People"
     socket = assign(socket, inviting?: inviting?, page_title: title)
 
-    if inviting? do
-      {:noreply, assign(socket, invite_form: invite_form(), invitation_link: nil)}
-    else
-      {:ok, people} = Accounts.list_people(socket.assigns.current_scope)
+    cond do
+      inviting? ->
+        {:noreply, assign(socket, invite_form: invite_form(), invitation_link: nil)}
 
-      # The link was shown once, on the form: it is not kept for the list.
-      {:noreply,
-       socket
-       |> assign(editing: nil, invitation_link: nil)
-       |> assign_reading()
-       |> stream(:people, people, reset: true)}
+      # #688: the form's address, for someone it is not offered to, is the list's.
+      Map.has_key?(params, "new") ->
+        {:noreply, push_patch(socket, to: ~p"/people")}
+
+      true ->
+        {:ok, people} = Accounts.list_people(socket.assigns.current_scope)
+
+        # The link was shown once, on the form: it is not kept for the list.
+        {:noreply,
+         socket
+         |> assign(editing: nil, invitation_link: nil)
+         |> assign_reading()
+         |> stream(:people, people, reset: true)}
     end
   end
 

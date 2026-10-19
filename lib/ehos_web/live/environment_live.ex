@@ -417,7 +417,17 @@ defmodule EhosWeb.EnvironmentLive do
       |> assign(:default_form, to_form(%{}, as: :default))
       |> assign(:override_form, to_form(%{}, as: :override))
 
-    {:noreply, if(setting, do: socket, else: deployed(socket, socket.assigns.environment))}
+    cond do
+      setting ->
+        {:noreply, socket}
+
+      # #688: a form's address, for someone it is not offered to, is the page's.
+      is_binary(params["set"]) ->
+        {:noreply, push_patch(socket, to: ~p"/environments/#{socket.assigns.environment.name}")}
+
+      true ->
+        {:noreply, deployed(socket, socket.assigns.environment)}
+    end
   end
 
   # A form's field, or nil for a crafted request that sends something else where the form's is.
@@ -581,18 +591,34 @@ defmodule EhosWeb.EnvironmentLive do
              |> put_flash(:info, "#{done} #{resource.name}.")
              |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")}
 
-          # The form stays, with the reason beside it, while it may still change the default.
+          # The environment removed meanwhile, or the resource: its page is no longer there.
+          {:error, :not_found} ->
+            {:noreply,
+             socket
+             |> put_flash(:error, ResourcesLive.refusal(:not_found))
+             |> push_navigate(to: ~p"/environments")}
+
+          # The form stays, with the reason beside it, while it may still change what it sets:
+          # not once the capability is gone, nor once the default is used.
           {:error, reason} ->
-            socket = socket |> put_flash(:error, ResourcesLive.refusal(reason)) |> load_bindings()
+            socket =
+              socket
+              |> put_flash(:error, ResourcesLive.refusal(reason))
+              |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
+              |> load_bindings()
 
             {:noreply,
-             if(socket.assigns.setting == :default and socket.assigns.default_used?,
-               do: push_patch(socket, to: ~p"/environments/#{socket.assigns.environment.name}"),
-               else: socket
+             if(still_settable?(socket),
+               do: socket,
+               else: push_patch(socket, to: ~p"/environments/#{socket.assigns.environment.name}")
              )}
         end
     end
   end
+
+  defp still_settable?(%{assigns: %{manage_resources?: false}}), do: false
+  defp still_settable?(%{assigns: %{setting: :default, default_used?: true}}), do: false
+  defp still_settable?(_socket), do: true
 
   defp given(%{} = params, form, field) do
     case params[form] do

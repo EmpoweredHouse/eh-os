@@ -108,10 +108,11 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     refute has_element?(view, "#untrust-#{trust.id}")
     refute has_element?(view, "#new-trust-button")
 
-    # The form's address shows them the list.
-    {:ok, view, _html} = live(log_in_person(c.conn, deployer), path(c.application) <> "?new")
-    refute has_element?(view, "#trust-form")
-    assert has_element?(view, "#trust-#{trust.id}")
+    # The form's address takes them to the list's (#688).
+    to = path(c.application)
+
+    assert {:error, {:live_redirect, %{to: ^to}}} =
+             live(log_in_person(c.conn, deployer), to <> "?new")
   end
 
   # D-39: an event for the list, sent while the form stands in its place, is answered.

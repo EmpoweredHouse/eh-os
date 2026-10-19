@@ -97,15 +97,30 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     refute has_element?(view, "#delete-secret-smtp_password")
     refute html =~ @value
 
-    # The form's address shows them the tab.
-    {:ok, view, _html} =
-      live(
-        log_in_person(c.conn, operator),
-        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
-      )
+    # The form's address takes them to the tab's (#688).
+    assert {:error, {:live_redirect, %{to: "/applications/taxvision?environment=staging"}}} =
+             live(
+               log_in_person(c.conn, operator),
+               ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+             )
+  end
 
-    refute has_element?(view, "#secret-form")
-    assert has_element?(view, "#secret-smtp_password")
+  # #688, and the review of #700: someone with no tab to show is taken from a form's address too:
+  # one who may deploy the application, which has no environment left.
+  test "a form's address, for someone with no tab, is the application's", c do
+    Mox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn "staging" -> :ok end)
+
+    {:ok, _} =
+      Ehos.Environments.remove(Scope.for_person(c.administrator), c.environment, "staging")
+
+    deployer = person_fixture()
+    bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})
+
+    {:ok, view, _html} = live(log_in_person(c.conn, deployer), ~p"/applications/taxvision")
+    assert has_element?(view, "#no-tabs")
+
+    assert {:error, {:live_redirect, %{to: "/applications/taxvision"}}} =
+             live(log_in_person(c.conn, deployer), ~p"/applications/taxvision?#{[set: "secret"]}")
   end
 
   test "an invalid name is said, and nothing is set", c do

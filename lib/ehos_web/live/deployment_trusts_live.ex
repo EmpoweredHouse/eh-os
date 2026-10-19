@@ -195,9 +195,20 @@ defmodule EhosWeb.DeploymentTrustsLive do
     title = if trusting?, do: "Trust a repository", else: "Deployments from CI"
     socket = assign(socket, trusting?: trusting?, page_title: title)
 
-    if trusting?,
-      do: {:noreply, socket |> assign(:form, blank_form()) |> assign(:warnings, [])},
-      else: {:noreply, load(socket)}
+    cond do
+      trusting? ->
+        {:noreply, socket |> assign(:form, blank_form()) |> assign(:warnings, [])}
+
+      # #688: the form's address, for someone who may not set a trust, is the list's.
+      Map.has_key?(params, "new") ->
+        {:noreply,
+         push_patch(socket,
+           to: ~p"/applications/#{socket.assigns.application.name}/deployment-trusts"
+         )}
+
+      true ->
+        {:noreply, load(socket)}
+    end
   end
 
   @impl true

@@ -73,19 +73,17 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#resources-#{resource.id}-serves", "Not set yet")
       refute has_element?(view, "#resources-#{resource.id}-classify")
 
-      # The form's address shows them the list.
-      {:ok, view, _html} = live(someone(conn), ~p"/resources?#{[classify: resource.name]}")
-      refute has_element?(view, "#classify-form")
-      assert has_element?(view, "#resources-#{resource.id}-serves", "Not set yet")
+      # The form's address takes them to the list's (#688).
+      assert {:error, {:live_redirect, %{to: "/resources"}}} =
+               live(someone(conn), ~p"/resources?#{[classify: resource.name]}")
     end
 
     test "offers no form for a resource whose class is set, or that is not there", %{conn: conn} do
       shared = resource_fixture(name: "shared", serves: :non_production)
 
       for name <- [shared.name, "nothing"] do
-        {:ok, view, _html} = live(conn, ~p"/resources?#{[classify: name]}")
-        refute has_element?(view, "#classify-form")
-        assert has_element?(view, "#resources-#{shared.id}")
+        assert {:error, {:live_redirect, %{to: "/resources"}}} =
+                 live(conn, ~p"/resources?#{[classify: name]}")
       end
     end
 
@@ -224,6 +222,96 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#overrides-#{binding.id}")
     end
 
+    # #688: a form whose capability is gone goes back to the page, not refused again and again.
+    test "leaves a resource's form once its capability is gone", %{conn: conn, operator: operator} do
+      environment_fixture(%{name: "production", type: "production"})
+      production = resource_fixture(name: "prod-db")
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "default"]}")
+      assert has_element?(view, "#default-resource-form")
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^operator.person.id
+      )
+
+      view
+      |> form("#default-resource-form", default: %{resource: production.id})
+      |> render_submit()
+
+      assert_patch(view, ~p"/environments/production")
+      assert has_element?(view, "#flash-error")
+      refute has_element?(view, "#resource-setting")
+      refute has_element?(view, "#new-default-resource")
+    end
+
+    test "leaves the class form when the class was set meanwhile", %{
+      conn: conn,
+      operator: operator
+    } do
+      resource = resource_fixture(serves: nil)
+      {:ok, view, _html} = live(conn, ~p"/resources?#{[classify: resource.name]}")
+
+      {:ok, _} = Resources.classify(operator, resource, "non_production")
+      view |> form("#classify-form", resource: %{serves: "production"}) |> render_submit()
+
+      assert_patch(view, ~p"/resources")
+      assert has_element?(view, "#flash-error", "set already")
+      assert has_element?(view, "#resources-#{resource.id}-serves", "non-production")
+    end
+
+    # A deployment's update while a form stands in the page's place is not read into the list it
+    # hides; the page answers it, and shows what is deployed when the form is left.
+    test "answers a deployment's update while a form is open, and shows the page when left", %{
+      conn: conn
+    } do
+      environment_fixture(%{name: "production", type: "production"})
+      resource_fixture(name: "prod-db")
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "default"]}")
+      send(view.pid, {Ehos.Deployments, :moved, nil})
+      assert has_element?(view, "#default-resource-form")
+
+      view |> element("#back-to-environment") |> render_click()
+      assert_patch(view, ~p"/environments/production")
+      assert has_element?(view, "#deployed")
+    end
+
+    test "goes to the environments when the environment was removed while its form was open",
+         %{conn: conn, operator: operator} do
+      stub(ClusterMock, :delete_environment, fn "review-p" -> :ok end)
+      environment = environment_fixture(%{name: "review-p"})
+      trial = resource_fixture(name: "test-db", serves: :non_production)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/review-p?#{[set: "default"]}")
+      {:ok, _} = Environments.remove(operator, environment, "review-p")
+
+      view
+      |> form("#default-resource-form", default: %{resource: trial.id})
+      |> render_submit()
+
+      assert_redirect(view, ~p"/environments")
+    end
+
+    test "leaves a resource's class form once its capability is gone", %{
+      conn: conn,
+      operator: operator
+    } do
+      resource = resource_fixture(serves: nil)
+
+      {:ok, view, _html} = live(conn, ~p"/resources?#{[classify: resource.name]}")
+      assert has_element?(view, "#classify-form")
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^operator.person.id
+      )
+
+      view |> form("#classify-form", resource: %{serves: "production"}) |> render_submit()
+
+      assert_patch(view, ~p"/resources")
+      assert has_element?(view, "#flash-error")
+      refute has_element?(view, "#resources-#{resource.id}-classify")
+    end
+
     test "says why a binding was refused", %{conn: conn, operator: operator} do
       environment = environment_fixture(%{name: "production", type: "production"})
       ledger = Repo.insert!(%Application{name: "ledger"})
@@ -260,13 +348,10 @@ defmodule EhosWeb.ResourcesLiveTest do
       refute has_element?(view, "#new-default-resource")
       refute has_element?(view, "#new-application-resource")
 
-      # The forms' addresses show them the page.
+      # The forms' addresses take them to the page's (#688).
       for set <- ["default", "application"] do
-        {:ok, view, _html} =
-          live(someone(conn), ~p"/environments/production?#{[set: set]}")
-
-        refute has_element?(view, "#resource-setting")
-        assert has_element?(view, "#default-resource", "prod-db")
+        assert {:error, {:live_redirect, %{to: "/environments/production"}}} =
+                 live(someone(conn), ~p"/environments/production?#{[set: set]}")
       end
 
       # The list of applications needs ehos.application.register; their bindings here do too.
