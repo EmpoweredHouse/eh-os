@@ -21,17 +21,16 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 6's findings, before step 7. Every EHOS finding is merged (18–19 October 2026): removing an ephemeral environment stops its workload before its data is reclaimed (#642, PR #651); a promotion request no longer withdraws another's without asking (#649, PR #653); an application lists only its own previews (#647, PR #655); approving a promotion that changes authority keeps needing the right to register it, now held by a role of its own, `ehos.registrar` (#650, D-119, PR #657); a workload's `POOL_SIZE` fits its role's connection limit (#648, D-120, PR #659, `3cd0f14f`); a pull request's credential reaches only its own preview (#597, D-121, PR #661, `8dfb963a`). In ehos-tools: `ehosctl`'s `branches` warning merged (EmpoweredHouse/ehos-tools#307, EmpoweredHouse/ehos-tools#309); the generated guide on `ehos.registrar` merged (EmpoweredHouse/ehos-tools#297, EmpoweredHouse/ehos-tools#311); open: the preview's comment after a close and the download under `_build` (EmpoweredHouse/ehos-tools#295, EmpoweredHouse/ehos-tools#312), and `ehosctl secret` (EmpoweredHouse/ehos-tools#245, EmpoweredHouse/ehos-tools#316), whose `docs/ehosctl.md` rows wait on branch `docs/245-ehosctl-secret`. Filed by the reviews: #652, #654, #660, #668, #671, #672 (a merged pull request's preview is probably not removed: to confirm in step 7), and EmpoweredHouse/ehos-tools#308, #313, #314, #315.
+**Current:** step 6's findings, then the milestone's triage, before step 7. Every EHOS finding of step 6 is merged (#642, #649, #647, #650, #648, #597), and in ehos-tools `ehosctl`'s `branches` warning (EmpoweredHouse/ehos-tools#307), the generated guide on `ehos.registrar` (EmpoweredHouse/ehos-tools#297), the preview's comment after a close and the download under `_build` (EmpoweredHouse/ehos-tools#295) and `ehosctl secret` (EmpoweredHouse/ehos-tools#245, `docs/ehosctl.md`'s rows in PR #679). The triage was decided with Emil on 19 October 2026: 23 follow-ups moved to the new milestones *Safe change* and *Hardening*, each with its reason, and seven kept here. Of those, merged: the API's guard on setting a secret (#506, PR #680) and the cluster test that an environment's type does not change (#482, PR #676); open: each instance's network rule (#523, PR #678, where narrowing the old rule in place rather than deleting it is recorded on #523 for Emil to object to), another application's preview answered as none wherever it is named (#654, PR #683), and a removal's grants Job, hold and waits (#652, PR #684); settled in step 7: `trial`'s memory with several candidates (#524) and whether a merged pull request's preview is removed (#672).
 
 Step 2 (#469) is done: OpenBao is in the chart (PR #475, D-99) and ran on a 6 GB server, where it
 came back unsealed after a restart and the application kept serving while it was stopped.
 
 **Next:**
 
-1. Merge EmpoweredHouse/ehos-tools#312 and EmpoweredHouse/ehos-tools#316, then the `docs/ehosctl.md` rows for `ehosctl secret`.
-2. Triage the milestone's other follow-ups with the user (fix now, or move to a named milestone with the reason on the issue): proposed on 19 October 2026, the user's answer awaited.
-3. Releases (the user's go-ahead): EHOS, `ehosctl`, `ehos_app`; then upgrade taxvision.
-4. Step 7, the closing test: tighten it in this plan and open its issue (`ehos-dev:stage-issue`).
+1. Merge PR #678, PR #683 and PR #684 once their Cluster job passes.
+2. Releases (the user's go-ahead): EHOS 0.11.0 first, since the generated guide binds `ehos.registrar`, then `ehos_app` and `ehosctl` 0.17.0; then upgrade taxvision, which restarts every workload with a database (D-120).
+3. Step 7, the closing test: tighten it in this plan and open its issue (`ehos-dev:stage-issue`), with #524 and #672 in it.
 
 Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
