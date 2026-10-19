@@ -214,7 +214,8 @@ the new key, and once every workload has restarted with both certificates, remov
   governance plane ends the console's TLS itself, with the certificate the chart asks cert-manager
   for (D-117): a Traefik `IngressRouteTCP` passes `governance.host` through by SNI, unopened, to
   its TLS port, and an `IngressRoute` sends plain HTTP to its plain listener, which only
-  redirects. It bounds a TLS handshake to ten seconds and holds at most a thousand connections.
+  redirects. The governance plane bounds a TLS handshake to ten seconds and holds at most a
+  thousand connections.
   While the governance plane has no ready pod, a connection to the console's address fails:
   nothing else can answer for it over TLS. Without the Secret, a plain Ingress serves the console
   to a proxy in front that ends TLS.
