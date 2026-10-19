@@ -15,6 +15,7 @@ defmodule Ehos.Mailer.Message do
   import Swoosh.Email
 
   alias Ehos.Mailer.Theme
+  alias Phoenix.HTML.Safe
 
   @typedoc """
   A message's words, each a line of plain text:
@@ -105,7 +106,7 @@ defmodule Ehos.Mailer.Message do
     html =
       %{message: message, css: @css, t: @t}
       |> layout()
-      |> Phoenix.HTML.Safe.to_iodata()
+      |> Safe.to_iodata()
       |> IO.iodata_to_binary()
 
     "<!DOCTYPE html>\n" <> Premailex.to_inline_css(html, @premailex)
