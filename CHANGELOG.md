@@ -18,7 +18,7 @@ GitHub (`docs/releases.md`).
   fail part of its connections with `too_many_connections` until the old one stopped. An
   application that declares a secret `pool_size` gives its serving container that instead. The
   upgrade restarts every workload with a database, and so does a later change of either connection
-  limit (D-120, #648).
+  limit that changes the pool it gives (D-120, #648).
 - The emails EHOS sends, an invitation, a sign-in link and a link that confirms a new address,
   look like the console: the installation's name in the subject and the header, the
   EmpoweredHouse colours and type on a light background, a button with the link written out under

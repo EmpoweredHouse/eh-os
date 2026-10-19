@@ -443,7 +443,7 @@ environments:
   # instance shares its `max_connections`, 100 by CloudNativePG's default. Each sets the
   # `POOL_SIZE` its containers are given (D-120): half the runtime limit less two for the serving
   # container, so two copies fit a rollout; the owner's less two for the migration and seed.
-  # Changing either restarts every workload with a database.
+  # Changing either restarts every workload with a database whose pool it changes.
   databaseRoles:
     ownerConnectionLimit: 5
     runtimeConnectionLimit: 20

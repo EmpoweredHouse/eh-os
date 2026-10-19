@@ -77,11 +77,14 @@ on 18 October 2026.
 - Bad, because two copies fill the limit exactly (2 × (8 + 2) = 20): a third connection outside a
   pool, such as a second listener, brings #648 back. Today only Oban's notifier is known.
 - Bad, because the upgrade that brings this restarts every workload with a database, and so does
-  changing either connection limit later: their pods' variables change.
+  a later change of either connection limit that changes the pool it gives: their pods'
+  variables change.
 - Bad, because the owner's pool fills its limit exactly too (3 + 2 = 5): a seed that holds more
   than two connections beside its pool, or one that overlaps another pod's migration, goes over.
   A crash loop of that kind ends when the other pod's container exits.
-- Neutral: a runtime limit below 8 gives a pool of 1, and below 6 two copies cannot fit at all.
+- Neutral: a runtime limit below 8 gives a pool of 1, and below 6 two copies cannot fit at all;
+  an owner limit below 3 cannot fit one container with two beside its pool either. The chart
+  accepts such limits, and the fit this record promises does not hold for them.
 
 ### Confirmation
 
