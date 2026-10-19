@@ -16,8 +16,9 @@ Amends [D-56](0056-what-a-workload-is-given-at-start.md) (who is given
 D-56 gives every workload `SECRET_KEY_BASE`, and D-99's amendment to it gives a workload each secret
 its `ehos.yaml` declares. The operator gave both to every container of the pod: the serving one, and
 the `migrate` and `seed` init containers that run before it as the schema's owner
-(`Ehos.Operator.Workload.env/3`). A migration needs the owner's database connection and nothing of
-the application's secrets; a seed needs that and its profile (D-98). A migration or seed script that
+(`Ehos.Operator.Workload.env/3`). What a migration does needs the owner's database connection and
+nothing of the application's secrets, though the configuration it boots may read some; a seed needs
+that and its profile (D-98). A migration or seed script that
 writes its environment out, or a dependency of it that does, put the session key and every secret in
 the logs, which the governance plane and every log reader of the application in that environment
 read ([#576](https://github.com/EmpoweredHouse/eh-os/issues/576)). D-115 records the same reach for a
