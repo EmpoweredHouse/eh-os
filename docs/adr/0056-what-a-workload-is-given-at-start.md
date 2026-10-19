@@ -7,6 +7,11 @@ consulted: [test/apps/ledger/deploy/ledger.yaml; ehos-tools docs/spike.md]
 
 # D-56 · A workload is given, at start, its environment variables, a mounted CA and the database role for its purpose, and nothing that needs the governance plane afterwards
 
+*Amended by [D-118](0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md) (accepted, 19 October
+2026):* the `migrate` and `seed` init containers are given no declared secret, a fixed stand-in
+in place of `SECRET_KEY_BASE`, no `PHX_SERVER`, and a `/tmp` of their own; the serving container
+is given everything as before (#576).
+
 *Amended by [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md) (accepted, 13 October
 2026):* a workload is also given each secret its `ehos.yaml` declares, as an environment variable
 named after the secret in upper case (`smtp_password` becomes `SMTP_PASSWORD`), from a Secret the
@@ -90,6 +95,7 @@ the workload starts.
 | `DATABASE_URL` | The runtime role's connection. In the migrate init container, the owner role's |
 | `DATABASE_SCHEMA` | Its schema. The application sets it as the connection's `search_path` and as the prefix of any library that assumes `public`, such as Oban |
 | `DATABASE_CA_CERT_FILE` | The path of the mounted CA of the data resource it is bound to, which the connection verifies ([D-30](0030-distribution-chart-waits-and-encrypts.md)) |
+| `POOL_SIZE` | Its pool, sized to its role's connection limit: for the serving container half the runtime role's, less two (8 with the default 20), so two copies fit during a rollout; for the migration and the seed the owner's, less two (3 with the default 5); at least 1. A secret `pool_size` the application declares replaces the serving container's, not the owner's. Added by [D-120](0120-ehos-gives-a-workload-pool-size-so-that-two-copies-of-it-fit-the-connections-its-runtime-role-may-hold.md) |
 
 - The ports are not given, `PORT` included. The workload listens on the ports its `ehos.yaml`
   declares, because the developer chose them. The template configures its endpoints with the same

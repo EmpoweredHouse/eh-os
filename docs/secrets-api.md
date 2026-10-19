@@ -69,9 +69,10 @@ It is also refused, `secrets_unavailable`, while OpenBao does not answer
 version, never its value.
 
 The operator reads those versions from OpenBao with a role of its own, writes them into one
-immutable Secret in the environment's namespace, and gives every container of the workload, its
-migration and seed included, each as an environment variable named after it in upper case:
-`smtp_password` becomes `SMTP_PASSWORD`. A running workload keeps the Secret it started with while
+immutable Secret in the environment's namespace, and gives the workload's serving container each
+as an environment variable named after it in upper case: `smtp_password` becomes `SMTP_PASSWORD`.
+Its migration and seed are given none, so a configuration they load at boot must not require one
+(#576). A running workload keeps the Secret it started with while
 OpenBao is down, and restarts with it. Once a rollout is done, the Secrets it no longer names go.
 
 Setting a secret moves each deployment in force whose secrets now resolve otherwise: one given it

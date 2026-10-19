@@ -7,6 +7,11 @@ consulted: [the architecture track's reviews on #558, #568, #573 and #581; deplo
 
 # D-115 · A compromised governance plane reaches every application, and nothing EHOS keeps can be relied on to show what it did; D-55, D-90, D-99 and D-104 are corrected to say so
 
+*Amended by [D-118](0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md) (accepted, 19 October
+2026):* a deployment's migrations are no longer given the secrets it names; the rest of what this
+record says a compromised governance plane reaches stands, since it still chooses what the serving
+container is given.
+
 Amends [D-55](0055-operator-realises-environments-and-deployments.md),
 [D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md),
 [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)

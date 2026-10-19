@@ -72,8 +72,9 @@ defmodule Ehos.Operator.Environment do
       installation sends them on), or nil when the installation collects no logs (D-93);
     * `sign_in_limits` — how long a sign-in to an application lasts, `%{absolute: …, idle: …}`
       in seconds, which every workload is given (D-113); always set by `settings/5`;
-    * `tmp_size_limit` — the most a pod the operator makes may write to its `/tmp`, a quantity
-      such as `512Mi`: the `sizeLimit` of a workload's and a grants Job's scratch volume (#586).
+    * `tmp_size_limit` — the most a pod the operator makes may write to a `/tmp`, a quantity such
+      as `512Mi`: the `sizeLimit` of each scratch volume of a workload, its migration and seed
+      have one of their own (#576), and of a grants Job (#586).
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
@@ -476,11 +477,11 @@ defmodule Ehos.Operator.Environment do
   filesystem being read-only: on the node's disk, at most the installation's `tmp_size_limit`
   (#586). A pod that writes more is evicted, alone; what else it writes, its logs among them, is
   held by its containers' `ephemeral-storage` limits, which the environment's `LimitRange` gives
-  them. A workload's and a grants Job's take it from here.
+  them. A workload's and a grants Job's take it from here, named `name`.
   """
-  @spec tmp_volume(t()) :: map()
-  def tmp_volume(%{tmp_size_limit: size}),
-    do: %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => size}}
+  @spec tmp_volume(t(), String.t()) :: map()
+  def tmp_volume(%{tmp_size_limit: size}, name \\ "tmp"),
+    do: %{"name" => name, "emptyDir" => %{"sizeLimit" => size}}
 
   @doc "The name of the pull credential's copy in each environment's namespace."
   @spec pull_secret_name() :: String.t()
