@@ -13,6 +13,9 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
   alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.People.Agreements
+  alias Ehos.Resources
+  alias Ehos.Secrets
   alias Ehos.RoleBindings
   alias Ehos.Telemetry
 
@@ -196,18 +199,19 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
       resource = Ehos.ResourcesFixtures.resource_fixture(serves: :non_production)
 
       assert {:error, :not_its_environment} =
-               Ehos.Resources.bind_application(c.scope, c.theirs, c.taxvision, resource)
+               Resources.bind_application(c.scope, c.theirs, c.taxvision, resource)
 
       assert {:ok, _binding} =
-               Ehos.Resources.bind_application(c.scope, c.own, c.taxvision, resource)
+               Resources.bind_application(c.scope, c.own, c.taxvision, resource)
     end
 
     test "no people agreement is decided there, named by its id either", c do
-      assert Ehos.People.Agreements.agree(c.scope, c.taxvision.id, c.theirs.id) == {:error, :not_found}
+      assert Agreements.agree(c.scope, c.taxvision.id, c.theirs.id) ==
+               {:error, :not_found}
     end
 
     test "its secrets are not listed there, as none is set there", c do
-      assert Ehos.Secrets.list(c.scope, "taxvision", {:environment, c.theirs.name}) ==
+      assert Secrets.list(c.scope, "taxvision", {:environment, c.theirs.name}) ==
                {:error, :not_its_environment}
     end
   end
