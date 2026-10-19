@@ -94,9 +94,9 @@ no promotion ([its trust boundary](governance-plane-trust.md)).
 ## Where what runs falls short
 
 - **The fifth has no test that tries to break it, and most others are tested more narrowly** than
-  the test plan says: no test stops a process between the first write and the commit, none
+  they are stated: no test stops a process between the first write and the commit, none
   regenerates an application's files, and none carries a correlation identifier across applications
-  ([#583](https://github.com/EmpoweredHouse/eh-os/issues/583)).
+  ([TESTING.md, A.1](../../TESTING.md#a1-the-nine-properties)).
 - **The second and eighth hold only in part**: EHOS cannot tell a manifest edited by hand, and a
   correlation identifier stays inside one application.
 - **The seventh has exceptions**: signing in, renewing a credential and the people directory, and
@@ -108,8 +108,7 @@ no promotion ([its trust boundary](governance-plane-trust.md)).
 
 ## Where the detail is
 
-How each property and failure is tested: [TESTING.md](../../TESTING.md), whose list of the
-properties' tests names some that do not exist yet
-([#583](https://github.com/EmpoweredHouse/eh-os/issues/583)).
+How each property and failure is tested, and what no test tries yet:
+[TESTING.md, A.1](../../TESTING.md#a1-the-nine-properties).
 
 Part of [Across the areas](../cross-cutting.md).
