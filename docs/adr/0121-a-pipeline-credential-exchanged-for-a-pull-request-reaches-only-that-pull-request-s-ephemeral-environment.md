@@ -79,7 +79,7 @@ The user chose it on 18 October 2026.
   accepts `refs/pull/*/merge` alone.
 - Bad, because two repositories trusting one application share its pull requests' numbers, and
   so the pull requests numbered alike reach the same preview. Mitigation: most applications have
-  one repository; a pin per trust is a follow-up.
+  one repository; a pin per trust is #660.
 - Bad, because `<application>-pr-<n>` is the only name a pull request may make, so an environment
   of that name made otherwise (by a person, or by an application whose own name ends in `-pr`)
   blocks it until removed or expired. An application of 50 characters or more gets a name too
