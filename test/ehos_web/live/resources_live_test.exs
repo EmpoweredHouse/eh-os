@@ -224,6 +224,48 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#overrides-#{binding.id}")
     end
 
+    # #688: a form whose capability is gone goes back to the page, not refused again and again.
+    test "leaves a resource's form once its capability is gone", %{conn: conn, operator: operator} do
+      environment_fixture(%{name: "production", type: "production"})
+      production = resource_fixture(name: "prod-db")
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "default"]}")
+      assert has_element?(view, "#default-resource-form")
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^operator.person.id
+      )
+
+      view
+      |> form("#default-resource-form", default: %{resource: production.id})
+      |> render_submit()
+
+      assert_patch(view, ~p"/environments/production")
+      assert has_element?(view, "#flash-error")
+      refute has_element?(view, "#resource-setting")
+      refute has_element?(view, "#new-default-resource")
+    end
+
+    test "leaves a resource's class form once its capability is gone", %{
+      conn: conn,
+      operator: operator
+    } do
+      resource = resource_fixture(serves: nil)
+
+      {:ok, view, _html} = live(conn, ~p"/resources?#{[classify: resource.name]}")
+      assert has_element?(view, "#classify-form")
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^operator.person.id
+      )
+
+      view |> form("#classify-form", resource: %{serves: "production"}) |> render_submit()
+
+      assert_patch(view, ~p"/resources")
+      assert has_element?(view, "#flash-error")
+      refute has_element?(view, "#resources-#{resource.id}-classify")
+    end
+
     test "says why a binding was refused", %{conn: conn, operator: operator} do
       environment = environment_fixture(%{name: "production", type: "production"})
       ledger = Repo.insert!(%Application{name: "ledger"})
