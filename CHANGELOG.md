@@ -11,6 +11,12 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** a server on Oracle has a reserved public address, which `up --replace` and
+  another availability domain keep and only `down` releases, as AWS's Elastic IP and GCP's static
+  address already were. A server made by an earlier release moves to it on its next `ehosctl
+  server up` with this release's modules. That gives it a new address once, in place, without
+  making the server again. Whatever admits the old address must be told the new one, and the
+  console's host given again with `ehosctl install --host` (D-124).
 - A workload is given `POOL_SIZE`, sized to its database role's connection limit: half the
   runtime role's less two for the serving container (8 with the default 20), so that two copies fit
   while a rollout runs, and the owner's less two for the migration and the seed (3 with the default

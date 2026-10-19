@@ -132,9 +132,11 @@ resource "oci_core_instance" "server" {
     memory_in_gbs = var.memory_gbs
   }
 
+  # D-124: no ephemeral address; the reserved one below is the server's. Turning it off on a
+  # server made before deletes its ephemeral address in place, without replacing the server.
   create_vnic_details {
     subnet_id        = oci_core_subnet.this.id
-    assign_public_ip = true
+    assign_public_ip = false
     hostname_label   = "ehos"
   }
 
@@ -158,4 +160,28 @@ resource "oci_core_instance" "server" {
   lifecycle {
     ignore_changes = [source_details[0].source_id, metadata["user_data"]]
   }
+}
+
+# D-124: the server's public address is reserved, so it outlives the server: a server made again
+# (`up --replace`, another availability domain) keeps it, as do the console's host, every
+# application's, and whatever outside the installation admits it, such as a mail relay or an API
+# that registers its callers' addresses. Released with the rest by `ehosctl server down`, as on
+# AWS and GCP (D-83).
+data "oci_core_vnic_attachments" "server" {
+  compartment_id = var.tenancy_ocid
+  instance_id    = oci_core_instance.server.id
+}
+
+data "oci_core_private_ips" "server" {
+  vnic_id = data.oci_core_vnic_attachments.server.vnic_attachments[0].vnic_id
+}
+
+resource "oci_core_public_ip" "server" {
+  compartment_id = var.tenancy_ocid
+  lifetime       = "RESERVED"
+  display_name   = "ehos-${var.name}"
+  freeform_tags  = local.tags
+  # The VNIC's primary private address, the one the server's traffic leaves from. Read once the
+  # instance's change is applied, so its ephemeral address is gone before this one takes its place.
+  private_ip_id = one([for ip in data.oci_core_private_ips.server.private_ips : ip.id if ip.is_primary])
 }
