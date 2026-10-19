@@ -22,7 +22,7 @@ opened when the step starts. Everything the track opens goes under the
 | 8 · Cross-cutting | ☑ merged on 17 October 2026 (`72af84c8`) | [#581](https://github.com/EmpoweredHouse/eh-os/issues/581); PR #589; follow-ups #582, #583, #584, #586 |
 | 9 · Retire the old document, clean up the rest of `docs/`, the other repositories' links | ☑ merged on 17 October 2026 (`47fbf03b`, `97ee9e68`, `8788d356`); D-115 accepted | [#590](https://github.com/EmpoweredHouse/eh-os/issues/590); PRs #591, #592, #595; follow-ups #596, EmpoweredHouse/ehos-tools#263, EmpoweredHouse/ehos-tools#264, EmpoweredHouse/eh-os-contract#344, EmpoweredHouse/eh-os-contract#345 |
 | 10 · A reading test with people who were not in the room | ☐ | — |
-| 11 · A skill that keeps the architecture current | ◐ the skill merged and tagged `ehos-dev-v0.5.0` on 17 October 2026; waiting for the first record written with it | [#598](https://github.com/EmpoweredHouse/eh-os/issues/598); PRs #599, #600, EmpoweredHouse/ehos-tools#269, EmpoweredHouse/ehos-tools#270, EmpoweredHouse/eh-os-contract#350 |
+| 11 · A skill that keeps the architecture current | ☑ the skill merged and tagged `ehos-dev-v0.5.0` on 17 October 2026; its first record, D-123, merged with its pages on 19 October 2026 (`88912a3d`) | [#598](https://github.com/EmpoweredHouse/eh-os/issues/598); PRs #599, #600, #666, EmpoweredHouse/ehos-tools#269, EmpoweredHouse/ehos-tools#270, EmpoweredHouse/eh-os-contract#350 |
 | 12 · The checks hold more of the pages: generated concept lines, coverage both ways, what fails | ☑ merged on 17 October 2026 (`28c4dccb`); closes #601 | [#603](https://github.com/EmpoweredHouse/eh-os/issues/603); PR #608; follow-ups #605, #606, #607, EmpoweredHouse/ehos-tools#272 |
 
 **Current:** step 12 is done: each concept's badge, records and gaps are written once, in
@@ -32,17 +32,18 @@ fails an accepted record or an open gap that no concept cites, unless the index 
 without it.
 
 **Next:** the track's follow-ups, each a small pull request. Step 12's review left five, now
-merged: #605 and #606 in #610, #607 in #613, #612 in #618, #614 in #626. Open: #602 (`graph.v1` in
-EHOS's console, a proposed record first), #621 (the deployment poller killed mid-pass when
+merged: #605 and #606 in #610, #607 in #613, #612 in #618, #614 in #626. #602 (`graph.v1` in
+EHOS's console) is merged in #666 as D-123, accepted on 19 October 2026, with its eh-os-contract
+half in EmpoweredHouse/eh-os-contract#371; building it is #674. Open: #621 (the deployment poller killed mid-pass when
 stopped), and the security ones. Of those, six are merged: #559 in #629, #553 in #643, #554
-in #645, #584 in #627, #578 in #628, #586 in #641; #583 is in #669. Two records wait for the user:
-D-117 in #636 (for #579) and D-118 in #646 (closes #576, its template half
-EmpoweredHouse/ehos-tools#286). The rest wait for the user to start them: in the cluster #582,
+in #645, #584 in #627, #578 in #628, #586 in #641, #583 in #669. D-118 is accepted, and #646
+(closes #576, its template half EmpoweredHouse/ehos-tools#286) merges once its checks pass. D-117
+in #636 (for #579) waits for the user. The rest wait for the user to start them: in the cluster #582,
 the implementation of #579, #577, and #560 with #562; personal data, #570 and #574, each a record
 first; containing the governance plane, #513, #569 with #571, and #561, perhaps a stage of its
 own; and #575, #563, #555. `ehos-dev` 0.5.1, whose architecture skill knows the lines are
-generated, is tagged and named by all three repositories (#616). Step 11 (#598) ends with the first
-record written with `ehos-dev:architecture`. Step 10, the reading test, needs two readers who were
+generated, is tagged and named by all three repositories (#616). Step 11 (#598) is done: D-123 is
+the first record written with `ehos-dev:architecture`. Step 10, the reading test, needs two readers who were
 not in the room, one of them not technical, whom the user brings.
 
 ## Context

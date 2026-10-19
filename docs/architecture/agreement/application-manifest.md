@@ -13,7 +13,8 @@
 The **application manifest** is how an application tells EHOS what it is: what it **offers**, its
 capabilities and roles, generated from its contracts ([D-32](../../adr/0032-application-manifest.md)); and, from its second version, what it
 **needs**, carried unchanged from its `ehos.yaml` ([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). It is the only thing EHOS reads that
-comes from a contract.
+comes from a contract; [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md) decides that each domain's graph document will come beside it, for
+[the landscape of applications](../system/landscape.md).
 
 ## How it is made and submitted
 

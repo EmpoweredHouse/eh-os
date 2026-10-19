@@ -123,7 +123,7 @@ concepts:
     area: application
     title: What a workload is given at start
     badge: built
-    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-118]
+    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-118, D-120]
     stages: [5, 9, 11, 15]
     pulls: [500, 512]
     gaps: [G-2]
@@ -165,6 +165,11 @@ concepts:
     stages: [5]
     pulls: [527]
     gaps: [G-10, G-16]
+  landscape:
+    area: system
+    title: The landscape of applications
+    badge: decided
+    records: [D-123]
 
   # Authority
   principals:

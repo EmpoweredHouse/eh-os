@@ -123,8 +123,52 @@ defmodule Ehos.Operator.WorkloadTest do
                "DATABASE_URL" =>
                  {:secret, %{"name" => "ehos-role-ehos-ledger-production-app", "key" => "uri"}},
                "DATABASE_SCHEMA" => "ehos_ledger_production",
-               "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt"
+               "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt",
+               "POOL_SIZE" => "8"
              }
+    end
+
+    # D-120, #648: two copies during a rollout fit the runtime role's limit.
+    test "give the serving container a pool that fits two copies in the runtime role's limit" do
+      for {limit, pool} <- [{20, "8"}, {30, "13"}, {6, "1"}, {2, "1"}] do
+        deployment = deployment(%{}, settings(%{runtime_connection_limit: limit}))
+        assert variables(container(deployment))["POOL_SIZE"] == pool
+      end
+    end
+
+    # A seed is the application's own command, which may start the whole application.
+    test "give the migration and the seed a pool that fits the owner's limit" do
+      deployment =
+        deployment(
+          %{"seed" => %{"command" => ["/app/bin/seed"]}},
+          settings(%{owner_connection_limit: 5})
+        )
+
+      seed = Enum.find(pod(deployment)["initContainers"], &(&1["name"] == "seed"))
+      assert variables(migration(deployment))["POOL_SIZE"] == "3"
+      assert variables(seed)["POOL_SIZE"] == "3"
+
+      for {limit, pool} <- [{10, "8"}, {3, "1"}, {1, "1"}] do
+        deployment = deployment(%{}, settings(%{owner_connection_limit: limit}))
+        assert variables(migration(deployment))["POOL_SIZE"] == pool
+      end
+    end
+
+    # The secret is sized for the runtime role; the owner's containers keep the owner's pool.
+    test "give the serving container a declared pool_size secret, and the owner's the owner's pool" do
+      deployment =
+        deployment(%{
+          "secrets" => [secret("pool_size", 1)],
+          "seed" => %{"command" => ["/app/bin/seed"]}
+        })
+
+      pool_sizes = fn container -> Enum.filter(container["env"], &(&1["name"] == "POOL_SIZE")) end
+      seed = Enum.find(pod(deployment)["initContainers"], &(&1["name"] == "seed"))
+
+      assert [%{"valueFrom" => %{"secretKeyRef" => _}}] = pool_sizes.(container(deployment))
+
+      for owner <- [migration(deployment), seed],
+          do: assert([%{"value" => "3"}] = pool_sizes.(owner))
     end
 
     test "give the migration the owner's DATABASE_URL and the serving container the runtime role's" do
@@ -136,9 +180,9 @@ defmodule Ehos.Operator.WorkloadTest do
       assert {:secret, %{"name" => "ehos-role-ehos-ledger-production-app"}} =
                variables(container(deployment))["DATABASE_URL"]
 
-      # Otherwise the same, but for the session key and the endpoint's switch, which the migration
-      # is not given (#576).
-      serving_only = ["DATABASE_URL", "SECRET_KEY_BASE", "PHX_SERVER"]
+      # Otherwise the same, but for the pool its role's limit gives (D-120), and the session key and
+      # the endpoint's switch, which the migration is not given (#576).
+      serving_only = ["DATABASE_URL", "POOL_SIZE", "SECRET_KEY_BASE", "PHX_SERVER"]
 
       assert Map.drop(variables(migration(deployment)), serving_only) ==
                Map.drop(variables(container(deployment)), serving_only)

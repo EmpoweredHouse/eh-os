@@ -11,6 +11,14 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- A workload is given `POOL_SIZE`, sized to its database role's connection limit: half the
+  runtime role's less two for the serving container (8 with the default 20), so that two copies fit
+  while a rollout runs, and the owner's less two for the migration and the seed (3 with the default
+  5). Before, a Phoenix application's default pool of 10, with Oban's notifier, made the new copy
+  fail part of its connections with `too_many_connections` until the old one stopped. An
+  application that declares a secret `pool_size` gives its serving container that instead. The
+  upgrade restarts every workload with a database, and so does a later change of either connection
+  limit that changes the pool it gives (D-120, #648).
 - The emails EHOS sends, an invitation, a sign-in link and a link that confirms a new address,
   look like the console: the installation's name in the subject and the header, the
   EmpoweredHouse colours and type on a light background, a button with the link written out under
