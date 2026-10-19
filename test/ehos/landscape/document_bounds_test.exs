@@ -95,7 +95,9 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
 
       # Kept, with what names the dropped node dropped too.
       {microseconds, result} = fastest(bytes)
-      assert {:ok, _read} = result
+      assert {:ok, %{document: kept}} = result
+      assert kept["nodes"]["subject"] in [nil, []]
+      assert kept["nodes"]["external"] in [nil, []]
       assert_within(microseconds)
     end
 
@@ -119,7 +121,7 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
   end
 
   defp assert_within(microseconds),
-    do: assert(microseconds < @bound_ms * 1000, "took #{div(microseconds, 1000)} ms")
+    do: assert(microseconds < @bound_ms * 1000, "took #{microseconds} µs, over #{@bound_ms} ms")
 
   # The fastest of three reads of `bytes`, with what it returned.
   defp fastest(bytes) do
