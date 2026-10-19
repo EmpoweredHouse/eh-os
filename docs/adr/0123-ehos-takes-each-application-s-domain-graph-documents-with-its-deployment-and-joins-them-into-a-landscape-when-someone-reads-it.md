@@ -105,9 +105,11 @@ needs nothing of a running workload, and leaves one copy of each fact.
   `eh_os_contract.graph/v1` ([interfaces](../releases.md#interfaces)).
 - **Who may publish what.** A document is refused, with the deployment, when a domain other than
   the one named as the application publishes, or a name it publishes under does not begin with the
-  application's name: the rule eh-os-contract holds an application to when it starts
-  (`EhOsContract.Auth`), which EHOS holds the document to as it arrives, so a document cannot draw
-  its application as the publisher of another's name.
+  application's name followed by a dot, the separator of a name's parts: the rule eh-os-contract
+  holds an application to when it starts (`EhOsContract.Auth`), which EHOS holds the document to as
+  it arrives. The dot matters, since one application's name can begin another's (`my` and
+  `my-shop`): without it, `my` could publish under `my-shop.order_placed.v1`. So a document cannot
+  draw its application as the publisher of another's name.
 - **What EHOS keeps of them.** What `graph.v1` holds as EHOS knows it, and nothing else. EHOS keeps a
   copy of eh-os-contract's schema, `graph.v1.json`, held to the package's by a test, as it holds
   `ehos_design`'s tokens ([D-122](0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)).
@@ -131,7 +133,7 @@ needs nothing of a running workload, and leaves one copy of each fact.
   The landscape draws no box and no contract of an application the reader may not see. A name a
   visible application subscribes to is drawn as that application declares it, as coming from
   outside the set when its publisher is hidden. Since a name EHOS keeps begins with its
-  publisher's, the reader learns which application publishes it, as the subscribing application's
+  publisher's name and a dot, the reader learns which application publishes it, as the subscribing application's
   own document already says; the landscape names no other application they may not see. Which
   applications a reader may see in an environment is read once per landscape, not once per
   application.

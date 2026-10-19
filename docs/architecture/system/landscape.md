@@ -46,7 +46,7 @@ one application at a time, in the dashboard an application may mount.
 - **Who sees what.** A reader sees the boxes of the applications whose page they may open in that
   environment, and no contract of any other. A name a visible application subscribes to is drawn
   as that application declares it, as coming from outside when its publisher is hidden; since EHOS
-  keeps no name that does not begin with its publisher's, the reader learns which application
+  keeps no name that does not begin with its publisher's name and a dot, the reader learns which application
   publishes it, as the subscribing application's own document already says.
 - **What it leaves out, said beside it.** A domain with nothing published or subscribed has no box.
   Beside the picture, the console names the applications the reader may see that sent no
