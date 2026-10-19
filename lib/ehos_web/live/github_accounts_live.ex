@@ -118,8 +118,10 @@ defmodule EhosWeb.GitHubAccountsLive do
             </.button>
             <.button
               id={"refuse-#{account.id}"}
+              variant="danger"
               phx-click="remove"
               phx-value-id={account.id}
+              data-confirm={"Refuse #{account.login} as #{account.person.email}'s GitHub account? The claim is removed."}
             >
               Refuse
             </.button>

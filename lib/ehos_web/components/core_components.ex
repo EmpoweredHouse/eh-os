@@ -118,8 +118,7 @@ defmodule EhosWeb.CoreComponents do
       "primary" => "btn-primary",
       # ehos_design's .btn-secondary comes after the utilities in their layer, so its border and
       # hover are taken over with `!`.
-      "danger" =>
-        "btn-secondary border-error-border! text-error-ink hover:border-error-border! hover:bg-error-soft!",
+      "danger" => "btn-secondary border-error-border! text-error-ink hover:bg-error-soft!",
       nil => "btn-secondary"
     }
 
