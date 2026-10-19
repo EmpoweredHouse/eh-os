@@ -162,12 +162,7 @@ defmodule EhosWeb.EnvironmentsLive do
      |> assign(:templates, templates)
      |> assign(:settings, Ephemeral.settings())
      |> assign(:initial, %{"template" => default && default.name})
-     |> assign(:chosen, %{"template" => default && default.name})
-     |> assign(:type, first)
      |> assign(:manage_resources?, Resources.manage?(scope))
-     |> assign(:resource, "")
-     |> choosing(first)
-     |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))
      |> assign(:statuses, :pending)
      |> assign(:creating?, false)
      |> assign(:unknown?, false)
@@ -181,7 +176,21 @@ defmodule EhosWeb.EnvironmentsLive do
     creating? = Map.has_key?(params, "new") and socket.assigns.types != []
     title = if creating?, do: "New environment", else: "Environments"
     socket = assign(socket, creating?: creating?, page_title: title)
-    {:noreply, if(creating?, do: socket, else: load(socket))}
+    {:noreply, if(creating?, do: fresh_form(socket), else: load(socket))}
+  end
+
+  # The form as it first opens, each time it is opened.
+  defp fresh_form(socket) do
+    first = socket.assigns.first_type
+
+    socket
+    |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))
+    |> assign(:resource, "")
+    |> assign(:type, first)
+    |> assign(:chosen, socket.assigns.initial)
+    # Its resources read again, for a class set since it was last opened.
+    |> assign(:serves, nil)
+    |> choosing(first)
   end
 
   @impl true
@@ -190,14 +199,18 @@ defmodule EhosWeb.EnvironmentsLive do
   @impl true
   def handle_async(:statuses, {:ok, statuses}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, socket |> assign(:statuses, statuses) |> load()}
+    {:noreply, socket |> assign(:statuses, statuses) |> load_shown()}
   end
 
   # The task itself failed: shown as a cluster that could not be asked, and asked again.
   def handle_async(:statuses, {:exit, reason}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, socket |> assign(:statuses, {:error, reason}) |> load()}
+    {:noreply, socket |> assign(:statuses, {:error, reason}) |> load_shown()}
   end
+
+  # The list is read again only while it is shown; handle_params reads it when it is shown again.
+  defp load_shown(%{assigns: %{creating?: true}} = socket), do: socket
+  defp load_shown(socket), do: load(socket)
 
   # A new environment shows as being checked until the next refresh reads it: asking at once would
   # start a second refresh loop beside the one already waiting on its timer.
@@ -236,17 +249,6 @@ defmodule EhosWeb.EnvironmentsLive do
         {:noreply,
          socket
          |> put_flash(:info, created(socket, environment, chosen(params)))
-         |> assign(
-           :form,
-           to_form(
-             Environments.change_environment(%{type: Atom.to_string(socket.assigns.first_type)})
-           )
-         )
-         |> assign(:resource, "")
-         |> assign(:serves, nil)
-         |> assign(:type, socket.assigns.first_type)
-         |> assign(:chosen, socket.assigns.initial)
-         |> choosing(socket.assigns.first_type)
          |> checking(environment.name)
          |> push_patch(to: ~p"/environments")}
 

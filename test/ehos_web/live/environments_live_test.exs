@@ -129,6 +129,23 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert has_element?(view, "#environments-#{environment.id}-state")
     end
 
+    test "opens the form afresh after it was left", %{conn: conn} do
+      statuses({:ok, %{}})
+      {:ok, view, _html} = live(conn, ~p"/environments?new")
+
+      view
+      |> form("#environment-form", environment: %{name: "Prod", type: "production"})
+      |> render_change()
+
+      assert has_element?(view, "#environment-form", "must be lowercase letters")
+
+      view |> element("a", "Back to the environments") |> render_click()
+      view |> element("#new-environment") |> render_click()
+
+      refute has_element?(view, "#environment-form", "must be lowercase letters")
+      refute has_element?(view, "#environment-form input[value=Prod]")
+    end
+
     # One refresh loop per page: creating does not start another beside it.
     test "shows a new environment as being checked, and asks the cluster no more often", %{
       conn: conn

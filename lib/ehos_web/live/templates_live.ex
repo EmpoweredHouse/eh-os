@@ -2,10 +2,12 @@ defmodule EhosWeb.TemplatesLive do
   @moduledoc """
   The templates ephemeral environments are made from (D-98): each one's default resource for a
   kind of need, its seed profile, its quota and limits over the installation's, and which one is
-  the installation's default.
+  the installation's default. `/templates` lists them, `/templates/new` creates one, and
+  `/templates/:name/edit` changes one's quota, limits and resources.
 
   Whoever may see the environments may see the templates (D-82). Changing them needs
-  `ehos.environment.manage` on the whole platform: the forms are shown only to its holders, and
+  `ehos.environment.manage` on the whole platform: the list's actions are shown only to its
+  holders, the other two pages send anyone else back to the list, and
   `Ehos.Environments.Templates` checks it again. Only resources serving non-production are offered,
   and the decision refuses any other (D-57).
   """
@@ -279,7 +281,6 @@ defmodule EhosWeb.TemplatesLive do
      |> assign(:default_quota, Quota.filled(settings.given_quota, settings.ceiling))
      |> assign(:bind_form, to_form(%{}, as: :binding))
      |> assign(:resources_form, to_form(%{}, as: :resources))
-     |> assign(:form, to_form(Templates.change_template()))
      |> assign(:template, nil)}
   end
 

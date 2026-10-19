@@ -94,6 +94,23 @@ defmodule EhosWeb.TemplatesLiveTest do
     end
   end
 
+  test "a template removed while its page is open is said so, and the list shown",
+       %{conn: conn, operator: operator} do
+    {:ok, template} = Templates.create(operator, %{"name" => "standard"})
+    {:ok, edit, _html} = live(conn, ~p"/templates/standard/edit")
+
+    {:ok, _template} = Templates.remove(operator, template)
+
+    {:ok, list, _html} =
+      edit
+      |> form("#template-resources-form", resources: %{quota: %{"pods" => "2"}})
+      |> render_submit()
+      |> follow_redirect(conn, ~p"/templates")
+
+    assert has_element?(list, "#flash-error", EhosWeb.TemplatesLive.refusal(:not_found))
+    assert has_element?(list, "#no-templates")
+  end
+
   test "a template that is not there is said so, and the list shown", %{conn: conn} do
     assert {:error, {:live_redirect, %{to: "/templates", flash: %{"error" => error}}}} =
              live(conn, ~p"/templates/nothing/edit")
