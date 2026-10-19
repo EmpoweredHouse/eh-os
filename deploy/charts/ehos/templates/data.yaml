@@ -141,6 +141,40 @@ spec:
   podSelector: {}
   policyTypes: ["Ingress", "Egress"]
 ---
+{{- range $instances }}
+# #523: an instance's pods reach each other and no other instance's: replication, and the join of
+# a new replica. CloudNativePG labels every pod and Job of a Cluster with its name. Kept like the
+# others, so an instance removed from the list keeps its rule with its Cluster; one kept from
+# before this rule existed, or made by hand, needs a rule like it. These come before the narrowed
+# rule below, so an upgrade has them in place when it narrows that one.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-same-instance-{{ .name }}
+  namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: data
+    ehos.empowered.house/resource: {{ .name }}
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: {{ .name }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ .name }}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ .name }}
+---
+{{- end }}
 # Pods in ehos-data that belong to no instance reach each other, and no instance's pod. Before
 # #523 this rule let every pod in the namespace reach every other, so with two instances (D-108)
 # trial's pods reached shared's. It keeps its name so that an upgrade narrows that rule in place:
@@ -173,37 +207,6 @@ spec:
             matchExpressions:
               - key: cnpg.io/cluster
                 operator: DoesNotExist
-{{- range $instances }}
----
-# #523: an instance's pods reach each other and no other instance's: replication, and the join of
-# a new replica. CloudNativePG labels every pod and Job of a Cluster with its name.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: ehos-data-same-instance-{{ .name }}
-  namespace: {{ $data }}
-  annotations:
-    helm.sh/resource-policy: keep
-  labels:
-    {{- include "ehos.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: data
-    ehos.empowered.house/resource: {{ .name }}
-spec:
-  podSelector:
-    matchLabels:
-      cnpg.io/cluster: {{ .name }}
-  policyTypes: ["Ingress", "Egress"]
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              cnpg.io/cluster: {{ .name }}
-  egress:
-    - to:
-        - podSelector:
-            matchLabels:
-              cnpg.io/cluster: {{ .name }}
-{{- end }}
 ---
 # D-54: EHOS's environment namespaces reach PostgreSQL. Each environment's own egress rule narrows
 # it to the resources its bindings name (step 5b).

@@ -111,7 +111,7 @@ tests:
           storageSize: 5Gi
           storageClass: fast
     asserts:
-      # The namespace, its six rules, and a Cluster and its own rule for each instance.
+      # The namespace, its Role and RoleBinding, five rules, and a Cluster and its rule each.
       - hasDocuments:
           count: 12
       - equal:

@@ -70,7 +70,10 @@ GitHub (`docs/releases.md`).
 
 - Each PostgreSQL instance's pods reach only their own instance's: `trial`, where candidates'
   databases live, no longer reaches `shared`'s on 5432 or 8000 (D-108, #523). An upgrade narrows
-  the earlier namespace-wide rule, `ehos-data-same-namespace`, in place.
+  the earlier namespace-wide rule, `ehos-data-same-namespace`, in place. An instance removed from
+  `dataResources.postgres` before this release, or made by hand in the data namespace, gets no
+  rule of its own, so its replicas no longer reach each other: give it one like
+  `ehos-data-same-instance-<name>`.
 - **Breaking:** a pull request's pipeline credential reaches only that pull request's ephemeral
   environment, `<application>-pr-<number>`, not every preview of its application: another
   environment is `not_found` to it, and it makes no environment of another name
