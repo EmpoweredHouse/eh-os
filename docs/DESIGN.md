@@ -141,7 +141,10 @@ The rules above hold, with these for mail:
   only link the HTML makes is the message's own, and a test holds that; the console's address in
   the footer, and the sign-in page an invitation names, are written as text.
 - **Every message has a plain-text part** with the same words and the same link, rendered from the
-  same data as the HTML.
+  same data as the HTML; only the small label, the preview line and the hint above the written-out
+  link are the HTML's alone.
+- **Borders stay separate.** A table whose borders collapse draws a cell's border square around its
+  rounded background, so the panel's table keeps `border-collapse: separate`.
 - **Values are escaped.** HEEx escapes every value the layout is given, so a name or an address
   shows as text. Only the stylesheet, made from the tokens, is written as it is.
 - **Tables, not boxes.** Outlook for Windows ignores `max-width`, margins on many elements and

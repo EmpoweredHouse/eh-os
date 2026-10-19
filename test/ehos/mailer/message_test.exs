@@ -123,5 +123,17 @@ defmodule Ehos.Mailer.MessageTest do
     assert html =~ ~r/<td[^>]*class="panel"[^>]*style="[^"]*border: 1px solid #{tokens.border}/
     assert html =~ ~r/<style[^>]*>.*@media only screen and \(max-width: 600px\)/s
     assert html =~ ~r/^<!DOCTYPE html>/
+
+    # A collapsed border is drawn square around the panel's rounded background.
+    assert html =~ ~r/<table[^>]*class="container"[^>]*style="[^"]*border-collapse: separate/
+  end
+
+  # premailex keeps a comment only when it starts exactly so; without them Outlook for Windows,
+  # which ignores max-width, stretches the panel across the window.
+  test "Outlook's fixed width survives premailex" do
+    html = Message.html(message())
+
+    assert html =~ ~s(<!--[if mso]><table role="presentation" width="560")
+    assert html =~ "<!--[if mso]></td></tr></table><![endif]-->"
   end
 end

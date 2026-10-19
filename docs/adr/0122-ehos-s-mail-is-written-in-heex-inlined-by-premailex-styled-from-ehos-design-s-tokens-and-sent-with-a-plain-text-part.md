@@ -73,8 +73,8 @@ proposal.
 - Each message's words are data handed to the layout, one place per message
   (`Ehos.Accounts.PersonNotifier`), in whole sentences that read the same with and without the
   button, so a `gettext` call can replace each literal later. The same data renders the text part,
-  so the two parts say the same thing; only the line offering the link written out under the
-  button is the HTML's alone.
+  so the two parts say the same thing; only the small label above the heading, the preview line
+  and the line offering the link written out under the button are the HTML's alone.
 - The tokens come from a copy of `ehos_design`'s `priv/css/colors_and_type.css` in
   `priv/mail/`, resolved when EHOS compiles (`Ehos.Mailer.Stylesheet`, `Ehos.Mailer.Theme`), so a
   stylesheet it cannot read fails the build rather than a message: the light theme's colours, the
@@ -92,7 +92,9 @@ proposal.
 
 - Good, because everything that renders a message is Elixir: a failure is an ordinary exception
   in one process, and the build fetches nothing beyond Hex.
-- Good, because HEEx escapes every value, so a person's name or address shows as text.
+- Good, because HEEx escapes every value, so a person's name or address shows as text. Floki,
+  writing the HTML again for `premailex`, escapes it again as long as its `encode_raw_html` setting
+  keeps its default; a test of a value with markup in it fails otherwise.
 - Good, because the look is the design system's, and a raised `ehos_design` that changes a token
   fails a test until the mail's copy is replaced, as it already does for the chart.
 - Good, because a message opened offline is complete, and opening it tells nobody anything.

@@ -5,8 +5,8 @@ defmodule Ehos.Mailer.Message do
   `premailex` moves into each element's `style`, and a plain-text part with the same words and the
   same link.
 
-  A message is its words (`t:t/0`), each a plain string, which HEEx escapes, so a name or an address
-  cannot change the markup. Nothing in the HTML names another origin but the link itself: no
+  A message is its words (`t:t/0`), each a plain string, which HEEx escapes and Floki, writing the
+  HTML again for `premailex`, escapes again, so a name or an address cannot change the markup. Nothing in the HTML names another origin but the link itself: no
   image, font or stylesheet is fetched when the message is opened.
   """
 
@@ -52,12 +52,14 @@ defmodule Ehos.Mailer.Message do
 
   # The layout's stylesheet, made from the tokens when EHOS compiles. premailex writes each rule
   # into the elements it selects; mail programs that keep <style> also get the narrow screen's.
+  # The panel's table keeps its borders separate: a collapsed border is drawn square around a
+  # rounded background.
   @css """
   body { margin: 0; padding: 0; background-color: #{@t.canvas}; -webkit-text-size-adjust: 100%; }
   table { border-collapse: collapse; }
   .canvas { width: 100%; background-color: #{@t.canvas}; }
   .outer { padding: 40px 12px; }
-  .container { width: 100%; max-width: 560px; }
+  .container { width: 100%; max-width: 560px; border-collapse: separate; }
   .wordmark { padding: 0 12px 20px; font-family: #{@t.sans}; font-size: 17px; font-weight: 500; letter-spacing: -0.012em; line-height: 1.3; color: #{@t.text_primary}; }
   .installation { font-family: #{@t.mono}; font-size: #{@t.eyebrow_size}; font-weight: 400; letter-spacing: #{@t.eyebrow_track}; text-transform: uppercase; color: #{@t.text_tertiary}; }
   .panel { padding: 36px 32px 32px; background-color: #{@t.surface}; border: 1px solid #{@t.border}; border-radius: #{@t.radius_lg}; }
@@ -75,15 +77,15 @@ defmodule Ehos.Mailer.Message do
   .notice { margin: 0 0 8px; font-family: #{@t.sans}; font-size: #{@t.caption_size}; line-height: #{@t.caption_lh}; color: #{@t.text_secondary}; }
   .footer { padding: 20px 12px 0; }
   .footer-line { margin: 0 0 6px; font-family: #{@t.sans}; font-size: #{@t.caption_size}; line-height: #{@t.caption_lh}; color: #{@t.text_tertiary}; }
-  .preview { display: none; max-height: 0; overflow: hidden; opacity: 0; font-size: 1px; line-height: 1px; color: #{@t.canvas}; }
+  .preview { display: none; mso-hide: all; max-height: 0; overflow: hidden; opacity: 0; font-size: 1px; line-height: 1px; color: #{@t.canvas}; }
   @media only screen and (max-width: 600px) {
     .outer { padding: 24px 8px !important; }
     .panel { padding: 28px 20px 24px !important; }
   }
   """
 
-  # premailex reads only <style>, never a <link> it would fetch, and parses with Floki, as the
-  # tests do, not with whichever parser happens to be loaded.
+  # premailex reads only <style>, never a <link> it would fetch, and parses with Floki, not with
+  # whichever parser is loaded: LazyHTML too in the tests, so they would test another parser.
   @premailex [html_parser: Premailex.HTMLParser.Floki, css_selector: "style"]
 
   @doc """
