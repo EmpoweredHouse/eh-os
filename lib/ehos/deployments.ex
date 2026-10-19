@@ -1640,16 +1640,18 @@ defmodule Ehos.Deployments do
       when is_binary(name) and is_binary(environment_name) do
     given = %{"application" => Audit.given(name), "environment" => Audit.given(environment_name)}
 
-    case {Applications.get_application_by_name(name),
-          Environments.visible_named(scope, environment_name)} do
-      {%Application{} = application, %Environment{} = environment} ->
-        with {:error, :forbidden} = refused <- history(scope, application, environment, opts) do
-          _ = refuse_read(scope, given, scope: {:application, application.id, environment.id})
-          refused
-        end
+    application = Applications.get_application_by_name(name)
 
-      {application, _none} ->
-        unknown(scope, application, given)
+    # D-98, #654: another application's ephemeral environment is none of this one's.
+    with %Application{} <- application,
+         %Environment{} = environment <- Environments.visible_named(scope, environment_name),
+         true <- Environments.of_application?(environment, application.id) do
+      with {:error, :forbidden} = refused <- history(scope, application, environment, opts) do
+        _ = refuse_read(scope, given, scope: {:application, application.id, environment.id})
+        refused
+      end
+    else
+      _none -> unknown(scope, application, given)
     end
   end
 

@@ -116,7 +116,7 @@ defmodule EhosWeb.AgreementController do
   # given to it as it was sent, which names nothing and is kept in the record.
   defp people_decide(conn, %{"name" => name, "environment" => environment_name}, action, decide) do
     application = Applications.get_application_by_name(name)
-    environment = Environments.get_environment_by_name(environment_name)
+    environment = its_environment(application, environment_name)
 
     case decide.(
            conn.assigns.current_scope,
@@ -141,8 +141,9 @@ defmodule EhosWeb.AgreementController do
          forbidden,
          decided
        ) do
-    case {Applications.get_application_by_name(name),
-          Environments.get_environment_by_name(environment_name)} do
+    application = Applications.get_application_by_name(name)
+
+    case {application, its_environment(application, environment_name)} do
       {%{} = application, %{} = environment} ->
         decided.(application, environment)
 
@@ -165,6 +166,15 @@ defmodule EhosWeb.AgreementController do
               forbidden.(%{name: name}, %{name: environment_name})
             )
     end
+  end
+
+  # D-98, #654: the environment of that name, unless it is another application's ephemeral one,
+  # which holds nothing of this one and is answered as none.
+  defp its_environment(application, environment_name) do
+    with %{} = environment <- Environments.get_environment_by_name(environment_name),
+         true <- is_nil(application) or Environments.of_application?(environment, application.id),
+         do: environment,
+         else: (_none -> nil)
   end
 
   defp refused(conn, :forbidden, message), do: refuse(conn, :forbidden, :forbidden, message)

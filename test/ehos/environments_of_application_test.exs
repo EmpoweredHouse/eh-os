@@ -129,4 +129,48 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
     refute c.theirs.id in Enum.map(rows, & &1.id)
     refute c.theirs.id in ids(Deployments.visible_environments(scope, c.taxvision))
   end
+
+  # #654: what goes by an environment's name holds the same line as what lists environments.
+  describe "by name, another application's preview is none of this one's (#654)" do
+    test "no binding is made for an application in another's preview", c do
+      grace = person_fixture()
+
+      assert {:error, :not_its_environment} =
+               RoleBindings.bind(
+                 c.scope,
+                 grace.id,
+                 "ehos.log_reader",
+                 {:application, c.taxvision.id, c.theirs.id}
+               )
+
+      assert {:error, :not_its_environment} =
+               RoleBindings.bind_named(
+                 c.scope,
+                 grace.id,
+                 "ehos.log_reader",
+                 "taxvision",
+                 c.theirs.name
+               )
+
+      assert [] =
+               Repo.all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^grace.id)
+
+      assert {:ok, _binding} =
+               RoleBindings.bind(
+                 c.scope,
+                 grace.id,
+                 "ehos.log_reader",
+                 {:application, c.taxvision.id, c.own.id}
+               )
+    end
+
+    test "its deployments' history and its logs are not found there", c do
+      assert Deployments.history_named(c.scope, "taxvision", c.theirs.name) ==
+               {:error, :not_found}
+
+      assert {:ok, _history} = Deployments.history_named(c.scope, "taxvision", c.own.name)
+
+      assert Telemetry.read(c.scope, {"taxvision", c.theirs.name}, %{}) == {:error, :not_found}
+    end
+  end
 end

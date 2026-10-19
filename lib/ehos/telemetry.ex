@@ -99,8 +99,17 @@ defmodule Ehos.Telemetry do
        when is_binary(name) and is_binary(environment_name) and is_map(params) do
     given = %{"application" => Audit.given(name), "environment" => Audit.given(environment_name)}
 
-    case {Applications.get_application_by_name(name),
-          Environments.get_environment_by_name(environment_name)} do
+    application = Applications.get_application_by_name(name)
+
+    # D-98, #654: another application's ephemeral environment is none of this one's.
+    environment =
+      with %Application{} <- application,
+           %Environment{} = environment <- Environments.get_environment_by_name(environment_name),
+           true <- Environments.of_application?(environment, application.id),
+           do: environment,
+           else: (_none -> nil)
+
+    case {application, environment} do
       {%Application{} = application, %Environment{} = environment} ->
         at = {:application, application.id, environment.id}
 

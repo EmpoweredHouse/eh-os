@@ -81,6 +81,7 @@ new one, or are invited again.
 | 404 | `unknown_scope` | No application or environment of that name; told only to someone who manages bindings at the whole platform, anyone else is answered `forbidden` |
 | 409 | `already_bound` | The role is bound to them there already |
 | 409 | `not_in_force` | The role is not one of the version in force there |
+| 409 | `not_its_environment` | The environment is an ephemeral environment of another application, which holds nothing of this one (D-98, #654) |
 | 409 | `last_administrator` | The last `ehos.administrator` of the whole platform, held by someone not disabled, is kept |
 | 422 | `invalid` | A field: `principal` or `role` missing, a field that is not text, an `environment` without its `application` |
 | 422 | `unknown_role`, `platform_only`, `production_only`, `needs_environment`, `wrong_application` | Not a role; a role that holds only at the whole platform; a role that approves only in production (`ehos.process_owner`, D-105) bound in an environment that is not production; an application's role bound outside one environment; a role of another application than the one named |
