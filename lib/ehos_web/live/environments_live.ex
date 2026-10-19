@@ -159,17 +159,15 @@ defmodule EhosWeb.EnvironmentsLive do
         if(ephemeral_applications != [], do: [Ephemeral: "ephemeral"], else: [])
 
     first = if manage?, do: :production, else: :ephemeral
-    templates = Templates.list_templates()
-    default = Enum.find(templates, & &1.default)
 
     {:ok,
      socket
      |> assign(:types, types)
      |> assign(:first_type, first)
      |> assign(:ephemeral_applications, ephemeral_applications)
-     |> assign(:templates, templates)
+     |> assign(:templates, [])
      |> assign(:settings, Ephemeral.settings())
-     |> assign(:initial, %{"template" => default && default.name})
+     |> assign(:initial, %{"template" => nil})
      |> assign(:manage_resources?, Resources.manage?(scope))
      |> assign(:statuses, :pending)
      |> assign(:creating?, false)
@@ -187,15 +185,21 @@ defmodule EhosWeb.EnvironmentsLive do
     {:noreply, if(creating?, do: fresh_form(socket), else: load(socket))}
   end
 
-  # The form as it first opens, each time it is opened.
+  # The form as it first opens, each time it is opened: the templates, and which is the default,
+  # read again, for one made or made the default since it was last opened.
   defp fresh_form(socket) do
     first = socket.assigns.first_type
+    templates = Templates.list_templates()
+    default = Enum.find(templates, & &1.default)
+    initial = %{"template" => default && default.name}
 
     socket
+    |> assign(:templates, templates)
+    |> assign(:initial, initial)
     |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))
     |> assign(:resource, "")
     |> assign(:type, first)
-    |> assign(:chosen, socket.assigns.initial)
+    |> assign(:chosen, initial)
     # Its resources read again, for a class set since it was last opened.
     |> assign(:serves, nil)
     |> choosing(first)

@@ -177,6 +177,17 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       assert has_element?(page, "#flash-error", "lives at most 168 hours")
     end
 
+    # #688: the form reads the templates each time it opens, not once with the page.
+    test "a template made the default while the list was open is the one the form chooses", c do
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+      {:ok, newer} = Templates.create(Scope.for_person(c.admin), %{"name" => "newer"})
+      {:ok, _} = Templates.update(Scope.for_person(c.admin), newer, %{"default" => true})
+
+      view |> element("#new-environment") |> render_click()
+
+      assert has_element?(view, "#environment-template option[value=newer][selected]")
+    end
+
     test "the default template stays chosen when the type changes, and an empty life is the default",
          c do
       Repo.insert!(%Application{name: "aaa"})
