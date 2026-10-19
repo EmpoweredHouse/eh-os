@@ -244,6 +244,37 @@ defmodule EhosWeb.ResourcesLiveTest do
       refute has_element?(view, "#new-default-resource")
     end
 
+    test "leaves the class form when the class was set meanwhile", %{
+      conn: conn,
+      operator: operator
+    } do
+      resource = resource_fixture(serves: nil)
+      {:ok, view, _html} = live(conn, ~p"/resources?#{[classify: resource.name]}")
+
+      {:ok, _} = Resources.classify(operator, resource, "non_production")
+      view |> form("#classify-form", resource: %{serves: "production"}) |> render_submit()
+
+      assert_patch(view, ~p"/resources")
+      assert has_element?(view, "#flash-error", "set already")
+      assert has_element?(view, "#resources-#{resource.id}-serves", "non-production")
+    end
+
+    # A deployment's update while a form stands in the page's place is read when the page shows.
+    test "reads what is deployed again when a form is left, past an update meanwhile", %{
+      conn: conn
+    } do
+      environment_fixture(%{name: "production", type: "production"})
+      resource_fixture(name: "prod-db")
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "default"]}")
+      send(view.pid, {Ehos.Deployments, :moved, nil})
+      assert has_element?(view, "#default-resource-form")
+
+      view |> element("#back-to-environment") |> render_click()
+      assert_patch(view, ~p"/environments/production")
+      assert has_element?(view, "#deployed")
+    end
+
     test "leaves a resource's class form once its capability is gone", %{
       conn: conn,
       operator: operator
