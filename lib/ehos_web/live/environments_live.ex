@@ -191,8 +191,8 @@ defmodule EhosWeb.EnvironmentsLive do
     end
   end
 
-  # The form as it first opens, each time it is opened: the templates, and which is the default,
-  # read again, for one made or made the default since it was last opened.
+  # The form as it first opens, each time it is opened: the applications, the templates and which
+  # is the default read again, for any changed since it was last opened.
   defp fresh_form(socket) do
     first = socket.assigns.first_type
     templates = Templates.list_templates()
@@ -200,6 +200,10 @@ defmodule EhosWeb.EnvironmentsLive do
     initial = %{"template" => default && default.name}
 
     socket
+    |> assign(
+      :ephemeral_applications,
+      Environments.ephemeral_applications(socket.assigns.current_scope)
+    )
     |> assign(:templates, templates)
     |> assign(:initial, initial)
     |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))

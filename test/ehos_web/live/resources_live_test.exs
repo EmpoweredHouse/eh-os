@@ -259,8 +259,9 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#resources-#{resource.id}-serves", "non-production")
     end
 
-    # A deployment's update while a form stands in the page's place is read when the page shows.
-    test "reads what is deployed again when a form is left, past an update meanwhile", %{
+    # A deployment's update while a form stands in the page's place is not read into the list it
+    # hides; the page answers it, and shows what is deployed when the form is left.
+    test "answers a deployment's update while a form is open, and shows the page when left", %{
       conn: conn
     } do
       environment_fixture(%{name: "production", type: "production"})

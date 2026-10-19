@@ -591,6 +591,13 @@ defmodule EhosWeb.EnvironmentLive do
              |> put_flash(:info, "#{done} #{resource.name}.")
              |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")}
 
+          # The environment or the resource gone: there is nothing left to set here.
+          {:error, :not_found} ->
+            {:noreply,
+             socket
+             |> put_flash(:error, ResourcesLive.refusal(:not_found))
+             |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")}
+
           # The form stays, with the reason beside it, while it may still change what it sets:
           # not once the capability is gone, nor once the default is used.
           {:error, reason} ->
