@@ -90,23 +90,37 @@ needs nothing of a running workload, and leaves one copy of each fact.
   submits them with the deployment. They are optional: a deployment without them is one whose
   application has no box. A manifest version registered alone carries none, since it deploys no
   code. A promotion makes production's deployment from the candidate's, and names its documents.
+- **How they arrive at EHOS.** As bytes read raw, under a limit of their own, the number of
+  documents a deployment may carry times the size each may have, and never through a decoder that
+  has not been given those bounds; a request past that limit is answered as one past the manifest's
+  is today, 413 and unrecorded (`EhosWeb.Plugs.RawBody`).
 - **How EHOS reads them.** Bounded before anything else reads them, as `.claude/review.md` asks of
-  decoded data: how many documents a deployment carries, each one's size, its depth and the length
-  of each of its lists, with at most as many reasons kept as for a manifest
-  ([D-38](0038-manifest-schema-and-digest.md)). A document past a bound, not JSON, not of
-  `"kind": "domain"`, or whose `schema` is not `eh_os_contract.graph.v1` is refused with its
+  decoded data: each one's size, its depth, the length of each of its lists and the number of keys
+  of each of its objects, with at most as many reasons kept as for a manifest
+  ([D-38](0038-manifest-schema-and-digest.md)). A document past a bound, not JSON, holding a NUL
+  (as a manifest may not, [D-49](0049-unstorable-text-is-refused-where-a-request-enters.md)),
+  not of `"kind": "domain"`, or whose `schema` is not `eh_os_contract.graph.v1` is refused with its
   reasons, and the deployment with it: neither the documents nor the deployment is kept, and the
-  refusal is recorded as any refused deployment is. `releases.md` names the interface
+  refusal is recorded as a refused deployment is. `releases.md` names the interface
   `eh_os_contract.graph/v1` ([interfaces](../releases.md#interfaces)).
-- **What EHOS keeps of them.** The keys of `graph.v1` that EHOS's own copy of eh-os-contract knows,
-  and no other: a key it does not know is dropped, not refused, since `graph.v1` is eh-os-contract's
-  and changes only by addition (`graph-renderer.md`, the amendment of 15 October), so a newer
-  engine's document is still taken, and nothing an application adds beyond the format reaches the
-  console or the API.
-- **Where they are kept.** Once per application, by the digest of the document as submitted, as
-  manifest versions are, never changed; each deployment names the documents it carried. So the
-  history of an environment says what each deployment declared, and a document deployed many times
-  is kept once.
+- **Who may publish what.** A document is refused, with the deployment, when a domain other than
+  the one named as the application publishes, or a name it publishes under does not begin with the
+  application's name: the rule eh-os-contract holds an application to when it starts
+  (`EhOsContract.Auth`), which EHOS holds the document to as it arrives, so a document cannot draw
+  its application as the publisher of another's name.
+- **What EHOS keeps of them.** What `graph.v1` holds as EHOS knows it, and nothing else. EHOS keeps a
+  copy of eh-os-contract's schema, `graph.v1.json`, held to the package's by a test, as it holds
+  `ehos_design`'s tokens ([D-122](0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)).
+  At every level, a key the copy does not have is dropped, and a node or a relation of a kind, or
+  with a value, it does not know is dropped with it, not refused, since `graph.v1` is
+  eh-os-contract's and changes only by addition (`graph-renderer.md`, the amendment of 15 October):
+  a newer engine's document is still taken. What remains is validated against the copy, and a
+  document that fails is refused. So nothing an application adds beyond the format, and no known
+  key of the wrong type, reaches the console or the API.
+- **Where they are kept.** Once per application, by a digest EHOS computes over the canonical form
+  of what it keeps, as it computes a manifest's (D-38), never the document's own `digest`; never
+  changed; each deployment names the documents it carried. So the history of an environment says
+  what each deployment declared, and a document deployed many times is kept once.
 - **Where the landscape is kept.** Nowhere. When someone reads an environment's landscape, EHOS
   takes the documents of each application's current deployment there and joins them with
   `Landscape.join/1`. Joining is a function of documents EHOS already holds, so a kept copy could
@@ -116,9 +130,11 @@ needs nothing of a running workload, and leaves one copy of each fact.
   or `ehos.application.deploy` there (`EhosWeb.Authorize`, `Ehos.Deployments.visible_environments/2`).
   The landscape draws no box and no contract of an application the reader may not see. A name a
   visible application subscribes to is drawn as that application declares it, as coming from
-  outside the set when its publisher is hidden. A name begins with the name of the application that
-  publishes it (eh-os-contract's `EhOsContract.Auth`), so the reader learns which application
-  publishes it, as the subscribing application's own document already says.
+  outside the set when its publisher is hidden. Since a name EHOS keeps begins with its
+  publisher's, the reader learns which application publishes it, as the subscribing application's
+  own document already says; the landscape names no other application they may not see. Which
+  applications a reader may see in an environment is read once per landscape, not once per
+  application.
 - **What the picture leaves out, said beside it.** A domain that neither publishes nor subscribes
   has no box. Beside the picture, the console names the applications the reader may see that sent
   no documents, and the domains with nothing published or subscribed, so neither is mistaken for
@@ -136,9 +152,11 @@ needs nothing of a running workload, and leaves one copy of each fact.
   applications that D-20 puts in the edition for an organization, and this record decides none of
   it.
 
-*Rejected for the landscape:* keeping the joined graph and refreshing it on each deployment, which
-is a cache of a pure function with one more way to be wrong. Its cost is bounded by the bounds
-above: the documents of one deployment per application the reader may see.
+*Not taken for now:* keeping the joined graph. Joining is a function of documents kept by digest,
+so a join remembered by the digests it was made from could not fall behind them, and it is the
+remedy when reads grow slow. Until then it is one more thing to build: a read costs one
+deployment's documents for each application the reader may see, which grows with the number of
+applications and is bounded by nothing else.
 
 ### Consequences
 
@@ -174,14 +192,18 @@ above: the documents of one deployment per application the reader may see.
   every label through HEEx, which escapes it, under `default-src 'self'`; a document is bounded
   before it is read, and keeps only the keys of the format.
 - Bad, because every read of a landscape decodes and joins the documents of every application the
-  reader may see. Mitigation: the bounds give it a ceiling, one deployment's documents per
-  application; the record says when to revisit.
+  reader may see, a cost that grows with their number. Mitigation: each document is bounded, and a
+  join remembered by its documents' digests is ready to add when reads grow slow.
 - Bad, because a label or a source in a document is free text in the client's language and may
   name a person, such as someone interviewed for the material. EHOS keeps a document for as long as
   the application's manifest versions, which is for good, and shows it to whoever may open the
   application. Mitigation: none in EHOS; a contract that names a person names them in the
   application's code too, and erasing it is a change of the contract and a new deployment, with
-  the old document still kept. This record accepts that, as the manifest's labels already do.
+  the old document still kept. A document names more than a manifest does: every node carries
+  `source`, where it comes from in the material, the field most likely to name someone. Keeping only
+  the part of a document the landscape draws would keep less; it is not taken, because a panel
+  shows a contract's facts from the domain's whole document, and EHOS would then write its own
+  extract of eh-os-contract's format. This record accepts what is left.
 - Neutral: the landscape is not the dependency graph [D-16](../ADR.md#d-16) and
   [G-16](../ADR.md#g-16) need. It holds the names each side declares, not which fields a
   reader uses, and it decides nothing.
@@ -194,14 +216,17 @@ above: the documents of one deployment per application the reader may see.
 
 None of these exists yet; each is written with the code that builds this decision:
 
-- a deployment submitted with domain documents keeps them once per digest, without a key the
-  format does not have; one carrying too many documents, a document past a bound, not JSON, not a
-  domain's or of another `schema` is refused with its reasons, keeps neither, and is recorded as
-  refused;
+- a deployment submitted with domain documents keeps them once per digest EHOS computes, without a
+  key, kind or value its copy of the schema does not have; one carrying a document past a bound,
+  not JSON, holding a NUL, not a domain's, of another `schema`, failing the copy, or publishing
+  under another application's name is refused with its reasons, keeps neither, and is recorded as
+  refused; a request past the documents' own limit is answered 413;
+- a test fails when EHOS's copy of `graph.v1.json` differs from the one `eh_os_contract_graph`'s
+  version is built against;
 - the worst document the bounds let through is timed, its reasons included;
 - a landscape read for an environment joins the current deployment's documents of each application
   the reader may open there, and no other, and names no other application, beside the picture
-  included;
+  included, except as the beginning of a name one of them subscribes to;
 - the console's landscape page sets no `style` attribute and raises no violation under
   `default-src 'self'`, as the package's own test holds for its canvas;
 - the API's route for it is in [docs/ehosctl.md](../ehosctl.md), which

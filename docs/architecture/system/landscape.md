@@ -33,19 +33,21 @@ one application at a time, in the dashboard an application may mount.
   manifest version, and each deployment names the ones it carried, so a promotion carries them to
   production and an environment's history says what each deployment declared. EHOS asks no running
   application for them.
-- **How EHOS reads them.** Bounded before anything reads them, in number, size, depth and the length
-  of every list, and refused with its reasons, with the deployment, when a document is past a bound
-  or not a domain's. EHOS keeps only the keys of the format it knows, and drops the rest without
-  refusing them, since the format belongs to eh-os-contract and grows only by addition.
+- **How EHOS reads them.** Read raw, and bounded before anything reads them, in number, size,
+  depth, the length of every list and the keys of every object; refused with its reasons, with the
+  deployment, when a document is past a bound, not a domain's, or publishes under a name that is not
+  its application's. EHOS keeps only what the format holds as EHOS knows it, dropping what it does
+  not know without refusing it, since the format belongs to eh-os-contract and grows only by
+  addition, and keeps each document once, by a digest it computes itself.
 - **The landscape is joined when it is read.** EHOS takes the documents of each application's
   current deployment in the environment and joins them by the names facts are published under, with
   the function eh-os-contract provides for it. Nothing joined is kept, so it cannot fall behind
   what was deployed.
 - **Who sees what.** A reader sees the boxes of the applications whose page they may open in that
   environment, and no contract of any other. A name a visible application subscribes to is drawn
-  as that application declares it, as coming from outside when its publisher is hidden; since a
-  name begins with its publisher's, the reader learns which application publishes it, as the
-  subscribing application's own document already says.
+  as that application declares it, as coming from outside when its publisher is hidden; since EHOS
+  keeps no name that does not begin with its publisher's, the reader learns which application
+  publishes it, as the subscribing application's own document already says.
 - **What it leaves out, said beside it.** A domain with nothing published or subscribed has no box.
   Beside the picture, the console names the applications the reader may see that sent no
   documents, and the domains with nothing published or subscribed, so neither is mistaken for the
@@ -68,8 +70,8 @@ one application at a time, in the dashboard an application may mount.
 - **Whether a fact crosses.** It draws a subscription whether or not it is granted or delivered;
   delivery is [how a fact crosses a boundary](fact-delivery.md).
 - **A person's name, once written.** A label in a graph document is free text in the client's
-  language and may name a person. EHOS keeps every document as long as the application's manifest
-  versions, which is for good, and erases nothing from them.
+  language and may name a person, its `source` most of all. EHOS keeps the whole of every document
+  as long as the application's manifest versions, which is for good, and erases nothing from them.
 
 ## Where the detail is
 
