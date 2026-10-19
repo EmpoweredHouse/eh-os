@@ -35,9 +35,9 @@ without it.
 merged: #605 and #606 in #610, #607 in #613, #612 in #618, #614 in #626. Open: #602 (`graph.v1` in
 EHOS's console, a proposed record first), #621 (the deployment poller killed mid-pass when
 stopped), and the security ones. Of those, six are merged: #559 in #629, #553 in #643, #554
-in #645, #584 in #627, #578 in #628, #586 in #641; #583 is in #669. Two records wait for the user:
-D-117 in #636 (for #579) and D-118 in #646 (closes #576, its template half
-EmpoweredHouse/ehos-tools#286). The rest wait for the user to start them: in the cluster #582,
+in #645, #584 in #627, #578 in #628, #586 in #641, #583 in #669. D-118 is accepted, and #646
+(closes #576, its template half EmpoweredHouse/ehos-tools#286) merges once its checks pass. D-117
+in #636 (for #579) waits for the user. The rest wait for the user to start them: in the cluster #582,
 the implementation of #579, #577, and #560 with #562; personal data, #570 and #574, each a record
 first; containing the governance plane, #513, #569 with #571, and #561, perhaps a stage of its
 own; and #575, #563, #555. `ehos-dev` 0.5.1, whose architecture skill knows the lines are
