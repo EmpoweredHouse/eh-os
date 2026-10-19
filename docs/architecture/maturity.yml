@@ -165,6 +165,11 @@ concepts:
     stages: [5]
     pulls: [527]
     gaps: [G-10, G-16]
+  landscape:
+    area: system
+    title: The landscape of applications
+    badge: decided
+    records: [D-123]
 
   # Authority
   principals:

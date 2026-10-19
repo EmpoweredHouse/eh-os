@@ -80,7 +80,10 @@ The facts it publishes are read from its log; there is no second table of them
 - **Conformance results are kept nowhere.** The comparison runs on request inside the application,
   and what it finds is not stored ([G-18](../../ADR.md#g-18)).
 - **No graph of which application depends on which** is kept, so nothing can say what a change
-  would break ([dependencies and collisions](../system/dependencies-and-collisions.md)).
+  would break ([dependencies and collisions](../system/dependencies-and-collisions.md)). The
+  [landscape](../system/landscape.md) decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), not built yet, will keep each
+  domain's graph document as deployed, as far as the format holds it, and join them only when
+  read.
 
 ## Where the detail is
 
