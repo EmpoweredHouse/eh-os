@@ -87,7 +87,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
       # The console says so to whoever binds, when there was a link to end.
       other = unconfirmed_person_fixture()
       {:ok, _person, _token} = Accounts.invite_person(other.email)
-      {:ok, bindings, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
+      {:ok, bindings, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings?new")
 
       # The role picker sends its choice with the form's change (D-86).
       bindings
@@ -145,7 +145,10 @@ defmodule EhosWeb.PeopleLiveMailTest do
     # The page offers the people who exist when it opens.
     {:ok, page, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
 
+    # The list opens the form in its place, and shows again once it binds.
     bind = fn view, person ->
+      view |> element("#new-binding") |> render_click()
+
       view
       |> element("#bind-form")
       |> render_change(%{binding: %{role_key: "ehos.platform_operator"}})

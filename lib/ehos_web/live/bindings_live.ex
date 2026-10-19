@@ -1,8 +1,8 @@
 defmodule EhosWeb.BindingsLive do
   @moduledoc """
-  Role bindings, and binding and unbinding them (D-31), for whoever holds
-  `ehos.role_binding.manage` somewhere. Each sees the bindings inside the scopes they manage, and
-  may bind only there.
+  Role bindings, and binding them, at `?new` in the list's place, and unbinding them (D-31), for
+  whoever holds `ehos.role_binding.manage` somewhere. Each sees the bindings inside the scopes they
+  manage, and may bind only there.
 
   A platform role is bound only by someone who holds every capability it grants in that scope; an
   application role only in one environment, as the version in force there declares it (D-32); an
@@ -26,12 +26,28 @@ defmodule EhosWeb.BindingsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
+      <.header :if={not @binding?}>
         Role bindings
         <:subtitle>Who holds which role, and where.</:subtitle>
+        <:actions>
+          <.button variant="primary" id="new-binding" patch={~p"/bindings?new"}>
+            Bind a role
+          </.button>
+        </:actions>
+      </.header>
+
+      <.header :if={@binding?}>
+        Bind a role
+        <:subtitle>
+          To a person or an agent, where you manage bindings.
+          <.link id="back-to-bindings" patch={~p"/bindings"} class="underline">
+            Back to the bindings
+          </.link>
+        </:subtitle>
       </.header>
 
       <.form
+        :if={@binding?}
         for={@bind_form}
         id="bind-form"
         phx-change="draft"
@@ -85,7 +101,7 @@ defmodule EhosWeb.BindingsLive do
         <.button variant="primary" id="bind-button" phx-disable-with="Binding...">Bind</.button>
       </.form>
 
-      <.table id="bindings" rows={@streams.bindings}>
+      <.table :if={not @binding?} id="bindings" rows={@streams.bindings}>
         <:col :let={{_id, listed}} label="Principal">{listed.principal}</:col>
         <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
         <:col :let={{_id, listed}} label="Scope"><.binding_scope binding={listed.binding} /></:col>
@@ -145,11 +161,26 @@ defmodule EhosWeb.BindingsLive do
 
     {:ok,
      socket
-     |> assign(:bind_form, to_form(%{}, as: :binding))
      |> assign(:principal_options, RoleBindings.principal_options(scope))
-     |> assign(:role, nil)
      |> assign(:platform_roles, platform_roles())
-     |> load()}
+     |> assign(:binding?, false)}
+  end
+
+  # `?new` opens the form in place of the list. The list is read whenever it is shown: what was
+  # streamed to it while the form stood in its place is gone. The form is offered afresh each
+  # time it opens.
+  @impl true
+  def handle_params(params, _uri, socket) do
+    binding? = Map.has_key?(params, "new")
+    title = if binding?, do: "Bind a role", else: "Role bindings"
+
+    socket =
+      socket
+      |> assign(binding?: binding?, page_title: title)
+      |> assign(:bind_form, to_form(%{}, as: :binding))
+      |> assign(:role, nil)
+
+    {:noreply, if(binding?, do: offer(socket), else: load(socket))}
   end
 
   # What the binder may bind, and where: read again with the bindings, since binding or unbinding
@@ -261,9 +292,7 @@ defmodule EhosWeb.BindingsLive do
            :info,
            "Bound #{role}." <> pending_note(socket.assigns.current_scope, binding)
          )
-         |> assign(:bind_form, to_form(%{}, as: :binding))
-         |> assign(:role, nil)
-         |> load()}
+         |> push_patch(to: ~p"/bindings")}
 
       {:error, reason} ->
         {:noreply,
