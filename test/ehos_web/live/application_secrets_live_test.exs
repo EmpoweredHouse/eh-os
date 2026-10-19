@@ -263,6 +263,35 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#versions-#{version.id}")
   end
 
+  # The review of #699: a secret set by someone whose binding goes as it is set, whose tab is then
+  # no longer theirs, leads to the application's page, gathered inside the event's guard (#506).
+  test "a secret set as its tab is taken goes to the application's page", c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+      )
+
+    Req.Test.stub(SecretStore, fn conn ->
+      case {conn.method, conn.request_path} do
+        {"POST", "/v1/auth/kubernetes/login"} ->
+          Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+
+        {"POST", "/v1/ehos/data/" <> _path} ->
+          Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
+          Req.Test.json(conn, %{"data" => %{"version" => 1}})
+      end
+    end)
+
+    view
+    |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
+    |> render_submit()
+
+    assert_patch(view, ~p"/applications/taxvision")
+    assert has_element?(view, "#flash-error", "may no longer see")
+    refute render(view) =~ @value
+  end
+
   # #699: a secret refused to someone no longer managing them leaves its form, and its address.
   test "a secret refused to someone no longer managing secrets goes back to the tab's address",
        c do

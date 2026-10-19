@@ -1005,8 +1005,9 @@ defmodule EhosWeb.ApplicationLive do
 
   defp left_secret_form(socket, _environment), do: assign(socket, :setting, nil)
 
-  # Back to a tab just gathered, unless gathering it led elsewhere: the patch, in the same message,
-  # is told not to gather it again, outside the event's guard (#506) and for nothing (#699).
+  # Back to a tab just gathered: the patch, in the same message, is told not to gather it again,
+  # outside the event's guard (#506) and for nothing (#699). Where gathering it led elsewhere, what
+  # that patch gathers is guarded instead.
   defp back_to_tab(%{redirected: nil} = socket, environment) do
     socket
     |> assign(:gathered, environment.id)
@@ -1015,7 +1016,7 @@ defmodule EhosWeb.ApplicationLive do
     )
   end
 
-  defp back_to_tab(socket, _environment), do: socket
+  defp back_to_tab(socket, _environment), do: marked_if_redirected(socket)
 
   # A tab gathered again after a refusal that leads elsewhere: what the patch gathers is guarded.
   defp marked_if_redirected(%{redirected: nil} = socket), do: socket
