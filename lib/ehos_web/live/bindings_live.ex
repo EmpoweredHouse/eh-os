@@ -52,7 +52,7 @@ defmodule EhosWeb.BindingsLive do
         <span id="principal-name">{@principal.label}</span>
         <:subtitle>
           {kind_said(@principal.kind)}: the roles bound to them where you manage bindings, by where
-          they hold.{if not @principal.bindable?, do: " No role is bound to them here."}
+          they hold.{if not @principal.bindable?, do: " No role can be bound to them."}
           <.link id="back-to-bindings" patch={~p"/bindings"} class="underline">
             Back to the bindings
           </.link>
@@ -238,6 +238,7 @@ defmodule EhosWeb.BindingsLive do
      |> assign(:application_roles, [])
      |> assign(:principal, nil)
      |> assign(:held, MapSet.new())
+     |> assign(scopes: %{}, role_groups: [], places: [], roles_here: [], chosen: [])
      |> assign(:binding?, false)
      |> stream_configure(:principals, dom_id: &"principals-#{&1.id}")
      |> stream_configure(:groups, dom_id: & &1.id)
@@ -287,26 +288,27 @@ defmodule EhosWeb.BindingsLive do
   # application's workload or a deployment from CI, shown for what they hold and bound nothing.
   # Anyone else is no one to the viewer. Nil at the list's.
   defp principal(scope, %{"principal" => id}) do
-    with {:ok, id} <- Ecto.UUID.cast(id) do
-      case RoleBindings.principal_option(scope, id) do
-        %{} = principal ->
-          Map.put(principal, :bindable?, true)
-
-        nil ->
-          case RoleBindings.list_bindings(scope, id) do
-            {:ok, [held | _]} ->
-              %{id: id, kind: held.kind, label: held.principal, bindable?: false}
-
-            _none ->
-              :unknown
-          end
-      end
-    else
-      _invalid -> :unknown
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> bindable(scope, id) || holding(scope, id)
+      :error -> :unknown
     end
   end
 
   defp principal(_scope, _params), do: nil
+
+  defp bindable(scope, id) do
+    case RoleBindings.principal_option(scope, id) do
+      %{} = principal -> Map.put(principal, :bindable?, true)
+      nil -> nil
+    end
+  end
+
+  defp holding(scope, id) do
+    case RoleBindings.list_bindings(scope, id) do
+      {:ok, [held | _]} -> %{id: id, kind: held.kind, label: held.principal, bindable?: false}
+      _none -> :unknown
+    end
+  end
 
   defp kind_said(:agent), do: "An agent"
   defp kind_said(:workload), do: "An application's workload"
@@ -322,23 +324,18 @@ defmodule EhosWeb.BindingsLive do
     |> offer()
   end
 
-  defp offer_form(socket, principal) do
-    held =
-      case RoleBindings.list_bindings(socket.assigns.current_scope, principal.id) do
-        {:ok, listed} -> MapSet.new(listed, &{encode(scope_of(&1.binding)), &1.binding.role})
-        {:error, :forbidden} -> MapSet.new()
-      end
+  defp offer_form(socket, principal),
+    do: socket |> assign(:held, held(socket, principal.id)) |> offer()
 
-    socket |> assign(:held, held) |> offer()
+  # What the principal holds where the viewer manages bindings, by place and role.
+  defp held(socket, id) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         {:ok, listed} <- RoleBindings.list_bindings(socket.assigns.current_scope, id) do
+      MapSet.new(listed, &{encode(RoleBindings.scope_of(&1.binding)), &1.binding.role})
+    else
+      _none -> MapSet.new()
+    end
   end
-
-  defp scope_of(%{application_id: nil}), do: :platform
-
-  defp scope_of(%{application_id: application_id, environment_id: nil}),
-    do: {:application, application_id}
-
-  defp scope_of(%{application_id: application_id, environment_id: environment_id}),
-    do: {:application, application_id, environment_id}
 
   defp title(true, _principal), do: "Bind roles"
   defp title(false, nil), do: "Role bindings"
@@ -511,6 +508,11 @@ defmodule EhosWeb.BindingsLive do
   # What is entered so far is kept, so choosing where does not reset the principal; and the roles
   # chosen come back with it when a form is recovered after a reconnect. The roles listed follow
   # from where.
+  # A form's event where none is open, as only a crafted one is, changes nothing.
+  def handle_event(form_event, _params, %{assigns: %{binding?: false}} = socket)
+      when form_event in ["draft", "bind"],
+      do: {:noreply, socket}
+
   def handle_event("draft", params, socket) do
     binding = if is_map(params), do: params["binding"]
     draft = strings(binding, ["principal_id", "scope"])
@@ -518,6 +520,7 @@ defmodule EhosWeb.BindingsLive do
     {:noreply,
      socket
      |> assign(:bind_form, to_form(draft, as: :binding))
+     |> chosen_held(draft["principal_id"])
      |> assign(:chosen, keys(binding))
      |> roles_here()}
   end
@@ -545,7 +548,7 @@ defmodule EhosWeb.BindingsLive do
       length(keys) > length(offered) + 1 ->
         {:noreply,
          socket
-         |> put_flash(:error, "Choose at most #{length(offered)} roles there.")
+         |> put_flash(:error, "More roles were sent than can be bound there: choose again.")
          |> kept(params, [])}
 
       true ->
@@ -589,6 +592,12 @@ defmodule EhosWeb.BindingsLive do
     end)
   end
 
+  # On the list's form, what the person or agent chosen holds, which shows as bound (#703).
+  defp chosen_held(%{assigns: %{principal: nil}} = socket, id),
+    do: assign(socket, :held, held(socket, id))
+
+  defp chosen_held(socket, _id), do: socket
+
   defp kept(socket, params, chosen) do
     socket
     |> assign(:bind_form, to_form(params, as: :binding))
@@ -631,6 +640,7 @@ defmodule EhosWeb.BindingsLive do
          socket
          |> put_flash(:error, said)
          |> offer_form(socket.assigns.principal)
+         |> chosen_held(params["principal_id"])
          |> kept(params, Enum.map(refused, &elem(&1, 0)) ++ not_asked)}
     end
   end
@@ -648,9 +658,10 @@ defmodule EhosWeb.BindingsLive do
     "Bound #{Enum.map_join(made, ", ", &elem(&1, 0))}." <> note
   end
 
-  # The roles a form sent: text only, each once.
+  # The roles a form sent: text only, each once; past any place's count, as only a crafted event
+  # sends, more than enough to be refused as too many.
   defp keys(%{"roles" => roles}) when is_list(roles) do
-    roles |> Enum.filter(&(is_binary(&1) and &1 != "")) |> Enum.uniq()
+    roles |> Enum.take(1_000) |> Enum.filter(&(is_binary(&1) and &1 != "")) |> Enum.uniq()
   end
 
   defp keys(_binding), do: []

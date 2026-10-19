@@ -62,7 +62,7 @@ defmodule Ehos.RoleBindings do
   @type listed :: %{
           binding: RoleBinding.t(),
           principal: String.t(),
-          kind: :person | :agent,
+          kind: :person | :agent | :workload | :deployment_identity,
           gone?: boolean(),
           beyond_owner?: boolean()
         }
@@ -632,12 +632,14 @@ defmodule Ehos.RoleBindings do
     end
   end
 
-  defp scope_of(%RoleBinding{application_id: nil}), do: :platform
+  @doc "The scope `binding` holds at."
+  @spec scope_of(RoleBinding.t()) :: Authority.scope()
+  def scope_of(%RoleBinding{application_id: nil}), do: :platform
 
-  defp scope_of(%RoleBinding{application_id: application_id, environment_id: nil}),
+  def scope_of(%RoleBinding{application_id: application_id, environment_id: nil}),
     do: {:application, application_id}
 
-  defp scope_of(%RoleBinding{application_id: application_id, environment_id: environment_id}),
+  def scope_of(%RoleBinding{application_id: application_id, environment_id: environment_id}),
     do: {:application, application_id, environment_id}
 
   ## Listing

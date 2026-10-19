@@ -140,16 +140,30 @@ defmodule EhosWeb.BindingsLiveTest do
   end
 
   test "a role refused that is offered there stays chosen, and why is said", c do
-    grace = person_fixture()
-    bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+    owner = person_fixture()
+    bind_role(owner, "ehos.log_reader", {:application, c.app, c.staging.id})
+    {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
     view = open_form(c.conn, c.administrator)
 
-    bind(view, grace, ["taxvision.accountant", "ehos.log_reader"], staging(c))
+    # FM-18: its owner holds the one, not the other.
+    view
+    |> form("#bind-form", binding: %{principal_id: agent.id, scope: staging(c)})
+    |> render_change()
+
+    view
+    |> form("#bind-form",
+      binding: %{
+        principal_id: agent.id,
+        scope: staging(c),
+        roles: ["taxvision.accountant", "ehos.log_reader"]
+      }
+    )
+    |> render_submit()
 
     assert has_element?(view, "#flash-info", "Bound ehos.log_reader.")
-    assert has_element?(view, "#flash-error", "taxvision.accountant is bound there already.")
+    assert has_element?(view, "#flash-error", "more than its owner holds there")
     assert has_element?(view, checkbox("taxvision.accountant") <> "[checked]")
-    refute has_element?(view, checkbox("ehos.log_reader") <> "[checked]")
+    assert has_element?(view, checkbox("ehos.log_reader") <> "[disabled]")
   end
 
   describe "choosing where, then the roles (#703)" do
@@ -238,7 +252,7 @@ defmodule EhosWeb.BindingsLiveTest do
     test "a key the page did not offer is decided as its role, without the suffix of a description",
          c do
       grace = person_fixture()
-      view = open(c.conn, c.administrator)
+      view = open_form(c.conn, c.administrator)
 
       render_hook(view, "bind", %{
         "binding" => %{
@@ -503,7 +517,7 @@ defmodule EhosWeb.BindingsLiveTest do
   @tag evidence: "D-39"
   test "a crafted id or role of any length is kept in the record only as far as an id would go",
        c do
-    view = open(c.conn, c.administrator)
+    view = open_form(c.conn, c.administrator)
     long = String.duplicate("x", 100_000)
 
     render_hook(view, "unbind", %{"id" => long})
@@ -612,6 +626,51 @@ defmodule EhosWeb.BindingsLiveTest do
     refute has_element?(view, checkbox("ehos.log_reader") <> "[disabled]")
   end
 
+  test "a form's event on a principal's page without the form changes nothing", c do
+    grace = person_fixture()
+
+    # Left after the form was open, the page still holds what the form offered.
+    {:ok, view, _html} =
+      c.conn |> log_in_person(c.administrator) |> live(~p"/bindings/#{grace.id}?new")
+
+    view |> element("#back-to-bindings") |> render_click()
+
+    render_hook(view, "bind", %{
+      "binding" => %{
+        "principal_id" => grace.id,
+        "scope" => "platform",
+        "roles" => ["ehos.log_reader"]
+      }
+    })
+
+    refute Repo.get_by(RoleBinding, principal_id: grace.id)
+
+    view = open_principal(c.conn, c.administrator, c.administrator)
+
+    render_hook(view, "draft", %{"binding" => %{"scope" => "platform"}})
+
+    render_hook(view, "bind", %{
+      "binding" => %{
+        "principal_id" => c.administrator.id,
+        "scope" => "platform",
+        "roles" => ["ehos.log_reader"]
+      }
+    })
+
+    assert has_element?(view, "#principal-name")
+    refute Repo.get_by(RoleBinding, principal_id: c.administrator.id, role: "ehos.log_reader")
+  end
+
+  test "the list's form shows what the person chosen holds there as bound", c do
+    grace = person_fixture()
+    bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+    view = open_form(c.conn, c.administrator)
+
+    place(view, grace, staging(c))
+
+    assert has_element?(view, checkbox("taxvision.accountant") <> "[disabled]")
+  end
+
   test "a refusal about the request is decided once, not for every role", c do
     grace = person_fixture()
     view = open_form(c.conn, c.administrator)
@@ -645,7 +704,7 @@ defmodule EhosWeb.BindingsLiveTest do
       }
     })
 
-    assert has_element?(view, "#flash-error", "Choose at most")
+    assert has_element?(view, "#flash-error", "More roles were sent than can be bound there")
     assert Repo.aggregate(Event, :count) == before
   end
 
