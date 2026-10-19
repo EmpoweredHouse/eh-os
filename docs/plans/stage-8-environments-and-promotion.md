@@ -21,15 +21,15 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 6's findings, before step 7. Fixed and merged on 18–19 October 2026: removing an ephemeral environment stops its workload before its data is reclaimed (#642, PR #651); a promotion request no longer withdraws another's without asking (#649, PR #653); an application lists only its own previews (#647, PR #655); approving a promotion that changes authority keeps needing the right to register it, now held by a role of its own, `ehos.registrar` (#650, D-119, PR #657). Open: `POOL_SIZE` (#648, D-120, PR #659) and a pull request's credential held to its own preview (#597, D-121, PR #661). Left in ehos-tools: `ehosctl secret` (EmpoweredHouse/ehos-tools#245), the template's two small things (EmpoweredHouse/ehos-tools#295), the generated guide on `ehos.registrar` (EmpoweredHouse/ehos-tools#297) and `ehosctl`'s `branches` warning (EmpoweredHouse/ehos-tools#307). Filed by the reviews: #652, #654, #660.
+**Current:** step 6's findings, before step 7. Every EHOS finding is merged (18–19 October 2026): removing an ephemeral environment stops its workload before its data is reclaimed (#642, PR #651); a promotion request no longer withdraws another's without asking (#649, PR #653); an application lists only its own previews (#647, PR #655); approving a promotion that changes authority keeps needing the right to register it, now held by a role of its own, `ehos.registrar` (#650, D-119, PR #657); a workload's `POOL_SIZE` fits its role's connection limit (#648, D-120, PR #659, `3cd0f14f`); a pull request's credential reaches only its own preview (#597, D-121, PR #661, `8dfb963a`). In ehos-tools: `ehosctl`'s `branches` warning merged (EmpoweredHouse/ehos-tools#307, EmpoweredHouse/ehos-tools#309); the generated guide on `ehos.registrar` merged (EmpoweredHouse/ehos-tools#297, EmpoweredHouse/ehos-tools#311); open: the preview's comment after a close and the download under `_build` (EmpoweredHouse/ehos-tools#295, EmpoweredHouse/ehos-tools#312), and `ehosctl secret` (EmpoweredHouse/ehos-tools#245, EmpoweredHouse/ehos-tools#316), whose `docs/ehosctl.md` rows wait on branch `docs/245-ehosctl-secret`. Filed by the reviews: #652, #654, #660, #668, #671, #672 (a merged pull request's preview is probably not removed: to confirm in step 7), and EmpoweredHouse/ehos-tools#308, #313, #314, #315.
 
 Step 2 (#469) is done: OpenBao is in the chart (PR #475, D-99) and ran on a 6 GB server, where it
 came back unsealed after a restart and the application kept serving while it was stopped.
 
 **Next:**
 
-1. Merge PR #659 and PR #661; build EmpoweredHouse/ehos-tools#245, #295, #297 and #307.
-2. Triage the milestone's other follow-ups with the user (fix now, or move to a named milestone with the reason on the issue).
+1. Merge EmpoweredHouse/ehos-tools#312 and EmpoweredHouse/ehos-tools#316, then the `docs/ehosctl.md` rows for `ehosctl secret`.
+2. Triage the milestone's other follow-ups with the user (fix now, or move to a named milestone with the reason on the issue): proposed on 19 October 2026, the user's answer awaited.
 3. Releases (the user's go-ahead): EHOS, `ehosctl`, `ehos_app`; then upgrade taxvision.
 4. Step 7, the closing test: tighten it in this plan and open its issue (`ehos-dev:stage-issue`).
 
