@@ -222,6 +222,26 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#overrides-#{binding.id}")
     end
 
+    # #688: a form's address, for someone it is not offered to, is the page's, whose bindings are
+    # read once (#699).
+    test "takes a form's address not offered to the page's, reading the bindings once", %{
+      conn: conn
+    } do
+      environment_fixture(%{name: "review-v"})
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+      {:ok, view, _html} =
+        live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/review-v")
+
+      {_html, read} =
+        Ehos.Queries.made_by(view.pid, fn ->
+          render_patch(view, ~p"/environments/review-v?#{[set: "default"]}")
+        end)
+
+      assert_patch(view, ~p"/environments/review-v")
+      assert Enum.count(read, &(&1 == "resource_bindings")) == 1
+    end
+
     # #688: a form whose capability is gone goes back to the page, not refused again and again.
     test "leaves a resource's form once its capability is gone", %{conn: conn, operator: operator} do
       environment_fixture(%{name: "production", type: "production"})
@@ -264,16 +284,36 @@ defmodule EhosWeb.ResourcesLiveTest do
     test "answers a deployment's update while a form is open, and shows the page when left", %{
       conn: conn
     } do
-      environment_fixture(%{name: "production", type: "production"})
-      resource_fixture(name: "prod-db")
+      environment = environment_fixture(%{name: "review-u"})
+      default_binding_fixture(environment, resource_fixture(serves: :non_production))
+      resource_fixture(name: "trial-db", serves: :non_production)
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "default"]}")
-      send(view.pid, {Ehos.Deployments, :moved, nil})
+      Ehos.Deployments.ClusterMock
+      |> stub(:apply_application, fn _name -> :ok end)
+      |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/review-u?#{[set: "default"]}")
+
+      # #699: deployed while the form is open, which the list behind it does not take in.
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      image = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+      {:ok, deployment} =
+        Ehos.Deployments.deploy(
+          Scope.for_person(administrator),
+          environment,
+          image,
+          File.read!("test/support/fixtures/manifests/ledger.v2.json")
+        )
+
+      send(view.pid, {Ehos.Deployments, :moved, deployment})
       assert has_element?(view, "#default-resource-form")
+      refute has_element?(view, "#deployed-ledger")
 
       view |> element("#back-to-environment") |> render_click()
-      assert_patch(view, ~p"/environments/production")
-      assert has_element?(view, "#deployed")
+      assert_patch(view, ~p"/environments/review-u")
+      assert has_element?(view, "#deployed-ledger", image)
     end
 
     test "goes to the environments when the environment was removed while its form was open",

@@ -822,11 +822,12 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   # #688: a form's address, for someone it is not offered to, is its tab's; unless gathering the
-  # tab already leads elsewhere.
+  # tab already leads elsewhere. The tab was just gathered, so the patch does not gather it again
+  # (#699).
   defp unoffered(%{redirected: nil, assigns: %{application: application}} = socket, true) do
     case socket.assigns do
-      %{tab: tab, environment: %{name: name}} when tab not in [:versions, nil] ->
-        push_patch(socket, to: ~p"/applications/#{application.name}?#{[environment: name]}")
+      %{tab: tab, environment: %{} = environment} when tab not in [:versions, nil] ->
+        back_to_tab(socket, environment)
 
       _versions_or_none ->
         push_patch(socket, to: ~p"/applications/#{application.name}")
@@ -910,8 +911,7 @@ defmodule EhosWeb.ApplicationLive do
          |> assign(:secret_form, empty_secret_form())
          |> put_flash(:info, set_said(name, "in #{environment.name}", set))
          |> open_tab(environment)
-         |> assign(:gathered, environment.id)
-         |> back_to(~p"/applications/#{application.name}?#{[environment: environment.name]}")}
+         |> back_to_tab(environment)}
 
       # The form stays, with the reason beside it, while the person may still set there.
       {:error, reason} ->
@@ -922,8 +922,9 @@ defmodule EhosWeb.ApplicationLive do
           |> open_tab(environment)
           |> marked_if_redirected()
 
-        kept? = socket.assigns.setting == :secret and socket.assigns.secrets_manage?
-        {:noreply, assign(socket, :setting, if(kept?, do: :secret))}
+        if socket.assigns.setting == :secret and socket.assigns.secrets_manage?,
+          do: {:noreply, socket},
+          else: {:noreply, left_secret_form(socket, environment)}
     end
   end
 
@@ -997,6 +998,25 @@ defmodule EhosWeb.ApplicationLive do
   # Where the form goes back to, unless gathering again already leads elsewhere.
   defp back_to(%{redirected: nil} = socket, to), do: push_patch(socket, to: to)
   defp back_to(socket, _to), do: socket
+
+  # #699: a secret's form left on a refusal goes back to its tab's address, as when it is set.
+  defp left_secret_form(%{assigns: %{setting: :secret}} = socket, environment),
+    do: socket |> assign(:setting, nil) |> back_to_tab(environment)
+
+  defp left_secret_form(socket, _environment), do: assign(socket, :setting, nil)
+
+  # Back to a tab just gathered: the patch, in the same message, is told not to gather it again,
+  # outside the event's guard (#506) and for nothing (#699). Where gathering it led elsewhere, what
+  # that patch gathers is guarded instead.
+  defp back_to_tab(%{redirected: nil} = socket, environment) do
+    socket
+    |> assign(:gathered, environment.id)
+    |> push_patch(
+      to: ~p"/applications/#{socket.assigns.application.name}?#{[environment: environment.name]}"
+    )
+  end
+
+  defp back_to_tab(socket, _environment), do: marked_if_redirected(socket)
 
   # A tab gathered again after a refusal that leads elsewhere: what the patch gathers is guarded.
   defp marked_if_redirected(%{redirected: nil} = socket), do: socket

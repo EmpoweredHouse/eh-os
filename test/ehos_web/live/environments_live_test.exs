@@ -235,6 +235,83 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert Environments.get_environment_by_name(String.duplicate("e", 12)) == nil
     end
 
+    # #699: what is offered is read each time the list or the form is shown, the types and the
+    # applications together; a creation refused once the right is gone leaves the form.
+    test "offers the form by the rights held when it is shown, not when the list opened", %{
+      conn: conn
+    } do
+      statuses({:ok, %{}})
+      environment = environment_fixture(%{type: "production"})
+      version = submit_manifest!(admin())
+      person = person_fixture()
+
+      bind_role(
+        person,
+        "ehos.application_administrator",
+        {:application, version.application_id, environment.id}
+      )
+
+      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
+      refute has_element?(view, "#new-environment")
+
+      binding =
+        bind_role(
+          person,
+          "ehos.application_administrator",
+          {:application, version.application_id}
+        )
+
+      render_patch(view, ~p"/environments")
+      view |> element("#new-environment") |> render_click()
+      assert has_element?(view, "#environment-form option[value=ephemeral]")
+      assert has_element?(view, "#environment-form option[value=taxvision]")
+
+      Ehos.Repo.delete!(binding)
+
+      view
+      |> form("#environment-form",
+        environment: %{name: "taxvision-try", type: "ephemeral", application: "taxvision"}
+      )
+      |> render_submit()
+
+      assert_patch(view, ~p"/environments")
+      assert has_element?(view, "#flash-error", "ehos.application.deploy")
+      refute has_element?(view, "#environment-form")
+      refute has_element?(view, "#new-environment")
+      assert Environments.get_environment_by_name("taxvision-try") == nil
+
+      # The form's address, shown again, is the list's.
+      render_patch(view, ~p"/environments?new")
+      assert_patch(view, ~p"/environments")
+      refute has_element?(view, "#environment-form")
+    end
+
+    # #699: refused one type for a right gone meanwhile, the form opens afresh with the other.
+    test "opens the form again with the type still offered once creating one is refused", %{
+      conn: conn
+    } do
+      statuses({:ok, %{}})
+      version = submit_manifest!(admin())
+      person = person_fixture()
+      manage = bind_role(person, "ehos.platform_operator")
+      bind_role(person, "ehos.application_administrator", {:application, version.application_id})
+
+      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments?new")
+      assert has_element?(view, "#environment-form option[value=production]")
+
+      Ehos.Repo.delete!(manage)
+
+      view
+      |> form("#environment-form", environment: %{name: "production-x", type: "production"})
+      |> render_submit()
+
+      assert_patch(view, ~p"/environments?new")
+      assert has_element?(view, "#flash-error", "ehos.environment.manage")
+      refute has_element?(view, "#environment-form option[value=production]")
+      assert has_element?(view, "#environment-application")
+      assert Environments.get_environment_by_name("production-x") == nil
+    end
+
     test "shows no form to someone who may not create environments", %{conn: conn} do
       statuses({:ok, %{}})
       # An application's administrator in one environment only: they see the environments, may

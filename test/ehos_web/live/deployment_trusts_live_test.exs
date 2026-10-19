@@ -132,6 +132,23 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     assert has_element?(view, "#trust-form")
   end
 
+  # #699: the form goes once the right to set a trust is gone, so it is not refused again and again.
+  test "the form goes back to the list once setting a trust is refused", c do
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.administrator), path(c.application) <> "?new")
+
+    Repo.delete_all(Ehos.Authority.RoleBinding)
+    bind_role(c.administrator, "ehos.platform_operator")
+
+    view |> form("#trust-form", trust: @trust) |> render_submit()
+
+    assert_patch(view, path(c.application))
+    assert has_element?(view, "#flash-error", "needs ehos.role_binding.manage")
+    refute has_element?(view, "#trust-form")
+    refute has_element?(view, "#new-trust-button")
+    assert Repo.all(DeploymentIdentity) == []
+  end
+
   # The list is not rendered while the form is open, so what was streamed to it then is gone.
   test "lists the trusts again when the form is left", c do
     {:ok, trust} =
