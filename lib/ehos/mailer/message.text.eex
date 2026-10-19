@@ -1,0 +1,13 @@
+<% m = @message %>EHOS · <%= m.installation %>
+
+<%= m.heading %>
+<%= for paragraph <- m.paragraphs do %>
+<%= paragraph %>
+<% end %>
+<%= m.action %>:
+<%= m.url %>
+<%= for line <- m.notice do %>
+<%= line %>
+<% end %>
+--
+<%= Enum.join(m.footer, "\n") %>
