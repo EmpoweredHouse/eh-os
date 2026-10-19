@@ -11,6 +11,10 @@
    /ehos_design/fonts/. */
 @import "../../deps/ehos_design/packages/ehos_design/priv/css/ehos_design.css";
 
+/* D-123: the graph canvas's styles, from eh_os_contract_graph, drawn on the design system's tokens
+   above, so they follow the console's theme. */
+@import "../../deps/eh_os_contract_graph/packages/eh_os_contract_graph/priv/static/eh_os_contract_graph.css";
+
 @source "../css";
 @source "../js";
 @source "../../lib/ehos_web";

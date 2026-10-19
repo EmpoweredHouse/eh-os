@@ -25,6 +25,11 @@ The console's design system, `ehos_design`, comes from the private repository
 [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools)
 ([D-72](adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)), so
 `mix deps.get` needs Git credentials for GitHub that may read it: run `gh auth setup-git` once.
+The canvas that draws contracts' graphs, `eh_os_contract_graph`, comes from the private
+[eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract)
+([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)),
+which the same credentials must read. In development, `/dev/graph` draws its example documents
+under the console's content security policy.
 The code that installs EHOS, into the local cluster or onto a server, comes from there too, as
 `ehos_platform`
 ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)),
@@ -83,8 +88,9 @@ mix ehos.cluster ledger    # build and deploy the closing test's application on 
 mix ehos.cluster down      # delete the cluster and everything in it
 ```
 
-Building the image fetches `ehos_design` from ehos-tools too, inside Docker, where your Git
-credentials are not. `up` and `deploy` take a token that may read ehos-tools from `GITHUB_TOKEN`, or
+Building the image fetches `ehos_design` from ehos-tools and `eh_os_contract_graph` from
+eh-os-contract too, inside Docker, where your Git credentials are not. `up` and `deploy` take a
+token that may read both from `GITHUB_TOKEN`, or
 else from the GitHub CLI (`gh auth token`), and pass it to `docker build` as the build secret
 `github_token`, which no layer of the image keeps.
 

@@ -168,8 +168,9 @@ concepts:
   landscape:
     area: system
     title: The landscape of applications
-    badge: decided
+    badge: building
     records: [D-123]
+    plans: [stage-16-the-landscape-of-applications.md]
 
   # Authority
   principals:

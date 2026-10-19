@@ -259,21 +259,24 @@ jobs:
           version-file: .tool-versions
           version-type: strict
 
-      # D-72: ehos_design comes from ehos-tools, which is private; see ci.yml's Check job.
+      # D-72, D-123: ehos_design comes from ehos-tools and eh_os_contract_graph from eh-os-contract,
+      # which are private; see ci.yml's Check job.
       - id: ehos-tools
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
           app-id: ${{ secrets.EHOS_CI_APP_ID }}
           private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ehos-tools
+          repositories: ehos-tools,eh-os-contract
           permission-contents: read
 
       - name: Fetch the dependencies
         env:
-          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_COUNT: "2"
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
+          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
+          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
         run: mix deps.get --only prod
 
       - name: Write release.json, and check the tag is mix.exs's version

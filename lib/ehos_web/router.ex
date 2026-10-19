@@ -322,6 +322,17 @@ defmodule EhosWeb.Router do
       plug :drop_content_security_policy
     end
 
+    # D-123: the graph canvas under the console's own policy, which is the point of the page, so
+    # it is not behind :dev_tools (#691).
+    scope "/dev", EhosWeb do
+      pipe_through [:browser]
+
+      live_session :dev_graph,
+        on_mount: [EhosWeb.StorableText, {EhosWeb.PersonAuth, :mount_current_scope}] do
+        live "/graph", DevGraphLive
+      end
+    end
+
     scope "/dev" do
       pipe_through [:browser, :dev_tools]
 

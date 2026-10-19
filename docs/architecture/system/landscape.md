@@ -2,7 +2,7 @@
 
 <!-- generated: concept landscape -->
 
-**Maturity:** [Decided](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/stage-16-the-landscape-of-applications.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)
 
@@ -18,8 +18,12 @@ EHOS takes each domain's graph document with the application's deployment, joins
 someone reads the landscape, and keeps nothing joined
 ([D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)).
 
-What runs today: nothing of it in EHOS. eh-os-contract writes the graph documents and draws them,
-one application at a time, in the dashboard an application may mount.
+What runs today: EHOS carries the package that draws the documents and its own copy of their
+format, held by a test to the one the package is built against, and draws the package's example
+documents on a page that exists in development only; it takes, keeps and draws no application's
+documents yet ([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)). eh-os-contract
+writes the graph documents and draws them, one application at a time, in the dashboard an
+application may mount.
 
 ## The design
 

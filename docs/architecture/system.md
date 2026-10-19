@@ -44,7 +44,7 @@ drawn from what each declares it publishes and subscribes to, is decided and not
 | [How a fact crosses a boundary](system/fact-delivery.md) | Planned |
 | [What carries the facts](system/the-stream.md) | Open |
 | [Dependencies, versions and collisions](system/dependencies-and-collisions.md) | Built |
-| [The landscape of applications](system/landscape.md) | Decided |
+| [The landscape of applications](system/landscape.md) | Building |
 
 <!-- /generated -->
 
