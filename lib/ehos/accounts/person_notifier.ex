@@ -73,6 +73,7 @@ defmodule Ehos.Accounts.PersonNotifier do
     deliver(person.email, address_change(person, url))
   end
 
+  @spec invitation(Person.t(), String.t(), Person.t() | nil) :: Message.t()
   defp invitation(person, url, inviter) do
     {%{installation: installation} = base, console} = base(url)
     minutes = PersonToken.magic_link_validity_in_minutes()
@@ -101,6 +102,7 @@ defmodule Ehos.Accounts.PersonNotifier do
     })
   end
 
+  @spec sign_in(Person.t(), String.t()) :: Message.t()
   defp sign_in(person, url) do
     {%{installation: installation} = base, _console} = base(url)
     minutes = PersonToken.magic_link_validity_in_minutes()
@@ -122,6 +124,7 @@ defmodule Ehos.Accounts.PersonNotifier do
   end
 
   # Sent to the address asked for, which may be a stranger's when it was mistyped.
+  @spec address_change(Person.t(), String.t()) :: Message.t()
   defp address_change(person, url) do
     {%{installation: installation} = base, _console} = base(url)
     days = PersonToken.change_email_validity_in_days()

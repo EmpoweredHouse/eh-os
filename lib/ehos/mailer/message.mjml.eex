@@ -1,4 +1,4 @@
-<%!-- D-122: every word is escaped with e/1, and every token before it gets here (Ehos.Mailer.Theme). --%>
+<%!-- D-122: every word is escaped here with e/1, and every token by Ehos.Mailer.Message.html/1. --%>
 <% m = @message %><% t = @t %>
 <mjml lang="en">
   <mj-head>

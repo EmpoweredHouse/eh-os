@@ -76,6 +76,25 @@ defmodule Ehos.Mailer.ThemeTest do
     assert_raise ArgumentError, ~r/does not define --lime-deep/, fn ->
       css |> String.replace("--lime-deep:", "--lime-darker:") |> Stylesheet.tokens()
     end
+
+    assert_raise ArgumentError, ~r/does not define --surface-3/, fn ->
+      css |> String.replace("--surface-3:", "--surface-4:") |> Stylesheet.tokens()
+    end
+
+    assert_raise ArgumentError, ~r/more than 8 var/, fn ->
+      css
+      |> String.replace("--lime-deep:  #4A7314;", "--lime-deep: var(--accent-ink);")
+      |> Stylesheet.tokens()
+    end
+  end
+
+  test "a token the mail does not use cannot fail it" do
+    css =
+      @package
+      |> File.read!()
+      |> String.replace("--scrim: rgba(240, 238, 233, 0.94);", "--scrim: var(--nowhere, #fff);")
+
+    assert Stylesheet.tokens(css) == Theme.tokens()
   end
 
   defp light_value(name) do

@@ -7,7 +7,8 @@ defmodule Ehos.Mailer.Stylesheet do
 
   It reads the file as the design system writes it, not any CSS: a block's selector at the start of
   a line and its closing brace alone on one, `var(--name)` without a fallback, and
-  `rgba(r, g, b, a)` with comma-separated channels.
+  `rgba(r, g, b, a)` with comma-separated channels. What it cannot read among the tokens the mail
+  uses raises `ArgumentError`.
   """
 
   @typedoc "A token's value, as CSS a mail program reads: `#1B1813`, `16px`, a font stack."
@@ -41,14 +42,17 @@ defmodule Ehos.Mailer.Stylesheet do
   }
 
   @doc """
-  The tokens the mail uses, from the stylesheet `css`, by the keys `Ehos.Mailer.Theme` documents.
-  EHOS's own are `Ehos.Mailer.Theme.tokens/0`.
+  The tokens the mail uses, from the stylesheet `css`'s light theme, keyed as the layout reads
+  them: `:canvas`, `:surface`, the three text colours, `:accent_ink`, `:lime`, `:on_accent`, the two
+  font stacks, the type's sizes, tracking and line heights, the two radii, and the hairline as
+  `:border` and `:divider`. Only these are resolved, so a token the mail does not use cannot fail
+  it. EHOS's own are `Ehos.Mailer.Theme.tokens/0`.
   """
   @spec tokens(String.t()) :: %{atom() => value()}
   def tokens(css) do
     light = light(css)
-    tokens = Map.new(@names, fn {key, name} -> {key, Map.fetch!(light, name)} end)
-    hairline = Map.fetch!(light, "border-soft")
+    tokens = Map.new(@names, fn {key, name} -> {key, resolve(light, name)} end)
+    hairline = resolve(light, "border-soft")
 
     Map.merge(tokens, %{
       border: solid(hairline, tokens.canvas),
@@ -78,19 +82,22 @@ defmodule Ehos.Mailer.Stylesheet do
     end
   end
 
-  @doc """
-  The light theme: `[data-theme="light"]`'s declarations over `:root`'s, each `var(…)` resolved to
-  the value it names.
-  """
-  @spec light(String.t()) :: %{String.t() => String.t()}
-  def light(css) do
-    tokens = Map.merge(declarations(css, ":root"), declarations(css, ~s([data-theme="light"])))
-    Map.new(tokens, fn {name, _value} -> {name, resolve(tokens, name)} end)
-  end
+  # The light theme: `[data-theme="light"]`'s declarations over `:root`'s, as written.
+  defp light(css),
+    do: Map.merge(declarations(css, ":root"), declarations(css, ~s([data-theme="light"])))
 
-  defp resolve(tokens, name) do
+  # The value `name` has, following each `var(…)` it names, at most @max_depth deep, so a loop
+  # fails the build instead of hanging it.
+  @max_depth 8
+
+  defp resolve(tokens, name, depth \\ 0)
+
+  defp resolve(_tokens, name, @max_depth),
+    do: raise(ArgumentError, "--#{name} is reached through more than #{@max_depth} var()s")
+
+  defp resolve(tokens, name, depth) do
     case Map.fetch(tokens, name) do
-      {:ok, "var(--" <> rest} -> resolve(tokens, String.trim_trailing(rest, ")"))
+      {:ok, "var(--" <> rest} -> resolve(tokens, String.trim_trailing(rest, ")"), depth + 1)
       {:ok, value} -> value
       :error -> raise ArgumentError, "the stylesheet does not define --#{name}"
     end

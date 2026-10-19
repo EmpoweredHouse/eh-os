@@ -138,7 +138,8 @@ The rules above hold, with these for mail:
   `text-primary`, `-secondary` and `-tertiary`, `accent-ink` for the written-out link, and `lime`
   with `on-accent` for the button. Mail programs that darken messages do it themselves.
 - **No remote content.** No image, font, stylesheet or tracking pixel; the wordmark is text. The
-  only address in the HTML is the link, and a test holds that.
+  only link the HTML makes is the message's own, and a test holds that; the console's address in
+  the footer, and the sign-in page an invitation names, are written as text.
 - **Every message has a plain-text part** with the same words and the same link, rendered from the
   same data as the HTML.
 - **Values are escaped.** The layout escapes every value it is given, so a name or an address shows
