@@ -62,6 +62,8 @@ defmodule Ehos.Application do
       {Phoenix.PubSub, name: Ehos.PubSub},
       # D-80: the API's limits per principal, counted on this node.
       {Ehos.RateLimit, clean_period: :timer.minutes(1)},
+      # D-117: each client's open connections to the console's TLS listener.
+      {Registry, keys: :duplicate, name: EhosWeb.TLSTransport.clients()},
       # D-97: the live tails of the logs, counted per principal.
       {Registry, keys: :duplicate, name: Ehos.Telemetry.Followers},
       # At most so many on a node, whoever follows: each holds a connection to the store.

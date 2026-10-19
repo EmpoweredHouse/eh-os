@@ -315,11 +315,10 @@ spec:
 D-117: the governance plane ends the console's TLS itself. Traefik passes the console's host
 through by SNI, unopened, to the governance plane's TLS port, so it holds no key of the console's
 and sees none of its traffic: the keys applications fetch, sign-ins and administrators' sessions
-reach EHOS encrypted end to end. The governance plane bounds the handshakes and the connections
-it takes itself (EhosWeb.TLSCertificate): behind k3s's load balancer Traefik may see every client
-at one address, so a limit per client there would be one limit for all. Plain HTTP to the
-console's host reaches the governance plane's plain listener, which only redirects
-(EhosWeb.Plugs.ForceSSL).
+reach EHOS encrypted end to end. Traefik opens each connection with a PROXY protocol v2 header
+naming the client, by which the governance plane holds each client to its share of connections
+and bounds its handshake (EhosWeb.TLSTransport). Plain HTTP to the console's host reaches the
+governance plane's plain listener, which only redirects (EhosWeb.Plugs.ForceSSL).
 */}}
 {{- $tls := $.Values.governance.ingress.tls }}
 {{- $annotations := $.Values.governance.ingress.annotations | default dict }}
@@ -350,6 +349,18 @@ spec:
 {{- end }}
 ---
 apiVersion: traefik.io/v1alpha1
+kind: ServersTransportTCP
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  proxyProtocol:
+    version: 2
+---
+apiVersion: traefik.io/v1alpha1
 kind: IngressRouteTCP
 metadata:
   name: {{ $name }}
@@ -364,6 +375,7 @@ spec:
       services:
         - name: {{ $name }}
           port: https
+          serversTransport: {{ $name }}
   tls:
     passthrough: true
 ---

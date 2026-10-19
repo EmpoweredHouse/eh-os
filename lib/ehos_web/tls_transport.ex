@@ -1,78 +1,198 @@
 defmodule EhosWeb.TLSTransport do
   @moduledoc """
-  Thousand Island's TLS transport for the console's HTTPS listener, with a bound on the handshake
-  (D-117).
+  Thousand Island's transport for the console's HTTPS listener (D-117): a TCP connection from the
+  ingress controller, which opens with a PROXY protocol v2 header naming the client, then TLS.
 
-  The governance plane ends the console's TLS itself, so a client that opens a connection and
-  then sends nothing, or a hello and nothing after, holds one of its connections. Thousand Island
-  waits on `:ssl.handshake/1` without a limit, and its `read_timeout` starts only once the
-  handshake is done; this transport gives the handshake ten seconds (`config :ehos,
-  EhosWeb.TLSTransport, handshake_timeout:`, in milliseconds) and closes the connection after.
-  Everything else is `ThousandIsland.Transports.SSL`'s.
+  The governance plane ends the console's TLS itself and the ingress controller passes the
+  console's address through unopened, so every connection reaches it from the ingress controller's
+  address. Traefik says whose it is first, in a PROXY v2 header (its `ServersTransportTCP`), and
+  this transport reads it before the handshake. That gives the governance plane what it needs to
+  bound one client's share:
+
+  - a client holds at most `connections_per_client` connections at once (100 unless configured);
+    one more is closed before its handshake, so no client can take all of the listener's;
+  - a connection must send its header and finish its handshake within `handshake_timeout`
+    milliseconds (ten seconds unless configured), or it is closed;
+  - `Plug.Conn`'s `remote_ip` is the client's, as the header says (`peername/1`).
+
+  A connection without a valid header is closed: only the ingress controller is meant to reach
+  this port. The header is believed as it comes, so whoever reaches the port another way can name
+  any address; that changes nothing but whose share a connection counts against. A `LOCAL` header,
+  which Traefik sends for its own health checks, counts against the ingress controller's address.
+
+  The TLS options are the listener's own, set aside when it listens and used for each handshake.
+  Settings: `config :ehos, EhosWeb.TLSTransport, connections_per_client: …, handshake_timeout: …`.
   """
 
   @behaviour ThousandIsland.Transport
 
-  alias ThousandIsland.Transports.SSL
+  alias ThousandIsland.Transports.{SSL, TCP}
+
+  # The options of a TCP listener; every other one the listener is given is TLS's.
+  @tcp_options [
+    :ip,
+    :backlog,
+    :nodelay,
+    :send_timeout,
+    :send_timeout_close,
+    :reuseaddr,
+    :linger,
+    :buffer,
+    :recbuf,
+    :sndbuf,
+    :keepalive,
+    :inet6,
+    :ipv6_v6only
+  ]
+
+  @signature <<13, 10, 13, 10, 0, 13, 10, 81, 85, 73, 84, 10>>
+
+  @doc "The registry that counts each client's open connections; started with the endpoint."
+  @spec clients() :: atom()
+  def clients, do: EhosWeb.TLSTransport.Clients
 
   @impl ThousandIsland.Transport
-  def handshake(socket) do
-    timeout = Application.get_env(:ehos, __MODULE__, [])[:handshake_timeout] || 10_000
+  def listen(port, options) do
+    {tcp, ssl} =
+      Enum.split_with(options, fn
+        {key, _value} -> key in @tcp_options
+        key -> key in @tcp_options
+      end)
 
-    case :ssl.handshake(socket, timeout) do
-      {:ok, socket, _protocol_extensions} -> {:ok, socket}
-      {:ok, socket} -> {:ok, socket}
-      other -> other
+    with {:ok, listener} <- TCP.listen(port, tcp),
+         {:ok, port} <- :inet.port(listener) do
+      :persistent_term.put({__MODULE__, port}, ssl)
+      {:ok, listener}
     end
   end
 
   @impl ThousandIsland.Transport
-  defdelegate listen(port, options), to: SSL
+  defdelegate accept(listener_socket), to: TCP
 
   @impl ThousandIsland.Transport
-  defdelegate accept(listener_socket), to: SSL
+  def handshake(socket) do
+    deadline = System.monotonic_time(:millisecond) + setting(:handshake_timeout, 10_000)
+
+    with {:ok, client} <- proxy_header(socket, deadline),
+         :ok <- admit(client),
+         {:ok, port} <- :inet.port(socket),
+         {:ok, tls} <- tls_handshake(socket, :persistent_term.get({__MODULE__, port}), deadline) do
+      Process.put({__MODULE__, :client}, client)
+      {:ok, tls}
+    else
+      {:error, reason} ->
+        _ = :gen_tcp.close(socket)
+        {:error, reason}
+    end
+  end
+
+  defp tls_handshake(socket, options, deadline) do
+    case :ssl.handshake(socket, options, remaining(deadline)) do
+      {:ok, tls, _protocol_extensions} -> {:ok, tls}
+      {:ok, tls} -> {:ok, tls}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # PROXY protocol v2 (haproxy's proxy-protocol.txt, section 2.2): the signature, the version and
+  # command, the family, the length of what follows, then the addresses and any TLVs.
+  defp proxy_header(socket, deadline) do
+    with {:ok, <<@signature, version_command, family, length::16>>} <-
+           :gen_tcp.recv(socket, 16, remaining(deadline)),
+         {:ok, rest} <- recv_exactly(socket, length, deadline) do
+      client(version_command, family, rest, socket)
+    else
+      {:ok, _not_a_header} -> {:error, :no_proxy_header}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp recv_exactly(_socket, 0, _deadline), do: {:ok, <<>>}
+
+  defp recv_exactly(socket, length, deadline),
+    do: :gen_tcp.recv(socket, length, remaining(deadline))
+
+  # PROXY over TCP4 or TCP6: the source address and port.
+  defp client(0x21, 0x11, <<a, b, c, d, _destination::32, port::16, _rest::binary>>, _socket),
+    do: {:ok, {{a, b, c, d}, port}}
+
+  defp client(0x21, 0x21, <<source::binary-size(16), _destination::128, port::16, _::binary>>, _) do
+    <<a::16, b::16, c::16, d::16, e::16, f::16, g::16, h::16>> = source
+    {:ok, {{a, b, c, d, e, f, g, h}, port}}
+  end
+
+  # LOCAL, the proxy's own connection: the address it comes from.
+  defp client(0x20, _family, _rest, socket), do: :inet.peername(socket)
+  defp client(_version_command, _family, _rest, _socket), do: {:error, :unsupported_proxy_header}
+
+  # One more connection of the client's, counted while this process lives; the registry forgets it
+  # when the connection ends.
+  defp admit({address, _port}) do
+    limit = setting(:connections_per_client, 100)
+
+    if length(Registry.lookup(clients(), address)) < limit do
+      {:ok, _owner} = Registry.register(clients(), address, nil)
+      :ok
+    else
+      {:error, :too_many_connections_from_client}
+    end
+  end
+
+  defp remaining(deadline), do: max(deadline - System.monotonic_time(:millisecond), 0)
+
+  defp setting(key, default), do: Application.get_env(:ehos, __MODULE__, [])[key] || default
 
   @impl ThousandIsland.Transport
-  defdelegate upgrade(socket, options), to: SSL
+  def upgrade(socket, options), do: SSL.upgrade(socket, options)
+
+  # A socket is TCP until its handshake, TLS after.
+  defp transport(socket) when is_port(socket), do: TCP
+  defp transport(_tls_socket), do: SSL
 
   @impl ThousandIsland.Transport
-  defdelegate controlling_process(socket, pid), to: SSL
+  def controlling_process(socket, pid), do: transport(socket).controlling_process(socket, pid)
 
   @impl ThousandIsland.Transport
-  defdelegate recv(socket, length, timeout), to: SSL
+  def recv(socket, length, timeout), do: transport(socket).recv(socket, length, timeout)
 
   @impl ThousandIsland.Transport
-  defdelegate send(socket, data), to: SSL
+  def send(socket, data), do: transport(socket).send(socket, data)
 
   @impl ThousandIsland.Transport
-  defdelegate sendfile(socket, filename, offset, length), to: SSL
+  def sendfile(socket, filename, offset, length),
+    do: transport(socket).sendfile(socket, filename, offset, length)
 
   @impl ThousandIsland.Transport
-  defdelegate getopts(socket, options), to: SSL
+  def getopts(socket, options), do: transport(socket).getopts(socket, options)
 
   @impl ThousandIsland.Transport
-  defdelegate setopts(socket, options), to: SSL
+  def setopts(socket, options), do: transport(socket).setopts(socket, options)
 
   @impl ThousandIsland.Transport
-  defdelegate shutdown(socket, way), to: SSL
+  def shutdown(socket, way), do: transport(socket).shutdown(socket, way)
 
   @impl ThousandIsland.Transport
-  defdelegate close(socket), to: SSL
+  def close(socket), do: transport(socket).close(socket)
 
   @impl ThousandIsland.Transport
-  defdelegate sockname(socket), to: SSL
+  def sockname(socket), do: transport(socket).sockname(socket)
 
   @impl ThousandIsland.Transport
-  defdelegate peername(socket), to: SSL
+  def peername(socket) do
+    case Process.get({__MODULE__, :client}) do
+      nil -> transport(socket).peername(socket)
+      client -> {:ok, client}
+    end
+  end
 
   @impl ThousandIsland.Transport
   defdelegate peercert(socket), to: SSL
 
   @impl ThousandIsland.Transport
-  defdelegate secure?(), to: SSL
+  def secure?, do: true
 
   @impl ThousandIsland.Transport
-  defdelegate getstat(socket), to: SSL
+  def getstat(socket), do: transport(socket).getstat(socket)
 
   @impl ThousandIsland.Transport
   defdelegate negotiated_protocol(socket), to: SSL

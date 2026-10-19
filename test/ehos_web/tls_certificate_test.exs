@@ -152,6 +152,7 @@ defmodule EhosWeb.TLSCertificateTest do
       http_2_options: [enabled: false]
     ]
 
+    # It answers with the client's address as the request saw it.
     defp start_listener(dir) do
       write_pair(dir)
       {_keeper, key} = keeper(dir)
@@ -160,7 +161,9 @@ defmodule EhosWeb.TLSCertificateTest do
       {:ok, server} =
         Bandit.start_link(
           [
-            plug: fn conn, _ -> Plug.Conn.send_resp(conn, 200, "ok") end,
+            plug: fn conn, _ ->
+              Plug.Conn.send_resp(conn, 200, :inet.ntoa(conn.remote_ip) |> to_string())
+            end,
             scheme: :https,
             startup_log: false
           ] ++ Keyword.drop(options, [:ip])
@@ -170,16 +173,32 @@ defmodule EhosWeb.TLSCertificateTest do
       port
     end
 
+    # A PROXY protocol v2 header, as Traefik's ServersTransportTCP sends it, naming `client`.
+    defp proxy_header({a, b, c, d}) do
+      addresses = <<a, b, c, d, 127, 0, 0, 1, 40_000::16, 4443::16>>
+
+      <<13, 10, 13, 10, 0, 13, 10, 81, 85, 73, 84, 10, 0x21, 0x11, byte_size(addresses)::16,
+        addresses::binary>>
+    end
+
+    # A connection as it arrives from the ingress controller: the header, then TLS.
+    defp connect(port, client, tls_options \\ []) do
+      {:ok, tcp} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+      :ok = :gen_tcp.send(tcp, proxy_header(client))
+
+      :ssl.connect(
+        tcp,
+        [verify: :verify_none, server_name_indication: ~c"ehos.localhost"] ++ tls_options,
+        5_000
+      )
+    end
+
     test "carries the plain listener's options: HTTP/1.1 alone, whatever a client offers",
          %{tmp_dir: dir} do
       port = start_listener(dir)
 
       {:ok, socket} =
-        :ssl.connect(~c"127.0.0.1", port,
-          verify: :verify_none,
-          server_name_indication: ~c"ehos.localhost",
-          alpn_advertised_protocols: ["h2", "http/1.1"]
-        )
+        connect(port, {203, 0, 113, 7}, alpn_advertised_protocols: ["h2", "http/1.1"])
 
       assert :ssl.negotiated_protocol(socket) == {:ok, "http/1.1"}
       :ssl.close(socket)
@@ -188,23 +207,56 @@ defmodule EhosWeb.TLSCertificateTest do
                [max_fragmented_message_size: 262_144]
     end
 
+    test "sees the client the ingress controller names, not the ingress controller", %{
+      tmp_dir: dir
+    } do
+      port = start_listener(dir)
+      {:ok, socket} = connect(port, {203, 0, 113, 7})
+
+      :ok =
+        :ssl.send(socket, "GET / HTTP/1.1\r\nhost: ehos.localhost\r\nconnection: close\r\n\r\n")
+
+      assert {:ok, response} = recv_all(socket)
+      assert response =~ ~r/\r\n\r\n203\.0\.113\.7$/
+    end
+
+    test "closes a connection that sends no PROXY header", %{tmp_dir: dir} do
+      port = start_listener(dir)
+
+      assert {:error, _closed} =
+               :ssl.connect(~c"127.0.0.1", port,
+                 verify: :verify_none,
+                 server_name_indication: ~c"ehos.localhost"
+               )
+    end
+
     test "closes a connection that does not finish its handshake", %{tmp_dir: dir} do
       port = start_listener(dir)
       {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+      :ok = :gen_tcp.send(socket, proxy_header({203, 0, 113, 7}))
 
-      # It sends nothing; the listener gives up within the bound config/test.exs sets.
+      # The header, then nothing; the listener gives up within the bound config/test.exs sets.
       assert {:error, :closed} = :gen_tcp.recv(socket, 0, 10_000)
+    end
+
+    # config/test.exs allows three per client.
+    test "lets one client hold only so many connections, and another its own", %{tmp_dir: dir} do
+      port = start_listener(dir)
+
+      held = for _ <- 1..3, do: elem(connect(port, {198, 51, 100, 9}), 1)
+      assert {:error, _closed} = connect(port, {198, 51, 100, 9})
+      assert {:ok, other} = connect(port, {198, 51, 100, 10})
+
+      # One closed, its share is free again.
+      :ok = :ssl.close(hd(held))
+      Process.sleep(100)
+      assert {:ok, _again} = connect(port, {198, 51, 100, 9})
+      :ssl.close(other)
     end
 
     test "refuses a client's renegotiation", %{tmp_dir: dir} do
       port = start_listener(dir)
-
-      {:ok, socket} =
-        :ssl.connect(~c"127.0.0.1", port,
-          verify: :verify_none,
-          server_name_indication: ~c"ehos.localhost",
-          versions: [:"tlsv1.2"]
-        )
+      {:ok, socket} = connect(port, {203, 0, 113, 8}, versions: [:"tlsv1.2"])
 
       assert {:error, _refused} = :ssl.renegotiate(socket)
     end
@@ -220,6 +272,14 @@ defmodule EhosWeb.TLSCertificateTest do
                options[:thousand_island_options][:transport_options][:certs_keys]
 
       assert keyfile == Path.join(dir, "tls.key")
+    end
+
+    defp recv_all(socket, acc \\ "") do
+      case :ssl.recv(socket, 0, 5_000) do
+        {:ok, data} -> recv_all(socket, acc <> data)
+        {:error, :closed} -> {:ok, acc}
+        {:error, reason} -> {:error, reason}
+      end
     end
   end
 end

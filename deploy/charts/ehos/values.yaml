@@ -152,6 +152,10 @@ governance:
     # and none is made; a `cert-manager.io/cluster-issuer` here is then read as `tls.clusterIssuer`,
     # and a `cert-manager.io/issuer`, an issuer in `ehos-system`, when neither names one.
     annotations: {}
+    # -- How many connections one client may hold open to the console at once, with
+    # `tls.secretName` set (D-117): Traefik names each connection's client in a PROXY protocol
+    # header, and the governance plane closes one more before its handshake.
+    connectionsPerClient: 100
     tls:
       # -- The Secret holding the console's certificate and key (`tls.crt`, `tls.key`). Set: the
       # governance plane ends the console's TLS itself (D-117), Traefik passes `governance.host`

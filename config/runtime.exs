@@ -147,6 +147,12 @@ if config_env() == :prod and role == :governance do
     config :ehos, EhosWeb.TLSCertificate,
       directory: tls_directory,
       port: String.to_integer(System.get_env("EHOS_TLS_PORT") || "4443")
+
+    # How many connections one client may hold open, as the ingress controller's PROXY header
+    # names it.
+    config :ehos, EhosWeb.TLSTransport,
+      connections_per_client:
+        String.to_integer(System.get_env("EHOS_TLS_CONNECTIONS_PER_CLIENT") || "100")
   end
 
   config :ehos, EhosWeb.Plugs.ForceSSL, enabled: tls_directory != nil and url_scheme == "https"

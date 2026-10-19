@@ -59,6 +59,8 @@ server decides promotions. */}}
   value: /etc/ehos/tls
 - name: EHOS_TLS_PORT
   value: "4443"
+- name: EHOS_TLS_CONNECTIONS_PER_CLIENT
+  value: {{ .Values.governance.ingress.connectionsPerClient | default 100 | int | quote }}
 {{- end }}
 - name: SIGNING_KEYS_DIR
   value: {{ include "ehos.signingKeysDir" . | quote }}

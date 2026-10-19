@@ -714,8 +714,32 @@ tests:
                 services:
                   - name: ehos-governance
                     port: https
+                    serversTransport: ehos-governance
             tls:
               passthrough: true
+
+  # The governance plane holds each client to its share by the address this header names.
+  - it: names each connection's client to the governance plane in a PROXY protocol v2 header
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.connectionsPerClient: 40
+    asserts:
+      - equal:
+          path: spec
+          value:
+            proxyProtocol:
+              version: 2
+        documentSelector:
+          path: kind
+          value: ServersTransportTCP
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_TLS_CONNECTIONS_PER_CLIENT
+            value: "40"
+        documentSelector:
+          path: kind
+          value: Deployment
 
   - it: sends plain HTTP to the console's host to the governance plane, which redirects it
     set:

@@ -94,5 +94,5 @@ config :ehos, Ehos.Telemetry,
   req_options: [plug: {Req.Test, Ehos.Telemetry.Store}]
 
 # D-117: how long the console's TLS listener waits for a handshake, short enough for a test to see
-# it end.
-config :ehos, EhosWeb.TLSTransport, handshake_timeout: 2_000
+# it end, and how many connections one client may hold, few enough for a test to reach.
+config :ehos, EhosWeb.TLSTransport, handshake_timeout: 2_000, connections_per_client: 3
