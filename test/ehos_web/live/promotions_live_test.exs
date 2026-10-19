@@ -210,8 +210,40 @@ defmodule EhosWeb.PromotionsLiveTest do
     {:ok, view, _html} = c.conn |> log_in_person(c.developer) |> live(review)
     refute has_element?(view, "#refuse-promotion")
 
-    render_patch(view, review <> "&refuse")
+    # It is read once, not again by the patch back to its own address.
+    {_html, read} =
+      Ehos.Queries.made_by(view.pid, fn ->
+        render_patch(
+          view,
+          ~p"/applications/ledger/promotions?#{[promotion: promotion.id, refuse: true]}"
+        )
+      end)
+
     assert_patch(view, review)
+    refute has_element?(view, "#refuse-form")
+    assert Enum.count(read, &(&1 == "promotions")) == 1
+  end
+
+  # #710: a decision that lands while the refusal's form is open, a crafted or late approval, takes
+  # the form with it.
+  test "a promotion decided while its refusal's form is open shows no form", c do
+    promotion = regranted(c)
+
+    bind_role(
+      c.owner,
+      "ehos.registrar",
+      {:application, promotion.application_id, c.production.id}
+    )
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.owner)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id, refuse: true]}")
+
+    assert has_element?(view, "#refuse-form")
+    render_click(view, "approve", %{"id" => promotion.id})
+
+    assert %Promotion{state: :approved} = Repo.reload!(promotion)
     refute has_element?(view, "#refuse-form")
   end
 
@@ -240,7 +272,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert_patch(
       view,
-      ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}" <> "&refuse"
+      ~p"/applications/ledger/promotions?#{[promotion: promotion.id, refuse: true]}"
     )
 
     refute has_element?(view, "#review-actions")
@@ -250,11 +282,16 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     view |> element("#refuse-promotion") |> render_click()
 
-    # A reason refused keeps the form, emptied, with why beside it.
+    # A reason refused keeps the form, with what was written, and why beside it.
     view |> form("#refuse-form", refusal: %{reason: ""}) |> render_submit()
     assert Repo.reload!(promotion).state == :requested
     assert has_element?(view, "#flash-error")
     assert has_element?(view, "#refuse-form")
+
+    long = String.duplicate("a", 1025)
+    view |> form("#refuse-form", refusal: %{reason: long}) |> render_submit()
+    assert Repo.reload!(promotion).state == :requested
+    assert has_element?(view, "#refuse-form textarea", long)
 
     view |> form("#refuse-form", refusal: %{reason: "not before the audit"}) |> render_submit()
     assert %Promotion{state: :refused, reason: "not before the audit"} = Repo.reload!(promotion)
