@@ -12,7 +12,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 19 October 2026 | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/14); [#674](https://github.com/EmpoweredHouse/eh-os/issues/674) |
-| 1 · EHOS's copy of the format, and the drawing package | ◐ started on 19 October 2026 | [#691](https://github.com/EmpoweredHouse/eh-os/issues/691) |
+| 1 · EHOS's copy of the format, and the drawing package | ☑ merged on 19 October 2026 (`a862f33c`) | [#691](https://github.com/EmpoweredHouse/eh-os/issues/691); PR #695; follow-ups #701, EmpoweredHouse/eh-os-contract#377 |
 | 2 · Reading a graph document | ☐ | |
 | 3 · Keeping the documents with a deployment | ☐ | |
 | 4 · The documents arrive with a deployment | ☐ | |
@@ -22,14 +22,15 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 0 is done: this plan, the stage in the roadmap and the milestone. The stage was put before Stage 14 by the user on 19 October 2026, after
-[D-123](../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)
-was accepted the same day. Stage 8 is still in progress (its step 7, the closing test).
+**Current:** step 1 (#691) is done: EHOS depends on `eh_os_contract_graph` 0.4.0 and keeps its
+copy of `graph.v1.json`, held by a test to the pinned commit's schema, and `/dev/graph` draws the
+package's examples in development. The copy goes in #701, before the stage closes. Stage 8 is still
+in progress (its step 7, the closing test).
 
 **Next:**
 
-1. Steps 1 and 2 may start while Stage 8 closes: neither touches a deployment. Their issues are
-   opened when they start.
+1. Step 2, reading a graph document: it touches no deployment, so it may start while Stage 8
+   closes; its issue is opened when it starts.
 2. Steps 3 and 4 wait for Stage 8 to close, since Stage 8's closing test runs deployments and
    promotions on released versions, and step 4 changes the route `ehosctl deploy` calls.
 
