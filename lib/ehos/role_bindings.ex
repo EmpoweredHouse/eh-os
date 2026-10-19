@@ -52,6 +52,7 @@ defmodule Ehos.RoleBindings do
           | :already_bound
           | :platform_only
           | :production_only
+          | :not_its_environment
 
   @typedoc """
   A binding as the console lists it: `gone?` when the version in force no longer has its role, and
@@ -124,7 +125,10 @@ defmodule Ehos.RoleBindings do
 
   defp named_scope(scope, application, environment, given) do
     with %Application{id: application_id} <- Applications.get_application_by_name(application),
-         {:ok, environment} <- named_environment(environment) do
+         {:ok, environment} <- named_environment(environment),
+         # D-98, #654: by name, another application's preview is no environment of this one's,
+         # refused as a name that is none, so naming one tells nothing of whether it exists.
+         true <- is_nil(environment) or Environments.of_application?(environment, application_id) do
       case environment do
         nil -> {:ok, {:application, application_id}}
         %Environment{id: environment_id} -> {:ok, {:application, application_id, environment_id}}
@@ -276,13 +280,16 @@ defmodule Ehos.RoleBindings do
   end
 
   # D-58: an environment is shared-locked, so a removal cannot pass between this check and the
-  # binding, and a removed one is no scope.
+  # binding, and a removed one is no scope. D-98, #654: another application's ephemeral
+  # environment holds nothing of this one, so no binding of it is made there.
   defp existing_scope({:application, application_id, environment_id}) do
     with %Application{} = application <- Repo.get(Application, application_id),
-         %Environment{} = environment <- Environments.lock_current(environment_id) do
+         %Environment{} = environment <- Environments.lock_current(environment_id),
+         true <- Environments.of_application?(environment, application.id) do
       {:ok, {:application, application, environment}}
     else
       nil -> {:error, :unknown_scope}
+      false -> {:error, :not_its_environment}
     end
   end
 

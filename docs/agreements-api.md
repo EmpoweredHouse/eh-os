@@ -52,7 +52,8 @@ Each call needs `ehos.people.manage` at the platform.
 | `DELETE /api/v1/applications/:name/environments/:environment/people` | 200 `{…, "agreed": false}`; the workload's next reading is refused |
 
 Refusals: 403 `forbidden`, decided before any name is looked up; 404 `not_found` for a name that is
-no application's or no environment's not removed, or, for a withdrawal, when no agreement is given;
+no application's or no environment's not removed, an ephemeral environment of another application
+(D-98, #654), or, for a withdrawal, when no agreement is given;
 409 `not_requested` when no deployment of the application in force there asks. Each is recorded as
 `people.agree` or `people.withdraw`, allowed or refused, as on the people page; a refused listing is
 not recorded, as the page's is not.

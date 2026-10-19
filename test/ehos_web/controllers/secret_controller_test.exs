@@ -221,7 +221,8 @@ defmodule EhosWeb.SecretControllerTest do
     assert id == deployment.id
   end
 
-  test "an ephemeral environment of another application is 409 not_its_environment",
+  # D-98, #654: as a name that is none, so naming one tells nothing of whether it exists.
+  test "an ephemeral environment of another application is 404 not_found",
        %{conn: conn} = c do
     openbao()
     other = Repo.insert!(%Ehos.Applications.Application{name: "other"})
@@ -236,13 +237,19 @@ defmodule EhosWeb.SecretControllerTest do
       expires_at: DateTime.add(DateTime.utc_now(:second), 3600)
     })
 
-    assert %{"error" => "not_its_environment"} =
+    assert %{"error" => "not_found"} =
              conn
              |> as(c.administrator)
              |> put(
                "/api/v1/applications/#{c.application.name}/environments/other-pr-1/secrets/key",
                Jason.encode!(%{value: @value})
              )
-             |> json_response(409)
+             |> json_response(404)
+
+    assert %{"error" => "not_found"} =
+             build_conn()
+             |> as(c.administrator)
+             |> get("/api/v1/applications/#{c.application.name}/environments/other-pr-1/secrets")
+             |> json_response(404)
   end
 end

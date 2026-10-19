@@ -13,7 +13,10 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
   alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.People.Agreements
+  alias Ehos.Resources
   alias Ehos.RoleBindings
+  alias Ehos.Secrets
   alias Ehos.Telemetry
 
   @moduletag evidence: "D-98"
@@ -128,5 +131,88 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
     {:ok, %{environments: rows}} = Applications.overview(scope, c.taxvision)
     refute c.theirs.id in Enum.map(rows, & &1.id)
     refute c.theirs.id in ids(Deployments.visible_environments(scope, c.taxvision))
+  end
+
+  # #654: what goes by an environment's name holds the same line as what lists environments.
+  describe "by name, another application's preview is none of this one's (#654)" do
+    test "no binding is made for an application in another's preview", c do
+      grace = person_fixture()
+
+      assert {:error, :not_its_environment} =
+               RoleBindings.bind(
+                 c.scope,
+                 grace.id,
+                 "ehos.log_reader",
+                 {:application, c.taxvision.id, c.theirs.id}
+               )
+
+      # By name it is a name that is none, so naming one tells nothing of whether it exists.
+      assert RoleBindings.bind_named(
+               c.scope,
+               grace.id,
+               "ehos.log_reader",
+               "taxvision",
+               c.theirs.name
+             ) ==
+               RoleBindings.bind_named(
+                 c.scope,
+                 grace.id,
+                 "ehos.log_reader",
+                 "taxvision",
+                 "nothing"
+               )
+
+      manager = person_fixture()
+      bind_role(manager, "ehos.application_administrator", {:application, c.taxvision.id})
+
+      assert {:error, :forbidden} =
+               RoleBindings.bind_named(
+                 Scope.for_person(manager),
+                 grace.id,
+                 "ehos.log_reader",
+                 "taxvision",
+                 c.theirs.name
+               )
+
+      assert [] =
+               Repo.all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^grace.id)
+
+      assert {:ok, _binding} =
+               RoleBindings.bind(
+                 c.scope,
+                 grace.id,
+                 "ehos.log_reader",
+                 {:application, c.taxvision.id, c.own.id}
+               )
+    end
+
+    test "its deployments' history and its logs are not found there", c do
+      assert Deployments.history_named(c.scope, "taxvision", c.theirs.name) ==
+               {:error, :not_found}
+
+      assert {:ok, _history} = Deployments.history_named(c.scope, "taxvision", c.own.name)
+
+      assert Telemetry.read(c.scope, {"taxvision", c.theirs.name}, %{}) == {:error, :not_found}
+    end
+
+    test "no resource of the application is bound there", c do
+      resource = Ehos.ResourcesFixtures.resource_fixture(serves: :non_production)
+
+      assert {:error, :not_its_environment} =
+               Resources.bind_application(c.scope, c.theirs, c.taxvision, resource)
+
+      assert {:ok, _binding} =
+               Resources.bind_application(c.scope, c.own, c.taxvision, resource)
+    end
+
+    test "no people agreement is decided there, named by its id either", c do
+      assert Agreements.agree(c.scope, c.taxvision.id, c.theirs.id) ==
+               {:error, :not_found}
+    end
+
+    test "its secrets are not found there, as for a name that is none", c do
+      assert Secrets.list(c.scope, "taxvision", {:environment, c.theirs.name}) ==
+               {:error, :not_found}
+    end
   end
 end

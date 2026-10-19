@@ -92,8 +92,7 @@ not rolled out again until the secret is set again or the application is deploye
 | --- | --- | --- |
 | 400 | `value_in_query` | A value in the address |
 | 403 | `forbidden` | The caller lacks the capability above |
-| 404 | `not_found` | No application, environment, template or secret by that name |
-| 409 | `not_its_environment` | An ephemeral environment of another application |
+| 404 | `not_found` | No application, environment, template or secret by that name, or an ephemeral environment of another application, which holds nothing of this one (D-98, #654) |
 | 409 | `in_use` | Deleting a secret a deployment that may be in force resolves to; `deployments` names them |
 | 422 | `invalid` | A name or a value that breaks the rules above; `fields` names which |
 | 503 | `secrets_unavailable` | Setting a value while OpenBao does not answer: nothing was set ([FM-29](TESTING.md#environments-and-promotion)). A deletion is not refused for it: its values are deleted in OpenBao once it answers |

@@ -456,6 +456,10 @@ defmodule EhosWeb.BindingsLive do
   def refusal(:unknown_principal, _role), do: "Choose a person or an agent."
   def refusal(:unknown_scope, _role), do: "That application or environment no longer exists."
 
+  def refusal(:not_its_environment, _role),
+    do:
+      "That is an ephemeral environment of another application, which holds nothing of this one."
+
   def refusal(:unknown_role, role),
     do:
       "#{role} is not a role. A platform role is ehos.NAME; an application's is APPLICATION.NAME."

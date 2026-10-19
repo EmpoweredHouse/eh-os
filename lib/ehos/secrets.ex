@@ -49,7 +49,6 @@ defmodule Ehos.Secrets do
   @type refusal ::
           :forbidden
           | :not_found
-          | :not_its_environment
           | :secrets_unavailable
           | {:invalid, String.t(), String.t()}
           | {:in_use, [Ecto.UUID.t()]}
@@ -203,8 +202,7 @@ defmodule Ehos.Secrets do
   defp set_decided(scope, {app, place, at}, name, value) do
     path = path(app, place, name)
 
-    with :ok <- its_own(app, place),
-         {:ok, session} <- session(),
+    with {:ok, session} <- session(),
          :ok <- still_may(scope, at),
          %{} <- held(place) || {:error, :not_found},
          :ok <- lock_path(path),
@@ -542,8 +540,12 @@ defmodule Ehos.Secrets do
     app = Applications.get_application_by_name(application)
 
     case {app, place(where)} do
+      # D-98, #654: another application's ephemeral environment is a name that is none of this
+      # one's, so naming one tells nothing of whether it exists.
       {%Application{} = app, %Environment{} = environment} ->
-        {:ok, app, environment, {:application, app.id, environment.id}}
+        if Environments.of_application?(environment, app.id),
+          do: {:ok, app, environment, {:application, app.id, environment.id}},
+          else: unknown(scope, app, action, given)
 
       {%Application{} = app, %Template{} = template} ->
         {:ok, app, template, {:application, app.id}}
@@ -604,13 +606,6 @@ defmodule Ehos.Secrets do
   # Recorded as `may/5` records it, and told as it tells it.
   defp told_forbidden({:error, :missing_capability}), do: {:error, :forbidden}
   defp told_forbidden(result), do: result
-
-  # D-98: an ephemeral environment of another application holds none of this one's secrets.
-  defp its_own(%Application{id: id}, %Environment{application_id: owner})
-       when not is_nil(owner) and owner != id,
-       do: {:error, :not_its_environment}
-
-  defp its_own(_application, _place), do: :ok
 
   # The field a setting breaks a rule of, and the rule, or nil; checked before OpenBao is asked.
   defp invalid(name, value) do

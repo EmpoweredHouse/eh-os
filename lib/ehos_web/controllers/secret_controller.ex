@@ -121,16 +121,6 @@ defmodule EhosWeb.SecretController do
     })
   end
 
-  defp refused(conn, :not_its_environment, params) do
-    refuse(
-      conn,
-      :conflict,
-      :not_its_environment,
-      "#{params["environment"]} is an ephemeral environment of another application: " <>
-        "#{params["name"]} has no secrets there."
-    )
-  end
-
   defp refused(conn, {:in_use, deployments}, params) do
     refuse(
       conn,

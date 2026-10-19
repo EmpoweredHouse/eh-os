@@ -153,7 +153,8 @@ defmodule Ehos.People.Agreements do
   environment `environment_id` may read the company's people (D-81).
 
   Refused, and recorded: `:forbidden` without `ehos.people.manage` at the platform; `:not_found`
-  when the application is not one or the environment was removed; `:not_requested` unless a
+  when the application is not one, the environment was removed, or it is another application's
+  ephemeral environment (D-98, #654); `:not_requested` unless a
   deployment of the application in force there asks, as `requests/1` says. An agreement already
   given is given again without a change, and recorded.
   """
@@ -207,6 +208,8 @@ defmodule Ehos.People.Agreements do
              Environments.lock_current(environment_id, :share) || :not_found,
            %Application{} = application <-
              Applications.lock_application(application_id) || :not_found,
+           # D-98, #654: another application's preview is none of this one's, however named.
+           true <- Environments.of_application?(environment, application.id) || :not_found,
            {:ok, value} <- decided.(application, environment) do
         # An allowed decision names the workload it is for as its subject, so the workload's record
         # shows each agreement and withdrawal; a refused one is found by the application's scope.
