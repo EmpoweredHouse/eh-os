@@ -394,7 +394,8 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
   every database on it, after asking. It releases the server's address, which Oracle, AWS or GCP
-  may give to someone else: take it out of whatever admits it first, such as a mail relay's rule. There are no backups yet (#249): this cannot be undone.
+  may give to someone else: take it out of whatever admits it first, such as a mail relay's rule.
+  There are no backups yet (#249): this cannot be undone.
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
 - **The address** outlives the server: `up --replace` and another availability domain keep it, and
