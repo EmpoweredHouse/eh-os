@@ -1,6 +1,7 @@
 defmodule EhosWeb.PeopleLive do
   @moduledoc """
-  The people who can sign in, invited, joined or disabled, and the invitation of new ones (D-35).
+  The people who can sign in, invited, joined or disabled, and, at `?new` in the list's place, the
+  invitation of new ones (D-35).
   Seeing them needs `ehos.people.read`, which `ehos.people.manage` implies (D-80); inviting,
   renaming, disabling and re-enabling need `ehos.people.manage` (D-31), and are shown only to its
   holders.
@@ -27,12 +28,27 @@ defmodule EhosWeb.PeopleLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
+      <.header :if={not @inviting?}>
         People
         <:subtitle>Everyone who has been invited to this installation.</:subtitle>
+        <:actions>
+          <.button :if={@manager?} variant="primary" id="invite-person" patch={~p"/people?new"}>
+            Invite someone
+          </.button>
+        </:actions>
       </.header>
 
-      <.form :if={@manager?} for={@invite_form} id="invite-form" phx-submit="invite">
+      <.header :if={@inviting?}>
+        Invite someone
+        <:subtitle>
+          They sign in with the link the invitation gives them.
+          <.link id="back-to-people" patch={~p"/people"} class="underline">
+            Back to the people
+          </.link>
+        </:subtitle>
+      </.header>
+
+      <.form :if={@inviting?} for={@invite_form} id="invite-form" phx-submit="invite">
         <.input field={@invite_form[:email]} type="email" label="Invite by email" required />
         <.input field={@invite_form[:name]} type="text" label="Name (optional)" />
         <.button variant="primary" phx-disable-with="Inviting..." id="invite-button">
@@ -48,7 +64,7 @@ defmodule EhosWeb.PeopleLive do
         <code class="block break-all font-mono text-xs text-fg">{@invitation_link.url}</code>
       </.notice>
 
-      <.table id="people" rows={@streams.people}>
+      <.table :if={not @inviting?} id="people" rows={@streams.people}>
         <:col :let={{_id, person}} label="Name">
           <%= if @editing == person.id do %>
             <.form
@@ -107,7 +123,10 @@ defmodule EhosWeb.PeopleLive do
         <:empty>No one is listed within your scope.</:empty>
       </.table>
 
-      <.reading_requests :if={@manager? and @reading != []} requests={@reading} />
+      <.reading_requests
+        :if={not @inviting? and @manager? and @reading != []}
+        requests={@reading}
+      />
     </Layouts.app>
     """
   end
@@ -171,7 +190,6 @@ defmodule EhosWeb.PeopleLive do
   def mount(_params, _session, socket) do
     # EhosWeb.Authorize has let only a holder of ehos.people.read this far.
     scope = socket.assigns.current_scope
-    {:ok, people} = Accounts.list_people(scope)
 
     {:ok,
      socket
@@ -181,8 +199,25 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:name_form, to_form(%{"name" => ""}, as: :person))
      |> assign(:invite_form, invite_form())
      |> assign(:invitation_link, nil)
-     |> assign_reading()
-     |> stream(:people, people)}
+     |> assign(:inviting?, false)}
+  end
+
+  # `?new` opens the invitation in place of the list, for a people manager. The list is read
+  # whenever it is shown: what was streamed to it while the form stood in its place is gone.
+  @impl true
+  def handle_params(params, _uri, socket) do
+    inviting? = Map.has_key?(params, "new") and socket.assigns.manager?
+    title = if inviting?, do: "Invite someone", else: "People"
+    socket = assign(socket, inviting?: inviting?, page_title: title)
+
+    if inviting? do
+      {:noreply, assign(socket, invite_form: invite_form(), invitation_link: nil)}
+    else
+      {:ok, people} = Accounts.list_people(socket.assigns.current_scope)
+
+      {:noreply,
+       socket |> assign(:editing, nil) |> assign_reading() |> stream(:people, people, reset: true)}
+    end
   end
 
   # Only a manager is shown the requests; agreeing asks again.
@@ -216,13 +251,14 @@ defmodule EhosWeb.PeopleLive do
       {:ok, person, :mailed} ->
         {:noreply,
          socket
-         |> invited(person)
-         |> put_flash(:info, "Invited #{person.email}. A sign-in link is on its way to them.")}
+         |> put_flash(:info, "Invited #{person.email}. A sign-in link is on its way to them.")
+         |> push_patch(to: ~p"/people")}
 
+      # The link is shown once, on the form, for the person inviting to pass on.
       {:ok, person, {:link, url}} ->
         {:noreply,
          socket
-         |> invited(person)
+         |> assign(:invite_form, invite_form())
          |> assign(:invitation_link, %{email: person.email, url: url})}
 
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -354,12 +390,6 @@ defmodule EhosWeb.PeopleLive do
       %Person{} = person -> stream_insert(socket, :people, person)
       nil -> socket
     end
-  end
-
-  defp invited(socket, person) do
-    socket
-    |> stream_insert(:people, person)
-    |> assign(:invite_form, invite_form())
   end
 
   defp invite_form, do: to_form(%{"email" => "", "name" => ""}, as: :invitation)

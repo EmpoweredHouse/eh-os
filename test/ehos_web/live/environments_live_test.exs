@@ -123,7 +123,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       render_async(view)
       assert has_element?(view, "#environment-form")
 
-      view |> element("a", "Back to the environments") |> render_click()
+      view |> element("#back-to-environments") |> render_click()
 
       assert_patch(view, ~p"/environments")
       assert has_element?(view, "#environments-#{environment.id}-state")
@@ -139,7 +139,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       assert has_element?(view, "#environment-form", "must be lowercase letters")
 
-      view |> element("a", "Back to the environments") |> render_click()
+      view |> element("#back-to-environments") |> render_click()
       view |> element("#new-environment") |> render_click()
 
       refute has_element?(view, "#environment-form", "must be lowercase letters")

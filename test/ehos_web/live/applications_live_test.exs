@@ -26,7 +26,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
   end
 
   test "an uploaded manifest creates the application, and the page moves to it", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/applications")
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
 
     upload(view, Jason.encode!(manifest_fixture()))
 
@@ -43,13 +43,16 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     assert has_element?(view, "#applications a", "taxvision")
 
+    # The list opens the upload in its place.
+    view |> element("#new-manifest") |> render_click()
+    refute has_element?(view, "#applications")
     upload(view, Jason.encode!(manifest_fixture()))
 
     assert assert_redirect(view, "/applications/taxvision")["info"] =~ "nothing changed"
   end
 
   test "a refused manifest lists every reason and creates nothing", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/applications")
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
     document = manifest_fixture() |> Map.put("application", "ehos") |> Map.put("approved", true)
 
     upload(view, Jason.encode!(document))
@@ -68,7 +71,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
   @tag evidence: "FM-21"
   test "an uploaded manifest holding a NUL is refused, and recorded, quoting nothing",
        %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/applications")
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
 
     document =
       manifest_fixture() |> put_in(["roles", Access.at(0), "capabilities"], ["x\u0000"])
@@ -86,7 +89,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
   end
 
   test "a file that is not JSON, or is too large, is refused before it is read", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/applications")
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
 
     view
     |> file_input("#manifest-upload", :manifest, [
@@ -96,7 +99,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     assert render(view) =~ "A manifest is a .json file."
 
-    {:ok, view, _html} = live(conn, ~p"/applications")
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
 
     view
     |> file_input("#manifest-upload", :manifest, [
@@ -112,11 +115,26 @@ defmodule EhosWeb.ApplicationsLiveTest do
   end
 
   test "submitting without a file asks for one", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/applications")
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
 
     view |> form("#manifest-upload") |> render_submit()
 
     assert has_element?(view, "#manifest-refusals li", "Choose a manifest to upload.")
+  end
+
+  # The list is not rendered while the form is open, so what was streamed to it then is gone.
+  test "lists the applications again when the upload is left", %{
+    conn: conn,
+    administrator: administrator
+  } do
+    submit_manifest!(administrator)
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
+    refute has_element?(view, "#applications")
+
+    view |> element("#back-to-applications") |> render_click()
+
+    assert_patch(view, ~p"/applications")
+    assert has_element?(view, "#applications a", "taxvision")
   end
 
   @tag evidence: "D-31"

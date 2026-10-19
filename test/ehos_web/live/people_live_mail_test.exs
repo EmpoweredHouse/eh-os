@@ -18,7 +18,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
   setup %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people")
+    {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people?new")
     forget_sent_email()
     %{view: view}
   end

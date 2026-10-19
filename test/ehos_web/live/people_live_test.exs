@@ -128,6 +128,7 @@ defmodule EhosWeb.PeopleLiveTest do
 
     test "a manager names the person at invitation", %{conn: conn} do
       {view, _administrator} = administer(conn)
+      view |> element("#invite-person") |> render_click()
       email = unique_person_email()
 
       view
@@ -148,16 +149,34 @@ defmodule EhosWeb.PeopleLiveTest do
       email = unique_person_email()
       forget_sent_email()
 
+      # The list opens the invitation in its place, and shows again once it is mailed.
+      view |> element("#invite-person") |> render_click()
+      refute has_element?(view, "#people")
+
       view |> form("#invite-form", invitation: %{email: email}) |> render_submit()
 
+      assert_patch(view, ~p"/people")
       invited = Accounts.get_person_by_email(email)
       assert has_element?(view, "#people-#{invited.id}", "invited")
       refute has_element?(view, "#invitation-link")
       assert_email_sent(to: [{"", email}])
     end
 
+    # The list is not rendered while the form is open, so what was streamed to it then is gone.
+    test "lists the people again when the invitation is left", %{conn: conn} do
+      {_view, administrator} = administer(conn)
+      {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people?new")
+      assert has_element?(view, "#invite-form")
+
+      view |> element("#back-to-people") |> render_click()
+
+      assert_patch(view, ~p"/people")
+      assert has_element?(view, "#people-#{administrator.id}")
+    end
+
     test "shows why an address is refused", %{conn: conn} do
       {view, _administrator} = administer(conn)
+      view |> element("#invite-person") |> render_click()
 
       html = view |> form("#invite-form", invitation: %{email: "no-at-sign"}) |> render_submit()
 

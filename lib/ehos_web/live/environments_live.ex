@@ -52,7 +52,9 @@ defmodule EhosWeb.EnvironmentsLive do
         New environment
         <:subtitle>
           The operator makes its namespace, ehos-env-&lt;name&gt;, once it is created.
-          <.link patch={~p"/environments"} class="underline">Back to the environments</.link>
+          <.link id="back-to-environments" patch={~p"/environments"} class="underline">
+            Back to the environments
+          </.link>
         </:subtitle>
       </.header>
 
