@@ -89,7 +89,7 @@ defmodule EhosWeb.PromotionsLive do
                 :if={waiting}
                 id={"waiting-#{candidate.deployment.id}-#{environment.name}"}
                 patch={review_path(@application, waiting.promotion.id)}
-                class="underline"
+                class="underline whitespace-nowrap"
               >
                 Review its promotion to {environment.name}
               </.link>
@@ -99,6 +99,7 @@ defmodule EhosWeb.PromotionsLive do
                 phx-click="request"
                 phx-value-candidate={candidate.deployment.id}
                 phx-value-environment={environment.name}
+                class="btn btn-secondary whitespace-nowrap"
               >
                 Promote to {environment.name}
               </.button>
@@ -311,7 +312,7 @@ defmodule EhosWeb.PromotionsLive do
           for={@reason_form}
           id="refuse-form"
           phx-submit="refuse"
-          class="flex items-start gap-2 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
+          class="flex items-start gap-2 [&_.fieldset]:mb-0 [&_.fieldset]:py-0"
         >
           <input type="hidden" name="promotion" value={@review.promotion.id} />
           <.input field={@reason_form[:reason]} type="text" placeholder="Why it is refused" />

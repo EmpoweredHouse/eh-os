@@ -136,7 +136,7 @@ defmodule EhosWeb.TemplatesLive do
           for={@bind_form}
           id="template-bind"
           phx-submit="bind"
-          class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
+          class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:py-0"
         >
           <input type="hidden" name="binding[template]" value={@template.name} />
           <div class="w-64">
@@ -215,7 +215,8 @@ defmodule EhosWeb.TemplatesLive do
             </.button>
             <.button
               id={"#{id}-remove"}
-              class="btn btn-ghost btn-sm"
+              variant="danger"
+              class="btn-sm"
               phx-click="remove"
               phx-value-template={template.name}
               data-confirm="Environments made from it keep what they were made with. Remove it?"

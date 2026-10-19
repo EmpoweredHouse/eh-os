@@ -197,7 +197,7 @@ defmodule EhosWeb.LogsPage do
       for={@form}
       id="log-filters"
       phx-submit="filter"
-      class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
+      class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:py-0"
     >
       <div class="w-32">
         <.input field={@form[:since]} label="Since" placeholder="1h" />

@@ -100,6 +100,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
           <:col :let={{_id, trust}} :if={@manage?} label="">
             <.button
               id={"untrust-#{trust.id}"}
+              variant="danger"
               phx-click="untrust"
               phx-value-id={trust.id}
               data-confirm={"Stop trusting #{trust.repository}? Its credentials stop working at once."}
