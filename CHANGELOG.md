@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-10-19
+
 ### Changed
 
 - **Breaking:** a server on Oracle has a reserved public address, which `up --replace` and
