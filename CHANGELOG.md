@@ -49,6 +49,13 @@ GitHub (`docs/releases.md`).
   `dataResources.postgres` before this release, or made by hand in the data namespace, gets no
   rule of its own, so its replicas no longer reach each other: give it one like
   `ehos-data-same-instance-<name>`.
+- **Breaking:** the governance plane connects only to what it uses: the cluster's DNS and API,
+  its database, OpenBao, the log store and the SMTP server's port. It reaches the internet only
+  through a proxy in `ehos-system`, Squid, that admits GitHub's token host and nothing else, so
+  neither another namespace's pods, the node, the cloud's metadata service nor any other host is
+  reached from it (D-125, #582). An installation whose governance database is outside the cluster
+  loses it on upgrade unless it names it in `governance.egress.extraRules`; one whose SMTP server
+  has fixed addresses can narrow its port to them with `governance.egress.smtp.cidrs`.
 
 ## [0.11.0] - 2026-10-19
 

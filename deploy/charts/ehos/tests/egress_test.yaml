@@ -1,0 +1,279 @@
+suite: where the governance plane may connect, and its proxy (D-125)
+templates:
+  - templates/governance-egress.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # #582: the governance plane reaches what it names in the cluster and the proxy, and no port of
+  # any address outside the cluster.
+  - it: names DNS, the API server, its database, OpenBao, the log store and the proxy, and nothing else
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-egress
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: ehos
+            app.kubernetes.io/instance: ehos
+            app.kubernetes.io/component: governance
+      - equal:
+          path: spec.policyTypes
+          value: ["Egress"]
+      - lengthEqual:
+          path: spec.egress
+          count: 6
+      - equal:
+          path: spec.egress[0].ports
+          value:
+            - port: 53
+              protocol: UDP
+            - port: 53
+              protocol: TCP
+      - equal:
+          path: spec.egress[1].ports
+          value:
+            - port: 6443
+              protocol: TCP
+      - equal:
+          path: spec.egress[2]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    cnpg.io/cluster: ehos-governance-db
+            ports:
+              - port: 5432
+                protocol: TCP
+      - equal:
+          path: spec.egress[3].to[0].podSelector.matchLabels["app.kubernetes.io/component"]
+          value: openbao
+      - equal:
+          path: spec.egress[4].to[0].podSelector.matchLabels["app.kubernetes.io/component"]
+          value: telemetry-store
+      - equal:
+          path: spec.egress[5]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: egress-proxy
+            ports:
+              - port: 3128
+                protocol: TCP
+
+  - it: leaves out OpenBao and the log store when the installation runs neither
+    set:
+      secrets.enabled: false
+      telemetry.enabled: false
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-egress
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 4
+      - notContains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: openbao
+            ports:
+              - port: 8200
+                protocol: TCP
+
+  # The mail client has no proxy option: the relay's port, to every public address unless its own
+  # are given, and the private ranges and the metadata service never.
+  - it: opens the relay's port to public addresses only, when a relay is set
+    set:
+      governance.mail.smtp.host: smtp-relay.gmail.com
+      governance.mail.smtp.port: 587
+      governance.mail.from: no-reply@example.com
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-egress
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+                  except:
+                    - 0.0.0.0/8
+                    - 10.0.0.0/8
+                    - 100.64.0.0/10
+                    - 127.0.0.0/8
+                    - 169.254.0.0/16
+                    - 172.16.0.0/12
+                    - 192.0.0.0/24
+                    - 192.168.0.0/16
+                    - 198.18.0.0/15
+                    - 224.0.0.0/3
+            ports:
+              - port: 587
+                protocol: TCP
+
+  - it: opens the relay's port to its own addresses alone, when they are given
+    set:
+      governance.mail.smtp.host: mail.example.com
+      governance.mail.smtp.port: 465
+      governance.mail.from: no-reply@example.com
+      governance.egress.smtp.cidrs: ["203.0.113.10/32", "203.0.113.11/32"]
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-egress
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 203.0.113.10/32
+              - ipBlock:
+                  cidr: 203.0.113.11/32
+            ports:
+              - port: 465
+                protocol: TCP
+
+  - it: adds the installation's own rules, for a database outside the cluster
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: ehos-db
+      governance.database.runtimeSecretName: ehos-db-runtime
+      governance.egress.extraRules:
+        - to:
+            - ipBlock:
+                cidr: 198.51.100.7/32
+          ports:
+            - port: 5432
+              protocol: TCP
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-egress
+    asserts:
+      - notContains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    cnpg.io/cluster: ehos-governance-db
+            ports:
+              - port: 5432
+                protocol: TCP
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 198.51.100.7/32
+            ports:
+              - port: 5432
+                protocol: TCP
+
+  - it: admits CONNECT to port 443 of the named hosts alone, by name
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl allowed_hosts dstdomain -n token\\.actions\\.githubusercontent\\.com$"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?s)http_access deny !CONNECT\nhttp_access deny !https_port\nhttp_access allow CONNECT allowed_hosts\nhttp_access deny all"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl https_port port 443$"
+
+  - it: refuses a host that is not a name
+    set:
+      governance.egress.proxy.allowedHosts: ["140.82.113.21"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'governance.egress.proxy.allowedHosts: "140.82.113.21" is not a host name'
+
+  - it: refuses a pattern in place of a host
+    set:
+      governance.egress.proxy.allowedHosts: [".githubusercontent.com"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'is not a host name'
+
+  - it: names --reuse-values when the proxy's image is unset
+    set:
+      governance.egress: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.egress.proxy.imageName .*--reuse-values"
+
+  - it: refuses the proxy's image by tag
+    set:
+      governance.egress.proxy.imageName: docker.io/ubuntu/squid:6.6-24.04_edge
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be pinned by digest"
+
+  - it: runs the proxy unprivileged, on a read-only root, with no token, and restarts it on a new list
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: ["squid", "-N", "-f", "/etc/squid/ehos/squid.conf"]
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+
+  - it: lets only the governance plane reach the proxy, and the proxy only DNS and public addresses on 443
+    # The proxy's rule is the one of the two that also governs who comes in.
+    documentSelector:
+      path: spec.policyTypes[0]
+      value: Ingress
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: ["Ingress", "Egress"]
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: governance
+              ports:
+                - port: 3128
+                  protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - equal:
+          path: spec.egress[1].ports
+          value:
+            - port: 443
+              protocol: TCP
+      - contains:
+          path: spec.egress[1].to[0].ipBlock.except
+          content: 169.254.0.0/16

@@ -204,6 +204,11 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     Settings made by hand with Helm are not kept or dropped without a word: `--smtp-host` and
     `--mail-from` replace them.
   - They are the chart's `governance.mail.from` and `governance.mail.smtp`.
+  - EHOS reaches the server directly, on its port, which its network rule opens to every public
+    address, since a relay such as Google's publishes none of its own; the chart's
+    `governance.egress.smtp.cidrs` narrows it to the server's addresses where they are known. EHOS
+    reaches nothing else outside the cluster but GitHub's token host, through a proxy of its own
+    ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
 - `--no-four-eyes` (`ehosctl` 0.17 and later) lets whoever deployed a candidate or asked for its
   promotion approve that promotion themself, for an installation of one person
   ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md),

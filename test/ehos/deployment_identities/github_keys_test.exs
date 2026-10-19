@@ -155,4 +155,53 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     assert {:error, :unknown_key} = GitHubKeys.key("symmetric", keys)
     assert {:error, :unknown_key} = GitHubKeys.key("broken", keys)
   end
+
+  describe "through the egress proxy (D-125)" do
+    # A proxy of the test's own, which reads what the fetch asks it and refuses the tunnel, as
+    # Squid refuses a host it does not admit.
+    setup do
+      {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
+      {:ok, port} = :inet.port(listener)
+      test = self()
+
+      spawn_link(fn ->
+        {:ok, socket} = :gen_tcp.accept(listener)
+        {:ok, request} = :gen_tcp.recv(socket, 0, 5_000)
+        send(test, {:proxy_asked, request})
+        :ok = :gen_tcp.send(socket, "HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n")
+        :gen_tcp.close(socket)
+      end)
+
+      on_exit(fn -> :gen_tcp.close(listener) end)
+      %{port: port}
+    end
+
+    test "asks the proxy for a tunnel to GitHub's token host, and no key comes of a refusal", c do
+      options = GitHubKeys.proxy_options("127.0.0.1:#{c.port}")
+
+      keys =
+        start_supervised!(
+          {GitHubKeys, name: nil, clock: fn -> 0 end, req_options: options},
+          id: :proxied
+        )
+
+      assert {:error, :keys_unavailable} = GitHubKeys.key(kid(), keys)
+      assert_received {:proxy_asked, "CONNECT token.actions.githubusercontent.com:443 " <> _}
+    end
+  end
+
+  test "a proxy is host:port, or EHOS does not start" do
+    assert [
+             connect_options: [
+               proxy: {:http, "t-egress-proxy.ehos-system.svc.cluster.local", 3128, []}
+             ]
+           ] =
+             GitHubKeys.proxy_options("t-egress-proxy.ehos-system.svc.cluster.local:3128")
+
+    for address <- ["", "proxy", ":3128", "proxy:http", "proxy:0", "proxy:3128:1", "proxy:70000"] do
+      assert_raise ArgumentError, ~r/EHOS_EGRESS_PROXY must be host:port/, fn ->
+        GitHubKeys.proxy_options(address)
+      end
+    end
+  end
 end

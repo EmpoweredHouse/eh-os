@@ -192,6 +192,43 @@ governance:
     # -- How long a sign-in to an application lasts unused before the person signs in again (D-113),
     # in hours or days, at most `absolute`. Given to every workload as `EHOS_SIGN_IN_IDLE`.
     idle: 1h
+  # -- Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its
+  # database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy
+  # that admits the hosts named here. Nothing else, its other namespaces and the cloud's metadata
+  # service included.
+  egress:
+    proxy:
+      # -- The proxy's image, pinned by digest: Squid 6.6 from Canonical's Ubuntu 24.04 LTS image.
+      imageName: docker.io/ubuntu/squid:6.6-24.04_edge@sha256:8a3baed477e2c282ab8aa5edad442f69873246964f225c5c2ae8364b6610963c
+      # -- The hosts the governance plane may reach on the internet, over HTTPS on port 443 alone,
+      # matched by name: an address written as a number is refused. GitHub Actions' token keys, for
+      # a pipeline's exchange (D-110).
+      allowedHosts:
+        - token.actions.githubusercontent.com
+      # -- Replicas of the proxy. While it has none, GitHub's keys are not fetched, and the set the
+      # governance plane holds lasts six hours.
+      replicas: 1
+      # -- Requests and limits of the proxy's container. It caches nothing; its `ephemeral-storage`
+      # limit is also the most it may write to its `/tmp` (#586).
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+          ephemeral-storage: 16Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
+          ephemeral-storage: 64Mi
+    smtp:
+      # -- The SMTP relay's addresses, as CIDRs, where they are known. Empty: the relay's port
+      # (`governance.mail.smtp.port`) is open to every public address, since a relay such as
+      # Google's has no published addresses. No rule at all while `governance.mail.smtp.host` is
+      # empty.
+      cidrs: []
+    # -- More egress rules for the governance plane's pods, as NetworkPolicy egress rules (`to` and
+    # `ports`): for a governance database outside the cluster (`governance.database.cloudnativepg`
+    # disabled), whose address the chart does not know.
+    extraRules: []
 
 operator:
   # -- Number of operator replicas. Only the leader acts; the others wait on the lease.

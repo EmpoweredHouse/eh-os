@@ -149,6 +149,13 @@ if config_env() == :prod and role == :governance do
     issuer: URI.to_string(%URI{scheme: url_scheme, host: host, port: url_port}),
     keys: {:directory, System.get_env("SIGNING_KEYS_DIR")}
 
+  # D-125: the governance plane reaches the internet only through the chart's proxy, which admits
+  # GitHub's token host; TLS is still verified against GitHub's name, through the tunnel.
+  if proxy = System.get_env("EHOS_EGRESS_PROXY") do
+    config :ehos, Ehos.DeploymentIdentities.GitHubKeys,
+      req_options: Ehos.DeploymentIdentities.GitHubKeys.proxy_options(proxy)
+  end
+
   # #464: the log store the chart runs, when the installation keeps logs; without it, a reading
   # says the logs are unavailable. The password is read at each reading, so a new one needs no
   # restart.
