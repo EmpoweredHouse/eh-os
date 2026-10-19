@@ -18,7 +18,7 @@ defmodule EhosWeb.PlatformLogsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
-        EHOS's logs
+        Logs
         <:subtitle>
           What the governance plane, the operator and the rest of EHOS wrote, newest first.
         </:subtitle>

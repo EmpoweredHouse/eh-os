@@ -1,6 +1,7 @@
 defmodule EhosWeb.ApplicationsLive do
   @moduledoc """
-  The applications EHOS governs, and the upload of an application manifest (D-32). An upload
+  The applications EHOS governs, and, at `?new` in the list's place, the upload of an application
+  manifest (D-32). An upload
   creates the application when it is new, or adds a version; the same document twice changes
   nothing.
   """
@@ -14,23 +15,48 @@ defmodule EhosWeb.ApplicationsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
+      <.header :if={not @uploading?}>
         Applications
         <:subtitle>
           An application exists from its first manifest on. See docs/manifest.md for the schema.
         </:subtitle>
+        <:actions>
+          <.button variant="primary" id="new-manifest" patch={~p"/applications?new"}>
+            Upload a manifest
+          </.button>
+        </:actions>
       </.header>
 
-      <.table id="applications" rows={@streams.applications}>
+      <.header :if={@uploading?}>
+        Upload a manifest
+        <:subtitle>
+          It registers the application when it is new, or adds a version of it. See
+          docs/manifest.md for the schema.
+          <.link id="back-to-applications" patch={~p"/applications"} class="underline">
+            Back to the applications
+          </.link>
+        </:subtitle>
+      </.header>
+
+      <.table :if={not @uploading?} id="applications" rows={@streams.applications}>
         <:col :let={{_id, application}} label="Name">
           <.link navigate={~p"/applications/#{application.name}"}>{application.name}</.link>
         </:col>
-        <:empty>No application is registered yet. Upload its manifest below.</:empty>
+        <:empty>No application is registered yet. Upload its manifest to register it.</:empty>
       </.table>
 
-      <.form for={@upload_form} id="manifest-upload" phx-change="validate" phx-submit="upload">
-        <label for={@uploads.manifest.ref} class="label">Application manifest (JSON)</label>
-        <.live_file_input upload={@uploads.manifest} class="file-input" />
+      <.form
+        :if={@uploading?}
+        for={@upload_form}
+        id="manifest-upload"
+        phx-change="validate"
+        phx-submit="upload"
+        class="space-y-3"
+      >
+        <div class="fieldset">
+          <label for={@uploads.manifest.ref} class="label mb-1">Application manifest (JSON)</label>
+          <.live_file_input upload={@uploads.manifest} class="file-input w-full" />
+        </div>
         <%= for entry <- @uploads.manifest.entries, error <- upload_errors(@uploads.manifest, entry) do %>
           <p class="text-error text-sm">{upload_error(error)}</p>
         <% end %>
@@ -39,7 +65,11 @@ defmodule EhosWeb.ApplicationsLive do
         </.button>
       </.form>
 
-      <ul :if={@refusals != []} id="manifest-refusals" class="text-error text-sm list-disc pl-6">
+      <ul
+        :if={@uploading? and @refusals != []}
+        id="manifest-refusals"
+        class="text-error text-sm list-disc pl-6"
+      >
         <li :for={refusal <- @refusals}>{refusal}</li>
       </ul>
     </Layouts.app>
@@ -49,18 +79,42 @@ defmodule EhosWeb.ApplicationsLive do
   @impl true
   def mount(_params, _session, socket) do
     # EhosWeb.Authorize has let only a holder of ehos.application.register this far.
-    {:ok, applications} = Applications.list_applications(socket.assigns.current_scope)
-
     {:ok,
      socket
      |> assign(:refusals, [])
      |> assign(:upload_form, to_form(%{}))
-     |> stream(:applications, applications)
+     |> assign(:uploading?, false)
+     # Defined empty, so the list's place is there when the form is opened first.
+     |> stream(:applications, [])
      |> allow_upload(:manifest,
        accept: ~w(.json),
        max_entries: 1,
        max_file_size: Applications.max_manifest_bytes()
      )}
+  end
+
+  # `?new` opens the upload in place of the list. The list is read whenever it is shown: what was
+  # streamed to it while the form stood in its place is gone.
+  @impl true
+  def handle_params(params, _uri, socket) do
+    uploading? = Map.has_key?(params, "new")
+    title = if uploading?, do: "Upload a manifest", else: "Applications"
+    socket = assign(socket, uploading?: uploading?, page_title: title, refusals: [])
+
+    if uploading? do
+      {:noreply, socket}
+    else
+      {:ok, applications} = Applications.list_applications(socket.assigns.current_scope)
+      {:noreply, socket |> forget_files() |> stream(:applications, applications, reset: true)}
+    end
+  end
+
+  # A file chosen on a form that was left is not kept for the next one: an entry still in progress
+  # would refuse the next upload's consumption.
+  defp forget_files(socket) do
+    Enum.reduce(socket.assigns.uploads.manifest.entries, socket, fn entry, socket ->
+      cancel_upload(socket, :manifest, entry.ref)
+    end)
   end
 
   @impl true
@@ -70,10 +124,17 @@ defmodule EhosWeb.ApplicationsLive do
   # Sobelow's traversal warning does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   def handle_event("upload", _params, socket) do
+    # D-39: a browser holds a submit back while a file waits; a crafted one is asked for a file.
     documents =
-      consume_uploaded_entries(socket, :manifest, fn %{path: path}, _entry ->
-        {:ok, File.read!(path)}
-      end)
+      case uploaded_entries(socket, :manifest) do
+        {_completed, [_waiting | _]} ->
+          []
+
+        {_completed, []} ->
+          consume_uploaded_entries(socket, :manifest, fn %{path: path}, _entry ->
+            {:ok, File.read!(path)}
+          end)
+      end
 
     case documents do
       [] -> {:noreply, assign(socket, :refusals, ["Choose a manifest to upload."])}

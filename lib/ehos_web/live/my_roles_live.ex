@@ -23,12 +23,32 @@ defmodule EhosWeb.MyRolesLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
+      <.header :if={@creating_agent?}>
+        New agent
+        <:subtitle>
+          An agent acts in your name, with the roles bound to it.
+          <.link id="back-to-my-roles" patch={~p"/me"} class="underline">Back to my roles</.link>
+        </:subtitle>
+      </.header>
+
+      <.form
+        :if={@creating_agent?}
+        for={@agent_form}
+        id="agent-form"
+        phx-submit="create_agent"
+      >
+        <.input field={@agent_form[:name]} type="text" label="Its name" required />
+        <.button variant="primary" id="create-agent" phx-disable-with="Creating...">
+          Create agent
+        </.button>
+      </.form>
+
+      <.header :if={not @creating_agent?}>
         My roles
         <:subtitle>The roles bound to you and to your agents, and where they hold.</:subtitle>
       </.header>
 
-      <.table id="my-bindings" rows={@streams.bindings}>
+      <.table :if={not @creating_agent?} id="my-bindings" rows={@streams.bindings}>
         <:col :let={{_id, listed}} label="Held by">{listed.principal}</:col>
         <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
         <:col :let={{_id, listed}} label="Open">
@@ -59,12 +79,22 @@ defmodule EhosWeb.MyRolesLive do
       </.table>
 
       <%!-- D-110: the GitHub account one's CI runs are attributed to. --%>
-      <.link id="my-github-accounts" navigate={~p"/github-accounts"} class="text-sm underline">
+      <.link
+        :if={not @creating_agent?}
+        id="my-github-accounts"
+        navigate={~p"/github-accounts"}
+        class="text-sm underline"
+      >
         My GitHub accounts
       </.link>
 
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">My agents</h2>
-      <.table id="my-agents" rows={@streams.agents}>
+      <div :if={not @creating_agent?} class="flex items-center justify-between gap-6">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">My agents</h2>
+        <.button id="new-agent" class="btn btn-secondary btn-sm" patch={~p"/me?new"}>
+          New agent
+        </.button>
+      </div>
+      <.table :if={not @creating_agent?} id="my-agents" rows={@streams.agents}>
         <:col :let={{_id, agent}} label="Name">{agent.name}</:col>
         <:empty>
           <span id="no-agents">
@@ -72,27 +102,40 @@ defmodule EhosWeb.MyRolesLive do
           </span>
         </:empty>
       </.table>
-
-      <.form for={@agent_form} id="agent-form" phx-submit="create_agent">
-        <.input field={@agent_form[:name]} type="text" label="New agent's name" required />
-        <.button id="create-agent" phx-disable-with="Creating...">Create agent</.button>
-      </.form>
     </Layouts.app>
     """
   end
 
   @impl true
   def mount(_params, _session, socket) do
-    scope = socket.assigns.current_scope
-    bindings = RoleBindings.list_own_bindings(scope)
-
     {:ok,
      socket
-     |> assign(:openable, openable(scope.person, bindings))
-     |> assign(:pages, pages(bindings))
-     |> assign(:agent_form, to_form(Agents.change_agent()))
-     |> stream(:bindings, bindings, dom_id: &"my-bindings-#{&1.binding.id}")
-     |> stream(:agents, Agents.list_agents(scope), dom_id: &"my-agents-#{&1.id}")}
+     |> assign(:creating_agent?, false)
+     |> stream_configure(:bindings, dom_id: &"my-bindings-#{&1.binding.id}")
+     |> stream_configure(:agents, dom_id: &"my-agents-#{&1.id}")}
+  end
+
+  # `?new` opens a new agent's form in place of the lists, afresh each time. The lists are read
+  # whenever they are shown: what was streamed to them while the form stood in their place is gone.
+  @impl true
+  def handle_params(params, _uri, socket) do
+    creating? = Map.has_key?(params, "new")
+    title = if creating?, do: "New agent", else: "My roles"
+    socket = assign(socket, creating_agent?: creating?, page_title: title)
+
+    if creating? do
+      {:noreply, assign(socket, :agent_form, to_form(Agents.change_agent()))}
+    else
+      scope = socket.assigns.current_scope
+      bindings = RoleBindings.list_own_bindings(scope)
+
+      {:noreply,
+       socket
+       |> assign(:openable, openable(scope.person, bindings))
+       |> assign(:pages, pages(bindings))
+       |> stream(:bindings, bindings, reset: true)
+       |> stream(:agents, Agents.list_agents(scope), reset: true)}
+    end
   end
 
   # The applications' own pages, for the person's own roles in an application that still has them
@@ -140,8 +183,7 @@ defmodule EhosWeb.MyRolesLive do
         {:noreply,
          socket
          |> put_flash(:info, "Created #{agent.name}. It holds nothing until it is bound a role.")
-         |> assign(:agent_form, to_form(Agents.change_agent()))
-         |> stream_insert(:agents, agent)}
+         |> push_patch(to: ~p"/me")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :agent_form, to_form(%{changeset | action: :insert}))}

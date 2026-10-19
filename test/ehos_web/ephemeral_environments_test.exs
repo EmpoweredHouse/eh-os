@@ -136,7 +136,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
 
   describe "the console" do
     test "a deployer makes one for their application, sees when it expires, and extends it", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments?new")
 
       # A deployer may make only an ephemeral environment, of the applications they deploy.
       assert has_element?(view, "#environment_type option[value=ephemeral]")
@@ -189,7 +189,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       )
 
       # An administrator is offered production first, so the template's field appears on the change.
-      {:ok, view, _html} = live(log_in_person(c.conn, c.admin), ~p"/environments")
+      {:ok, view, _html} = live(log_in_person(c.conn, c.admin), ~p"/environments?new")
       refute has_element?(view, "#environment-template")
 
       view

@@ -54,6 +54,23 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert has_element?(view, capability <> ~s( .capability-kind[data-kind="command"]))
   end
 
+  # A tab's content is not rendered while another is open, so what was streamed to it then is gone.
+  test "shows the versions again when they are come back to from an environment", %{
+    conn: conn,
+    version: version,
+    environment: environment
+  } do
+    {:ok, view, _html} =
+      live(conn, ~p"/applications/taxvision?#{[environment: environment.name]}")
+
+    refute has_element?(view, "#versions-#{version.id}")
+
+    view |> element("#tab-versions") |> render_click()
+
+    assert has_element?(view, "#versions-#{version.id}")
+    assert has_element?(view, "#environments-#{environment.id}")
+  end
+
   test "activating shows what changes first, and then puts the version in force", %{
     conn: conn,
     version: version,

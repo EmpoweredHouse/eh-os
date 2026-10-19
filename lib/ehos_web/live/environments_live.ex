@@ -1,7 +1,8 @@
 defmodule EhosWeb.EnvironmentsLive do
   @moduledoc """
-  Every environment, with its type and what the operator reported about it, and the form that
-  creates one (D-55, D-57, D-58), with its default resource for a database (D-54).
+  Every environment, with its type and what the operator reported about it, and, at `?new` in its
+  place, the form that creates one (D-55, D-57, D-58), with its default resource for a database
+  (D-54).
 
   Whoever holds a platform capability at any scope may see the environments, since their
   bindings, credentials and deployments name them; nobody else does (D-82). Creating a production
@@ -30,18 +31,38 @@ defmodule EhosWeb.EnvironmentsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
+      <.header :if={not @creating?}>
         Environments
         <:subtitle>
           Each is a namespace the operator makes and keeps: ehos-env-&lt;name&gt;.
         </:subtitle>
+        <:actions>
+          <.button
+            :if={@types != []}
+            variant="primary"
+            id="new-environment"
+            patch={~p"/environments?new"}
+          >
+            New environment
+          </.button>
+        </:actions>
       </.header>
 
-      <p :if={@unknown?} id="cluster-unknown" class="text-sm text-fg-tertiary">
+      <.header :if={@creating?}>
+        New environment
+        <:subtitle>
+          The operator makes its namespace, ehos-env-&lt;name&gt;, once it is created.
+          <.link id="back-to-environments" patch={~p"/environments"} class="underline">
+            Back to the environments
+          </.link>
+        </:subtitle>
+      </.header>
+
+      <p :if={@unknown? and not @creating?} id="cluster-unknown" class="text-sm text-fg-tertiary">
         The cluster could not be asked what the operator reported.
       </p>
 
-      <.table id="environments" rows={@streams.environments}>
+      <.table :if={not @creating?} id="environments" rows={@streams.environments}>
         <:col :let={{_id, row}} label="Name">
           <.link navigate={~p"/environments/#{row.environment.name}"}>
             {row.environment.name}
@@ -64,8 +85,7 @@ defmodule EhosWeb.EnvironmentsLive do
         <:empty><span id="no-environments">There are no environments yet.</span></:empty>
       </.table>
 
-      <section :if={@types != []} class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Create an environment</h2>
+      <section :if={@creating?} class="space-y-3">
         <.form for={@form} id="environment-form" phx-change="validate" phx-submit="create">
           <.input
             field={@form[:name]}
@@ -144,15 +164,35 @@ defmodule EhosWeb.EnvironmentsLive do
      |> assign(:templates, templates)
      |> assign(:settings, Ephemeral.settings())
      |> assign(:initial, %{"template" => default && default.name})
-     |> assign(:chosen, %{"template" => default && default.name})
-     |> assign(:type, first)
      |> assign(:manage_resources?, Resources.manage?(scope))
-     |> assign(:resource, "")
-     |> choosing(first)
-     |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))
      |> assign(:statuses, :pending)
-     |> load()
+     |> assign(:creating?, false)
+     |> assign(:unknown?, false)
      |> ask()}
+  end
+
+  # `?new` opens the form in place of the list, for someone offered a type to create. The list is
+  # read whenever it is shown: what was streamed to it while the form stood in its place is gone.
+  @impl true
+  def handle_params(params, _uri, socket) do
+    creating? = Map.has_key?(params, "new") and socket.assigns.types != []
+    title = if creating?, do: "New environment", else: "Environments"
+    socket = assign(socket, creating?: creating?, page_title: title)
+    {:noreply, if(creating?, do: fresh_form(socket), else: load(socket))}
+  end
+
+  # The form as it first opens, each time it is opened.
+  defp fresh_form(socket) do
+    first = socket.assigns.first_type
+
+    socket
+    |> assign(:form, to_form(Environments.change_environment(%{type: Atom.to_string(first)})))
+    |> assign(:resource, "")
+    |> assign(:type, first)
+    |> assign(:chosen, socket.assigns.initial)
+    # Its resources read again, for a class set since it was last opened.
+    |> assign(:serves, nil)
+    |> choosing(first)
   end
 
   @impl true
@@ -161,14 +201,18 @@ defmodule EhosWeb.EnvironmentsLive do
   @impl true
   def handle_async(:statuses, {:ok, statuses}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, socket |> assign(:statuses, statuses) |> load()}
+    {:noreply, socket |> assign(:statuses, statuses) |> load_shown()}
   end
 
   # The task itself failed: shown as a cluster that could not be asked, and asked again.
   def handle_async(:statuses, {:exit, reason}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, socket |> assign(:statuses, {:error, reason}) |> load()}
+    {:noreply, socket |> assign(:statuses, {:error, reason}) |> load_shown()}
   end
+
+  # The list is read again only while it is shown; handle_params reads it when it is shown again.
+  defp load_shown(%{assigns: %{creating?: true}} = socket), do: socket
+  defp load_shown(socket), do: load(socket)
 
   # A new environment shows as being checked until the next refresh reads it: asking at once would
   # start a second refresh loop beside the one already waiting on its timer.
@@ -207,19 +251,8 @@ defmodule EhosWeb.EnvironmentsLive do
         {:noreply,
          socket
          |> put_flash(:info, created(socket, environment, chosen(params)))
-         |> assign(
-           :form,
-           to_form(
-             Environments.change_environment(%{type: Atom.to_string(socket.assigns.first_type)})
-           )
-         )
-         |> assign(:resource, "")
-         |> assign(:serves, nil)
-         |> assign(:type, socket.assigns.first_type)
-         |> assign(:chosen, socket.assigns.initial)
-         |> choosing(socket.assigns.first_type)
          |> checking(environment.name)
-         |> load()}
+         |> push_patch(to: ~p"/environments")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :form, to_form(Map.put(changeset, :action, :insert)))}

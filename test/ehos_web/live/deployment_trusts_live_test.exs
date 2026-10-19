@@ -39,6 +39,10 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), path(c.application))
 
     assert has_element?(view, "#no-trusts")
+
+    # The list opens the form in its place, and shows again once it trusts.
+    view |> element("#new-trust-button") |> render_click()
+    refute has_element?(view, "#trusts")
     refute has_element?(view, "#warning-pull-requests")
 
     view |> form("#trust-form", trust: @trust) |> render_change()
@@ -47,6 +51,7 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
 
     view |> form("#trust-form", trust: @trust) |> render_submit()
 
+    assert_patch(view, path(c.application))
     assert [trust] = Repo.all(DeploymentIdentity)
     assert trust.refs == ["refs/pull/*/merge", "refs/heads/main"]
     assert trust.repository_id == 2002
@@ -61,7 +66,8 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
   end
 
   test "tags without protected refs are warned of, and what does not fit is said", c do
-    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), path(c.application))
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.administrator), path(c.application) <> "?new")
 
     view
     |> form("#trust-form", trust: %{@trust | "refs" => "refs/tags/*"})
@@ -100,7 +106,46 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
 
     assert has_element?(view, "#trust-#{trust.id}")
     refute has_element?(view, "#untrust-#{trust.id}")
+    refute has_element?(view, "#new-trust-button")
+
+    # The form's address shows them the list.
+    {:ok, view, _html} = live(log_in_person(c.conn, deployer), path(c.application) <> "?new")
     refute has_element?(view, "#trust-form")
+    assert has_element?(view, "#trust-#{trust.id}")
+  end
+
+  # D-39: an event for the list, sent while the form stands in its place, is answered.
+  test "a removal sent while the form is open is answered", c do
+    {:ok, trust} =
+      DeploymentIdentities.trust(Scope.for_person(c.administrator), c.application.name, %{
+        @trust
+        | "refs" => ["refs/heads/main"]
+      })
+
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.administrator), path(c.application) <> "?new")
+
+    render_click(view, "untrust", %{"id" => trust.id})
+
+    assert has_element?(view, "#flash-info", "is no longer trusted")
+    assert has_element?(view, "#trust-form")
+  end
+
+  # The list is not rendered while the form is open, so what was streamed to it then is gone.
+  test "lists the trusts again when the form is left", c do
+    {:ok, trust} =
+      DeploymentIdentities.trust(Scope.for_person(c.administrator), c.application.name, %{
+        @trust
+        | "refs" => ["refs/heads/main"]
+      })
+
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.administrator), path(c.application) <> "?new")
+
+    view |> element("#back-to-trusts") |> render_click()
+
+    assert_patch(view, path(c.application))
+    assert has_element?(view, "#trust-#{trust.id}")
   end
 
   test "someone who may deploy in one environment only sees no list, and nothing is recorded",
