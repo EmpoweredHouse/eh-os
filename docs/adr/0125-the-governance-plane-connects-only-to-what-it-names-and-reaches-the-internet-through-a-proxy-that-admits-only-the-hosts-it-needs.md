@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-19
-decision-makers: []
+decision-makers: [Emil]
 consulted: ["#582", D-36, D-55, D-90, D-110, D-115, "kube-router's netpol (k3s-io/kube-router v2.11.1-k3s1)", "ubuntu/squid 6.6-24.04 on Docker Hub", "stripe/smokescreen v0.1.0", "Envoy's dynamic forward proxy", "nais/fqdn-policy", "gen_smtp_client's options", "Mint 1.11's proxy option"]
 ---
 
@@ -73,7 +73,7 @@ What makes this a decision rather than a rule to add:
 
 ## Decision outcome
 
-Proposed: **"The same NetworkPolicy, and HTTPS only through a proxy in `ehos-system` that admits
+Chosen option: **"The same NetworkPolicy, and HTTPS only through a proxy in `ehos-system` that admits
 named hosts"**, because it is the only option that closes HTTPS to every host but the ones named,
 without a component that reaches beyond its own pod or a change to the cluster's network. It does
 not close every way out: the SMTP port, GitHub's front end and DNS stay (Consequences). Option 1
@@ -197,8 +197,8 @@ every host that shares an address with it. Option 5 replaces the network k3s bri
 ## More information
 
 Decided under [#582](https://github.com/EmpoweredHouse/eh-os/issues/582), found by the review of the
-architecture's cross-cutting pages (#581); the option was chosen by Emil on 19 October 2026, for this
-record to be accepted, changed or rejected.
+architecture's cross-cutting pages (#581); the option was chosen by Emil on 19 October 2026, and the
+record accepted by him the same day.
 
 Revisit when k3s's network can admit by name, when the governance plane needs another host on the
 internet, or when mail is sent through an HTTP API, which could then go through the proxy too.
