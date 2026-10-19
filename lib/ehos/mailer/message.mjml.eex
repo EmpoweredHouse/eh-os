@@ -1,0 +1,47 @@
+<%!-- D-122: every value is escaped with e/1; the tokens are ehos_design's light theme (Ehos.Mailer.Theme). --%>
+<% m = @message %><% t = @t %>
+<mjml lang="en">
+  <mj-head>
+    <mj-title><%= e(m.subject) %></mj-title>
+    <mj-preview><%= e(m.preview) %></mj-preview>
+    <mj-attributes>
+      <mj-all font-family="<%= e(t.sans) %>" />
+      <mj-text padding="0" color="<%= t.text_secondary %>" font-size="<%= t.body_size %>" line-height="<%= t.body_lh %>" letter-spacing="<%= t.body_track %>" />
+      <mj-section padding="0" />
+      <mj-column padding="0" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="<%= t.canvas %>" width="560px">
+    <mj-section padding="40px 24px 20px">
+      <mj-column>
+        <%!-- The console's lockup, as text: whether the marks may be in this repository is open (D-42). --%>
+        <mj-text color="<%= t.text_primary %>" font-size="17px" font-weight="500" letter-spacing="-0.012em" line-height="1.3">EHOS&#160;&#160;<span style="font-family:<%= e(t.mono) %>;font-size:<%= t.eyebrow_size %>;font-weight:400;letter-spacing:<%= t.eyebrow_track %>;text-transform:uppercase;color:<%= t.text_tertiary %>;"><%= e(m.installation) %></span></mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-wrapper padding="0 12px">
+      <mj-section background-color="<%= t.surface %>" border="1px solid <%= t.border %>" border-radius="<%= t.radius_lg %>" padding="36px 32px 32px">
+        <mj-column>
+          <mj-text font-family="<%= e(t.mono) %>" color="<%= t.text_tertiary %>" font-size="<%= t.eyebrow_size %>" letter-spacing="<%= t.eyebrow_track %>" line-height="1.5" padding="0 0 12px"><span style="text-transform:uppercase;"><%= e(m.label) %></span></mj-text>
+          <mj-text color="<%= t.text_primary %>" font-size="<%= t.h3_size %>" font-weight="500" letter-spacing="<%= t.h3_track %>" line-height="<%= t.h3_lh %>" padding="0 0 16px"><%= e(m.heading) %></mj-text>
+          <%= for paragraph <- m.paragraphs do %>
+          <mj-text padding="0 0 14px"><%= e(paragraph) %></mj-text>
+          <% end %>
+          <mj-button href="<%= e(m.url) %>" align="left" background-color="<%= t.lime %>" color="<%= t.on_accent %>" border-radius="<%= t.radius_sm %>" font-size="15px" font-weight="500" inner-padding="12px 22px" padding="10px 0 24px"><%= e(m.action) %></mj-button>
+          <mj-text color="<%= t.text_tertiary %>" font-size="<%= t.caption_size %>" line-height="<%= t.caption_lh %>" padding="0 0 4px"><%= e(m.link_hint) %></mj-text>
+          <mj-text font-family="<%= e(t.mono) %>" font-size="<%= t.record_size %>" line-height="1.6" padding="0 0 24px"><a href="<%= e(m.url) %>" style="color:<%= t.accent_ink %>;text-decoration:underline;word-break:break-all;"><%= e(m.url) %></a></mj-text>
+          <mj-divider border-width="1px" border-color="<%= t.border %>" padding="0 0 20px" />
+          <%= for line <- m.notice do %>
+          <mj-text color="<%= t.text_secondary %>" font-size="<%= t.caption_size %>" line-height="<%= t.caption_lh %>" padding="0 0 8px"><%= e(line) %></mj-text>
+          <% end %>
+        </mj-column>
+      </mj-section>
+    </mj-wrapper>
+    <mj-section padding="20px 24px 40px">
+      <mj-column>
+        <%= for line <- m.footer do %>
+        <mj-text color="<%= t.text_tertiary %>" font-size="<%= t.caption_size %>" line-height="<%= t.caption_lh %>" padding="0 0 6px"><%= e(line) %></mj-text>
+        <% end %>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

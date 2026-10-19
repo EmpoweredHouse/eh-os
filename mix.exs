@@ -155,6 +155,8 @@ defmodule Ehos.MixProject do
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
+      # D-122: the HTML of EHOS's mail is written in MJML and rendered by mrml, a precompiled NIF.
+      {:mjml, "~> 6.0"},
       {:req, "~> 0.5"},
       # D-80: the people API is rate-limited per principal, in memory on each node.
       {:hammer, "~> 7.5"},
