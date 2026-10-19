@@ -38,7 +38,8 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
           put_in(document, [section, kind], List.duplicate(%{}, per))
         end)
 
-      assert_quick(worst, ~r/are required/)
+      # Refused at an entry for what it lacks, so the read reached the entries.
+      assert_quick(worst, ~r"^/(nodes|relations)/[^:]+: propert(y|ies) .* (is|are) required")
     end
 
     test "one node as large as a node may be, every value in it wrong" do
