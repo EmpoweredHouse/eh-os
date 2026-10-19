@@ -134,7 +134,13 @@ defmodule EhosWeb.ResourcesLive do
       end
 
     socket = assign(socket, :classifying, classifying)
-    {:noreply, if(classifying, do: socket, else: load(socket))}
+
+    cond do
+      classifying -> {:noreply, socket}
+      # #688: a class form not offered, to this person or for this resource, is the list.
+      Map.has_key?(params, "classify") -> {:noreply, push_patch(socket, to: ~p"/resources")}
+      true -> {:noreply, load(socket)}
+    end
   end
 
   @impl true

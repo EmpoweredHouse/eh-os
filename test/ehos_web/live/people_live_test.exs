@@ -59,6 +59,10 @@ defmodule EhosWeb.PeopleLiveTest do
       refute has_element?(view, "#invite-form")
       refute has_element?(view, "#rename-#{named.id}")
       refute has_element?(view, "#disable-#{named.id}")
+
+      # The invitation's address takes a reader to the list's (#688).
+      assert {:error, {:live_redirect, %{to: "/people"}}} =
+               conn |> log_in_person(reader) |> live(~p"/people?new")
     end
 
     test "is refused when the events are sent anyway", %{conn: conn} do

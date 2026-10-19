@@ -182,7 +182,13 @@ defmodule EhosWeb.EnvironmentsLive do
     creating? = Map.has_key?(params, "new") and socket.assigns.types != []
     title = if creating?, do: "New environment", else: "Environments"
     socket = assign(socket, creating?: creating?, page_title: title)
-    {:noreply, if(creating?, do: fresh_form(socket), else: load(socket))}
+
+    cond do
+      creating? -> {:noreply, fresh_form(socket)}
+      # #688: the form's address, for someone offered no type, is the list's.
+      Map.has_key?(params, "new") -> {:noreply, push_patch(socket, to: ~p"/environments")}
+      true -> {:noreply, load(socket)}
+    end
   end
 
   # The form as it first opens, each time it is opened: the templates, and which is the default,

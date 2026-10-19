@@ -97,15 +97,12 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     refute has_element?(view, "#delete-secret-smtp_password")
     refute html =~ @value
 
-    # The form's address shows them the tab.
-    {:ok, view, _html} =
-      live(
-        log_in_person(c.conn, operator),
-        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
-      )
-
-    refute has_element?(view, "#secret-form")
-    assert has_element?(view, "#secret-smtp_password")
+    # The form's address takes them to the tab's (#688).
+    assert {:error, {:live_redirect, %{to: "/applications/taxvision?environment=staging"}}} =
+             live(
+               log_in_person(c.conn, operator),
+               ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+             )
   end
 
   test "an invalid name is said, and nothing is set", c do

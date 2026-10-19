@@ -816,7 +816,22 @@ defmodule EhosWeb.ApplicationLive do
     |> assign(:setting, setting)
     |> assign(:secret_form, empty_secret_form())
     |> assign(:default_form, empty_default_form())
+    |> unoffered(params["set"] && is_nil(setting))
   end
+
+  # #688: a form's address, for someone it is not offered to, is its tab's; unless gathering the
+  # tab already leads elsewhere.
+  defp unoffered(%{redirected: nil, assigns: %{application: application}} = socket, true) do
+    case socket.assigns do
+      %{tab: tab, environment: %{name: name}} when tab not in [:versions, nil] ->
+        push_patch(socket, to: ~p"/applications/#{application.name}?#{[environment: name]}")
+
+      _versions_or_none ->
+        push_patch(socket, to: ~p"/applications/#{application.name}")
+    end
+  end
+
+  defp unoffered(socket, _offered_or_redirected), do: socket
 
   defp open_tab(socket, environment) do
     %{current_scope: scope, application: application} = socket.assigns

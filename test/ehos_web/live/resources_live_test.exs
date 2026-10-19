@@ -73,19 +73,17 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#resources-#{resource.id}-serves", "Not set yet")
       refute has_element?(view, "#resources-#{resource.id}-classify")
 
-      # The form's address shows them the list.
-      {:ok, view, _html} = live(someone(conn), ~p"/resources?#{[classify: resource.name]}")
-      refute has_element?(view, "#classify-form")
-      assert has_element?(view, "#resources-#{resource.id}-serves", "Not set yet")
+      # The form's address takes them to the list's (#688).
+      assert {:error, {:live_redirect, %{to: "/resources"}}} =
+               live(someone(conn), ~p"/resources?#{[classify: resource.name]}")
     end
 
     test "offers no form for a resource whose class is set, or that is not there", %{conn: conn} do
       shared = resource_fixture(name: "shared", serves: :non_production)
 
       for name <- [shared.name, "nothing"] do
-        {:ok, view, _html} = live(conn, ~p"/resources?#{[classify: name]}")
-        refute has_element?(view, "#classify-form")
-        assert has_element?(view, "#resources-#{shared.id}")
+        assert {:error, {:live_redirect, %{to: "/resources"}}} =
+                 live(conn, ~p"/resources?#{[classify: name]}")
       end
     end
 
@@ -302,13 +300,10 @@ defmodule EhosWeb.ResourcesLiveTest do
       refute has_element?(view, "#new-default-resource")
       refute has_element?(view, "#new-application-resource")
 
-      # The forms' addresses show them the page.
+      # The forms' addresses take them to the page's (#688).
       for set <- ["default", "application"] do
-        {:ok, view, _html} =
-          live(someone(conn), ~p"/environments/production?#{[set: set]}")
-
-        refute has_element?(view, "#resource-setting")
-        assert has_element?(view, "#default-resource", "prod-db")
+        assert {:error, {:live_redirect, %{to: "/environments/production"}}} =
+                 live(someone(conn), ~p"/environments/production?#{[set: set]}")
       end
 
       # The list of applications needs ehos.application.register; their bindings here do too.

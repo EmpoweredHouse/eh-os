@@ -249,11 +249,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         {:application, version.application_id, environment.id}
       )
 
-      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments?new")
-
+      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
       refute has_element?(view, "#new-environment")
-      refute has_element?(view, "#environment-form")
-      assert has_element?(view, "#environments")
+
+      # The form's address takes them to the list's (#688).
+      assert {:error, {:live_redirect, %{to: "/environments"}}} =
+               live(log_in_person(conn, person), ~p"/environments?new")
     end
   end
 

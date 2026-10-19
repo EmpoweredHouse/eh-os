@@ -417,7 +417,17 @@ defmodule EhosWeb.EnvironmentLive do
       |> assign(:default_form, to_form(%{}, as: :default))
       |> assign(:override_form, to_form(%{}, as: :override))
 
-    {:noreply, if(setting, do: socket, else: deployed(socket, socket.assigns.environment))}
+    cond do
+      setting ->
+        {:noreply, socket}
+
+      # #688: a form's address, for someone it is not offered to, is the page's.
+      is_binary(params["set"]) ->
+        {:noreply, push_patch(socket, to: ~p"/environments/#{socket.assigns.environment.name}")}
+
+      true ->
+        {:noreply, deployed(socket, socket.assigns.environment)}
+    end
   end
 
   # A form's field, or nil for a crafted request that sends something else where the form's is.
