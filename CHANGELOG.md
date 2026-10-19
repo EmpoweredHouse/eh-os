@@ -39,15 +39,6 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
-- Each PostgreSQL instance's pods reach only their own instance's: `trial`, where candidates'
-  databases live, no longer reaches `shared`'s on 5432 or 8000 (D-108, #523). An upgrade narrows
-  the earlier namespace-wide rule, `ehos-data-same-namespace`, in place. An instance removed from
-  `dataResources.postgres` before this release, or made by hand in the data namespace, gets no
-  rule of its own, so its replicas no longer reach each other: give it one like
-  `ehos-data-same-instance-<name>`.
-
-### Security
-
 - **Breaking:** another application's ephemeral environment is no environment of this one's
   wherever it is named, as it is where environments are listed (D-98, #654): a role binding for an
   application there is refused, by name as a name that is none and by id `not_its_environment`
@@ -56,6 +47,12 @@ GitHub (`docs/releases.md`).
   its secrets, its deployment history, its logs, its sign-in and its people agreements there are
   `not_found`, as for a name that is none, where setting a secret there was 409
   `not_its_environment`.
+- Each PostgreSQL instance's pods reach only their own instance's: `trial`, where candidates'
+  databases live, no longer reaches `shared`'s on 5432 or 8000 (D-108, #523). An upgrade narrows
+  the earlier namespace-wide rule, `ehos-data-same-namespace`, in place. An instance removed from
+  `dataResources.postgres` before this release, or made by hand in the data namespace, gets no
+  rule of its own, so its replicas no longer reach each other: give it one like
+  `ehos-data-same-instance-<name>`.
 
 ## [0.11.0] - 2026-10-19
 
