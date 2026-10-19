@@ -104,20 +104,35 @@ defmodule EhosWeb.CoreComponents do
       <.button navigate={~p"/"}>Home</.button>
 
   One primary action per view. Without a variant a button is secondary: a raised surface with a
-  hairline.
+  hairline. `danger` is a secondary one in the error colour, for what removes something for good,
+  as signing out is in the account menu. With a variant, `class` adds to it, a size say; without
+  one, it is the whole class.
   """
   attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
-  attr :class, :string
-  attr :variant, :string, values: ~w(primary)
+  attr :class, :any, default: nil
+  attr :variant, :string, values: ~w(primary danger)
   slot :inner_block, required: true
 
   def button(%{rest: rest} = assigns) do
-    variants = %{"primary" => "btn-primary", nil => "btn-secondary"}
+    variants = %{
+      "primary" => "btn-primary",
+      # ehos_design's .btn-secondary comes after the utilities in their layer, so its border and
+      # hover are taken over with `!`.
+      "danger" =>
+        "btn-secondary border-error-border! text-error-ink hover:border-error-border! hover:bg-error-soft!",
+      nil => "btn-secondary"
+    }
 
     assigns =
-      assign_new(assigns, :class, fn ->
-        ["btn", Map.fetch!(variants, assigns[:variant])]
-      end)
+      assign(
+        assigns,
+        :class,
+        case {assigns[:variant], assigns.class} do
+          {nil, nil} -> ["btn", "btn-secondary"]
+          {nil, class} -> class
+          {variant, class} -> ["btn", Map.fetch!(variants, variant), class]
+        end
+      )
 
     if rest[:href] || rest[:navigate] || rest[:patch] do
       ~H"""

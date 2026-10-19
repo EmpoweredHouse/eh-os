@@ -44,6 +44,7 @@ defmodule EhosWeb.GitHubAccountsLive do
           <:col :let={{_id, account}} label="">
             <.button
               id={"remove-#{account.id}"}
+              variant="danger"
               phx-click="remove"
               phx-value-id={account.id}
               data-confirm={"Remove #{account.login}? Its runs are then attributed to nobody."}

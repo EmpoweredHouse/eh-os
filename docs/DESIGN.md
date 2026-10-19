@@ -124,7 +124,10 @@ Use the component before writing markup: it already follows the rules.
   page comes back once it is done. Its address says so (`?new`, `?set=…`), so Back and a reload
   keep it, and the page's lists are read again whenever they are shown.
 - **A form in a row with its action**, such as a filter and its button, levels the button with the
-  field: the field's bottom margin is dropped (`[&_.fieldset]:mb-0 [&_.fieldset]:pb-0`).
+  field: the field's margin and padding are dropped (`[&_.fieldset]:mb-0 [&_.fieldset]:py-0`).
+- **A button that removes something for good** (an environment, a template, a secret, a trust) is
+  `variant="danger"`: a secondary button in the error colour, as signing out is in the account
+  menu. One that only undoes a binding, which can be bound again, stays secondary.
 - **Forms** put the label above the field and the action below it. A field is `surface-2` with a
   soft hairline; focus turns the hairline lime and adds the ring.
 - **Density.** 13–14px for interface text, 28px of page padding, 24px between blocks.

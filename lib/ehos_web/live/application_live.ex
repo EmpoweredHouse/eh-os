@@ -491,6 +491,7 @@ defmodule EhosWeb.ApplicationLive do
         <:col :let={secret} :if={@manage?} label="">
           <.button
             id={"delete-secret-#{secret.name}"}
+            variant="danger"
             phx-click="delete_secret"
             phx-value-name={secret.name}
             data-confirm={"Delete #{secret.name} in #{@environment.name}, with every version?"}
@@ -577,6 +578,7 @@ defmodule EhosWeb.ApplicationLive do
           <:col :let={secret} label="">
             <.button
               id={"delete-default-#{template}-#{secret.name}"}
+              variant="danger"
               phx-click="delete_default"
               phx-value-template={template}
               phx-value-name={secret.name}
