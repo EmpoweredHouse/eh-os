@@ -27,20 +27,21 @@ one application at a time, in the dashboard an application may mount.
   contracts: its contexts, contracts, process modules and actors, and the names it publishes facts
   under and subscribes to. Never what its log says about them, which stays in the application with
   its [conformance](../evidence/conformance.md).
-- **When it arrives.** The application's pipeline writes the documents from the commit it builds and
-  submits them with the deployment, beside the image and the [application
-  manifest](../agreement/application-manifest.md). EHOS keeps each once, as it keeps a manifest
-  version, and each deployment names the ones it carried, so a promotion carries them to production,
-  a rotation of secrets to the deployment it makes, and an environment's history says what each
-  deployment declared. EHOS asks no running application for them.
+- **When it arrives.** The application's pipeline writes the documents from the commit it builds
+  and submits them with the deployment, beside the image and the
+  [application manifest](../agreement/application-manifest.md). EHOS keeps each once, as it keeps a
+  manifest version, and each deployment names the ones it carried, so a promotion carries them to
+  production, a rotation of secrets to the deployment it makes, and an environment's history says
+  what each deployment declared. EHOS asks no running application for them.
 - **How EHOS reads them.** Read raw, and bounded before anything reads them, in number, size, depth,
   the length of every list and the keys of every object; refused with its reasons, with the
   deployment, when a document is past a bound, not a domain's, or publishes under a name that is not
-  its application's. A document of another version of the format, such as a future `graph.v2`, is
-  skipped and the deployment goes on, so a newer eh-os-contract never stops one. EHOS keeps only
-  what the format holds as EHOS knows it, dropping what it does not know without refusing it, since
-  the format belongs to eh-os-contract and grows only by addition, and keeps each document once, by
-  a digest it computes itself.
+  its application's. A well-formed document of another version of the format, such as a future
+  `graph.v2`, is skipped and the deployment goes on, so a newer eh-os-contract does not stop one by
+  its version alone; its domains are drawn once the application is deployed again to an EHOS that
+  reads that version. EHOS keeps only what the format holds as EHOS knows it, dropping what it does
+  not know without refusing it, since the format belongs to eh-os-contract and grows only by
+  addition, and keeps each document once, by a digest it computes itself.
 - **The landscape is joined when it is read.** EHOS takes the documents of each application's
   latest `active` deployment in the environment, which stays the one drawn while a later one is
   rolled out and after one fails, and joins them by the names facts are published under, with the
@@ -52,11 +53,11 @@ one application at a time, in the dashboard an application may mount.
   keeps no name that does not begin with its publisher's name and a dot, the reader learns which
   application publishes it, as the subscribing application's own document already says.
 - **What it leaves out, said beside it.** A domain with nothing published or subscribed has no box,
-  and neither has an application with no `active` deployment there. Beside the picture, the
-  console names the applications the reader may see that have no `active` deployment there, those
-  whose `active` deployment sent no documents, those whose documents are of a version this EHOS
-  does not read, and the domains with nothing published or subscribed, so none is mistaken for
-  another.
+  and neither has an application with no `active` deployment there. Beside the picture, the console
+  names the applications the reader may see that have no `active` deployment there, those whose
+  `active` deployment sent no documents, those whose `active` deployment sent documents of a version
+  EHOS did not read, with the version, and the domains with nothing published or subscribed, so none
+  is mistaken for another.
 - **Where it is drawn.** In the console, by the same component that draws a domain in an
   application's own dashboard, so the two pictures never differ; and as a document through EHOS's
   API, for `ehosctl`.
