@@ -5,7 +5,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
   import ExUnit.CaptureLog
   import Ehos.AccountsFixtures
 
-  alias Ehos.Accounts.{Person, PersonNotifier}
+  alias Ehos.Accounts.{Person, PersonNotifier, PersonToken}
 
   @moduletag evidence: "D-36"
 
@@ -30,6 +30,9 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       for part <- [email.subject, email.html_body, email.text_body],
           do: assert(part =~ "taxvision")
 
+      # The words read the same without the HTML, which alone has a button.
+      refute email.text_body =~ "button"
+
       [email.html_body, email.text_body]
     end
 
@@ -44,8 +47,9 @@ defmodule Ehos.Accounts.PersonNotifierTest do
 
       for part <- parts(email) do
         assert part =~ "Anna Nowak (anna@example.com) invited you to taxvision"
-        assert part =~ "within 15 minutes"
+        assert part =~ "within #{PersonToken.magic_link_validity_in_minutes()} minutes"
         assert part =~ "Do not forward it"
+        assert part =~ "#{Ehos.Credentials.issuer()}/people/log-in"
       end
     end
 
@@ -68,7 +72,9 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       assert email.subject == "Your sign-in link for taxvision"
 
       for part <- parts(email) do
-        assert part =~ "This link works once, within 15 minutes"
+        assert part =~
+                 "This link works once, within #{PersonToken.magic_link_validity_in_minutes()} minutes"
+
         assert part =~ "Do not forward it"
       end
     end
@@ -80,8 +86,45 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       assert email.to == [{"", person.email}]
 
       for part <- parts(email) do
-        assert part =~ "This link works once, within 7 days"
+        assert part =~
+                 "This link works once, within #{PersonToken.change_email_validity_in_days()} days"
+
+        # It may reach a stranger when the address was mistyped: it does not say they asked.
+        assert part =~ "Someone who signs in to taxvision asked"
+        refute part =~ "You asked"
       end
+    end
+
+    # The domain builds the page's address from the console's, so nothing checks it against
+    # the routes when EHOS compiles.
+    test "the sign-in page an invitation names is a page of the console" do
+      assert %{route: "/people/log-in", plug: Phoenix.LiveView.Plug} =
+               Phoenix.Router.route_info(EhosWeb.Router, "GET", "/people/log-in", "localhost")
+    end
+
+    test "an inviter's name with markup in it is shown as text", %{person: person} do
+      inviter = %Person{email: "anna@example.com", name: "<b>Anna</b>"}
+
+      assert {:ok, email} =
+               PersonNotifier.deliver_invitation(%{person | confirmed_at: nil}, @url, inviter)
+
+      refute email.html_body =~ "<b>Anna</b>"
+      assert email.html_body =~ "&lt;b&gt;Anna&lt;/b&gt; (anna@example.com) invited you"
+      assert email.text_body =~ "<b>Anna</b> (anna@example.com) invited you"
+    end
+
+    test "a message that cannot be rendered is logged and not sent", %{person: person} do
+      inviter = %Person{email: "anna@example.com", name: "Anna\u0000"}
+
+      log =
+        capture_log(fn ->
+          assert {:error, {:render, _reason}} =
+                   PersonNotifier.deliver_invitation(%{person | confirmed_at: nil}, @url, inviter)
+        end)
+
+      assert log =~ "could not render"
+      refute log =~ person.email
+      refute_received {:email, _}
     end
 
     test "an installation given no name is named by its console's host", %{person: person} do

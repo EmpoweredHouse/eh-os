@@ -17,7 +17,7 @@ works this way is [D-72](adr/0072-the-design-system-is-a-library-ehos-design-kep
 | Fonts, with their licence | `ehos_design`'s `priv/static/ehos_design/fonts/`, served by `EhosWeb.Endpoint` at `/ehos_design/fonts/` | The package |
 | Which version of the package the console uses | `mix.exs`, pinned to the commit of its release tag | Anyone, with the chart's copy below |
 | The page for when EHOS is unavailable, served by the chart beside the console, with the tokens inline | `deploy/charts/ehos/files/unavailable/`, its copy of the tokens kept equal to the package's by a test, since a chart is packaged alone | Whoever raises the package |
-| The emails EHOS sends, with the tokens they use resolved for mail | `lib/ehos/mailer/` (`Ehos.Mailer.Message`, its MJML and text templates, and `Ehos.Mailer.Theme`), the tokens read from `priv/mail/colors_and_type.css`, a copy kept equal to the package's by a test ([D-122](adr/0122-ehos-s-mail-is-written-in-mjml-rendered-by-mrml-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)) | Anyone; the copy by whoever raises the package |
+| The emails EHOS sends, with the tokens they use resolved for mail | `lib/ehos/mailer/` (`Ehos.Mailer.Message`, its MJML and text templates, `Ehos.Mailer.Stylesheet` and `Ehos.Mailer.Theme`), the tokens read from `priv/mail/colors_and_type.css`, a copy kept equal to the package's by a test ([D-122](adr/0122-ehos-s-mail-is-written-in-mjml-rendered-by-mrml-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)) | Anyone; the copy by whoever raises the package |
 | The console's shell around the package: Tailwind's sources, heroicons, daisyUI, LiveView's variants | `assets/css/app.css` | Anyone |
 | Components | `lib/ehos_web/components/core_components.ex`, the shell in `layouts.ex`; the design system's own, such as the listbox, in `ehos_design`'s `EhosDesign.Components` ([D-86](adr/0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md)), their look from the design system's source | Anyone here; the design system's in ehos-tools, their look in Claude Design |
 
@@ -133,9 +133,10 @@ The rules above hold, with these for mail:
   heading, the text, one lime button, the link written out under it, a hairline, what the reader
   must know of the link, and a footer saying who sent it. A new message is new words for this
   layout, not new markup.
-- **Light theme only.** `canvas`, `surface-3` for the panel, `border-soft` laid over the canvas as a
-  solid colour, `text-primary`, `-secondary` and `-tertiary`, `accent-ink` for the written-out link,
-  and `lime` with `on-accent` for the button. Mail programs that darken messages do it themselves.
+- **Light theme only.** `canvas`, `surface-3` for the panel, `border-soft` as a solid colour (laid
+  over the canvas for the panel's border, over the panel for the divider inside it),
+  `text-primary`, `-secondary` and `-tertiary`, `accent-ink` for the written-out link, and `lime`
+  with `on-accent` for the button. Mail programs that darken messages do it themselves.
 - **No remote content.** No image, font, stylesheet or tracking pixel; the wordmark is text. The
   only address in the HTML is the link, and a test holds that.
 - **Every message has a plain-text part** with the same words and the same link, rendered from the
@@ -145,8 +146,9 @@ The rules above hold, with these for mail:
 - **The brand's families come first in the stacks.** Albert Sans and JetBrains Mono are named first,
   as the tokens give them, and shown only where the reader has them installed; the system font next
   in the stack stands in for them elsewhere. The weights stay 400 and 500.
-- **The words are whole sentences**, one function per message in `Ehos.Accounts.PersonNotifier`, so a
-  translation can take them over. They are English for now.
+- **The words are whole sentences** that read the same with and without the button, one function
+  per message in `Ehos.Accounts.PersonNotifier`, so a translation can take them over. They are
+  English for now.
 
 To see a message, send it in development and open `/dev/mailbox`.
 

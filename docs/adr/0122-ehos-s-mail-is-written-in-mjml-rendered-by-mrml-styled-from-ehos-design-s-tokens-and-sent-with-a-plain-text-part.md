@@ -62,15 +62,22 @@ waits for Emil.
   every value HTML-escaped, then rendered by `Mjml.to_html/2` with no default fonts, so the output
   names no other origin.
 - Each message's words are data handed to the layout, one place per message
-  (`Ehos.Accounts.PersonNotifier`), in whole sentences with named bindings, so a `gettext` call can
-  replace each literal later. The same data renders the text part, so the two parts say the same
-  thing.
+  (`Ehos.Accounts.PersonNotifier`), in whole sentences that read the same with and without the
+  button, so a `gettext` call can replace each literal later. The same data renders the text part,
+  so the two parts say the same thing; only the line offering the link written out under the
+  button is the HTML's alone.
+- A message mrml cannot render, as one with a control character in a value, is an error the
+  caller sees and the log records, as a relay's refusal is (D-36), not a crash.
 - The tokens come from a copy of `ehos_design`'s `priv/css/colors_and_type.css` in
-  `priv/mail/`, read when EHOS compiles (`Ehos.Mailer.Theme`): the light theme's colours, the
-  brand's lime and its ink, the type stacks, sizes and tracking, the radii. A hairline given as
-  `rgba` is laid over the surface beneath it into a solid colour, which Outlook needs. A test holds
-  the copy equal to the package's file, as the chart's copy for the page shown when EHOS is
-  unavailable is held. The light theme only: mail programs that darken messages do so themselves.
+  `priv/mail/`, resolved when EHOS compiles (`Ehos.Mailer.Stylesheet`, `Ehos.Mailer.Theme`), so a
+  stylesheet it cannot read fails the build rather than a message: the light theme's colours, the
+  brand's lime and its ink, the type stacks, sizes and tracking, the radii. The translucent
+  hairline becomes two solid colours, which Outlook needs: the panel's border laid over the
+  canvas, and the divider inside the panel laid over its surface. A test holds the copy equal to
+  the package's file, as the chart's copy for the page shown when EHOS is unavailable is held. EHOS
+  could read the package's file from its dependencies instead; the copy is kept so that a raised
+  `ehos_design` changes the mail only when someone replaces the copy, and so looks at a message
+  again. The light theme only: mail programs that darken messages do so themselves.
 - Every message is multipart: `html_body` and `text_body` through Swoosh, sent by `Ehos.Mailer`
   as D-36 says.
 
@@ -82,8 +89,9 @@ waits for Emil.
   fails a test until the mail's copy is replaced, as it already does for the chart.
 - Good, because a message opened offline is complete, and opening it tells nobody anything.
 - Bad, because the HTML comes from native code. A precompiled NIF runs in EHOS's VM, and a crash
-  in it would take the node down. Mitigation: mrml is Rust, and its errors return as
-  `{:error, message}`; the input is EHOS's own layout with escaped values, not a person's markup.
+  in it would take the node down. Mitigation: mrml is Rust, and what it cannot render it returns
+  as `{:error, message}`, which the notifier logs and returns; the input is EHOS's own layout with
+  escaped values, not a person's markup.
 - Bad, because `rustler_precompiled` downloads the NIF from the package's GitHub releases when
   EHOS compiles. Mitigation: the package carries the SHA-256 of every artefact and refuses one
   that differs; the image's targets, `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`
@@ -92,18 +100,26 @@ waits for Emil.
 - Bad, because mrml reimplements MJML and may lag the JavaScript original. What EHOS uses (a
   section, a column, text, a button, a divider) is MJML's oldest core.
 - Bad, because the copy of the tokens is one more file to replace when `ehos_design` is raised;
-  the failing test says which.
+  the failing test says which, and a file the reader cannot resolve fails compilation.
+- Bad, because the NIF is downloaded from GitHub whenever EHOS compiles without it, in CI and in
+  the image's build. `lazy_html`'s NIF is fetched the same way for the tests already, and CI runs
+  on GitHub.
 - Neutral: the mail does not use the brand's fonts. Albert Sans and JetBrains Mono are named first
   in the stacks the tokens give, so a reader who has them installed sees them, and everyone else
   gets the system font the stack names next.
 
 ### Confirmation
 
-- `test/ehos/mailer/message_test.exs`: each of the three messages renders an HTML part and a text
-  part, each carrying the link; the HTML names no other origin, no image and no stylesheet; a
-  person's name with markup in it is escaped.
-- `test/ehos/mailer/theme_test.exs`: the mail's copy of the tokens is `ehos_design`'s file, and the
-  values the layout uses are the light theme's.
+- `test/ehos/accounts/person_notifier_test.exs`: each of the three messages has an HTML part and
+  a text part, each carrying the link and the installation's name; the text part never mentions
+  the button; the stated lifetimes are `Ehos.Accounts.PersonToken`'s; an inviter's name with
+  markup in it shows as text; a message that cannot be rendered is logged and not sent.
+- `test/ehos/mailer/message_test.exs`: the layout puts every line in both parts; the HTML links
+  only to the message's link and names no image, stylesheet or other origin; it uses the light
+  theme's tokens inline; any value with markup in it is escaped.
+- `test/ehos/mailer/theme_test.exs`: the mail's copy of the tokens is `ehos_design`'s file, the
+  values the layout uses are the light theme's, and a stylesheet missing what the mail uses is
+  refused.
 - Reviewed by eye in the development mailbox, `/dev/mailbox`.
 
 ## Pros and cons of the options
