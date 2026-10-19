@@ -486,7 +486,7 @@ defmodule EhosWeb.ApplicationLive do
         for={@form}
         id="secret-form"
         phx-submit="set_secret"
-        class="flex flex-wrap items-end gap-3"
+        class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
       >
         <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
@@ -547,7 +547,7 @@ defmodule EhosWeb.ApplicationLive do
         for={@form}
         id="default-form"
         phx-submit="set_default"
-        class="flex flex-wrap items-end gap-3"
+        class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:pb-0"
       >
         <.input
           field={@form[:template]}
