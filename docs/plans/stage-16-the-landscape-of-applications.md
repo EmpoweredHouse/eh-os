@@ -13,7 +13,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 19 October 2026 | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/14); [#674](https://github.com/EmpoweredHouse/eh-os/issues/674) |
 | 1 · EHOS's copy of the format, and the drawing package | ☑ merged on 19 October 2026 (`a862f33c`) | [#691](https://github.com/EmpoweredHouse/eh-os/issues/691); PR #695; follow-ups #701, EmpoweredHouse/eh-os-contract#377 |
-| 2 · Reading a graph document | ☐ | |
+| 2 · Reading a graph document | ◐ started on 19 October 2026 | [#702](https://github.com/EmpoweredHouse/eh-os/issues/702) |
 | 3 · Keeping the documents with a deployment | ☐ | |
 | 4 · The documents arrive with a deployment | ☐ | |
 | 5 · Reading a landscape | ☐ | |
@@ -123,15 +123,20 @@ with #674 under it. Ends with it on `main`.
 
 ### 2 · Reading a graph document
 
-- One module that takes a document's bytes and returns what EHOS keeps, or the reasons it refuses,
-  or a skipped version: a decoder given its bounds before it reads (size, depth, list lengths, keys
-  per object), then no NUL, the `schema`'s form, for version 1 the kind and the publisher rules, the
-  keys, kinds and values the copy does not know dropped, the rest validated against the copy, and
-  the digest over the canonical form. The bounds' numbers are decided on the issue, with the worst
-  document they let through timed.
+- `Ehos.Landscape.Document.read/2` (name settled on the issue): an application's name and one
+  document's bytes in; what EHOS keeps and its digest, the number of a version it skips, or the
+  reasons it refuses, out. It touches no table and no deployment.
+- In order: at most a size in bytes, decoded, then bounded in depth, list lengths and keys per
+  object before anything else reads it; no NUL; a `schema` of the form `eh_os_contract.graph.v<n>`,
+  `<n>` from 1 to 9999 with no leading zero, another version skipped; for version 1, a domain's;
+  the publisher rules (only the domain named as the application publishes, under names that begin
+  with the application's name and a dot); keys, kinds and values the copy of the schema does not
+  know dropped, a node or relation with one dropped with it; the rest validated against the copy;
+  the digest over the canonical form of what is kept (JCS, as a manifest's).
 - Tests: each refusal and the skip from D-123's Confirmation, `my` under `my-shop.…` among them;
-  eh-os-contract's fixtures read and kept; an unknown key dropped at every level.
-- Depends on step 1. Pure: it touches no deployment.
+  eh-os-contract's fixture domains kept as they are; an unknown key, kind and value dropped; the
+  worst document the bounds let through, timed.
+- Depends on step 1. Ends with the module merged, nothing calling it yet.
 
 ### 3 · Keeping the documents with a deployment
 
