@@ -9,6 +9,17 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Security
+
+- **Breaking:** another application's ephemeral environment is no environment of this one's
+  wherever it is named, as it is where environments are listed (D-98, #654): a role binding for an
+  application there is refused, by name as a name that is none and by id `not_its_environment`
+  (409), and the upgrade removes any made before, each recorded as EHOS's own
+  `role_binding.unbind`; binding the application's resource there is `not_its_environment` (409);
+  its secrets, its deployment history, its logs, its sign-in and its people agreements there are
+  `not_found`, as for a name that is none, where setting a secret there was 409
+  `not_its_environment`.
+
 ## [0.11.0] - 2026-10-19
 
 ### Changed
@@ -92,14 +103,6 @@ GitHub (`docs/releases.md`).
   `dataResources.postgres` before this release, or made by hand in the data namespace, gets no
   rule of its own, so its replicas no longer reach each other: give it one like
   `ehos-data-same-instance-<name>`.
-- **Breaking:** another application's ephemeral environment is no environment of this one's
-  wherever it is named, as it is where environments are listed (D-98, #654): a role binding for an
-  application there is refused, by name as a name that is none and by id `not_its_environment`
-  (409), and the upgrade removes any made before, each recorded as EHOS's own
-  `role_binding.unbind`; binding the application's resource there is `not_its_environment` (409);
-  its secrets, its deployment history, its logs, its sign-in and its people agreements there are
-  `not_found`, as for a name that is none, where setting a secret there was 409
-  `not_its_environment`.
 - **Breaking:** a pull request's pipeline credential reaches only that pull request's ephemeral
   environment, `<application>-pr-<number>`, not every preview of its application: another
   environment is `not_found` to it, and it makes no environment of another name
