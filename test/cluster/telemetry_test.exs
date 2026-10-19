@@ -492,17 +492,25 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert status != 0
     assert refused =~ "ValidatingAdmissionPolicy 'ehos-environment-labels'"
 
-    # #652: the component label too, which the stop step before a removal waits on: taken off a
-    # running pod, its ReplicaSet would let it go, and the removal would not wait for it.
+    # #652: the component that marks a workload's pod too, by which the stop step before a
+    # removal finds them: taken off a running pod, its ReplicaSet would let it go, and the removal
+    # would not wait for it.
+    workload =
+      writer!(
+        env_namespace,
+        "true",
+        Map.put(operator_labels("telemetry-test"), "app.kubernetes.io/component", "workload"),
+        dir
+      )
+
     {refused, status} =
       kubectl([
         "-n",
         env_namespace,
         "label",
         "pod",
-        pod,
-        "--overwrite",
-        "app.kubernetes.io/component=something-else",
+        workload,
+        "app.kubernetes.io/component-",
         "--dry-run=server"
       ])
 
@@ -527,10 +535,11 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert status != 0
     assert refused =~ "ValidatingAdmissionPolicy 'ehos-environment-labels'"
 
-    # A chart's own app.kubernetes.io/managed-by is not the operator's, and passes.
+    # A chart's own app.kubernetes.io/managed-by and component are not the operator's, and pass.
     helm =
       put_in(template, ["spec", "template", "metadata", "labels"], %{
         "app.kubernetes.io/managed-by" => "Helm",
+        "app.kubernetes.io/component" => "primary",
         "x" => "y"
       })
 

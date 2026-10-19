@@ -64,6 +64,14 @@ defmodule Ehos.Operator.Kube.Client do
     patch |> K8s.Client.patch(:merge) |> run(conn)
   end
 
+  @impl true
+  def apply_status(conn, object) do
+    case Bonny.Resource.apply_status(object, conn) do
+      {:ok, _applied} -> :ok
+      {:error, error} -> {:error, error}
+    end
+  end
+
   defp path(nil, name), do: [name: name]
   defp path(namespace, name), do: [namespace: namespace, name: name]
 

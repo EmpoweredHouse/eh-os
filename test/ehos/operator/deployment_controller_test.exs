@@ -76,6 +76,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       :ok
     end)
 
+    stub(KubeMock, :apply_status, fn _conn, object ->
+      send(test, {:status_applied, object["metadata"]["name"], object["status"]})
+      :ok
+    end)
+
     put(cluster, Environment.namespace("production"))
     %{cluster: cluster}
   end
@@ -1555,16 +1560,27 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       grants = Binding.job_name(@binding, settings())
       assert fetch(cluster, "Job", "ehos-env-production", grants)
 
-      ExUnit.CaptureLog.capture_log(fn ->
-        result = run(:reconcile, deployment(deleting: true) |> reclaiming())
-        send(self(), {:result, result})
-      end)
+      # One an earlier image or pull credential started, under another name.
+      put(cluster, %{
+        "apiVersion" => "batch/v1",
+        "kind" => "Job",
+        "metadata" => %{
+          "name" => "ehos-grants-ledger-earlier",
+          "namespace" => "ehos-env-production",
+          "labels" => Binding.labels(@binding)
+        }
+      })
 
-      assert_received {:result, result}
+      reclaim_pass()
       refute fetch(cluster, "Job", "ehos-env-production", grants)
+      refute fetch(cluster, "Job", "ehos-env-production", "ehos-grants-ledger-earlier")
+
+      # Written to the object by the pass itself: a removal's pipeline is halted before bonny's
+      # own status step.
+      assert_received {:status_applied, "ledger-production", status}
 
       assert %{"status" => "False", "reason" => "Stopping", "message" => message} =
-               Enum.find(status(result)["conditions"], &(&1["type"] == "Removed"))
+               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
 
       assert message =~ "is stopping before its data is dropped"
     end
