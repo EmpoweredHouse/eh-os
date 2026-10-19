@@ -133,6 +133,21 @@ defmodule EhosWeb.ApplicationsLiveTest do
     assert has_element?(view, "#manifest-refusals li", "Choose a manifest to upload.")
   end
 
+  # D-39: a browser holds back a submit while a file waits, but a crafted one is answered.
+  test "a submit sent while a refused file is held asks for a manifest", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/applications?new")
+
+    view
+    |> file_input("#manifest-upload", :manifest, [
+      %{name: "manifest.txt", content: "{}", type: "text/plain"}
+    ])
+    |> render_upload("manifest.txt")
+
+    render_submit(view, "upload", %{})
+
+    assert has_element?(view, "#manifest-refusals li", "Choose a manifest to upload.")
+  end
+
   test "submitting without a file asks for one", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/applications?new")
 

@@ -65,6 +65,15 @@ defmodule EhosWeb.MyRolesLiveTest do
     # The list opens the form in the page's place, and shows again once it creates.
     view |> element("#new-agent") |> render_click()
     refute has_element?(view, "#my-agents")
+    refute has_element?(view, "#my-bindings")
+    refute has_element?(view, "#my-github-accounts")
+
+    # Left without creating, the page reads its lists again.
+    view |> element("#back-to-my-roles") |> render_click()
+    assert_patch(view, ~p"/me")
+    assert has_element?(view, "#my-bindings")
+
+    view |> element("#new-agent") |> render_click()
     view |> form("#agent-form", agent: %{name: "month-closer"}) |> render_submit()
 
     assert_patch(view, ~p"/me")

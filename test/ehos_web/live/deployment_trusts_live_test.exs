@@ -114,6 +114,23 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     assert has_element?(view, "#trust-#{trust.id}")
   end
 
+  # D-39: an event for the list, sent while the form stands in its place, is answered.
+  test "a removal sent while the form is open is answered", c do
+    {:ok, trust} =
+      DeploymentIdentities.trust(Scope.for_person(c.administrator), c.application.name, %{
+        @trust
+        | "refs" => ["refs/heads/main"]
+      })
+
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.administrator), path(c.application) <> "?new")
+
+    render_click(view, "untrust", %{"id" => trust.id})
+
+    assert has_element?(view, "#flash-info", "is no longer trusted")
+    assert has_element?(view, "#trust-form")
+  end
+
   # The list is not rendered while the form is open, so what was streamed to it then is gone.
   test "lists the trusts again when the form is left", c do
     {:ok, trust} =

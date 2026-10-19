@@ -124,10 +124,17 @@ defmodule EhosWeb.ApplicationsLive do
   # Sobelow's traversal warning does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   def handle_event("upload", _params, socket) do
+    # D-39: a browser holds a submit back while a file waits; a crafted one is asked for a file.
     documents =
-      consume_uploaded_entries(socket, :manifest, fn %{path: path}, _entry ->
-        {:ok, File.read!(path)}
-      end)
+      case uploaded_entries(socket, :manifest) do
+        {_completed, [_waiting | _]} ->
+          []
+
+        {_completed, []} ->
+          consume_uploaded_entries(socket, :manifest, fn %{path: path}, _entry ->
+            {:ok, File.read!(path)}
+          end)
+      end
 
     case documents do
       [] -> {:noreply, assign(socket, :refusals, ["Choose a manifest to upload."])}

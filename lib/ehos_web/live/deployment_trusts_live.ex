@@ -5,11 +5,12 @@ defmodule EhosWeb.DeploymentTrustsLive do
   candidates to its ephemeral environments, on behalf of the person whose GitHub account started
   the run, and for which refs.
 
-  The form opens at `?new`, in the list's place. The page opens to whoever holds `ehos.role_binding.manage` or `ehos.application.deploy` within
+  The page opens to whoever holds `ehos.role_binding.manage` or `ehos.application.deploy` within
   the application; the list is for holders of either at the application itself, and setting and
   removing a trust for holders of both, as `Ehos.DeploymentIdentities` checks and records each, as
-  the API does. The form warns, before a trust is set, when it accepts pull requests or tags, and
-  when it accepts pull requests beside an unprotected branch or tag (D-121).
+  the API does. The form, at `?new` in the list's place, warns, before a trust is set, when it
+  accepts pull requests or tags, and when it accepts pull requests beside an unprotected branch or
+  tag (D-121).
   """
 
   use EhosWeb, :live_view
@@ -221,8 +222,9 @@ defmodule EhosWeb.DeploymentTrustsLive do
          |> assign(:form, to_form(%{changeset | params: params}, as: :trust, action: :insert))
          |> assign(:warnings, DeploymentIdentity.warnings(changeset))}
 
+      # The form stays, for the reason to be read beside it; the list is read when it is shown.
       {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, said(reason, :trust)) |> load()}
+        {:noreply, put_flash(socket, :error, said(reason, :trust))}
     end
   end
 

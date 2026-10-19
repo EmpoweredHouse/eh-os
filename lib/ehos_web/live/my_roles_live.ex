@@ -111,9 +111,8 @@ defmodule EhosWeb.MyRolesLive do
     {:ok,
      socket
      |> assign(:creating_agent?, false)
-     # Defined empty, so an event sent while the form is open finds them.
-     |> stream(:bindings, [], dom_id: &"my-bindings-#{&1.binding.id}")
-     |> stream(:agents, [], dom_id: &"my-agents-#{&1.id}")}
+     |> stream_configure(:bindings, dom_id: &"my-bindings-#{&1.binding.id}")
+     |> stream_configure(:agents, dom_id: &"my-agents-#{&1.id}")}
   end
 
   # `?new` opens a new agent's form in place of the lists, afresh each time. The lists are read
