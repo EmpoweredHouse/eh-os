@@ -1,6 +1,7 @@
 defmodule Ehos.Landscape.DocumentTest do
   # D-123's Confirmation, for what reads one document (#702): what is refused, what is skipped,
-  # what is dropped, what is kept and by which digest, and how long the worst document takes.
+  # what is dropped, and what is kept and by which digest. How long the worst document takes is
+  # `Ehos.Landscape.DocumentBoundsTest`'s (#713).
   use ExUnit.Case, async: true
 
   alias Ehos.Landscape.Document

@@ -7,6 +7,9 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
 
   alias Ehos.Landscape.Document
 
+  # The longest a read of the worst document may take, alone.
+  @bound_ms 500
+
   @fixtures Path.join(Mix.Project.deps_paths()[:eh_os_contract_graph], "test/fixtures")
 
   defp fixture(name), do: @fixtures |> Path.join("domain.#{name}.json") |> File.read!()
@@ -88,8 +91,12 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
         |> update_in(["nodes", "external"], &(externals ++ &1))
 
       bytes = Jason.encode!(document)
-      {microseconds, _result} = fastest(bytes)
-      assert microseconds < 500_000, "took #{div(microseconds, 1000)} ms"
+      assert byte_size(bytes) <= Document.max_bytes()
+
+      # Kept, with what names the dropped node dropped too.
+      {microseconds, result} = fastest(bytes)
+      assert {:ok, _read} = result
+      assert_within(microseconds)
     end
 
     test "one long key over many values, refused at a bound" do
@@ -108,8 +115,11 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
     {microseconds, result} = fastest(bytes)
 
     assert {:error, [_ | _]} = result
-    assert microseconds < 500_000, "took #{div(microseconds, 1000)} ms"
+    assert_within(microseconds)
   end
+
+  defp assert_within(microseconds),
+    do: assert(microseconds < @bound_ms * 1000, "took #{div(microseconds, 1000)} ms")
 
   # The fastest of three reads of `bytes`, with what it returned.
   defp fastest(bytes) do
