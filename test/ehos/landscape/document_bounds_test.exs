@@ -10,6 +10,9 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
   # The longest a read of the worst document may take, alone.
   @bound_ms 500
 
+  # A refusal of a field's value, which only validation gives: not a bound's refusal at a field.
+  @wrong_field ~r"/fields/\d+/\w+: value is not of type"
+
   @fixtures Path.join(Mix.Project.deps_paths()[:eh_os_contract_graph], "test/fixtures")
 
   defp fixture(name), do: @fixtures |> Path.join("domain.#{name}.json") |> File.read!()
@@ -35,16 +38,21 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
           put_in(document, [section, kind], List.duplicate(%{}, per))
         end)
 
-      assert_quick(worst)
+      assert_quick(worst, ~r/are required/)
     end
 
     test "one node as large as a node may be, every value in it wrong" do
       rehmed = decoded("rehmed")
       [entity] = rehmed["nodes"]["entity"]
       field = %{"name" => 1, "label" => 1, "required" => 1, "type" => "id"}
-      fields = List.duplicate(field, Document.max_entry_values() - 10)
+      # A field holds five values: as many fields as the node's bound lets through, not more,
+      # which the bound would refuse before anything is validated.
+      fields = List.duplicate(field, div(Document.max_entry_values(), 5) - 10)
 
-      assert_quick(put_in(rehmed, ["nodes", "entity"], [Map.put(entity, "fields", fields)]))
+      assert_quick(
+        put_in(rehmed, ["nodes", "entity"], [Map.put(entity, "fields", fields)]),
+        @wrong_field
+      )
     end
 
     test "as many nodes as fit, each wrong" do
@@ -59,7 +67,8 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
         for i <- 1..min(fit, div(Document.max_values() - 1000, 5)),
             do: Map.merge(one, %{"id" => "entity:#{i}"})
 
-      assert_quick(put_in(rehmed, ["nodes", "entity"], entities))
+      # Refused for its fields' values, so the read reached validating them.
+      assert_quick(put_in(rehmed, ["nodes", "entity"], entities), @wrong_field)
     end
 
     test "one node of many numbers, refused at the node's bound" do
@@ -110,13 +119,18 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
     end
   end
 
-  defp assert_quick(document) do
+  # A refusal, in time; with `expected`, one reason matches it, so the read went as far as that.
+  defp assert_quick(document, expected \\ nil) do
     bytes = if is_binary(document), do: document, else: Jason.encode!(document)
     assert byte_size(bytes) <= Document.max_bytes()
 
     {microseconds, result} = fastest(bytes)
 
-    assert {:error, [_ | _]} = result
+    assert {:error, [_ | _] = reasons} = result
+
+    if expected,
+      do: assert(Enum.any?(reasons, &(&1 =~ expected)), "no reason matches: #{inspect(reasons)}")
+
     assert_within(microseconds)
   end
 
