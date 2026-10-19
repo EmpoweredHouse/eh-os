@@ -32,6 +32,8 @@ GitHub (`docs/releases.md`).
 ### Fixed
 
 - **Promote to <environment>** no longer breaks over two lines in its candidate's row.
+- A promotion's review breaks the digest **In force now** as it does its manifest's, instead of
+  running past the panel.
 - The **Read** and **Follow** buttons on a logs page, **Extend** on an ephemeral environment's
   page and **Refuse** on a promotion's review sit level with the fields beside them instead of
   below them.

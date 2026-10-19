@@ -254,7 +254,12 @@ defmodule EhosWeb.PromotionsLive do
       </.list>
 
       <.list :if={@review.there?}>
-        <:item title="In force now">{@review.in_force || "none"}</:item>
+        <:item title="In force now">
+          <span :if={@review.in_force} id="review-in-force" class="font-mono text-xs break-all">
+            {@review.in_force}
+          </span>
+          <span :if={is_nil(@review.in_force)} id="review-in-force">none</span>
+        </:item>
         <:item title="Capabilities added">
           <.capability_list
             names={@review.diff.capabilities_added}
