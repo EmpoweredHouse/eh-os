@@ -18,6 +18,7 @@ defmodule EhosWeb.PromotionsLiveTest do
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
+  alias Ehos.Promotions
   alias Ehos.Promotions.Promotion
   alias Ehos.Repo
 
@@ -26,6 +27,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @later "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
 
   setup :verify_on_exit!
 
@@ -89,6 +91,66 @@ defmodule EhosWeb.PromotionsLiveTest do
     Repo.one!(from p in Promotion, where: p.state == :requested)
   end
 
+  # #696: a candidate whose capability another kind of principal may use, against v2 in force.
+  defp regranted(c) do
+    manifest =
+      File.read!(@v2)
+      |> Jason.decode!()
+      |> put_in(["offers", "capabilities", Access.at(0), "principals"], ["agent", "human"])
+      |> Jason.encode!()
+
+    {:ok, candidate} =
+      Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, manifest)
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+    {:ok, promotion} =
+      Promotions.request(Scope.for_person(c.developer), "ledger", candidate.id, c.production.name)
+
+    promotion
+  end
+
+  defp reviewed(c, promotion) do
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.owner)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    view
+  end
+
+  test "what changes in grants is told while it waits and once approved, in tense", c do
+    promotion = regranted(c)
+
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#grants-changed[data-state=requested] [data-tense=present]")
+    assert has_element?(view, "#register-needed")
+
+    bind_role(
+      c.owner,
+      "ehos.registrar",
+      {:application, promotion.application_id, c.production.id}
+    )
+
+    view = reviewed(c, promotion)
+    refute has_element?(view, "#register-needed")
+
+    view |> element("#approve") |> render_click()
+    assert %Promotion{state: :approved} = Repo.reload!(promotion)
+    assert has_element?(view, "#grants-changed[data-state=approved] [data-tense=past]")
+  end
+
+  test "what would have changed in grants is not told as a change once refused", c do
+    promotion = regranted(c)
+
+    view = reviewed(c, promotion)
+    view |> form("#refuse-form", refusal: %{reason: "not this one"}) |> render_submit()
+
+    assert %Promotion{state: :refused} = Repo.reload!(promotion)
+    assert has_element?(view, "#not-applied[data-state=refused]")
+    refute has_element?(view, "#grants-changed")
+  end
+
   test "a developer promotes a candidate, and the owner approves it from what waits", c do
     promotion = promoted(c, c.conn)
 
@@ -102,7 +164,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert has_element?(view, "#promotion-review")
     assert has_element?(view, "#not-verified")
-    assert has_element?(view, "#authority-unchanged")
+    assert has_element?(view, "#authority-unchanged[data-state=requested] [data-tense=present]")
     assert view |> element("#review-image") |> render() =~ c.candidate.image_digest
 
     view |> element("#approve") |> render_click()
@@ -111,7 +173,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute has_element?(view, "#approve")
 
     # #689: once approved, it says in the past what it changed, beside what was in force then.
-    assert has_element?(view, "#authority-unchanged", "so it changed no")
+    assert has_element?(view, "#authority-unchanged[data-state=approved] [data-tense=past]")
     assert has_element?(view, "#review-in-force-asked")
   end
 
@@ -139,7 +201,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert %Promotion{state: :refused, reason: "not before the audit"} = Repo.reload!(promotion)
 
     # #689: a refused one changed nothing, and needs no one's register right.
-    assert has_element?(view, "#not-applied")
+    assert has_element?(view, "#not-applied[data-state=refused]")
     refute has_element?(view, "#authority-unchanged")
     refute has_element?(view, "#register-needed")
   end
