@@ -679,8 +679,9 @@ defmodule Ehos.Promotions do
   - `promotion`, with its application, environments and candidate;
   - `in_force`, the digest of the version in force in production now, and `changed`, whether it
     is no longer the one at the request, which refuses the approval;
-  - `authority`, `"unchanged"` or `"changed"` against it, with `diff` and `described` as an
-    activation's review shows them, and `register`, whether approving also needs
+  - `authority`, `"unchanged"` or `"changed"` against it, or, once the promotion is decided,
+    against the version in force when it was asked for (`in_force_digest`), with `diff` and
+    `described` as an activation's review shows them, and `register`, whether approving also needs
     `ehos.application.register` there and whether the reader holds it (P-6);
   - `refusals`, why production's deployment would be refused today, but for authority;
   - `four_eyes`, the installation's setting, and `self`, whether the reader deployed the candidate
@@ -773,10 +774,13 @@ defmodule Ehos.Promotions do
     application = promotion.application
     environment = promotion.environment
     in_force = Applications.version_in_force(application, environment)
-    from = in_force && ManifestVersion.authority(in_force)
-    to = ManifestVersion.authority(promotion.manifest_version)
-    authority = Applications.authority_change(in_force, promotion.authority_digest)
     requested? = promotion.state == :requested
+    # #689: what a decision changes is told against the version in force when it was asked for;
+    # once approved, the one in force now is the promoted version itself.
+    asked = if requested?, do: in_force, else: in_force_when_asked(promotion)
+    from = asked && ManifestVersion.authority(asked)
+    to = ManifestVersion.authority(promotion.manifest_version)
+    authority = Applications.authority_change(asked, promotion.authority_digest)
 
     refusals =
       if requested? do
@@ -792,8 +796,9 @@ defmodule Ehos.Promotions do
       authority: authority,
       diff: Applications.diff(from, to),
       described: Applications.described_diff(from, to),
+      # Whether approving needs it: false once the promotion is decided.
       register: %{
-        needed: authority == "changed",
+        needed: requested? and authority == "changed",
         held: Authority.allowed?(person, @register, at)
       },
       refusals: refusals,
@@ -801,6 +806,11 @@ defmodule Ehos.Promotions do
       requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at))
     }
   end
+
+  defp in_force_when_asked(%Promotion{in_force_digest: nil}), do: nil
+
+  defp in_force_when_asked(%Promotion{in_force_digest: digest, application: application}),
+    do: Applications.get_version_by_digest(application, digest)
 
   # Whether an approval by the reader would be taken today, as `approved/4` decides it: the
   # button is offered only then.

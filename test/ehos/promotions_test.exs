@@ -372,6 +372,17 @@ defmodule Ehos.PromotionsTest do
       assert state(c.promotion) == :requested
     end
 
+    # #689: refused once production moved on, it is told against the version at its request.
+    test "once decided, is reviewed against the version in force when it was asked for", c do
+      {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
+      assert {:ok, _} = Promotions.refuse(c.owner, c.promotion.id, "production moved on")
+
+      assert {:ok, review} = Promotions.review(c.owner, c.promotion.id)
+      assert review.in_force == first_version(c).digest
+      assert review.authority == "unchanged"
+      refute review.register.needed
+    end
+
     test "is refused when what is in force in production changed since the request", c do
       {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
 
@@ -455,6 +466,60 @@ defmodule Ehos.PromotionsTest do
 
       assert [%Promotion{}] = Promotions.waiting(c.owner)
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+    end
+
+    # #689: once approved, the version in force is the promoted one; the review still says what
+    # approving it changed, against the version in force when it was asked for.
+    test "is reviewed, once approved, against what was in force when it was asked for", c do
+      bind_role(
+        c.owner_person,
+        "ehos.registrar",
+        {:application, c.application.id, c.production.id}
+      )
+
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+
+      assert {:ok, review} = Promotions.review(c.owner, c.promotion.id)
+      assert review.in_force == c.promotion.manifest_digest
+      assert review.authority == "changed"
+      assert review.described.capabilities != []
+      assert review.diff.capabilities_added != []
+    end
+  end
+
+  describe "a decided promotion's review" do
+    # #689: production had a version of its own when it was asked for, which the review keeps
+    # telling against once the promoted one is in force.
+    test "says what approving it changed, against the version in force at the request", c do
+      smaller =
+        File.read!(@v2) |> Jason.decode!() |> update_in(["offers", "roles"], &Enum.drop(&1, -1))
+
+      {:ok, before, _} = Applications.submit_manifest(c.admin, Jason.encode!(smaller))
+      {:ok, _} = Applications.activate(c.admin, before, c.production)
+      promotion = requested!(c)
+
+      bind_role(
+        c.owner_person,
+        "ehos.registrar",
+        {:application, c.application.id, c.production.id}
+      )
+
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promotion.id)
+
+      assert {:ok, review} = Promotions.review(c.owner, promotion.id)
+      assert review.authority == "changed"
+      assert review.diff.roles_added != []
+      refute review.register.needed
+    end
+
+    test "needs no one's register right once refused, though it would have changed authority",
+         c do
+      promotion = requested!(c)
+      assert {:ok, _} = Promotions.refuse(c.owner, promotion.id, "not now")
+
+      assert {:ok, review} = Promotions.review(c.owner, promotion.id)
+      assert review.authority == "changed"
+      refute review.register.needed
     end
   end
 

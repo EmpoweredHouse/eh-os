@@ -109,6 +109,10 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert %Promotion{state: :approved} = Repo.reload!(promotion)
     refute has_element?(view, "#approve")
+
+    # #689: once approved, it says in the past what it changed, beside what was in force then.
+    assert has_element?(view, "#authority-unchanged", "so it changed no")
+    assert has_element?(view, "#review-in-force-asked")
   end
 
   test "four eyes keeps the developer from approving their own, and the owner refuses it", c do
@@ -133,6 +137,11 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     view |> form("#refuse-form", refusal: %{reason: "not before the audit"}) |> render_submit()
     assert %Promotion{state: :refused, reason: "not before the audit"} = Repo.reload!(promotion)
+
+    # #689: a refused one changed nothing, and needs no one's register right.
+    assert has_element?(view, "#not-applied")
+    refute has_element?(view, "#authority-unchanged")
+    refute has_element?(view, "#register-needed")
   end
 
   test "a review says what production would refuse, what changed, and what needs more", c do
