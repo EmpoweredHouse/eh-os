@@ -44,7 +44,9 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
          {port, ""} when port in 1..65_535 <- Integer.parse(port) do
       [
         connect_options: [
-          proxy: {:http, host, port, [timeout: @timeout_ms, tunnel_timeout: @timeout_ms]}
+          proxy:
+            {:http, host, port,
+             [transport_opts: [timeout: @timeout_ms], tunnel_timeout: @timeout_ms]}
         ]
       ]
     else

@@ -207,8 +207,8 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   - EHOS reaches the server directly, on its port, which its network rule opens to every public
     address, since a relay such as Google's publishes none of its own; the chart's
     `governance.egress.smtp.cidrs` narrows it to the server's addresses where they are known, and
-    must name them for a server on a private address, which is not reached otherwise. EHOS
-    reaches nothing else outside the cluster but GitHub's token host, through a proxy of its own
+    must name them for a server on a private address, which is not reached otherwise. Over HTTPS,
+    EHOS reaches only GitHub's token host outside the cluster, through a proxy of its own
     ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
 - `--no-four-eyes` (`ehosctl` 0.17 and later) lets whoever deployed a candidate or asked for its
   promotion approve that promotion themself, for an installation of one person

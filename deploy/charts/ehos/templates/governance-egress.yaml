@@ -3,8 +3,8 @@ D-125 (#582): where the governance plane may connect. It faces the internet, so 
 in it must not be able to open a connection to a host of their own, the cloud's metadata service or
 another namespace's pods. One rule names what it reaches in the cluster and the SMTP relay's port;
 the internet, over HTTPS, it reaches only through a proxy, Squid, that admits the hosts in
-`governance.egress.proxy.allowedHosts` by name and refuses everything else. Mail is left as the one
-way out, through a relay that keeps its own log of what it sent.
+`governance.egress.proxy.allowedHosts` by name and refuses everything else. What it leaves open,
+the SMTP port, GitHub's API behind the token host's front end (#692) and DNS, D-125 says.
 
 The rule is egress only: who may reach the governance plane is the ingress controller's affair, and
 the components it calls admit it on their own side.
