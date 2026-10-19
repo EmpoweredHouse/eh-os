@@ -2,9 +2,9 @@
 
 <!-- generated: concept landscape -->
 
-**Maturity:** [Planned](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Decided](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md) (proposed)
+**Records:** [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)
 
 <!-- /generated -->
 
@@ -14,14 +14,14 @@ it for one environment: a box for each domain there that publishes or subscribes
 boxes, each name a fact is published under, with an arrow from every contract that publishes it
 and to every contract that subscribes to it.
 
-The design is proposed in D-123, not yet accepted: EHOS takes each domain's graph document with
-the application's deployment, joins them when someone reads the landscape, and keeps nothing joined
+EHOS takes each domain's graph document with the application's deployment, joins them when
+someone reads the landscape, and keeps nothing joined
 ([D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)).
 
 What runs today: nothing of it in EHOS. eh-os-contract writes the graph documents and draws them,
 one application at a time, in the dashboard an application may mount.
 
-## The design proposed
+## The design
 
 - **What an application gives.** One graph document per domain, written by eh-os-contract from the
   contracts: its contexts, contracts, process modules and actors, and the names it publishes facts
@@ -65,7 +65,7 @@ one application at a time, in the dashboard an application may mount.
 - **Which edition.** The landscape shows what applications declare and reasons about none of it, so
   it is the registry's, in the open edition ([D-20](../../ADR.md#d-20)).
 
-## What it would not show or protect against
+## What it will not show or protect against
 
 - **That a declaration is true.** The documents say what the pipeline says. EHOS cannot check that
   they describe the image deployed beside them, as it cannot for the manifest, so an application

@@ -8,7 +8,7 @@ with a command, a query or a recording, or would learn from the facts it publish
 as a person: an application's pages call another with the person's own credential, once a person
 who may deploy that application has given a sign-in agreement. Facts do not cross between applications yet: the application's half of that is
 built in eh-os-contract, and EHOS's half is not. A picture of the applications as one system,
-drawn from what each declares it publishes and subscribes to, is planned
+drawn from what each declares it publishes and subscribes to, is decided and not built yet
 ([the landscape of applications](system/landscape.md)).
 
 ## How it holds together
@@ -44,7 +44,7 @@ drawn from what each declares it publishes and subscribes to, is planned
 | [How a fact crosses a boundary](system/fact-delivery.md) | Planned |
 | [What carries the facts](system/the-stream.md) | Open |
 | [Dependencies, versions and collisions](system/dependencies-and-collisions.md) | Built |
-| [The landscape of applications](system/landscape.md) | Planned |
+| [The landscape of applications](system/landscape.md) | Decided |
 
 <!-- /generated -->
 

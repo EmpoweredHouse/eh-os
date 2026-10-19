@@ -45,8 +45,8 @@ image when it is deployed. EHOS reads no API description: nothing compares the r
 specifications with its manifest yet, which is the verification a promotion still lacks
 ([promotion](../operation/promotion.md#what-stays-interim)).
 
-Planned, in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), proposed: each domain's [graph document](../glossary.md), submitted with a deployment beside the
-manifest, from which EHOS would draw [the landscape of applications](../system/landscape.md).
+Decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), not built yet: each domain's [graph document](../glossary.md), submitted with a deployment beside the
+manifest, from which EHOS will draw [the landscape of applications](../system/landscape.md).
 
 ## What is not generated
 

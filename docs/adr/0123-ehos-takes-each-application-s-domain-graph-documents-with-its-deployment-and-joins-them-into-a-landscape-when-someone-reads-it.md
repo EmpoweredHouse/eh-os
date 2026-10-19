@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-19
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-16, D-20, D-38, D-41, D-52, D-91, D-115, "#602", "#598", "EmpoweredHouse/eh-os-contract#297", "EmpoweredHouse/eh-os-contract#344"]
 ---
 
@@ -340,7 +340,8 @@ None of these exists yet; each is written with the code that builds this decisio
 
 Decided under [#602](https://github.com/EmpoweredHouse/eh-os/issues/602), found during the
 architecture's comparison with eh-os-contract
-([#598](https://github.com/EmpoweredHouse/eh-os/issues/598)).
+([#598](https://github.com/EmpoweredHouse/eh-os/issues/598)). Emil accepted it on 19 October 2026,
+after deciding that a document of another version of the format is skipped rather than refused.
 
 eh-os-contract's side: `graph-renderer.md`'s amendments of 15 October 2026 and their discussion,
 [EmpoweredHouse/eh-os-contract#297](https://github.com/EmpoweredHouse/eh-os-contract/issues/297);
