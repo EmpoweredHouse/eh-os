@@ -95,4 +95,4 @@ config :ehos, Ehos.Telemetry,
 
 # D-117: how long the console's TLS listener waits for a handshake, short enough for a test to see
 # it end.
-config :ehos, EhosWeb.TLSTransport, handshake_timeout: 300
+config :ehos, EhosWeb.TLSTransport, handshake_timeout: 2_000

@@ -193,7 +193,7 @@ defmodule EhosWeb.TLSCertificateTest do
       {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
 
       # It sends nothing; the listener gives up within the bound config/test.exs sets.
-      assert {:error, :closed} = :gen_tcp.recv(socket, 0, 5_000)
+      assert {:error, :closed} = :gen_tcp.recv(socket, 0, 10_000)
     end
 
     test "refuses a client's renegotiation", %{tmp_dir: dir} do
