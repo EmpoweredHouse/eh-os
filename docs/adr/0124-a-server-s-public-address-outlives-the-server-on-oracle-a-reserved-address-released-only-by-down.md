@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-19
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -136,7 +136,7 @@ what leaves the server but not the console's host or anyone's bookmark, and adds
 
 ## More information
 
-No issue: asked for by the user on 19 October 2026, before GUS issues TaxVision's key against the
+Accepted by Emil on 19 October 2026. No issue: asked for by the user that day, before GUS issues TaxVision's key against the
 server's address. The relay's rule and GUS's request are the installations' own
 ([ehos_taxvision#3](https://github.com/EmpoweredHouse/ehos_taxvision/issues/3)).
 
