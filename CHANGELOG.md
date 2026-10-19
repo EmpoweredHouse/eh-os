@@ -58,8 +58,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
-- The **Read** and **Follow** buttons on a logs page, and **Set** in an application's secret and
-  default forms, sit level with the fields beside them instead of below them.
+- The **Read** and **Follow** buttons on a logs page, **Set** in an application's secret and
+  default forms, **Extend** on an ephemeral environment's page and **Refuse** on a promotion's
+  review sit level with the fields beside them instead of below them.
 - Removing an ephemeral environment whose data is dropped never finished on a node with no CPU to
   spare: the operator started the reclaim Job beside the application, which held the CPU the Job
   waited for. The application now stops first, and the Job starts once none of its pods is left
