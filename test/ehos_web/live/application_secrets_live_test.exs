@@ -97,12 +97,20 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     refute has_element?(view, "#delete-secret-smtp_password")
     refute html =~ @value
 
-    # The form's address takes them to the tab's (#688).
+    # The form's address takes them to the tab's (#688), which is gathered once (#699).
     assert {:error, {:live_redirect, %{to: "/applications/taxvision?environment=staging"}}} =
              live(
                log_in_person(c.conn, operator),
                ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
              )
+
+    {_html, read} =
+      Ehos.Queries.made_by(view.pid, fn ->
+        render_patch(view, ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}")
+      end)
+
+    assert_patch(view, ~p"/applications/taxvision?#{[environment: "staging"]}")
+    assert Enum.count(read, &(&1 == "people_agreements")) == 1
   end
 
   # #688, and the review of #700: someone with no tab to show is taken from a form's address too:
@@ -267,10 +275,15 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
     bind_role(c.administrator, "ehos.platform_operator")
 
-    view
-    |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
-    |> render_submit()
+    # The tab is gathered once, inside the event's guard, and not again by the patch (#506).
+    {_html, read} =
+      Ehos.Queries.made_by(view.pid, fn ->
+        view
+        |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
+        |> render_submit()
+      end)
 
+    assert Enum.count(read, &(&1 == "people_agreements")) == 1
     assert_patch(view, ~p"/applications/taxvision?#{[environment: "staging"]}")
     assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
     refute has_element?(view, "#secret-form")

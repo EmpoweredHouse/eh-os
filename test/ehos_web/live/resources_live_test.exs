@@ -222,6 +222,26 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#overrides-#{binding.id}")
     end
 
+    # #688: a form's address, for someone it is not offered to, is the page's, whose bindings are
+    # read once (#699).
+    test "takes a form's address not offered to the page's, reading the bindings once", %{
+      conn: conn
+    } do
+      environment_fixture(%{name: "review-v"})
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+      {:ok, view, _html} =
+        live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/review-v")
+
+      {_html, read} =
+        Ehos.Queries.made_by(view.pid, fn ->
+          render_patch(view, ~p"/environments/review-v?#{[set: "default"]}")
+        end)
+
+      assert_patch(view, ~p"/environments/review-v")
+      assert Enum.count(read, &(&1 == "resource_bindings")) == 1
+    end
+
     # #688: a form whose capability is gone goes back to the page, not refused again and again.
     test "leaves a resource's form once its capability is gone", %{conn: conn, operator: operator} do
       environment_fixture(%{name: "production", type: "production"})

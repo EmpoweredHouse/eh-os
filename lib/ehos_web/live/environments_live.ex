@@ -168,7 +168,7 @@ defmodule EhosWeb.EnvironmentsLive do
   # read whenever it is shown: what was streamed to it while the form stood in its place is gone.
   @impl true
   def handle_params(params, _uri, socket) do
-    socket = if Map.has_key?(params, "new"), do: offered(socket), else: offered_once(socket)
+    socket = offered_once(socket)
     creating? = Map.has_key?(params, "new") and socket.assigns.types != []
     title = if creating?, do: "New environment", else: "Environments"
     socket = assign(socket, creating?: creating?, page_title: title)
@@ -176,14 +176,14 @@ defmodule EhosWeb.EnvironmentsLive do
     cond do
       creating? -> {:noreply, fresh_form(socket)}
       # #688: the form's address, for someone offered no type, is the list's.
-      Map.has_key?(params, "new") -> {:noreply, push_patch(socket, to: ~p"/environments")}
+      Map.has_key?(params, "new") -> {:noreply, to_list_as_offered(socket)}
       true -> {:noreply, load(socket)}
     end
   end
 
   # D-98: each type offered to those who may make it, with the applications an ephemeral one may be
-  # made for, read together so that they agree: when the page opens, and each time the form does,
-  # for rights gained or lost since (#699).
+  # made for, read together so that they agree, each time the list or the form is shown, for rights
+  # gained or lost since (#699).
   defp offered(socket) do
     scope = socket.assigns.current_scope
     manage? = Environments.manage?(scope)
@@ -199,8 +199,15 @@ defmodule EhosWeb.EnvironmentsLive do
     |> assign(:ephemeral_applications, ephemeral_applications)
   end
 
-  defp offered_once(%{assigns: %{types: nil}} = socket), do: offered(socket)
-  defp offered_once(socket), do: socket
+  # Back to the list with what is offered just read, which the patch, in the same message, does not
+  # read again.
+  defp to_list_as_offered(socket),
+    do: socket |> assign(:offered_read?, true) |> push_patch(to: ~p"/environments")
+
+  defp offered_once(%{assigns: %{offered_read?: true}} = socket),
+    do: assign(socket, :offered_read?, false)
+
+  defp offered_once(socket), do: offered(socket)
 
   # The form as it first opens, each time it is opened: the templates, and which is the default,
   # read again, for one made or made the default since it was last opened.
@@ -292,6 +299,12 @@ defmodule EhosWeb.EnvironmentsLive do
            :error,
            refusal({:schema_too_long, Resources.too_long_in(params["name"])})
          )}
+
+      # #699: the right to make it gone meanwhile; the form stays while another type is offered.
+      {:error, :forbidden} ->
+        socket = socket |> put_flash(:error, refusal(:forbidden)) |> offered()
+
+        {:noreply, if(socket.assigns.types == [], do: to_list_as_offered(socket), else: socket)}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason))}

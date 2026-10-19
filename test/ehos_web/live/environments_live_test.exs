@@ -235,8 +235,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert Environments.get_environment_by_name(String.duplicate("e", 12)) == nil
     end
 
-    # #699: what the form offers is read when it opens, the types and the applications together.
-    test "offers the form by the rights held when it opens, not when the list did", %{conn: conn} do
+    # #699: what is offered is read each time the list or the form is shown, the types and the
+    # applications together; a creation refused once the right is gone leaves the form.
+    test "offers the form by the rights held when it is shown, not when the list opened", %{
+      conn: conn
+    } do
       statuses({:ok, %{}})
       environment = environment_fixture(%{type: "production"})
       version = submit_manifest!(admin())
@@ -258,17 +261,24 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           {:application, version.application_id}
         )
 
-      render_patch(view, ~p"/environments?new")
-      assert has_element?(view, "#environment-form")
+      render_patch(view, ~p"/environments")
+      view |> element("#new-environment") |> render_click()
       assert has_element?(view, "#environment-form option[value=ephemeral]")
       assert has_element?(view, "#environment-form option[value=taxvision]")
 
-      render_patch(view, ~p"/environments")
       Ehos.Repo.delete!(binding)
 
-      render_patch(view, ~p"/environments?new")
+      view
+      |> form("#environment-form",
+        environment: %{name: "taxvision-try", type: "ephemeral", application: "taxvision"}
+      )
+      |> render_submit()
+
       assert_patch(view, ~p"/environments")
+      assert has_element?(view, "#flash-error", "ehos.application.deploy")
       refute has_element?(view, "#environment-form")
+      refute has_element?(view, "#new-environment")
+      assert Environments.get_environment_by_name("taxvision-try") == nil
     end
 
     test "shows no form to someone who may not create environments", %{conn: conn} do

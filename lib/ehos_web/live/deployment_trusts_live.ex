@@ -242,7 +242,6 @@ defmodule EhosWeb.DeploymentTrustsLive do
         {:noreply,
          socket
          |> put_flash(:error, said(:forbidden, :trust))
-         |> assign(:manage?, false)
          |> push_patch(to: ~p"/applications/#{application.name}/deployment-trusts")}
 
       # The form stays, for the reason to be read beside it; the list is read when it is shown.

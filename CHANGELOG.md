@@ -23,8 +23,10 @@ GitHub (`docs/releases.md`).
   `register.needed` is false, and a refused or withdrawn one says nothing changed (#689).
 - An application's secret refused to someone no longer managing secrets leaves its form and its
   address, as does a trust refused to someone who may no longer set one, instead of being refused
-  at each submit. The new environment's form offers the types, and the applications an ephemeral
-  one may be made for, by the rights held when it opens, not when the list did (#699).
+  at each submit. **Environments** offers **New environment**, its types, and the applications an
+  ephemeral one may be made for, by the rights held each time the list or the form is shown, not
+  when the page opened, and the form goes back to the list once creating is refused for a right
+  no longer held (#699).
 
 ## [0.12.0] - 2026-10-19
 

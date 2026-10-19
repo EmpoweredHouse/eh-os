@@ -423,7 +423,7 @@ defmodule EhosWeb.EnvironmentLive do
 
       # #688: a form's address, for someone it is not offered to, is the page's.
       is_binary(params["set"]) ->
-        {:noreply, to_page(socket)}
+        {:noreply, to_page_as_read(socket)}
 
       true ->
         {:noreply, deployed(socket, socket.assigns.environment)}
@@ -607,7 +607,7 @@ defmodule EhosWeb.EnvironmentLive do
               |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
               |> load_bindings()
 
-            {:noreply, if(still_settable?(socket), do: socket, else: to_page(socket))}
+            {:noreply, if(still_settable?(socket), do: socket, else: to_page_as_read(socket))}
         end
     end
   end
@@ -629,9 +629,9 @@ defmodule EhosWeb.EnvironmentLive do
   defp bindable(scope, environment),
     do: if(Resources.manage?(scope), do: Resources.bindable(environment), else: [])
 
-  # #699: the bindings, just read, are not read again by the patch back to the page that follows in
-  # the same message.
-  defp to_page(socket) do
+  # #699: back to the page with the bindings just read, which the patch, in the same message, does
+  # not read again. Only for a caller that read them after anything it changed.
+  defp to_page_as_read(socket) do
     socket
     |> assign(:bindings_read?, true)
     |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")
