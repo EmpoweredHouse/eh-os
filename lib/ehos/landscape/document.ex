@@ -385,11 +385,15 @@ defmodule Ehos.Landscape.Document do
       entries = Map.new(entries(kept))
       gone = cascade(MapSet.to_list(dropped), named_by(entries), entries, {dropped, MapSet.new()})
 
-      Enum.reduce(@sections, kept, fn section, document ->
-        if Map.has_key?(document, section),
-          do: Map.update!(document, section, &without(&1, section, gone)),
-          else: document
-      end)
+      Enum.reduce(@sections, kept, &without_gone(&1, &2, gone))
+    end
+  end
+
+  # Only a section the document has: none is added, so a missing one is still told it is missing.
+  defp without_gone(section, document, gone) do
+    case document do
+      %{^section => kinds} -> Map.put(document, section, without(kinds, section, gone))
+      _absent -> document
     end
   end
 
