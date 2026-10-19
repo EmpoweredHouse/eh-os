@@ -123,7 +123,14 @@ defmodule EhosWeb.PromotionsLiveTest do
     promotion = regranted(c)
 
     view = reviewed(c, promotion)
-    assert has_element?(view, "#grants-changed[data-state=requested] [data-tense=present]")
+
+    assert has_element?(
+             view,
+             "#grants-changed[data-state=requested] [data-tense=present]",
+             "may do changes:"
+           )
+
+    assert has_element?(view, "#grants-changed", "ledger.flag_entry")
     assert has_element?(view, "#register-needed")
 
     bind_role(
@@ -137,7 +144,12 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     view |> element("#approve") |> render_click()
     assert %Promotion{state: :approved} = Repo.reload!(promotion)
-    assert has_element?(view, "#grants-changed[data-state=approved] [data-tense=past]")
+
+    assert has_element?(
+             view,
+             "#grants-changed[data-state=approved] [data-tense=past]",
+             "may do changed:"
+           )
   end
 
   test "what would have changed in grants is not told as a change once refused", c do
@@ -149,6 +161,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert %Promotion{state: :refused} = Repo.reload!(promotion)
     assert has_element?(view, "#not-applied[data-state=refused]")
     refute has_element?(view, "#grants-changed")
+    refute has_element?(view, "#register-needed")
   end
 
   test "a developer promotes a candidate, and the owner approves it from what waits", c do
@@ -164,7 +177,13 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert has_element?(view, "#promotion-review")
     assert has_element?(view, "#not-verified")
-    assert has_element?(view, "#authority-unchanged[data-state=requested] [data-tense=present]")
+
+    assert has_element?(
+             view,
+             "#authority-unchanged[data-state=requested] [data-tense=present]",
+             "changes no one"
+           )
+
     assert view |> element("#review-image") |> render() =~ c.candidate.image_digest
 
     view |> element("#approve") |> render_click()
@@ -173,7 +192,12 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute has_element?(view, "#approve")
 
     # #689: once approved, it says in the past what it changed, beside what was in force then.
-    assert has_element?(view, "#authority-unchanged[data-state=approved] [data-tense=past]")
+    assert has_element?(
+             view,
+             "#authority-unchanged[data-state=approved] [data-tense=past]",
+             "changed no one"
+           )
+
     assert has_element?(view, "#review-in-force-asked")
   end
 
