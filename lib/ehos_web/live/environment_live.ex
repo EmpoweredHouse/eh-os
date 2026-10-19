@@ -430,8 +430,11 @@ defmodule EhosWeb.EnvironmentLive do
   def handle_info(:refresh, socket), do: {:noreply, ask(socket)}
 
   # D-65: a deployment there moved, by the poller or a decision.
-  def handle_info({Deployments, :moved, _deployment}, socket),
+  # Read while the page is shown; handle_params reads it when a form is left.
+  def handle_info({Deployments, :moved, _deployment}, %{assigns: %{setting: nil}} = socket),
     do: {:noreply, deployed(socket, socket.assigns.environment)}
+
+  def handle_info({Deployments, :moved, _deployment}, socket), do: {:noreply, socket}
 
   @impl true
   def handle_async(:status, result, socket) do
@@ -567,9 +570,15 @@ defmodule EhosWeb.EnvironmentLive do
              |> put_flash(:info, "#{done} #{resource.name}.")
              |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")}
 
+          # The form stays, with the reason beside it, while it may still change the default.
           {:error, reason} ->
+            socket = socket |> put_flash(:error, ResourcesLive.refusal(reason)) |> load_bindings()
+
             {:noreply,
-             socket |> put_flash(:error, ResourcesLive.refusal(reason)) |> load_bindings()}
+             if(socket.assigns.setting == :default and socket.assigns.default_used?,
+               do: push_patch(socket, to: ~p"/environments/#{socket.assigns.environment.name}"),
+               else: socket
+             )}
         end
     end
   end

@@ -220,6 +220,51 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#no-defaults-sandbox")
   end
 
+  # The versions are not rendered while the form stands in their place, so what was streamed to
+  # them then is gone.
+  test "lists the versions again when the default's form is left", c do
+    {:ok, _template} =
+      Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
+
+    [version] = Applications.list_versions(c.application)
+
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/taxvision?#{[set: "default"]}"
+      )
+
+    view |> element("#back-to-versions") |> render_click()
+
+    assert_patch(view, ~p"/applications/taxvision")
+    assert has_element?(view, "#versions-#{version.id}")
+  end
+
+  # A refusal that leaves the person no defaults to see shows the versions, not a form of nothing.
+  test "a default refused to someone no longer managing secrets is said, not a crash", c do
+    {:ok, _template} =
+      Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
+
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/taxvision?#{[set: "default"]}"
+      )
+
+    Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
+    bind_role(c.administrator, "ehos.platform_operator")
+
+    view
+    |> form("#default-form",
+      default: %{template: "sandbox", name: "smtp_password", value: @value}
+    )
+    |> render_submit()
+
+    assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
+    refute has_element?(view, "#default-form")
+    refute render(view) =~ @value
+  end
+
   test "someone who may not manage the application's secrets sees no template defaults", c do
     {:ok, _template} =
       Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})

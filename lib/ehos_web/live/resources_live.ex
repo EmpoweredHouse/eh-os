@@ -146,8 +146,16 @@ defmodule EhosWeb.ResourcesLive do
              |> put_flash(:info, "#{classified.name} serves #{serves(classified.serves)}.")
              |> push_patch(to: ~p"/resources")}
 
+          # A class set meanwhile leaves nothing to set: the list says what it is.
+          {:error, :already_set} ->
+            {:noreply,
+             socket |> put_flash(:error, refusal(:already_set)) |> push_patch(to: ~p"/resources")}
+
           {:error, reason} ->
-            {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
+            {:noreply,
+             socket
+             |> put_flash(:error, refusal(reason))
+             |> then(&if(&1.assigns.classifying, do: &1, else: load(&1)))}
         end
     end
   end

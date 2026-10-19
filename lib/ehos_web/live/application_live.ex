@@ -149,7 +149,7 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.default_form
-        :if={@setting == :default}
+        :if={@setting == :default and is_list(@defaults)}
         application={@application}
         defaults={@defaults}
         form={@default_form}
@@ -708,6 +708,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:secret_form, empty_secret_form())
      |> assign(:default_form, empty_default_form())
      |> assign(:setting, nil)
+     |> assign(:gathered, nil)
      |> assign_defaults()
      |> assign(:logs?, false)
      |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
@@ -749,7 +750,7 @@ defmodule EhosWeb.ApplicationLive do
          |> push_patch(to: ~p"/applications/#{socket.assigns.application.name}")}
 
       environment ->
-        {:noreply, socket |> open_tab(environment) |> setting(params)}
+        {:noreply, socket |> tab(environment) |> setting(params)}
     end
   end
 
@@ -758,16 +759,29 @@ defmodule EhosWeb.ApplicationLive do
   def handle_params(params, _uri, socket) do
     case socket.assigns do
       %{register?: true} ->
-        {:noreply,
-         socket |> assign(tab: :versions, environment: nil, logs?: false) |> setting(params)}
+        socket = socket |> assign(tab: :versions, environment: nil, logs?: false) |> versions()
+        {:noreply, setting(socket, params)}
 
       %{tabs: [environment | _]} ->
-        {:noreply, socket |> open_tab(environment) |> setting(params)}
+        {:noreply, socket |> tab(environment) |> setting(params)}
 
       %{tabs: []} ->
         {:noreply, assign(socket, tab: nil, environment: nil, logs?: false, setting: nil)}
     end
   end
+
+  # #506: once a value is set, the tab is gathered again inside the event's guard, and the patch the
+  # event asks for, which runs in the same message, does not gather it again outside: a crash there
+  # would end the view with the event, value and all, as its crash report's last message.
+  defp tab(%{assigns: %{gathered: id}} = socket, %{id: id}), do: assign(socket, :gathered, nil)
+  defp tab(socket, environment), do: socket |> assign(:gathered, nil) |> open_tab(environment)
+
+  # The versions as the default's form leaves them: read again inside the event's guard once a
+  # value is set, as above, and here when the form is left otherwise, since what was streamed to
+  # them while the form stood in their place is gone.
+  defp versions(%{assigns: %{gathered: :versions}} = socket), do: assign(socket, :gathered, nil)
+  defp versions(%{assigns: %{setting: :default}} = socket), do: load(socket)
+  defp versions(socket), do: socket
 
   # `set` opens a secret's form in place of its environment's tab, or a template default's in
   # place of the versions, for whoever may set it there, each time emptied.
@@ -859,16 +873,21 @@ defmodule EhosWeb.ApplicationLive do
          socket
          |> assign(:secret_form, empty_secret_form())
          |> put_flash(:info, set_said(name, "in #{environment.name}", set))
+         |> open_tab(environment)
+         |> assign(:gathered, environment.id)
          |> push_patch(
            to: ~p"/applications/#{application.name}?#{[environment: environment.name]}"
          )}
 
+      # The form stays, with the reason beside it, while the person may still set there.
       {:error, reason} ->
-        {:noreply,
-         socket
-         |> assign(:secret_form, empty_secret_form())
-         |> put_flash(:error, secret_refusal(reason, name, application, environment))
-         |> open_tab(environment)}
+        socket =
+          socket
+          |> assign(:secret_form, empty_secret_form())
+          |> put_flash(:error, secret_refusal(reason, name, application, environment))
+          |> open_tab(environment)
+
+        {:noreply, assign(socket, :setting, if(socket.assigns.secrets_manage?, do: :secret))}
     end
   end
 
@@ -884,14 +903,20 @@ defmodule EhosWeb.ApplicationLive do
          |> assign(:default_form, empty_default_form())
          |> put_flash(:info, set_said(name, "as #{template}'s default", set))
          |> assign_defaults()
-         |> push_patch(to: ~p"/applications/#{application.name}")}
+         |> back_to_versions()}
 
+      # The form stays, with the reason beside it, while there are defaults the person may set.
       {:error, reason} ->
-        {:noreply,
-         socket
-         |> assign(:default_form, empty_default_form())
-         |> put_flash(:error, default_refusal(reason, name, application, template))
-         |> assign_defaults()}
+        socket =
+          socket
+          |> assign(:default_form, empty_default_form())
+          |> put_flash(:error, default_refusal(reason, name, application, template))
+          |> assign_defaults()
+
+        case socket.assigns.defaults do
+          [_ | _] -> {:noreply, socket}
+          _none -> {:noreply, back_to_versions(socket)}
+        end
     end
   end
 
@@ -921,6 +946,17 @@ defmodule EhosWeb.ApplicationLive do
 
   defp empty_default_form,
     do: to_form(%{"template" => "", "name" => "", "value" => ""}, as: :default)
+
+  # From the default's form, the versions read again here, inside the event's guard (#506), and the
+  # patch told not to read them again. A crafted event from elsewhere changes nothing shown.
+  defp back_to_versions(%{assigns: %{setting: :default, application: application}} = socket) do
+    socket
+    |> load()
+    |> assign(:gathered, :versions)
+    |> push_patch(to: ~p"/applications/#{application.name}")
+  end
+
+  defp back_to_versions(socket), do: socket
 
   # D-98, D-99: each template's defaults for the application, for whoever manages its secrets.
   defp assign_defaults(socket) do
