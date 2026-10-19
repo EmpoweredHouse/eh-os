@@ -60,7 +60,9 @@ defmodule EhosWeb.ApplicationLiveTest do
     version: version,
     environment: environment
   } do
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision?#{[environment: environment.name]}")
+    {:ok, view, _html} =
+      live(conn, ~p"/applications/taxvision?#{[environment: environment.name]}")
+
     refute has_element?(view, "#versions-#{version.id}")
 
     view |> element("#tab-versions") |> render_click()

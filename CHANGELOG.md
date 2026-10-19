@@ -9,6 +9,28 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- EHOS's own logs are called **Logs** in the console, and come after **Audit** in its menu.
+- **Templates**, **Environments**, **People**, **Applications**, **Bindings**, an application's
+  **deployments from CI** and **My roles**' agents are lists, each with a button (**New
+  template**, **New environment**, **Invite someone**, **Upload a manifest**, **Bind a role**,
+  **Trust a repository**, **New agent**) that opens its form in place of the list, and back once
+  it is done. An application's secret and template default, an environment's default resource
+  and an application's resource there, and a resource's class are set the same way, from **Set a
+  secret**, **Set a default**, **Change the default**, **Give an application a resource** and
+  **Set its class**, instead of in a form under their list or in a table's row. A template's quota,
+  limits and resources are changed on its own page, from **Edit** in its row, instead of in a
+  section that opened inside the table and pushed the row's actions out of it.
+
+### Fixed
+
+- The **Read** and **Follow** buttons on a logs page, **Extend** on an ephemeral environment's
+  page and **Refuse** on a promotion's review sit level with the fields beside them instead of
+  below them.
+- Coming back to an application's **Versions** from one of its environments showed its tables
+  empty until the page was loaded again.
+
 ## [0.11.0] - 2026-10-19
 
 ### Changed
@@ -27,17 +49,6 @@ GitHub (`docs/releases.md`).
   application that declares a secret `pool_size` gives its serving container that instead. The
   upgrade restarts every workload with a database, and so does a later change of either connection
   limit that changes the pool it gives (D-120, #648).
-- EHOS's own logs are called **Logs** in the console, and come after **Audit** in its menu.
-- **Templates**, **Environments**, **People**, **Applications**, **Bindings**, an application's
-  **deployments from CI** and **My roles**' agents are lists, each with a button (**New
-  template**, **New environment**, **Invite someone**, **Upload a manifest**, **Bind a role**,
-  **Trust a repository**, **New agent**) that opens its form in place of the list, and back once
-  it is done. An application's secret and template default, an environment's default resource
-  and an application's resource there, and a resource's class are set the same way, from **Set a
-  secret**, **Set a default**, **Change the default**, **Give an application a resource** and
-  **Set its class**, instead of in a form under their list or in a table's row. A template's quota,
-  limits and resources are changed on its own page, from **Edit** in its row, instead of in a
-  section that opened inside the table and pushed the row's actions out of it.
 - The emails EHOS sends, an invitation, a sign-in link and a link that confirms a new address,
   look like the console: the installation's name in the subject and the header, the
   EmpoweredHouse colours and type on a light background, a button with the link written out under
@@ -68,9 +79,6 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
-- The **Read** and **Follow** buttons on a logs page, **Set** in an application's secret and
-  default forms, **Extend** on an ephemeral environment's page and **Refuse** on a promotion's
-  review sit level with the fields beside them instead of below them.
 - Removing an ephemeral environment whose data is dropped never finished on a node with no CPU to
   spare: the operator started the reclaim Job beside the application, which held the CPU the Job
   waited for. The application now stops first, and the Job starts once none of its pods is left
