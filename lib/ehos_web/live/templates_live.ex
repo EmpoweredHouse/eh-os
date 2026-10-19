@@ -136,7 +136,7 @@ defmodule EhosWeb.TemplatesLive do
           for={@bind_form}
           id="template-bind"
           phx-submit="bind"
-          class="flex flex-wrap items-end gap-3 [&_.fieldset]:mb-0 [&_.fieldset]:py-0"
+          class="form-row"
         >
           <input type="hidden" name="binding[template]" value={@template.name} />
           <div class="w-64">
