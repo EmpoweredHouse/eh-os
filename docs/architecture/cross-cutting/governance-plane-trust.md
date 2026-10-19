@@ -104,7 +104,11 @@ application, without anything in EHOS saying so
    ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)).
 7. **Mail from EHOS's address.** Where mail is set up, it holds the mail server's password, and
    sends mail as EHOS to anyone.
-8. **Anywhere to send it**, since nothing limits where it connects.
+8. **A few ways to send it out**: the mail relay's port, open to every public address unless the
+   relay's are given; GitHub's API, behind the token host its proxy admits
+   ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); and the cluster's DNS, which
+   forwards to the internet's
+   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
 
 ## What still holds it back
 
