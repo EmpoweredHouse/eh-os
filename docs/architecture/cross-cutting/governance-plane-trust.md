@@ -44,7 +44,8 @@ This page states both halves, and what would contain it, which is only an idea.
   token host; not another namespace's pods, the node or the cloud's metadata service. What it
   leaves open: the mail relay's port, to every public address unless the relay's are given;
   GitHub's API, behind the token host's front end
-  ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); and the cluster's DNS
+  ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); the cluster's DNS; and whatever
+  the installation adds in `governance.egress.extraRules`, which the chart applies as given
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
 
 ## What no interface returns
