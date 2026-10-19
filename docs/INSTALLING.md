@@ -204,6 +204,12 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     Settings made by hand with Helm are not kept or dropped without a word: `--smtp-host` and
     `--mail-from` replace them.
   - They are the chart's `governance.mail.from` and `governance.mail.smtp`.
+- `--no-four-eyes` (`ehosctl` 0.17 and later) lets whoever deployed a candidate or asked for its
+  promotion approve that promotion themself, for an installation of one person
+  ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md),
+  [Who approves](#6--deploy-an-application)). `upgrade` keeps what it finds, a value set by hand
+  with Helm included, unless `--four-eyes` turns the second person back on. It is the chart's
+  `governance.promotion.fourEyes`.
 
   ```bash
   SMTP_PASSWORD="$(security find-generic-password -s ehos-smtp -w)" ehosctl upgrade \
@@ -295,8 +301,8 @@ gh run download <run> -R EmpoweredHouse/<application> -n ehos-deployment -D ~/.e
 `ehos.process_owner` on it, in **Bindings**. Four eyes holds by default: neither whoever deployed
 the candidate nor whoever asked for the promotion may approve it.
 
-- **An installation of one person** turns four eyes off when it is installed, with the chart's
-  `governance.promotion.fourEyes: false`. Each approval is then recorded as a self-approval.
+- **An installation of one person** turns four eyes off with `--no-four-eyes` when it is installed
+  (step 3). Each approval is then recorded as a self-approval.
 - **Otherwise**, invite the process owner (step 4) and bind them.
 
 The application's first promotion puts its roles and capabilities in force in production, as does
