@@ -38,7 +38,8 @@ start; and what the serving container left there, a crash dump among it (`ERL_CR
 
 ## Decision drivers
 
-1. No secret of the application's reaches a container that does not serve it.
+1. No secret of the application's reaches a container that does not serve it, beyond the owner's
+   database connection a migration needs.
 2. No application made so far stops migrating on the day EHOS is upgraded for want of the session
    key its configuration requires at boot.
 3. What D-56 names stays a public interface between EHOS and every application: a change is one an
@@ -83,8 +84,9 @@ it needs one for the secrets either
 
 ### Consequences
 
-- Good, because a migration or seed that logs its environment logs no secret of the application's,
-  and nothing it leaves in `/tmp` reaches the container that holds them.
+- Good, because a migration or seed that logs its environment logs no secret of the application's
+  but the owner's database connection, which it needs and had before, and nothing it leaves in
+  `/tmp` reaches the container that holds them.
 - Good, because an application made from the template, whose configuration requires
   `SECRET_KEY_BASE` at boot and no declared secret, keeps migrating.
 - Bad, because an application whose configuration requires a declared secret at boot
@@ -112,7 +114,7 @@ it needs one for the secrets either
 
 ### A stand-in, no declared secret, a /tmp apart
 
-- Good, because no secret reaches a container that does not serve.
+- Good, because no secret reaches a container that does not serve, but the owner's connection.
 - Good, because no application stops migrating at the upgrade for want of the session key.
 - Bad, because the stand-in looks like a key to whoever does not read what it is.
 
