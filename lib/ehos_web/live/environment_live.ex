@@ -399,7 +399,7 @@ defmodule EhosWeb.EnvironmentLive do
   # form stood in their place is gone.
   @impl true
   def handle_params(params, _uri, socket) do
-    socket = load_bindings(socket)
+    socket = bindings_once(socket)
 
     %{manage_resources?: manage?, default_used?: used?, applications: applications} =
       socket.assigns
@@ -423,7 +423,7 @@ defmodule EhosWeb.EnvironmentLive do
 
       # #688: a form's address, for someone it is not offered to, is the page's.
       is_binary(params["set"]) ->
-        {:noreply, push_patch(socket, to: ~p"/environments/#{socket.assigns.environment.name}")}
+        {:noreply, to_page(socket)}
 
       true ->
         {:noreply, deployed(socket, socket.assigns.environment)}
@@ -607,11 +607,7 @@ defmodule EhosWeb.EnvironmentLive do
               |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
               |> load_bindings()
 
-            {:noreply,
-             if(still_settable?(socket),
-               do: socket,
-               else: push_patch(socket, to: ~p"/environments/#{socket.assigns.environment.name}")
-             )}
+            {:noreply, if(still_settable?(socket), do: socket, else: to_page(socket))}
         end
     end
   end
@@ -632,6 +628,19 @@ defmodule EhosWeb.EnvironmentLive do
   # Only someone who is offered the resources has them read.
   defp bindable(scope, environment),
     do: if(Resources.manage?(scope), do: Resources.bindable(environment), else: [])
+
+  # #699: the bindings, just read, are not read again by the patch back to the page that follows in
+  # the same message.
+  defp to_page(socket) do
+    socket
+    |> assign(:bindings_read?, true)
+    |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")
+  end
+
+  defp bindings_once(%{assigns: %{bindings_read?: true}} = socket),
+    do: assign(socket, :bindings_read?, false)
+
+  defp bindings_once(socket), do: load_bindings(socket)
 
   defp load_bindings(socket) do
     {defaults, overrides} =

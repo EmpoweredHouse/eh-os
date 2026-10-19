@@ -21,6 +21,10 @@ GitHub (`docs/releases.md`).
   `authority`, `diff` and `described` are now against the version in force when it was asked for,
   and the console shows that version beside the one in force now. A decided promotion's
   `register.needed` is false, and a refused or withdrawn one says nothing changed (#689).
+- An application's secret refused to someone no longer managing secrets leaves its form and its
+  address, as does a trust refused to someone who may no longer set one, instead of being refused
+  at each submit. The new environment's form offers the types, and the applications an ephemeral
+  one may be made for, by the rights held when it opens, not when the list did (#699).
 
 ## [0.12.0] - 2026-10-19
 

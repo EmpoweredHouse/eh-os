@@ -255,6 +255,28 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#versions-#{version.id}")
   end
 
+  # #699: a secret refused to someone no longer managing them leaves its form, and its address.
+  test "a secret refused to someone no longer managing secrets goes back to the tab's address",
+       c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+      )
+
+    Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
+    bind_role(c.administrator, "ehos.platform_operator")
+
+    view
+    |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
+    |> render_submit()
+
+    assert_patch(view, ~p"/applications/taxvision?#{[environment: "staging"]}")
+    assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
+    refute has_element?(view, "#secret-form")
+    refute render(view) =~ @value
+  end
+
   # A refusal that leaves the person no defaults to see shows the versions, not a form of nothing.
   test "a default refused to someone no longer managing secrets is said, not a crash", c do
     {:ok, _template} =

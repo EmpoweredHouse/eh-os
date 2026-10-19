@@ -237,6 +237,14 @@ defmodule EhosWeb.DeploymentTrustsLive do
          |> assign(:form, to_form(%{changeset | params: params}, as: :trust, action: :insert))
          |> assign(:warnings, DeploymentIdentity.warnings(changeset))}
 
+      # #699: the right to set a trust is gone, so the form is too; the list says what is left.
+      {:error, :forbidden} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, said(:forbidden, :trust))
+         |> assign(:manage?, false)
+         |> push_patch(to: ~p"/applications/#{application.name}/deployment-trusts")}
+
       # The form stays, for the reason to be read beside it; the list is read when it is shown.
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, said(reason, :trust))}

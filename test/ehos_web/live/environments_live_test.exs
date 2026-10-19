@@ -235,6 +235,42 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert Environments.get_environment_by_name(String.duplicate("e", 12)) == nil
     end
 
+    # #699: what the form offers is read when it opens, the types and the applications together.
+    test "offers the form by the rights held when it opens, not when the list did", %{conn: conn} do
+      statuses({:ok, %{}})
+      environment = environment_fixture(%{type: "production"})
+      version = submit_manifest!(admin())
+      person = person_fixture()
+
+      bind_role(
+        person,
+        "ehos.application_administrator",
+        {:application, version.application_id, environment.id}
+      )
+
+      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
+      refute has_element?(view, "#new-environment")
+
+      binding =
+        bind_role(
+          person,
+          "ehos.application_administrator",
+          {:application, version.application_id}
+        )
+
+      render_patch(view, ~p"/environments?new")
+      assert has_element?(view, "#environment-form")
+      assert has_element?(view, "#environment-form option[value=ephemeral]")
+      assert has_element?(view, "#environment-form option[value=taxvision]")
+
+      render_patch(view, ~p"/environments")
+      Ehos.Repo.delete!(binding)
+
+      render_patch(view, ~p"/environments?new")
+      assert_patch(view, ~p"/environments")
+      refute has_element?(view, "#environment-form")
+    end
+
     test "shows no form to someone who may not create environments", %{conn: conn} do
       statuses({:ok, %{}})
       # An application's administrator in one environment only: they see the environments, may

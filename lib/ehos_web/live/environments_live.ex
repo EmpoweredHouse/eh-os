@@ -150,21 +150,10 @@ defmodule EhosWeb.EnvironmentsLive do
   @impl true
   def mount(_params, _session, socket) do
     scope = socket.assigns.current_scope
-    manage? = Environments.manage?(scope)
-    ephemeral_applications = Environments.ephemeral_applications(scope)
-
-    # D-98: each type offered to those who may make it.
-    types =
-      if(manage?, do: [Production: "production"], else: []) ++
-        if(ephemeral_applications != [], do: [Ephemeral: "ephemeral"], else: [])
-
-    first = if manage?, do: :production, else: :ephemeral
 
     {:ok,
      socket
-     |> assign(:types, types)
-     |> assign(:first_type, first)
-     |> assign(:ephemeral_applications, ephemeral_applications)
+     |> assign(:types, nil)
      |> assign(:templates, [])
      |> assign(:settings, Ephemeral.settings())
      |> assign(:initial, %{"template" => nil})
@@ -179,6 +168,7 @@ defmodule EhosWeb.EnvironmentsLive do
   # read whenever it is shown: what was streamed to it while the form stood in its place is gone.
   @impl true
   def handle_params(params, _uri, socket) do
+    socket = if Map.has_key?(params, "new"), do: offered(socket), else: offered_once(socket)
     creating? = Map.has_key?(params, "new") and socket.assigns.types != []
     title = if creating?, do: "New environment", else: "Environments"
     socket = assign(socket, creating?: creating?, page_title: title)
@@ -190,6 +180,27 @@ defmodule EhosWeb.EnvironmentsLive do
       true -> {:noreply, load(socket)}
     end
   end
+
+  # D-98: each type offered to those who may make it, with the applications an ephemeral one may be
+  # made for, read together so that they agree: when the page opens, and each time the form does,
+  # for rights gained or lost since (#699).
+  defp offered(socket) do
+    scope = socket.assigns.current_scope
+    manage? = Environments.manage?(scope)
+    ephemeral_applications = Environments.ephemeral_applications(scope)
+
+    types =
+      if(manage?, do: [Production: "production"], else: []) ++
+        if(ephemeral_applications != [], do: [Ephemeral: "ephemeral"], else: [])
+
+    socket
+    |> assign(:types, types)
+    |> assign(:first_type, if(manage?, do: :production, else: :ephemeral))
+    |> assign(:ephemeral_applications, ephemeral_applications)
+  end
+
+  defp offered_once(%{assigns: %{types: nil}} = socket), do: offered(socket)
+  defp offered_once(socket), do: socket
 
   # The form as it first opens, each time it is opened: the templates, and which is the default,
   # read again, for one made or made the default since it was last opened.
