@@ -43,7 +43,7 @@ and still invites people (`Ehos.Mailer.SMTP`,
 [D-36](../../adr/0036-mail-over-verified-smtp.md)). Each message names the installation, carries
 its words and its link both as HTML and as plain text, and loads nothing from elsewhere when it is
 opened; how its HTML is made is proposed in
-[D-122](../../adr/0122-ehos-s-mail-is-written-in-mjml-rendered-by-mrml-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md).
+[D-122](../../adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md).
 
 ## An application reading it
 

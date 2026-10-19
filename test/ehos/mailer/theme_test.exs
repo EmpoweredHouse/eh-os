@@ -45,10 +45,12 @@ defmodule Ehos.Mailer.ThemeTest do
     assert tokens.radius_lg == root["radius-lg"]
   end
 
-  test "every token is a value a mail program reads: no custom property and no transparency" do
+  # The layout writes the tokens into its <style> as they are, unescaped.
+  test "every token is a value a mail program reads, and cannot end a rule or the stylesheet" do
     for {key, value} <- Theme.tokens() do
       refute value =~ "var(", "#{key} is #{value}"
       refute value =~ "rgba(", "#{key} is #{value}"
+      refute value =~ ~r/[<>{};]/, "#{key} is #{value}"
     end
   end
 

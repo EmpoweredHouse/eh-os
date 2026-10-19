@@ -18,26 +18,17 @@ defmodule Ehos.Accounts.PersonNotifier do
   @log_in_path "/people/log-in"
 
   defp deliver(recipient, message) do
-    with {:ok, email} <- render(recipient, message),
-         {:ok, _metadata} <- send_email(email, message) do
-      {:ok, email}
-    end
-  end
+    email = Message.email(recipient, Mailer.from(), message)
 
-  # D-36: the pages that send this discard the result, as generated, so a message that cannot be
-  # rendered, or a relay that refuses or cannot be reached, would otherwise leave no trace. The
-  # recipient is not logged.
-  defp render(recipient, message) do
-    with {:error, reason} = error <- Message.email(recipient, Mailer.from(), message) do
-      Logger.error("could not render #{inspect(message.subject)}: #{inspect(reason, limit: 5)}")
-      error
-    end
-  end
+    case Mailer.deliver(email) do
+      {:ok, _metadata} ->
+        {:ok, email}
 
-  defp send_email(email, message) do
-    with {:error, reason} = error <- Mailer.deliver(email) do
-      Logger.error("could not send #{inspect(message.subject)}: #{inspect(reason, limit: 5)}")
-      error
+      # D-36: the pages that send this discard the result, as generated, so a relay that refuses
+      # or cannot be reached would otherwise leave no trace. The recipient is not logged.
+      {:error, reason} = error ->
+        Logger.error("could not send #{inspect(message.subject)}: #{inspect(reason, limit: 5)}")
+        error
     end
   end
 

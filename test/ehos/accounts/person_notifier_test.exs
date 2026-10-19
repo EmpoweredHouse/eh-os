@@ -113,20 +113,6 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       assert email.text_body =~ "<b>Anna</b> (anna@example.com) invited you"
     end
 
-    test "a message that cannot be rendered is logged and not sent", %{person: person} do
-      inviter = %Person{email: "anna@example.com", name: "Anna\u0000"}
-
-      log =
-        capture_log(fn ->
-          assert {:error, {:render, _reason}} =
-                   PersonNotifier.deliver_invitation(%{person | confirmed_at: nil}, @url, inviter)
-        end)
-
-      assert log =~ "could not render"
-      refute log =~ person.email
-      refute_received {:email, _}
-    end
-
     test "an installation given no name is named by its console's host", %{person: person} do
       Application.put_env(:ehos, Ehos.Installation, [])
       host = URI.parse(Ehos.Credentials.issuer()).host

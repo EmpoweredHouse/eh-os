@@ -17,7 +17,7 @@ works this way is [D-72](adr/0072-the-design-system-is-a-library-ehos-design-kep
 | Fonts, with their licence | `ehos_design`'s `priv/static/ehos_design/fonts/`, served by `EhosWeb.Endpoint` at `/ehos_design/fonts/` | The package |
 | Which version of the package the console uses | `mix.exs`, pinned to the commit of its release tag | Anyone, with the chart's copy below |
 | The page for when EHOS is unavailable, served by the chart beside the console, with the tokens inline | `deploy/charts/ehos/files/unavailable/`, its copy of the tokens kept equal to the package's by a test, since a chart is packaged alone | Whoever raises the package |
-| The emails EHOS sends, with the tokens they use resolved for mail | `lib/ehos/mailer/` (`Ehos.Mailer.Message`, its MJML and text templates, `Ehos.Mailer.Stylesheet` and `Ehos.Mailer.Theme`), the tokens read from `priv/mail/colors_and_type.css`, a copy kept equal to the package's by a test ([D-122](adr/0122-ehos-s-mail-is-written-in-mjml-rendered-by-mrml-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)) | Anyone; the copy by whoever raises the package |
+| The emails EHOS sends, with the tokens they use resolved for mail | `lib/ehos/mailer/` (`Ehos.Mailer.Message`, its HEEx layout and text template, `Ehos.Mailer.Stylesheet` and `Ehos.Mailer.Theme`), the tokens read from `priv/mail/colors_and_type.css`, a copy kept equal to the package's by a test ([D-122](adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)) | Anyone; the copy by whoever raises the package |
 | The console's shell around the package: Tailwind's sources, heroicons, daisyUI, LiveView's variants | `assets/css/app.css` | Anyone |
 | Components | `lib/ehos_web/components/core_components.ex`, the shell in `layouts.ex`; the design system's own, such as the listbox, in `ehos_design`'s `EhosDesign.Components` ([D-86](adr/0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md)), their look from the design system's source | Anyone here; the design system's in ehos-tools, their look in Claude Design |
 
@@ -122,10 +122,10 @@ Use the component before writing markup: it already follows the rules.
 ## Email
 
 Mail programs ignore custom properties, external stylesheets, Tailwind and web fonts, and Outlook
-for Windows lays out with Word's engine. So EHOS's emails are written in MJML, which turns the
-attributes it is given into the inline styles and tables those programs need, and the tokens reach
-them as values, not as `var(…)`
-([D-122](adr/0122-ehos-s-mail-is-written-in-mjml-rendered-by-mrml-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)).
+for Windows lays out with Word's engine. So EHOS's emails are written in HEEx as tables, with a
+stylesheet made from the tokens' values, not `var(…)`, which `premailex` writes into each element's
+`style` before the message is sent
+([D-122](adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)).
 The rules above hold, with these for mail:
 
 - **One layout.** Every message is rendered by `Ehos.Mailer.Message`: the console's name as text with
@@ -142,8 +142,12 @@ The rules above hold, with these for mail:
   the footer, and the sign-in page an invitation names, are written as text.
 - **Every message has a plain-text part** with the same words and the same link, rendered from the
   same data as the HTML.
-- **Values are escaped.** The layout escapes every value it is given, so a name or an address shows
-  as text.
+- **Values are escaped.** HEEx escapes every value the layout is given, so a name or an address
+  shows as text. Only the stylesheet, made from the tokens, is written as it is.
+- **Tables, not boxes.** Outlook for Windows ignores `max-width`, margins on many elements and
+  padding on links, so the layout is nested tables with `bgcolor` beside `background-color`, and a
+  fixed width inside Outlook's conditional comments. A change to the layout is looked at in a real
+  inbox, not only in the development mailbox.
 - **The brand's families come first in the stacks.** Albert Sans and JetBrains Mono are named first,
   as the tokens give them, and shown only where the reader has them installed; the system font next
   in the stack stands in for them elsewhere. The weights stay 400 and 500.

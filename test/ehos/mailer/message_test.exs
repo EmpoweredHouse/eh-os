@@ -37,7 +37,7 @@ defmodule Ehos.Mailer.MessageTest do
 
   test "an email has the subject, an HTML part and a text part, each with every line and the link" do
     message = message()
-    {:ok, email} = Message.email("jan@example.com", {"EHOS", "no-reply@example.com"}, message)
+    email = Message.email("jan@example.com", {"EHOS", "no-reply@example.com"}, message)
 
     assert email.subject == message.subject
     assert email.to == [{"", "jan@example.com"}]
@@ -62,7 +62,7 @@ defmodule Ehos.Mailer.MessageTest do
   end
 
   test "the HTML links nowhere but the message's link, and fetches nothing when it is opened" do
-    {:ok, html} = Message.html(message())
+    html = Message.html(message())
 
     assert attribute(html, "href") |> Enum.uniq() == [String.replace(@url, "&", "&amp;")]
     assert attribute(html, "src") == []
@@ -72,7 +72,7 @@ defmodule Ehos.Mailer.MessageTest do
   end
 
   test "the HTML is styled with the light theme's tokens, inline, and no custom property" do
-    {:ok, html} = Message.html(message())
+    html = Message.html(message())
     tokens = Theme.tokens()
 
     for key <- [
@@ -93,7 +93,7 @@ defmodule Ehos.Mailer.MessageTest do
   end
 
   test "a value with markup in it is shown as text, in every part" do
-    {:ok, html} =
+    html =
       Message.html(
         message(%{
           installation: ~s(<b>"x"</b>),
@@ -109,10 +109,19 @@ defmodule Ehos.Mailer.MessageTest do
     assert html =~ "&lt;b&gt;&quot;x&quot;&lt;/b&gt;"
   end
 
-  test "a word mrml cannot render, such as one with a control character, is an error, not a crash" do
-    assert {:error, {:render, reason}} =
-             Message.email("jan@example.com", "ehos@localhost", message(%{heading: "a\u0000b"}))
+  test "the stylesheet is written into each element, and the narrow screen's rules stay in the head" do
+    html = Message.html(message())
+    tokens = Theme.tokens()
+    [button] = Regex.run(~r/<a[^>]*class="button"[^>]*>/, html)
 
-    assert is_binary(reason)
+    assert button =~ ~s(style=")
+
+    assert html =~
+             ~r/<td[^>]*class="button-cell"[^>]*bgcolor="#{tokens.lime}"[^>]*style="[^"]*background-color: #{tokens.lime}/
+
+    assert button =~ "color: #{tokens.on_accent}"
+    assert html =~ ~r/<td[^>]*class="panel"[^>]*style="[^"]*border: 1px solid #{tokens.border}/
+    assert html =~ ~r/<style[^>]*>.*@media only screen and \(max-width: 600px\)/s
+    assert html =~ ~r/^<!DOCTYPE html>/
   end
 end
