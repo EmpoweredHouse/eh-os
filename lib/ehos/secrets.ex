@@ -154,6 +154,9 @@ defmodule Ehos.Secrets do
         {module, function, arguments, location} when is_list(arguments) ->
           {module, function, length(arguments), location}
 
+        {function, arguments, location} when is_list(arguments) ->
+          {function, length(arguments), location}
+
         frame ->
           frame
       end)

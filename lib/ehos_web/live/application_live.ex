@@ -43,6 +43,9 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
 
+  @form_failed "Something failed after the form was sent, so the page may not show what was set: " <>
+                 "look at the list before setting the value again."
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -743,23 +746,26 @@ defmodule EhosWeb.ApplicationLive do
   defp set_secret(scope, application, where, name, value),
     do: Secrets.set_guarded(scope, application.name, where, name, value)
 
-  # #506: a form that carries a secret's value is handled whole inside this guard. A crash after
-  # the setting, rendering the tab again say, would end the LiveView with the event, value and
-  # all, as its crash report's last message; here it is logged by its kind and where it was, and
-  # the view ends as `:shutdown`, which OTP does not report, and is mounted again.
+  # #506: a form that carries a secret's value is handled whole inside this guard. A crash in the
+  # handler after the setting, gathering the tab again say, would end the LiveView with the event,
+  # value and all, as its crash report's last message. Here it is logged by its kind and where it
+  # was, and the view goes on with the socket it had, which rendered before and holds no value,
+  # told to look before setting the value again. A crash rendering the new state comes after the
+  # handler has returned, and is not covered: a template's bug, not a setting's.
   @doc false
-  @spec guard_secret_event((-> {:noreply, Phoenix.LiveView.Socket.t()})) ::
+  @spec guard_secret_event(Phoenix.LiveView.Socket.t(), (-> {:noreply,
+                                                             Phoenix.LiveView.Socket.t()})) ::
           {:noreply, Phoenix.LiveView.Socket.t()}
-  def guard_secret_event(handle) do
+  def guard_secret_event(socket, handle) do
     handle.()
   rescue
     exception ->
       Secrets.log_crash("A secret's form failed", exception, __STACKTRACE__)
-      exit(:shutdown)
+      {:noreply, put_flash(socket, :error, @form_failed)}
   catch
     kind, _reason ->
       Secrets.log_crash("A secret's form failed", kind, __STACKTRACE__)
-      exit(:shutdown)
+      {:noreply, put_flash(socket, :error, @form_failed)}
   end
 
   defp set_secret_event(params, environment, socket) do
@@ -984,7 +990,7 @@ defmodule EhosWeb.ApplicationLive do
 
   # D-99: the value goes to OpenBao and is kept in no assign: the form is emptied whatever happens.
   def handle_event("set_secret", params, %{assigns: %{environment: %{} = environment}} = socket),
-    do: guard_secret_event(fn -> set_secret_event(params, environment, socket) end)
+    do: guard_secret_event(socket, fn -> set_secret_event(params, environment, socket) end)
 
   def handle_event(
         "delete_secret",
@@ -1015,7 +1021,7 @@ defmodule EhosWeb.ApplicationLive do
 
   # D-99: as an environment's secret is set, the value kept in no assign.
   def handle_event("set_default", params, socket),
-    do: guard_secret_event(fn -> set_default_event(params, socket) end)
+    do: guard_secret_event(socket, fn -> set_default_event(params, socket) end)
 
   def handle_event("delete_default", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns

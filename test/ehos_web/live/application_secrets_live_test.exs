@@ -135,25 +135,38 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#no-secrets")
   end
 
-  # #506's review: a crash after the setting, rendering the tab again say, would end the view with
-  # the form's event, value and all, as its crash report's last message. The guard logs the kind
-  # and where it was, and ends the view as :shutdown, which OTP does not report.
-  test "a crash in a secret's form is logged without the value, and ends the view quietly" do
+  # #506's review: a crash in the handler after the setting would end the view with the form's
+  # event, value and all, as its crash report's last message. The guard logs the kind and where it
+  # was, never the value, and goes on with the socket it had, told to look before setting again.
+  test "a crash in a secret's form is logged without the value, and the page goes on", c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/taxvision?environment=staging"
+      )
+
+    socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
+
     log =
       ExUnit.CaptureLog.capture_log(fn ->
-        assert catch_exit(
-                 EhosWeb.ApplicationLive.guard_secret_event(fn ->
+        assert {:noreply, raised} =
+                 EhosWeb.ApplicationLive.guard_secret_event(socket, fn ->
                    raise ArgumentError, "rendering failed for #{@value}"
                  end)
-               ) == :shutdown
+
+        assert raised.assigns.flash["error"] =~ "look at the list before setting the value again"
+
+        assert {:noreply, _exited} =
+                 EhosWeb.ApplicationLive.guard_secret_event(socket, fn ->
+                   exit({:boom, @value})
+                 end)
       end)
 
     assert log =~ "A secret's form failed: ArgumentError"
+    assert log =~ "A secret's form failed: exit"
     assert log =~ "application_secrets_live_test.exs"
     refute log =~ @value
-
-    assert catch_exit(EhosWeb.ApplicationLive.guard_secret_event(fn -> exit({:boom, @value}) end)) ==
-             :shutdown
+    assert render(view) =~ "staging"
   end
 
   # D-98, D-99: a template's defaults for the application, on its Versions tab.

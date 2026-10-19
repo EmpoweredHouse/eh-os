@@ -151,8 +151,11 @@ defmodule EhosWeb.SecretController do
     )
   end
 
-  # #506: a refusal no clause above names would otherwise raise with `params`, the value among
-  # them, in its report; it is answered as the store not taking the change.
+  # #506: a refusal no clause above names, as one `Ehos.Secrets` may add later, would otherwise
+  # raise with `params`, the value among them, in Bandit's report; it is answered as the store
+  # not taking the change. Dialyzer sees the clauses above cover today's type, which is the point:
+  # this one is for the next reason, so its "can never match" is silenced for this function alone.
+  @dialyzer {:no_match, refused: 3}
   defp refused(conn, _reason, params), do: refused(conn, :secrets_unavailable, params)
 
   defp place(%{"environment" => environment}), do: "in #{environment}"

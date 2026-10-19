@@ -80,7 +80,8 @@ defmodule Ehos.SecretsTest do
   test "log_crash names the module and the frames, with arguments counted, never shown" do
     stacktrace = [
       {Ehos.Secrets, :set, ["ledger", %{"value" => "the-hidden-value"}],
-       [file: ~c"lib/ehos/secrets.ex", line: 7]}
+       [file: ~c"lib/ehos/secrets.ex", line: 7]},
+      {fn -> :ok end, ["the-hidden-value"], [file: ~c"lib/ehos/secrets.ex", line: 9]}
     ]
 
     log =
