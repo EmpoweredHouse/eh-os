@@ -796,8 +796,9 @@ defmodule Ehos.Promotions do
       authority: authority,
       diff: Applications.diff(from, to),
       described: Applications.described_diff(from, to),
+      # Whether approving needs it: false once the promotion is decided.
       register: %{
-        needed: authority == "changed",
+        needed: requested? and authority == "changed",
         held: Authority.allowed?(person, @register, at)
       },
       refusals: refusals,

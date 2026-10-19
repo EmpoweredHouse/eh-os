@@ -218,19 +218,16 @@ defmodule EhosWeb.PromotionsLive do
         approves it.
       </.notice>
 
-      <.notice
-        :if={@review.authority == "unchanged" and @review.promotion.state == :requested}
-        id="authority-unchanged"
-      >
-        It grants what the version in force grants, so approving it changes no one's authority in {@review.promotion.environment.name}.
-      </.notice>
-
-      <.notice
-        :if={@review.authority == "unchanged" and @review.promotion.state != :requested}
-        id="authority-unchanged"
-      >
-        It granted what the version in force when it was asked for granted, so it changed no one's
-        authority in {@review.promotion.environment.name}.
+      <.notice :if={@review.authority == "unchanged"} id="authority-unchanged">
+        <%= case @review.promotion.state do %>
+          <% :requested -> %>
+            It grants what the version in force grants, so approving it changes no one's authority in {@review.promotion.environment.name}.
+          <% :approved -> %>
+            It granted what the version in force when it was asked for granted, so it changed no
+            one's authority in {@review.promotion.environment.name}.
+          <% _refused_or_withdrawn -> %>
+            It grants what the version in force when it was asked for granted. It was {@review.promotion.state}, so nothing changed in {@review.promotion.environment.name}.
+        <% end %>
       </.notice>
 
       <.notice
@@ -244,12 +241,20 @@ defmodule EhosWeb.PromotionsLive do
         in {@review.promotion.environment.name}, which the role ehos.registrar holds.
       </.notice>
 
+      <%!-- #689: told of a promotion that waits or put its version in force, not of one that did not. --%>
       <.notice
-        :if={@review.described && @review.described.grants_changed != []}
+        :if={
+          (@review.promotion.state in [:requested, :approved] and @review.described) &&
+            @review.described.grants_changed != []
+        }
         id="grants-changed"
       >
-        These capabilities change kind or who may use them, so what everyone bound to a role that
-        holds them in {@review.promotion.environment.name} may do changes:
+        {if(@review.promotion.state == :approved,
+          do:
+            "These capabilities changed kind or who may use them, so what everyone bound to a role that holds them in #{@review.promotion.environment.name} may do changed:",
+          else:
+            "These capabilities change kind or who may use them, so what everyone bound to a role that holds them in #{@review.promotion.environment.name} may do changes:"
+        )}
         <.redescribed changes={@review.described.grants_changed} />
       </.notice>
 
