@@ -151,6 +151,10 @@ defmodule EhosWeb.SecretController do
     )
   end
 
+  # #506: a refusal no clause above names would otherwise raise with `params`, the value among
+  # them, in its report; it is answered as the store not taking the change.
+  defp refused(conn, _reason, params), do: refused(conn, :secrets_unavailable, params)
+
   defp place(%{"environment" => environment}), do: "in #{environment}"
   defp place(%{"template" => template}), do: "as template #{template}'s default"
 end

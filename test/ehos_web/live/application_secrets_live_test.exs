@@ -135,6 +135,27 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#no-secrets")
   end
 
+  # #506's review: a crash after the setting, rendering the tab again say, would end the view with
+  # the form's event, value and all, as its crash report's last message. The guard logs the kind
+  # and where it was, and ends the view as :shutdown, which OTP does not report.
+  test "a crash in a secret's form is logged without the value, and ends the view quietly" do
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert catch_exit(
+                 EhosWeb.ApplicationLive.guard_secret_event(fn ->
+                   raise ArgumentError, "rendering failed for #{@value}"
+                 end)
+               ) == :shutdown
+      end)
+
+    assert log =~ "A secret's form failed: ArgumentError"
+    assert log =~ "application_secrets_live_test.exs"
+    refute log =~ @value
+
+    assert catch_exit(EhosWeb.ApplicationLive.guard_secret_event(fn -> exit({:boom, @value}) end)) ==
+             :shutdown
+  end
+
   # D-98, D-99: a template's defaults for the application, on its Versions tab.
   test "an administrator sets a template's default, sees who set it, never the value, and deletes it",
        c do

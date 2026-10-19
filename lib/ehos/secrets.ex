@@ -127,12 +127,38 @@ defmodule Ehos.Secrets do
     set(scope, application, where, name, value)
   rescue
     exception ->
-      Logger.error("Setting a secret failed: #{inspect(exception.__struct__)}")
+      log_crash("Setting a secret failed", exception, __STACKTRACE__)
       {:error, :secrets_unavailable}
   catch
     kind, _reason ->
-      Logger.error("Setting a secret failed: #{kind}")
+      log_crash("Setting a secret failed", kind, __STACKTRACE__)
       {:error, :secrets_unavailable}
+  end
+
+  @doc """
+  Logs a crash where a secret's value may be among the arguments: the exception's module, or the
+  kind of an exit or a throw, never its message or reason, and the stacktrace with each frame's
+  arguments replaced by their count, so the file and line say where it was (#506).
+  """
+  @spec log_crash(String.t(), Exception.t() | :exit | :throw | :error, Exception.stacktrace()) ::
+          :ok
+  def log_crash(what, kind_or_exception, stacktrace) do
+    kind =
+      case kind_or_exception do
+        %{__exception__: true, __struct__: module} -> inspect(module)
+        kind -> to_string(kind)
+      end
+
+    frames =
+      Enum.map(stacktrace, fn
+        {module, function, arguments, location} when is_list(arguments) ->
+          {module, function, length(arguments), location}
+
+        frame ->
+          frame
+      end)
+
+    Logger.error("#{what}: #{kind}\n" <> Exception.format_stacktrace(frames))
   end
 
   # After the setting has committed: what goes wrong moving the deployments leaves the setting as

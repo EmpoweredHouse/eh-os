@@ -76,6 +76,31 @@ defmodule Ehos.SecretsTest do
     Scope.for_person(person)
   end
 
+  # #506: a crash is logged with where it was, and never with an argument, where a value may be.
+  test "log_crash names the module and the frames, with arguments counted, never shown" do
+    stacktrace = [
+      {Ehos.Secrets, :set, ["ledger", %{"value" => "the-hidden-value"}],
+       [file: ~c"lib/ehos/secrets.ex", line: 7]}
+    ]
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        Secrets.log_crash(
+          "Setting a secret failed",
+          %ArgumentError{message: "the-hidden-value"},
+          stacktrace
+        )
+
+        Secrets.log_crash("Setting a secret failed", :exit, stacktrace)
+      end)
+
+    assert log =~ "Setting a secret failed: ArgumentError"
+    assert log =~ "Setting a secret failed: exit"
+    assert log =~ "Ehos.Secrets.set/2"
+    assert log =~ "lib/ehos/secrets.ex:7"
+    refute log =~ "the-hidden-value"
+  end
+
   describe "setting a value" do
     test "writes a new version to OpenBao at the environment's path, and keeps no value", c do
       openbao()
