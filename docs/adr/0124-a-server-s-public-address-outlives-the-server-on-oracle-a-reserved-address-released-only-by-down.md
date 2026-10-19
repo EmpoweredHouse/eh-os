@@ -94,8 +94,9 @@ what leaves the server but not the console's host or anyone's bookmark, and adds
   only for `down`.
 - Bad, because between the first boot of a new server and its reserved address being attached, the
   server cannot reach the internet. That takes tens of seconds, since OpenTofu attaches it as soon
-  as the instance runs. Mitigation: the first-boot document already retries its downloads for
-  about five minutes (#237).
+  as the instance runs, or longer when attaching it fails until `up` is run again. Mitigation: the
+  first-boot document retries its first download for about fifteen minutes (#237), and the guide
+  says that past them a new server is made again with `up --replace`.
 - Neutral: the address is still released by `down`. An installation made again from nothing gets
   a new one, as on AWS and GCP.
 

@@ -418,7 +418,10 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
     stop using the old addresses.
 
   If `up` stops after the old address is deleted but before the new one is attached, the server
-  has no public address: run `up` again, which attaches it.
+  has no public address: run `up` again, which attaches it. A new server that `up` could not give
+  its address cannot reach the internet either: run `up` again within fifteen minutes, while its
+  first boot still waits for the network. Past them its first boot has failed, and
+  `up --replace` makes it again.
 
 ### Backing up and restoring OpenBao
 
