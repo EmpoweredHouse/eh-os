@@ -78,9 +78,9 @@ defmodule EhosWeb.PromotionsLive do
               href={address}
               target="_blank"
               rel="noopener noreferrer"
-              class="underline"
+              class="block underline [overflow-wrap:anywhere]"
             >
-              {address}
+              {String.replace_prefix(address, "https://", "")}
             </.link>
           </:col>
           <:col :let={candidate} label="">
@@ -90,7 +90,7 @@ defmodule EhosWeb.PromotionsLive do
                 :if={waiting}
                 id={"waiting-#{candidate.deployment.id}-#{environment.name}"}
                 patch={review_path(@application, waiting.promotion.id)}
-                class="underline whitespace-nowrap"
+                class="underline"
               >
                 Review its promotion to {environment.name}
               </.link>
@@ -165,13 +165,21 @@ defmodule EhosWeb.PromotionsLive do
         </.table>
       </section>
 
-      <.review :if={@review} review={@review} reason_form={@reason_form} />
+      <.review
+        :if={@review}
+        review={@review}
+        reason_form={@reason_form}
+        refusing?={@refusing?}
+        path={review_path(@application, @review.promotion.id)}
+      />
     </Layouts.app>
     """
   end
 
   attr :review, :map, required: true
   attr :reason_form, :any, required: true
+  attr :refusing?, :boolean, required: true
+  attr :path, :string, required: true
 
   defp review(assigns) do
     ~H"""
@@ -348,7 +356,12 @@ defmodule EhosWeb.PromotionsLive do
         What it changes in {@review.promotion.environment.name} is shown to those who act there.
       </p>
 
-      <div :if={@review.promotion.state == :requested} class="flex flex-wrap items-start gap-2 pt-2">
+      <%!-- #710: the decisions in a row; refusing opens its reason's form in their place. --%>
+      <div
+        :if={@review.promotion.state == :requested and not @refusing?}
+        id="review-actions"
+        class="flex flex-wrap items-center gap-2 pt-2"
+      >
         <.button
           :if={@review.approvable?}
           variant="primary"
@@ -358,17 +371,9 @@ defmodule EhosWeb.PromotionsLive do
         >
           Approve
         </.button>
-        <.form
-          :if={@review.approve?}
-          for={@reason_form}
-          id="refuse-form"
-          phx-submit="refuse"
-          class="form-row gap-2"
-        >
-          <input type="hidden" name="promotion" value={@review.promotion.id} />
-          <.input field={@reason_form[:reason]} type="text" placeholder="Why it is refused" />
-          <.button id="refuse" type="submit">Refuse</.button>
-        </.form>
+        <.button :if={@review.approve?} id="refuse-promotion" patch={@path <> "&refuse"}>
+          Refuse…
+        </.button>
         <.button
           :if={@review.withdraw?}
           id="withdraw"
@@ -378,6 +383,26 @@ defmodule EhosWeb.PromotionsLive do
           Withdraw
         </.button>
       </div>
+
+      <.form
+        :if={@refusing?}
+        for={@reason_form}
+        id="refuse-form"
+        phx-submit="refuse"
+        class="max-w-xl space-y-3 pt-2"
+      >
+        <input type="hidden" name="promotion" value={@review.promotion.id} />
+        <.input
+          field={@reason_form[:reason]}
+          type="textarea"
+          label="Why it is refused"
+          rows="3"
+        />
+        <div class="flex flex-wrap items-center gap-2">
+          <.button id="refuse" type="submit">Refuse</.button>
+          <.button id="refuse-cancel" patch={@path}>Cancel</.button>
+        </div>
+      </.form>
     </section>
     """
   end
@@ -396,6 +421,7 @@ defmodule EhosWeb.PromotionsLive do
      |> assign(:review, nil)
      |> assign(:replacing, nil)
      |> assign(:reason_form, reason_form())
+     |> assign(:refusing?, false)
      |> load()}
   end
 
@@ -434,7 +460,7 @@ defmodule EhosWeb.PromotionsLive do
   end
 
   @impl true
-  def handle_params(%{"promotion" => id}, _uri, socket) do
+  def handle_params(%{"promotion" => id} = params, _uri, socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
     case Promotions.review(scope, id, application.id) do
@@ -443,19 +469,34 @@ defmodule EhosWeb.PromotionsLive do
         replacing =
           if match?(%{waiting: ^id}, socket.assigns.replacing), do: socket.assigns.replacing
 
-        {:noreply,
-         assign(socket, review: review, reason_form: reason_form(), replacing: replacing)}
+        # #710: `refuse` opens the refusal's form for whoever may refuse it while it waits; its
+        # address, for anyone else, is the review's (#688).
+        refusing? = Map.has_key?(params, "refuse") and refusable?(review)
+
+        socket =
+          assign(socket,
+            review: review,
+            reason_form: reason_form(),
+            replacing: replacing,
+            refusing?: refusing?
+          )
+
+        if Map.has_key?(params, "refuse") and not refusing?,
+          do: {:noreply, push_patch(socket, to: review_path(application, id))},
+          else: {:noreply, socket}
 
       _other ->
         {:noreply,
          socket
-         |> assign(:review, nil)
+         |> assign(review: nil, refusing?: false)
          |> put_flash(:error, "No such promotion of this application.")}
     end
   end
 
   def handle_params(_params, _uri, socket),
-    do: {:noreply, assign(socket, review: nil, replacing: nil)}
+    do: {:noreply, assign(socket, review: nil, replacing: nil, refusing?: false)}
+
+  defp refusable?(review), do: review.promotion.state == :requested and review.approve?
 
   @impl true
   def handle_event(
@@ -519,8 +560,16 @@ defmodule EhosWeb.PromotionsLive do
       end
 
     case Promotions.refuse(socket.assigns.current_scope, id, reason) do
-      {:ok, _refused} -> {:noreply, socket |> put_flash(:info, "Refused.") |> reviewed(id)}
-      {:error, reason} -> {:noreply, socket |> put_flash(:error, said(reason)) |> reviewed(id)}
+      # The form stays, emptied, with the reason beside it.
+      {:error, :invalid_reason} ->
+        {:noreply,
+         socket |> put_flash(:error, said(:invalid_reason)) |> assign(:reason_form, reason_form())}
+
+      {:ok, _refused} ->
+        {:noreply, socket |> put_flash(:info, "Refused.") |> back_to_review(id)}
+
+      {:error, reason} ->
+        {:noreply, socket |> put_flash(:error, said(reason)) |> back_to_review(id)}
     end
   end
 
@@ -533,6 +582,10 @@ defmodule EhosWeb.PromotionsLive do
 
   # Anything else a client sends names nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  # Back to the review, which its address reads again (#710).
+  defp back_to_review(socket, id),
+    do: socket |> load() |> push_patch(to: review_path(socket.assigns.application, id))
 
   defp reviewed(socket, id) do
     %{current_scope: scope, application: application} = socket.assigns
