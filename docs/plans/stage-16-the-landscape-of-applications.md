@@ -1,0 +1,230 @@
+# Stage 16 · The landscape of applications
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
+and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything the
+stage opens goes under the [Stage 16 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/14); a step's issue is opened when the step starts, in
+eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its own).
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 19 October 2026 | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/14); [#674](https://github.com/EmpoweredHouse/eh-os/issues/674) |
+| 1 · EHOS's copy of the format, and the drawing package | ☐ | |
+| 2 · Reading a graph document | ☐ | |
+| 3 · Keeping the documents with a deployment | ☐ | |
+| 4 · The documents arrive with a deployment | ☐ | |
+| 5 · Reading a landscape | ☐ | |
+| 6 · The console's landscape | ☐ | |
+| 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ☐ | |
+| 8 · The closing test | ☐ | |
+| 9 · Close the stage | ☐ | |
+
+**Current:** step 0 is done: this plan, the stage in the roadmap and the milestone. The stage was put before Stage 14 by the user on 19 October 2026, after
+[D-123](../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)
+was accepted the same day. Stage 8 is still in progress (its step 7, the closing test).
+
+**Next:**
+
+1. Steps 1 and 2 may start while Stage 8 closes: neither touches a deployment. Their issues are
+   opened when they start.
+2. Steps 3 and 4 wait for Stage 8 to close, since Stage 8's closing test runs deployments and
+   promotions on released versions, and step 4 changes the route `ehosctl deploy` calls.
+
+## Context
+
+What exists, and what does not:
+
+- **eh-os-contract** writes a `graph.v1` document per contract, process module and domain
+  (`mix eh_os_contract.graph`, `--domain <name>` for a domain's), and its package
+  `eh_os_contract_graph` draws one in HEEx cards laid out by dagre, the same in an application's
+  dashboard and wherever else a host mounts it. `EhOsContract.GraphRenderer.Landscape.join/1` joins
+  several domains' documents into one landscape: a box per domain that publishes or subscribes, a
+  card per name a fact is published under. `eh_os_contract_graph` is at 0.4.0 and depends on
+  `phoenix_live_view` alone, not on the engine. The JSON Schema of the format,
+  `graph.v1.json`, is in the engine's package (`eh_os_contract/priv/schema`), not in the drawing
+  package. Its `graph-renderer.md` says, since 19 October 2026, that the Console takes the documents
+  with a deployment (EmpoweredHouse/eh-os-contract#371).
+- **EHOS** reads nothing of a contract but the application manifest: `POST /api/v1/deployments`
+  (`EhosWeb.DeploymentController`) takes the manifest's own bytes as its body, read raw and bounded
+  by `EhosWeb.Plugs.RawBody`; `Ehos.Applications.Manifest` bounds and decodes it; a deployment's
+  state moves through `pending`, `activating`, `active`, `failed`, `superseded` and `withdrawn`
+  (`Ehos.Deployments`), and earlier ones become `superseded` only when a later one becomes `active`.
+  A promotion makes production's deployment from a candidate's; a rotation of secrets makes one from
+  the deployment it replaces.
+- **Who sees an application** in an environment: a holder of `ehos.application.register` or
+  `ehos.application.deploy` there, with another application's ephemeral environments left out
+  (`Ehos.Deployments.visible_environments/2`, D-98, #647).
+- **The console** depends on `ehos_design` from ehos-tools by a commit pinned to its tag (D-72),
+  and is served under a content security policy of `default-src 'self'`.
+- **The template's pipeline** (ehos-tools) builds the image, writes the manifest and deploys with
+  `ehosctl deploy`; it writes no graph document.
+
+## The shape, decided on 19 October 2026
+
+[D-123](../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md),
+accepted by the user on 19 October 2026, settles it; the steps below follow it, and where they
+differ the record wins. In short:
+
+1. **The documents come with the deployment**, each domain's, written by the pipeline from the
+   commit it builds. EHOS asks no running application for them.
+2. **Bounded before anything reads them**, and refused, with the deployment, when malformed, past a
+   bound, not a domain's, a second for one domain, failing EHOS's copy of the schema, or published by
+   a domain other than the application's or under a name that does not begin with its name and a
+   dot. A document of another version of the format is skipped, its number kept, and the
+   deployment goes on.
+3. **Kept once per application by a digest EHOS computes**, only what EHOS's copy of the format
+   knows; each deployment names its documents and the versions it skipped, and promotions and
+   rotations carry both.
+4. **Joined when it is read**, from each application's latest `active` deployment in the
+   environment, for the applications the reader may see, and kept nowhere. Beside the picture: the
+   applications with no `active` deployment there, those that sent no documents, those whose
+   documents are of a version EHOS did not read, and the domains with nothing on the wire.
+5. **Drawn by `eh_os_contract_graph`** in the console, and returned by a route of `/api/v1` that
+   `ehosctl` reads. In the open edition (D-20).
+
+## Work in other repositories
+
+- **ehos-tools**: step 7. The template's workflow writes each domain's document and `ehosctl deploy`
+  sends it with the deployment; `ehosctl landscape` reads one. An issue there, and `ehosctl`'s and
+  `ehos_app`'s releases with them.
+- **eh-os-contract**: possibly step 1. If the test that holds EHOS's copy of `graph.v1.json` needs the
+  schema the drawing package is built against, `eh_os_contract_graph` carries it, or names the
+  engine's version it was built with; decided on step 1's issue, and an issue there if so.
+
+## The steps
+
+Each is a few lines until it starts; its issue then holds the detail.
+
+### 0 · This plan, the stage in ROADMAP.md, the milestone
+
+This file; the stage in the roadmap, before Stage 14; its row in `docs/TESTING.md`; the milestone,
+with #674 under it. Ends with it on `main`.
+
+### 1 · EHOS's copy of the format, and the drawing package
+
+- EHOS's copy of `graph.v1.json` in `priv/`, and a test that fails when it differs from the one the
+  pinned `eh_os_contract_graph` is built against (how that one is found is decided on the issue; see
+  "Work in other repositories").
+- `eh_os_contract_graph` as a dependency, by a released version pinned as `ehos_design` is (D-72),
+  its script and stylesheet in EHOS's assets, served under EHOS's own content security policy; the
+  notices of dagre, d3-zoom and its modules in the image's.
+- Tests: the copy's test; a page with the canvas raises no violation of `default-src 'self'` and
+  sets no `style` attribute, as the package's own test holds for its canvas.
+- Depends on nothing. Ends with the package drawing a fixture document on a page of the console
+  that is not linked yet.
+
+### 2 · Reading a graph document
+
+- One module that takes a document's bytes and returns what EHOS keeps, or the reasons it refuses,
+  or a skipped version: a decoder given its bounds before it reads (size, depth, list lengths, keys
+  per object), then no NUL, the `schema`'s form, for version 1 the kind and the publisher rules, the
+  keys, kinds and values the copy does not know dropped, the rest validated against the copy, and
+  the digest over the canonical form. The bounds' numbers are decided on the issue, with the worst
+  document they let through timed.
+- Tests: each refusal and the skip from D-123's Confirmation, `my` under `my-shop.…` among them;
+  eh-os-contract's fixtures read and kept; an unknown key dropped at every level.
+- Depends on step 1. Pure: it touches no deployment.
+
+### 3 · Keeping the documents with a deployment
+
+- The tables: a document once per application by its digest, never changed; what each deployment
+  carried, and the versions it skipped. A promotion and a rotation of secrets name what the
+  deployment they are made from named.
+- Tests: a document deployed twice is kept once; a promotion and a rotation carry the documents and
+  the skipped versions; a teardown leaves what other deployments name.
+- Depends on step 2, and on Stage 8 being closed.
+
+### 4 · The documents arrive with a deployment
+
+- The route's shape, decided on the issue with ehos-tools before it is built: the manifest and the
+  documents in one request, or a route of their own; what an older `ehosctl` that sends the
+  manifest alone still gets, and whether the oldest `ehosctl` EHOS serves in full moves
+  ([releases.md](../releases.md#what-an-installation-says-about-itself-get-apiv1)). A record only if
+  it changes `ehos.api` in a way a reasonable engineer could do differently.
+- The documents read raw under a limit of their own, the number a deployment may carry times the
+  size of one, and a request past it answered 413 and unrecorded; a refused document refuses the
+  deployment, recorded as a refused deployment is (FM-21).
+- `docs/ehosctl.md`'s rows for what changed, held by the router's test.
+- Depends on step 3. Ends with a deployment through the API keeping its documents.
+
+### 5 · Reading a landscape
+
+- One function behind the console and `/api/v1`: the applications the reader may see in the
+  environment, read once from their scopes with D-98's rule; each one's latest `active`
+  deployment's documents; `Landscape.join/1`; and what is said beside the picture. Nothing joined is
+  kept.
+- `GET /api/v1/environments/:environment/landscape` (named on the issue), returning the document
+  the console draws and the lists beside it, and its row in `docs/ehosctl.md`.
+- Tests: a reader bound on one application sees its boxes and none of another's, beside the picture
+  included, except as the beginning of a name it subscribes to; with a later deployment `pending`,
+  `activating` or `failed` the earlier one's documents; with none `active`, the application named
+  beside the picture; the read's cost with many applications measured.
+- Depends on step 3. May be built on documents written by a test before step 4.
+
+### 6 · The console's landscape
+
+- A page per environment, linked from the environment's page, drawing the landscape with the
+  package's canvas, and the lists beside it; a box leads to the application's page.
+- Tests: the page for a reader who sees two applications and one who sees one; no violation of the
+  content security policy.
+- Depends on steps 1 and 5.
+
+### 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools)
+
+- The template's workflow writes each domain's document (`mix eh_os_contract.graph --domain <name>`)
+  from the commit it builds, and `ehosctl deploy` sends them with the deployment, in step 4's shape.
+- `ehosctl landscape --env E`: the landscape as the API returns it, printed as the applications, the
+  names on the wire with their publishers and subscribers, and what is said beside the picture.
+- Depends on steps 4 and 5. Ends with `ehosctl` and `ehos_app` released with them.
+
+### 8 · The closing test
+
+On the local cluster, in `test/cluster/`, with the released `ehosctl`:
+
+1. two applications are deployed to one environment with their domain documents, one publishing a
+   name the other subscribes to, and the landscape draws both boxes and the arrow between them;
+2. a reader bound on one of them sees its box, and the other's name only as the beginning of the
+   name it subscribes to, in the console, through the API and with `ehosctl landscape` (P-4);
+3. a deployment carrying a document published under another application's name is refused and
+   recorded, and keeps nothing;
+4. a deployment carrying a document of a later version is kept, and its application is named beside
+   the picture with that version;
+5. while a later deployment of one application rolls out and after it fails, the landscape draws
+   the earlier one's documents;
+6. the landscape page raises no violation of the content security policy.
+
+**It ends** when the Cluster job passes and the stage's row in `docs/TESTING.md` holds.
+
+### 9 · Close the stage
+
+The evidence record from the milestone's closing comments, the roadmap's status line, and the
+milestone closed.
+
+## Not in this stage
+
+- Checking a change against the landscape, a reader left behind or a publication gone: the
+  reasoning across applications D-20 puts in the edition for an organization, and the roadmap's
+  "Safe change".
+- A kept join, remembered by its documents' digests: D-123's remedy for when reads grow slow.
+- A landscape of an earlier moment, from the history of what each deployment declared.
+- What an application's log says over its graph (`graph_overlay.v1`), and a contract's or a process
+  module's own document: they stay in the application.
+- Facts crossing between applications: the landscape draws declarations, delivery is D-41's.
+
+## Risks
+
+- **Text another application wrote, drawn in the console.** Labels and sources are free text.
+  Mitigated by HEEx escaping, `default-src 'self'`, the bounds of step 2 and keeping only the
+  format's keys; step 1's and step 6's tests hold the policy.
+- **A change to `ehos.api`.** Step 4 changes what `ehosctl deploy` sends; an `ehosctl` older than
+  the change must still deploy, or the oldest one EHOS serves in full moves, said in the release.
+- **A read that grows with the number of applications.** Every read joins one deployment's
+  documents per visible application; step 5 measures it.
+- **Personal data kept for good.** A document's `source` may name a person; D-123 keeps documents
+  as long as manifest versions and accepts that. Nothing in this stage erases one.
+- **Nothing to draw until pipelines send documents.** Until step 7 is released and applications are
+  deployed again, the landscape names applications that sent none; the console says so beside the
+  picture.

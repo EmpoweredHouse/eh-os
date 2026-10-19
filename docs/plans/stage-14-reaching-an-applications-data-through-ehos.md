@@ -28,9 +28,9 @@ step of Stage 14 has code yet. Stage 8 is still in progress (its step 6).
 
 **Next:**
 
-1. Step 2, once Stage 8 is closed (the user, 17 October 2026): the managing role `ehos_sessions` on
-   every instance, the admission policy's exception, and the grants Job's new grants and `EXECUTE`
-   revoke; its issue opened when it starts.
+1. Step 2, once Stage 8 and then Stage 16 are closed (the user, 17 and 19 October 2026): the
+   managing role `ehos_sessions` on every instance, the admission policy's exception, and the
+   grants Job's new grants and `EXECUTE` revoke; its issue opened when it starts.
 
 ## Context
 

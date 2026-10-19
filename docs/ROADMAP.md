@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 8 (environments and promotion) is in progress, since 13 October 2026; its plan is [stage-8-environments-and-promotion.md](plans/stage-8-environments-and-promotion.md), and its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) holds what it opens.** Beside the stages, a track rewrites the architecture documentation top-down ([D-106](adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md), [D-107](adr/0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md)); its plan is [architecture-documentation.md](plans/architecture-documentation.md), and its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/10) holds what it opens. Stage 15 (logs and traces through EHOS) closed on the merge of its record, its code released in EHOS 0.8.0 after it, with its closing test passing on the local cluster and in CI's Cluster job, and the template's part released in `ehos_app` 0.14.0 and `ehosctl` 0.12.0 ([evidence](evidence/stage-15.md)). Stage 6 (application template) closed on the merge of its record, without a release of EHOS, with Rehmed generated from the template, passing CI and deployed with `ehosctl` to an installation of its own by the user following the golden path, and its closing test passing in part ([evidence](evidence/stage-6.md)). Stage 13 (`ehosctl` for the operator) closed on the merge of its record, without a release of EHOS, with `ehosctl` 0.6.0 installing and upgrading EHOS on Oracle Cloud from nothing and its closing test passing there ([evidence](evidence/stage-13.md)). Stage 9 (browser sign-in) closed on the merge of its record, without a release of EHOS, with its closing test passing on the local cluster and D-88 carried by EHOS 0.5.0 ([evidence](evidence/stage-9.md)). Stage 7 (`ehosctl`) closed on the merge of its record, without a release of EHOS, with `ehosctl` 0.3.0 released and a generated project's CI running `ehosctl verify` ([evidence](evidence/stage-7.md)). Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 8 (environments and promotion) is in progress, since 13 October 2026; its plan is [stage-8-environments-and-promotion.md](plans/stage-8-environments-and-promotion.md), and its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) holds what it opens. After it, Stage 16 (the landscape of applications), then Stage 14, as the user decided on 19 October 2026.** Beside the stages, a track rewrites the architecture documentation top-down ([D-106](adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md), [D-107](adr/0107-architecture-diagrams-are-svg-files-generated-by-mix-from-hand-laid-sources-and-skinned-by-ehos-design.md)); its plan is [architecture-documentation.md](plans/architecture-documentation.md), and its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/10) holds what it opens. Stage 15 (logs and traces through EHOS) closed on the merge of its record, its code released in EHOS 0.8.0 after it, with its closing test passing on the local cluster and in CI's Cluster job, and the template's part released in `ehos_app` 0.14.0 and `ehosctl` 0.12.0 ([evidence](evidence/stage-15.md)). Stage 6 (application template) closed on the merge of its record, without a release of EHOS, with Rehmed generated from the template, passing CI and deployed with `ehosctl` to an installation of its own by the user following the golden path, and its closing test passing in part ([evidence](evidence/stage-6.md)). Stage 13 (`ehosctl` for the operator) closed on the merge of its record, without a release of EHOS, with `ehosctl` 0.6.0 installing and upgrading EHOS on Oracle Cloud from nothing and its closing test passing there ([evidence](evidence/stage-13.md)). Stage 9 (browser sign-in) closed on the merge of its record, without a release of EHOS, with its closing test passing on the local cluster and D-88 carried by EHOS 0.5.0 ([evidence](evidence/stage-9.md)). Stage 7 (`ehosctl`) closed on the merge of its record, without a release of EHOS, with `ehosctl` 0.3.0 released and a generated project's CI running `ehosctl verify` ([evidence](evidence/stage-7.md)). Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -371,7 +371,7 @@ still tests the same installation code through `mix ehos.cluster`.
 ## Stage 14 · Reaching an application's data through EHOS
 
 *Planned in [stage-14-reaching-an-applications-data-through-ehos.md](plans/stage-14-reaching-an-applications-data-through-ehos.md).
-Needs Stage 7 and Stage 8's secrets.*
+Needs Stage 7 and Stage 8's secrets. Comes after Stage 16, as the user decided on 19 October 2026.*
 
 **What it is for.** To let a person open a session on an application's database, or a tunnel to its
 port, as EHOS decides from their roles, instead of with whoever's kubeconfig
@@ -427,6 +427,35 @@ and with the collector and the store stopped, every application keeps serving an
 
 ---
 
+## Stage 16 · The landscape of applications
+
+*Planned in [stage-16-the-landscape-of-applications.md](plans/stage-16-the-landscape-of-applications.md).
+Needs Stage 8's deployments, promotions and rotations; comes before Stage 14, as the user decided on
+19 October 2026, and numbered after Stage 15 because stage numbers already cited are never shifted.
+Its record is [D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md).*
+
+**What it is for.** To let the people who run a company's applications see them as one system: for
+one environment, which domain publishes which fact and which domains subscribe to it, drawn from
+what each application declares, by the same component its own dashboard uses.
+
+- Each domain's graph document sent with the deployment, from the commit the pipeline builds, bounded
+  and checked as it arrives, and kept with the deployment; a document of a newer version of the
+  format skipped, never a reason to refuse the deployment.
+- The landscape joined when someone reads it, from each application's latest active deployment, for
+  the applications the reader may see, and kept nowhere.
+- A page of the console per environment, a route of `/api/v1`, and `ehosctl landscape`; the
+  template's pipeline writing and sending the documents.
+
+**Done when** two applications deployed by the template's pipeline to one environment are drawn
+with the arrow between what one publishes and the other subscribes to; a reader bound on one sees
+nothing of the other but the name it subscribes to; and a document published under another
+application's name refuses its deployment, recorded.
+
+**Not yet:** checking a change against the landscape, a landscape of an earlier moment, what a log
+says over the graph.
+
+---
+
 ## After that, in rough order
 
 Less certain, and each will be planned properly when the stage before it is done.
@@ -437,10 +466,6 @@ Less certain, and each will be planned properly when the stage before it is done
   and approve any widening of permissions separately. D-16's build stage, which Stage 8 leaves out, comes here:
   the running image's specifications checked against its manifest before it is promoted. This is also where EHOS can tell the engine
   which processes should have started, so that "nothing ever happened" becomes detectable.
-- **The landscape of applications.** The console's picture of an environment's applications as one
-  system, from the graph document each domain sends with its deployment, decided in
-  [D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)
-  and listed for building in [#674](https://github.com/EmpoweredHouse/eh-os/issues/674).
 - **The client's provider.** The server module for wherever the first client's installation runs,
   AWS or GCP beside Oracle Cloud, before that installation; scoped in
   [Stage 10's plan](plans/stage-10-first-installation-outside-the-local-cluster.md#the-next-provider).
