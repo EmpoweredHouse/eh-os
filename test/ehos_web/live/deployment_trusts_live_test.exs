@@ -68,6 +68,14 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     |> render_change()
 
     assert has_element?(view, "#warning-tags")
+    refute has_element?(view, "#warning-branches")
+
+    # D-121: a branch beside pull requests, unprotected, is an unpinned way in for their authors.
+    view
+    |> form("#trust-form", trust: %{@trust | "refs" => "refs/pull/*/merge\nrefs/heads/main"})
+    |> render_change()
+
+    assert has_element?(view, "#warning-branches")
 
     html =
       view
