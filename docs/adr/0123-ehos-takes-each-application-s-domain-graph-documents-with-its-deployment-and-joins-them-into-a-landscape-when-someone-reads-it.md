@@ -125,8 +125,14 @@ needs nothing of a running workload, and leaves one copy of each fact.
   changed; each deployment names the documents it carried. So the history of an environment says
   what each deployment declared, and a document deployed many times is kept once.
 - **Where the landscape is kept.** Nowhere. When someone reads an environment's landscape, EHOS
-  takes the documents of each application's current deployment there and joins them with
-  `Landscape.join/1`. Joining is a function of documents EHOS already holds, so a kept copy could
+  takes the documents of the deployment EHOS holds as serving each application there, its latest
+  `active` one, and joins them with `Landscape.join/1`. During a rollout, and after one stalls and
+  the operator puts the last available workload back, that is the deployment before it, which stays
+  `active` until a later one becomes active
+  ([D-65](0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md),
+  [D-67](0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)),
+  not the one being rolled out or the one that failed. An application with no `active` deployment
+  there has no box. Joining is a function of documents EHOS already holds, so a kept copy could
   only fall behind them.
 - **Who sees what.** An application's boxes are joined only for a reader who may open that
   application's page in that environment, which today is a holder of `ehos.application.register`
@@ -228,8 +234,9 @@ None of these exists yet; each is written with the code that builds this decisio
 - a test fails when EHOS's copy of `graph.v1.json` differs from the one `eh_os_contract_graph`'s
   version is built against;
 - the worst document the bounds let through is timed, its reasons included;
-- a landscape read for an environment joins the current deployment's documents of each application
-  the reader may open there, and no other, and names no other application, beside the picture
+- a landscape read for an environment joins the documents of each application's latest `active`
+  deployment there, the one before a stalled rollout included, for each application the reader may
+  open there, and no other, and names no other application, beside the picture
   included, except as the beginning of a name one of them subscribes to;
 - the console's landscape page sets no `style` attribute and raises no violation under
   `default-src 'self'`, as the package's own test holds for its canvas;

@@ -40,7 +40,8 @@ one application at a time, in the dashboard an application may mount.
   not know without refusing it, since the format belongs to eh-os-contract and grows only by
   addition, and keeps each document once, by a digest it computes itself.
 - **The landscape is joined when it is read.** EHOS takes the documents of each application's
-  current deployment in the environment and joins them by the names facts are published under, with
+  deployment EHOS holds as serving it in the environment, its latest `active` one, which after a stalled
+  rollout is the one before it, and joins them by the names facts are published under, with
   the function eh-os-contract provides for it. Nothing joined is kept, so it cannot fall behind
   what was deployed.
 - **Who sees what.** A reader sees the boxes of the applications whose page they may open in that
