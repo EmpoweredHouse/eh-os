@@ -31,7 +31,9 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
 
   describe "what it names" do
     test "it reaches its database, OpenBao, the log store and the API server" do
-      database = pod_ip(namespace(), "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary")
+      database =
+        pod_ip(namespace(), "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary")
+
       openbao = pod_ip(namespace(), "app.kubernetes.io/component=openbao")
       store = pod_ip(namespace(), "app.kubernetes.io/component=telemetry-store")
 
