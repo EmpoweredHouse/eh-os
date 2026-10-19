@@ -218,12 +218,26 @@ defmodule EhosWeb.PromotionsLive do
         approves it.
       </.notice>
 
-      <.notice :if={@review.authority == "unchanged"} id="authority-unchanged">
+      <.notice
+        :if={@review.authority == "unchanged" and @review.promotion.state == :requested}
+        id="authority-unchanged"
+      >
         It grants what the version in force grants, so approving it changes no one's authority in {@review.promotion.environment.name}.
       </.notice>
 
       <.notice
-        :if={@review.register.needed and not @review.register.held}
+        :if={@review.authority == "unchanged" and @review.promotion.state != :requested}
+        id="authority-unchanged"
+      >
+        It granted what the version in force when it was asked for granted, so it changed no one's
+        authority in {@review.promotion.environment.name}.
+      </.notice>
+
+      <.notice
+        :if={
+          @review.promotion.state == :requested and @review.register.needed and
+            not @review.register.held
+        }
         id="register-needed"
       >
         It puts another authority in force, so approving it also needs ehos.application.register
@@ -257,6 +271,14 @@ defmodule EhosWeb.PromotionsLive do
         <:item title="In force now">
           <span id="review-in-force" class={@review.in_force && "font-mono text-xs break-all"}>
             {@review.in_force || "none"}
+          </span>
+        </:item>
+        <:item :if={@review.promotion.state != :requested} title="In force when it was asked for">
+          <span
+            id="review-in-force-asked"
+            class={@review.promotion.in_force_digest && "font-mono text-xs break-all"}
+          >
+            {@review.promotion.in_force_digest || "none"}
           </span>
         </:item>
         <:item title="Capabilities added">

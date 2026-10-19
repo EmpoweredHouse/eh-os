@@ -456,6 +456,24 @@ defmodule Ehos.PromotionsTest do
       assert [%Promotion{}] = Promotions.waiting(c.owner)
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
     end
+
+    # #689: once approved, the version in force is the promoted one; the review still says what
+    # approving it changed, against the version in force when it was asked for.
+    test "is reviewed, once approved, against what was in force when it was asked for", c do
+      bind_role(
+        c.owner_person,
+        "ehos.registrar",
+        {:application, c.application.id, c.production.id}
+      )
+
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+
+      assert {:ok, review} = Promotions.review(c.owner, c.promotion.id)
+      assert review.in_force == c.promotion.manifest_digest
+      assert review.authority == "changed"
+      assert review.described.capabilities != []
+      assert review.diff.capabilities_added != []
+    end
   end
 
   describe "an approval that changes no authority" do
