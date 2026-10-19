@@ -221,29 +221,36 @@ defmodule EhosWeb.PromotionsLive do
       <.notice
         :if={@review.authority == "unchanged" and @review.promotion.state == :requested}
         id="authority-unchanged"
+        data-state="requested"
       >
-        It grants what the version in force grants, so approving it changes no one's authority in {@review.promotion.environment.name}.
+        <span data-tense="present">
+          It grants what the version in force grants, so approving it changes no one's authority in {@review.promotion.environment.name}.
+        </span>
       </.notice>
 
       <.notice
         :if={@review.authority == "unchanged" and @review.promotion.state == :approved}
         id="authority-unchanged"
+        data-state="approved"
       >
-        It granted what the version in force when it was asked for granted, so it changed no one's
-        authority in {@review.promotion.environment.name}.
+        <span data-tense="past">
+          It granted what the version in force when it was asked for granted, so it changed no one's
+          authority in {@review.promotion.environment.name}.
+        </span>
       </.notice>
 
       <%!-- #689: what follows is what approving it would have changed, against the version then. --%>
-      <.notice :if={@review.promotion.state in [:refused, :withdrawn]} id="not-applied">
+      <.notice
+        :if={@review.promotion.state in [:refused, :withdrawn]}
+        id="not-applied"
+        data-state={@review.promotion.state}
+      >
         It was {@review.promotion.state}, so nothing changed in {@review.promotion.environment.name}:
         what follows is what approving it would have changed.
       </.notice>
 
       <.notice
-        :if={
-          @review.promotion.state == :requested and @review.register.needed and
-            not @review.register.held
-        }
+        :if={@review.register.needed and not @review.register.held}
         id="register-needed"
       >
         It puts another authority in force, so approving it also needs ehos.application.register
@@ -257,13 +264,16 @@ defmodule EhosWeb.PromotionsLive do
             @review.described.grants_changed != []
         }
         id="grants-changed"
+        data-state={@review.promotion.state}
       >
-        {if(@review.promotion.state == :approved,
-          do:
-            "These capabilities changed kind or who may use them, so what everyone bound to a role that holds them in #{@review.promotion.environment.name} may do changed:",
-          else:
-            "These capabilities change kind or who may use them, so what everyone bound to a role that holds them in #{@review.promotion.environment.name} may do changes:"
-        )}
+        <span :if={@review.promotion.state == :approved} data-tense="past">
+          These capabilities changed kind or who may use them, so what everyone bound to a role that
+          holds them in {@review.promotion.environment.name} may do changed:
+        </span>
+        <span :if={@review.promotion.state == :requested} data-tense="present">
+          These capabilities change kind or who may use them, so what everyone bound to a role that
+          holds them in {@review.promotion.environment.name} may do changes:
+        </span>
         <.redescribed changes={@review.described.grants_changed} />
       </.notice>
 
