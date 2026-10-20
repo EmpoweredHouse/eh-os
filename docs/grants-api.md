@@ -68,7 +68,7 @@ issued one keeps the credential's `jti`; a refused one says why, such as `anothe
 | --- | --- | --- |
 | `email` | yes | Who is granted the role |
 | `role` | yes | The role, `<application>.<name>` |
-| `name` | no | Their name, given to a person who has not joined and has none |
+| `name` | no | Their name, given only to a person this grant registers |
 
 The application and environment are the workload's. Under the lock role bindings change under,
 EHOS checks:
