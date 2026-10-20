@@ -820,21 +820,52 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert {:ok, _parsed} =
                parse(with_owner.(%{2 => ["ledger.clerk"], 1 => ["ledger.auditor"]}))
 
-      two = refused(with_owner.(%{0 => ["ledger.clerk"], 1 => ["ledger.auditor"]}))
-
-      assert "offers.roles[0].may_grant: lets a role it grants grant it back, through ledger.clerk" in two
-
-      assert "offers.roles[1].may_grant: lets a role it grants grant it back, through ledger.auditor" in two
+      # owner leads into the cycle and is not on it, so only auditor and clerk are refused.
+      assert refused(
+               with_owner.(%{
+                 0 => ["ledger.clerk"],
+                 1 => ["ledger.auditor"],
+                 2 => ["ledger.clerk"]
+               })
+             ) == [
+               "offers.roles[0].may_grant: is on a cycle of grant rules with ledger.clerk",
+               "offers.roles[1].may_grant: is on a cycle of grant rules with ledger.auditor"
+             ]
 
       three =
         refused(
           with_owner.(%{2 => ["ledger.clerk"], 1 => ["ledger.auditor"], 0 => ["ledger.owner"]})
         )
 
-      assert ("offers.roles[2].may_grant: lets a role it grants grant it back, through " <>
-                "ledger.auditor, ledger.clerk") in three
+      assert ("offers.roles[2].may_grant: is on a cycle of grant rules with ledger.auditor, " <>
+                "ledger.clerk") in three
 
       assert length(three) == 3
+    end
+
+    # A ring of thousands of roles is refused in about the time it takes to read, each refusal
+    # naming a few of the others and how many more there are.
+    test "names at most three others on a cycle, and how many more" do
+      count = 5000
+      name = &"ledger.r#{&1}"
+
+      roles =
+        for index <- 1..count do
+          %{
+            "name" => name.(index),
+            "label" => "R",
+            "capabilities" => ["ledger.record_entry"],
+            "may_grant" => [name.(rem(index, count) + 1)]
+          }
+        end
+
+      document = fixture() |> put_in(["offers", "roles"], roles) |> v5()
+      {microseconds, reasons} = :timer.tc(fn -> refused(document) end)
+
+      assert ("offers.roles[0].may_grant: is on a cycle of grant rules with ledger.r10, " <>
+                "ledger.r100, ledger.r1000 and 4996 more") in reasons
+
+      assert microseconds < 2_000_000, "#{div(microseconds, 1000)} ms"
     end
 
     test "a manifest without a rule keeps its digests, and an empty rule is none" do

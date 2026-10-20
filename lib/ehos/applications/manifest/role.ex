@@ -35,7 +35,10 @@ defmodule Ehos.Applications.Manifest.Role do
           String.t() | nil,
           MapSet.t(String.t()),
           String.t(),
-          %{names: MapSet.t(String.t()), cycles: %{String.t() => [String.t()]}}
+          %{
+            names: MapSet.t(String.t()),
+            cycles: %{String.t() => {[String.t()], non_neg_integer()}}
+          }
         ) :: Ecto.Changeset.t()
   def changeset(role, params, application, declared, schema, rules) do
     fields = if schema in @grant_rules, do: [:may_grant], else: []
@@ -74,16 +77,17 @@ defmodule Ehos.Applications.Manifest.Role do
     end)
     |> validate_change(:may_grant, fn :may_grant, _granted ->
       case Map.get(cycles, name) do
-        nil ->
-          []
-
-        others ->
-          [
-            may_grant: "lets a role it grants grant it back, through #{Enum.join(others, ", ")}"
-          ]
+        nil -> []
+        {named, count} -> [may_grant: "is on a cycle of grant rules with #{others(named, count)}"]
       end
     end)
   end
+
+  # The others on a role's cycle of grant rules: the first by name, and how many more.
+  defp others(named, count) when count > length(named),
+    do: "#{Enum.join(named, ", ")} and #{count - length(named)} more"
+
+  defp others(named, _count), do: Enum.join(named, ", ")
 
   defp grant_refusal(role, role, _roles), do: {:may_grant, "names the role itself"}
 

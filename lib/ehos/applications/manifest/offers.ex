@@ -12,6 +12,9 @@ defmodule Ehos.Applications.Manifest.Offers do
 
   @type t :: %__MODULE__{}
 
+  # How many of the other roles on a cycle of grant rules a refusal names.
+  @named 3
+
   @primary_key false
   embedded_schema do
     embeds_many :capabilities, Capability
@@ -64,9 +67,11 @@ defmodule Ehos.Applications.Manifest.Offers do
     |> Strict.validate_unique_names(:roles)
   end
 
-  # The roles the document declares, and for each role on a cycle of rules the others on it: a
-  # role its holders may grant that may grant it back, directly or through others, would let a
-  # holder grant their own role, which a rule naming itself may not (D-112).
+  # The roles the document declares, and for each role on a cycle of rules a few of the others
+  # it shares one with and how many there are: a role its holders may grant that may grant it
+  # back, directly or through others, would let a holder grant their own role, which a rule naming
+  # itself may not (D-112). Only a few are named, so that a ring of thousands of roles costs as
+  # much as reading them, not a list of all the others for each.
   defp grant_rules(roles) when is_list(roles) do
     declared = for %{"name" => name} when is_binary(name) <- roles, into: MapSet.new(), do: name
 
@@ -96,9 +101,10 @@ defmodule Ehos.Applications.Manifest.Offers do
       end
 
       for component <- :digraph_utils.cyclic_strong_components(graph),
+          first = component |> Enum.sort() |> Enum.take(@named + 1),
           role <- component,
           into: %{},
-          do: {role, component |> List.delete(role) |> Enum.sort()}
+          do: {role, {first |> List.delete(role) |> Enum.take(@named), length(component) - 1}}
     after
       :digraph.delete(graph)
     end

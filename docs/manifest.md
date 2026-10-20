@@ -244,7 +244,7 @@ accountant bring a client's representative in with `taxvision.client`, and with 
 
 | Field of a role | Required | What it holds |
 | --- | --- | --- |
-| `may_grant` | no | Names of other roles declared in the same document, none twice. A role that names itself is refused, and so is a name the document does not declare as a role, which keeps out a platform role and another application's. Rules that lead back to a role, `a` naming `b` while `b` names `a`, directly or through others, are refused at each role on the way: a holder would grant their own role through another |
+| `may_grant` | no | Names of other roles declared in the same document, none twice. A role that names itself is refused, and so is a name the document does not declare as a role, which keeps out a platform role and another application's. Rules that lead back to a role, `a` naming `b` while `b` names `a`, directly or through others, are refused at each role on the cycle, since a holder would grant their own role through another; a role whose rule only leads into a cycle is not |
 
 Every other field, check and rule of v4 holds for v5 as written above, `schema` aside, which is
 `"ehos.manifest/v5"`, and so does `ehos_yaml`, which takes the versions v4 takes. A `may_grant` in
