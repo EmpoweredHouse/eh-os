@@ -11,6 +11,8 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- An application's promotions page marks an approval made without a second person as
+  `self-approved`, in its list and in its review (#750).
 - An application's workload can exchange the credential its sign-in got for a person for one
   addressed to EHOS, at `POST /oauth/token` (RFC 8693 token exchange, D-112,
   [grants-api.md](docs/grants-api.md)). It is issued only to the workload's own client, for a
