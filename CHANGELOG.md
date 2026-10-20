@@ -38,6 +38,12 @@ GitHub (`docs/releases.md`).
   minute until the new governance pod is ready. An installation made before this release is
   upgraded with an `ehosctl` that hands the console's certificate over to the chart first.
 
+### Fixed
+
+- An application's **deployments from CI** page opens its **Trust a repository** form by the right
+  to set a trust held when the form is opened, not when the list was last shown: someone who lost
+  it meanwhile stays on the list, and someone who gained it gets the form (#708).
+
 ## [0.13.0] - 2026-10-20
 
 ### Added

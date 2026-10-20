@@ -179,18 +179,15 @@ defmodule EhosWeb.DeploymentTrustsLive do
     {:ok,
      socket
      |> assign(:trusting?, false)
-     |> assign(
-       :manage?,
-       DeploymentIdentities.manageable?(socket.assigns.current_scope, socket.assigns.application)
-     )
      |> stream_configure(:trusts, dom_id: &"trust-#{&1.id}")}
   end
 
-  # `?new` opens the form in place of the list, for someone who may set a trust, afresh each time.
-  # The list is read whenever it is shown: what was streamed to it while the form stood in its
-  # place is gone.
+  # `?new` opens the form in place of the list, for someone who may set a trust when it opens, not
+  # when the list was last shown (#708), afresh each time. The list is read whenever it is shown:
+  # what was streamed to it while the form stood in its place is gone.
   @impl true
   def handle_params(params, _uri, socket) do
+    socket = if Map.has_key?(params, "new"), do: manageable(socket), else: socket
     trusting? = Map.has_key?(params, "new") and socket.assigns.manage?
     title = if trusting?, do: "Trust a repository", else: "Deployments from CI"
     socket = assign(socket, trusting?: trusting?, page_title: title)
@@ -287,9 +284,12 @@ defmodule EhosWeb.DeploymentTrustsLive do
     |> assign(:listable?, listable?)
     |> assign(:trusts_count, length(trusts))
     |> assign(:labels, labels)
-    |> assign(:manage?, DeploymentIdentities.manageable?(scope, application))
+    |> manageable()
     |> stream(:trusts, trusts, reset: true)
   end
+
+  defp manageable(%{assigns: %{current_scope: scope, application: application}} = socket),
+    do: assign(socket, :manage?, DeploymentIdentities.manageable?(scope, application))
 
   defp blank_form, do: to_form(%{}, as: :trust)
 

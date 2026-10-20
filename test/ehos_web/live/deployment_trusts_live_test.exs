@@ -149,6 +149,35 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     assert Repo.all(DeploymentIdentity) == []
   end
 
+  # #708: the form opens by the right held when it is opened, not when the list was last shown.
+  test "the form does not open once the right to set a trust is lost meanwhile", c do
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), path(c.application))
+    assert has_element?(view, "#new-trust-button")
+
+    Repo.delete_all(Ehos.Authority.RoleBinding)
+    bind_role(c.administrator, "ehos.platform_operator")
+
+    render_patch(view, path(c.application) <> "?new")
+
+    assert_patch(view, path(c.application))
+    refute has_element?(view, "#trust-form")
+    refute has_element?(view, "#new-trust-button")
+  end
+
+  test "the form opens once the right to set a trust is gained meanwhile", c do
+    person = person_fixture()
+    bind_role(person, "ehos.platform_operator", {:application, c.application.id})
+
+    {:ok, view, _html} = live(log_in_person(c.conn, person), path(c.application))
+    refute has_element?(view, "#new-trust-button")
+
+    bind_role(person, "ehos.administrator")
+
+    render_patch(view, path(c.application) <> "?new")
+
+    assert has_element?(view, "#trust-form")
+  end
+
   # The list is not rendered while the form is open, so what was streamed to it then is gone.
   test "lists the trusts again when the form is left", c do
     {:ok, trust} =
