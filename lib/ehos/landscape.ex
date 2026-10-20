@@ -26,6 +26,10 @@ defmodule Ehos.Landscape do
   @spec max_documents() :: pos_integer()
   def max_documents, do: @max_documents
 
+  @doc "Each graph document a deployment carries is at most this many bytes."
+  @spec max_document_bytes() :: pos_integer()
+  def max_document_bytes, do: Document.max_bytes()
+
   @doc "What a deployment that brings no documents keeps of them: nothing."
   @spec none() :: set()
   def none, do: %{documents: [], skipped: []}

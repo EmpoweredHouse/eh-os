@@ -4,7 +4,13 @@ defmodule EhosWeb.DeploymentController do
   by digest, with its application manifest, to an environment, as the console's deploy page does
   (D-52, D-53). The body is the manifest, an `ehos.manifest/v2` or later, read as it was sent, as a
   submission's is; the caller is authenticated by `EhosWeb.Plugs.APIAuth`, and
-  `Ehos.Deployments.deploy/4` authorizes, decides and records.
+  `Ehos.Deployments.deploy/5` authorizes, decides and records.
+
+  With the application's graph documents (D-123, #785), the body is `multipart/form-data`: a part
+  named `manifest`, its bytes as they are, and a part named `graph` for each domain's document,
+  each read under its own limit (`EhosWeb.Plugs.RawBody`). A document refused refuses the
+  deployment, recorded, and is answered as a refused manifest is, with `reasons`; the deployment
+  keeps those it read (`Ehos.Landscape`).
 
   | Status | When |
   | --- | --- |
@@ -12,12 +18,12 @@ defmodule EhosWeb.DeploymentController do
   | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force (D-52) |
   | 404 | No environment has that name, or it was removed while the deployment was decided |
   | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (D-105, `POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, or a binding that moved meanwhile; or a later deployment of the application there was decided first, and this one is `superseded` |
-  | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
-  | 422 | The environment or the image is missing, the image is not pinned by digest, or the manifest is refused, with `reasons` as a submission's |
+  | 413 | The body is larger than a manifest may be, or a part of a multipart body larger than a manifest or a graph document may be (`EhosWeb.Plugs.RawBody`) |
+  | 422 | The environment or the image is missing, the image is not pinned by digest, the manifest or a graph document is refused, with `reasons` as a submission's, or a multipart body has no single `manifest` part or a part of another name |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
-  `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, answers
-  200 with what deploying that manifest there would do, as the deploy page shows it before it is
+  `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, its graph
+  documents unread, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
   confirmed (`Ehos.Deployments.preview/3`), and writes nothing; `refusals` says why the deployment
   would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
   the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the
@@ -40,7 +46,8 @@ defmodule EhosWeb.DeploymentController do
   page says, with `failure` where the page says "its page" (#335). A refused manifest adds its
   `reasons`; a 502 and a 409 `superseded` add the deployment, as a 201 has it.
 
-  Every refusal is recorded, with why, but a 413, a missing parameter, and a name no environment has.
+  Every refusal is recorded, with why, but a 413, a missing parameter or `manifest` part, a part of
+  another name, and a name no environment has.
   A 502 is a decision recorded, and a deployment that failed: the Kubernetes API, which EHOS stands
   in front of, did not take what it was given. It is never a 503, which at EHOS's address is the
   edge's alone: the chart's page for a governance plane with no ready pod replaces any 503's body,
@@ -62,7 +69,9 @@ defmodule EhosWeb.DeploymentController do
     with {:ok, name, image} <- parameters(conn.query_params),
          {:ok, environment} <- environment(conn, name) do
       conn.assigns.current_scope
-      |> Deployments.deploy(environment, image, conn.private.ehos_raw_body)
+      |> Deployments.deploy(environment, image, conn.private.ehos_raw_body,
+        documents: Map.get(conn.private, :ehos_graph_documents, [])
+      )
       |> respond(conn, environment)
     else
       {:error, status, code, message} -> refuse(conn, status, code, message)
