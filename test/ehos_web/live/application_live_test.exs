@@ -98,6 +98,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     view |> element("#confirm-activation") |> render_click()
 
     assert Applications.version_in_force(application, environment).id == version.id
+    assert_patch(view, ~p"/applications/taxvision")
     refute has_element?(view, "#activation-review")
 
     assert has_element?(
@@ -105,6 +106,48 @@ defmodule EhosWeb.ApplicationLiveTest do
              "#environments-#{environment.id}",
              String.slice(version.digest, 0, 19)
            )
+  end
+
+  # #767: the tab is the application's roles, and an activation is reviewed in its place, at an
+  # address of its own that Back and Cancel both leave for the tab, read again.
+  test "an activation is reviewed at its own address, in place of the Roles tab", %{
+    conn: conn,
+    version: version,
+    environment: environment
+  } do
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    assert has_element?(view, "#tab-versions", "Roles")
+
+    review(view, version, environment)
+
+    assert_patch(
+      view,
+      ~p"/applications/taxvision?#{[activate: version.id, activate_in: environment.id]}"
+    )
+
+    assert has_element?(view, "#activation-review")
+    refute has_element?(view, "#versions-tab")
+
+    view |> element("#cancel-activation") |> render_click()
+    assert_patch(view, ~p"/applications/taxvision")
+    refute has_element?(view, "#activation-review")
+    assert has_element?(view, "#versions-#{version.id}")
+    assert has_element?(view, "#environments-#{environment.id}")
+
+    # Back from the review's address shows the tab, its lists read again.
+    review(view, version, environment)
+    render_patch(view, ~p"/applications/taxvision")
+    refute has_element?(view, "#activation-review")
+    assert has_element?(view, "#versions-#{version.id}")
+
+    # Opened at its address, the review is there at once.
+    {:ok, view, _html} =
+      live(
+        conn,
+        ~p"/applications/taxvision?#{[activate: version.id, activate_in: environment.id]}"
+      )
+
+    assert has_element?(view, "#activation-review")
   end
 
   # D-112: a role's grant rule shows beside it, and a version that widens one says so before it is
@@ -401,6 +444,33 @@ defmodule EhosWeb.ApplicationLiveTest do
     end
 
     assert_raise Plug.BadRequestError, fn -> live(conn, ~p"/applications/#{"tax\0vision"}") end
+  end
+
+  # #767, FM-21: a review asked for by someone who may only deploy is refused and recorded, though
+  # they have no Roles tab to open it in.
+  @tag evidence: "FM-21"
+  test "a review asked for by someone who may only deploy is refused and recorded", %{
+    version: version,
+    environment: environment
+  } do
+    deployer = person_fixture()
+    bind_role(deployer, "ehos.platform_operator")
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(deployer) |> live(~p"/applications/taxvision")
+
+    refute has_element?(view, "#tab-versions")
+
+    render_hook(view, "review", %{
+      "version_id" => version.id,
+      "environment_id" => environment.id
+    })
+
+    assert has_element?(view, "#flash-error", "ehos.application.register")
+    refute has_element?(view, "#activation-review")
+
+    assert [%Event{outcome: :refused, reason: "forbidden"}] =
+             Repo.all(from e in Event, where: e.action == "manifest.review")
   end
 
   describe "an application administrator bound in one environment" do
