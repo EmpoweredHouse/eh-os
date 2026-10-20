@@ -77,17 +77,20 @@ person's statement apart from it. Option 5 is the stronger binding and stays ope
   commit, event, `run_id` and `run_attempt`. Nothing the pipeline sends in its request is taken
   instead. The credential's format does not change.
 - A deployment a person makes may state a commit, 40 or 64 hexadecimal characters, and a ref that
-  follows git's rules for a ref name, at most 255 bytes, without control, bidirectional or
-  zero-width characters; anything else is refused. The server checks the form, never the truth.
-  `ehosctl deploy` sends them only when the person gives them (`--commit`, `--ref`), or, from a
-  clean checkout, says it sends that checkout's and sends it as the person's statement.
+  follows git's rules for a ref name, in printable ASCII only, at most 255 bytes; anything else is
+  refused, so a stated name cannot borrow a Unicode space or a look-alike letter to read as the
+  other kind. The server checks the form, never the truth. `ehosctl deploy` sends them only when
+  the person gives them (`--commit`, `--ref`): a checkout's commit has no tie to the image deployed,
+  so it is never sent for them.
 - A name belongs to a deployment, not to a digest: the same digest deployed twice may show two
   names. A promotion keeps its own candidate deployment's name, so production shows where that
   candidate came from.
 
 **What is shown.** Beside the digest, wherever a version of the code is listed (candidates,
-promotions and their review, "In force", "Before") and in the API, in two kinds told apart by a
-fixed label the console writes, never by the text that follows it:
+promotions and their review, "In force", "Before"), in two kinds told apart by a fixed label the
+console writes, never by the text that follows it. The API gives the same as a `source` object
+whose `kind`, `github_run` or `stated`, the server sets, beside the fields of that kind, so
+`ehosctl` and any other client tell them apart by the field, not by the text:
 
 - *From GitHub's token*: the repository; for a pull request, "pull request #42" and its test-merge
   commit, said to be that; for a branch or tag, its name, as it was at the run; the full commit,
@@ -108,8 +111,9 @@ the collision check compare what they compare today, never the name.
 - Bad, because the name says which run deployed the image, not what the image was built from. A
   workflow on an accepted ref can deploy any digest: an older image, one from elsewhere, one built
   outside CI. Whoever may change the workflow on such a ref can, which for a pull request is anyone
-  who can push to it; D-121 limits what that run reaches to its own preview, and that preview is a
-  candidate a process owner may promote. The console says "deployed by run …", never "built from".
+  who can push to it and whose GitHub account is linked to a person permitted to deploy the
+  application (D-110); D-121 limits what that run reaches to its own preview, and that preview is
+  a candidate a process owner may promote. The console says "deployed by run …", never "built from".
   Option 5 is what would close it.
 - Bad, because a pull request's commit in the token is GitHub's test merge, not the head its author
   knows, and it goes when the pull request is merged; the name shows the pull request's number
@@ -126,8 +130,9 @@ the collision check compare what they compare today, never the name.
 - A test that a deployment made with a pipeline's credential carries its exchange's repository,
   ref, commit, event, run and attempt, and that a commit sent in that request is not taken instead;
   and that a credential from one exchange never carries another's.
-- A test that a stated commit and ref are refused outside their form, control, bidirectional and
-  zero-width characters included, and are shown under the "stated by" label only.
+- A test that a stated commit and ref are refused outside their form, a non-ASCII character
+  included, and are shown under the "stated by" label only; and that the API's `source.kind` is
+  `stated` for them and `github_run` only for a deployment with a pipeline's credential.
 - A test that one digest deployed with two names shows each with its deployment, and that a
   promotion keeps its candidate's.
 - D-105's tests, unchanged: approving, pinning and the collision check do not read the name.
