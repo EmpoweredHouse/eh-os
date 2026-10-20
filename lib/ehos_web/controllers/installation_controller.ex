@@ -5,7 +5,9 @@ defmodule EhosWeb.InstallationController do
   (D-90). A refusal answers `{"error", "message"}`, naming the capabilities, as the environments'
   and resources' do.
 
-  CPU is in millicores and memory in bytes, whole numbers, so a client formats them as it likes.
+  `ehos` is the EHOS that runs: its version, its commit and when it was installed, in ISO 8601, each
+  `null` when not known. CPU is in millicores and memory in bytes, whole numbers, so a client
+  formats them as it likes.
   """
 
   use EhosWeb, :controller
@@ -34,6 +36,7 @@ defmodule EhosWeb.InstallationController do
   defp reading(reading) do
     %{
       installation: reading.description,
+      ehos: reading.ehos,
       nodes: reading.nodes,
       quotas: reading.quotas,
       usage: reading.usage,

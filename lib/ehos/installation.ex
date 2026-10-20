@@ -14,12 +14,16 @@ defmodule Ehos.Installation do
   unavailable and capacity and quotas are shown; when nothing can be listed, the description is.
   """
 
+  import Ecto.Query
+
   require Logger
 
   alias Ehos.Accounts.Scope
   alias Ehos.Cluster.Quantity
   alias Ehos.Environments
   alias Ehos.Installation.Cluster
+  alias Ehos.Installation.Installed
+  alias Ehos.Repo
 
   @environment_label Ehos.Cluster.environment_label()
   @application_label Ehos.Cluster.application_label()
@@ -48,6 +52,17 @@ defmodule Ehos.Installation do
           region: String.t() | nil,
           size: String.t() | nil,
           console: String.t()
+        }
+
+  @typedoc """
+  The EHOS that runs: its version, the commit it was built from (`nil` when its image did not say),
+  and when `bin/migrate` first ran that version and commit here (`nil` when it never did, as in
+  development).
+  """
+  @type ehos :: %{
+          version: String.t(),
+          commit: String.t() | nil,
+          installed_at: DateTime.t() | nil
         }
 
   @typedoc "CPU in millicores and memory in bytes."
@@ -84,6 +99,7 @@ defmodule Ehos.Installation do
   """
   @type t :: %{
           description: description(),
+          ehos: ehos(),
           nodes: [node_reading()] | nil,
           quotas: :available | :unavailable,
           usage: :available | :unavailable,
@@ -100,6 +116,69 @@ defmodule Ehos.Installation do
       {:ok, reading(lists())}
     end
   end
+
+  @doc """
+  The EHOS that runs, and when it was installed here: the latest time `record_installed/0` recorded
+  its version and commit.
+  """
+  @spec ehos() :: ehos()
+  def ehos do
+    version = Ehos.Version.version()
+    commit = Ehos.Version.commit()
+
+    installed_at =
+      Installed
+      |> where([i], i.version == ^version)
+      |> same_commit(commit)
+      |> order_by(desc: :installed_at)
+      |> limit(1)
+      |> select([i], i.installed_at)
+      |> Repo.one()
+
+    %{version: version, commit: commit, installed_at: installed_at}
+  end
+
+  @doc """
+  Records that the EHOS that runs is installed, unless the last one recorded is the same version
+  from the same commit. `bin/migrate` calls it after the migrations, on every install and upgrade,
+  and each time a governance pod starts: only a change of version or commit is recorded, so a pod
+  that restarts records nothing. Pods that start together record it once.
+  """
+  @spec record_installed() :: {:ok, :recorded | :unchanged}
+  def record_installed do
+    version = Ehos.Version.version()
+    commit = Ehos.Version.commit()
+
+    Repo.transact(fn ->
+      # Two pods starting together read the same last row; the lock makes the second wait for the
+      # first's.
+      _locked = Repo.query!("LOCK TABLE installed_versions IN SHARE ROW EXCLUSIVE MODE")
+
+      last =
+        Installed
+        |> order_by(desc: :installed_at)
+        |> limit(1)
+        |> Repo.one()
+
+      case last do
+        %Installed{version: ^version, commit: ^commit} ->
+          {:ok, :unchanged}
+
+        _other_or_none ->
+          _installed =
+            Repo.insert!(%Installed{
+              version: version,
+              commit: commit,
+              installed_at: DateTime.utc_now()
+            })
+
+          {:ok, :recorded}
+      end
+    end)
+  end
+
+  defp same_commit(query, nil), do: where(query, [i], is_nil(i.commit))
+  defp same_commit(query, commit), do: where(query, [i], i.commit == ^commit)
 
   @doc """
   What the chart said the installation is (`EHOS_INSTALLATION`), with the console's address.
@@ -239,6 +318,7 @@ defmodule Ehos.Installation do
 
     %{
       description: description(),
+      ehos: ehos(),
       nodes: nodes && nodes(nodes, node_metrics),
       quotas: if(quotas, do: :available, else: :unavailable),
       usage: if(node_metrics && pod_metrics, do: :available, else: :unavailable),

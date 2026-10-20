@@ -1,7 +1,8 @@
 defmodule EhosWeb.InstallationLive do
   @moduledoc """
   Where the installation runs and what it uses (D-87, D-90; Stage 7, step 11, #349): what the
-  installer said it is, each node's capacity and use, and each environment's and application's use
+  installer said it is, which EHOS runs, from which commit and since when it is installed, each
+  node's capacity and use, and each environment's and application's use
   against its quota. `ehosctl installation` reads the same, from the same function,
   `Ehos.Installation.read/1`.
 
@@ -40,6 +41,34 @@ defmodule EhosWeb.InstallationLive do
         <:item title="Size">{@description.size || "not said"}</:item>
         <:item title="Console">
           <span id="installation-console" class="font-mono">{@description.console}</span>
+        </:item>
+        <:item title="EHOS version">
+          <span id="installation-version" class="font-mono">{@ehos.version}</span>
+        </:item>
+        <:item title="Commit">
+          <span id="installation-commit" class={@ehos.commit && "font-mono"} title={@ehos.commit}>
+            <%= cond do %>
+              <% url = EhosWeb.Docs.commit_url(@ehos.commit) -> %>
+                <.link href={url}>{String.slice(@ehos.commit, 0, 12)}</.link>
+              <% @ehos.commit -> %>
+                {@ehos.commit}
+              <% true -> %>
+                not said
+            <% end %>
+          </span>
+        </:item>
+        <:item title="Installed">
+          <%= if @ehos.installed_at do %>
+            <time
+              id="installation-installed-at"
+              datetime={DateTime.to_iso8601(@ehos.installed_at)}
+              title={DateTime.to_iso8601(@ehos.installed_at)}
+            >
+              {Calendar.strftime(@ehos.installed_at, "%Y-%m-%d %H:%M UTC")}
+            </time>
+          <% else %>
+            <span id="installation-installed-at">not recorded</span>
+          <% end %>
         </:item>
       </.list>
 
@@ -151,6 +180,7 @@ defmodule EhosWeb.InstallationLive do
     {:ok,
      socket
      |> assign(:description, Installation.description())
+     |> assign(:ehos, Installation.ehos())
      # `_` is in no name of a node, an environment or an application, so it parts a row's id from
      # the names in it and from its cells' ids: no two rows or cells share one.
      |> stream_configure(:nodes, dom_id: &"node_#{&1.name}")
@@ -228,6 +258,7 @@ defmodule EhosWeb.InstallationLive do
       reading: :read,
       stale?: false,
       description: reading.description,
+      ehos: reading.ehos,
       nodes: if(reading.nodes, do: :available, else: :unavailable),
       quotas: reading.quotas,
       usage: reading.usage

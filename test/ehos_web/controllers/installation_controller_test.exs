@@ -50,6 +50,12 @@ defmodule EhosWeb.InstallationControllerTest do
              "console" => "https://ehos.test"
            }
 
+    assert reading["ehos"] == %{
+             "version" => Ehos.Version.version(),
+             "commit" => nil,
+             "installed_at" => nil
+           }
+
     assert %{"quotas" => "available", "usage" => "available"} = reading
 
     assert reading["nodes"] == [

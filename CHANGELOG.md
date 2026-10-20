@@ -11,6 +11,11 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- The console's Installation page, now first in its navigation, and `GET /api/v1/installation`
+  say which version of EHOS runs, the commit its image was built from, and when it was installed:
+  `bin/migrate` records a version and commit the first time an install or upgrade runs them
+  ([installation-api.md](docs/installation-api.md)).
+
 - An application's workload can exchange the credential its sign-in got for a person for one
   addressed to EHOS, at `POST /oauth/token` (RFC 8693 token exchange, D-112,
   [grants-api.md](docs/grants-api.md)). It is issued only to the workload's own client, for a

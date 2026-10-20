@@ -62,6 +62,32 @@ defmodule EhosWeb.InstallationLiveTest do
     refute has_element?(view, "#cluster-unavailable")
   end
 
+  test "says which EHOS runs, from which commit, and when it was installed", %{conn: conn} do
+    stub!(%{nodes: [], node_metrics: [], quotas: [], pod_metrics: []})
+
+    {:ok, view, _html} = live(conn, ~p"/installation")
+    render_async(view)
+
+    assert has_element?(view, "#installation-version", Ehos.Version.version())
+    # The suite's build says no commit, and nothing recorded its installation.
+    assert has_element?(view, "#installation-commit", "not said")
+    assert has_element?(view, "#installation-installed-at", "not recorded")
+
+    Ehos.Repo.insert!(%Ehos.Installation.Installed{
+      version: Ehos.Version.version(),
+      installed_at: ~U[2026-10-20 09:30:00.000000Z]
+    })
+
+    {:ok, view, _html} = live(conn, ~p"/installation")
+    render_async(view)
+
+    assert has_element?(
+             view,
+             "time#installation-installed-at[datetime='2026-10-20T09:30:00.000000Z']",
+             "2026-10-20 09:30 UTC"
+           )
+  end
+
   test "renders without waiting for the cluster, which it reads once connected", %{conn: conn} do
     document = conn |> get(~p"/installation") |> html_response(200) |> LazyHTML.from_document()
 
