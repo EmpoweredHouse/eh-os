@@ -295,10 +295,12 @@ dataResources:
   # starting with a letter), the major `version` its image runs, its `imageName` by digest, and its
   # `instances`, `storageSize`, `storageClass` and `resources`, as for the governance database, and
   # optionally `parameters`, PostgreSQL's settings for it (CloudNativePG's `postgresql.parameters`),
-  # such as `shared_buffers` sized to its memory limit. An application gets a schema on one of them,
-  # with two roles. A second instance, for a region or for one application, is another entry. An
-  # entry removed stays registered, since bindings may name it, and its Cluster and data are kept,
-  # as they are on `helm uninstall`: delete one with `kubectl` once nothing is bound to it.
+  # such as `shared_buffers` sized to its memory limit, each a single value. Refused: a setting that
+  # would weaken TLS or the passwords' hashing, or log the statements that set roles' passwords;
+  # CloudNativePG refuses those it fixes itself. An application gets a schema on one of them, with
+  # two roles. A second instance, for a region or for one application, is another entry. An entry
+  # removed stays registered, since bindings may name it, and its Cluster and data are kept, as they
+  # are on `helm uninstall`: delete one with `kubectl` once nothing is bound to it.
   postgres:
     - name: shared
       version: 18
@@ -327,9 +329,8 @@ dataResources:
           memory: 128Mi
         limits:
           memory: 256Mi
-      # #524: a quarter of its limit. Three candidates at once used 178 Mi of it on a server
-      # (taxvision, 20 October 2026) with PostgreSQL's default of 128 MB, half the limit, so six,
-      # the installation's cap, would come close to it.
+      # #524: a quarter of its limit, where PostgreSQL's default of 128 MB was half. Three candidates
+      # at once used 178 Mi of it on a server (taxvision, 20 October 2026); six are #734.
       parameters:
         shared_buffers: 64MB
   ca:

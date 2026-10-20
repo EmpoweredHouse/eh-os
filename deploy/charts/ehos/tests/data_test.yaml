@@ -267,6 +267,72 @@ tests:
       - failedTemplate:
           errorPattern: "must be a PostgreSQL major version"
 
+  - it: gives every parameter as text, a whole number without an exponent
+    documentSelector:
+      path: metadata.name
+      value: shared
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          parameters:
+            max_connections: 50
+            effective_cache_size: 1048576
+            checkpoint_completion_target: 0.9
+            jit: false
+            pg_stat_statements.max: 1000
+    asserts:
+      - equal:
+          path: spec.postgresql.parameters
+          value:
+            max_connections: "50"
+            effective_cache_size: "1048576"
+            checkpoint_completion_target: "0.9"
+            jit: "false"
+            pg_stat_statements.max: "1000"
+
+  - it: refuses a parameter that is not a single value
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          parameters:
+            shared_buffers:
+              size: 64MB
+    asserts:
+      - failedTemplate:
+          errorPattern: "shared_buffers must be a single value"
+
+  - it: refuses a name that is not a setting's
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          parameters:
+            "pg_hba: x": "1"
+    asserts:
+      - failedTemplate:
+          errorPattern: "is not a PostgreSQL setting's name"
+
+  - it: refuses a setting that would weaken TLS or log a password
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          parameters:
+            log_statement: all
+    asserts:
+      - failedTemplate:
+          errorPattern: "log_statement is EHOS's to keep"
+
   - it: refuses parameters that are not a map
     set:
       dataResources.postgres:

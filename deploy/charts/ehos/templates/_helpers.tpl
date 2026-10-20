@@ -488,9 +488,30 @@ environment has nothing to bind a database to, which refuses a deployment that n
 {{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) -}}
 {{- fail (printf "dataResources.postgres %s: imageName must be pinned by digest (D-54)" $name) -}}
 {{- end -}}
-{{- $parameters := .parameters | default dict -}}
-{{- if not (kindIs "map" $parameters) -}}
+{{- $given := .parameters | default dict -}}
+{{- if not (kindIs "map" $given) -}}
 {{- fail (printf "dataResources.postgres %s: parameters must be a map of PostgreSQL's settings, such as shared_buffers: 64MB" $name) -}}
+{{- end -}}
+{{- /* #524: each a setting's name and a scalar, as text, a whole number without an exponent, since a
+values file gives numbers as float64. Refused too: what would weaken TLS (D-59) or the passwords'
+hashing, and what would log the statements that set roles' passwords (D-54). CloudNativePG refuses
+the settings it fixes itself. */ -}}
+{{- $parameters := dict -}}
+{{- range $setting, $value := $given -}}
+{{- if not (regexMatch "^[a-z_][a-z0-9_.]*$" $setting) -}}
+{{- fail (printf "dataResources.postgres %s: %q is not a PostgreSQL setting's name" $name $setting) -}}
+{{- end -}}
+{{- if has $setting (list "ssl_min_protocol_version" "ssl_max_protocol_version" "ssl_ciphers" "password_encryption" "log_statement" "log_min_duration_statement" "log_min_duration_sample") -}}
+{{- fail (printf "dataResources.postgres %s: %s is EHOS's to keep: it would weaken TLS or the passwords' hashing, or log the statements that set roles' passwords" $name $setting) -}}
+{{- end -}}
+{{- if or (kindIs "map" $value) (kindIs "slice" $value) (kindIs "invalid" $value) -}}
+{{- fail (printf "dataResources.postgres %s: %s must be a single value" $name $setting) -}}
+{{- end -}}
+{{- if and (kindIs "float64" $value) (eq (float64 (int64 $value)) $value) -}}
+{{- $_ := set $parameters $setting (printf "%d" (int64 $value)) -}}
+{{- else -}}
+{{- $_ := set $parameters $setting (toString $value) -}}
+{{- end -}}
 {{- end -}}
 {{- $instances = append $instances (dict
       "name" $name

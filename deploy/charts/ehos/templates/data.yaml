@@ -73,7 +73,7 @@ spec:
     {{- with .parameters }}
     parameters:
       {{- range $name, $value := . }}
-      {{ $name }}: {{ $value | toString | quote }}
+      {{ $name | quote }}: {{ $value | quote }}
       {{- end }}
     {{- end }}
   storage:
