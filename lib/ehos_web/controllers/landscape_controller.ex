@@ -10,7 +10,7 @@ defmodule EhosWeb.LandscapeController do
   | --- | --- |
   | 200 | `environment`; `landscape`, the document `eh_os_contract_graph`'s canvas draws; and `beside`, what the picture leaves out: `no_active_deployment`, `no_documents`, `unread_versions` (each application with the versions of the format EHOS did not read) and `quiet_domains` (each application and domain with nothing published or subscribed) |
   | 403 | The caller may see no application there, or names no environment and holds `ehos.application.deploy` and `ehos.application.register` nowhere at the whole platform; recorded as `deployment.read`, so a name is not learned by asking |
-  | 404 | No environment has that name, to a caller who holds either at the whole platform, or none the pipeline's credential may name (D-110) |
+  | 404 | No environment has that name, to a caller who holds either at the whole platform |
 
   A caller who may see an application there, none of which is deployed there, gets an empty picture
   with nothing beside it (`Ehos.Deployments.landscape_environment/2`).
@@ -25,9 +25,7 @@ defmodule EhosWeb.LandscapeController do
 
   @doc false
   def show(conn, %{"name" => name}) do
-    scope = conn.assigns.current_scope
-
-    case Deployments.landscape_environment(scope, name) do
+    case Deployments.landscape_environment(conn.assigns.current_scope, name) do
       {:error, :not_found} ->
         refuse(conn, :not_found, :not_found, "There is no environment of that name.")
 
@@ -40,8 +38,8 @@ defmodule EhosWeb.LandscapeController do
             "ehos.application.register for an application there."
         )
 
-      {:ok, environment} ->
-        landscape = Landscape.of_environment(scope, environment)
+      {:ok, environment, held} ->
+        landscape = Landscape.of_environment({:held, held}, environment)
 
         json(conn, %{
           environment: environment.name,

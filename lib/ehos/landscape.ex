@@ -200,8 +200,11 @@ defmodule Ehos.Landscape do
   @spec documents(Deployment.t() | Ecto.UUID.t()) :: [GraphDocument.t()]
   def documents(%Deployment{id: id}), do: documents(id)
 
-  def documents(deployment_id) when is_binary(deployment_id),
-    do: [deployment_id] |> carried() |> Map.get(deployment_id, [])
+  def documents(deployment_id) when is_binary(deployment_id) do
+    # The database answers ids in lowercase, so the one asked for is cast as it would be.
+    id = Ecto.UUID.cast!(deployment_id)
+    [id] |> carried() |> Map.get(id, [])
+  end
 
   @typedoc """
   An environment's landscape, as the console draws it and `/api/v1` answers it: the joined
@@ -219,12 +222,14 @@ defmodule Ehos.Landscape do
   The landscape of `environment` for `scope`, joined now and kept nowhere (D-123).
 
   Its applications are those with a deployment there that `scope` may see there, by D-98's rule
-  (`Ehos.Deployments.visible_applications/3`). Each is drawn from its latest `active` deployment
+  (`Ehos.Deployments.visible_applications/3`); `scope` may be `{:held, scopes}`, the scopes
+  `Ehos.Deployments.landscape_environment/2` read, so they are not read again. Each is drawn from its latest `active` deployment
   there, so not from one being rolled out or one that failed; one with none is named beside the
   picture, as are one whose `active` deployment carried no documents, the versions of the format
   each did not read, and the domains with nothing published or subscribed. Nothing is recorded.
   """
-  @spec of_environment(Scope.t() | nil, Environment.t()) :: landscape()
+  @spec of_environment(Scope.t() | nil | {:held, [Ehos.Authority.scope()]}, Environment.t()) ::
+          landscape()
   def of_environment(scope, %Environment{id: environment_id} = environment) do
     # Each application asked once whether it has a deployment there, by the index on an
     # application's deployments in an environment, not every deployment the environment had (#791).

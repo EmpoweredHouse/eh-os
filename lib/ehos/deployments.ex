@@ -1639,30 +1639,36 @@ defmodule Ehos.Deployments do
   applies to one application (D-98, #647), with the scopes it holds read once: for the landscape
   of an environment (D-123).
   """
-  @spec visible_applications(Scope.t() | nil, Environment.t(), [Ecto.UUID.t()]) :: [Ecto.UUID.t()]
-  def visible_applications(scope, %Environment{} = environment, application_ids) do
-    held = held(scope)
-    Enum.filter(application_ids, &visible?(held, environment, &1))
-  end
+  @spec visible_applications(Scope.t() | nil | {:held, [Authority.scope()]}, Environment.t(), [
+          Ecto.UUID.t()
+        ]) :: [Ecto.UUID.t()]
+  def visible_applications({:held, held}, %Environment{} = environment, application_ids),
+    do: Enum.filter(application_ids, &visible?(held, environment, &1))
+
+  def visible_applications(scope, environment, application_ids),
+    do: visible_applications({:held, held(scope)}, environment, application_ids)
 
   @doc """
-  The environment named `name`, for reading its landscape (D-123, #791): `{:ok, environment}` when
-  `scope` may see some application there by D-98's rule, whether or not one is deployed. Otherwise
-  as reading an application's deployments there answers a name it cannot read: `:not_found` to
-  someone who holds `ehos.application.deploy` or `ehos.application.register` at the whole platform,
-  or to a pipeline for an environment not its own (D-110); `:forbidden` to anyone else, recorded as
-  `deployment.read` with the name given, so that a name is not learned by asking.
+  The environment named `name`, for reading its landscape (D-123, #791): `{:ok, environment, held}`
+  when `scope` may see some application there by D-98's rule, whether or not one is deployed, with
+  `held`, the scopes it read, for `Ehos.Landscape.of_environment/3`. Otherwise as reading an
+  application's deployments there answers a name it cannot read: `:not_found` to someone who holds
+  `ehos.application.deploy` or `ehos.application.register` at the whole platform; `:forbidden` to
+  anyone else, recorded as `deployment.read` with the name given, so that a name is not learned by
+  asking. The scopes are read once either way, so neither answer takes longer for a name that is
+  an environment's.
   """
   @spec landscape_environment(Scope.t() | nil, String.t()) ::
-          {:ok, Environment.t()} | {:error, :not_found | :forbidden}
+          {:ok, Environment.t(), [Authority.scope()]} | {:error, :not_found | :forbidden}
   def landscape_environment(scope, name) when is_binary(name) do
     given = %{"environment" => Audit.given(name)}
+    held = held(scope)
 
     with %Environment{} = environment <- Environments.visible_named(scope, name),
-         true <- Enum.any?(held(scope), &reads_in?(&1, environment)) do
-      {:ok, environment}
+         true <- Enum.any?(held, &reads_in?(&1, environment)) do
+      {:ok, environment, held}
     else
-      _none -> unknown(scope, nil, given)
+      _none -> unknown(scope, held, nil, given)
     end
   end
 
@@ -1779,15 +1785,18 @@ defmodule Ehos.Deployments do
   # A name that is none: told to someone who could read whatever it named, and otherwise refused,
   # for the application when it is one, or with the names alone.
   # D-110: to a pipeline, any environment not its own is none.
-  defp unknown(%Scope{deployment_identity: %{}}, _application, _given), do: {:error, :not_found}
+  defp unknown(scope, application, given), do: unknown(scope, held(scope), application, given)
 
-  defp unknown(scope, application, given) do
+  defp unknown(%Scope{deployment_identity: %{}}, _held, _application, _given),
+    do: {:error, :not_found}
+
+  defp unknown(scope, held, application, given) do
     {at, entry} =
       if application,
         do: {{:application, application.id}, [scope: {:application, application.id}]},
         else: {:platform, []}
 
-    if Enum.any?(held(scope), &Authority.contains?(&1, at)) do
+    if Enum.any?(held, &Authority.contains?(&1, at)) do
       {:error, :not_found}
     else
       _ = refuse_read(scope, given, entry)

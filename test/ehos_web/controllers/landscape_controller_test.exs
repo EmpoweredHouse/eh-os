@@ -90,11 +90,50 @@ defmodule EhosWeb.LandscapeControllerTest do
       assert %{"error" => "forbidden"} = json_response(landscape(c.conn, stranger, name), 403)
     end
 
-    assert [_, _] =
-             Repo.all(
-               from e in Ehos.Audit.Event,
-                 where: e.action == "deployment.read" and e.outcome == :refused
-             )
+    refused =
+      Repo.all(
+        from e in Ehos.Audit.Event,
+          where: e.action == "deployment.read" and e.outcome == :refused,
+          select: e.details["environment"]
+      )
+
+    assert Enum.sort(refused) == Enum.sort([c.target.name, "no-such-environment"])
+  end
+
+  # #791's review: a reader bound on one application tells another's ephemeral environment from a
+  # name that is none no better than a stranger does.
+  test "is 403 alike, to a reader bound on one application, for another's ephemeral one", c do
+    ledger = Repo.one!(from a in Ehos.Applications.Application, where: a.name == "ledger")
+
+    {:ok, template} =
+      Ehos.Environments.Templates.create(Scope.for_person(c.administrator), %{
+        "name" => "sandbox-#{System.unique_integer([:positive])}"
+      })
+
+    theirs = environment_fixture()
+
+    Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^theirs.id),
+      set: [
+        application_id: ledger.id,
+        template_id: template.id,
+        expires_at: DateTime.add(DateTime.utc_now(), 3600)
+      ]
+    )
+
+    {:ok, other, :created} =
+      Ehos.Applications.submit_manifest(
+        Scope.for_person(c.administrator),
+        @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2("other") |> Jason.encode!()
+      )
+
+    reader = person_fixture()
+    bind_role(reader, "ehos.application_administrator", {:application, other.application_id})
+
+    answers =
+      for name <- [theirs.name, "no-such-environment"],
+          do: json_response(landscape(c.conn, reader, name), 403)
+
+    assert [%{"error" => "forbidden"}, %{"error" => "forbidden"}] = answers
   end
 
   test "is 404 for a name no environment has, to someone who may read at the whole platform", c do
