@@ -14,7 +14,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 19 October 2026 | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/14); [#674](https://github.com/EmpoweredHouse/eh-os/issues/674) |
 | 1 · EHOS's copy of the format, and the drawing package | ☑ merged on 19 October 2026 (`a862f33c`) | [#691](https://github.com/EmpoweredHouse/eh-os/issues/691); PR #695; follow-ups #701, EmpoweredHouse/eh-os-contract#377 |
 | 2 · Reading a graph document | ☑ merged on 19 October 2026 (`0ce1d0fa`) | [#702](https://github.com/EmpoweredHouse/eh-os/issues/702); PR #707 |
-| 3 · Keeping the documents with a deployment | ☐ | |
+| 3 · Keeping the documents with a deployment | ◐ | [#774](https://github.com/EmpoweredHouse/eh-os/issues/774) |
 | 4 · The documents arrive with a deployment | ☐ | |
 | 5 · Reading a landscape | ☐ | |
 | 6 · The console's landscape | ☐ | |
@@ -30,8 +30,7 @@ nothing outside the stage holds it back.
 
 **Next:**
 
-1. Step 3, keeping the documents with a deployment, its issue opened when it starts; promotions
-   changed since this plan was written (`Ehos.Promotions`, #721), so the step reads them first.
+1. Step 3 (#774), keeping the documents with a deployment, started on 20 October 2026.
 2. Then step 4, the route that carries the documents, and steps 5 to 7 on step 3.
 
 ## Context
@@ -141,12 +140,20 @@ with #674 under it. Ends with it on `main`.
 
 ### 3 · Keeping the documents with a deployment
 
+- `Ehos.Deployments.deploy/5` takes a deployment's documents as bytes, and reads each with
+  `Document.read/2` once the manifest names the application, before the decision's transaction
+  opens: a bounded number of them, skipped ones counted, and one of version 1 for each domain. One
+  refused refuses the deployment, recorded as a refused deployment is (FM-21), with its reasons,
+  and nothing is kept.
 - The tables: a document once per application by its digest, never changed; what each deployment
-  carried, and the versions it skipped. A promotion and a rotation of secrets name what the
-  deployment they are made from named.
-- Tests: a document deployed twice is kept once; a promotion and a rotation carry the documents and
-  the skipped versions; a teardown leaves what other deployments name.
-- Depends on step 2, and on Stage 8 being closed.
+  carried, and the versions it skipped. A promotion's deployment names what its candidate named,
+  a rotation's what the deployment it replaces named.
+- Tests: a document deployed twice is kept once; each refusal of a set from D-123's Confirmation (a
+  second of version 1 for a domain, too many with skipped ones counted, a `v2` holding a NUL); a
+  promotion and a rotation carry the documents and the skipped versions, `v2` included; a teardown
+  deletes none.
+- Depends on step 2. Ends with `deploy/5` keeping a deployment's documents, no route sending them
+  yet.
 
 ### 4 · The documents arrive with a deployment
 
@@ -156,8 +163,8 @@ with #674 under it. Ends with it on `main`.
   ([releases.md](../releases.md#what-an-installation-says-about-itself-get-apiv1)). A record only if
   it changes `ehos.api` in a way a reasonable engineer could do differently.
 - The documents read raw under a limit of their own, the number a deployment may carry times the
-  size of one, and a request past it answered 413 and unrecorded; a refused document refuses the
-  deployment, recorded as a refused deployment is (FM-21).
+  size of one, and a request past it answered 413 and unrecorded; what step 3's `deploy/5`
+  refuses answered as a refused manifest is.
 - `docs/ehosctl.md`'s rows for what changed, held by the router's test.
 - Depends on step 3. Ends with a deployment through the API keeping its documents.
 
