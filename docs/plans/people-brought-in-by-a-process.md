@@ -14,15 +14,15 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · EHOS reads a grant rule in the manifest | ◐ in review | [#721](https://github.com/EmpoweredHouse/eh-os/issues/721); [#723](https://github.com/EmpoweredHouse/eh-os/pull/723), EmpoweredHouse/ehos-tools#329 |
-| 2 · The contract says which roles an actor may grant | ☐ | — |
+| 1 · EHOS reads a grant rule in the manifest | ☑ | [#721](https://github.com/EmpoweredHouse/eh-os/issues/721); [#723](https://github.com/EmpoweredHouse/eh-os/pull/723), EmpoweredHouse/ehos-tools#329; follow-up [#722](https://github.com/EmpoweredHouse/eh-os/issues/722) |
+| 2 · The contract says which roles an actor may grant | ◐ in eh-os-contract, on `d-112/02-may-grant` | [#729](https://github.com/EmpoweredHouse/eh-os/issues/729) |
 | 3 · EHOS exchanges a person's credential presented by their application | ☐ | — |
 | 4 · A person grants and revokes a role through their application | ☐ | — |
 | 5 · The application's side of a grant, in `eh_os_contract_auth` | ☐ | — |
 | 6 · The console and `ehosctl` show the rules and the grants | ☐ | — |
 | 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
 
-**Current:** step 1's pull requests are open and wait for the user's review before they are merged; #722 is its follow-up. Step 2 is next.
+**Current:** step 2 is in progress ([#729](https://github.com/EmpoweredHouse/eh-os/issues/729)).
 
 ## Context
 
@@ -77,12 +77,16 @@ eh-os.
 
 eh-os-contract.
 
-- `actor` takes `may_grant:`, a list of the domain's other `:human` actors; the domain's rules
-  refuse a non-human actor on either side, the actor itself and an actor of another domain.
-- The manifest generator in `eh_os_contract_auth` writes step 1's version when some actor has a
-  rule, and the version it writes today otherwise.
-- Done when the DSL's and the generator's tests cover each refusal and a domain with a rule
-  generates a manifest step 1's EHOS accepts; `eh_os_contract` is released.
+- `actor` takes `may_grant:`, a list of the domain's other `:human` actors. The domain's rules
+  (D4) refuse a rule on a `:system` actor, one naming the actor itself, a name twice, an actor
+  the domain does not declare or a `:system` one, and rules that lead back to an actor, as
+  step 1 does in EHOS.
+- The manifest generator in `eh_os_contract_auth` writes each role's `may_grant` and
+  `ehos.manifest/v5` when some role has a rule, and the version it writes today otherwise. A
+  rule naming an actor that holds no capability, and so is no role, raises with what to change.
+- Done when the DSL's and the generator's tests cover each refusal, a domain with a rule
+  generates a manifest step 1's EHOS accepts, and one without keeps its version and digest.
+  Releasing the packages is the user's decision.
 
 ### 3 · EHOS exchanges a person's credential presented by their application
 

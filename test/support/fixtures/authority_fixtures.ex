@@ -82,6 +82,20 @@ defmodule Ehos.AuthorityFixtures do
   end
 
   @doc """
+  An `ehos.manifest/v5` that offers what the `ehos.manifest/v1` `document` does, so that its roles
+  may carry a grant rule (D-112).
+  """
+  def as_v5(%{"schema" => "ehos.manifest/v1"} = document) do
+    %{
+      "schema" => "ehos.manifest/v5",
+      "ehos_yaml" => "ehos.yaml/v1",
+      "application" => document["application"],
+      "offers" => Map.take(document, ["capabilities", "roles"]),
+      "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
+    }
+  end
+
+  @doc """
   An `ehos.manifest/v2` of the ledger renamed to `name`: its capabilities and roles carry the
   application's namespace, so they are renamed with it.
   """

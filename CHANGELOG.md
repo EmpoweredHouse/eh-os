@@ -9,6 +9,15 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- An application manifest `ehos.manifest/v5`, in which a role may name, in `may_grant`, the other
+  roles of its application that a person who holds it may grant through the application (D-112).
+  EHOS checks that the rule names only other roles the manifest declares, refuses rules that lead
+  back to a role through others, and keeps it in the authority digest. The reviews of a version, a deployment and a promotion name the rules that
+  widen and narrow (`grants_widened`, `grants_narrowed` in the API), and the application's page
+  shows each role's rule. Nothing is granted under a rule yet (#721).
+
 ### Changed
 
 - A promotion's review puts **Approve**, **Refuse…** and **Withdraw** in one row, and **Refuse…**
@@ -24,6 +33,9 @@ GitHub (`docs/releases.md`).
 - Keyboard focus shows in Windows' high-contrast mode on a section that opens (**What the roles
   grant**, a version's roles) and on an audit record's details, which had shown no focus there
   (#711).
+- A role can no longer be bound to a disabled person, in the console or through
+  `POST /api/v1/role-bindings`, which answers `not_found` as for an id no one has. A role bound
+  while they were disabled came into force when they were enabled again (#714).
 - A candidate's address no longer pushes its **Promote** button out of the table (#710).
 - A form whose capability is taken while it is open, an environment's resource or a resource's
   class, goes back to its page instead of being refused at each submit, and to the environments

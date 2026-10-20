@@ -293,6 +293,23 @@ defmodule Ehos.RoleBindingsTest do
                {:error, :unknown_role}
     end
 
+    # #714: their roles would come back with them when someone enables them again.
+    test "a disabled person is refused as no one, and nothing is bound", c do
+      grace = person_fixture()
+      {:ok, _} = Accounts.disable_person(c.admin, grace)
+
+      assert RoleBindings.bind(c.admin, grace.id, "ehos.platform_operator", :platform) ==
+               {:error, :unknown_principal}
+
+      refute Repo.get_by(RoleBinding, principal_id: grace.id)
+
+      assert %Event{outcome: :refused, reason: "unknown_principal"} =
+               Repo.one!(
+                 from e in Event,
+                   where: e.action == "role_binding.bind" and e.subject_id == ^grace.id
+               )
+    end
+
     test "a principal or a scope that does not exist is refused", c do
       assert RoleBindings.bind(c.admin, Ecto.UUID.generate(), "ehos.platform_operator", :platform) ==
                {:error, :unknown_principal}

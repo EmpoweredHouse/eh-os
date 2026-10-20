@@ -9,7 +9,7 @@ defmodule Ehos.Applications.Manifest do
   `Ehos.Applications.Manifest.V2`), and returns its canonical form and two digests (D-38, D-52):
 
   1. the lists that are sets of declarations are sorted by name, and so are the strings in a
-     role's capabilities and a capability's principals. In v2 they are under `offers`, `serves` is
+     role's capabilities and grant rule and a capability's principals. In v2 they are under `offers`, `serves` is
      sorted by name too, and `migrate` keeps its order, since it is a command and its arguments;
   2. the result is serialised with RFC 8785;
   3. the manifest digest is `sha256:` and the lowercase hex SHA-256 of those bytes;
@@ -324,8 +324,11 @@ defmodule Ehos.Applications.Manifest do
     |> put_present("process", capability.process)
   end
 
+  # D-112: a grant rule is written only when it names a role, so a manifest without one keeps the
+  # digest it had before roles could carry one.
   defp role_map(role) do
     %{"name" => role.name, "label" => role.label, "capabilities" => Enum.sort(role.capabilities)}
+    |> put_present("may_grant", role.may_grant && Enum.sort(role.may_grant))
   end
 
   defp contract_map(contract) do
@@ -346,7 +349,7 @@ defmodule Ehos.Applications.Manifest do
   @doc """
   The authority form of a manifest in its canonical form, of any version: everything it says about
   authority, and nothing else (D-52). It holds `application`, `capabilities` and `roles` at its top
-  level, v2's taken out of `offers`, and, under `needs`, the keys of v2's `needs` marked as
+  level, each role with its grant rule when it has one (D-112), v2's taken out of `offers`, and, under `needs`, the keys of v2's `needs` marked as
   authority (`V2.authority_needs/0`), left out when there are none. Under `needs` they cannot take
   the place of the offers, whatever they are named. `engine` is not in it, nor, since D-76,
   `contracts` or a capability's `process`: they grant nothing, and no review shows them, so a change

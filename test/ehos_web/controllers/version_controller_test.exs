@@ -82,7 +82,10 @@ defmodule EhosWeb.VersionControllerTest do
                |> json_response(200)
 
       assert listed["digest"] == c.version.digest
-      assert [%{"name" => "taxvision.accountant", "capabilities" => [_ | _]}] = listed["roles"]
+
+      assert [%{"name" => "taxvision.accountant", "capabilities" => [_ | _], "may_grant" => []}] =
+               listed["roles"]
+
       assert %{"name" => c.staging.name, "in_force" => nil} in envs
     end
 
@@ -135,6 +138,7 @@ defmodule EhosWeb.VersionControllerTest do
 
       assert in_force == c.version.digest
       assert diff["roles_grown"] == %{"taxvision.accountant" => ["taxvision.close_month"]}
+      assert diff["grants_widened"] == %{} and diff["grants_narrowed"] == %{}
     end
 
     test "refuses someone who may not activate there, recorded, whatever the names", c do

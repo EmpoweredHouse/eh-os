@@ -49,6 +49,7 @@ defmodule EhosWeb.DeploymentController do
 
   use EhosWeb, :controller
 
+  alias Ehos.Applications
   alias Ehos.Deployments
   alias Ehos.Environments
 
@@ -194,11 +195,7 @@ defmodule EhosWeb.DeploymentController do
       authority_digest: preview.authority_digest,
       in_force: preview.in_force,
       authority: preview.authority,
-      diff: %{
-        preview.diff
-        | roles_grown: Map.new(preview.diff.roles_grown),
-          roles_shrunk: Map.new(preview.diff.roles_shrunk)
-      },
+      diff: Applications.json_diff(preview.diff),
       described: preview.described,
       register: preview.register,
       needs: Enum.map(preview.needs, &need/1),

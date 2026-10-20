@@ -289,4 +289,5 @@ The format will change, and it changes the way Kubernetes changes its API versio
 
 EHOS accepts `ehos.yaml/v1` to `ehos.yaml/v4`, the newest. A manifest whose `ehos_yaml` is
 `ehos.yaml/v3` is an `ehos.manifest/v3`, and one whose `ehos_yaml` is `ehos.yaml/v4` an
-`ehos.manifest/v4` ([docs/manifest.md](manifest.md)).
+`ehos.manifest/v4`; an `ehos.manifest/v5`, whose roles may say which roles they may grant, takes
+any of them ([docs/manifest.md](manifest.md)).

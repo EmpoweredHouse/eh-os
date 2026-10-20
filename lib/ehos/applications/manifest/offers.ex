@@ -12,6 +12,9 @@ defmodule Ehos.Applications.Manifest.Offers do
 
   @type t :: %__MODULE__{}
 
+  # How many of the other roles on a cycle of grant rules a refusal names.
+  @named 3
+
   @primary_key false
   embedded_schema do
     embeds_many :capabilities, Capability
@@ -50,13 +53,61 @@ defmodule Ehos.Applications.Manifest.Offers do
       |> Enum.reject(&is_nil/1)
       |> MapSet.new()
 
+    # D-112: a role's rule names other roles, so it is checked against every role's name and
+    # rule, as the document has them, before each role is cast.
+    rules = grant_rules(changeset.params["roles"])
+
     changeset
     |> cast_embed(:roles,
       required: true,
       required_message: "must declare at least one role",
-      with: &Role.changeset(&1, &2, application, declared, schema)
+      with: &Role.changeset(&1, &2, application, declared, schema, rules)
     )
     |> Strict.validate_unique_names(:capabilities)
     |> Strict.validate_unique_names(:roles)
+  end
+
+  # The roles the document declares, and for each role on a cycle of rules a few of the others
+  # it shares one with and how many there are: a role its holders may grant that may grant it
+  # back, directly or through others, would let a holder grant their own role, which a rule naming
+  # itself may not (D-112). Only a few are named, so that a ring of thousands of roles costs as
+  # much as reading them, not a list of all the others for each.
+  defp grant_rules(roles) when is_list(roles) do
+    declared = for %{"name" => name} when is_binary(name) <- roles, into: MapSet.new(), do: name
+
+    edges =
+      for %{"name" => name, "may_grant" => granted} when is_binary(name) and is_list(granted) <-
+            roles,
+          role <- granted,
+          is_binary(role) and role != name and MapSet.member?(declared, role),
+          uniq: true,
+          do: {name, role}
+
+    %{names: declared, cycles: cycles(edges)}
+  end
+
+  defp grant_rules(_roles), do: %{names: MapSet.new(), cycles: %{}}
+
+  defp cycles([]), do: %{}
+
+  defp cycles(edges) do
+    graph = :digraph.new()
+
+    try do
+      for {from, to} <- edges do
+        :digraph.add_vertex(graph, from)
+        :digraph.add_vertex(graph, to)
+        :digraph.add_edge(graph, from, to)
+      end
+
+      for component <- :digraph_utils.cyclic_strong_components(graph),
+          first = component |> Enum.sort() |> Enum.take(@named + 1),
+          others = length(component) - 1,
+          role <- component,
+          into: %{},
+          do: {role, {first |> List.delete(role) |> Enum.take(@named), others}}
+    after
+      :digraph.delete(graph)
+    end
   end
 end

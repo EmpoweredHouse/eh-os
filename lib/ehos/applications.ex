@@ -288,7 +288,7 @@ defmodule Ehos.Applications do
       "replaced" => current && current.digest,
       "authority" => change(from, authority_digest),
       "authority_digest" => authority_digest,
-      "diff" => recordable(diff(from, to)),
+      "diff" => json_diff(diff(from, to)),
       "redescribed" => recordable_redescribed(redescribed(from, to))
     }
   end
@@ -376,12 +376,17 @@ defmodule Ehos.Applications do
   defp change(from, authority_digest),
     do: if(Manifest.authority_digest(from) == authority_digest, do: "unchanged", else: "changed")
 
-  # The diff as JSON holds it: the pairs of a role and its capabilities become an object, an empty
-  # one when no role grew or shrank, so each key has one type.
-  defp recordable(diff) do
+  @doc """
+  A diff (`diff/2`) as JSON holds it, in an audit row and in the API: the pairs of a role and the
+  names that change become an object, an empty one when there are none, so each key has one type.
+  """
+  @spec json_diff(map()) :: map()
+  def json_diff(diff) do
     diff
     |> Map.update!(:roles_grown, &Map.new/1)
     |> Map.update!(:roles_shrunk, &Map.new/1)
+    |> Map.update!(:grants_widened, &Map.new/1)
+    |> Map.update!(:grants_narrowed, &Map.new/1)
   end
 
   defp put_in_force(person, version, environment) do
@@ -913,7 +918,12 @@ defmodule Ehos.Applications do
   defp kind(%{} = _command), do: :command
 
   @typedoc "A role as the console shows it: its label, and each capability it grants, described."
-  @type described_role :: %{name: String.t(), label: String.t(), capabilities: [described()]}
+  @type described_role :: %{
+          name: String.t(),
+          label: String.t(),
+          capabilities: [described()],
+          may_grant: [String.t()]
+        }
 
   @doc """
   For each application × environment in `pairs`, the roles of the version in force there, in the
@@ -993,7 +1003,8 @@ defmodule Ehos.Applications do
       %{
         name: role["name"],
         label: role["label"],
-        capabilities: Enum.map(role["capabilities"], &Map.fetch!(described, &1))
+        capabilities: Enum.map(role["capabilities"], &Map.fetch!(described, &1)),
+        may_grant: grant_rule(role)
       }
     end
   end
@@ -1083,8 +1094,10 @@ defmodule Ehos.Applications do
 
   @doc """
   What activating the manifest `to` changes against `from`, the one in force, or nil when none is:
-  capabilities and roles added and removed, and roles whose capabilities grew or shrank. A role
-  that grew gives everyone bound to it more than they had (D-10). Each is a manifest's canonical
+  capabilities and roles added and removed, roles whose capabilities grew or shrank, and roles
+  whose grant rule widened or narrowed. A role that grew gives everyone bound to it more than they
+  had (D-10); so does a rule that widened, a new role's included, since whoever holds it may then
+  let more people in (D-112). Each is a manifest's canonical
   form or authority form, of any version, so a v1 and a v2 are compared by what they grant.
   """
   @spec diff(map() | nil, map()) :: %{
@@ -1093,7 +1106,9 @@ defmodule Ehos.Applications do
           roles_added: [String.t()],
           roles_removed: [String.t()],
           roles_grown: [{String.t(), [String.t()]}],
-          roles_shrunk: [{String.t(), [String.t()]}]
+          roles_shrunk: [{String.t(), [String.t()]}],
+          grants_widened: [{String.t(), [String.t()]}],
+          grants_narrowed: [{String.t(), [String.t()]}]
         }
   def diff(from, to) do
     from = if from, do: authority(from), else: %{"capabilities" => [], "roles" => []}
@@ -1101,6 +1116,8 @@ defmodule Ehos.Applications do
     from_roles = roles_of(from)
     to_roles = roles_of(to)
     common = to_roles |> Map.keys() |> Enum.filter(&Map.has_key?(from_roles, &1))
+    from_rules = rules_of(from)
+    to_rules = rules_of(to)
 
     %{
       capabilities_added: difference(names(to["capabilities"]), names(from["capabilities"])),
@@ -1108,16 +1125,23 @@ defmodule Ehos.Applications do
       roles_added: difference(Map.keys(to_roles), Map.keys(from_roles)),
       roles_removed: difference(Map.keys(from_roles), Map.keys(to_roles)),
       roles_grown: changed(common, to_roles, from_roles),
-      roles_shrunk: changed(common, from_roles, to_roles)
+      roles_shrunk: changed(common, from_roles, to_roles),
+      grants_widened: changed(Map.keys(to_rules), to_rules, from_rules),
+      grants_narrowed: changed(common, from_rules, to_rules)
     }
   end
+
+  defp rules_of(authority), do: Map.new(authority["roles"], &{&1["name"], grant_rule(&1)})
+
+  # D-112: a role's grant rule in an authority form, an empty one for a role that has none.
+  defp grant_rule(role), do: Map.get(role, "may_grant", [])
 
   defp names(declarations), do: Enum.map(declarations, & &1["name"])
   defp difference(these, those), do: Enum.sort(these -- those)
 
   defp changed(roles, more, less) do
     for role <- Enum.sort(roles),
-        added = difference(more[role], less[role]),
+        added = difference(more[role], Map.get(less, role, [])),
         added != [],
         do: {role, added}
   end

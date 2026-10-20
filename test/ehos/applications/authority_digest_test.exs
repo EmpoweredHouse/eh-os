@@ -115,6 +115,35 @@ defmodule Ehos.Applications.AuthorityDigestTest do
     assert event.details["diff"]["roles_grown"] == %{"ledger.clerk" => ["ledger.flag_entry"]}
   end
 
+  @tag evidence: "D-112"
+  test "a role that may grant another changes the authority digest, and the review shows it first",
+       %{scope: scope, environment: environment} do
+    first = submit(scope, read(@v2))
+    {:ok, _} = Applications.activate(scope, first, environment)
+
+    ruled =
+      read(@v2)
+      |> Map.put("schema", "ehos.manifest/v5")
+      |> put_in(["offers", "roles", Access.at(1), "may_grant"], ["ledger.auditor"])
+
+    version = submit(scope, ruled)
+    refute version.authority_digest == first.authority_digest
+
+    application = Applications.get_application_by_name("ledger")
+    {:ok, review} = Applications.review(scope, application, version.id, environment.id)
+
+    assert review.authority == "changed"
+    assert review.diff.grants_widened == [{"ledger.clerk", ["ledger.auditor"]}]
+    assert review.diff.roles_grown == []
+
+    {:ok, _} = Applications.activate(scope, version, environment)
+
+    event = activation(version)
+    assert event.details["authority"] == "changed"
+    assert event.details["diff"]["grants_widened"] == %{"ledger.clerk" => ["ledger.auditor"]}
+    assert event.details["diff"]["grants_narrowed"] == %{}
+  end
+
   # D-76: a governance plane still on older rules during a rollout can store a version after the
   # migration has recomputed the column.
   @tag evidence: "D-76"

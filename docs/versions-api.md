@@ -48,7 +48,8 @@ is answered 403.
 | `POST /api/v1/applications/:name/versions/:digest/activate` `{"environment", "replacing"}` | 200 `{"in_force": {"application", "environment", "version", "activated_at"}}` |
 
 A version is `{"digest", "authority_digest", "submitted_at", "roles"}`, newest first, each role with
-its `name`, `label` and `capabilities`, each capability with its `name`, `label`, `kind` (`command`,
+its `name`, `label`, `capabilities` and `may_grant`, the roles it may grant (empty when it has no
+rule, D-112), each capability with its `name`, `label`, `kind` (`command`,
 `query` or `record`) and `principals`. An environment is `{"name", "in_force"}`, `in_force` the
 digest of the version in force there, or null.
 
@@ -60,7 +61,8 @@ A review is what the console shows before it activates:
   "version": "sha256:…", "in_force": "sha256:…", "authority": "changed",
   "diff": {"capabilities_added": [], "capabilities_removed": [], "roles_added": [],
            "roles_removed": [], "roles_grown": {"ledger.clerk": ["ledger.close_month"]},
-           "roles_shrunk": {}},
+           "roles_shrunk": {}, "grants_widened": {"ledger.clerk": ["ledger.auditor"]},
+           "grants_narrowed": {}},
   "described": {"capabilities": {…}, "roles_added": [], "redescribed": [], "grants_changed": []}
 }}
 ```
@@ -68,6 +70,9 @@ A review is what the console shows before it activates:
 - `authority` is `unchanged` when the version's authority digest is the one in force: it changes
   no one's authority, such as a new port or health path.
 - A role in `roles_grown` gives everyone bound to it more than they had.
+- A role in `grants_widened` lets everyone bound to it grant roles it could not grant before, a
+  new role with a rule included; `grants_narrowed` names the roles a rule no longer names
+  ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)).
 - `described` says each capability the diff names as a person reads it, each role added with what
   binding it grants, and each capability or role whose label, kind or principals changed under the
   same name; `grants_changed` are those whose kind or principals did, which change what a binding
