@@ -40,8 +40,6 @@ GitHub (`docs/releases.md`).
   tell, as with a tool that renders it without the cluster (`helm template`, Argo CD), four eyes
   is on unless the value says `false`.
 
-### Changed
-
 - An agent whose owner is disabled is no longer offered for a role binding, on the Bindings page or
   in `GET /api/v1/role-bindings/principals`, and binding one is refused as naming no one (404
   `not_found` in the API) rather than as more than its owner holds, as for a disabled person
