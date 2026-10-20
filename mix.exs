@@ -99,8 +99,7 @@ defmodule Ehos.MixProject do
   #
   # Type `mix help deps` for examples and options.
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag; for now the commit of EmpoweredHouse/ehos-tools#336, until
-  # `ehos_platform-v0.5.2` is tagged. `EHOS_PLATFORM_PATH=<an ehos-tools checkout>`
+  # by the commit of its tag, `ehos_platform-v0.5.3`. `EHOS_PLATFORM_PATH=<an ehos-tools checkout>`
   # takes it from there instead, for what runs on this machine: the tests and `mix ehos.cluster`.
   # The image is built with the pin, so a change to the package that eh-os's code must follow is
   # released and pinned before the image builds with it, and CI tests the package as pinned;
@@ -111,10 +110,10 @@ defmodule Ehos.MixProject do
         {:ehos_platform, path: path |> Path.expand() |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.6.0-dev",
+        {:ehos_platform, "~> 0.5.3",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "7689622749e210c0074b1e29cdc83dae53ce9d7f"}
+         ref: "8866c9c25881af535f31f5e893e256ac4fc9d187"}
     end
   end
 
