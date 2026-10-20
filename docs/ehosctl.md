@@ -61,6 +61,7 @@ words, starting with "None:".
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
 | GET | /api/v1/environments/:name | `ehosctl env show` |
+| GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
 | GET | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
 | POST | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
 | GET | /api/v1/environment-templates/:name | EmpoweredHouse/ehos-tools#224 |

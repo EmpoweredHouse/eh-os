@@ -190,6 +190,9 @@ defmodule EhosWeb.Router do
     scope prefix, EhosWeb do
       pipe_through [:api, :platform_api]
 
+      # D-123 (#791): an environment's landscape, for what the caller may see there.
+      get "/environments/:name/landscape", LandscapeController, :show
+
       get "/environments", EnvironmentController, :index
       post "/environments/:name/bindings", EnvironmentController, :bind
       delete "/environments/:name/bindings/:id", EnvironmentController, :unbind

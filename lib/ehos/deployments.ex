@@ -1630,10 +1630,25 @@ defmodule Ehos.Deployments do
     held = held(scope)
 
     for environment <- Environments.list_environments(),
-        Environments.of_application?(environment, id),
-        Enum.any?(held, &Authority.contains?(&1, {:application, id, environment.id})),
+        visible?(held, environment, id),
         do: environment
   end
+
+  @doc """
+  Which of `application_ids` `scope` may see in `environment`, by the rule `visible_environments/2`
+  applies to one application (D-98, #647), with the scopes it holds read once: for the landscape
+  of an environment (D-123).
+  """
+  @spec visible_applications(Scope.t() | nil, Environment.t(), [Ecto.UUID.t()]) :: [Ecto.UUID.t()]
+  def visible_applications(scope, %Environment{} = environment, application_ids) do
+    held = held(scope)
+    Enum.filter(application_ids, &visible?(held, environment, &1))
+  end
+
+  defp visible?(held, environment, id),
+    do:
+      Environments.of_application?(environment, id) and
+        Enum.any?(held, &Authority.contains?(&1, {:application, id, environment.id}))
 
   defp held(scope),
     do: Enum.flat_map([@deploy, @register], &Authority.scopes(principal(scope), &1))

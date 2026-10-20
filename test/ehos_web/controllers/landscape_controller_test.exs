@@ -1,0 +1,93 @@
+defmodule EhosWeb.LandscapeControllerTest do
+  # D-123, #791: GET /api/v1/environments/:name/landscape answers an environment's landscape for
+  # what the caller may see there, as Ehos.Landscape.of_environment/2 reads it.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Credentials
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-123"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+    {:ok, deployment} =
+      Deployments.deploy(
+        Scope.for_person(administrator),
+        target,
+        @image,
+        File.read!(@v2),
+        documents: [ledger_graph(), ledger_graph_of_version(2)]
+      )
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: :active])
+    %{administrator: administrator, target: target}
+  end
+
+  defp landscape(conn, person, name) do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+
+    conn
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> get("/api/v1/environments/#{name}/landscape")
+  end
+
+  test "answers the landscape and what is said beside it", c do
+    conn = landscape(c.conn, c.administrator, c.target.name)
+
+    assert %{
+             "environment" => environment,
+             "landscape" => %{"kind" => "landscape", "nodes" => %{"domain" => [domain]}},
+             "beside" => %{
+               "no_active_deployment" => [],
+               "no_documents" => [],
+               "unread_versions" => [%{"application" => "ledger", "versions" => [2]}],
+               "quiet_domains" => []
+             }
+           } = json_response(conn, 200)
+
+    assert environment == c.target.name
+    assert domain["application"] == "ledger"
+  end
+
+  test "answers an empty picture to someone who may see no application there", c do
+    conn = landscape(c.conn, person_fixture(), c.target.name)
+
+    assert %{"landscape" => %{"nodes" => %{"domain" => []}}, "beside" => beside} =
+             json_response(conn, 200)
+
+    assert Enum.all?(Map.values(beside), &(&1 == []))
+  end
+
+  test "is 404 for a name no environment has", c do
+    conn = landscape(c.conn, c.administrator, "no-such-environment")
+    assert %{"error" => "not_found"} = json_response(conn, 404)
+  end
+
+  test "is 401 without a credential", c do
+    conn = get(c.conn, "/api/v1/environments/#{c.target.name}/landscape")
+    assert %{"error" => "missing"} = json_response(conn, 401)
+  end
+end

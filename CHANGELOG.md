@@ -11,6 +11,12 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- `GET /api/v1/environments/:name/landscape` answers an environment's landscape: its applications
+  as one system, joined from the graph documents each one's latest `active` deployment there
+  carried, and beside it the applications with no `active` deployment, those that sent no
+  documents, the versions of the format EHOS did not read and the domains with nothing on the wire
+  (D-123, #791). A caller sees only the applications whose deployments they may read there, and of
+  another only the name of a fact one of those subscribes to. Nothing joined is kept.
 - A deployment through the API brings the application's graph documents with its manifest (D-123,
   #785): `POST /api/v1/deployments` takes `multipart/form-data`, first a part `manifest`, then a
   part `graph` for each domain's document, each up to 1 MiB, at most 16. EHOS keeps each document once

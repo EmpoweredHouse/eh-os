@@ -8,13 +8,21 @@ defmodule Ehos.Landscape do
   that records it; `carry/2` gives a deployment made from another, a promotion's or a rotation's,
   the documents that one carried. The versions a deployment skipped are its
   `graph_skipped_versions`, which the caller sets when it records the deployment.
+
+  `of_environment/2` joins them into an environment's landscape when someone reads it, for what
+  that reader may see, and keeps nothing it joined (#791).
   """
 
   import Ecto.Query
 
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Application
+  alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Environments.Environment
   alias Ehos.Landscape.{Document, GraphDocument}
   alias Ehos.Repo
+  alias EhOsContract.GraphRenderer.Landscape, as: Join
 
   # An application is one domain that publishes and a few that subscribe, and a pipeline moving
   # between versions of the format may send each twice (#774).
@@ -200,5 +208,106 @@ defmodule Ehos.Landscape do
         where: c.deployment_id == type(^deployment_id, :binary_id),
         order_by: [g.domain, g.digest]
     )
+  end
+
+  @typedoc """
+  An environment's landscape, as the console draws it and `/api/v1` answers it: the joined
+  document, and what the picture leaves out (D-123), each list ordered by application.
+  """
+  @type landscape :: %{
+          landscape: map(),
+          no_active_deployment: [String.t()],
+          no_documents: [String.t()],
+          unread_versions: [%{application: String.t(), versions: [pos_integer()]}],
+          quiet_domains: [%{application: String.t(), domain: String.t()}]
+        }
+
+  @doc """
+  The landscape of `environment` for `scope`, joined now and kept nowhere (D-123).
+
+  Its applications are those with a deployment there that `scope` may see there, by D-98's rule
+  (`Ehos.Deployments.visible_applications/3`). Each is drawn from its latest `active` deployment
+  there, so not from one being rolled out or one that failed; one with none is named beside the
+  picture, as are one whose `active` deployment carried no documents, the versions of the format
+  each did not read, and the domains with nothing published or subscribed. Nothing is recorded.
+  """
+  @spec of_environment(Scope.t() | nil, Environment.t()) :: landscape()
+  def of_environment(scope, %Environment{id: environment_id} = environment) do
+    deployed =
+      Repo.all(
+        from a in Application,
+          join: d in Deployment,
+          on: d.application_id == a.id and d.environment_id == ^environment_id,
+          distinct: true,
+          select: {a.id, a.name}
+      )
+      |> Map.new()
+
+    visible = Deployments.visible_applications(scope, environment, Map.keys(deployed))
+
+    active =
+      Repo.all(
+        from d in Deployment,
+          where:
+            d.environment_id == ^environment_id and d.application_id in ^visible and
+              d.state == :active,
+          distinct: d.application_id,
+          order_by: [d.application_id, desc: d.inserted_at, desc: d.id]
+      )
+
+    carried = carried(Enum.map(active, & &1.id))
+
+    drawn =
+      for deployment <- active do
+        %{
+          application: deployed[deployment.application_id],
+          documents: Map.get(carried, deployment.id, []),
+          skipped: deployment.graph_skipped_versions
+        }
+      end
+      |> Enum.sort_by(& &1.application)
+
+    landscape =
+      Join.join(for d <- drawn, document <- d.documents, do: {d.application, document.document})
+
+    with_active = MapSet.new(active, & &1.application_id)
+
+    %{
+      landscape: landscape,
+      no_active_deployment:
+        for(id <- visible, not MapSet.member?(with_active, id), do: deployed[id]) |> Enum.sort(),
+      no_documents: for(%{documents: [], skipped: []} = d <- drawn, do: d.application),
+      unread_versions:
+        for(
+          %{skipped: [_ | _]} = d <- drawn,
+          do: %{application: d.application, versions: d.skipped}
+        ),
+      quiet_domains: quiet(landscape)
+    }
+  end
+
+  # The documents each of `deployment_ids` carried, by deployment, in one query.
+  defp carried([]), do: %{}
+
+  defp carried(deployment_ids) do
+    Repo.all(
+      from g in GraphDocument,
+        join: c in "deployment_graph_documents",
+        on: c.graph_document_id == g.id,
+        where: c.deployment_id in type(^deployment_ids, {:array, :binary_id}),
+        order_by: [g.domain, g.digest],
+        select: {type(c.deployment_id, :binary_id), g}
+    )
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  # A domain whose box holds no contract publishes and subscribes to nothing: the canvas draws no
+  # box for it, so it is named beside the picture.
+  defp quiet(%{"nodes" => %{"domain" => domains, "contract" => contracts}}) do
+    boxes = MapSet.new(contracts, & &1["in"])
+
+    for %{"id" => id} = domain <- domains, not MapSet.member?(boxes, id) do
+      %{application: domain["application"], domain: domain["name"]}
+    end
   end
 end
