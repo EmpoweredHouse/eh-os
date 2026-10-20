@@ -65,6 +65,16 @@ defmodule Ehos.Accounts.Scope do
   def workload(%Workload{} = workload), do: %__MODULE__{workload: workload, via: :api}
 
   @doc """
+  The scope of a call to EHOS's API with a credential an application's workload exchanged for
+  `person` (D-112): the person decides, and the workload carried it. Only the routes that grant a
+  role under a rule admit it, so a check that reads `person` elsewhere never sees it; the audit
+  record names both.
+  """
+  @spec presented(Person.t(), Workload.t()) :: t()
+  def presented(%Person{} = person, %Workload{} = workload),
+    do: %__MODULE__{person: person, workload: workload, via: :api}
+
+  @doc """
   The scope of an application's deployment identity acting for `person` (D-110), who may be nil
   while the exchange has not found them. It has no `person`, so a check that reads only `person`
   refuses it; the person is read by name, from `on_behalf_of`, where D-110 allows it.

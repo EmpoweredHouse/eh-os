@@ -14,6 +14,10 @@ defmodule Ehos.Credentials do
   - through sign-in only, `client_id`, the client it was issued to, and `scope`, the scopes the
     sign-in was granted (D-80). `scope` says what userinfo may answer of the person, and grants
     nothing: what a caller may do is `cap`, never `scope`.
+  - through a person's exchange only (D-112), `act`, `{"sub": <workload>}`, the workload that
+    presented the person's credential (RFC 8693 §4.1), and `client_id`, its client. It lives a
+    minute at most, never past the credential exchanged, and EHOS's API admits it only on the
+    routes that grant a role under a rule.
 
   Issuance is a decision and is in the audit record. In Stage 4 it always issues for the
   signed-in person; agents have no credentials yet (D-31). A credential for an application ×
@@ -39,6 +43,8 @@ defmodule Ehos.Credentials do
   alias Ehos.Workloads.Workload
 
   @lifetime_seconds 600
+  # D-112: a credential exchanged for a person is used at once, in the request that asked for it.
+  @grant_lifetime_seconds 60
   @schema "ehos.issuer/v1"
   # RFC 9864's fully specified name, which deprecates the polymorphic `EdDSA`.
   @alg "Ed25519"
@@ -401,6 +407,31 @@ defmodule Ehos.Credentials do
   end
 
   @doc """
+  Issues the credential an application's workload gets for `person` by exchanging the credential
+  its client's sign-in got for them (D-112): for the audience `ehos`, its subject the person, an
+  empty `cap`, `client_id`, and `act`, the workload (RFC 8693 §4.1). It lives
+  `grant_lifetime_seconds/0` at most, and never past `not_after`, the exchanged credential's
+  expiry, in Unix seconds. Not recorded here: the exchange that issues it records it.
+  """
+  @spec issue_for_grant(Person.t(), Workload.t(), String.t(), integer()) :: issued()
+  def issue_for_grant(%Person{} = person, %Workload{} = workload, client_id, not_after)
+      when is_binary(client_id) and is_integer(not_after) do
+    lifetime = min(@grant_lifetime_seconds, not_after - System.os_time(:second))
+
+    sign(
+      person,
+      @ehos,
+      [],
+      %{"client_id" => client_id, "act" => %{"sub" => workload.id}},
+      lifetime
+    )
+  end
+
+  @doc "The longest a credential exchanged for a person lives, in seconds (D-112)."
+  @spec grant_lifetime_seconds() :: pos_integer()
+  def grant_lifetime_seconds, do: @grant_lifetime_seconds
+
+  @doc """
   Records that a credential for `audience` was refused to `person` through sign-in, naming
   `client_id`, for `reason`: `:no_capability`, or `:forbidden` for a person disabled, as `issue/2`
   says them: what `issue_for_client/4` records when it refuses, for a refusal decided before a
@@ -528,7 +559,7 @@ defmodule Ehos.Credentials do
 
   # `extra` adds claims beside D-33's, never in place of one. The subject is a person or, for EHOS's
   # own API, a workload (D-81).
-  defp sign(%{id: _} = principal, audience, capabilities, extra) do
+  defp sign(%{id: _} = principal, audience, capabilities, extra, lifetime \\ @lifetime_seconds) do
     %{current: %{signer: signer}} = Keys.get()
     issued_at = System.os_time(:second)
     jti = Ecto.UUID.generate()
@@ -538,7 +569,7 @@ defmodule Ehos.Credentials do
       "sub" => principal.id,
       "aud" => audience,
       "iat" => issued_at,
-      "exp" => issued_at + @lifetime_seconds,
+      "exp" => issued_at + lifetime,
       "jti" => jti,
       "cap" => capabilities
     }
@@ -551,7 +582,7 @@ defmodule Ehos.Credentials do
       capabilities: capabilities,
       described: %{},
       jti: jti,
-      expires_at: DateTime.from_unix!(issued_at + @lifetime_seconds)
+      expires_at: DateTime.from_unix!(issued_at + lifetime)
     }
   end
 

@@ -13,6 +13,11 @@ defmodule EhosWeb.Plugs.APIAuth do
   refused on what EHOS holds: its subject is looked up, and one who does not exist is refused as
   `unknown_principal`, with no row, and one disabled as `disabled`, which is a decision on their
   state and is recorded as a refused `api.call` (D-46).
+
+  A credential an application's workload exchanged for a person (D-112), which names the workload
+  in `act`, is admitted only by a pipeline that says `grants: true`, with a scope that holds the
+  person and the workload (`Ehos.Accounts.Scope.presented/2`), while the person is not disabled and
+  the workload exists. Anywhere else it is refused (403) and recorded.
   """
 
   @behaviour Plug
@@ -31,7 +36,8 @@ defmodule EhosWeb.Plugs.APIAuth do
   def init(opts) do
     %{
       workloads: Keyword.get(opts, :workloads, false),
-      deployment_identities: Keyword.get(opts, :deployment_identities, false)
+      deployment_identities: Keyword.get(opts, :deployment_identities, false),
+      grants: Keyword.get(opts, :grants, false)
     }
   end
 
@@ -46,13 +52,17 @@ defmodule EhosWeb.Plugs.APIAuth do
       |> assign(:credential_expires_at, claims["exp"])
       |> assign(:credential_jti, claims["jti"])
     else
-      {:error, reason} when reason in [:workload, :deployment_identity] ->
+      {:error, reason} when reason in [:workload, :deployment_identity, :presented] ->
         forbidden(conn, reason)
 
       {:error, reason} ->
         refuse(conn, reason)
     end
   end
+
+  # D-112: a person's credential a workload exchanged names the workload in `act`, which EHOS
+  # signed, so it is never taken for the person's own.
+  defp principal(conn, %{"act" => act} = claims, admits), do: presented(conn, claims, act, admits)
 
   # A person, or, by the same claims, a workload (D-81) or a deployment identity (D-110): the
   # subject is one of them.
@@ -138,6 +148,31 @@ defmodule EhosWeb.Plugs.APIAuth do
       :error -> nil
     end
   end
+
+  defp presented(conn, claims, %{"sub" => workload_id}, admits) when is_binary(workload_id) do
+    with %Workload{} = workload <- Workloads.fetch(workload_id),
+         {:ok, person} <- person(conn, claims) do
+      scope = Scope.presented(person, workload)
+
+      if admits.grants do
+        {:ok, scope}
+      else
+        _ =
+          Audit.refused(scope, "api.call", :forbidden,
+            scope: {:application, workload.application_id, workload.environment_id},
+            subject_id: person.id,
+            details: request(conn, claims)
+          )
+
+        {:error, :presented}
+      end
+    else
+      nil -> {:error, :unknown_principal}
+      {:error, _reason} = refused -> refused
+    end
+  end
+
+  defp presented(_conn, _claims, _act, _admits), do: {:error, :malformed}
 
   # RFC 6750: the scheme is case-insensitive, and there is exactly one credential.
   defp bearer(conn) do
@@ -230,6 +265,11 @@ defmodule EhosWeb.Plugs.APIAuth do
     do: "This installation does not know who your credential names. Sign in again."
 
   defp message(:workload), do: "An application's credential may only read the people."
+
+  defp message(:presented),
+    do:
+      "A credential an application exchanged for you may only grant a role its rule lets yours " <>
+        "give, through that application."
 
   defp message(:deployment_identity),
     do:
