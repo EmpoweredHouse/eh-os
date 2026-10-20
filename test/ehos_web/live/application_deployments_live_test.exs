@@ -100,7 +100,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     refute has_element?(view, "#promote")
     assert has_element?(view, "#in-force-explained", "A new image reaches it only by promotion")
     assert has_element?(view, "#in-force-explained", "without deploying")
-    assert has_element?(view, "#production-promotions[href='/applications/ledger/promotions']")
+    refute has_element?(view, "#production-promotions")
     assert has_element?(view, "#application-links #application-promotions")
     refute has_element?(view, "#deployments #application-promotions")
     assert has_element?(view, "#before-explained", "refused before they ran")
