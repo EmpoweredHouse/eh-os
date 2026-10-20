@@ -295,10 +295,11 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#flash-error", "cannot bind")
     assert has_element?(view, "#refuse-form textarea", long)
 
-    # A withdrawal by someone who may not withdraw it, likewise.
-    render_click(view, "withdraw", %{"id" => promotion.id})
+    # A withdrawal by someone who may not withdraw it, likewise, named in another case.
+    render_click(view, "withdraw", %{"id" => String.upcase(promotion.id)})
 
     assert Repo.reload!(promotion).state == :requested
+    assert has_element?(view, "#flash-error", "needs a capability")
     assert has_element?(view, "#refuse-form textarea", long)
   end
 

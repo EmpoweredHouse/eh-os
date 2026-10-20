@@ -642,11 +642,12 @@ defmodule EhosWeb.PromotionsLive do
         {:error, _reason} -> nil
       end
 
-    # The form stays only on the promotion it was opened on; a crafted decision on another does
-    # not carry it there.
+    # The form stays only on the promotion it was opened on, by the id read rather than the one
+    # sent, whatever its case; a crafted decision on another does not carry it there.
     refusing? =
-      socket.assigns.refusing? and match?(%{promotion: %{id: ^id}}, socket.assigns.review) and
-        review != nil and refusable?(review)
+      socket.assigns.refusing? and review != nil and
+        match?(%{promotion: %{id: open}} when open == review.promotion.id, socket.assigns.review) and
+        refusable?(review)
 
     socket
     |> told(said, review)
