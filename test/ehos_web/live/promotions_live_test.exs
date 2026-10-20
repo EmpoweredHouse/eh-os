@@ -426,6 +426,24 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#no-candidates")
   end
 
+  # #758: what refusing and withdrawing leave says whether the candidate still runs.
+  test "a promotion whose candidate stopped says it cannot be asked for again", c do
+    promotion = promoted(c, c.conn)
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id),
+      set: [state: :superseded]
+    )
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.developer)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    assert has_element?(view, "#candidate-gone")
+    assert has_element?(view, "#withdraw-explained", "cannot be asked for again")
+    refute has_element?(view, "#withdraw-explained", "It can be asked for again")
+  end
+
   test "the requester withdraws it", c do
     promotion = promoted(c, c.conn)
 

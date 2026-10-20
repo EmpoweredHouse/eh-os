@@ -519,11 +519,11 @@ defmodule EhosWeb.ApplicationLive do
       </div>
       <p id="secrets-explained" class="text-sm">
         The credentials {@application.name} gets in {@environment.name}. Nobody reads a value back here, or anywhere: you see that it is set, its version, and who set it when.
-        Setting a new value restarts at once every deployment there that uses it without a pinned
+        Setting a new value restarts the deployments in force there that use it without a pinned
         version{if(@environment.type == :production,
           do: ", without a promotion, since the image stays the same",
           else: ""
-        )}. A secret a deployment uses cannot be deleted.
+        )}. A secret a deployment in force uses cannot be deleted.
       </p>
 
       <p :if={@secrets == []} id="no-secrets" class="text-sm text-fg-tertiary">
@@ -542,7 +542,7 @@ defmodule EhosWeb.ApplicationLive do
             variant="danger"
             phx-click="delete_secret"
             phx-value-name={secret.name}
-            data-confirm={"Delete #{secret.name} in #{@environment.name}, with every version? It is refused while a deployment there uses it."}
+            data-confirm={"Delete #{secret.name} in #{@environment.name}, with every version? It is refused while a deployment in force there uses it."}
           >
             Delete
           </.button>
@@ -603,9 +603,9 @@ defmodule EhosWeb.ApplicationLive do
       </div>
       <p id="template-defaults-explained" class="text-sm">
         The secrets {@application.name} gets in an ephemeral environment made from a template, when the environment has no value of its own. Production never gets them.
-        Each template lists the defaults set for it. Setting a new value restarts at once the
-        deployments in those environments that use it without a pinned version; a default a
-        deployment uses cannot be deleted.
+        Each template lists the defaults set for it. Setting a new value restarts the deployments in
+        force in those environments that use it without a pinned version; a default a deployment in
+        force uses cannot be deleted.
       </p>
 
       <p :if={@defaults == []} id="no-template-defaults" class="text-sm text-fg-tertiary">
@@ -633,7 +633,7 @@ defmodule EhosWeb.ApplicationLive do
               phx-click="delete_default"
               phx-value-template={template}
               phx-value-name={secret.name}
-              data-confirm={"Delete #{secret.name} as #{template}'s default, with every version? It is refused while a deployment uses it."}
+              data-confirm={"Delete #{secret.name} as #{template}'s default, with every version? It is refused while a deployment in force uses it."}
             >
               Delete
             </.button>

@@ -451,11 +451,15 @@ defmodule EhosWeb.PromotionsLive do
           replaces what runs there once it is up, as the deployment's state says.
         </li>
         <li :if={@review.approve?} id="refuse-explained">
-          Refusing is an approver's decision, the process owner's or an administrator's, that this version does not go to {@review.promotion.environment.name}, with a reason everyone who reads the promotion sees. The candidate keeps running where it is.
+          Refusing is an approver's decision, the process owner's or an administrator's, that this version does not go to {@review.promotion.environment.name}, with a reason everyone who reads the promotion sees. {if @review.candidate_active,
+            do: "The candidate keeps running where it is.",
+            else: "The candidate no longer runs."}
         </li>
         <li :if={@review.withdraw?} id="withdraw-explained">
           Withdrawing takes the request back without a decision on it, as its requester or a
-          deployer may; it can be asked for again.
+          deployer may. {if @review.candidate_active,
+            do: "It can be asked for again.",
+            else: "The candidate no longer runs, so it cannot be asked for again."}
         </li>
       </ul>
 

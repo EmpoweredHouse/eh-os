@@ -56,7 +56,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert has_element?(view, "#no-secrets")
     # #758: what setting one does to what runs, in production too.
-    assert has_element?(view, "#secrets-explained", "restarts at once every deployment")
+    assert has_element?(view, "#secrets-explained", "restarts the deployments in force there")
     assert has_element?(view, "#secrets-explained", "without a promotion")
 
     # The tab opens the form in its place, and shows again once it is set.
@@ -77,7 +77,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert has_element?(
              view,
-             "#delete-secret-smtp_password[data-confirm*='refused while a deployment there uses it']"
+             "#delete-secret-smtp_password[data-confirm*='refused while a deployment in force there uses it']"
            )
 
     view |> element("#delete-secret-smtp_password") |> render_click()

@@ -65,8 +65,9 @@ a step that changes what the API says changes it too, in ehos-tools.
 
 eh-os, the console only: no route, record or rule changes.
 
-- The application's own links (its logs, candidates and promotions, deployments from CI) move out
-  of the tabs, under the page's subtitle, where they are the same on every tab. The production
+- The application's own links (its candidates and promotions, its deployments from CI) move out
+  of the tabs, under the page's subtitle, where they are the same on every tab; an environment's
+  logs stay in its tab, since they are that environment's. The production
   tab's "Promote a candidate", a second way to the same page, goes; the tab says in a sentence that
   production is reached by promotion, and links it.
 - Each section of the application's page has one sentence under its heading that says what it
