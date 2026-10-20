@@ -66,6 +66,17 @@ defmodule Ehos.Credentials do
           expires_at: DateTime.t()
         }
 
+  @typedoc "A credential exchanged for a person (D-112), with how long it lives, in seconds."
+  @type grant_issued :: %{
+          token: String.t(),
+          audience: String.t(),
+          capabilities: [String.t()],
+          described: map(),
+          jti: String.t(),
+          expires_at: DateTime.t(),
+          lifetime: integer()
+        }
+
   @typedoc "Why a credential is not issued."
   @type refusal :: :forbidden | :unknown_audience | :no_capability
 
@@ -413,8 +424,7 @@ defmodule Ehos.Credentials do
   `grant_lifetime_seconds/0` at most, and never past `not_after`, the exchanged credential's
   expiry, in Unix seconds. Not recorded here: the exchange that issues it records it.
   """
-  @spec issue_for_grant(Person.t(), Workload.t(), String.t(), integer()) ::
-          issued() | %{lifetime: integer()}
+  @spec issue_for_grant(Person.t(), Workload.t(), String.t(), integer()) :: grant_issued()
   def issue_for_grant(%Person{} = person, %Workload{} = workload, client_id, not_after)
       when is_binary(client_id) and is_integer(not_after) do
     lifetime = min(@grant_lifetime_seconds, not_after - System.os_time(:second))
