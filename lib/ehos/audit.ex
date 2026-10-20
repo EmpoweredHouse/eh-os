@@ -100,6 +100,10 @@ defmodule Ehos.Audit do
     "resource.bind" => "Bind a data resource in an environment",
     "resource.unbind" => "Remove a data resource's binding",
     "credential.issue" => "Issue a credential",
+    "role_binding.grant" =>
+      "Grant, through an application, a role that a rule of the granting person's role names",
+    "role_binding.revoke" =>
+      "Take away, through an application, a role that a rule of the person's role names",
     "credential.exchange" =>
       "Exchange a person's credential, presented by their application, for one to grant a role",
     "sign_in.authorize" => "Sign in to an application's pages through EHOS",

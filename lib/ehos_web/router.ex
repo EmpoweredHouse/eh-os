@@ -120,6 +120,15 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.DeprecatedAPI
   end
 
+  # D-112: granting and revoking a role under a rule, and only these, admit a person's credential
+  # their application's workload presented; no other route does.
+  pipeline :grants_api do
+    plug :accepts, ["json"]
+    plug EhosWeb.Plugs.APIAuth, grants: true
+    plug EhosWeb.Plugs.DeprecatedAPI
+    plug EhosWeb.Plugs.RateLimit, name: :grants_api, limit: 120, window_ms: 60_000
+  end
+
   # D-91: what this EHOS is and what it works with, for any credential for its API, a workload's
   # included, since a workload reading the people is a client of `ehos.api` too; at most 600 calls
   # a minute per principal.
@@ -144,6 +153,15 @@ defmodule EhosWeb.Router do
 
       post "/applications/manifests", ManifestController, :create
       post "/ehos-yaml/check", EhosYamlController, :check
+    end
+
+    # D-112: granting and revoking a role under a rule, the only routes a person's credential their
+    # application presented reaches.
+    scope prefix, EhosWeb do
+      pipe_through :grants_api
+
+      post "/role-bindings/grants", GrantController, :create
+      delete "/role-bindings/grants/:person/:role", GrantController, :delete
     end
 
     scope prefix, EhosWeb do

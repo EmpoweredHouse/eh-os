@@ -11,6 +11,15 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- A person whose role may grant another, by a rule in their application's contract, grants it
+  through their application: `POST /api/v1/role-bindings/grants` invites a person by email, or
+  binds an existing person to the role, and `DELETE /api/v1/role-bindings/grants/:person/:role`
+  removes that role binding (D-112, [grants-api.md](docs/grants-api.md)). Both accept only the
+  credential EHOS issued for the granting person when their application exchanged the one they
+  signed in with. They refuse a role beyond the rule (`beyond_rule`), an installation without mail
+  (`mail_required`) and a disabled person, and record `role_binding.grant` and
+  `role_binding.revoke` with the person, the workload and the rule. The sign-in link goes only by
+  mail, naming the person who granted (#744).
 - A promotion to production is reviewed and decided on a page of its own,
   `/applications/<name>/promotions/<id>`; the application's promotions page only lists, and asking
   for a promotion opens its page. The address a review had before, `?promotion=<id>`, leads there
@@ -30,7 +39,7 @@ GitHub (`docs/releases.md`).
   person signed in through it who is not disabled and whose role there carries a grant rule
   (`may_grant`); it names the person as `sub` and the workload as `act`, lives a minute at most,
   and every exchange is recorded as `credential.exchange`. EHOS's API refuses it as `presented`
-  (403) on every route until the routes that grant a role under a rule come (#736).
+  (403) on every route but the two that grant and revoke a role under a rule (#736).
 - A release's OpenTofu modules make a server in OVHcloud's Public Cloud too, `deploy/tofu/ovh`
   (D-127, #742): a `d2-8` instance in `GRA11` unless given another, on a network and router of the
   installation's own, behind a floating IP that outlives it, with the credentials of a

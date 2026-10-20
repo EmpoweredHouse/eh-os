@@ -1,0 +1,490 @@
+defmodule EhosWeb.GrantAPITest do
+  # D-112's Confirmation: a person grants, through their application, the role their rule names,
+  # and revokes it; everything beyond the rule is refused and recorded. Not async: one test turns
+  # the installation's mail off.
+  use EhosWeb.ConnCase, async: false
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import EhosWeb.SignInFlow
+  import Mox
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Applications
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.Credentials
+  alias Ehos.Repo
+  alias Ehos.SignIn.{Client, ClientsMock}
+  alias Ehos.Workloads
+
+  @moduletag evidence: "D-112"
+
+  @exchange "urn:ietf:params:oauth:grant-type:token-exchange"
+  @access_token "urn:ietf:params:oauth:token-type:access_token"
+
+  setup :set_mox_global
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
+
+    # taxvision's accountant may grant its client; the client may grant nothing.
+    ruled =
+      manifest_fixture()
+      |> update_in(["roles"], fn roles ->
+        roles ++
+          [
+            %{
+              "name" => "taxvision.client",
+              "label" => "Klient",
+              "capabilities" => ["taxvision.open_month"]
+            }
+          ]
+      end)
+      |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.client"])
+      |> as_v5()
+
+    version = submit_manifest!(administrator, ruled)
+    {:ok, _} = Applications.activate(admin, version, production)
+    application = Repo.get!(Application, version.application_id)
+
+    own = "#{application.name}/#{production.name}"
+    own_address = "https://#{application.name}.#{production.name}.ehos.test"
+    key = JOSE.JWK.generate_key({:okp, :Ed25519})
+    {_modules, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+
+    client = %Client{
+      client_id: own,
+      redirect_uri: own_address <> "/auth/ehos/callback",
+      post_logout_redirect_uri: own_address <> "/",
+      jwks: %{"keys" => [Map.put(public, "alg", "Ed25519")]},
+      own: own,
+      resources: %{own_address => own}
+    }
+
+    stub(ClientsMock, :fetch, fn
+      id when id == own -> {:ok, client}
+      _other -> :error
+    end)
+
+    scope = {:application, application.id, production.id}
+    grace = person_fixture()
+    bind_role(grace, "taxvision.accountant", scope)
+
+    %{
+      client: client,
+      key: key,
+      grace: grace,
+      application: application,
+      production: production,
+      admin: admin,
+      scope: scope
+    }
+  end
+
+  # The credential the workload gets for `person` by exchanging their sign-in's.
+  defp exchanged(context, person) do
+    subject = signed_in(context, person)["access_token"]
+
+    context
+    |> client_auth()
+    |> Map.merge(%{
+      "grant_type" => @exchange,
+      "subject_token" => subject,
+      "subject_token_type" => @access_token,
+      "audience" => "ehos"
+    })
+    |> token()
+    |> json_response(200)
+    |> Map.fetch!("access_token")
+  end
+
+  defp as(credential), do: put_req_header(build_conn(), "authorization", "Bearer " <> credential)
+
+  defp grant(credential, body),
+    do: credential |> as() |> post(~p"/api/v1/role-bindings/grants", body)
+
+  defp revoke(credential, person_id, role),
+    do: credential |> as() |> delete(~p"/api/v1/role-bindings/grants/#{person_id}/#{role}")
+
+  defp rows(action, outcome),
+    do:
+      Repo.all(
+        from e in Event,
+          where: e.action == ^action and e.outcome == ^outcome,
+          order_by: e.occurred_at
+      )
+
+  defp bound?(person_id, role, context),
+    do:
+      Repo.exists?(
+        from b in RoleBinding,
+          where:
+            b.principal_id == ^person_id and b.role == ^role and
+              b.application_id == ^context.application.id and
+              b.environment_id == ^context.production.id
+      )
+
+  defp workload(context), do: Workloads.ensure!(context.application.id, context.production.id)
+
+  describe "granting" do
+    test "a person whose role may grant client invites a new person, who is mailed a link and bound client there",
+         context do
+      credential = exchanged(context, context.grace)
+      email = "representative-#{System.unique_integer([:positive])}@client.example"
+
+      body =
+        credential
+        |> grant(%{
+          "email" => email,
+          "name" => "Rita Representative",
+          "role" => "taxvision.client"
+        })
+        |> json_response(201)
+
+      assert %{"delivery" => "mailed", "person" => %{"email" => ^email, "state" => "invited"}} =
+               body
+
+      assert %{"role" => "taxvision.client", "bound" => "now"} = body["role_binding"]
+
+      person = Accounts.get_person_by_email(email)
+      assert person.name == "Rita Representative"
+      assert bound?(person.id, "taxvision.client", context)
+
+      binding = Repo.get!(RoleBinding, body["role_binding"]["id"])
+      assert binding.granted_by_id == context.grace.id
+
+      assert_received {:email, %Swoosh.Email{to: [{"", ^email}]} = sent}
+      assert sent.text_body =~ "/people/log-in/"
+      refute Jason.encode!(body) =~ "/people/log-in/"
+
+      assert [row] = rows("role_binding.grant", :allowed)
+      assert row.actor_id == context.grace.id
+      assert row.subject_id == person.id
+      assert row.application_id == context.application.id
+      assert row.environment_id == context.production.id
+      assert row.details["workload"] == workload(context).id
+      assert row.details["rule"] == "taxvision.accountant"
+      assert row.details["role"] == "taxvision.client"
+    end
+
+    test "a person who has joined is bound, mailed nothing, and not made twice", context do
+      credential = exchanged(context, context.grace)
+      joined = person_fixture()
+
+      body =
+        credential
+        |> grant(%{
+          "email" => joined.email,
+          "name" => "Another Name",
+          "role" => "taxvision.client"
+        })
+        |> json_response(201)
+
+      assert body["delivery"] == "none"
+      assert body["person"]["id"] == joined.id
+      assert Repo.get!(Person, joined.id).name == joined.name
+      assert bound?(joined.id, "taxvision.client", context)
+      refute_received {:email, _}
+
+      # Again: nothing new is bound, and the answer says so.
+      again =
+        credential
+        |> grant(%{"email" => joined.email, "role" => "taxvision.client"})
+        |> json_response(200)
+
+      assert again["role_binding"]["bound"] == "before"
+
+      assert Repo.aggregate(from(b in RoleBinding, where: b.principal_id == ^joined.id), :count) ==
+               1
+    end
+
+    test "a role beyond the rule, a platform role and another application's are refused, recorded",
+         context do
+      credential = exchanged(context, context.grace)
+      email = "nobody-#{System.unique_integer([:positive])}@client.example"
+
+      for {role, status, error} <- [
+            {"taxvision.accountant", 403, "beyond_rule"},
+            {"ehos.administrator", 422, "unknown_role"},
+            {"payroll.client", 422, "unknown_role"}
+          ] do
+        assert %{"error" => ^error} =
+                 credential
+                 |> grant(%{"email" => email, "role" => role})
+                 |> json_response(status),
+               role
+      end
+
+      assert is_nil(Accounts.get_person_by_email(email))
+      refusals = rows("role_binding.grant", :refused)
+      assert Enum.map(refusals, & &1.reason) == ["beyond_rule", "unknown_role", "unknown_role"]
+      assert Enum.all?(refusals, &(&1.actor_id == context.grace.id))
+      assert Enum.all?(refusals, &(&1.details["workload"] == workload(context).id))
+    end
+
+    test "a disabled person is not granted, and nothing is mailed", context do
+      credential = exchanged(context, context.grace)
+      disabled = person_fixture()
+      {:ok, _} = Accounts.disable_person(context.admin, disabled)
+
+      assert %{"error" => "person_disabled"} =
+               credential
+               |> grant(%{"email" => disabled.email, "role" => "taxvision.client"})
+               |> json_response(409)
+
+      refute bound?(disabled.id, "taxvision.client", context)
+      refute_received {:email, _}
+    end
+
+    test "without mail, the grant is refused as mail_required", context do
+      credential = exchanged(context, context.grace)
+      mail = Elixir.Application.fetch_env!(:ehos, :mail)
+      Elixir.Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
+      on_exit(fn -> Elixir.Application.put_env(:ehos, :mail, mail) end)
+
+      email = "late-#{System.unique_integer([:positive])}@client.example"
+
+      assert %{"error" => "mail_required"} =
+               credential
+               |> grant(%{"email" => email, "role" => "taxvision.client"})
+               |> json_response(409)
+
+      assert is_nil(Accounts.get_person_by_email(email))
+      assert [%{reason: "mail_required"}] = rows("role_binding.grant", :refused)
+    end
+
+    test "a malformed request is refused before anything is decided", context do
+      credential = exchanged(context, context.grace)
+
+      for body <- [
+            %{"role" => "taxvision.client"},
+            %{"email" => "a@b.example"},
+            %{"email" => "a@b.example", "role" => "taxvision.client", "name" => 7}
+          ] do
+        assert %{"error" => "invalid"} = credential |> grant(body) |> json_response(422)
+      end
+
+      assert %{"error" => "invalid_email"} =
+               credential
+               |> grant(%{"email" => "not an email", "role" => "taxvision.client"})
+               |> json_response(422)
+
+      assert rows("role_binding.grant", :allowed) == []
+    end
+  end
+
+  describe "names, links and limits" do
+    test "a name EHOS cannot keep is refused as invalid_name, and nobody is registered",
+         context do
+      credential = exchanged(context, context.grace)
+      email = "long-#{System.unique_integer([:positive])}@client.example"
+
+      assert %{"error" => "invalid_name"} =
+               credential
+               |> grant(%{
+                 "email" => email,
+                 "name" => String.duplicate("n", 10_000),
+                 "role" => "taxvision.client"
+               })
+               |> json_response(422)
+
+      assert is_nil(Accounts.get_person_by_email(email))
+    end
+
+    test "a person another invitation brought keeps no name the grant gives", context do
+      credential = exchanged(context, context.grace)
+      email = "pending-#{System.unique_integer([:positive])}@client.example"
+      {:ok, pending} = Accounts.register_person(%{email: email})
+
+      credential
+      |> grant(%{"email" => email, "name" => "Chosen By Grace", "role" => "taxvision.client"})
+      |> json_response(201)
+
+      assert Repo.get!(Person, pending.id).name == nil
+    end
+
+    test "granting again ends the earlier link, and past three links an hour no new one is made",
+         context do
+      credential = exchanged(context, context.grace)
+      email = "again-#{System.unique_integer([:positive])}@client.example"
+      body = %{"email" => email, "role" => "taxvision.client"}
+
+      credential |> grant(body) |> json_response(201)
+      person = Accounts.get_person_by_email(email)
+      [first] = Repo.all(from t in Ehos.Accounts.PersonToken, where: t.person_id == ^person.id)
+
+      for _again <- 2..3, do: credential |> grant(body) |> json_response(200)
+
+      tokens = Repo.all(from t in Ehos.Accounts.PersonToken, where: t.person_id == ^person.id)
+      assert length(tokens) == 1
+      refute hd(tokens).id == first.id
+
+      # Past the limit the role is still bound, no link is made, and the last one still holds.
+      assert %{"delivery" => "held"} = credential |> grant(body) |> json_response(200)
+
+      assert [held] =
+               Repo.all(from t in Ehos.Accounts.PersonToken, where: t.person_id == ^person.id)
+
+      assert held.id == hd(tokens).id
+    end
+
+    test "a relay that refuses answers not_mailed and keeps the binding, and asking again mails",
+         context do
+      credential = exchanged(context, context.grace)
+      email = "relay-#{System.unique_integer([:positive])}@client.example"
+      body = %{"email" => email, "role" => "taxvision.client"}
+      mailer = Elixir.Application.fetch_env!(:ehos, Ehos.Mailer)
+
+      Elixir.Application.put_env(
+        :ehos,
+        Ehos.Mailer,
+        Keyword.put(mailer, :adapter, Ehos.RefusingMailAdapter)
+      )
+
+      {conn, _log} =
+        ExUnit.CaptureLog.with_log(fn -> grant(credential, body) end)
+
+      Elixir.Application.put_env(:ehos, Ehos.Mailer, mailer)
+
+      assert %{"error" => "not_mailed"} = json_response(conn, 502)
+      person = Accounts.get_person_by_email(email)
+      assert bound?(person.id, "taxvision.client", context)
+
+      assert %{"delivery" => "mailed", "role_binding" => %{"bound" => "before"}} =
+               credential |> grant(body) |> json_response(200)
+
+      assert_received {:email, %Swoosh.Email{to: [{"", ^email}]}}
+    end
+  end
+
+  describe "the API's limit" do
+    test "counts a presented credential's calls by the workload and the person, apart from others",
+         context do
+      limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
+
+      Elixir.Application.put_env(
+        :ehos,
+        :rate_limits,
+        Map.put(Map.new(limits), :grants_api, %{limit: 2, window_ms: 60_000})
+      )
+
+      on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
+
+      colleague = person_fixture()
+      bind_role(colleague, "taxvision.accountant", context.scope)
+      graces = exchanged(context, context.grace)
+      colleagues = exchanged(context, colleague)
+      nobody = Ecto.UUID.generate()
+
+      # Each call reaches the route, which answers not_found: the limit is the plug's.
+      for _call <- 1..2,
+          do: assert(graces |> revoke(nobody, "taxvision.client") |> json_response(404))
+
+      limited = revoke(graces, nobody, "taxvision.client")
+      assert %{"error" => "too_many_calls"} = json_response(limited, 429)
+      assert [seconds] = get_resp_header(limited, "retry-after")
+      assert String.to_integer(seconds) in 1..60
+
+      # Another person through the same workload has an allowance of their own.
+      assert colleagues |> revoke(nobody, "taxvision.client") |> json_response(404)
+
+      # The person's own credential on the same route is not counted with what the workload carried
+      # for them: it is refused by the grant, not by the limit.
+      {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
+
+      assert %{"error" => "forbidden"} =
+               own.token |> revoke(nobody, "taxvision.client") |> json_response(403)
+    end
+  end
+
+  describe "who may call it" do
+    test "a workload's own credential, and a person's own, are refused", context do
+      {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
+
+      assert %{"error" => "forbidden"} =
+               own.token
+               |> grant(%{"email" => "x@client.example", "role" => "taxvision.client"})
+               |> json_response(403)
+
+      {:ok, workloads} =
+        Credentials.issue_for_workload(workload(context), context.client.client_id)
+
+      assert %{"error" => "workload"} =
+               workloads.token
+               |> grant(%{"email" => "x@client.example", "role" => "taxvision.client"})
+               |> json_response(403)
+
+      assert is_nil(Accounts.get_person_by_email("x@client.example"))
+    end
+
+    test "a presented credential cannot do what the person's own could", context do
+      # Grace manages bindings there; her own credential binds, the one her application presented
+      # does not.
+      bind_role(
+        context.grace,
+        "ehos.application.administrator",
+        {:application, context.application.id}
+      )
+
+      credential = exchanged(context, context.grace)
+      other = person_fixture()
+
+      assert %{"error" => "presented"} =
+               credential
+               |> as()
+               |> post(~p"/api/v1/role-bindings", %{
+                 "principal" => other.id,
+                 "role" => "taxvision.accountant",
+                 "application" => context.application.name,
+                 "environment" => context.production.name
+               })
+               |> json_response(403)
+
+      refute bound?(other.id, "taxvision.accountant", context)
+    end
+  end
+
+  describe "revoking" do
+    test "under the rule unbinds the role there, whoever bound it, recorded", context do
+      credential = exchanged(context, context.grace)
+      client = person_fixture()
+      bind_role(client, "taxvision.client", context.scope)
+
+      assert %{"role_binding" => %{"role" => "taxvision.client"}} =
+               credential |> revoke(client.id, "taxvision.client") |> json_response(200)
+
+      refute bound?(client.id, "taxvision.client", context)
+
+      assert [row] = rows("role_binding.revoke", :allowed)
+      assert row.actor_id == context.grace.id
+      assert row.subject_id == client.id
+      assert row.details["rule"] == "taxvision.accountant"
+      assert row.details["workload"] == workload(context).id
+    end
+
+    test "beyond the rule, or with no such binding, is refused", context do
+      credential = exchanged(context, context.grace)
+      colleague = person_fixture()
+      bind_role(colleague, "taxvision.accountant", context.scope)
+
+      assert %{"error" => "beyond_rule"} =
+               credential |> revoke(colleague.id, "taxvision.accountant") |> json_response(403)
+
+      assert bound?(colleague.id, "taxvision.accountant", context)
+
+      assert %{"error" => "not_found"} =
+               credential |> revoke(colleague.id, "taxvision.client") |> json_response(404)
+
+      assert %{"error" => "not_found"} =
+               credential |> revoke("not-an-id", "taxvision.client") |> json_response(404)
+    end
+  end
+end

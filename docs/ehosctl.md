@@ -94,6 +94,8 @@ words, starting with "None:".
 | POST | /api/v1/role-bindings | `ehosctl role-bindings bind` |
 | DELETE | /api/v1/role-bindings/:id | `ehosctl role-bindings unbind` |
 | GET | /api/v1/role-bindings/principals | `ehosctl role-bindings bind`, to find whom a name means |
+| POST | /api/v1/role-bindings/grants | None: an application's workload calls it with a person's credential it exchanged, never `ehosctl` ([grants-api.md](grants-api.md), D-112) |
+| DELETE | /api/v1/role-bindings/grants/:person/:role | None: as the grant ([grants-api.md](grants-api.md), D-112) |
 
 The routes at `/api/…` answer as these through 0.5 and are not listed: they are the same routes
 ([releases.md](releases.md)).
@@ -165,6 +167,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | resource.register | None: the release task registers what the chart lists, not a person |
 | resource.unbind | `DELETE /api/v1/environments/:name/bindings/:id` |
 | role_binding.bind | `POST /api/v1/role-bindings` |
+| role_binding.grant | `POST /api/v1/role-bindings/grants`, a workload's with a person's credential it exchanged; `ehosctl` shows what was granted, step 6 of [the plan](plans/people-brought-in-by-a-process.md) (D-112) |
+| role_binding.revoke | `DELETE /api/v1/role-bindings/grants/:person/:role`, as the grant (D-112) |
 | role_binding.read | `GET /api/v1/role-bindings`, `GET /api/v1/role-bindings/principals` |
 | role_binding.unbind | `DELETE /api/v1/role-bindings/:id` |
 | secret.delete | `DELETE /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |

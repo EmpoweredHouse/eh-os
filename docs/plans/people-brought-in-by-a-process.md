@@ -17,12 +17,12 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 | 1 · EHOS reads a grant rule in the manifest | ☑ | [#721](https://github.com/EmpoweredHouse/eh-os/issues/721); [#723](https://github.com/EmpoweredHouse/eh-os/pull/723), EmpoweredHouse/ehos-tools#329; follow-up [#722](https://github.com/EmpoweredHouse/eh-os/issues/722) |
 | 2 · The contract says which roles an actor may grant | ☑ | [#729](https://github.com/EmpoweredHouse/eh-os/issues/729); EmpoweredHouse/eh-os-contract#392 |
 | 3 · EHOS exchanges a person's credential presented by their application | ☑ | [#736](https://github.com/EmpoweredHouse/eh-os/issues/736); [#737](https://github.com/EmpoweredHouse/eh-os/pull/737) |
-| 4 · A person grants and revokes a role through their application | ☐ | — |
+| 4 · A person grants and revokes a role through their application | ◐ on `d-112/04-grant-routes` | [#744](https://github.com/EmpoweredHouse/eh-os/issues/744) |
 | 5 · The application's side of a grant, in `eh_os_contract_auth` | ☐ | — |
 | 6 · The console and `ehosctl` show the rules and the grants | ☐ | — |
 | 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
 
-**Current:** step 3 is done; step 4, the routes that grant and revoke a role under a rule, is next, and its issue opens when it starts.
+**Current:** step 4 is in progress ([#744](https://github.com/EmpoweredHouse/eh-os/issues/744)).
 
 ## Context
 
@@ -110,8 +110,8 @@ eh-os.
 
 eh-os.
 
-- `POST /api/v1/role-bindings/grants` with the email, the name and the role, and a revocation
-  route under the same rule. Under D-47's lock EHOS checks that the person holds, in that
+- `POST /api/v1/role-bindings/grants` with the email, the name and the role, and
+  `DELETE /api/v1/role-bindings/grants/:person/:role`, naming the person by id, under the same rule. Under D-47's lock EHOS checks that the person holds, in that
   application and environment, a role whose rule names the role asked for; creates the person
   if they are new and mails them the sign-in link, or binds the role to the person who exists,
   without a second person; refuses as `mail_required` when the installation sends no mail.

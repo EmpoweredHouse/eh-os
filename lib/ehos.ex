@@ -35,6 +35,7 @@ defmodule Ehos do
       Environments.Template,
       Environments.TemplateBinding,
       Environments.Templates,
+      Grants,
       Health,
       Installation,
       Mailer,
