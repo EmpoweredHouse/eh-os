@@ -28,6 +28,8 @@ defmodule EhosWeb.Plugs.RawBody do
 
   @behaviour Plug
 
+  alias Plug.Conn.Utils
+
   # A part's headers are a disposition and perhaps a type: far less than Plug's 64 KB.
   @headers_length 8_192
 
@@ -69,7 +71,7 @@ defmodule EhosWeb.Plugs.RawBody do
 
   defp multipart?(conn) do
     case Plug.Conn.get_req_header(conn, "content-type") do
-      [type | _] -> match?({:ok, "multipart", "form-data", _}, Plug.Conn.Utils.content_type(type))
+      [type | _] -> match?({:ok, "multipart", "form-data", _}, Utils.content_type(type))
       [] -> false
     end
   end
@@ -141,8 +143,9 @@ defmodule EhosWeb.Plugs.RawBody do
         what = if key == :manifest, do: "The manifest", else: "A graph document"
         {:error, conn, &too_large(&1, "#{what} is larger than #{length} bytes.")}
 
-      {:error, reason} ->
-        raise Plug.BadRequestError, message: "cannot read the body: #{inspect(reason)}"
+      # Only once the body has ended, which a part whose headers were read cannot have.
+      {:done, conn} ->
+        {:ok, parts, conn}
     end
   end
 
@@ -151,7 +154,7 @@ defmodule EhosWeb.Plugs.RawBody do
     with {_, disposition} <- List.keyfind(headers, "content-disposition", 0),
          [kind | params] <- String.split(disposition, ";", parts: 2),
          "form-data" <- kind |> String.trim() |> String.downcase() do
-      params |> List.first("") |> Plug.Conn.Utils.params() |> Map.get("name")
+      params |> List.first("") |> Utils.params() |> Map.get("name")
     else
       _other -> nil
     end

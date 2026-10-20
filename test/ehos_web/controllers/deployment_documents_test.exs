@@ -155,8 +155,8 @@ defmodule EhosWeb.DeploymentDocumentsTest do
       long = String.duplicate("x", 10_000)
 
       body =
-        "--#{@boundary}\r\ncontent-disposition: form-data; name=\"manifest\"; x=\"#{long}\"" <>
-          "\r\n\r\n{}\r\n--#{@boundary}--\r\n"
+        "--#{@boundary}\r\ncontent-disposition: form-data; " <>
+          ~s(name="manifest"; x="#{long}") <> "\r\n\r\n{}\r\n--#{@boundary}--\r\n"
 
       conn =
         c.conn
