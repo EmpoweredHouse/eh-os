@@ -1004,7 +1004,7 @@ defmodule Ehos.Applications do
         name: role["name"],
         label: role["label"],
         capabilities: Enum.map(role["capabilities"], &Map.fetch!(described, &1)),
-        may_grant: Map.get(role, "may_grant", [])
+        may_grant: grant_rule(role)
       }
     end
   end
@@ -1131,9 +1131,10 @@ defmodule Ehos.Applications do
     }
   end
 
-  # D-112: each role's grant rule, an empty one for a role that has none.
-  defp rules_of(authority),
-    do: Map.new(authority["roles"], &{&1["name"], Map.get(&1, "may_grant", [])})
+  defp rules_of(authority), do: Map.new(authority["roles"], &{&1["name"], grant_rule(&1)})
+
+  # D-112: a role's grant rule in an authority form, an empty one for a role that has none.
+  defp grant_rule(role), do: Map.get(role, "may_grant", [])
 
   defp names(declarations), do: Enum.map(declarations, & &1["name"])
   defp difference(these, those), do: Enum.sort(these -- those)

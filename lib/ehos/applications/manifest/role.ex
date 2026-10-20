@@ -79,8 +79,7 @@ defmodule Ehos.Applications.Manifest.Role do
 
         others ->
           [
-            may_grant:
-              "lets a role it grants grant it back, through #{Enum.join(others, ", ")}"
+            may_grant: "lets a role it grants grant it back, through #{Enum.join(others, ", ")}"
           ]
       end
     end)
