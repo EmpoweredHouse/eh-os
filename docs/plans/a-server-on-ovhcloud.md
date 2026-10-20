@@ -10,14 +10,14 @@ decided under (`CONTRIBUTING.md`, "Where the work is recorded").
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · D-127 and this plan | ◐ D-127 accepted 2026-10-20 | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); [#743](https://github.com/EmpoweredHouse/eh-os/pull/743) |
-| 2 · `deploy/tofu/ovh` | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); [#743](https://github.com/EmpoweredHouse/eh-os/pull/743) |
-| 3 · `--provider ovh` in ehos-tools | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); EmpoweredHouse/ehos-tools#349 |
+| 1 · D-127 and this plan | ☑ merged 2026-10-20 | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); [#743](https://github.com/EmpoweredHouse/eh-os/pull/743) |
+| 2 · `deploy/tofu/ovh` | ☑ merged 2026-10-20 | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); [#743](https://github.com/EmpoweredHouse/eh-os/pull/743) |
+| 3 · `--provider ovh` in ehos-tools | ☑ merged 2026-10-20 | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); EmpoweredHouse/ehos-tools#349 |
 | 4 · The real run on an OVHcloud project | deferred | with AWS's and GCP's, in [#273](https://github.com/EmpoweredHouse/eh-os/issues/273) |
 
-**Current:** Emil accepted D-127 on 20 October 2026; steps 1 to 3 are #743 and
-EmpoweredHouse/ehos-tools#349, merged once their checks pass. Step 4 is deferred by Emil's choice,
-to be run later with AWS's and GCP's first runs, in #273; the plan is done when 1 to 3 are merged.
+**Current:** done. Steps 1 to 3 are merged (#743, EmpoweredHouse/ehos-tools#349); `--provider ovh`
+reaches operators with the next releases of EHOS and `ehosctl` (0.19.0). Step 4, the real run, is
+deferred by Emil's choice to #273, with AWS's and GCP's first runs.
 
 ## Context
 
