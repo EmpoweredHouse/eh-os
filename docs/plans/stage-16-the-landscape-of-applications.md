@@ -14,7 +14,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 19 October 2026 | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/14); [#674](https://github.com/EmpoweredHouse/eh-os/issues/674) |
 | 1 · EHOS's copy of the format, and the drawing package | ☑ merged on 19 October 2026 (`a862f33c`) | [#691](https://github.com/EmpoweredHouse/eh-os/issues/691); PR #695; follow-ups #701, EmpoweredHouse/eh-os-contract#377 |
 | 2 · Reading a graph document | ☑ merged on 19 October 2026 (`0ce1d0fa`) | [#702](https://github.com/EmpoweredHouse/eh-os/issues/702); PR #707 |
-| 3 · Keeping the documents with a deployment | ◐ | [#774](https://github.com/EmpoweredHouse/eh-os/issues/774) |
+| 3 · Keeping the documents with a deployment | ☑ merged on 20 October 2026 (`1377dcc6`) | [#774](https://github.com/EmpoweredHouse/eh-os/issues/774); PR #782; follow-ups #779, #780, #784 |
 | 4 · The documents arrive with a deployment | ☐ | |
 | 5 · Reading a landscape | ☐ | |
 | 6 · The console's landscape | ☐ | |
@@ -22,16 +22,16 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 2 (#702) is done: `Ehos.Landscape.Document.read/2` reads one domain's graph
-document, refuses what is broken, too large or claims another application's facts, skips another
-version of the format, and keeps what the copy of the schema knows under EHOS's own digest; nothing
-calls it yet. Stage 8 closed on 20 October 2026 ([its evidence](../evidence/stage-8.md)), so
-nothing outside the stage holds it back.
+**Current:** step 3 (#774) is done: `Ehos.Deployments.deploy/5` takes a deployment's graph
+documents (`documents:`), reads them as one set with `Ehos.Landscape.read/2` and refuses the
+deployment, recorded, when one is refused; it keeps each once per application by digest, names the
+versions it skipped, and a promotion and a rotation carry both. No route sends documents yet.
 
 **Next:**
 
-1. Step 3 (#774), keeping the documents with a deployment, started on 20 October 2026.
-2. Then step 4, the route that carries the documents, and steps 5 to 7 on step 3.
+1. Step 4, the route that carries the documents, its shape decided on its issue with ehos-tools.
+2. Then step 5, reading a landscape, which may be built on documents a test writes.
+3. #779, whether kept documents need a bound or a retention rule, is the user's under D-123.
 
 ## Context
 
