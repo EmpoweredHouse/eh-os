@@ -36,6 +36,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- Keyboard focus shows in Windows' high-contrast mode on a section that opens (**What the roles
+  grant**, a version's roles) and on an audit record's details, which had shown no focus there
+  (#711).
 - A role can no longer be bound to a disabled person, in the console or through
   `POST /api/v1/role-bindings`, which answers `not_found` as for an id no one has. A role bound
   while they were disabled came into force when they were enabled again (#714).

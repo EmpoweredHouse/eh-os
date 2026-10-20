@@ -160,8 +160,7 @@ defmodule EhosWeb.CapabilityComponents do
     >
       <summary class={[
         "flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 rounded-sm",
-        "[&::-webkit-details-marker]:hidden focus-visible:outline-none",
-        "focus-visible:shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--accent-ink)]"
+        "[&::-webkit-details-marker]:hidden focus-ring"
       ]}>
         <.icon
           name="hero-chevron-right-mini"

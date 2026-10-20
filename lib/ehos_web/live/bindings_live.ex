@@ -237,7 +237,7 @@ defmodule EhosWeb.BindingsLive do
      |> assign(:platform_roles, platform_roles())
      |> assign(:application_roles, [])
      |> assign(:principal, nil)
-     |> assign(:held, MapSet.new())
+     |> assign(held: MapSet.new(), held_for: nil)
      |> assign(scopes: %{}, role_groups: [], places: [], roles_here: [], chosen: [])
      |> assign(:binding?, false)
      |> stream_configure(:principals, dom_id: &"principals-#{&1.id}")
@@ -305,8 +305,12 @@ defmodule EhosWeb.BindingsLive do
 
   defp holding(scope, id) do
     case RoleBindings.list_bindings(scope, id) do
-      {:ok, [held | _]} -> %{id: id, kind: held.kind, label: held.principal, bindable?: false}
-      _none -> :unknown
+      # What they hold is listed by load/1 from here, not read again (#715).
+      {:ok, [held | _] = listed} ->
+        %{id: id, kind: held.kind, label: held.principal, bindable?: false, listed: listed}
+
+      _none ->
+        :unknown
     end
   end
 
@@ -320,20 +324,23 @@ defmodule EhosWeb.BindingsLive do
   defp offer_form(socket, nil) do
     socket
     |> assign(:principal_options, RoleBindings.principal_options(socket.assigns.current_scope))
-    |> assign(:held, MapSet.new())
+    |> assign(held: MapSet.new(), held_for: nil)
     |> offer()
   end
 
   defp offer_form(socket, principal),
-    do: socket |> assign(:held, held(socket, principal.id)) |> offer()
+    do: socket |> assign(held: held(socket, principal.id), held_for: principal.id) |> offer()
 
   # What the principal holds where the viewer manages bindings, by place and role.
   defp held(socket, id) do
-    with {:ok, id} <- Ecto.UUID.cast(id),
-         {:ok, listed} <- RoleBindings.list_bindings(socket.assigns.current_scope, id) do
-      MapSet.new(listed, &{encode(RoleBindings.scope_of(&1.binding)), &1.binding.role})
-    else
-      _none -> MapSet.new()
+    case Ecto.UUID.cast(id) do
+      {:ok, id} ->
+        socket.assigns.current_scope
+        |> RoleBindings.held_roles(id)
+        |> MapSet.new(fn {binding_scope, role} -> {encode(binding_scope), role} end)
+
+      :error ->
+        MapSet.new()
     end
   end
 
@@ -418,6 +425,12 @@ defmodule EhosWeb.BindingsLive do
           {:error, :forbidden} ->
             left(socket)
         end
+
+      # Read just now, to know whom the page shows (#715).
+      %{listed: listed} = principal ->
+        socket
+        |> assign(:principal, Map.delete(principal, :listed))
+        |> stream(:groups, groups(listed), reset: true)
 
       principal ->
         case RoleBindings.list_bindings(scope, principal.id) do
@@ -593,8 +606,10 @@ defmodule EhosWeb.BindingsLive do
   end
 
   # On the list's form, what the person or agent chosen holds, which shows as bound (#703).
+  defp chosen_held(%{assigns: %{principal: nil, held_for: id}} = socket, id), do: socket
+
   defp chosen_held(%{assigns: %{principal: nil}} = socket, id),
-    do: assign(socket, :held, held(socket, id))
+    do: assign(socket, held: held(socket, id), held_for: id)
 
   defp chosen_held(socket, _id), do: socket
 

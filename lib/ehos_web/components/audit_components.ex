@@ -103,8 +103,7 @@ defmodule EhosWeb.AuditComponents do
                 aria-expanded="false"
                 aria-controls={"#{id}-details"}
                 class={[
-                  "group -m-1 rounded-sm p-1 text-fg-tertiary hover:text-fg focus-visible:outline-none",
-                  "focus-visible:shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--accent-ink)]"
+                  "group -m-1 rounded-sm p-1 text-fg-tertiary hover:text-fg focus-ring"
                 ]}
               >
                 <span class="sr-only">Details</span>
