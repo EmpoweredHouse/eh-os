@@ -207,6 +207,10 @@ defmodule Ehos.Accounts do
   # never listed the disabled, which needs ehos.people.manage, and reads one by id as a reader does;
   # and only while a people manager's agreement for it holds, asked at each call, so a withdrawal
   # refuses the next one.
+  # D-112: a person's credential a workload presented grants a role through the application, and
+  # reads nobody, neither as the person nor as the workload.
+  defp may_read?(%Scope{person: %{}, workload: %Workload{}}, _capability), do: false
+
   defp may_read?(%Scope{workload: %Workload{} = workload}, capability),
     do:
       capability == @read and

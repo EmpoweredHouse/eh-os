@@ -101,6 +101,7 @@ defmodule Ehos.SignIn.Token do
           params["subject_token_type"] == PersonExchange.subject_token_type() ->
         with :ok <- served(),
              {:ok, client} <- authenticate(params),
+             :ok <- PersonExchange.eligible(client),
              :ok <- within_rate(client) do
           PersonExchange.exchange(client, params)
         end

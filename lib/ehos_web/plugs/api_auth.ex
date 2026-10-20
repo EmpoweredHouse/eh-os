@@ -151,28 +151,48 @@ defmodule EhosWeb.Plugs.APIAuth do
 
   defp presented(conn, claims, %{"sub" => workload_id}, admits) when is_binary(workload_id) do
     with %Workload{} = workload <- Workloads.fetch(workload_id),
-         {:ok, person} <- person(conn, claims) do
+         %Person{} = person <- Accounts.get_person(claims["sub"]) do
       scope = Scope.presented(person, workload)
 
-      if admits.grants do
-        {:ok, scope}
-      else
-        _ =
-          Audit.refused(scope, "api.call", :forbidden,
-            scope: {:application, workload.application_id, workload.environment_id},
-            subject_id: person.id,
-            details: request(conn, claims)
-          )
+      cond do
+        not is_nil(person.disabled_at) ->
+          refused_presented(conn, claims, scope, :disabled)
 
-        {:error, :presented}
+        admits.grants ->
+          {:ok, scope}
+
+        true ->
+          refused_presented(conn, claims, scope, :forbidden)
       end
     else
       nil -> {:error, :unknown_principal}
-      {:error, _reason} = refused -> refused
     end
   end
 
   defp presented(_conn, _claims, _act, _admits), do: {:error, :malformed}
+
+  # A refusal names the person and the workload. At most 60 a minute of one credential, and 60 of
+  # all its workload's, are rows, as for a pipeline's; past them the call is refused all the same,
+  # unrecorded, so a workload looping on a route it may not call cannot fill the record.
+  defp refused_presented(conn, claims, scope, reason) do
+    _ =
+      if Enum.all?(
+           [
+             "api_refused:credential:#{claims["jti"]}",
+             "api_refused:workload:#{scope.workload.id}"
+           ],
+           &match?({:allow, _count}, Ehos.RateLimit.hit(&1, 60_000, 60))
+         ) do
+        _ =
+          Audit.refused(scope, "api.call", reason,
+            scope: {:application, scope.workload.application_id, scope.workload.environment_id},
+            subject_id: scope.person.id,
+            details: request(conn, claims)
+          )
+      end
+
+    {:error, if(reason == :disabled, do: :disabled, else: :presented)}
+  end
 
   # RFC 6750: the scheme is case-insensitive, and there is exactly one credential.
   defp bearer(conn) do

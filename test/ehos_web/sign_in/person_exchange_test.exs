@@ -198,6 +198,21 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       assert [%{reason: "expired"}] = rows(:refused)
     end
 
+    test "is refused for a credential with less than five seconds left", context do
+      subject = subject_token(context, context.grace)
+      {:ok, claims} = Joken.peek_claims(subject)
+      %{current: %{signer: signer}} = Credentials.Keys.get()
+
+      {:ok, ending, _} =
+        Joken.encode_and_sign(%{claims | "exp" => System.os_time(:second) + 3}, signer)
+
+      assert %{"error" => "invalid_grant"} =
+               context |> exchange_params(ending) |> token() |> json_response(400)
+
+      assert [%{reason: "expired", actor_id: actor}] = rows(:refused)
+      assert actor == context.grace.id
+    end
+
     test "answers a malformed request before any check, and records nothing", context do
       subject = subject_token(context, context.grace)
 
@@ -266,6 +281,50 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       assert length(refusals) == 3
       assert Enum.all?(refusals, &(&1.actor_id == context.grace.id))
       assert Enum.all?(refusals, &(&1.details["workload"] == workload(context).id))
+    end
+
+    test "a disabled person's refusal names the workload", context do
+      credential = exchanged(context)
+      {:ok, _} = Accounts.disable_person(context.admin, context.grace)
+
+      assert %{"error" => "disabled"} =
+               build_conn()
+               |> put_req_header("authorization", "Bearer " <> credential)
+               |> get(~p"/api/v1/people")
+               |> json_response(401)
+
+      assert [refusal] =
+               Repo.all(
+                 from e in Event,
+                   where:
+                     e.action == "api.call" and e.outcome == :refused and e.reason == "disabled"
+               )
+
+      assert refusal.actor_id == context.grace.id
+      assert refusal.details["workload"] == workload(context).id
+    end
+
+    test "at most 60 refusals a minute of one credential are rows", context do
+      credential = exchanged(context)
+
+      for _call <- 1..61 do
+        assert build_conn()
+               |> put_req_header("authorization", "Bearer " <> credential)
+               |> get(~p"/api/v1/people")
+               |> json_response(403)
+      end
+
+      assert Repo.aggregate(
+               from(e in Event, where: e.action == "api.call" and e.outcome == :refused),
+               :count
+             ) == 60
+    end
+
+    test "a presented scope reads nobody, as the person or as the workload", context do
+      scope = Scope.presented(context.grace, workload(context))
+      bind_role(context.grace, "ehos.people.read")
+
+      assert {:error, :forbidden} = Accounts.list_people(scope)
     end
 
     test "is admitted by a pipeline that grants, with the person and the workload", context do

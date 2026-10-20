@@ -413,18 +413,15 @@ defmodule Ehos.Credentials do
   `grant_lifetime_seconds/0` at most, and never past `not_after`, the exchanged credential's
   expiry, in Unix seconds. Not recorded here: the exchange that issues it records it.
   """
-  @spec issue_for_grant(Person.t(), Workload.t(), String.t(), integer()) :: issued()
+  @spec issue_for_grant(Person.t(), Workload.t(), String.t(), integer()) ::
+          issued() | %{lifetime: integer()}
   def issue_for_grant(%Person{} = person, %Workload{} = workload, client_id, not_after)
       when is_binary(client_id) and is_integer(not_after) do
     lifetime = min(@grant_lifetime_seconds, not_after - System.os_time(:second))
 
-    sign(
-      person,
-      @ehos,
-      [],
-      %{"client_id" => client_id, "act" => %{"sub" => workload.id}},
-      lifetime
-    )
+    person
+    |> sign(@ehos, [], %{"client_id" => client_id, "act" => %{"sub" => workload.id}}, lifetime)
+    |> Map.put(:lifetime, lifetime)
   end
 
   @doc "The longest a credential exchanged for a person lives, in seconds (D-112)."

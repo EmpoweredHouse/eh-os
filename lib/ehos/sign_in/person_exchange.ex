@@ -38,28 +38,40 @@ defmodule Ehos.SignIn.PersonExchange do
 
   @access_token "urn:ietf:params:oauth:token-type:access_token"
   @action "credential.exchange"
+  # A subject token with less left than this is refused as expired: the credential would expire
+  # before it could be used, the lock it waits under included.
+  @least_remaining_seconds 5
 
   @doc "The `subject_token_type` of a person's exchange: an access token, EHOS's credential."
   @spec subject_token_type() :: String.t()
   def subject_token_type, do: @access_token
 
   @doc """
+  Whether `client` may ask for a person's exchange at all: a workload's client with an application
+  of its own. Asked before the client's requests are counted, so a client that may not exchange
+  is told so, never `slow_down`.
+  """
+  @spec eligible(Client.t()) :: :ok | Ehos.SignIn.Token.response()
+  def eligible(%Client{kind: :terminal}),
+    do: {:error, 400, "unauthorized_client", "the terminal exchanges no credential"}
+
+  def eligible(%Client{own: own}) when is_binary(own), do: :ok
+
+  def eligible(%Client{}),
+    do: {:error, 400, "unauthorized_client", "this client is no application's"}
+
+  @doc """
   Serves a person's exchange for the authenticated `client`, its form's parameters as `params`, as
   `Ehos.SignIn.Token` answers: the body, or the status and OAuth error.
   """
   @spec exchange(Client.t(), map()) :: Ehos.SignIn.Token.response()
-  def exchange(%Client{kind: :terminal}, _params),
-    do: {:error, 400, "unauthorized_client", "the terminal exchanges no credential"}
-
-  def exchange(%Client{own: own} = client, params) when is_binary(own) do
-    with :ok <- request(params),
-         {:ok, target} <- target(own) do
+  def exchange(%Client{} = client, params) do
+    with :ok <- eligible(client),
+         :ok <- request(params),
+         {:ok, target} <- target(client.own) do
       decided(client, target, params["subject_token"])
     end
   end
-
-  def exchange(%Client{}, _params),
-    do: {:error, 400, "unauthorized_client", "this client is no application's"}
 
   ## The request
 
@@ -164,6 +176,9 @@ defmodule Ehos.SignIn.PersonExchange do
           not grants?(person, application.id, environment.id) ->
             {:error, :no_grant_rule}
 
+          claims["exp"] - System.os_time(:second) < @least_remaining_seconds ->
+            {:error, :expired}
+
           true ->
             issued =
               Credentials.issue_for_grant(person, workload, client.client_id, claims["exp"])
@@ -179,7 +194,7 @@ defmodule Ehos.SignIn.PersonExchange do
            "access_token" => issued.token,
            "issued_token_type" => @access_token,
            "token_type" => "Bearer",
-           "expires_in" => DateTime.diff(issued.expires_at, DateTime.utc_now())
+           "expires_in" => issued.lifetime
          }}
 
       {:error, _reason} ->
