@@ -58,8 +58,8 @@ defmodule Ehos.PromotionsFourEyesTest do
 
     Application.put_env(:ehos, Promotions, four_eyes: true)
     assert Promotions.setting() == %{on: true, since: nil}
-    assert Promotions.record_setting(Scope.governance()) == {:changed, true, false}
-    assert Promotions.record_setting(Scope.governance()) == :unchanged
+    assert Promotions.record_setting() == {:changed, true, false}
+    assert Promotions.record_setting() == {:unchanged, true}
 
     assert [^first, second] = settings_recorded()
     assert second.details == %{"four_eyes" => true, "was" => false}
@@ -75,7 +75,7 @@ defmodule Ehos.PromotionsFourEyesTest do
     )
 
     assert Promotions.setting() == %{on: false, since: nil}
-    assert Promotions.record_setting(Scope.governance()) == {:changed, false, nil}
+    assert Promotions.record_setting() == {:changed, false, nil}
   end
 
   defp settings_recorded do

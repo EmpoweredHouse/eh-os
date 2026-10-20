@@ -42,7 +42,7 @@ defmodule EhosWeb.InstallationControllerTest do
 
     reading = c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200)
 
-    # #749: as the tests' configuration has it, never recorded by a release command.
+    # #749: as the tests' configuration has it; the tests' server does not serve, so it records none.
     assert reading["four_eyes"] == %{"on" => true, "since" => nil}
 
     assert reading["installation"] == %{

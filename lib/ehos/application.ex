@@ -79,7 +79,9 @@ defmodule Ehos.Application do
       trusted() ++
       tls() ++
       [EhosWeb.Endpoint] ++
-      health_server() ++ four_eyes_recorded() ++ poller() ++ expirer() ++ pruner()
+      health_server() ++
+      four_eyes_recorded(Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint)) ++
+      poller() ++ expirer() ++ pruner()
   end
 
   def children(:operator), do: [Ehos.Operator]
@@ -135,13 +137,12 @@ defmodule Ehos.Application do
     [plug: EhosWeb.Health, port: port, http_2_options: http_2 || [enabled: false]]
   end
 
+  @doc false
   # #749: the four eyes this server enforces, recorded once as it starts when the chart changed
   # them. Only a server that serves does, as the probes' listener: not `mix run`, nor the tests.
-  defp four_eyes_recorded do
-    if Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint),
-      do: [{Task, &Ehos.Promotions.record_at_start/0}],
-      else: []
-  end
+  # Temporary: one that gives up is not restarted, and the next start records them.
+  def four_eyes_recorded(true), do: [{Task, &Ehos.Promotions.record_at_start/0}]
+  def four_eyes_recorded(false), do: []
 
   # D-65: one on each governance node, unless configured off, as tests and development are.
   defp poller do

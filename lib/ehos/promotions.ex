@@ -38,6 +38,9 @@ defmodule Ehos.Promotions do
 
   require Logger
 
+  # #749: how long recording four eyes waits for its lock and its queries, at a server's start.
+  @record_timeout :timer.seconds(10)
+
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
@@ -142,51 +145,60 @@ defmodule Ehos.Promotions do
     do: Keyword.get(Elixir.Application.get_env(:ehos, __MODULE__, []), :four_eyes, false)
 
   @doc """
-  Records the installation's four eyes, `four_eyes?/0`, as `installation.four_eyes` under `scope`
-  when it differs from the last one recorded, or none was (#749). The governance plane's server
-  runs it as it starts (`record_at_start/0`), with the setting it enforces, so a change the chart
-  made between two starts is in the audit record, with what it was; the first is recorded with
-  `was` none. Two servers starting at once record it once.
+  Records the installation's four eyes, `four_eyes?/0`, as `installation.four_eyes`, the
+  governance plane's own decision (`Scope.governance/0`), when it differs from the last one it
+  recorded, or none was (#749). The governance plane's server runs it as it starts
+  (`record_at_start/0`), with the setting it enforces, so a change the chart made between two
+  starts is in the audit record, with what it was; the first is recorded with `was` none. Two
+  servers starting at once record it once. While a rollout runs, servers before and after it
+  enforce each their own, and one that restarts then records what it enforces: the record follows
+  the servers, not the chart.
   """
-  @spec record_setting(Scope.t()) :: :unchanged | {:changed, boolean(), boolean() | nil}
-  def record_setting(scope) do
+  @spec record_setting() :: {:unchanged, boolean()} | {:changed, boolean(), boolean() | nil}
+  def record_setting do
     {:ok, recorded} =
-      Repo.transact(fn ->
-        _ =
-          Repo.query!(
-            "SELECT pg_advisory_xact_lock(hashtext('ehos.installation'), hashtext('four_eyes'))"
-          )
+      Repo.transact(
+        fn ->
+          _ =
+            Repo.query!(
+              "SELECT pg_advisory_xact_lock(hashtext('ehos.installation'), hashtext('four_eyes'))",
+              [],
+              timeout: @record_timeout
+            )
 
-        current = four_eyes?()
+          current = four_eyes?()
 
-        case last_setting() do
-          %Audit.Event{details: %{"four_eyes" => ^current}} ->
-            {:ok, :unchanged}
+          case last_setting() do
+            %Audit.Event{details: %{"four_eyes" => ^current}} ->
+              {:ok, {:unchanged, current}}
 
-          last ->
-            was = last && last.details["four_eyes"]
+            last ->
+              was = last && last.details["four_eyes"]
 
-            _recorded =
-              Audit.allowed!(scope, "installation.four_eyes",
-                details: %{"four_eyes" => current, "was" => was}
-              )
+              _recorded =
+                Audit.allowed!(Scope.governance(), "installation.four_eyes",
+                  details: %{"four_eyes" => current, "was" => was}
+                )
 
-            {:ok, {:changed, current, was}}
-        end
-      end)
+              {:ok, {:changed, current, was}}
+          end
+        end,
+        timeout: @record_timeout
+      )
 
     recorded
   end
 
   @doc """
-  `record_setting/1` as the governance plane's own decision (`Scope.governance/0`), logged: what
-  a server that serves runs as it starts (`Ehos.Application`).
+  `record_setting/0`, logged, tried `attempts` times `interval` ms apart while the database does
+  not answer, as a server that serves runs it as it starts (`Ehos.Application`): it runs beside
+  the endpoint, and nobody waits for it. Given up, it says so, and the next start records it.
   """
-  @spec record_at_start() :: :ok
-  def record_at_start do
-    case record_setting(Scope.governance()) do
-      :unchanged ->
-        Logger.info("Four eyes on promotions: #{on_off(four_eyes?())}")
+  @spec record_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
+  def record_at_start(attempts \\ 20, interval \\ 3_000) do
+    case record_setting() do
+      {:unchanged, current} ->
+        Logger.info("Four eyes on promotions: #{on_off(current)}")
 
       {:changed, current, nil} ->
         Logger.info("Four eyes on promotions: #{on_off(current)}, recorded for the first time")
@@ -196,6 +208,19 @@ defmodule Ehos.Promotions do
           "Four eyes on promotions: #{on_off(current)}, recorded as changed from #{on_off(was)}"
         )
     end
+  rescue
+    exception in [DBConnection.ConnectionError, Postgrex.Error] ->
+      if attempts > 1 do
+        Process.sleep(interval)
+        record_at_start(attempts - 1, interval)
+      else
+        Logger.error(
+          "Four eyes on promotions were not recorded: #{Exception.message(exception)}. " <>
+            "The next start records them."
+        )
+
+        :gave_up
+      end
   end
 
   defp on_off(true), do: "on"
