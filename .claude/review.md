@@ -186,6 +186,14 @@ Look for these on purpose; each one has already happened here.
 - A token minted for a CI step is readable by every `mix.exs` that step evaluates, dependencies'
   included.
 
+**The console** ([docs/DESIGN.md](../docs/DESIGN.md))
+
+- A new or changed section says in a sentence what it shows, and a button that changes something
+  says what changes before it is pressed: an installation administrator could not tell from
+  taxvision's page that "Activate" deploys nothing, or that setting a secret restarts production
+  (#758). A sentence that only cites a record (`D-105`) is not enough.
+- What belongs to the whole page is not repeated inside each tab.
+
 **`ehosctl`** ([docs/ehosctl.md](../docs/ehosctl.md))
 
 - A new or changed route of `/api/v1` has its row in `docs/ehosctl.md`, naming the `ehosctl` command

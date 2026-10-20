@@ -811,7 +811,9 @@ defmodule Ehos.Promotions do
   - `refusals`, why production's deployment would be refused today, but for authority;
   - `four_eyes`, the installation's setting, and `self`, whether the reader deployed the candidate
     or asked for the promotion;
-  - `approve?` and `withdraw?`, whether the reader may approve or refuse it, and withdraw it.
+  - `approve?` and `withdraw?`, whether the reader may approve or refuse it, and withdraw it;
+  - `candidate_active`, whether the candidate still runs, and `addresses`, where to try it while it
+    does, as the overview lists them.
   """
   @type review :: map()
 
@@ -874,6 +876,8 @@ defmodule Ehos.Promotions do
       approve?: approve?,
       # Whether the candidate runs is the application's, which its overview lists to every reader.
       candidate_active: promotion.candidate.state == :active,
+      # #764: where to try it, beside the decision, as the overview lists it while it runs.
+      addresses: candidate_addresses(promotion),
       withdraw?:
         person != nil and
           (person.id == promotion.requested_by_id or Authority.allowed?(person, @deploy, at))
@@ -881,6 +885,16 @@ defmodule Ehos.Promotions do
     |> Map.merge(if there?, do: production_side(person, promotion, at), else: unseen())
     |> approvable()
   end
+
+  defp candidate_addresses(%Promotion{candidate: %{state: :active} = candidate} = promotion),
+    do:
+      Deployments.addresses_of(
+        %{candidate | manifest_version: promotion.manifest_version},
+        promotion.application,
+        candidate.environment
+      )
+
+  defp candidate_addresses(_promotion), do: []
 
   defp unseen do
     %{

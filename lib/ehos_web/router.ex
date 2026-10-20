@@ -384,6 +384,7 @@ defmodule EhosWeb.Router do
       live "/applications/:name/logs", LogsLive, :index
       # D-105 (#515): its candidates and their promotions, reviewed and approved there.
       live "/applications/:name/promotions", PromotionsLive, :index
+      live "/applications/:name/promotions/:id", PromotionsLive, :show
       # D-110 (#530): the repositories whose GitHub Actions may deploy its candidates.
       live "/applications/:name/deployment-trusts", DeploymentTrustsLive, :index
       live "/promotions", WaitingPromotionsLive, :index

@@ -53,13 +53,34 @@ defmodule EhosWeb.ApplicationLive do
       <.header>
         {@application.name}
         <:subtitle>
-          Its manifest versions, which one is in force in each environment, and what is deployed
-          there.
+          Which version of its roles applies in each environment, and what is deployed there.
           <.docs_link path="architecture/operation/deployment-lifecycle.md">
             A deployment and its lifecycle
           </.docs_link>
         </:subtitle>
       </.header>
+
+      <%!-- The application's own pages, the same on every tab. --%>
+      <div id="application-links" class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <%!-- D-105: production is reached by promotion, from its own page. --%>
+        <.link
+          id="application-promotions"
+          navigate={~p"/applications/#{@application.name}/promotions"}
+          class="inline-flex items-center gap-1 text-sm underline"
+        >
+          <.icon name="hero-arrow-up-circle" class="size-4" /> Candidates and promotions
+        </.link>
+
+        <%!-- D-110: the repositories whose GitHub Actions deploy its candidates. --%>
+        <.link
+          :if={@trusts?}
+          id="application-deployment-trusts"
+          navigate={~p"/applications/#{@application.name}/deployment-trusts"}
+          class="inline-flex items-center gap-1 text-sm underline"
+        >
+          <.icon name="hero-cog-6-tooth" class="size-4" /> Deployments from CI
+        </.link>
+      </div>
 
       <nav id="application-tabs" class="flex flex-wrap gap-1 border-b border-line-faint">
         <.tab
@@ -87,25 +108,6 @@ defmodule EhosWeb.ApplicationLive do
         class="inline-flex items-center gap-1 text-sm underline"
       >
         <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
-      </.link>
-
-      <%!-- D-105: production is reached by promotion, from its own page. --%>
-      <.link
-        id="application-promotions"
-        navigate={~p"/applications/#{@application.name}/promotions"}
-        class="inline-flex items-center gap-1 text-sm underline"
-      >
-        <.icon name="hero-arrow-up-circle" class="size-4" /> Candidates and promotions
-      </.link>
-
-      <%!-- D-110: the repositories whose GitHub Actions deploy its candidates. --%>
-      <.link
-        :if={@trusts?}
-        id="application-deployment-trusts"
-        navigate={~p"/applications/#{@application.name}/deployment-trusts"}
-        class="inline-flex items-center gap-1 text-sm underline"
-      >
-        <.icon name="hero-cog-6-tooth" class="size-4" /> Deployments from CI
       </.link>
 
       <p :if={not @register? and @tabs == []} id="no-tabs" class="text-sm">
@@ -159,6 +161,12 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <div :if={@tab == :versions and is_nil(@setting)} id="versions-tab" class="space-y-6">
+        <p id="activation-explained" class="text-sm">
+          A version of {@application.name}'s roles and capabilities says who may do what. Each
+          deployment puts its manifest's version in force where it is deployed; here another
+          version can be put in force in an environment without deploying anything. Review shows
+          who gains and who loses what there, before anything changes.
+        </p>
         <.table id="environments" rows={@streams.environments} align="middle">
           <:col :let={{_id, row}} label="Environment">
             {row.environment.name}
@@ -268,6 +276,12 @@ defmodule EhosWeb.ApplicationLive do
           </div>
         </section>
 
+        <p id="versions-explained" class="text-sm">
+          Every version of {@application.name}'s roles submitted to EHOS, by a deployment or on its
+          own, newest first. The table above says which one is in force in each environment you act
+          in.
+        </p>
+
         <.table id="versions" rows={@streams.versions}>
           <%!-- The digest is shortened as everywhere on the page; the whole of it is its title. --%>
           <:col :let={{_id, row}} label="Version">
@@ -335,15 +349,24 @@ defmodule EhosWeb.ApplicationLive do
         >
           Deploy
         </.button>
-        <%!-- D-105: production is reached only by promoting a candidate. --%>
-        <.button
-          :if={@deploy? and @environment.type == :production}
-          id="promote"
-          navigate={~p"/applications/#{@application.name}/promotions"}
-        >
-          Promote a candidate
-        </.button>
       </div>
+
+      <p
+        :if={@history.in_force || @environment.type == :production}
+        id="in-force-explained"
+        class="text-sm"
+      >
+        <span :if={@history.in_force}>
+          The deployment of {@application.name} in force in {@environment.name}: what runs there,
+          or is being started, as its state says.
+        </span>
+        <%= if @environment.type == :production do %>
+          <%!-- D-105: production is reached only by promoting a candidate. --%>
+          A new image reaches it only by promotion: deployed to an ephemeral environment first,
+          then approved on the candidates and promotions page, linked above. Which version of its roles applies there can also be changed on the Versions tab,
+          without deploying.
+        <% end %>
+      </p>
 
       <.list :if={@history.in_force}>
         <:item title="Image">
@@ -387,6 +410,11 @@ defmodule EhosWeb.ApplicationLive do
       </p>
 
       <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Before</h2>
+      <p id="before-explained" class="text-sm">
+        The other deployments of {@application.name} to {@environment.name}, and those refused
+        before they ran, newest first, the latest {Deployments.history_limit()} of each, with how
+        each ended or where it stands: superseded by a later one, failed, or refused.
+      </p>
 
       <.table id="past-deployments" rows={@streams.past}>
         <:col :let={{_id, past}} label="When">
@@ -489,8 +517,13 @@ defmodule EhosWeb.ApplicationLive do
           Set a secret
         </.button>
       </div>
-      <p class="text-sm">
+      <p id="secrets-explained" class="text-sm">
         The credentials {@application.name} gets in {@environment.name}. Nobody reads a value back here, or anywhere: you see that it is set, its version, and who set it when.
+        Setting a new value restarts the deployments in force there that use it without a pinned
+        version{if(@environment.type == :production,
+          do: ", without a promotion, since the image stays the same",
+          else: ""
+        )}. A secret a deployment in force uses cannot be deleted.
       </p>
 
       <p :if={@secrets == []} id="no-secrets" class="text-sm text-fg-tertiary">
@@ -509,7 +542,7 @@ defmodule EhosWeb.ApplicationLive do
             variant="danger"
             phx-click="delete_secret"
             phx-value-name={secret.name}
-            data-confirm={"Delete #{secret.name} in #{@environment.name}, with every version?"}
+            data-confirm={"Delete #{secret.name} in #{@environment.name}, with every version? It is refused while a deployment in force there uses it."}
           >
             Delete
           </.button>
@@ -568,8 +601,11 @@ defmodule EhosWeb.ApplicationLive do
           Set a default
         </.button>
       </div>
-      <p class="text-sm">
+      <p id="template-defaults-explained" class="text-sm">
         The secrets {@application.name} gets in an ephemeral environment made from a template, when the environment has no value of its own. Production never gets them.
+        Each template lists the defaults set for it. Setting a new value restarts the deployments in
+        force in those environments that use it without a pinned version; a default a deployment in
+        force uses cannot be deleted.
       </p>
 
       <p :if={@defaults == []} id="no-template-defaults" class="text-sm text-fg-tertiary">
@@ -597,7 +633,7 @@ defmodule EhosWeb.ApplicationLive do
               phx-click="delete_default"
               phx-value-template={template}
               phx-value-name={secret.name}
-              data-confirm={"Delete #{secret.name} as #{template}'s default, with every version?"}
+              data-confirm={"Delete #{secret.name} as #{template}'s default, with every version? It is refused while a deployment in force uses it."}
             >
               Delete
             </.button>

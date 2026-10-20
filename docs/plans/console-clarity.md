@@ -1,0 +1,150 @@
+# A console that says what it shows
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
+and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything
+this plan opens goes under the [Console clarity milestone](https://github.com/EmpoweredHouse/eh-os/milestone/16).
+It runs beside the stages, as the user decided on 20 October 2026, after reading an application's
+page and its promotions and finding most of what they show unexplained.
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 1 · Every section says what it shows and what its actions do | ☑ | [#758](https://github.com/EmpoweredHouse/eh-os/issues/758); [#761](https://github.com/EmpoweredHouse/eh-os/pull/761); follow-up [#760](https://github.com/EmpoweredHouse/eh-os/issues/760) |
+| 2 · A promotion is reviewed on a page of its own | ☑ | [#764](https://github.com/EmpoweredHouse/eh-os/issues/764); [#766](https://github.com/EmpoweredHouse/eh-os/pull/766); follow-up [#765](https://github.com/EmpoweredHouse/eh-os/issues/765) |
+| 3 · An application's roles are told apart from its deployments | ☐ | — |
+| 4 · A version is named by where it came from | ☐ | — |
+| 5 · The way to production is shown, and an environment's history leads somewhere | ☐ | — |
+
+**Current:** steps 1 and 2 are done; step 3, an application's roles told apart from its deployments, is next, and its issue opens when it starts.
+
+## Context
+
+The installation administrator, reading taxvision's page on 20 October 2026, could not tell:
+
+- what the first table of the Versions tab does: its picker of digests and its "Review" button
+  activate a manifest version, the roles and capabilities in force in an environment, which looks
+  like a deployment and is not one;
+- what the second table is (the manifest versions submitted, not deployments), what "Template
+  defaults" are, and what their "Delete" removes;
+- why "production's logs", "Candidates and promotions" and "Deployments from CI" sit inside an
+  environment's tab when they are the application's, and why "Promote a candidate" is a second way
+  to the same page;
+- what "In force in production" and "Before" are, and what "Before" is for;
+- what setting or deleting a secret does to what runs: setting one rolls every deployment that
+  uses it unpinned, at once, in production too, and deleting one is refused while any deployment
+  uses it; the page says neither;
+- on the promotions page, how "Refuse" differs from "Withdraw", why a review opens below the list
+  and replaces it there, and why the button in a candidate's row is not level with the row; and a
+  long reason has no room in its column.
+
+Four causes underlie them, and each step answers one or more:
+
+1. **The console speaks EHOS's model, not the person's task.** "Manifest version", "in force",
+   "activate" and "candidate" are the records' words, explained only in the ADRs. Two different
+   things, the version of the roles and the version of the code, look alike: both are digests in a
+   table.
+2. **A version is a digest.** `sha256:489fe61d400f` names nothing a person knows: not a commit, a
+   tag or a date.
+3. **A section does not say what it shows, or what its buttons change.** The words that are there
+   explain the decision behind it (`D-105`), not the consequence of the action.
+4. **A decision is made below a list rather than on its own page**, and what belongs to the
+   application sits inside an environment's tab.
+
+What is there to build on: `docs/DESIGN.md` sets how the console looks, and its patterns already
+say that a page about one thing keeps a form apart; a promotion and an activation are each checked
+and recorded in one place (`Ehos.Promotions`, `Ehos.Applications.activate/4`), so moving their
+review changes no rule. `ehosctl` shows the same records (`ehosctl apps`, `ehosctl promotions`);
+a step that changes what the API says changes it too, in ehos-tools.
+
+## Steps
+
+### 1 · Every section says what it shows and what its actions do
+
+eh-os, the console only: no route, record or rule changes.
+
+- The application's own links (its candidates and promotions, its deployments from CI) move out
+  of the tabs, under the page's subtitle, where they are the same on every tab; an environment's
+  logs stay in its tab, since they are that environment's. The production
+  tab's "Promote a candidate", a second way to the same page, goes; the tab says in a sentence that
+  production is reached by promotion, and links it.
+- Each section of the application's page has one sentence under its heading that says what it
+  shows and what its action does: the activation table (a version of the roles and capabilities in
+  force in an environment, not a deployment), the manifest versions (submitted, not deployed),
+  "In force" (what runs there now), "Before" (the deployments it replaced, and why each ended),
+  Secrets (setting a value restarts every deployment that uses it unpinned; deleting one is refused
+  while a deployment uses it), and Template defaults.
+- The confirmations of "Delete" on a secret and a default say what follows, not only what goes.
+- On the promotions page: the candidate's button is level with its row; a long reason is cut to two
+  lines in the list, whole in the review; "Refuse…" and "Withdraw" each say who may and what
+  follows (refusing is the approver's no, with a reason; withdrawing is the requester taking the
+  request back).
+- `docs/DESIGN.md` gains the rule, and `.claude/review.md` the thing to look for: every section
+  says in a sentence what it shows; every button that changes something says, on it or beside it,
+  what changes.
+- Done when each of the above is on the page, its tests find each sentence by its id, and a reader
+  of the two pages can answer the questions in Context without the ADRs.
+
+### 2 · A promotion is reviewed on a page of its own
+
+eh-os, and ehosctl if a route changes (none is planned).
+
+- A promotion's review moves from `?promotion=<id>` below the list to
+  `/applications/:name/promotions/:id`, with "Approve", "Refuse…" and "Withdraw" there and nowhere
+  else. Asking for a promotion lands on its page. The old address redirects, so links in mail and
+  the audit record still lead to it.
+- The list keeps one row per promotion, its state and who decided, and links each to its page.
+- Done when a promotion is asked for, reviewed, approved, refused and withdrawn from its page, each
+  tested as now, and the old address leads there.
+
+### 3 · An application's roles are told apart from its deployments
+
+eh-os.
+
+- The Versions tab becomes "Roles": the roles and capabilities each environment grants, which
+  version of them is in force there, and the versions submitted; one sentence says a version of the
+  roles comes with a deployment's manifest and is not a deployment.
+- Reviewing an activation moves to a page of its own, as step 2's promotion, so the tab is a list
+  again.
+- Template defaults move off the Roles tab, to the Templates page's application view or a tab of
+  their own: they are secrets, not roles. Which one is decided on the step's issue.
+- Done when the tab names no deployment, an activation is reviewed and confirmed on its page, and
+  the defaults are where secrets are.
+
+### 4 · A version is named by where it came from
+
+eh-os and ehos-tools, and a decision record first: what EHOS takes as a version's name, from whom,
+and what it trusts it for.
+
+- An image's revision and version, as the OCI annotations `org.opencontainers.image.revision` and
+  `org.opencontainers.image.version` give them, are read when it is deployed and shown beside its
+  digest: in the deployments, the candidates and the promotions. The template's CI sets them
+  (ehos-tools); an image without them shows its digest as now.
+- A manifest version shows the deployment that brought it, so a version of the roles is named by
+  the code that came with it.
+- The digest stays the identity: what is approved and pinned is the digest, and a name is a label
+  a pushed image may claim, said so where it is shown.
+- Done when a candidate built by the template's CI shows its commit and tag on the promotions page,
+  and one without them shows its digest.
+
+### 5 · The way to production is shown, and an environment's history leads somewhere
+
+eh-os.
+
+- The promotions page shows the way, in one line of steps, with where this application is on it:
+  deployed to an ephemeral environment, a candidate, asked for, approved, in production.
+- Each row of "Before" says what replaced it and links its deployment: what changed from the one
+  before it (image, manifest, secret versions), and for production the promotion that brought it.
+  Whether a row also offers to deploy that image again, where the environment allows it, is
+  decided on the step's issue.
+- Done when a reader of an environment's tab can tell why each earlier deployment ended and what
+  came with the next one.
+
+## Not in this plan
+
+- Any change to what a promotion, an activation or a secret does: the rules of D-32, D-99 and
+  D-105 stay as they are; only how the console shows them changes.
+- A rewrite of the other pages (People, Environments, Resources, Bindings). The rule step 1 adds to
+  `docs/DESIGN.md` holds them too, and each is brought to it when it is next changed.
