@@ -320,7 +320,7 @@ tests:
       - failedTemplate:
           errorPattern: "is not a PostgreSQL setting's name"
 
-  - it: refuses a setting that would weaken TLS or log a password
+  - it: refuses log_statement, which EHOS keeps
     set:
       dataResources.postgres:
         - name: shared
@@ -328,10 +328,49 @@ tests:
           imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
           storageSize: 1Gi
           parameters:
-            log_statement: all
+            log_statement: "all"
     asserts:
       - failedTemplate:
           errorPattern: "log_statement is EHOS's to keep"
+
+  - it: refuses ssl_tls13_ciphers, which EHOS keeps
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          parameters:
+            ssl_tls13_ciphers: "TLS_AES_128_GCM_SHA256"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ssl_tls13_ciphers is EHOS's to keep"
+
+  - it: refuses scram_iterations, which EHOS keeps
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          parameters:
+            scram_iterations: "1"
+    asserts:
+      - failedTemplate:
+          errorPattern: "scram_iterations is EHOS's to keep"
+
+  - it: refuses debug_print_parse, which EHOS keeps
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+          parameters:
+            debug_print_parse: "on"
+    asserts:
+      - failedTemplate:
+          errorPattern: "debug_print_parse is EHOS's to keep"
 
   - it: refuses parameters that are not a map
     set:
