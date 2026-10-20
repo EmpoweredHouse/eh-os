@@ -32,6 +32,7 @@ A refused read is recorded as `installation.read`; an allowed one is not.
     "size": "4 OCPUs, 24 GB",
     "console": "https://ehos.152-70-8-238.sslip.io"
   },
+  "four_eyes": {"on": false, "since": "2026-10-20T11:50:18.000000Z"},
   "quotas": "available",
   "usage": "available",
   "nodes": [
@@ -70,6 +71,11 @@ A refused read is recorded as `installation.read`; an allowed one is not.
   console's address. `name`, `provider`, `region` and `size` are each null when nothing was said:
   an installation made by hand says nothing. `size` is in the provider's own terms; a size left to
   the module's default is not said, and the nodes' capacity shows it.
+- **`four_eyes`** says whether four eyes holds on promotions (`on`), as the chart set it
+  ([D-128](adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)),
+  and `since` when a starting server found it changed to that, recorded as
+  `installation.four_eyes` in the audit record (#749). `since` is null until a change is recorded:
+  the first start that records it says what it was then, not since when.
 - **CPU is in millicores and memory in bytes**, whole numbers, as Kubernetes counts them.
 - **A node** has its `capacity`, what it lets pods have of it (`allocatable`), and what it uses now
   (`used`).

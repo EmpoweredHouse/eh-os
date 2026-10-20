@@ -202,6 +202,26 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#review-in-force-asked")
   end
 
+  # #750: an approval without a second person is marked where it is listed and in its review;
+  # one with a second person is not.
+  test "a self-approval is marked in the list and its review", c do
+    promotion = promoted(c, c.conn)
+    {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+
+    view = reviewed(c, approved)
+    refute has_element?(view, "#self-approved-#{promotion.id}")
+    refute has_element?(view, "#self-approved")
+
+    # As Ehos.Promotions records one made while four eyes is off (promotions_four_eyes_test.exs).
+    Repo.update_all(from(p in Promotion, where: p.id == ^promotion.id),
+      set: [four_eyes: false, self_approved: true]
+    )
+
+    view = reviewed(c, approved)
+    assert has_element?(view, "#self-approved-#{promotion.id}", "self-approved")
+    assert has_element?(view, "#self-approved", "without a second person")
+  end
+
   # #711: only `refuse=true` opens the form; any other value is the review's address.
   test "an address with another value of refuse is the review's", c do
     promotion = promoted(c, c.conn)
