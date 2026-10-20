@@ -523,15 +523,15 @@ defmodule EhosWeb.PromotionsLive do
     end
   end
 
+  def handle_params(_params, _uri, socket),
+    do: {:noreply, assign(socket, review: nil, replacing: nil, refusing?: false)}
+
   # The review's own address, which the patch does not read again.
   defp to_review(socket, id) do
     socket
     |> assign(:review_read, id)
     |> push_patch(to: review_path(socket.assigns.application, id))
   end
-
-  def handle_params(_params, _uri, socket),
-    do: {:noreply, assign(socket, review: nil, replacing: nil, refusing?: false)}
 
   defp refusable?(review), do: review.promotion.state == :requested and review.approve?
 
