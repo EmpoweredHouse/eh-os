@@ -69,7 +69,7 @@ defmodule EhosWeb.PromotionsLive do
         </:subtitle>
       </.header>
 
-      <.notice :if={not @overview.four_eyes} id="four-eyes-off">
+      <.notice :if={not @four_eyes} id="four-eyes-off">
         Four eyes is off on this installation: whoever deployed a candidate or asked for its
         promotion may approve it, and every such approval is recorded as a self-approval.
       </.notice>
@@ -129,7 +129,11 @@ defmodule EhosWeb.PromotionsLive do
             </:col>
           </.table>
 
-          <.replace_notice :if={@replacing} application={@application} replacing={@replacing} />
+          <.replace_notice
+            :if={@replacing}
+            application={@application}
+            replacing={@replacing}
+          />
         </section>
 
         <section id="promotions" class="space-y-3">
@@ -187,11 +191,12 @@ defmodule EhosWeb.PromotionsLive do
       <%!-- The request it would replace is reviewed with the notice still offering to replace it. --%>
       <.replace_notice
         :if={
-          (@live_action == :show and @replacing) && @review &&
+          @live_action == :show and @replacing != nil and @review != nil and
             @replacing.waiting == @review.promotion.id
         }
         application={@application}
         replacing={@replacing}
+        current={@review.promotion.id}
       />
 
       <.review
@@ -208,6 +213,7 @@ defmodule EhosWeb.PromotionsLive do
 
   attr :application, :map, required: true
   attr :replacing, :map, required: true
+  attr :current, :string, default: nil, doc: "the promotion whose page shows it, if any"
 
   defp replace_notice(assigns) do
     ~H"""
@@ -216,6 +222,7 @@ defmodule EhosWeb.PromotionsLive do
       Asking for this one withdraws theirs.
       <span class="mt-2 flex flex-wrap items-center gap-2">
         <.link
+          :if={@replacing.waiting != @current}
           id={"replacing-review-#{@replacing.waiting}"}
           patch={review_path(@application, @replacing.waiting)}
           class="underline"
@@ -355,6 +362,19 @@ defmodule EhosWeb.PromotionsLive do
 
       <.list>
         <:item title="State">{@review.promotion.state}</:item>
+        <%!-- #764: where to try the candidate, beside the decision that says it does what was agreed. --%>
+        <:item :if={@review.addresses != []} title="Try it">
+          <a
+            :for={{address, index} <- Enum.with_index(@review.addresses)}
+            id={"review-address-#{index}"}
+            href={address}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="block underline [overflow-wrap:anywhere]"
+          >
+            {String.replace_prefix(address, "https://", "")}
+          </a>
+        </:item>
         <%!-- A refusal's reason is the approver's; a withdrawal's says what withdrew it. --%>
         <:item
           :if={@review.promotion.reason}
@@ -547,13 +567,17 @@ defmodule EhosWeb.PromotionsLive do
      |> assign(:reason_form, reason_form())
      |> assign(:refusing?, false)
      |> assign(:review_read, nil)
-     |> load()}
+     |> assign(overview: nil, promotable: [], four_eyes: true)}
   end
 
   defp reason_form, do: to_form(%{"reason" => ""}, as: :refusal)
 
   # EhosWeb.Authorize let in someone who may read the application's promotions; one whose binding
   # went while the page was open is sent away.
+  # #764: the lists are read where they are shown, on the list's page, each time it is shown; a
+  # promotion's page reads its review instead.
+  defp load(%{assigns: %{live_action: :show}} = socket), do: socket
+
   defp load(socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
@@ -581,7 +605,21 @@ defmodule EhosWeb.PromotionsLive do
         )
       )
 
-    assign(socket, overview: overview, promotable: promotable)
+    # A notice about a request that no longer waits would offer to replace nothing.
+    replacing =
+      with %{waiting: id} = replacing <- socket.assigns.replacing,
+           true <- Enum.any?(overview.waiting, &(&1.promotion.id == id)) do
+        %{replacing | requested_by: requested_by(overview, id)}
+      else
+        _gone -> nil
+      end
+
+    assign(socket,
+      overview: overview,
+      promotable: promotable,
+      four_eyes: overview.four_eyes,
+      replacing: replacing
+    )
   end
 
   @impl true
@@ -604,7 +642,7 @@ defmodule EhosWeb.PromotionsLive do
     do: reviewing(Map.put(params, "promotion", id), uri, socket)
 
   def handle_params(_params, _uri, socket),
-    do: {:noreply, assign(socket, review: nil, refusing?: false)}
+    do: {:noreply, socket |> assign(review: nil, refusing?: false) |> load()}
 
   # #710: a review just read, or just found unreadable (#730), before the patch that drops `refuse`,
   # is not read again.
@@ -629,7 +667,8 @@ defmodule EhosWeb.PromotionsLive do
             review: review,
             reason_form: reason_form(),
             replacing: replacing,
-            refusing?: refusing?
+            refusing?: refusing?,
+            four_eyes: review.four_eyes
           )
 
         if Map.has_key?(params, "refuse") and not refusing?,
@@ -643,9 +682,8 @@ defmodule EhosWeb.PromotionsLive do
           |> assign(review: nil, replacing: nil, reason_form: reason_form(), refusing?: false)
           |> put_flash(:error, @no_such)
 
-        if Map.has_key?(params, "refuse"),
-          do: {:noreply, to_review(socket, id)},
-          else: {:noreply, socket}
+        # #764: a page with nothing to show leads back to the list, which says why.
+        {:noreply, push_patch(socket, to: ~p"/applications/#{application.name}/promotions")}
     end
   end
 
@@ -680,16 +718,21 @@ defmodule EhosWeb.PromotionsLive do
          |> push_patch(to: review_path(application, promotion.id))
          |> load()}
 
+      # The notice names the waiting request's requester, which the list's reading fills in. Asked
+      # from a promotion's page, it is shown on the list, whichever request it names (#764).
       {:error, {:already_requested, waiting}} when is_binary(waiting) ->
-        socket = load(socket)
+        socket =
+          assign(socket, :replacing, %{
+            candidate: candidate,
+            environment: environment,
+            waiting: waiting,
+            requested_by: nil
+          })
 
-        {:noreply,
-         assign(socket, :replacing, %{
-           candidate: candidate,
-           environment: environment,
-           waiting: waiting,
-           requested_by: requested_by(socket.assigns.overview, waiting)
-         })}
+        if socket.assigns.live_action == :show,
+          do:
+            {:noreply, push_patch(socket, to: ~p"/applications/#{application.name}/promotions")},
+          else: {:noreply, load(socket)}
 
       {:error, reason} ->
         {:noreply, socket |> assign(:replacing, nil) |> put_flash(:error, said(reason)) |> load()}

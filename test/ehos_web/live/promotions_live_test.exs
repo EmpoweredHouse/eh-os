@@ -245,6 +245,34 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute has_element?(view, "#promotion-review")
   end
 
+  # #764: the review shows where to try the candidate, and the list is read again when it is
+  # shown, so a decision made elsewhere is there.
+  test "a promotion's page shows where to try it, and the list is read again on the way back",
+       c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion)
+
+    # As the candidates list shows it, while it runs.
+    assert has_element?(view, "#review-address-0[href^='https://']")
+
+    {:ok, _} = Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
+
+    view |> element("#back-to-promotions") |> render_click()
+    assert has_element?(view, "#promotion-#{promotion.id}", "withdrawn")
+  end
+
+  # #764: the old address patched to from a list already open leads to the promotion's page too.
+  test "the old address, patched to from the list, replaces itself with the page's", c do
+    promotion = promoted(c, c.conn)
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+    render_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    assert has_element?(view, "#promotion-review")
+  end
+
   # #764: the address a review had below the list, in mail and bookmarks, leads to its page.
   test "the old address of a review, and of its refusal, leads to its page", c do
     promotion = promoted(c, c.conn)
@@ -543,15 +571,26 @@ defmodule EhosWeb.PromotionsLiveTest do
 
   test "a promotion that is not the application's is not reviewed", c do
     id = Ecto.UUID.generate()
-    view = reviewed(c, %{id: id}, as: c.developer)
+    conn = build_conn() |> log_in_person(c.developer)
 
-    refute has_element?(view, "#promotion-review")
-    assert render(view) =~ "No such promotion"
+    # #764: its page leads to the list, which says why; at its refusal's address too (#730).
+    for path <- [
+          ~p"/applications/ledger/promotions/#{id}",
+          ~p"/applications/ledger/promotions/#{id}?#{[refuse: true]}"
+        ] do
+      assert {:error, {:live_redirect, %{to: "/applications/ledger/promotions", flash: flash}}} =
+               live(conn, path)
 
-    # #730: nor at its refusal's address, which it leaves.
+      assert flash["error"] =~ "No such promotion"
+    end
+
+    # Patched to from the list, the same.
+    {:ok, view, _html} = live(conn, ~p"/applications/ledger/promotions")
     render_patch(view, ~p"/applications/ledger/promotions/#{id}?#{[refuse: true]}")
-    assert_patch(view, ~p"/applications/ledger/promotions/#{id}")
+    assert_patch(view, ~p"/applications/ledger/promotions")
+    refute has_element?(view, "#promotion-review")
     refute has_element?(view, "#refuse-form")
+    assert has_element?(view, "#flash-error", "No such promotion")
   end
 
   test "an application with no candidate says so", c do
