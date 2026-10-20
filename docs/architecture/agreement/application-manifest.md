@@ -34,7 +34,8 @@ application is deployed, or alone, to register a version ahead of a deployment.
   from the sender ([D-38](../../adr/0038-manifest-schema-and-digest.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)):
   - the **manifest digest**, of the whole document, which names the version;
   - the **authority digest**, of its authority as a review shows it: the application's name, its
-    capabilities and its roles, as a review lists them. Two versions that differ only in what the
+    capabilities and its roles, each with the roles its holders may grant when it names any, as a
+    review lists them. Two versions that differ only in what the
     workload runs with, its ports, its health or its database, share it.
 - **Keeps every version.** A version is never deleted, so the record keeps naming what was in force.
 - **Puts one version in force in each environment.** A deployment puts its manifest's version in
@@ -76,8 +77,11 @@ image beside it, and the pipeline publishing both from one commit is the only gu
 - **Its newest version has no generator.** EHOS accepts the version that carries secrets and a
   seed, and eh-os-contract's generator does not write it yet, so it is written by hand
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).
-- **A role cannot yet say which roles its holders may grant.** That is decided ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) and not
-  built.
+- **A role's grant rule only shows.** A role may name the other roles of its application its
+  holders may grant ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS reads it, keeps it in the authority digest, so
+  adding or widening one is approved as any change of authority is, and shows it in each review.
+  Nothing is granted under it yet, and eh-os-contract's generator does not write it yet, so it is
+  written by hand ([the plan](../../plans/people-brought-in-by-a-process.md)).
 - **An approval is of a deployment's digest and authority**, not of the contract version behind it
   ([G-17](../../ADR.md#g-17)).
 

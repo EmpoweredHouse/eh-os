@@ -126,6 +126,11 @@ Use the component before writing markup: it already follows the rules.
   keep it, and the page's lists are read again whenever they are shown. A form's address opened by
   someone it is not offered to, and a form whose right went before it was sent, go back to the
   page's own address (#688, #699).
+- **Decisions side by side** (approve, refuse, withdraw) are buttons in one row. One that needs
+  a reason opens a form for it in place of the row, with the reason labelled above the action and
+  **Cancel** beside it. Its address says so, as a section's form does.
+- **A long list in a table's cell** folds by its groups: a role shows its label, its name and
+  how many capabilities it grants, and opens (`<details>`) to list them.
 - **A form in a row with its action**, such as a filter and its button, levels the button with its
   `<.input>` fields: the form is `class="form-row"` (`assets/css/app.css`). It tells a refusal in a
   flash or a notice, not under a field, since an error under a field would lift the button with

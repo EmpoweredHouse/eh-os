@@ -50,8 +50,10 @@ it names the role in which EHOS's image reads EHOS's cluster objects and produce
 
 A person is **disabled**, never deleted. A disabled person holds nothing: their role bindings stay
 in the record but grant nothing, their sessions in the console end, and EHOS's API refuses their
-next call. Enabling them again restores what the role bindings grant. The last person who administers
-the whole platform can be neither disabled nor unbound.
+next call. No new role is bound to them while they are disabled
+([#714](https://github.com/EmpoweredHouse/eh-os/issues/714)). Enabling them again restores what
+the role bindings grant. The last person who administers the whole platform can be neither
+disabled nor unbound.
 
 ## An agent
 

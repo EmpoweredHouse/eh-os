@@ -23,8 +23,10 @@ defmodule Ehos.Promotions do
     neither the candidate's deployer nor the requester may approve (`:self_approval`). The approval
     decides production's deployment, the decision `Ehos.Deployments.deploy/5` makes, for the
     requester, who is its deployer and must still hold `ehos.application.deploy` there, from the
-    same image and manifest (FM-26), against production's names, bindings and secrets (FM-23,
-    FM-27). When that decision is refused, the approval is, and the promotion stays requested.
+    same image and manifest (FM-26), against production's names, bindings and secrets (FM-23).
+    It does not check the candidate's contracts against their readers in production, which FM-27
+    asks for and nothing does yet (#725). When that decision is refused, the approval is, and the
+    promotion stays requested.
   - `refuse/3`, by a holder of `ehos.release.approve` there, with a reason.
   - `withdraw/2`, by its requester or a holder of `ehos.application.deploy` there. A candidate that
     stops being active withdraws its promotion (`withdraw_with_candidates/2`).

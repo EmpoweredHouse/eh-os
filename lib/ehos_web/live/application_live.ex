@@ -206,6 +206,15 @@ defmodule EhosWeb.ApplicationLive do
           </.notice>
 
           <p
+            :if={@pending.diff.grants_widened != []}
+            id="grants-widened"
+            class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
+          >
+            These roles' grant rules widen in {@pending.environment.name}. EHOS grants nothing under a rule yet; once it does, everyone bound to them may let more people in, through the application:
+            <.grant_changes changes={@pending.diff.grants_widened} verb="may grant" />
+          </p>
+
+          <p
             :if={@pending.diff.roles_grown != []}
             id="roles-grown"
             class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
@@ -246,6 +255,9 @@ defmodule EhosWeb.ApplicationLive do
                 capabilities={@pending.described.capabilities}
               />
             </:item>
+            <:item title="Grant rules that narrow">
+              <.grant_changes changes={@pending.diff.grants_narrowed} verb="may no longer grant" />
+            </:item>
           </.list>
 
           <div class="flex items-center gap-2 pt-2">
@@ -267,7 +279,7 @@ defmodule EhosWeb.ApplicationLive do
             <span class="eh-record whitespace-nowrap">{at(row.version.inserted_at)}</span>
           </:col>
           <:col :let={{_id, row}} label="Roles">
-            <.role :for={role <- row.roles} role={role} class="mb-3 last:mb-0" />
+            <.role :for={role <- row.roles} role={role} folded class="mb-1.5 last:mb-0" />
           </:col>
           <:empty>No version is submitted yet.</:empty>
         </.table>

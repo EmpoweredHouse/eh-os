@@ -9,8 +9,42 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-10-20
+
+### Added
+
+- An application manifest `ehos.manifest/v5`, in which a role may name, in `may_grant`, the other
+  roles of its application that a person who holds it may grant through the application (D-112).
+  EHOS checks that the rule names only other roles the manifest declares, refuses rules that lead
+  back to a role through others, and keeps it in the authority digest. The reviews of a version, a deployment and a promotion name the rules that
+  widen and narrow (`grants_widened`, `grants_narrowed` in the API), and the application's page
+  shows each role's rule. Nothing is granted under a rule yet (#721).
+
+### Changed
+
+- A promotion's review puts **Approve**, **Refuse…** and **Withdraw** in one row, and **Refuse…**
+  opens a form for the reason in their place. An application's versions show each role folded,
+  with how many capabilities it grants, and open it to list them (#710).
+- **Bindings** lists each person and agent who holds a role where you manage bindings, with how
+  many and where. Each has a page of their bindings by where they hold, where each is unbound.
+  **Bind roles** asks where first, then lists the roles that can be bound there to choose any
+  number of. Each role is its own binding, and a refusal names its role (#703).
+- The PostgreSQL instance `trial`, where candidates' databases live, runs with `shared_buffers` at
+  64 MB, a quarter of its 256 Mi limit, instead of PostgreSQL's 128 MB, half of it: three
+  candidates at once used 178 Mi of it on a server. An upgrade restarts `trial` once, and each
+  candidate loses its database for that while. Each instance in `dataResources.postgres` takes
+  `parameters`, PostgreSQL's settings for it, each a single value; the chart refuses those that
+  would weaken TLS or the passwords' hashing, or log the statements that set passwords (#524).
+
 ### Fixed
 
+- Keyboard focus shows in Windows' high-contrast mode on a section that opens (**What the roles
+  grant**, a version's roles) and on an audit record's details, which had shown no focus there
+  (#711).
+- A role can no longer be bound to a disabled person, in the console or through
+  `POST /api/v1/role-bindings`, which answers `not_found` as for an id no one has. A role bound
+  while they were disabled came into force when they were enabled again (#714).
+- A candidate's address no longer pushes its **Promote** button out of the table (#710).
 - A form whose capability is taken while it is open, an environment's resource or a resource's
   class, goes back to its page instead of being refused at each submit, and to the environments
   when the environment was removed meanwhile. The new environment's form
@@ -40,12 +74,20 @@ GitHub (`docs/releases.md`).
   plane holds a client to `governance.ingress.connectionsPerClient` connections (100), bounds a
   handshake to ten seconds and holds at most a thousand connections; `ehosctl` has k3s's Traefik
   keep clients' addresses for it (`externalTrafficPolicy: Local`), and where something in front
-  hides them every client counts as one. Its redirect
-  of plain HTTP and its HSTS follow the listener a request came in on, never `X-Forwarded-Proto`. The page for when EHOS is unavailable is gone, with its `unavailablePage`
-  values: while the governance plane is down, a connection to the console's address fails rather
+  hides them every client counts as one. Its redirect of plain HTTP and its HSTS follow the
+  listener a request came in on, never `X-Forwarded-Proto`. The page for when EHOS is unavailable
+  is gone, with its `unavailablePage` values: while the governance plane is down, a connection to the console's address fails rather
   than answering 503, and during the upgrade itself for the minute until the new governance pod is
   ready. An installation made before this release is upgraded with an `ehosctl` that hands the
   console's certificate over to the chart first.
+- **Breaking:** the governance plane connects only to what it uses: the cluster's DNS and API,
+  its database, OpenBao, the log store and the SMTP server's port. It reaches the internet only
+  through a proxy in `ehos-system`, Squid, that admits GitHub's token host and nothing else over
+  HTTPS, so neither another namespace's pods, the node nor the cloud's metadata service is reached
+  from it (D-125, #582). An installation whose governance database is outside the cluster loses it
+  on upgrade unless it names it in `governance.egress.extraRules`, and one whose SMTP server is on
+  a private address loses mail unless it gives it in `governance.egress.smtp.cidrs`; there, a server
+  with fixed public addresses can narrow the SMTP port to them.
 
 ## [0.12.0] - 2026-10-19
 
@@ -102,14 +144,6 @@ GitHub (`docs/releases.md`).
   `dataResources.postgres` before this release, or made by hand in the data namespace, gets no
   rule of its own, so its replicas no longer reach each other: give it one like
   `ehos-data-same-instance-<name>`.
-- **Breaking:** the governance plane connects only to what it uses: the cluster's DNS and API,
-  its database, OpenBao, the log store and the SMTP server's port. It reaches the internet only
-  through a proxy in `ehos-system`, Squid, that admits GitHub's token host and nothing else over
-  HTTPS, so neither another namespace's pods, the node nor the cloud's metadata service is reached
-  from it (D-125, #582). An installation whose governance database is outside the cluster loses it
-  on upgrade unless it names it in `governance.egress.extraRules`, and one whose SMTP server is on
-  a private address loses mail unless it gives it in `governance.egress.smtp.cidrs`; there, a server
-  with fixed public addresses can narrow the SMTP port to them.
 
 ## [0.11.0] - 2026-10-19
 

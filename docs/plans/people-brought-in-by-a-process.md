@@ -1,0 +1,163 @@
+# People brought in by a process (D-112)
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
+and evidence go on the step's issue, and those that span the plan on
+[#719](https://github.com/EmpoweredHouse/eh-os/issues/719), the issue D-112 is built under
+(`CONTRIBUTING.md`, "Where the work is recorded"). Everything this plan opens goes under the
+[People brought in by a process milestone](https://github.com/EmpoweredHouse/eh-os/milestone/15).
+It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVision needs it now
+(Linear TAX-5).
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 1 · EHOS reads a grant rule in the manifest | ☑ | [#721](https://github.com/EmpoweredHouse/eh-os/issues/721); [#723](https://github.com/EmpoweredHouse/eh-os/pull/723), EmpoweredHouse/ehos-tools#329; follow-up [#722](https://github.com/EmpoweredHouse/eh-os/issues/722) |
+| 2 · The contract says which roles an actor may grant | ☑ | [#729](https://github.com/EmpoweredHouse/eh-os/issues/729); EmpoweredHouse/eh-os-contract#392 |
+| 3 · EHOS exchanges a person's credential presented by their application | ☐ | — |
+| 4 · A person grants and revokes a role through their application | ☐ | — |
+| 5 · The application's side of a grant, in `eh_os_contract_auth` | ☐ | — |
+| 6 · The console and `ehosctl` show the rules and the grants | ☐ | — |
+| 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
+
+**Current:** step 2 is done, not yet released in `eh_os_contract`; step 3, EHOS's exchange of a person's credential, is next, and its issue opens when it starts.
+
+## Context
+
+[D-112](../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md),
+accepted on 16 October 2026, lets a person bring someone into an application from the
+application's own page: an accountant who names a client's representative in TaxVision has also
+invited them, with `taxvision.client` and nothing else. A rule in the contract,
+`may_grant: [:client]` on the granting actor, says which roles of the same application an actor
+may grant. The application presents the signed-in person's credential, exchanged for one addressed
+to EHOS (RFC 8693); EHOS checks the rule against a role the person holds there, invites and binds
+under [D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)'s lock, and
+records the person, the workload and the rule. The application's own credential grants nothing.
+
+**The call is made in the person's request**, as the user decided on 20 October 2026 (#719): the
+application exchanges the credential and grants while the person's request is handled, after its
+own command is recorded. A person's credential is never kept so that a job can grant later; when
+EHOS cannot be reached, the application's page says the person was not invited and offers to try
+again. Delivering the mail, and trying it again, is EHOS's.
+
+It changes eh-os (the manifest, the token endpoint, the grant routes, the console),
+eh-os-contract (the DSL, the manifest generator, the client in `eh_os_contract_auth`) and
+ehos-tools (`ehosctl`). The steps are ordered so that `main` of each repository stays deployable:
+EHOS reads the new manifest before the contract writes it, and serves the exchange and the grant
+before the client calls them. An application that declares no rule sees no change.
+
+What is there to build on: the token endpoint already serves one RFC 8693 exchange, D-110's for a
+pipeline (`Ehos.DeploymentIdentities.Exchange`), and a workload already authenticates with
+`private_key_jwt` as client `<application>/<environment>`; binding, inviting, the lock and the
+audit are `Ehos.RoleBindings`, `Ehos.Accounts.invite_person/4`, `Ehos.Authority.lock_bindings/1`
+and `Ehos.Audit.decide/4`; on the application's side `EhOsContract.Auth.Session.credential/3`
+gives the person's credential and `EhOsContract.Auth.People` the client assertion.
+
+## Steps
+
+### 1 · EHOS reads a grant rule in the manifest
+
+eh-os.
+
+- A new manifest schema version in which a role may carry `may_grant`: the names of other human
+  roles of the same application. `Ehos.Applications.Manifest.Role` refuses a rule that names
+  itself, a role the manifest does not declare, a platform role or another application's role.
+- The rule is part of the authority form and its digest (D-38, D-52), so a deployment that adds or
+  widens one asks for `ehos.application.register` as any widening does (D-10), and
+  `Applications.diff/2` reports it.
+- `docs/manifest.md` describes the field; the console's application page lists, beside each role,
+  the roles it may grant.
+- Done when a manifest with a rule is accepted and one that breaks it refused, each case tested;
+  a widened rule changes the authority digest; and manifests of the earlier versions read as
+  before.
+
+### 2 · The contract says which roles an actor may grant
+
+eh-os-contract.
+
+- `actor` takes `may_grant:`, a list of the domain's other `:human` actors. The domain's rules
+  (D4) refuse a rule on a `:system` actor, one naming the actor itself, a name twice, an actor
+  the domain does not declare or a `:system` one, and rules that lead back to an actor, as
+  step 1 does in EHOS.
+- The manifest generator in `eh_os_contract_auth` writes each role's `may_grant` and
+  `ehos.manifest/v5` when some role has a rule, and the version it writes today otherwise. A
+  rule naming an actor that holds no capability, and so is no role, raises with what to change.
+- Done when the DSL's and the generator's tests cover each refusal, a domain with a rule
+  generates a manifest step 1's EHOS accepts, and one without keeps its version and digest.
+  Releasing the packages is the user's decision.
+
+### 3 · EHOS exchanges a person's credential presented by their application
+
+eh-os.
+
+- The token endpoint tells its RFC 8693 exchanges apart by the subject token's type and the
+  client, so D-110's pipeline exchange keeps its path unchanged.
+- The new exchange takes a person's credential addressed to an application's environment as the
+  subject token and the workload of that environment as the client, authenticated with
+  `private_key_jwt`; it issues a credential addressed to EHOS that names the person as `sub` and
+  the workload as `act` (RFC 8693, section 4.1), lives briefly and admits only the grant routes.
+  A subject token for another environment, a disabled person and an expired credential are
+  refused and recorded.
+- `EhosWeb.Plugs.ApiAuth` turns it into a scope that holds both the person and the workload; on
+  every other route it is refused.
+- Done when tests, tagged `D-112`, show the exchange issued, each refusal, the D-110 exchange
+  unchanged, and the credential refused outside the grant routes; the discovery document and
+  `docs/` say what the endpoint accepts.
+
+### 4 · A person grants and revokes a role through their application
+
+eh-os.
+
+- `POST /api/v1/role-bindings/grants` with the email, the name and the role, and a revocation
+  route under the same rule. Under D-47's lock EHOS checks that the person holds, in that
+  application and environment, a role whose rule names the role asked for; creates the person
+  if they are new and mails them the sign-in link, or binds the role to the person who exists,
+  without a second person; refuses as `mail_required` when the installation sends no mail.
+  Revoking unbinds the named role in that application and environment, whoever bound it.
+- Each grant, revocation and refusal is an audit row naming the person, the workload and the
+  rule; the invitation mail names the person who invited.
+- A workload's own credential, and a person's credential not presented through the exchange, are
+  refused on these routes.
+- Done when D-112's Confirmation passes as tests tagged `D-112`, FM-18 in `docs/TESTING.md` has its
+  row, and the routes are in `docs/ehosctl.md`'s table as routes a workload calls.
+
+### 5 · The application's side of a grant, in `eh_os_contract_auth`
+
+eh-os-contract.
+
+- A client that, for the signed-in person of a request, exchanges their credential and grants or
+  revokes a role, returning EHOS's answer as data the page can show: invited, bound, refused and
+  why, or EHOS unreachable.
+- It keeps no credential beyond the call; it retries nothing on its own.
+- Done when its tests run against a stand-in for EHOS's endpoints, and against EHOS itself in the
+  sandbox; `eh_os_contract_auth` is released.
+
+### 6 · The console and `ehosctl` show the rules and the grants
+
+eh-os and ehos-tools.
+
+- Wherever the console shows role bindings and an application's roles, a binding made under a rule
+  says so and names who made it; `ehosctl` shows the same.
+- Whether a person may also grant under a rule from `ehosctl`, without the application, is settled
+  on this step's issue before it is built.
+- Done when the console's and `ehosctl`'s tests cover what they show, and `docs/ehosctl.md` and
+  its tests agree with the router.
+
+### 7 · The architecture, the releases, and TaxVision taking it up
+
+- The architecture's pages say what is built and D-112's badge follows (`ehos-dev:architecture`);
+  the changes are under `## [Unreleased]` and EHOS is released (`docs/releases.md`).
+- TaxVision's page names a representative and invites them in the accountant's request (TAX-5),
+  on an installation upgraded to the release; that is TaxVision's work, which this step waits for
+  and links.
+
+## Not in this plan
+
+- Narrowing a granted role to one company: it waits for
+  [D-40](../adr/0040-queries-in-the-contract-with-scope.md)'s scope values.
+- Who controls the personal data of people from outside the company (#100), and erasing a person
+  (#570).
+- How the console tells people brought in by a process apart from the company's staff, which
+  D-112 leaves open.

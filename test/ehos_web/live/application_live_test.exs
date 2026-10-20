@@ -45,10 +45,12 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert has_element?(view, "#versions-#{version.id} [title='#{version.digest}']")
     assert has_element?(view, "#versions-#{version.id}", "taxvision.accountant")
 
-    # #177: each role's capabilities by the label the manifest gives whoever binds it.
-    capability =
-      ~s(#versions-#{version.id} .role[data-role="taxvision.accountant"] ) <>
-        ~s([data-capability="taxvision.retrigger_verification"])
+    # #177: each role's capabilities by the label the manifest gives whoever binds it, folded
+    # under the role's line, which counts them (#710).
+    role = ~s(#versions-#{version.id} details.role[data-role="taxvision.accountant"])
+    assert has_element?(view, role <> " > summary", "2 capabilities")
+    refute has_element?(view, role <> "[open]")
+    capability = role <> ~s( [data-capability="taxvision.retrigger_verification"])
 
     assert has_element?(view, capability, "Ponowienie weryfikacji rejestrowej")
     assert has_element?(view, capability <> ~s( .capability-kind[data-kind="command"]))
@@ -92,6 +94,53 @@ defmodule EhosWeb.ApplicationLiveTest do
              view,
              "#environments-#{environment.id}",
              String.slice(version.digest, 0, 19)
+           )
+  end
+
+  # D-112: a role's grant rule shows beside it, and a version that widens one says so before it is
+  # activated.
+  @tag evidence: "D-112"
+  test "a version whose role may grant another says so on the page and in the review", %{
+    conn: conn,
+    scope: scope,
+    environment: environment
+  } do
+    ruled =
+      manifest_fixture()
+      |> update_in(["roles"], fn roles ->
+        roles ++
+          [
+            %{
+              "name" => "taxvision.client",
+              "label" => "Klient",
+              "capabilities" => ["taxvision.open_month"]
+            }
+          ]
+      end)
+      |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.client"])
+      |> as_v5()
+
+    version = submit_manifest!(scope.person, ruled)
+
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+
+    assert has_element?(
+             view,
+             ~s(#versions-#{version.id} .role[data-role="taxvision.accountant"] .may-grant),
+             "taxvision.client"
+           )
+
+    refute has_element?(
+             view,
+             ~s(#versions-#{version.id} .role[data-role="taxvision.client"] .may-grant)
+           )
+
+    review(view, version, environment)
+
+    assert has_element?(
+             view,
+             ~s(#grants-widened .grant-change[data-role="taxvision.accountant"]),
+             "taxvision.client"
            )
   end
 

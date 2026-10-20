@@ -62,7 +62,7 @@ defmodule Ehos.RoleBindings do
   @type listed :: %{
           binding: RoleBinding.t(),
           principal: String.t(),
-          kind: :person | :agent,
+          kind: :person | :agent | :workload | :deployment_identity,
           gone?: boolean(),
           beyond_owner?: boolean()
         }
@@ -297,7 +297,7 @@ defmodule Ehos.RoleBindings do
     with true <- uuid?(id),
          %Principal{} = principal <- Repo.get(Principal, id) do
       case principal.kind do
-        :person -> {:ok, principal}
+        :person -> enabled(principal)
         :agent -> {:ok, Repo.get!(Agent, id)}
         # D-81: a workload holds only a people manager's agreement, never a role.
         :workload -> {:error, :unknown_principal}
@@ -307,6 +307,14 @@ defmodule Ehos.RoleBindings do
     else
       _ -> {:error, :unknown_principal}
     end
+  end
+
+  # #714: a disabled person holds nothing, and is bound nothing that would come into force once
+  # they are enabled again; refused as no one, with no refusal of its own.
+  defp enabled(%Principal{id: id} = principal) do
+    if Person.disabled?(Repo.get!(Person, id)),
+      do: {:error, :unknown_principal},
+      else: {:ok, principal}
   end
 
   defp role_capabilities("ehos." <> _ = role, binding_scope) do
@@ -632,12 +640,14 @@ defmodule Ehos.RoleBindings do
     end
   end
 
-  defp scope_of(%RoleBinding{application_id: nil}), do: :platform
+  @doc "The scope `binding` holds at."
+  @spec scope_of(RoleBinding.t()) :: Authority.scope()
+  def scope_of(%RoleBinding{application_id: nil}), do: :platform
 
-  defp scope_of(%RoleBinding{application_id: application_id, environment_id: nil}),
+  def scope_of(%RoleBinding{application_id: application_id, environment_id: nil}),
     do: {:application, application_id}
 
-  defp scope_of(%RoleBinding{application_id: application_id, environment_id: environment_id}),
+  def scope_of(%RoleBinding{application_id: application_id, environment_id: environment_id}),
     do: {:application, application_id, environment_id}
 
   ## Listing
@@ -665,13 +675,57 @@ defmodule Ehos.RoleBindings do
   """
   @spec list_bindings(Scope.t() | nil) :: {:ok, [listed()]} | {:error, :forbidden}
   def list_bindings(scope) do
-    case Authority.scopes(scope && scope.person, @manage) do
-      [] ->
+    case managed_within(scope) do
+      nil -> {:error, :forbidden}
+      within -> {:ok, list(from b in RoleBinding, where: ^within)}
+    end
+  end
+
+  @doc """
+  `list_bindings/1` for one principal only, read in the query (#703): their bindings inside every
+  scope where the caller manages bindings.
+  """
+  @spec list_bindings(Scope.t() | nil, Ecto.UUID.t()) :: {:ok, [listed()]} | {:error, :forbidden}
+  def list_bindings(scope, principal_id) do
+    case managed_within(scope) do
+      nil ->
         {:error, :forbidden}
 
-      managed ->
-        within = Enum.reduce(managed, dynamic(false), &dynamic([b], ^&2 or ^inside(&1)))
-        {:ok, list(from b in RoleBinding, where: ^within)}
+      within ->
+        {:ok, list(from b in RoleBinding, where: b.principal_id == ^principal_id, where: ^within)}
+    end
+  end
+
+  @doc """
+  Which roles the principal `principal_id` holds where, inside every scope where the caller manages
+  bindings: only the scope and the role, for a form that shows them as bound (#715).
+  """
+  @spec held_roles(Scope.t() | nil, Ecto.UUID.t()) :: [{Authority.scope(), String.t()}]
+  def held_roles(scope, principal_id) do
+    case managed_within(scope) do
+      nil ->
+        []
+
+      within ->
+        Repo.all(
+          from b in RoleBinding,
+            where: b.principal_id == ^principal_id,
+            where: ^within,
+            select: {b.application_id, b.environment_id, b.role}
+        )
+        |> Enum.map(fn {application_id, environment_id, role} ->
+          {scope_of(%RoleBinding{application_id: application_id, environment_id: environment_id}),
+           role}
+        end)
+    end
+  end
+
+  # The bindings inside every scope where the caller manages bindings, as a condition on them; nil
+  # where they manage none. The listings of bindings and of roles held share it.
+  defp managed_within(scope) do
+    case Authority.scopes(scope && scope.person, @manage) do
+      [] -> nil
+      managed -> Enum.reduce(managed, dynamic(false), &dynamic([b], ^&2 or ^inside(&1)))
     end
   end
 
@@ -833,16 +887,35 @@ defmodule Ehos.RoleBindings do
       else: []
   end
 
+  @doc """
+  The principal `id` as `principal_options/1` would offer it, with its kind and label, or nil: a
+  person not disabled, or an agent (#703).
+  """
+  @spec principal_option(Scope.t() | nil, Ecto.UUID.t()) ::
+          %{id: Ecto.UUID.t(), kind: :person | :agent, label: String.t()} | nil
+  def principal_option(scope, id) do
+    if manages_anywhere?(scope) do
+      case list_principals(id) do
+        [principal] ->
+          %{id: principal.id, kind: principal.kind, label: principal_label(principal)}
+
+        [] ->
+          nil
+      end
+    end
+  end
+
   defp principal_label(%{kind: :person, email: email}), do: email
 
   defp principal_label(%{kind: :agent, name: name, owner: owner}),
     do: "#{name} (agent of #{owner})"
 
-  defp list_principals do
+  defp list_principals(id \\ nil) do
     people =
       Repo.all(
         from p in Person,
           where: is_nil(p.disabled_at),
+          where: ^if(id, do: dynamic([p], p.id == ^id), else: true),
           order_by: p.email,
           select: %{id: p.id, kind: :person, email: p.email}
       )
@@ -851,6 +924,7 @@ defmodule Ehos.RoleBindings do
       Repo.all(
         from a in Agent,
           join: o in assoc(a, :owner),
+          where: ^if(id, do: dynamic([a], a.id == ^id), else: true),
           order_by: [o.email, a.name],
           select: %{id: a.id, kind: :agent, name: a.name, owner: o.email}
       )

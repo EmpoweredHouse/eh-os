@@ -293,6 +293,23 @@ defmodule Ehos.RoleBindingsTest do
                {:error, :unknown_role}
     end
 
+    # #714: their roles would come back with them when someone enables them again.
+    test "a disabled person is refused as no one, and nothing is bound", c do
+      grace = person_fixture()
+      {:ok, _} = Accounts.disable_person(c.admin, grace)
+
+      assert RoleBindings.bind(c.admin, grace.id, "ehos.platform_operator", :platform) ==
+               {:error, :unknown_principal}
+
+      refute Repo.get_by(RoleBinding, principal_id: grace.id)
+
+      assert %Event{outcome: :refused, reason: "unknown_principal"} =
+               Repo.one!(
+                 from e in Event,
+                   where: e.action == "role_binding.bind" and e.subject_id == ^grace.id
+               )
+    end
+
     test "a principal or a scope that does not exist is refused", c do
       assert RoleBindings.bind(c.admin, Ecto.UUID.generate(), "ehos.platform_operator", :platform) ==
                {:error, :unknown_principal}
@@ -685,6 +702,73 @@ defmodule Ehos.RoleBindingsTest do
     test "says so when there is no such binding", c do
       assert RoleBindings.unbind(c.admin, Ecto.UUID.generate()) == {:error, :not_found}
       assert RoleBindings.unbind(c.admin, "nope") == {:error, :not_found}
+    end
+  end
+
+  # #715: the Bindings page's view of one principal.
+  describe "one principal" do
+    test "list_bindings/2 lists only theirs, and only where the caller manages bindings", c do
+      grace = person_fixture()
+      in_staging = bind_role(grace, @accountant, {:application, c.app, c.staging})
+      in_production = bind_role(grace, @accountant, {:application, c.app, c.production})
+      bind_role(person_fixture(), @accountant, {:application, c.app, c.staging})
+
+      staging_admin = person_fixture()
+      bind_role(staging_admin, "ehos.application_administrator", {:application, c.app, c.staging})
+
+      assert {:ok, listed} = RoleBindings.list_bindings(c.admin, grace.id)
+
+      assert Enum.map(listed, & &1.binding.id) |> Enum.sort() ==
+               Enum.sort([in_staging.id, in_production.id])
+
+      assert {:ok, [only]} = RoleBindings.list_bindings(Scope.for_person(staging_admin), grace.id)
+      assert only.binding.id == in_staging.id
+
+      assert RoleBindings.list_bindings(Scope.for_person(person_fixture()), grace.id) ==
+               {:error, :forbidden}
+    end
+
+    test "held_roles/2 says where and which, within the caller's scopes", c do
+      grace = person_fixture()
+      bind_role(grace, @accountant, {:application, c.app, c.staging})
+      bind_role(grace, "ehos.people_reader")
+      bind_role(grace, "ehos.log_reader", {:application, c.app})
+
+      assert Enum.sort(RoleBindings.held_roles(c.admin, grace.id)) ==
+               Enum.sort([
+                 {{:application, c.app, c.staging}, @accountant},
+                 {{:application, c.app}, "ehos.log_reader"},
+                 {:platform, "ehos.people_reader"}
+               ])
+
+      staging_admin = person_fixture()
+      bind_role(staging_admin, "ehos.application_administrator", {:application, c.app, c.staging})
+
+      assert RoleBindings.held_roles(Scope.for_person(staging_admin), grace.id) ==
+               [{{:application, c.app, c.staging}, @accountant}]
+
+      assert RoleBindings.held_roles(Scope.for_person(person_fixture()), grace.id) == []
+    end
+
+    test "principal_option/2 offers a person not disabled or an agent, and no one else", c do
+      grace = person_fixture()
+
+      assert %{id: id, kind: :person, label: label} =
+               RoleBindings.principal_option(c.admin, grace.id)
+
+      assert {id, label} == {grace.id, grace.email}
+
+      {:ok, agent} = Agents.create_agent(Scope.for_person(grace), "closer")
+
+      assert %{kind: :agent, label: "closer (agent of " <> _} =
+               RoleBindings.principal_option(c.admin, agent.id)
+
+      {:ok, _} = Accounts.disable_person(c.admin, grace)
+      assert RoleBindings.principal_option(c.admin, grace.id) == nil
+      assert RoleBindings.principal_option(c.admin, Ecto.UUID.generate()) == nil
+
+      # Someone who manages no binding is offered no one.
+      assert RoleBindings.principal_option(Scope.for_person(person_fixture()), agent.id) == nil
     end
   end
 
