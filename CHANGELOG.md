@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-10-20
+
 ### Added
 
 - An application manifest `ehos.manifest/v5`, in which a role may name, in `may_grant`, the other
@@ -59,6 +61,17 @@ GitHub (`docs/releases.md`).
   ephemeral one may be made for, by the rights held each time the list or the form is shown, not
   when the page opened; creating refused for a right no longer held opens the form again with what
   is offered now, or goes back to the list once nothing is (#699).
+
+### Security
+
+- **Breaking:** the governance plane connects only to what it uses: the cluster's DNS and API,
+  its database, OpenBao, the log store and the SMTP server's port. It reaches the internet only
+  through a proxy in `ehos-system`, Squid, that admits GitHub's token host and nothing else over
+  HTTPS, so neither another namespace's pods, the node nor the cloud's metadata service is reached
+  from it (D-125, #582). An installation whose governance database is outside the cluster loses it
+  on upgrade unless it names it in `governance.egress.extraRules`, and one whose SMTP server is on
+  a private address loses mail unless it gives it in `governance.egress.smtp.cidrs`; there, a server
+  with fixed public addresses can narrow the SMTP port to them.
 
 ## [0.12.0] - 2026-10-19
 
@@ -115,14 +128,6 @@ GitHub (`docs/releases.md`).
   `dataResources.postgres` before this release, or made by hand in the data namespace, gets no
   rule of its own, so its replicas no longer reach each other: give it one like
   `ehos-data-same-instance-<name>`.
-- **Breaking:** the governance plane connects only to what it uses: the cluster's DNS and API,
-  its database, OpenBao, the log store and the SMTP server's port. It reaches the internet only
-  through a proxy in `ehos-system`, Squid, that admits GitHub's token host and nothing else over
-  HTTPS, so neither another namespace's pods, the node nor the cloud's metadata service is reached
-  from it (D-125, #582). An installation whose governance database is outside the cluster loses it
-  on upgrade unless it names it in `governance.egress.extraRules`, and one whose SMTP server is on
-  a private address loses mail unless it gives it in `governance.egress.smtp.cidrs`; there, a server
-  with fixed public addresses can narrow the SMTP port to them.
 
 ## [0.11.0] - 2026-10-19
 
