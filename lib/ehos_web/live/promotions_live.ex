@@ -355,7 +355,7 @@ defmodule EhosWeb.PromotionsLive do
           </span>
         </:item>
         <:item title="Grant rules that narrow">
-          <.grant_changes changes={@review.diff.grants_narrowed} verb="no longer grants" />
+          <.grant_changes changes={@review.diff.grants_narrowed} verb="may no longer grant" />
         </:item>
         <:item title="Labels, kinds and principals that change">
           <.redescribed changes={@review.described.redescribed} />

@@ -256,7 +256,7 @@ defmodule EhosWeb.ApplicationLive do
               />
             </:item>
             <:item title="Grant rules that narrow">
-              <.grant_changes changes={@pending.diff.grants_narrowed} verb="no longer grants" />
+              <.grant_changes changes={@pending.diff.grants_narrowed} verb="may no longer grant" />
             </:item>
           </.list>
 
