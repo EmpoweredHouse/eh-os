@@ -15,7 +15,7 @@ page and its promotions and finding most of what they show unexplained.
 | 1 · Every section says what it shows and what its actions do | ☑ | [#758](https://github.com/EmpoweredHouse/eh-os/issues/758); [#761](https://github.com/EmpoweredHouse/eh-os/pull/761); follow-up [#760](https://github.com/EmpoweredHouse/eh-os/issues/760) |
 | 2 · A promotion is reviewed on a page of its own | ☑ | [#764](https://github.com/EmpoweredHouse/eh-os/issues/764); [#766](https://github.com/EmpoweredHouse/eh-os/pull/766); follow-up [#765](https://github.com/EmpoweredHouse/eh-os/issues/765) |
 | 3 · An application's roles are told apart from its deployments | ☑ | [#767](https://github.com/EmpoweredHouse/eh-os/issues/767); [#770](https://github.com/EmpoweredHouse/eh-os/pull/770); follow-ups [#768](https://github.com/EmpoweredHouse/eh-os/issues/768), [#769](https://github.com/EmpoweredHouse/eh-os/issues/769) |
-| 4 · A version is named by where it came from | ◐ | [#772](https://github.com/EmpoweredHouse/eh-os/issues/772); D-129 proposed in [#775](https://github.com/EmpoweredHouse/eh-os/pull/775) |
+| 4 · A version is named by where it came from | ◐ | [#772](https://github.com/EmpoweredHouse/eh-os/issues/772); D-129 in [#775](https://github.com/EmpoweredHouse/eh-os/pull/775); [#790](https://github.com/EmpoweredHouse/eh-os/pull/790), EmpoweredHouse/ehos-tools#362; follow-up [#789](https://github.com/EmpoweredHouse/eh-os/issues/789) |
 | 5 · The way to production is shown, and an environment's history leads somewhere | ☐ | — |
 
 **Current:** steps 1 to 3 are done; step 4's eh-os part is in review in #790, D-129 accepted, and its `ehosctl` part is EmpoweredHouse/ehos-tools#362.
