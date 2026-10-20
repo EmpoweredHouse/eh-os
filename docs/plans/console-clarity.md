@@ -12,7 +12,7 @@ page and its promotions and finding most of what they show unexplained.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · Every section says what it shows and what its actions do | ◐ | [#758](https://github.com/EmpoweredHouse/eh-os/issues/758) |
+| 1 · Every section says what it shows and what its actions do | ◐ | [#758](https://github.com/EmpoweredHouse/eh-os/issues/758); [#761](https://github.com/EmpoweredHouse/eh-os/pull/761); follow-up [#760](https://github.com/EmpoweredHouse/eh-os/issues/760) |
 | 2 · A promotion is reviewed on a page of its own | ☐ | — |
 | 3 · An application's roles are told apart from its deployments | ☐ | — |
 | 4 · A version is named by where it came from | ☐ | — |
