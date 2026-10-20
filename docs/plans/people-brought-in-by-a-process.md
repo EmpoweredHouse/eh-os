@@ -128,14 +128,21 @@ eh-os.
 
 ### 5 · The application's side of a grant, in `eh_os_contract_auth`
 
-eh-os-contract.
+eh-os-contract, then eh-os.
 
-- A client that, for the signed-in person of a request, exchanges their credential and grants or
-  revokes a role, returning EHOS's answer as data the page can show: invited, bound, refused and
-  why, or EHOS unreachable.
-- It keeps no credential beyond the call; it retries nothing on its own.
-- Done when its tests run against a stand-in for EHOS's endpoints, and against EHOS itself in the
-  sandbox; `eh_os_contract_auth` is released.
+- A client that, for the signed-in person of a request, exchanges their credential for this
+  application at EHOS's token endpoint, authenticated as the application's sign-in client, and
+  grants or revokes a role ([grants-api.md](../grants-api.md)). It returns EHOS's answer as data
+  the page can show: the person and whether they are new, whether the link was mailed or held, a
+  refusal by its code, or EHOS unreachable.
+- It keeps no credential beyond the call and retries nothing on its own; the sign-in's client is
+  all it needs, with no configuration of its own.
+- Done when its tests in eh-os-contract run against a stand-in for EHOS built from
+  `grants-api.md`, each answer and refusal covered; and, once step 4 is merged, when ledger, the
+  application eh-os's Cluster tests sign a person in to, grants and revokes a role under a rule
+  through it against EHOS itself (`test/cluster/browser_sign_in_test.exs`). eh-os-contract's
+  sandbox has no EHOS to call. Releasing `eh_os_contract_auth` is the user's decision, and step
+  7's.
 
 ### 6 · The console and `ehosctl` show the rules and the grants
 
