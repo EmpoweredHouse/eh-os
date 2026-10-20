@@ -1,0 +1,125 @@
+defmodule EhosWeb.SourceComponents do
+  @moduledoc """
+  Where a deployment came from, beside its digest (D-129): the GitHub run its credential was
+  exchanged for, or what its deployer stated. Who vouches for it is a label this module writes, from
+  the kind EHOS set, never from the text that follows it; only a run's commit and run are linked, and
+  only from the repository and the numeric run id its token named.
+  """
+
+  use Phoenix.Component
+
+  @github "https://github.com"
+
+  attr :id, :string, required: true
+  attr :source, :map, default: nil, doc: "a deployment's `source`, or nil"
+  attr :by, :string, default: nil, doc: "who deployed it, for a stated source"
+
+  @doc "A deployment's source, or nothing when it has none."
+  def source(%{source: %{"kind" => "github_run"}} = assigns) do
+    ~H"""
+    <span id={@id} class="block text-xs text-fg-secondary" data-kind="github_run">
+      <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
+        From GitHub's token
+      </span>
+      <span class="block">
+        <span class="font-mono">{@source["repository"]}</span>
+        <span :if={ref(@source["ref"])}>· {ref(@source["ref"])}</span>
+      </span>
+      <span :if={@source["commit"]} class="block">
+        {if pull_request?(@source["ref"]), do: "test-merge commit", else: "commit"}
+        <a
+          :if={url = commit_url(@source)}
+          href={url}
+          title={@source["commit"]}
+          class="font-mono underline"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {short(@source["commit"])}
+        </a>
+      </span>
+      <span :if={url = run_url(@source)} class="block">
+        deployed by
+        <a href={url} class="underline" target="_blank" rel="noopener noreferrer">
+          run {@source["run_id"]}{if @source["run_attempt"], do: ", attempt #{@source["run_attempt"]}"}
+        </a>
+      </span>
+    </span>
+    """
+  end
+
+  def source(%{source: %{"kind" => "stated"}} = assigns) do
+    ~H"""
+    <span id={@id} class="block text-xs text-fg-secondary" data-kind="stated">
+      <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
+        Stated by {@by || "its deployer"}
+      </span>
+      <span :if={@source["commit"]} class="block">
+        commit <span class="font-mono" title={@source["commit"]}>{short(@source["commit"])}</span>
+      </span>
+      <span :if={@source["ref"]} class="block font-mono">{@source["ref"]}</span>
+    </span>
+    """
+  end
+
+  def source(assigns), do: ~H""
+
+  # A token's ref as a person reads it: a pull request's merge ref by its number first, a branch or
+  # a tag by its name, as it was at the run.
+  defp ref("refs/pull/" <> rest) do
+    case String.split(rest, "/") do
+      [number, "merge"] -> "pull request ##{number}"
+      _other -> "refs/pull/" <> rest
+    end
+  end
+
+  defp ref("refs/heads/" <> branch), do: "branch #{branch}"
+  defp ref("refs/tags/" <> tag), do: "tag #{tag}"
+  defp ref(other), do: other
+
+  defp pull_request?("refs/pull/" <> _rest), do: true
+  defp pull_request?(_ref), do: false
+
+  defp short(commit) when is_binary(commit), do: String.slice(commit, 0, 12)
+
+  # Built from what GitHub's token named and Exchange checked, each part encoded; nothing stated.
+  defp commit_url(%{"repository" => repository, "commit" => commit})
+       when is_binary(repository) and is_binary(commit) do
+    with {:ok, path} <- repository_path(repository),
+         true <- commit =~ ~r/\A[0-9a-f]{40,64}\z/ do
+      "#{@github}/#{path}/commit/#{commit}"
+    else
+      _not_one -> nil
+    end
+  end
+
+  defp commit_url(_source), do: nil
+
+  defp run_url(%{"repository" => repository, "run_id" => run_id} = source)
+       when is_binary(repository) and is_integer(run_id) do
+    attempt =
+      case source["run_attempt"] do
+        attempt when is_integer(attempt) -> "/attempts/#{attempt}"
+        _none -> ""
+      end
+
+    case repository_path(repository) do
+      {:ok, path} -> "#{@github}/#{path}/actions/runs/#{run_id}#{attempt}"
+      :error -> nil
+    end
+  end
+
+  defp run_url(_source), do: nil
+
+  defp repository_path(repository) do
+    case String.split(repository, "/") do
+      [owner, name] when owner != "" and name != "" ->
+        {:ok,
+         URI.encode(owner, &URI.char_unreserved?/1) <>
+           "/" <> URI.encode(name, &URI.char_unreserved?/1)}
+
+      _other ->
+        :error
+    end
+  end
+end

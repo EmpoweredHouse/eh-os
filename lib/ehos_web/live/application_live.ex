@@ -33,6 +33,7 @@ defmodule EhosWeb.ApplicationLive do
     scope: :within_application
 
   import EhosWeb.CapabilityComponents
+  import EhosWeb.SourceComponents
 
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
@@ -404,6 +405,14 @@ defmodule EhosWeb.ApplicationLive do
             {@history.in_force.deployment.manifest_digest}
           </span>
         </:item>
+        <%!-- D-129: where it came from, beside the digest; nothing is decided on it. --%>
+        <:item :if={@history.in_force.deployment.source} title="Came from">
+          <.source
+            id="in-force-source"
+            source={@history.in_force.deployment.source}
+            by={@history.in_force.by}
+          />
+        </:item>
         <:item title="State">
           <.state id="in-force-state" state={@history.in_force.deployment.state} />
         </:item>
@@ -445,8 +454,14 @@ defmodule EhosWeb.ApplicationLive do
         <:col :let={{_id, past}} label="When">
           <span class="eh-record whitespace-nowrap">{at(past.at)}</span>
         </:col>
-        <:col :let={{_id, past}} label="Image">
+        <:col :let={{id, past}} label="Image">
           <span class="font-mono text-xs" title={image(past)}>{short_image(image(past))}</span>
+          <.source
+            :if={past.kind != :refused}
+            id={"#{id}-source"}
+            source={past.deployment.source}
+            by={past.by}
+          />
         </:col>
         <:col :let={{id, past}} label="Outcome">
           <%= if past.kind == :refused do %>

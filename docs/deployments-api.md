@@ -37,6 +37,9 @@ gave.
 {"application": "ledger", "environment": "production",
  "in_force": {"kind": "deployment", "id": "…", "state": "active",
               "image": "ghcr.io/example/ledger@sha256:…", "manifest_digest": "sha256:…",
+              "source": {"kind": "github_run", "repository": "example/ledger",
+                         "ref": "refs/pull/42/merge", "commit": "…", "event": "pull_request",
+                         "run_id": 18512345678, "run_attempt": 1},
               "failure": null, "by": "ada@example.com", "at": "2026-10-12T09:14:03.120000Z"},
  "addresses": ["https://ledger.production.ehos.example.com"],
  "before": [
@@ -57,6 +60,13 @@ gave.
   `withdrawn`, when its ephemeral environment was taken down ([D-100](adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)),
   and `failure`, null otherwise, says why one failed; `ehosctl deploy` waits for one of the last
   four.
+- A deployment's `source` says where it came from, or is null
+  ([D-129](adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)). Its `kind`, which only EHOS sets, says who vouches for it:
+  `github_run`, the run whose exchange issued the pipeline's credential, with the repository, ref,
+  commit, event, run and attempt GitHub's token named (for a pull request, its merge ref and
+  test-merge commit); or `stated`, the `commit` and `ref` the person who deployed it gave, in their
+  form, never checked. It says which run deployed the image, not what it was built from, and nothing
+  is decided on it.
 - A refusal's `id` is its row in the audit record, `digest` the manifest's, and `why` the sentence
   the page says.
 - `by` is whoever decided the deployment or asked for it, as the page names them, or null when EHOS

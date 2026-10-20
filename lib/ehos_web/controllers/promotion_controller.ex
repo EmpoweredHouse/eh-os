@@ -104,6 +104,9 @@ defmodule EhosWeb.PromotionController do
       refusals: review.refusals,
       requester_can_deploy: review.requester_can_deploy,
       candidate_active: review.candidate_active,
+      # D-129: where the candidate came from, and where to try it while it runs (#765).
+      source: promotion.candidate.source,
+      addresses: review.addresses,
       diff: review.diff && Applications.json_diff(review.diff),
       described: review.described
     }
@@ -202,7 +205,9 @@ defmodule EhosWeb.PromotionController do
             authority_digest: candidate.deployment.authority_digest,
             by: candidate.by,
             at: candidate.deployment.inserted_at,
-            addresses: candidate.addresses
+            addresses: candidate.addresses,
+            # D-129: where it came from; `source.kind` says who vouches for it.
+            source: candidate.deployment.source
           }
         end,
       production: Enum.map(overview.production, & &1.name),

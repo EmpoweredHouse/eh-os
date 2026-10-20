@@ -22,7 +22,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Audit.Event
   alias Ehos.Authority
   alias Ehos.Credentials
-  alias Ehos.Deployments.{Cluster, Deployment}
+  alias Ehos.Deployments.{Cluster, Deployment, Source}
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Landscape
@@ -414,6 +414,14 @@ defmodule Ehos.Deployments do
   def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
 
   @doc """
+  What a person states of where a deployment came from, its `commit` and `ref`, each optional, in
+  the form `Ehos.Deployments.Source.stated/2` checks (D-129), for `deploy/5`'s `stated:`.
+  """
+  @spec stated_source(term(), term()) ::
+          {:ok, Source.stated()} | {:error, String.t(), String.t()}
+  defdelegate stated_source(commit, ref), to: Source, as: :stated
+
+  @doc """
   Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2` or later, to
   `environment`, as a decision of `scope` (D-52, D-53).
 
@@ -448,6 +456,10 @@ defmodule Ehos.Deployments do
   With `in_force:`, the digest of the version in force there that a preview showed, or nil for
   none, the decision is refused as `:changed`, and recorded, when another is in force by then: what
   is deployed is what the person confirmed, as an activation's `replacing:` makes it.
+
+  With `credential_jti:`, the credential a pipeline called with, whose exchange names the run the
+  deployment came from; with `stated:`, what a person states of it (`stated_source/2`). The
+  deployment keeps either as its `source` (D-129), and nothing is decided on it.
 
   With `documents:`, the bytes of each graph document of the application's domains (D-123), read
   as `Ehos.Landscape.read/2` reads them once the manifest names the application, before the
@@ -867,6 +879,8 @@ defmodule Ehos.Deployments do
         spec: Map.put(spec, "deployment", id),
         # D-123: the graph documents of the deployment it replaces, and the versions that one skipped.
         graph_skipped_versions: latest.graph_skipped_versions,
+        # D-129: and where its image came from, which a rotation does not change.
+        source: latest.source,
         # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
         # deployer it replaces, whom four eyes compares an approver with, and the identity a
         # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
@@ -1119,6 +1133,8 @@ defmodule Ehos.Deployments do
         state: :pending,
         spec: spec,
         graph_skipped_versions: if(from, do: from.graph_skipped_versions, else: graph.skipped),
+        # D-129: a promotion's deployment keeps its candidate's source, as it keeps its image.
+        source: if(from, do: from.source, else: Source.of(scope, opts)),
         deployed_by_id: Scope.acting_person(scope).id,
         deployed_through_id: scope.deployment_identity && scope.deployment_identity.id
       })

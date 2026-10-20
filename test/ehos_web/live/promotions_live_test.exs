@@ -273,6 +273,62 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#promotion-review")
   end
 
+  # D-129: a candidate shows where it came from, under a label from its kind, never from its text,
+  # and its promotion's production deployment keeps it.
+  @tag evidence: "D-129"
+  test "a candidate shows where it came from, and production keeps it once approved", c do
+    run = %{
+      "kind" => "github_run",
+      "repository" => "EmpoweredHouse/ledger",
+      "ref" => "refs/pull/42/merge",
+      "commit" => String.duplicate("a", 40),
+      "event" => "pull_request",
+      "run_id" => 40_001,
+      "run_attempt" => 2
+    }
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id), set: [source: run])
+
+    {:ok, view, _html} =
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+
+    candidate = "#candidate-source-#{c.candidate.id}[data-kind=github_run]"
+    assert has_element?(view, candidate, "From GitHub's token")
+    assert has_element?(view, candidate, "pull request #42")
+    assert has_element?(view, candidate, "test-merge commit")
+
+    assert has_element?(
+             view,
+             candidate <>
+               " a[href='https://github.com/EmpoweredHouse/ledger/actions/runs/40001/attempts/2']"
+           )
+
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#review-source[data-kind=github_run]", "pull request #42")
+
+    view |> element("#approve") |> render_click()
+    %Promotion{deployment_id: production} = Repo.reload!(promotion)
+    assert Repo.get!(Deployment, production).source == run
+
+    # A stated one says whose statement it is, and links nothing.
+    stated = %{
+      "kind" => "stated",
+      "commit" => String.duplicate("b", 40),
+      "ref" => "refs/heads/main"
+    }
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id), set: [source: stated])
+
+    {:ok, view, _html} =
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+
+    candidate = "#candidate-source-#{c.candidate.id}[data-kind=stated]"
+    assert has_element?(view, candidate, "Stated by")
+    refute has_element?(view, candidate <> " a")
+    refute has_element?(view, candidate, "From GitHub's token")
+  end
+
   # #764: the address a review had below the list, in mail and bookmarks, leads to its page.
   test "the old address of a review, and of its refusal, leads to its page", c do
     promotion = promoted(c, c.conn)

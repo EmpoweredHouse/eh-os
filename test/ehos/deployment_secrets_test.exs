@@ -451,8 +451,15 @@ defmodule Ehos.DeploymentSecretsTest do
       acted_for = person_fixture()
       through = person_fixture()
 
+      # D-129: and where its image came from, which a rotation does not change either.
+      source = %{"kind" => "github_run", "repository" => "EmpoweredHouse/ledger", "run_id" => 1}
+
       first
-      |> Ecto.Changeset.change(deployed_by_id: acted_for.id, deployed_through_id: through.id)
+      |> Ecto.Changeset.change(
+        deployed_by_id: acted_for.id,
+        deployed_through_id: through.id,
+        source: source
+      )
       |> Repo.update!()
 
       assert {:ok, %{rotated: [rotated]}} =
@@ -466,6 +473,7 @@ defmodule Ehos.DeploymentSecretsTest do
 
       assert rotated.deployed_by_id == acted_for.id
       assert rotated.deployed_through_id == through.id
+      assert rotated.source == source
       assert [%Event{actor_id: actor}] = rotations(:allowed)
       assert actor == c.admin.person.id
       written_by_rotation(rotated)

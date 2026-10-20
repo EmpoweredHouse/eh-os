@@ -106,8 +106,8 @@ D-105 names how what runs departs from the target, which is D-16's build stage (
 
 ## Where what runs falls short
 
-- **A candidate is shown by its digest alone** until D-129 is built
-  ([#772](https://github.com/EmpoweredHouse/eh-os/issues/772)).
+- **`ehosctl deploy` does not state a person's commit and ref yet**; EHOS's API takes them
+  ([EmpoweredHouse/ehos-tools#362](https://github.com/EmpoweredHouse/ehos-tools/issues/362)).
 - **`ehosctl` cannot request or approve a promotion yet**; the console and EHOS's API do
   ([EmpoweredHouse/ehos-tools#246](https://github.com/EmpoweredHouse/ehos-tools/issues/246)).
 - **The process owner role can be bound in a non-production environment**, where it approves nothing
