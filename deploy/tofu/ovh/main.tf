@@ -6,18 +6,22 @@
 # says the same).
 
 # D-127: the credentials are the clouds.yaml entry `os_cloud` names, as OpenStack's own client reads
-# it; `ehosctl server` takes every other OS_* variable out of OpenTofu's environment.
+# it; `ehosctl server` takes every other OS_* variable out of OpenTofu's environment. Once `up` has
+# recorded the project the server was made in, every command authenticates scoped to that project
+# and no other, whatever the entry names then: a plan, a targeted refresh and a destroy alike, as
+# AWS's `allowed_account_ids` does. Credentials that cannot reach it fail before anything is read.
 provider "openstack" {
-  cloud  = var.os_cloud
-  region = var.region
+  cloud     = var.os_cloud
+  region    = var.region
+  tenant_id = var.project_id == "" ? null : var.project_id
 }
 
 locals {
   tags = ["ehos-installation=${var.name}"]
 }
 
-# D-127: once `up` has recorded the project the server was made in, a plan whose credentials scope
-# another fails here, before anything is changed, whatever the clouds.yaml entry says then.
+# The project the credentials are scoped to, which `up` records after the first apply. The
+# provider's `tenant_id` pins every later command to it; this condition says so in a plan's words.
 data "openstack_identity_auth_scope_v3" "current" {
   name = "ehos-${var.name}"
 
@@ -57,6 +61,10 @@ resource "openstack_networking_subnet_v2" "this" {
   cidr       = "10.0.0.0/24"
   ip_version = 4
   tags       = local.tags
+
+  # OVHcloud's resolver, so the first boot's downloads do not depend on what the network's DHCP
+  # offers as one.
+  dns_nameservers = ["213.186.33.99"]
 }
 
 # A floating IP reaches only a port on a network with a router to Ext-Net (OVHcloud's "private

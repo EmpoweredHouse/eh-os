@@ -73,8 +73,10 @@ floating IPs are resources of their own.
   (`~/.config/openstack/clouds.yaml`), named by `--os-cloud`, else `OS_CLOUD`, else `ovh`. Every
   other `OS_*` variable is taken out of OpenTofu's environment, so the entry is the only source.
 - **The identity** of the server's place is the project and the region. The project's ID is read
-  from the authentication's scope after the first apply and recorded, as AWS's account is; a later
-  plan whose credentials scope another project fails before anything is changed.
+  from the authentication's scope after the first apply and recorded, as AWS's account is; from
+  then on the provider authenticates scoped to that project on every command, a plan, a refresh
+  and a destroy alike, so credentials that cannot reach it fail before anything is read or
+  removed.
 - **The architecture** is amd64: no Arm flavor was found in Public Cloud. The image's amd64 leg
   ([D-78](0078-the-ehos-image-is-published-for-amd64-and-arm64-under-one-digest-built-natively-on-each.md))
   runs there, as on GCP.

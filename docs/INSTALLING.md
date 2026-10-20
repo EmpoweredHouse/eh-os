@@ -34,7 +34,7 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 | **On Oracle:** an API key | `ehosctl server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
 | **On AWS:** an account and a profile | The server, about 60 USD a month while it runs | A profile in `~/.aws`, SSO included (`aws configure sso`); its name is given as `--aws-profile` or `AWS_PROFILE` |
 | **On GCP:** a project and your sign-in | The server, about 60–70 USD a month while it runs | A project with billing and the Compute Engine API on; `gcloud auth application-default login`; its id is given as `--gcp-project` |
-| **On OVHcloud:** a Public Cloud project and an OpenStack user | The server, about 26 EUR a month while it runs, and a few for its router and address | In the Control Panel: *Public Cloud*, the project, *Users & Roles*, a user with the *Compute Operator*, *Network Operator* and *Network Security Operator* roles, *Download OpenStack's clouds.yaml file*; save its entry in `~/.config/openstack/clouds.yaml` with the password added, named `ovh` or given as `--os-cloud` |
+| **On OVHcloud:** a Public Cloud project and an OpenStack user | The server, about 26 EUR a month while it runs, and a few for its router and address | In the Control Panel: *Public Cloud*, the project, *Users & Roles*, a user with the *Compute Operator*, *Network Operator* and *Network Security Operator* roles, *Download OpenStack's clouds.yaml file*; save its entry in `~/.config/openstack/clouds.yaml` (or an absolute `OS_CLIENT_CONFIG_FILE`) with the password added, named `ovh` or given as `--os-cloud` |
 | An SSH key | Logging in to the server and the tunnel to its Kubernetes API | `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci` |
 | A state passphrase | Encrypts what OpenTofu records about the server; without it the installation cannot be changed or removed with these commands | At least 16 characters, kept with your passwords, given as `EHOS_STATE_PASSPHRASE` |
 | A GitHub token with `read:packages` | EHOS's image and chart, and the application's image, are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from an account that sees EmpoweredHouse's packages (#219), given as `GHCR_TOKEN` |
@@ -90,8 +90,8 @@ twice each:
 `WAW1` and the others the project offers); on Oracle it is the profile's. `up` records
 where it made the server, the provider, the account and the region, and refuses another on every
 later command: another would make a second server and leave the first running unseen. On AWS the
-account is pinned by its ID, and on OVHcloud the project by its, whatever a profile or a
-`clouds.yaml` entry names later. Choose another `--installation` for
+account is pinned by its ID, and on OVHcloud the project by its, on every command, whatever a
+profile or a `clouds.yaml` entry names later. Choose another `--installation` for
 a server elsewhere.
 
 - **"Out of host capacity"** (Oracle), **`InsufficientInstanceCapacity`** (AWS),

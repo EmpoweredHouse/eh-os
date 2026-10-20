@@ -12,11 +12,12 @@ decided under (`CONTRIBUTING.md`, "Where the work is recorded").
 | --- | --- | --- |
 | 1 · D-127 and this plan | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742) |
 | 2 · `deploy/tofu/ovh` | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742) |
-| 3 · `--provider ovh` in ehos-tools | ☐ | — |
+| 3 · `--provider ovh` in ehos-tools | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742) |
 | 4 · The real run on an OVHcloud project | ☐ | waits for an account |
 
-**Current:** steps 1 and 2 are on one branch, with D-127 proposed; step 3 waits for
-EmpoweredHouse/ehos-tools#346 (no default provider, D-126), which it builds on.
+**Current:** steps 1 and 2 are on one branch, with D-127 proposed; step 3 is on a branch of
+ehos-tools stacked on EmpoweredHouse/ehos-tools#346 (no default provider, D-126). D-127 joins
+Installation and upgrade's records in `maturity.yml` once accepted.
 
 ## Context
 
@@ -32,8 +33,8 @@ and GCP's did ([Stage 12](stage-12-servers-on-aws-and-gcp.md)), until step 4.
 
 ### 1 · D-127 and this plan
 
-eh-os. The record, its index row, Installation and upgrade's records in `maturity.yml`, this plan.
-Done when Emil accepts D-127.
+eh-os. The record, its index row, this plan; once Emil accepts D-127, Installation and upgrade's
+records in `maturity.yml`.
 
 ### 2 · `deploy/tofu/ovh`
 
@@ -43,7 +44,8 @@ eh-os, in the same pull request as step 1.
   a network, subnet and router to `Ext-Net`; a security group (22 from `ssh_from`, 80 and 443,
   ICMP type 3 code 4); a port in it; the key pair; an Ubuntu 24.04 instance with the shared
   cloud-init, the image and user-data ignored after creation; a floating IP associated with the
-  port. Outputs `public_ip`, `ssh_user` and `project_id`, which `up` pins as AWS's account.
+  port. Outputs `public_ip`, `ssh_user` and `project_id`, which `up` records; the provider's
+  `tenant_id` then pins every command to that project, as AWS's `allowed_account_ids` does.
 - `mix ehos.release.file` requires `deploy/tofu/ovh/main.tf`; `Ehos.Dev.TofuTest`'s D-124 test
   holds `public_ip` to the floating IP; `mix ehos.tofu.check` validates the module.
 - INSTALLING.md's providers, with what OVHcloud needs; CHANGELOG.
@@ -73,4 +75,8 @@ note goes once it passes.
 
 - The image's name (`Ubuntu 24.04`), `Ext-Net`, the router and the floating IP behaving as
   OpenStack's documentation says are read, not seen, until step 4.
+- The subnet names OVHcloud's resolver (`213.186.33.99`); whether the first boot resolves through
+  it from behind the router is seen only in step 4.
+- `tenant_id` with an entry that also names a project's domain: OpenStack's client takes the ID
+  over the name, which step 4 confirms with a real `clouds.yaml`.
 - A smaller classic flavor is refused by OpenStack; a flex flavor may behave otherwise.
