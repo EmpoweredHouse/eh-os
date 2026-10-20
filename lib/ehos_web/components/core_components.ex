@@ -611,8 +611,7 @@ defmodule EhosWeb.CoreComponents do
         "flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-3 select-none",
         "text-[13.5px] font-medium text-fg transition-colors duration-200 ease-eh",
         "hover:bg-surface-2 group-open:rounded-b-none [&::-webkit-details-marker]:hidden",
-        "focus-visible:outline-none",
-        "focus-visible:shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--accent-ink)]"
+        "focus-ring"
       ]}>
         <.icon
           name="hero-chevron-right"
