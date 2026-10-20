@@ -110,11 +110,15 @@ defmodule EhosWeb.PromotionsLiveTest do
     promotion
   end
 
-  defp reviewed(c, promotion) do
+  # A promotion's review, as the owner reads it unless `as:` names someone else; `refuse: true`
+  # opens it at its refusal's address.
+  defp reviewed(c, promotion, opts \\ []) do
+    query = [promotion: promotion.id] ++ Keyword.take(opts, [:refuse])
+
     {:ok, view, _html} =
       build_conn()
-      |> log_in_person(c.owner)
-      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+      |> log_in_person(Keyword.get(opts, :as, c.owner))
+      |> live(~p"/applications/ledger/promotions?#{query}")
 
     view
   end
@@ -165,16 +169,30 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute has_element?(view, "#register-needed")
   end
 
+  # #705: nor once withdrawn, to the owner, who was told of both while it waited.
+  test "what would have changed in grants is not told as a change once withdrawn", c do
+    promotion = regranted(c)
+
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#grants-changed[data-state=requested]")
+    assert has_element?(view, "#register-needed")
+
+    reviewed(c, promotion, as: c.developer) |> element("#withdraw") |> render_click()
+    assert %Promotion{state: :withdrawn} = Repo.reload!(promotion)
+
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#not-applied[data-state=withdrawn]")
+    refute has_element?(view, "#grants-changed")
+    refute has_element?(view, "#register-needed")
+  end
+
   test "a developer promotes a candidate, and the owner approves it from what waits", c do
     promotion = promoted(c, c.conn)
 
     {:ok, view, _html} = build_conn() |> log_in_person(c.owner) |> live(~p"/promotions")
     assert has_element?(view, "#waiting-#{promotion.id}")
 
-    {:ok, view, _html} =
-      build_conn()
-      |> log_in_person(c.owner)
-      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+    view = reviewed(c, promotion)
 
     assert has_element?(view, "#promotion-review")
     assert has_element?(view, "#not-verified")
@@ -207,7 +225,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     promotion = promoted(c, c.conn)
     review = ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}"
 
-    {:ok, view, _html} = build_conn() |> log_in_person(c.owner) |> live(review)
+    view = reviewed(c, promotion)
 
     for value <- ["false", "", "1"] do
       render_patch(view, review <> "&refuse=#{value}")
@@ -221,7 +239,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     promotion = promoted(c, c.conn)
     review = ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}"
 
-    {:ok, view, _html} = c.conn |> log_in_person(c.developer) |> live(review)
+    view = reviewed(c, promotion, as: c.developer)
     refute has_element?(view, "#refuse-promotion")
 
     # It is read once, not again by the patch back to its own address.
@@ -249,10 +267,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       {:application, promotion.application_id, c.production.id}
     )
 
-    {:ok, view, _html} =
-      build_conn()
-      |> log_in_person(c.owner)
-      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id, refuse: true]}")
+    view = reviewed(c, promotion, refuse: true)
 
     assert has_element?(view, "#refuse-form")
 
@@ -268,18 +283,12 @@ defmodule EhosWeb.PromotionsLiveTest do
     promotion = promoted(c, c.conn)
     bind_role(c.developer, "ehos.process_owner", {:application, promotion.application_id})
 
-    {:ok, view, _html} =
-      build_conn()
-      |> log_in_person(c.developer)
-      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+    view = reviewed(c, promotion, as: c.developer)
 
     assert has_element?(view, "#self-approval")
     refute has_element?(view, "#approve")
 
-    {:ok, view, _html} =
-      build_conn()
-      |> log_in_person(c.owner)
-      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+    view = reviewed(c, promotion)
 
     # #710: the decisions stand in a row; refusing opens its reason's form in their place, at an
     # address of its own, and Cancel goes back to them.
@@ -337,10 +346,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
 
-    {:ok, view, _html} =
-      build_conn()
-      |> log_in_person(c.owner)
-      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+    view = reviewed(c, promotion)
 
     assert has_element?(view, "#in-force-changed")
     assert has_element?(view, "#production-refusals")
@@ -352,10 +358,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     promotion = promoted(c, c.conn)
     Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
 
-    {:ok, view, _html} =
-      build_conn()
-      |> log_in_person(c.owner)
-      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+    view = reviewed(c, promotion)
 
     refute has_element?(view, "#in-force-changed")
     assert has_element?(view, "#production-refusals")
@@ -365,10 +368,7 @@ defmodule EhosWeb.PromotionsLiveTest do
   test "an approval refused meanwhile says why", c do
     promotion = promoted(c, c.conn)
 
-    {:ok, view, _html} =
-      build_conn()
-      |> log_in_person(c.owner)
-      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+    view = reviewed(c, promotion)
 
     {:ok, _} = Ehos.Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
 
@@ -377,10 +377,7 @@ defmodule EhosWeb.PromotionsLiveTest do
   end
 
   test "a promotion that is not the application's is not reviewed", c do
-    {:ok, view, _html} =
-      c.conn
-      |> log_in_person(c.developer)
-      |> live(~p"/applications/ledger/promotions?#{[promotion: Ecto.UUID.generate()]}")
+    view = reviewed(c, %{id: Ecto.UUID.generate()}, as: c.developer)
 
     refute has_element?(view, "#promotion-review")
     assert render(view) =~ "No such promotion"
@@ -400,10 +397,7 @@ defmodule EhosWeb.PromotionsLiveTest do
   test "the requester withdraws it", c do
     promotion = promoted(c, c.conn)
 
-    {:ok, view, _html} =
-      build_conn()
-      |> log_in_person(c.developer)
-      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+    view = reviewed(c, promotion, as: c.developer)
 
     view |> element("#withdraw") |> render_click()
     assert Repo.reload!(promotion).state == :withdrawn

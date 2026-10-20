@@ -276,13 +276,12 @@ defmodule EhosWeb.PromotionsLive do
         id="grants-changed"
         data-state={@review.promotion.state}
       >
-        <span :if={@review.promotion.state == :approved} data-tense="past">
-          These capabilities changed kind or who may use them, so what everyone bound to a role that
-          holds them in {@review.promotion.environment.name} may do changed:
-        </span>
-        <span :if={@review.promotion.state == :requested} data-tense="present">
-          These capabilities change kind or who may use them, so what everyone bound to a role that
-          holds them in {@review.promotion.environment.name} may do changes:
+        <span data-tense={tense(@review.promotion.state)}>
+          These capabilities {changes(@review.promotion.state, :plural)} kind or who may use them, so
+          what everyone bound to a role that holds them in {@review.promotion.environment.name} may do {changes(
+            @review.promotion.state,
+            :singular
+          )}:
         </span>
         <.redescribed changes={@review.described.grants_changed} />
       </.notice>
@@ -420,6 +419,14 @@ defmodule EhosWeb.PromotionsLive do
   defp kind(:approved), do: :accent
   defp kind(:refused), do: :error
   defp kind(_state), do: :neutral
+
+  # #705: the grants' sentence in its tense, past once approved, present while it waits.
+  defp tense(:approved), do: "past"
+  defp tense(:requested), do: "present"
+
+  defp changes(:approved, _number), do: "changed"
+  defp changes(:requested, :plural), do: "change"
+  defp changes(:requested, :singular), do: "changes"
 
   defp short("sha256:" <> hex), do: "sha256:" <> String.slice(hex, 0, 12)
   defp short(other), do: other
