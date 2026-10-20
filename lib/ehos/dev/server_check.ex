@@ -76,6 +76,8 @@ defmodule Ehos.Dev.ServerCheck do
   @governance_port 4000
 
   @default_name "check"
+  # D-126: a run names its cloud; what the Server check workflow offers.
+  @providers ~w(oci aws gcp)
   @stage_10_minutes 23.4
 
   # The steps that, together, take a server from nothing to an application serving.
@@ -98,6 +100,10 @@ defmodule Ehos.Dev.ServerCheck do
   @spec ledger_manifest() :: Path.t()
   def ledger_manifest, do: @ledger_manifest
 
+  @doc "The providers a run may name (D-126)."
+  @spec providers() :: [String.t()]
+  def providers, do: @providers
+
   @doc "The installation a run makes unless told another: `#{@default_name}`."
   @spec default_name() :: String.t()
   def default_name, do: @default_name
@@ -116,7 +122,9 @@ defmodule Ehos.Dev.ServerCheck do
       a function that downloads it, `{:ok, path}` or `{:error, message}`, when it is needed. It
       takes `EHOS_STATE_PASSPHRASE`, `GHCR_TOKEN`, `GHCR_USERNAME` and the GitHub token that reads
       eh-os's releases from this process's environment.
-    * `ehosctl server up`'s options, passed on to it: `:provider`, `:region`, `:aws_profile`,
+    * `:provider` — `oci`, `aws` or `gcp` (required, D-126): the `ehosctl` this repository pins
+      may predate ehos-tools#343 and make a server on Oracle for a run that names none.
+    * `ehosctl server up`'s other options, passed on to it: `:region`, `:aws_profile`,
       `:gcp_project`, `:ssh_key`, `:ssh_from` and `:availability_domain`, never `--replace`.
     * `:ehosctl` — runs `ehosctl` with a list of arguments, `{:ok, output}` or `{:error,
       message}`. Defaults to running `:binary`; for tests.
@@ -132,6 +140,12 @@ defmodule Ehos.Dev.ServerCheck do
   """
   @spec run(keyword()) :: {:ok | :error, [step()]}
   def run(opts) do
+    unless opts[:provider] in @providers,
+      do:
+        raise(ArgumentError,
+          message: "a server check names its provider, one of #{Enum.join(@providers, ", ")}"
+        )
+
     steps =
       [
         {"doctor", "The platform plane's tools (`ehosctl doctor`)", &doctor/1},

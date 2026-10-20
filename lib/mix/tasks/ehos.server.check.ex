@@ -12,7 +12,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   downgrade refused (Stage 13's closing test). See
   `Ehos.Dev.ServerCheck`. CI's Server check workflow runs it; it runs from a workstation too.
 
-      $ mix ehos.server.check --version 0.5.0 --upgrade-to 0.6.0   # make the server and check it
+      $ mix ehos.server.check --version 0.5.0 --provider oci --upgrade-to 0.6.0   # make the server and check it
       $ mix ehos.server.check down --version 0.5.0                  # remove it, if one was made
 
   The server stays after the checks, whatever they found, until `down`, which asks nothing and
@@ -110,7 +110,9 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   # The provider is checked here, not left to `ehosctl`: the pinned release may predate
   # ehos-tools#343 and still choose Oracle for a run that names none, or an empty one.
   defp check_command([], opts) do
-    if opts[:version] && opts[:provider] in ~w(oci aws gcp), do: :ok, else: Mix.raise(@usage)
+    if opts[:version] && opts[:provider] in ServerCheck.providers(),
+      do: :ok,
+      else: Mix.raise(@usage)
   end
 
   defp check_command(_other, _opts), do: Mix.raise(@usage)
