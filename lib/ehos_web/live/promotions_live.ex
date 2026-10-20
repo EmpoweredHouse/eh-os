@@ -52,7 +52,7 @@ defmodule EhosWeb.PromotionsLive do
       </.header>
 
       <.notice :if={not @overview.four_eyes} id="four-eyes-off">
-        This installation turned four eyes off: whoever deployed a candidate or asked for its
+        Four eyes is off on this installation: whoever deployed a candidate or asked for its
         promotion may approve it, and every such approval is recorded as a self-approval.
       </.notice>
 

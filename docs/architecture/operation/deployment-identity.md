@@ -65,8 +65,8 @@ person who manages people, not they, confirms the claim. Either may remove the l
   call after any of these stops holding is refused.
 
 What it deploys is the person's: the deployment names the person as its deployer and the identity it
-came through, and the record names both. A promotion's four eyes counts that person
-([promotion](promotion.md#four-eyes)).
+came through, and the record names both. A promotion's four eyes, where an installation turns them
+on, counts that person ([promotion](promotion.md#four-eyes)).
 
 Each exchange EHOS can tie to a trust is a row, accepted or refused, except past the repository's
 limit of exchanges a minute and repeated runs of an account linked to nobody, which are counted.

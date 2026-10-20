@@ -225,12 +225,17 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     must name them for a server on a private address, which is not reached otherwise. Over HTTPS,
     EHOS reaches only GitHub's token host outside the cluster, through a proxy of its own
     ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
-- `--no-four-eyes` (`ehosctl` 0.17 and later) lets whoever deployed a candidate or asked for its
-  promotion approve that promotion themself, for an installation of one person
+- `--four-eyes` (`ehosctl` 0.17 and later) keeps whoever deployed a candidate or asked for its
+  promotion from approving that promotion, for an installation of several people
   ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md),
-  [Who approves](#6--deploy-an-application)). `upgrade` keeps what it finds, a value set by hand
-  with Helm included, unless `--four-eyes` turns the second person back on. It is the chart's
-  `governance.promotion.fourEyes`.
+  [Who approves](#6--deploy-an-application)). Without it, a new installation runs without four
+  eyes and each approval is recorded as a self-approval
+  ([D-128](adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
+  `upgrade`, and an `install` over an earlier one, keep what they find, a value set by hand with
+  Helm included, and an installation made before EHOS 0.14.0 keeps the four eyes it ran with;
+  `--no-four-eyes` turns them off. It is the chart's `governance.promotion.fourEyes`; installed
+  with Argo CD or `helm template`, which do not read the cluster, give it, since without it four
+  eyes is on.
 
   ```bash
   SMTP_PASSWORD="$(security find-generic-password -s ehos-smtp -w)" ehosctl upgrade \
@@ -319,12 +324,15 @@ gh run download <run> -R EmpoweredHouse/<application> -n ehos-deployment -D ~/.e
 ```
 
 **Who approves.** A promotion is approved by the application's process owner: someone bound
-`ehos.process_owner` on it, in **Bindings**. Four eyes holds by default: neither whoever deployed
-the candidate nor whoever asked for the promotion may approve it.
+`ehos.process_owner` on it, in **Bindings**.
 
-- **An installation of one person** turns four eyes off with `--no-four-eyes` when it is installed
-  (step 3). Each approval is then recorded as a self-approval.
-- **Otherwise**, invite the process owner (step 4) and bind them.
+- **An installation of one person** needs nothing more: a new installation runs without four
+  eyes, so whoever deployed the candidate or asked for the promotion may approve it, and each
+  approval is recorded as a self-approval. One made before EHOS 0.14.0 keeps the four eyes it had
+  until `ehosctl upgrade --no-four-eyes`.
+- **An installation of several people** turns four eyes on with `--four-eyes` (step 3): neither
+  whoever deployed the candidate nor whoever asked for the promotion may then approve it. Invite
+  the process owner (step 4) and bind them.
 
 The application's first promotion puts its roles and capabilities in force in production, as does
 any later one that changes them. Approving such a promotion also needs `ehos.application.register`
