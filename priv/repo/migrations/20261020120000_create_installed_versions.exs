@@ -14,7 +14,8 @@ defmodule Ehos.Repo.Migrations.CreateInstalledVersions do
       add :installed_at, :utc_datetime_usec, null: false
     end
 
-    create index(:installed_versions, [:version, :commit])
+    # One row each, a build that says no commit included: two pods starting together insert once.
+    create unique_index(:installed_versions, [:version, :commit], nulls_distinct: false)
 
     # What was installed is the owner's to write, as bin/migrate does; the server only reads it.
     execute("REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON installed_versions FROM #{@role}")

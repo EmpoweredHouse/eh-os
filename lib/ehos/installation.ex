@@ -127,9 +127,10 @@ defmodule Ehos.Installation do
     commit = Ehos.Version.commit()
 
     installed_at =
-      version
-      |> recorded(commit)
-      |> select([i], min(i.installed_at))
+      Installed
+      |> where([i], i.version == ^version)
+      |> same_commit(commit)
+      |> select([i], i.installed_at)
       |> Repo.one()
 
     %{version: version, commit: commit, installed_at: installed_at}
@@ -147,31 +148,20 @@ defmodule Ehos.Installation do
     version = Ehos.Version.version()
     commit = Ehos.Version.commit()
 
-    Repo.transact(fn ->
-      # Two pods starting together both find nothing; the lock makes the second wait for the
-      # first's row. It does not block the server's reads.
-      _locked = Repo.query!("LOCK TABLE installed_versions IN SHARE ROW EXCLUSIVE MODE")
-
-      if version |> recorded(commit) |> Repo.exists?() do
-        {:ok, :unchanged}
-      else
-        _installed =
-          Repo.insert!(%Installed{
-            version: version,
-            commit: commit,
-            installed_at: DateTime.utc_now()
-          })
-
-        {:ok, :recorded}
-      end
-    end)
+    # The unique index on both keeps one row each: of two pods starting together, one inserts.
+    case Repo.insert_all(
+           Installed,
+           [%{version: version, commit: commit, installed_at: DateTime.utc_now()}],
+           on_conflict: :nothing,
+           conflict_target: [:version, :commit]
+         ) do
+      {1, _rows} -> {:ok, :recorded}
+      {0, _rows} -> {:ok, :unchanged}
+    end
   end
 
-  defp recorded(version, nil),
-    do: where(Installed, [i], i.version == ^version and is_nil(i.commit))
-
-  defp recorded(version, commit),
-    do: where(Installed, [i], i.version == ^version and i.commit == ^commit)
+  defp same_commit(query, nil), do: where(query, [i], is_nil(i.commit))
+  defp same_commit(query, commit), do: where(query, [i], i.commit == ^commit)
 
   @doc """
   What the chart said the installation is (`EHOS_INSTALLATION`), with the console's address.

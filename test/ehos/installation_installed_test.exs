@@ -74,7 +74,9 @@ defmodule Ehos.InstallationInstalledTest do
     assert Repo.all(Installed) == []
 
     assert_raise Postgrex.Error, ~r/permission denied/, fn ->
-      Repo.query!("DELETE FROM installed_versions")
+      Repo.query!(
+        "INSERT INTO installed_versions (id, version, installed_at) VALUES (gen_random_uuid(), '9.9.9', now())"
+      )
     end
   end
 end
