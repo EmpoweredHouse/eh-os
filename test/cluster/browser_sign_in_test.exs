@@ -101,16 +101,24 @@ defmodule Ehos.Cluster.BrowserSignInTest do
       document
       |> Map.put("schema", "ehos.manifest/v5")
       |> Map.put("sign_in", %{"applications" => ["journal"]})
-      |> update_in(["offers", "roles"], fn roles ->
-        Enum.map(roles, fn
-          %{"name" => "ledger.clerk"} = role -> Map.put(role, "may_grant", ["ledger.auditor"])
-          role -> role
-        end)
-      end)
+      |> update_in(["offers", "roles"], &Enum.map(&1, fn role -> with_rule(role) end))
+      |> tap(&ruled!/1)
       |> Jason.encode!()
     else
       Jason.encode!(document)
     end
+  end
+
+  defp with_rule(%{"name" => "ledger.clerk"} = role),
+    do: Map.put(role, "may_grant", ["ledger.auditor"])
+
+  defp with_rule(role), do: role
+
+  # A fixture without `ledger.clerk` would deploy no rule, and every grant would be refused at the
+  # exchange for a reason it does not say.
+  defp ruled!(document) do
+    unless Enum.any?(document["offers"]["roles"], &Map.has_key?(&1, "may_grant")),
+      do: flunk("ledger's manifest has no ledger.clerk to give the grant rule to")
   end
 
   defp rename(document, "ledger"), do: document
@@ -281,7 +289,8 @@ defmodule Ehos.Cluster.BrowserSignInTest do
   # it, so that an assertion on the answer never prints a cookie.
   defp page_command(jar, path, body), do: page_request(jar, :post, path, json: body)
 
-  defp page_request(jar, method, path, body) do
+  # `opts`, Req's: `json:` for a body, or none.
+  defp page_request(jar, method, path, opts) do
     # ledger's `/` is not behind its session plug, so reading the token renews and ends nothing:
     # the command is the request whose session is decided.
     {jar, page} = navigate(jar, "https://#{@ledger}/")
@@ -298,7 +307,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
              jar: jar,
              method: method,
              headers: [{"x-csrf-token", csrf}, {"accept", "application/json"}]
-           ] ++ body
+           ] ++ opts
          ) do
       {:ok, response} -> {keep(jar, @ledger, response), {response.status, response.body}}
       {:error, exception} -> flunk("#{path}: #{inspect(reason(exception))}")
@@ -367,7 +376,8 @@ defmodule Ehos.Cluster.BrowserSignInTest do
 
     # ledger's own credential still serves ledger.
     {_jar, answer} = record_entry(jar)
-    assert {200, %{"events" => [%{"type" => "entries.recorded"}]}} = answer
+    # The image's contract has an id since ehos-ledger#9, which its events' types carry.
+    assert {200, %{"events" => [%{"type" => "ledger.entries.recorded"}]}} = answer
   end
 
   # D-112's grant through an application, against EHOS itself: ledger's page exchanges the clerk's
@@ -376,7 +386,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
   # (test/ehos_web/grant_api_test.exs). A revocation needs no mail.
   @tag evidence: "D-112"
   test "a clerk grants and revokes an auditor through ledger's pages, under ledger's rule, and " <>
-         "each is recorded naming the rule",
+         "each is recorded, the revocation naming the rule",
        context do
     clerk = person(context, ["ledger.clerk"])
     auditor = person(context, ["ledger.auditor"])

@@ -8,7 +8,7 @@
 # Everything goes through the functions the console calls, as the platform's administrator, so each
 # is decided and recorded as it is there:
 #
-# - `"deploy"`, with `environment`, `image` and `manifests` (`ehos.manifest/v2`s, by application):
+# - `"deploy"`, with `environment`, `image` and `manifests` (by application, ledger's a v5):
 #   deploys the image once per manifest there, in an environment served by `shared`
 #   (environment.exs). Prints each deployment, the applications' ids and the environment's.
 # - `"person"`, with `email`, `roles` (role names), `environment_id` and `application_ids` (by
@@ -140,7 +140,9 @@ given = Map.new(binding())
           )
 
         "grants" ->
-          person = Accounts.get_person_by_email(given.email)
+          person =
+            Accounts.get_person_by_email(given.email) ||
+              raise "no person has the email the grants were asked of"
 
           Repo.all(
             from e in Event,
