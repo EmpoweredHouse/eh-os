@@ -279,6 +279,39 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
   end
 
+  # #730: a decision that did not decide leaves the promotion waiting, and the form open with what
+  # was written; a patch to the review's address would have closed it.
+  test "an approval that fails while the refusal's form is open keeps the form", c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion, refuse: true)
+
+    long = String.duplicate("a", 1025)
+    view |> form("#refuse-form", refusal: %{reason: long}) |> render_submit()
+    Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
+
+    render_click(view, "approve", %{"id" => promotion.id})
+
+    assert Repo.reload!(promotion).state == :requested
+    assert has_element?(view, "#flash-error", "cannot bind")
+    assert has_element?(view, "#refuse-form textarea", long)
+  end
+
+  # #730: and one whose review cannot be read afterwards says both, the decision's first, and
+  # leaves the refusal's address.
+  test "a decision on a promotion that cannot be read afterwards says so after its own error",
+       c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion, refuse: true)
+    Repo.delete!(promotion)
+
+    render_click(view, "approve", %{"id" => promotion.id})
+
+    assert_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+    assert has_element?(view, "#flash-error", ~r/\.\s+No such promotion/)
+    refute has_element?(view, "#promotion-review")
+    refute has_element?(view, "#refuse-form")
+  end
+
   test "four eyes keeps the developer from approving their own, and the owner refuses it", c do
     promotion = promoted(c, c.conn)
     bind_role(c.developer, "ehos.process_owner", {:application, promotion.application_id})
@@ -377,10 +410,16 @@ defmodule EhosWeb.PromotionsLiveTest do
   end
 
   test "a promotion that is not the application's is not reviewed", c do
-    view = reviewed(c, %{id: Ecto.UUID.generate()}, as: c.developer)
+    id = Ecto.UUID.generate()
+    view = reviewed(c, %{id: id}, as: c.developer)
 
     refute has_element?(view, "#promotion-review")
     assert render(view) =~ "No such promotion"
+
+    # #730: nor at its refusal's address, which it leaves.
+    render_patch(view, ~p"/applications/ledger/promotions?#{[promotion: id, refuse: true]}")
+    assert_patch(view, ~p"/applications/ledger/promotions?#{[promotion: id]}")
+    refute has_element?(view, "#refuse-form")
   end
 
   test "an application with no candidate says so", c do
