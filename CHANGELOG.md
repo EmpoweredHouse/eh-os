@@ -30,6 +30,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- A role can no longer be bound to a disabled person, in the console or through
+  `POST /api/v1/role-bindings`, which answers `not_found` as for an id no one has. A role bound
+  while they were disabled came into force when they were enabled again (#714).
 - A candidate's address no longer pushes its **Promote** button out of the table (#710).
 - A form whose capability is taken while it is open, an environment's resource or a resource's
   class, goes back to its page instead of being refused at each submit, and to the environments

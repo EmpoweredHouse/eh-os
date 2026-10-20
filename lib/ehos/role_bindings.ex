@@ -297,7 +297,7 @@ defmodule Ehos.RoleBindings do
     with true <- uuid?(id),
          %Principal{} = principal <- Repo.get(Principal, id) do
       case principal.kind do
-        :person -> {:ok, principal}
+        :person -> enabled(principal)
         :agent -> {:ok, Repo.get!(Agent, id)}
         # D-81: a workload holds only a people manager's agreement, never a role.
         :workload -> {:error, :unknown_principal}
@@ -307,6 +307,14 @@ defmodule Ehos.RoleBindings do
     else
       _ -> {:error, :unknown_principal}
     end
+  end
+
+  # #714: a disabled person holds nothing, and is bound nothing that would come into force once
+  # they are enabled again; refused as no one, with no refusal of its own.
+  defp enabled(%Principal{id: id} = principal) do
+    if Person.disabled?(Repo.get!(Person, id)),
+      do: {:error, :unknown_principal},
+      else: {:ok, principal}
   end
 
   defp role_capabilities("ehos." <> _ = role, binding_scope) do
