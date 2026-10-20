@@ -41,12 +41,11 @@
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
 /* The console's focus ring for a control drawn without the browser's outline: a summary, a bare
-   button. The canvas, then the accent, so it shows on any surface (#711). The outline stays,
-   transparent, for forced colours, where a shadow is not drawn and the outline is. */
+   button. The canvas, then the accent, so it shows on any surface (#711). outline-hidden keeps a
+   transparent outline for forced colours, where a shadow is not drawn and the outline is (#730). */
 @utility focus-ring {
   &:focus-visible {
-    outline: 2px solid transparent;
-    outline-offset: 2px;
+    @apply outline-hidden;
     box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent-ink);
   }
 }
