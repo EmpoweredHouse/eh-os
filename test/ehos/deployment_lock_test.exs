@@ -39,8 +39,8 @@ defmodule Ehos.DeploymentLockTest do
     suffix = binary_part(Ecto.UUID.generate(), 0, 8)
     name = "locked#{suffix}"
     environment_name = "locked-#{suffix}"
-    # Without a database, so that nothing but the application, its versions and its deployments
-    # is made.
+    # Without a database, so that nothing but the application, its versions and its deployments,
+    # with the graph documents one test keeps, is made.
     first = manifest(name, ["#{name}.flag_entry"])
     grown = manifest(name, ["#{name}.flag_entry", "#{name}.record_entry"])
 
@@ -79,6 +79,7 @@ defmodule Ehos.DeploymentLockTest do
       Ehos.Unboxed.run(fn ->
         {:ok, deployment} = Deployments.deploy(c.admin, c.environment, @image, c.first)
         :ok = Landscape.keep(deployment, %{documents: [kept], skipped: []})
+        assert [%GraphDocument{}] = Landscape.documents(deployment)
         deployment
       end)
 
