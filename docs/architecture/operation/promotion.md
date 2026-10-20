@@ -2,9 +2,9 @@
 
 <!-- generated: concept promotion -->
 
-**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/527), interim ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](../../evidence/stage-8.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)
+**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md), [D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)
 
 **Known gaps:** [G-16](../../ADR.md#g-16), [G-17](../../ADR.md#g-17)
 
@@ -57,11 +57,17 @@ recorded only on that request.
 
 ## Four eyes
 
-By default, neither the person who deployed the candidate nor the one who requested the promotion
-may approve it. A pipeline's deployment counts as the person it acted for
-([a deployment's own identity](deployment-identity.md)). An installation may turn this off where it
-is installed; each approval records whether four eyes was on, and whether the approver was the
-deployer or the requester.
+An installation may turn four eyes on where it is installed: then neither the person who deployed
+the candidate nor the one who requested the promotion may approve it. A new installation runs
+without it, so an installation of one person promotes on its own; an installation that had it
+keeps it through an upgrade or a reinstall, and where the chart cannot tell what an installation
+had, it is on ([D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
+A pipeline's deployment counts as the person it acted for
+([a deployment's own identity](deployment-identity.md)). Each approval records whether four eyes
+was on, and whether the approver was the deployer or the requester. A governance server that
+starts with four eyes changed records it in the audit record (`installation.four_eyes`, with what
+it was), and the Installation page says whether it holds and since when
+([#749](https://github.com/EmpoweredHouse/eh-os/issues/749)).
 
 Four eyes counts people, not who wrote the code: a run of a pipeline counts as the person who
 started it. A secret the candidate uses, set in its environment or its environment template by

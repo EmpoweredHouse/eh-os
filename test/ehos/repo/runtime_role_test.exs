@@ -47,6 +47,7 @@ defmodule Ehos.Repo.RuntimeRoleTest do
     expected = fn
       "audit_events" -> @append_only
       "schema_migrations" -> @read_only
+      "installed_versions" -> @read_only
       _table -> @writable
     end
 

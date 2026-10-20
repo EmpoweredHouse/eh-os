@@ -3,7 +3,8 @@
 An installation is one EHOS and everything it runs. This call says where it runs and what it uses,
 as the console's Installation page shows it, through the same function: what the installer said it
 is, each node's capacity and use now, and each environment's quota, what is requested against it,
-and what it and each of its applications use now
+and what it and each of its applications use now, and which EHOS runs, from which commit, and
+when it was installed
 ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)).
 `ehosctl installation` is built on it. Set by Stage 7's step 11
 ([#349](https://github.com/EmpoweredHouse/eh-os/issues/349)).
@@ -32,6 +33,12 @@ A refused read is recorded as `installation.read`; an allowed one is not.
     "size": "4 OCPUs, 24 GB",
     "console": "https://ehos.152-70-8-238.sslip.io"
   },
+  "ehos": {
+    "version": "0.13.0",
+    "commit": "db57a37e4f1c9a2b8d3e6f7a1b2c3d4e5f6a7b8c",
+    "installed_at": "2026-10-20T09:30:00.000000Z"
+  },
+  "four_eyes": {"on": false, "since": "2026-10-20T11:50:18.000000Z"},
   "quotas": "available",
   "usage": "available",
   "nodes": [
@@ -70,6 +77,16 @@ A refused read is recorded as `installation.read`; an allowed one is not.
   console's address. `name`, `provider`, `region` and `size` are each null when nothing was said:
   an installation made by hand says nothing. `size` is in the provider's own terms; a size left to
   the module's default is not said, and the nodes' capacity shows it.
+- **`ehos`** is the EHOS that answers: its `version`, the `commit` its image was built from (null
+  when the image did not say), and `installed_at`, when `bin/migrate` first ran that version and
+  commit on this installation, on the install or upgrade that brought it (null when it never did,
+  as outside a cluster). Each version and commit is recorded once: a pod that restarts records
+  nothing, and a version installed again after another keeps when it was first installed.
+- **`four_eyes`** says whether four eyes holds on promotions (`on`), as the chart set it
+  ([D-128](adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)),
+  and `since` when a starting server found it changed to that, recorded as
+  `installation.four_eyes` in the audit record (#749). `since` is null until a change is recorded:
+  the first start that records it says what it was then, not since when.
 - **CPU is in millicores and memory in bytes**, whole numbers, as Kubernetes counts them.
 - **A node** has its `capacity`, what it lets pods have of it (`allocatable`), and what it uses now
   (`used`).

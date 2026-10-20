@@ -42,12 +42,21 @@ defmodule EhosWeb.InstallationControllerTest do
 
     reading = c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200)
 
+    # #749: as the tests' configuration has it; the tests' server does not serve, so it records none.
+    assert reading["four_eyes"] == %{"on" => true, "since" => nil}
+
     assert reading["installation"] == %{
              "name" => nil,
              "provider" => nil,
              "region" => nil,
              "size" => nil,
              "console" => "https://ehos.test"
+           }
+
+    assert reading["ehos"] == %{
+             "version" => Ehos.Version.version(),
+             "commit" => nil,
+             "installed_at" => nil
            }
 
     assert %{"quotas" => "available", "usage" => "available"} = reading

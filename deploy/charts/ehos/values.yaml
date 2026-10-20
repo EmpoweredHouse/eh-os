@@ -184,11 +184,16 @@ governance:
       memory: 512Mi
       ephemeral-storage: 512Mi
   promotion:
-    # -- Four eyes on promotions to production (D-105): neither the candidate's deployer nor the
-    # promotion's requester may approve it. `false` lets them, for an installation of one person,
-    # and every such approval is recorded as a self-approval. Nothing in the console or EHOS's API
-    # changes it.
-    fourEyes: true
+    # -- (bool) Four eyes on promotions to production (D-105, D-128): `true` keeps the candidate's
+    # deployer and the promotion's requester from approving it, for an installation of several
+    # people. `false` lets them, and every such approval is recorded as a self-approval. Not given,
+    # an upgrade or a reinstall keeps what the installation had, recorded in the ConfigMap
+    # `ehos-governance-four-eyes` that an uninstall keeps; a new installation gets `false`; and where
+    # the chart cannot tell, `true`. Reading it back needs the cluster: a tool that renders without
+    # one (`helm template`, Argo CD) gets `true` unless it gives the value. Nothing in the console
+    # or EHOS's API changes it.
+    # @default -- not given: what the installation had; `false` for a new one, `true` without the cluster
+    fourEyes: null
   signIn:
     # -- How long a person's sign-in to an application lasts from the moment they signed in at EHOS,
     # however active (D-113): hours or days, such as `12h` or `30d`, at most `366d`. EHOS enforces it

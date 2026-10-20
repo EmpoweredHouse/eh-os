@@ -14,12 +14,16 @@ defmodule Ehos.Installation do
   unavailable and capacity and quotas are shown; when nothing can be listed, the description is.
   """
 
+  import Ecto.Query
+
   require Logger
 
   alias Ehos.Accounts.Scope
   alias Ehos.Cluster.Quantity
   alias Ehos.Environments
   alias Ehos.Installation.Cluster
+  alias Ehos.Installation.Installed
+  alias Ehos.Repo
 
   @environment_label Ehos.Cluster.environment_label()
   @application_label Ehos.Cluster.application_label()
@@ -48,6 +52,17 @@ defmodule Ehos.Installation do
           region: String.t() | nil,
           size: String.t() | nil,
           console: String.t()
+        }
+
+  @typedoc """
+  The EHOS that runs: its version, the commit it was built from (`nil` when its image did not say),
+  and when `bin/migrate` first ran that version and commit here (`nil` when it never did, as in
+  development).
+  """
+  @type ehos :: %{
+          version: String.t(),
+          commit: String.t() | nil,
+          installed_at: DateTime.t() | nil
         }
 
   @typedoc "CPU in millicores and memory in bytes."
@@ -84,6 +99,8 @@ defmodule Ehos.Installation do
   """
   @type t :: %{
           description: description(),
+          ehos: ehos(),
+          four_eyes: four_eyes(),
           nodes: [node_reading()] | nil,
           quotas: :available | :unavailable,
           usage: :available | :unavailable,
@@ -100,6 +117,62 @@ defmodule Ehos.Installation do
       {:ok, reading(lists())}
     end
   end
+
+  @typedoc "Whether four eyes holds on promotions, and since when (`Ehos.Promotions.setting/0`)."
+  @type four_eyes :: %{on: boolean(), since: DateTime.t() | nil}
+
+  @doc """
+  Whether four eyes holds on the installation's promotions as the chart set it (D-128), and since
+  when, as the audit record says (#749): part of the reading, and shown before it is read.
+  """
+  @spec four_eyes() :: four_eyes()
+  def four_eyes, do: Ehos.Promotions.setting()
+
+  @doc """
+  The EHOS that runs, and when it was installed here: when `record_installed/0` first recorded its
+  version and commit.
+  """
+  @spec ehos() :: ehos()
+  def ehos do
+    version = Ehos.Version.version()
+    commit = Ehos.Version.commit()
+
+    installed_at =
+      Installed
+      |> where([i], i.version == ^version)
+      |> same_commit(commit)
+      |> select([i], i.installed_at)
+      |> Repo.one()
+
+    %{version: version, commit: commit, installed_at: installed_at}
+  end
+
+  @doc """
+  Records that the EHOS that runs is installed, unless its version and commit were recorded before.
+  `bin/migrate` calls it after the migrations, each time a governance pod starts: the first pod of
+  an install or upgrade records it, and a pod that restarts, or an old one rescheduled while an
+  upgrade rolls out, records nothing. Pods that start together record it once. A version installed
+  again after another keeps when it was first installed.
+  """
+  @spec record_installed() :: {:ok, :recorded | :unchanged}
+  def record_installed do
+    version = Ehos.Version.version()
+    commit = Ehos.Version.commit()
+
+    # The unique index on both keeps one row each: of two pods starting together, one inserts.
+    case Repo.insert_all(
+           Installed,
+           [%{version: version, commit: commit, installed_at: DateTime.utc_now()}],
+           on_conflict: :nothing,
+           conflict_target: [:version, :commit]
+         ) do
+      {1, _rows} -> {:ok, :recorded}
+      {0, _rows} -> {:ok, :unchanged}
+    end
+  end
+
+  defp same_commit(query, nil), do: where(query, [i], is_nil(i.commit))
+  defp same_commit(query, commit), do: where(query, [i], i.commit == ^commit)
 
   @doc """
   What the chart said the installation is (`EHOS_INSTALLATION`), with the console's address.
@@ -239,6 +312,8 @@ defmodule Ehos.Installation do
 
     %{
       description: description(),
+      ehos: ehos(),
+      four_eyes: four_eyes(),
       nodes: nodes && nodes(nodes, node_metrics),
       quotas: if(quotas, do: :available, else: :unavailable),
       usage: if(node_metrics && pod_metrics, do: :available, else: :unavailable),

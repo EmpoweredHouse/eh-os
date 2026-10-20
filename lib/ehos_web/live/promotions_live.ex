@@ -35,6 +35,8 @@ defmodule EhosWeb.PromotionsLive do
   alias Ehos.Authority
   alias Ehos.Promotions
 
+  @no_such "No such promotion of this application."
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -52,7 +54,7 @@ defmodule EhosWeb.PromotionsLive do
       </.header>
 
       <.notice :if={not @overview.four_eyes} id="four-eyes-off">
-        This installation turned four eyes off: whoever deployed a candidate or asked for its
+        Four eyes is off on this installation: whoever deployed a candidate or asked for its
         promotion may approve it, and every such approval is recorded as a self-approval.
       </.notice>
 
@@ -149,7 +151,17 @@ defmodule EhosWeb.PromotionsLive do
             <.badge kind={kind(listed.promotion.state)}>{listed.promotion.state}</.badge>
           </:col>
           <:col :let={listed} label="Asked by">{listed.requested_by}</:col>
-          <:col :let={listed} label="Decided by">{listed.decided_by}</:col>
+          <:col :let={listed} label="Decided by">
+            {listed.decided_by}
+            <%!-- #750: an approval without a second person says so where it is listed. --%>
+            <.badge
+              :if={listed.promotion.self_approved}
+              id={"self-approved-#{listed.promotion.id}"}
+              kind={:neutral}
+            >
+              self-approved
+            </.badge>
+          </:col>
           <:col :let={listed} label="Reason">{listed.promotion.reason}</:col>
           <:col :let={listed} label="">
             <.link
@@ -229,6 +241,14 @@ defmodule EhosWeb.PromotionsLive do
       </.notice>
 
       <.notice
+        :if={@review.promotion.state == :approved and @review.promotion.self_approved}
+        id="self-approved"
+      >
+        Approved by whoever deployed the candidate or asked for its promotion, without a second
+        person: four eyes was off on this installation (D-128).
+      </.notice>
+
+      <.notice
         :if={@review.authority == "unchanged" and @review.promotion.state == :requested}
         id="authority-unchanged"
         data-state="requested"
@@ -276,13 +296,12 @@ defmodule EhosWeb.PromotionsLive do
         id="grants-changed"
         data-state={@review.promotion.state}
       >
-        <span :if={@review.promotion.state == :approved} data-tense="past">
-          These capabilities changed kind or who may use them, so what everyone bound to a role that
-          holds them in {@review.promotion.environment.name} may do changed:
-        </span>
-        <span :if={@review.promotion.state == :requested} data-tense="present">
-          These capabilities change kind or who may use them, so what everyone bound to a role that
-          holds them in {@review.promotion.environment.name} may do changes:
+        <span data-tense={tense(@review.promotion.state)}>
+          These capabilities {changes(@review.promotion.state, :plural)} kind or who may use them, so
+          what everyone bound to a role that holds them in {@review.promotion.environment.name} may do {changes(
+            @review.promotion.state,
+            :singular
+          )}:
         </span>
         <.redescribed changes={@review.described.grants_changed} />
       </.notice>
@@ -421,6 +440,14 @@ defmodule EhosWeb.PromotionsLive do
   defp kind(:refused), do: :error
   defp kind(_state), do: :neutral
 
+  # #705: the grants' sentence in its tense, past once approved, present while it waits.
+  defp tense(:approved), do: "past"
+  defp tense(:requested), do: "present"
+
+  defp changes(:approved, _number), do: "changed"
+  defp changes(:requested, :plural), do: "change"
+  defp changes(:requested, :singular), do: "changes"
+
   defp short("sha256:" <> hex), do: "sha256:" <> String.slice(hex, 0, 12)
   defp short(other), do: other
 
@@ -471,7 +498,8 @@ defmodule EhosWeb.PromotionsLive do
   end
 
   @impl true
-  # #710: a review just read, before the patch that drops `refuse`, is not read again.
+  # #710: a review just read, or just found unreadable (#730), before the patch that drops `refuse`,
+  # is not read again.
   def handle_params(%{"promotion" => id}, _uri, %{assigns: %{review_read: id}} = socket),
     do: {:noreply, assign(socket, review_read: nil, refusing?: false)}
 
@@ -497,23 +525,31 @@ defmodule EhosWeb.PromotionsLive do
           )
 
         if Map.has_key?(params, "refuse") and not refusing?,
-          do:
-            {:noreply,
-             socket
-             |> assign(:review_read, id)
-             |> push_patch(to: review_path(application, id))},
+          do: {:noreply, to_review(socket, id)},
           else: {:noreply, socket}
 
+      # #730: nothing of a review that cannot be read stays, nor `refuse` in its address.
       _other ->
-        {:noreply,
-         socket
-         |> assign(review: nil, refusing?: false)
-         |> put_flash(:error, "No such promotion of this application.")}
+        socket =
+          socket
+          |> assign(review: nil, replacing: nil, reason_form: reason_form(), refusing?: false)
+          |> put_flash(:error, @no_such)
+
+        if Map.has_key?(params, "refuse"),
+          do: {:noreply, to_review(socket, id)},
+          else: {:noreply, socket}
     end
   end
 
   def handle_params(_params, _uri, socket),
     do: {:noreply, assign(socket, review: nil, replacing: nil, refusing?: false)}
+
+  # The review's own address, which the patch does not read again.
+  defp to_review(socket, id) do
+    socket
+    |> assign(:review_read, id)
+    |> push_patch(to: review_path(socket.assigns.application, id))
+  end
 
   defp refusable?(review), do: review.promotion.state == :requested and review.approve?
 
@@ -559,15 +595,14 @@ defmodule EhosWeb.PromotionsLive do
     case Promotions.approve(socket.assigns.current_scope, id) do
       {:ok, promotion} ->
         {:noreply,
-         socket
-         |> put_flash(
-           :info,
-           "Approved: the production deployment is #{promotion.deployment.state}."
-         )
-         |> reviewed(id)}
+         reviewed(
+           socket,
+           id,
+           {:info, "Approved: the production deployment is #{promotion.deployment.state}."}
+         )}
 
       {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, said(reason)) |> reviewed(id)}
+        {:noreply, reviewed(socket, id, {:error, reason})}
     end
   end
 
@@ -596,8 +631,8 @@ defmodule EhosWeb.PromotionsLive do
 
   def handle_event("withdraw", %{"id" => id}, socket) when is_binary(id) do
     case Promotions.withdraw(socket.assigns.current_scope, id) do
-      {:ok, _withdrawn} -> {:noreply, socket |> put_flash(:info, "Withdrawn.") |> reviewed(id)}
-      {:error, reason} -> {:noreply, socket |> put_flash(:error, said(reason)) |> reviewed(id)}
+      {:ok, _withdrawn} -> {:noreply, reviewed(socket, id, {:info, "Withdrawn."})}
+      {:error, reason} -> {:noreply, reviewed(socket, id, {:error, reason})}
     end
   end
 
@@ -613,7 +648,10 @@ defmodule EhosWeb.PromotionsLive do
   defp back_to_review(socket, id),
     do: socket |> load() |> push_patch(to: review_path(socket.assigns.application, id))
 
-  defp reviewed(socket, id) do
+  # After a decision, what it said and its review read again. One that did not decide leaves the
+  # promotion waiting, so a refusal's form open on it stays, with what was written and at its
+  # address (#730).
+  defp reviewed(socket, id, said) do
     %{current_scope: scope, application: application} = socket.assigns
 
     review =
@@ -622,22 +660,41 @@ defmodule EhosWeb.PromotionsLive do
         {:error, _reason} -> nil
       end
 
+    # The form stays only on the promotion it was opened on, by the id read rather than the one
+    # sent, whatever its case; a crafted decision on another does not carry it there.
+    refusing? =
+      socket.assigns.refusing? and review != nil and
+        match?(%{promotion: %{id: open}} when open == review.promotion.id, socket.assigns.review) and
+        refusable?(review)
+
     socket
-    |> left_refusal(id, review)
-    |> assign(review: review, reason_form: reason_form(), replacing: nil, refusing?: false)
+    |> told(said, review)
+    |> left_refusal(id, refusing?)
+    |> assign(review: review, replacing: nil, refusing?: refusing?)
     |> load()
   end
 
-  # #711: a decision that lands while the refusal's form is open closes it, and its address with
-  # it; the review just read is not read again by the patch, and one that could not be read is,
-  # to say so.
-  defp left_refusal(%{assigns: %{refusing?: true, application: application}} = socket, id, review) do
-    socket
-    |> assign(:review_read, if(review, do: id))
-    |> push_patch(to: review_path(application, id))
-  end
+  # #730: a review that cannot be read says so after what the decision said, not in its place,
+  # unless the decision found no such promotion either.
+  defp told(socket, {:error, :not_found}, _review),
+    do: put_flash(socket, :error, said(:not_found))
 
-  defp left_refusal(socket, _id, _review), do: socket
+  defp told(socket, {:error, reason}, nil),
+    do: put_flash(socket, :error, said(reason) <> " " <> @no_such)
+
+  defp told(socket, {:error, reason}, _review), do: put_flash(socket, :error, said(reason))
+
+  defp told(socket, {:info, message}, nil),
+    do: socket |> put_flash(:info, message) |> put_flash(:error, @no_such)
+
+  defp told(socket, {:info, message}, _review), do: put_flash(socket, :info, message)
+
+  # #711: a decision that closes the refusal's open form closes its address with it; the review,
+  # just read or found unreadable, is not read again by the patch.
+  defp left_refusal(%{assigns: %{refusing?: true}} = socket, id, false),
+    do: socket |> assign(:reason_form, reason_form()) |> to_review(id)
+
+  defp left_refusal(socket, _id, _refusing?), do: socket
 
   # The promotion of the candidate waiting there, which its row links instead of a new request.
   defp waiting_for(overview, candidate_id, environment_id) do

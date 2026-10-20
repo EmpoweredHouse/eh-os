@@ -523,14 +523,23 @@ defmodule Ehos.RoleBindingsTest do
       assert {:ok, _} = RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform)
     end
 
-    test "of a disabled owner is bound nothing", c do
+    # #726: as its owner, it holds nothing, and is refused as no one.
+    test "of a disabled owner is refused as no one, and nothing is bound", c do
       owner = person_fixture()
       bind_role(owner, "ehos.platform_operator")
       {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "operator")
       {:ok, _} = Accounts.disable_person(c.admin, owner)
 
       assert RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform) ==
-               {:error, :beyond_owner}
+               {:error, :unknown_principal}
+
+      refute Repo.get_by(RoleBinding, principal_id: agent.id)
+
+      assert %Event{outcome: :refused, reason: "unknown_principal"} =
+               Repo.one!(
+                 from e in Event,
+                   where: e.action == "role_binding.bind" and e.subject_id == ^agent.id
+               )
     end
 
     test "of a disabled owner is bound no application role either", c do
@@ -540,7 +549,8 @@ defmodule Ehos.RoleBindingsTest do
       {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "month-closer")
       {:ok, _} = Accounts.disable_person(c.admin, owner)
 
-      assert RoleBindings.bind(c.admin, agent.id, @viewer, staging) == {:error, :beyond_owner}
+      assert RoleBindings.bind(c.admin, agent.id, @viewer, staging) ==
+               {:error, :unknown_principal}
     end
 
     test "is bound a platform role in one environment only where its owner holds it", c do
@@ -750,7 +760,7 @@ defmodule Ehos.RoleBindingsTest do
       assert RoleBindings.held_roles(Scope.for_person(person_fixture()), grace.id) == []
     end
 
-    test "principal_option/2 offers a person not disabled or an agent, and no one else", c do
+    test "principal_option/2 offers a person not disabled or their agent, and no one else", c do
       grace = person_fixture()
 
       assert %{id: id, kind: :person, label: label} =
@@ -765,6 +775,8 @@ defmodule Ehos.RoleBindingsTest do
 
       {:ok, _} = Accounts.disable_person(c.admin, grace)
       assert RoleBindings.principal_option(c.admin, grace.id) == nil
+      # #726: nor their agent, which holds only what they hold.
+      assert RoleBindings.principal_option(c.admin, agent.id) == nil
       assert RoleBindings.principal_option(c.admin, Ecto.UUID.generate()) == nil
 
       # Someone who manages no binding is offered no one.
@@ -929,6 +941,21 @@ defmodule Ehos.RoleBindingsTest do
       assert {app, staging} == {c.app, c.staging}
       assert {"the whole platform", :platform} in RoleBindings.scope_options(c.admin)
       assert RoleBindings.principal_options(Scope.for_person(person_fixture())) == []
+    end
+
+    # #726: an agent of a disabled owner is offered as its owner is: not at all.
+    test "offers no agent of a disabled owner, nor the owner", c do
+      grace = person_fixture()
+      {:ok, agent} = Agents.create_agent(Scope.for_person(grace), "closer")
+      offered = fn -> Enum.map(RoleBindings.principal_options(c.admin), &elem(&1, 1)) end
+
+      assert grace.id in offered.() and agent.id in offered.()
+
+      {:ok, _} = Accounts.disable_person(c.admin, grace)
+      refute grace.id in offered.() or agent.id in offered.()
+
+      {:ok, principals} = RoleBindings.principals(c.admin)
+      refute Enum.any?(principals, &(&1.id in [grace.id, agent.id]))
     end
   end
 end

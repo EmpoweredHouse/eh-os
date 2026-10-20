@@ -15,6 +15,8 @@ exclude = [
   # And the applications Stage 6 makes from the template.
   "^https://github\\.com/EmpoweredHouse/ehos_taxvision",
   "^https://github\\.com/EmpoweredHouse/ehos_rehmed",
+  # And the application Stage 8's closing test ran with, made from the template in its step 6.
+  "^https://github\\.com/EmpoweredHouse/tryout",
 ]
 exclude_path = ["(^|/)(deps|_build|cover|node_modules)/"]
 include_fragments = "anchor-only"

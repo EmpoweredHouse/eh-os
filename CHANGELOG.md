@@ -20,6 +20,15 @@ GitHub (`docs/releases.md`).
   (`mail_required`) and a disabled person, and record `role_binding.grant` and
   `role_binding.revoke` with the person, the workload and the rule. The sign-in link goes only by
   mail, naming the person who granted (#744).
+- The console's Installation page, now first in its navigation, and `GET /api/v1/installation`
+  say which version of EHOS runs, the commit its image was built from, and when it was installed:
+  `bin/migrate` records a version and commit the first time an install or upgrade runs them
+  ([installation-api.md](docs/installation-api.md)).
+- An application's promotions page marks an approval made without a second person as
+  `self-approved`, in its list and in its review (#750).
+- A governance server that starts with four eyes on promotions changed by the chart records it in
+  the audit record as `installation.four_eyes`, with what it was; the Installation page and
+  `GET /api/v1/installation` (`four_eyes`: `on`, `since`) say whether it holds and since when (#749).
 - An application's workload can exchange the credential its sign-in got for a person for one
   addressed to EHOS, at `POST /oauth/token` (RFC 8693 token exchange, D-112,
   [grants-api.md](docs/grants-api.md)). It is issued only to the workload's own client, for a
@@ -32,6 +41,22 @@ GitHub (`docs/releases.md`).
   installation's own, behind a floating IP that outlives it, with the credentials of a
   `clouds.yaml` entry. `ehosctl server up --provider ovh` makes it, from `ehosctl` 0.19.0. No
   OVHcloud account has run it yet.
+
+### Changed
+
+- **Breaking:** four eyes on promotions is off unless an installation turns it on (D-128): whoever
+  deployed a candidate or asked for its promotion may approve it, and the approval is recorded as a
+  self-approval. A new installation turns it on with `governance.promotion.fourEyes: true`
+  (`ehosctl install --four-eyes`). An upgrade or a reinstall that does not give the value keeps
+  what the installation had, which the chart records in the ConfigMap `ehos-governance-four-eyes`,
+  kept by an uninstall, so an installation made before keeps its four eyes. Where the chart cannot
+  tell, as with a tool that renders it without the cluster (`helm template`, Argo CD), four eyes
+  is on unless the value says `false`.
+
+- An agent whose owner is disabled is no longer offered for a role binding, on the Bindings page or
+  in `GET /api/v1/role-bindings/principals`, and binding one is refused as naming no one (404
+  `not_found` in the API) rather than as more than its owner holds, as for a disabled person
+  (#726).
 
 ### Security
 
@@ -51,6 +76,15 @@ GitHub (`docs/releases.md`).
   the console's address fails rather than answering 503, and during the upgrade itself for the
   minute until the new governance pod is ready. An installation made before this release is
   upgraded with an `ehosctl` that hands the console's certificate over to the chart first.
+
+### Fixed
+
+- `mix ehos.server.check` writes Oracle's API key from the `OCI_*` variables only for a check on
+  Oracle, a run with `--provider oci` or a `down` of an installation recorded there, and the
+  Server check workflow hands those secrets only to a check on Oracle (#740).
+- An application's **deployments from CI** page opens its **Trust a repository** form by the right
+  to set a trust held when the form is opened, not when the list was last shown: someone who lost
+  it meanwhile stays on the list, and someone who gained it gets the form (#708).
 
 ## [0.13.0] - 2026-10-20
 

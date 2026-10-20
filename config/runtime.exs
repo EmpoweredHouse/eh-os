@@ -80,7 +80,7 @@ end
 config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
 # D-98: how long ephemeral environments live and how many there may be.
 config :ehos, Ehos.Environments.Ephemeral, Ehos.Environments.Ephemeral.from_env!(env)
-# D-105: four eyes on promotions, on unless the chart turns it off.
+# D-105, D-128: four eyes on promotions, off unless the chart turns it on.
 config :ehos, Ehos.Promotions, Ehos.Promotions.from_env!(env)
 # D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
 config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(env)

@@ -43,6 +43,8 @@ defmodule EhosWeb.InstallationLiveTest do
     refute has_element?(view, "#nodes.hidden")
     refute has_element?(view, "#installation-applications_empty:only-child")
     assert has_element?(view, "#installation-console", "https://ehos.test")
+    # #749: four eyes as the tests' configuration has it.
+    assert has_element?(view, "#installation-four-eyes[data-four-eyes=true]", "on")
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
     assert has_element?(view, "#node_k3d-ehos-server-0_memory", "4.5 GiB of 7.7 GiB")
 
@@ -60,6 +62,32 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#application_#{production.name}_ledger_cpu", "8m CPU")
     refute has_element?(view, "#usage-unavailable")
     refute has_element?(view, "#cluster-unavailable")
+  end
+
+  test "says which EHOS runs, from which commit, and when it was installed", %{conn: conn} do
+    stub!(%{nodes: [], node_metrics: [], quotas: [], pod_metrics: []})
+
+    {:ok, view, _html} = live(conn, ~p"/installation")
+    render_async(view)
+
+    assert has_element?(view, "#installation-version", Ehos.Version.version())
+    # The suite's build says no commit, and nothing recorded its installation.
+    assert has_element?(view, "#installation-commit", "not said")
+    assert has_element?(view, "#installation-installed-at", "not recorded")
+
+    Ehos.Repo.insert!(%Ehos.Installation.Installed{
+      version: Ehos.Version.version(),
+      installed_at: ~U[2026-10-20 09:30:00.000000Z]
+    })
+
+    {:ok, view, _html} = live(conn, ~p"/installation")
+    render_async(view)
+
+    assert has_element?(
+             view,
+             "time#installation-installed-at[datetime='2026-10-20T09:30:00.000000Z']",
+             "2026-10-20 09:30 UTC"
+           )
   end
 
   test "renders without waiting for the cluster, which it reads once connected", %{conn: conn} do

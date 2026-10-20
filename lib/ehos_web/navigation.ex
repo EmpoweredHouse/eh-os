@@ -81,6 +81,14 @@ defmodule EhosWeb.Navigation do
 
   defp pages do
     [
+      # D-82, D-90: first, for those who run the platform: which EHOS runs where, and what it uses.
+      {EhosWeb.InstallationLive,
+       %{
+         id: "nav-installation",
+         label: "Installation",
+         to: ~p"/installation",
+         icon: "hero-cpu-chip"
+       }},
       {EhosWeb.PeopleLive,
        %{id: "nav-people", label: "People", to: ~p"/people", icon: "hero-users"}},
       {EhosWeb.ApplicationsLive,
@@ -101,7 +109,7 @@ defmodule EhosWeb.Navigation do
          to: ~p"/promotions",
          icon: "hero-arrow-up-circle"
        }},
-      # D-82: those who run the platform see its environments; creating one needs more.
+      # D-82: they see its environments too; creating one needs more.
       {EhosWeb.EnvironmentsLive,
        %{
          id: "nav-environments",
@@ -126,14 +134,6 @@ defmodule EhosWeb.Navigation do
          label: "Resources",
          to: ~p"/resources",
          icon: "hero-circle-stack"
-       }},
-      # D-82, D-90: and where it all runs, and what it uses.
-      {EhosWeb.InstallationLive,
-       %{
-         id: "nav-installation",
-         label: "Installation",
-         to: ~p"/installation",
-         icon: "hero-cpu-chip"
        }},
       {EhosWeb.BindingsLive,
        %{id: "nav-bindings", label: "Bindings", to: ~p"/bindings", icon: "hero-link"}},

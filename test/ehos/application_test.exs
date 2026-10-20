@@ -21,6 +21,13 @@ defmodule Ehos.ApplicationTest do
       refute Ehos.Operator in children
     end
 
+    # #749: a server that serves records its four eyes as it starts; a node that does not, none.
+    test "a server that serves records its four eyes; one that does not, none" do
+      assert [{Task, recorder}] = Application.four_eyes_recorded(true)
+      assert recorder == (&Ehos.Promotions.record_at_start/0)
+      assert Application.four_eyes_recorded(false) == []
+    end
+
     test "the operator starts only its own tree: no database, no endpoint" do
       assert modules(Application.children(:operator)) == [Ehos.Operator]
     end
