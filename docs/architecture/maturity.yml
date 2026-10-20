@@ -190,7 +190,7 @@ concepts:
     area: authority
     title: Credentials and the keys that sign them
     badge: built
-    records: [D-24, D-33, D-34, D-43, D-44, D-104]
+    records: [D-24, D-33, D-34, D-43, D-44, D-104, D-112]
     stages: [4]
   application-sign-in:
     area: authority
