@@ -8,6 +8,7 @@ defmodule Ehos.Landscape.KeepingTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Mox
 
@@ -24,7 +25,6 @@ defmodule Ehos.Landscape.KeepingTest do
   @v1 "test/support/fixtures/manifests/ledger.json"
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
-  @fixtures Path.join(Mix.Project.deps_paths()[:eh_os_contract_graph], "test/fixtures")
 
   setup :verify_on_exit!
 
@@ -45,10 +45,6 @@ defmodule Ehos.Landscape.KeepingTest do
     %{admin: admin, target: target}
   end
 
-  defp ledger, do: @fixtures |> Path.join("domain.ledger.json") |> File.read!()
-  defp of_version(n), do: ledger() |> Jason.decode!() |> version(n) |> Jason.encode!()
-  defp version(document, n), do: Map.put(document, "schema", "eh_os_contract.graph.v#{n}")
-
   defp deploy(c, documents),
     do: Deployments.deploy(c.admin, c.target, @image, File.read!(@v2), documents: documents)
 
@@ -63,10 +59,10 @@ defmodule Ehos.Landscape.KeepingTest do
 
   describe "a deployment that brings graph documents" do
     test "keeps each once for its application, by EHOS's digest, however often deployed", c do
-      {:ok, kept} = Document.read("ledger", ledger())
+      {:ok, kept} = Document.read("ledger", ledger_graph())
 
-      assert {:ok, first} = deploy(c, [ledger()])
-      assert {:ok, second} = deploy(c, [ledger()])
+      assert {:ok, first} = deploy(c, [ledger_graph()])
+      assert {:ok, second} = deploy(c, [ledger_graph()])
 
       assert [%GraphDocument{} = document] = Repo.all(GraphDocument)
       assert document.digest == kept.digest
@@ -88,7 +84,12 @@ defmodule Ehos.Landscape.KeepingTest do
     end
 
     test "of another version keeps none of them, and names the number once", c do
-      assert {:ok, deployment} = deploy(c, [of_version(2), of_version(2), of_version(3)])
+      assert {:ok, deployment} =
+               deploy(c, [
+                 ledger_graph_of_version(2),
+                 ledger_graph_of_version(2),
+                 ledger_graph_of_version(3)
+               ])
 
       assert Landscape.documents(deployment) == []
       assert Repo.reload!(deployment).graph_skipped_versions == [2, 3]
@@ -96,7 +97,7 @@ defmodule Ehos.Landscape.KeepingTest do
     end
 
     test "of a domain in version 1 and version 2 keeps the first and names the second", c do
-      assert {:ok, deployment} = deploy(c, [of_version(2), ledger()])
+      assert {:ok, deployment} = deploy(c, [ledger_graph_of_version(2), ledger_graph()])
 
       assert [%GraphDocument{domain: "ledger"}] = Landscape.documents(deployment)
       assert Repo.reload!(deployment).graph_skipped_versions == [2]
@@ -105,7 +106,7 @@ defmodule Ehos.Landscape.KeepingTest do
 
   describe "a deployment refused for its graph documents keeps neither, and is recorded" do
     test "for a second document of version 1 for one domain", c do
-      assert {:error, [reason]} = deploy(c, [ledger(), ledger()])
+      assert {:error, [reason]} = deploy(c, [ledger_graph(), ledger_graph()])
       assert reason =~ ~s(2 graph documents of version 1 describe the domain "ledger")
 
       assert [%Event{reason: "invalid", details: %{"refusals" => [^reason]}}] = refused()
@@ -113,7 +114,9 @@ defmodule Ehos.Landscape.KeepingTest do
     end
 
     test "for more documents than a deployment carries, skipped ones counted", c do
-      documents = [ledger() | List.duplicate(of_version(2), Landscape.max_documents())]
+      documents = [
+        ledger_graph() | List.duplicate(ledger_graph_of_version(2), Landscape.max_documents())
+      ]
 
       assert {:error, [reason]} = deploy(c, documents)
       assert reason =~ "at most #{Landscape.max_documents()}"
@@ -123,9 +126,12 @@ defmodule Ehos.Landscape.KeepingTest do
     end
 
     test "for a document of version 2 that holds a NUL", c do
-      nul = ledger() |> Jason.decode!() |> version(2) |> Map.put("name", "a\u0000b")
+      nul =
+        ledger_graph(fn document ->
+          Map.merge(document, %{"schema" => "eh_os_contract.graph.v2", "name" => "a\u0000b"})
+        end)
 
-      assert {:error, [reason]} = deploy(c, [ledger(), Jason.encode!(nul)])
+      assert {:error, [reason]} = deploy(c, [ledger_graph(), nul])
       assert reason =~ "graph document 2: "
       assert reason =~ "NUL"
 
@@ -134,9 +140,9 @@ defmodule Ehos.Landscape.KeepingTest do
     end
 
     test "for a document that publishes under another application's name", c do
-      taxvision = @fixtures |> Path.join("domain.taxvision.json") |> File.read!()
+      taxvision = graph_fixture("taxvision")
 
-      assert {:error, [_ | _] = reasons} = deploy(c, [ledger(), taxvision])
+      assert {:error, [_ | _] = reasons} = deploy(c, [ledger_graph(), taxvision])
       assert Enum.all?(reasons, &String.starts_with?(&1, "graph document 2: "))
 
       assert [%Event{details: %{"refusals" => ^reasons}}] = refused()

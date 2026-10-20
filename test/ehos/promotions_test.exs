@@ -7,6 +7,7 @@ defmodule Ehos.PromotionsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Mox
 
@@ -132,17 +133,7 @@ defmodule Ehos.PromotionsTest do
   end
 
   # D-123: ledger's domain graph document, and one of a version EHOS does not read.
-  defp graph_documents do
-    ledger =
-      Mix.Project.deps_paths()[:eh_os_contract_graph]
-      |> Path.join("test/fixtures/domain.ledger.json")
-      |> File.read!()
-
-    [
-      ledger,
-      ledger |> Jason.decode!() |> Map.put("schema", "eh_os_contract.graph.v2") |> Jason.encode!()
-    ]
-  end
+  defp graph_documents, do: [ledger_graph(), ledger_graph_of_version(2)]
 
   defp request(c, scope \\ nil, candidate \\ nil, environment \\ nil),
     do:

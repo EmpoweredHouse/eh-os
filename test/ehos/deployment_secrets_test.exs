@@ -7,6 +7,7 @@ defmodule Ehos.DeploymentSecretsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Mox
 
@@ -320,12 +321,6 @@ defmodule Ehos.DeploymentSecretsTest do
 
     test "names the graph documents and skipped versions of the deployment it replaces (D-123)",
          c do
-      ledger =
-        Mix.Project.deps_paths()[:eh_os_contract_graph]
-        |> Path.join("test/fixtures/domain.ledger.json")
-        |> File.read!()
-
-      v2 = ledger |> Jason.decode!() |> Map.put("schema", "eh_os_contract.graph.v2")
       :ok = set(c, {:environment, c.target.name}, "smtp_password")
 
       {:ok, first} =
@@ -334,7 +329,7 @@ defmodule Ehos.DeploymentSecretsTest do
           c.target,
           @image,
           Jason.encode!(declaring([%{"name" => "smtp_password"}])),
-          documents: [ledger, Jason.encode!(v2)]
+          documents: [ledger_graph(), ledger_graph_of_version(2)]
         )
 
       assert_received {:deployment, _first}
