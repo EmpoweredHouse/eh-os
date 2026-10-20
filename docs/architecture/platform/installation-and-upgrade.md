@@ -54,12 +54,13 @@ can tell an upgrade from a reinstall, and refuse a reinstall of the same version
 
 On Oracle Cloud, AWS or Google Cloud
 ([D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md)),
-and on a developer's laptop as a local cluster.
+OVHcloud's Public Cloud ([D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), proposed), and on a developer's laptop as a local
+cluster.
 
 What runs today departs from this in places:
 
-- Only Oracle Cloud has made a real server. The AWS and Google Cloud modules are checked, but no
-  account has run them.
+- Only Oracle Cloud has made a real server. The AWS, Google Cloud and OVHcloud modules are
+  checked, but no account has run them.
 - The installation's state is kept on the installation administrator's workstation, encrypted, and
   is not shared
   ([D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
