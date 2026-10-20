@@ -27,6 +27,11 @@ GitHub (`docs/releases.md`).
   many and where. Each has a page of their bindings by where they hold, where each is unbound.
   **Bind roles** asks where first, then lists the roles that can be bound there to choose any
   number of. Each role is its own binding, and a refusal names its role (#703).
+- The PostgreSQL instance `trial`, where candidates' databases live, runs with `shared_buffers` at
+  64 MB, a quarter of its 256 Mi limit, instead of PostgreSQL's 128 MB: three candidates at once
+  used 178 Mi of it on a server, so the installation's six would have come close to the limit.
+  An upgrade restarts `trial` once, and each candidate loses its database for that while. Each
+  instance in `dataResources.postgres` takes `parameters`, PostgreSQL's settings for it (#524).
 
 ### Fixed
 

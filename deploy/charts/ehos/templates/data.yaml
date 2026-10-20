@@ -70,6 +70,12 @@ spec:
       - host all apps_owner all reject
       - hostssl apps all all scram-sha-256
       - host all all all reject
+    {{- with .parameters }}
+    parameters:
+      {{- range $name, $value := . }}
+      {{ $name }}: {{ $value | toString | quote }}
+      {{- end }}
+    {{- end }}
   storage:
     size: {{ .storageSize }}
     {{- with .storageClass }}

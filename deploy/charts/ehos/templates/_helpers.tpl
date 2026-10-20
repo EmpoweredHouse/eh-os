@@ -462,7 +462,8 @@ ehos-data
 
 {{/*
 The managed PostgreSQL instances, checked, as a JSON list: each with its name, the major version
-its image runs, and what its Cluster needs. `dataResources` arrived in 0.3.0; under
+its image runs, and what its Cluster needs, its PostgreSQL settings (`parameters`) among them.
+`dataResources` arrived in 0.3.0; under
 `helm upgrade --reuse-values` from before it the list is empty, so nothing is installed and an
 environment has nothing to bind a database to, which refuses a deployment that needs one (FM-28).
 */}}
@@ -487,6 +488,10 @@ environment has nothing to bind a database to, which refuses a deployment that n
 {{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) -}}
 {{- fail (printf "dataResources.postgres %s: imageName must be pinned by digest (D-54)" $name) -}}
 {{- end -}}
+{{- $parameters := .parameters | default dict -}}
+{{- if not (kindIs "map" $parameters) -}}
+{{- fail (printf "dataResources.postgres %s: parameters must be a map of PostgreSQL's settings, such as shared_buffers: 64MB" $name) -}}
+{{- end -}}
 {{- $instances = append $instances (dict
       "name" $name
       "version" (int $version)
@@ -494,7 +499,8 @@ environment has nothing to bind a database to, which refuses a deployment that n
       "instances" (.instances | default 1)
       "storageSize" (required (printf "dataResources.postgres %s: storageSize is required" $name) .storageSize)
       "storageClass" (.storageClass | default "")
-      "resources" (.resources | default dict)) -}}
+      "resources" (.resources | default dict)
+      "parameters" $parameters) -}}
 {{- end -}}
 {{- toJson $instances -}}
 {{- end -}}
