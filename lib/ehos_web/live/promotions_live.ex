@@ -507,11 +507,7 @@ defmodule EhosWeb.PromotionsLive do
           )
 
         if Map.has_key?(params, "refuse") and not refusing?,
-          do:
-            {:noreply,
-             socket
-             |> assign(:review_read, id)
-             |> push_patch(to: review_path(application, id))},
+          do: {:noreply, to_review(socket, id)},
           else: {:noreply, socket}
 
       # #730: nothing of a review that cannot be read stays, nor `refuse` in its address.
@@ -522,13 +518,16 @@ defmodule EhosWeb.PromotionsLive do
           |> put_flash(:error, @no_such)
 
         if Map.has_key?(params, "refuse"),
-          do:
-            {:noreply,
-             socket
-             |> assign(:review_read, id)
-             |> push_patch(to: review_path(application, id))},
+          do: {:noreply, to_review(socket, id)},
           else: {:noreply, socket}
     end
+  end
+
+  # The review's own address, which the patch does not read again.
+  defp to_review(socket, id) do
+    socket
+    |> assign(:review_read, id)
+    |> push_patch(to: review_path(socket.assigns.application, id))
   end
 
   def handle_params(_params, _uri, socket),
@@ -673,11 +672,8 @@ defmodule EhosWeb.PromotionsLive do
 
   # #711: a decision that closes the refusal's open form closes its address with it; the review,
   # just read or found unreadable, is not read again by the patch.
-  defp left_refusal(%{assigns: %{refusing?: true, application: application}} = socket, id, false) do
-    socket
-    |> assign(review_read: id, reason_form: reason_form())
-    |> push_patch(to: review_path(application, id))
-  end
+  defp left_refusal(%{assigns: %{refusing?: true}} = socket, id, false),
+    do: socket |> assign(:reason_form, reason_form()) |> to_review(id)
 
   defp left_refusal(socket, _id, _refusing?), do: socket
 

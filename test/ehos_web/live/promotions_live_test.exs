@@ -294,6 +294,12 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert Repo.reload!(promotion).state == :requested
     assert has_element?(view, "#flash-error", "cannot bind")
     assert has_element?(view, "#refuse-form textarea", long)
+
+    # A withdrawal by someone who may not withdraw it, likewise.
+    render_click(view, "withdraw", %{"id" => promotion.id})
+
+    assert Repo.reload!(promotion).state == :requested
+    assert has_element?(view, "#refuse-form textarea", long)
   end
 
   # #730: a crafted decision on another promotion, which leaves it waiting, does not carry the
@@ -552,6 +558,11 @@ defmodule EhosWeb.PromotionsLiveTest do
     view |> element("#replacing-review-#{theirs.id}") |> render_click()
     assert has_element?(view, "#promotion-review")
     assert has_element?(view, "#replace-request")
+
+    # #730: a review that cannot be read takes the notice with it.
+    render_patch(view, ~p"/applications/ledger/promotions?#{[promotion: Ecto.UUID.generate()]}")
+    refute has_element?(view, "#replace-request")
+    view |> element("#promote-#{next.id}-#{c.production.name}") |> render_click()
 
     view |> element("#replace") |> render_click()
 
