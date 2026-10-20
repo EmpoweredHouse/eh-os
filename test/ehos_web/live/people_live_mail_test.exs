@@ -99,14 +99,16 @@ defmodule EhosWeb.PeopleLiveMailTest do
       {:ok, _person, _token} = Accounts.invite_person(other.email)
       {:ok, bindings, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings?new")
 
-      # The role picker sends its choice with the form's change (D-86).
+      # Where first, then the roles there (#703).
       bindings
-      |> element("#bind-form")
-      |> render_change(%{binding: %{role_key: "ehos.platform_operator"}})
+      |> form("#bind-form", binding: %{principal_id: other.id, scope: "platform"})
+      |> render_change()
 
       html =
         bindings
-        |> form("#bind-form", binding: %{principal_id: other.id, scope: "platform"})
+        |> form("#bind-form",
+          binding: %{principal_id: other.id, scope: "platform", roles: ["ehos.platform_operator"]}
+        )
         |> render_submit()
 
       assert html =~ "earlier sign-in link no longer works"
@@ -160,11 +162,13 @@ defmodule EhosWeb.PeopleLiveMailTest do
       view |> element("#new-binding") |> render_click()
 
       view
-      |> element("#bind-form")
-      |> render_change(%{binding: %{role_key: "ehos.platform_operator"}})
+      |> form("#bind-form", binding: %{principal_id: person.id, scope: "platform"})
+      |> render_change()
 
       view
-      |> form("#bind-form", binding: %{principal_id: person.id, scope: "platform"})
+      |> form("#bind-form",
+        binding: %{principal_id: person.id, scope: "platform", roles: ["ehos.platform_operator"]}
+      )
       |> render_submit()
     end
 
