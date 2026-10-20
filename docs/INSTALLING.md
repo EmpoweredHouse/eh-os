@@ -90,8 +90,8 @@ twice each:
 `WAW1` and the others the project offers); on Oracle it is the profile's. `up` records
 where it made the server, the provider, the account and the region, and refuses another on every
 later command: another would make a second server and leave the first running unseen. On AWS the
-account is pinned by its ID, and on OVHcloud the project by its, on every command, whatever a
-profile or a `clouds.yaml` entry names later. Choose another `--installation` for
+account is pinned by its ID, and on OVHcloud the project by its, checked before every command,
+whatever a profile or a `clouds.yaml` entry names later. Choose another `--installation` for
 a server elsewhere.
 
 - **"Out of host capacity"** (Oracle), **`InsufficientInstanceCapacity`** (AWS),

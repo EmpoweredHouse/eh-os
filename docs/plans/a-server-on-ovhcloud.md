@@ -44,8 +44,9 @@ eh-os, in the same pull request as step 1.
   a network, subnet and router to `Ext-Net`; a security group (22 from `ssh_from`, 80 and 443,
   ICMP type 3 code 4); a port in it; the key pair; an Ubuntu 24.04 instance with the shared
   cloud-init, the image and user-data ignored after creation; a floating IP associated with the
-  port. Outputs `public_ip`, `ssh_user` and `project_id`, which `up` records; the provider's
-  `tenant_id` then pins every command to that project, as AWS's `allowed_account_ids` does.
+  port. Outputs `public_ip`, `ssh_user` and `project_id`, which `up` records; a postcondition on
+  the authentication's scope holds every plan to it, and ehosctl plans before `down`, `tunnel` and
+  `status`, which would otherwise read no data source.
 - `mix ehos.release.file` requires `deploy/tofu/ovh/main.tf`; `Ehos.Dev.TofuTest`'s D-124 test
   holds `public_ip` to the floating IP; `mix ehos.tofu.check` validates the module.
 - INSTALLING.md's providers, with what OVHcloud needs; CHANGELOG.
@@ -77,6 +78,6 @@ note goes once it passes.
   OpenStack's documentation says are read, not seen, until step 4.
 - The subnet names OVHcloud's resolver (`213.186.33.99`); whether the first boot resolves through
   it from behind the router is seen only in step 4.
-- `tenant_id` with an entry that also names a project's domain: OpenStack's client takes the ID
-  over the name, which step 4 confirms with a real `clouds.yaml`.
+- A `secure.yaml` beside `clouds.yaml`, which OpenStack's client merges into the entry, is not
+  read by ehosctl; the scope check still holds the project, whatever it adds.
 - A smaller classic flavor is refused by OpenStack; a flex flavor may behave otherwise.

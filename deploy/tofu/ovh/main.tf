@@ -6,22 +6,21 @@
 # says the same).
 
 # D-127: the credentials are the clouds.yaml entry `os_cloud` names, as OpenStack's own client reads
-# it; `ehosctl server` takes every other OS_* variable out of OpenTofu's environment. Once `up` has
-# recorded the project the server was made in, every command authenticates scoped to that project
-# and no other, whatever the entry names then: a plan, a targeted refresh and a destroy alike, as
-# AWS's `allowed_account_ids` does. Credentials that cannot reach it fail before anything is read.
+# it, project included: the provider takes no other project beside an entry. `ehosctl server`
+# takes every other OS_* variable out of OpenTofu's environment and hands it the file it checked.
 provider "openstack" {
-  cloud     = var.os_cloud
-  region    = var.region
-  tenant_id = var.project_id == "" ? null : var.project_id
+  cloud  = var.os_cloud
+  region = var.region
 }
 
 locals {
   tags = ["ehos-installation=${var.name}"]
 }
 
-# The project the credentials are scoped to, which `up` records after the first apply. The
-# provider's `tenant_id` pins every later command to it; this condition says so in a plan's words.
+# D-127: the project the credentials are scoped to, which `up` records after the first apply. From
+# then on any plan whose credentials scope another fails here, before anything is changed. A
+# destroy and a targeted refresh read no data source, so before `down`, `tunnel` and `status`
+# `ehosctl server` runs a plan that changes nothing, which this condition holds too.
 data "openstack_identity_auth_scope_v3" "current" {
   name = "ehos-${var.name}"
 

@@ -73,10 +73,12 @@ floating IPs are resources of their own.
   (`~/.config/openstack/clouds.yaml`), named by `--os-cloud`, else `OS_CLOUD`, else `ovh`. Every
   other `OS_*` variable is taken out of OpenTofu's environment, so the entry is the only source.
 - **The identity** of the server's place is the project and the region. The project's ID is read
-  from the authentication's scope after the first apply and recorded, as AWS's account is; from
-  then on the provider authenticates scoped to that project on every command, a plan, a refresh
-  and a destroy alike, so credentials that cannot reach it fail before anything is read or
-  removed.
+  from the authentication's scope after the first apply and recorded, as AWS's account is. The
+  provider takes the project from the `clouds.yaml` entry alone, so the module holds the scope to
+  the recorded project in a postcondition, which every plan evaluates; and since a destroy and a
+  targeted refresh read no data source, `ehosctl server` runs a plan that changes nothing before
+  `down`, `tunnel` and `status`. Credentials that scope another project are refused before
+  anything is read into the state or removed.
 - **The architecture** is amd64: no Arm flavor was found in Public Cloud. The image's amd64 leg
   ([D-78](0078-the-ehos-image-is-published-for-amd64-and-arm64-under-one-digest-built-natively-on-each.md))
   runs there, as on GCP.
@@ -89,6 +91,8 @@ floating IPs are resources of their own.
   upgrade are the same as on the other providers.
 - Bad, because the floating IP needs a router to `Ext-Net`, a little more to make and to pay for
   (a few euros a month) than an Elastic IP.
+- Bad, because the project cannot be pinned in the provider, as AWS's account is: `down`,
+  `tunnel` and `status` pay for one more plan, a few seconds, to check it.
 - Bad, because a server cannot be made smaller in place on a classic flavor. Mitigation: OpenStack
   refuses it before it stops the server, and INSTALLING.md says so.
 - Bad, because the discovery line shares its vCores and promises no sustained performance.
