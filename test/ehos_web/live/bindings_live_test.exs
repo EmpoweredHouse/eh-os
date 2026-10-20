@@ -597,7 +597,14 @@ defmodule EhosWeb.BindingsLiveTest do
     binding = bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
     {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(c.administrator), grace)
 
-    view = open_principal(c.conn, c.administrator, grace)
+    view = open(c.conn, c.administrator)
+
+    {_html, read} =
+      Ehos.Queries.made_by(view.pid, fn -> render_patch(view, ~p"/bindings/#{grace.id}") end)
+
+    # #715: their bindings are read once, to know whom the page shows, and listed from there. Each
+    # listing reads the versions in force once for bindings in an environment, which this one is.
+    assert Enum.count(read, &(&1 == "versions_in_force")) == 1
     assert has_element?(view, "#bindings-#{binding.id}")
     refute has_element?(view, "#new-binding")
 
