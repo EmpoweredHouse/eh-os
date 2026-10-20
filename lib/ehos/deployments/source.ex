@@ -28,7 +28,7 @@ defmodule Ehos.Deployments.Source do
   @max_ref_bytes 255
 
   @typedoc "A deployment's source, as kept on it and given by the API."
-  @type t :: %{required(String.t()) => String.t() | integer() | nil}
+  @type t :: %{required(String.t()) => term()}
 
   @typedoc "What a person states, each part optional."
   @type stated :: %{optional(:commit) => String.t(), optional(:ref) => String.t()}
@@ -65,7 +65,10 @@ defmodule Ehos.Deployments.Source do
           select: e.details
       )
 
-    details && run(details)
+    case details do
+      %{} -> run(details)
+      nil -> nil
+    end
   end
 
   defp exchanged(_none), do: nil
@@ -88,9 +91,8 @@ defmodule Ehos.Deployments.Source do
   """
   @spec stated(term(), term()) :: {:ok, stated()} | {:error, String.t(), String.t()}
   def stated(commit, ref) do
-    with {:ok, stated} <- part(%{}, :commit, commit, &commit?/1),
-         {:ok, stated} <- part(stated, :ref, ref, &ref?/1) do
-      {:ok, stated}
+    with {:ok, stated} <- part(%{}, :commit, commit, &commit?/1) do
+      part(stated, :ref, ref, &ref?/1)
     end
   end
 
