@@ -18,7 +18,7 @@ page and its promotions and finding most of what they show unexplained.
 | 4 · A version is named by where it came from | ◐ | [#772](https://github.com/EmpoweredHouse/eh-os/issues/772); D-129 proposed in [#775](https://github.com/EmpoweredHouse/eh-os/pull/775) |
 | 5 · The way to production is shown, and an environment's history leads somewhere | ☐ | — |
 
-**Current:** steps 1 to 3 are done; step 4 is in progress, its record D-129 proposed and waiting for the user's acceptance before code.
+**Current:** steps 1 to 3 are done; step 4's eh-os part is in review in #790, D-129 accepted, and its `ehosctl` part is EmpoweredHouse/ehos-tools#362.
 
 ## Context
 
