@@ -521,9 +521,13 @@ defmodule EhosWeb.PromotionsLiveTest do
       |> log_in_person(colleague)
       |> live(~p"/applications/ledger/promotions?#{[promotion: theirs.id]}")
 
-    assert has_element?(view, "#review-reason", "a newer promotion was requested")
+    assert has_element?(
+             view,
+             "#review-reason[data-state=withdrawn]",
+             "a newer promotion was requested"
+           )
+
     assert has_element?(view, "#promotion-review", "Why it was withdrawn")
-    refute has_element?(view, "#promotion-review", "Why it was refused")
   end
 
   test "a waiting request production has moved past is linked beside Promote", c do

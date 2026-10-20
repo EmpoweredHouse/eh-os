@@ -278,7 +278,8 @@ defmodule EhosWeb.ApplicationLive do
 
         <p id="versions-explained" class="text-sm">
           Every version of {@application.name}'s roles submitted to EHOS, by a deployment or on its
-          own, newest first. A version is in force only where the table above names it.
+          own, newest first. The table above says which one is in force in each environment you act
+          in.
         </p>
 
         <.table id="versions" rows={@streams.versions}>
@@ -350,7 +351,11 @@ defmodule EhosWeb.ApplicationLive do
         </.button>
       </div>
 
-      <p id="in-force-explained" class="text-sm">
+      <p
+        :if={@history.in_force || @environment.type == :production}
+        id="in-force-explained"
+        class="text-sm"
+      >
         <span :if={@history.in_force}>
           The deployment of {@application.name} in force in {@environment.name}: what runs there,
           or is being started, as its state says.
@@ -413,9 +418,9 @@ defmodule EhosWeb.ApplicationLive do
 
       <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Before</h2>
       <p id="before-explained" class="text-sm">
-        Every other deployment of {@application.name} to {@environment.name}, and every one refused
-        before it ran, newest first, with its state: superseded by a later one, failed, withdrawn,
-        or still running while the one in force starts.
+        The other deployments of {@application.name} to {@environment.name}, and those refused
+        before they ran, newest first, the latest {Deployments.history_limit()} of each, with how
+        each ended or where it stands: superseded by a later one, failed, or refused.
       </p>
 
       <.table id="past-deployments" rows={@streams.past}>

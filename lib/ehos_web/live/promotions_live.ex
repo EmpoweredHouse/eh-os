@@ -328,7 +328,11 @@ defmodule EhosWeb.PromotionsLive do
             )
           }
         >
-          <span id="review-reason" class="whitespace-pre-line break-words">
+          <span
+            id="review-reason"
+            data-state={@review.promotion.state}
+            class="whitespace-pre-line break-words"
+          >
             {@review.promotion.reason}
           </span>
         </:item>
