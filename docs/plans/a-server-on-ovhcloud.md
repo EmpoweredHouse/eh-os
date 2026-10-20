@@ -10,14 +10,14 @@ decided under (`CONTRIBUTING.md`, "Where the work is recorded").
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · D-127 and this plan | ◐ D-127 proposed | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); [#743](https://github.com/EmpoweredHouse/eh-os/pull/743) |
+| 1 · D-127 and this plan | ◐ D-127 accepted 2026-10-20 | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); [#743](https://github.com/EmpoweredHouse/eh-os/pull/743) |
 | 2 · `deploy/tofu/ovh` | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); [#743](https://github.com/EmpoweredHouse/eh-os/pull/743) |
 | 3 · `--provider ovh` in ehos-tools | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); EmpoweredHouse/ehos-tools#349 |
-| 4 · The real run on an OVHcloud project | ☐ | waits for an account |
+| 4 · The real run on an OVHcloud project | deferred | with AWS's and GCP's, in [#273](https://github.com/EmpoweredHouse/eh-os/issues/273) |
 
-**Current:** steps 1 to 3 are draft pull requests, #743 and EmpoweredHouse/ehos-tools#349,
-waiting for Emil to accept D-127; once he does, D-127 joins Installation and upgrade's records in
-`maturity.yml` and both are merged. Step 4 waits for an OVHcloud account.
+**Current:** Emil accepted D-127 on 20 October 2026; steps 1 to 3 are #743 and
+EmpoweredHouse/ehos-tools#349, merged once their checks pass. Step 4 is deferred by Emil's choice,
+to be run later with AWS's and GCP's first runs, in #273; the plan is done when 1 to 3 are merged.
 
 ## Context
 
@@ -33,8 +33,8 @@ and GCP's did ([Stage 12](stage-12-servers-on-aws-and-gcp.md)), until step 4.
 
 ### 1 · D-127 and this plan
 
-eh-os. The record, its index row, this plan; once Emil accepts D-127, Installation and upgrade's
-records in `maturity.yml`.
+eh-os. The record, its index row, this plan, and Installation and upgrade's records in
+`maturity.yml`. Emil accepted D-127 on 20 October 2026.
 
 ### 2 · `deploy/tofu/ovh`
 
@@ -61,7 +61,7 @@ changelogs. Built on EmpoweredHouse/ehos-tools#346.
 
 ### 4 · The real run on an OVHcloud project
 
-Emil's account and a `clouds.yaml` entry. `ehosctl server up --provider ovh`, `install`, an
+Deferred: Emil chose on 20 October 2026 to run it later, with AWS's and GCP's, in #273. Emil's account and a `clouds.yaml` entry. `ehosctl server up --provider ovh`, `install`, an
 application serving, `up --instance-type` to a larger flavor keeping the address, `up --replace`
 keeping the address, `down` removing everything. What it shows goes on #742; the module's draft
 note goes once it passes.

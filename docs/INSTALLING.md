@@ -14,9 +14,8 @@ Everything from "Install EHOS" on is the same on any provider
 ([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
 
 > **AWS, GCP and OVHcloud have not made a server yet.** Their modules are validated, but no account
-> has run them; the first run on AWS and GCP is #273, on OVHcloud step 4 of
-> [its plan](plans/a-server-on-ovhcloud.md). Until it passes, expect to find something only a real
-> cloud shows, and keep an eye on the provider's console for resources left behind. `--provider ovh`
+> has run them; the first run on each is #273. Until it passes, expect to find something only a
+> real cloud shows, and keep an eye on the provider's console for resources left behind. `--provider ovh`
 > needs `ehosctl` 0.19.0 or later.
 
 **Not for a client's data yet.** An installation made this way answers at a trial address, keeps
@@ -598,7 +597,7 @@ Each is an issue, and none of it is needed for a trial:
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).
 - **Two installations on one account, proven**: the options are there (step 1), the run against a
   real account is not (#253).
-- **A server made on AWS, GCP or OVHcloud**, which no account has done yet (#273, #742), and their
+- **A server made on AWS, GCP or OVHcloud**, which no account has done yet (#273), and their
   managed services (#254 to #258).
 - **A cluster other than the k3s `ehosctl server` installs.** Its controllers must act under their own
   service accounts (`--use-service-account-credentials`), as k3s, kubeadm, EKS and GKE run them: the

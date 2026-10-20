@@ -1,8 +1,8 @@
 # D-127: an OVHcloud Public Cloud instance on a network of the installation's own, behind a floating
 # IP, described with OpenStack's provider.
 #
-# NOT YET RUN AGAINST OVHCLOUD. It is validated in CI, and its real run is step 4 of
-# docs/plans/a-server-on-ovhcloud.md; until that run passes, treat it as a draft (docs/INSTALLING.md
+# NOT YET RUN AGAINST OVHCLOUD. It is validated in CI, and its real run waits with AWS's and GCP's,
+# in eh-os#273; until that run passes, treat it as a draft (docs/INSTALLING.md
 # says the same).
 
 # D-127: the credentials are the clouds.yaml entry `os_cloud` names, as OpenStack's own client reads

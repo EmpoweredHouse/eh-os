@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-20
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -100,7 +100,7 @@ floating IPs are resources of their own.
 - Bad, because the module is not yet run against OVHcloud, as AWS's and GCP's were not when they
   were added: the image's name, the router and the floating IP's survival across `--replace` are
   read from documentation, not seen. Mitigation: the module says it is a draft, as theirs do, and
-  its real run is a step of its plan.
+  its real run waits with theirs, in #273, by Emil's choice.
 - Neutral: the server check's CI workflow stays on Oracle; OVHcloud offers no GitHub OIDC, so a
   run there would need a long-lived application credential in the protected environment, like
   Oracle's ([D-85](0085-a-ci-job-started-by-hand-makes-a-server-from-nothing-with-the-cloud-s-credentials-in-a-protected-environment-and-always-removes-it.md)).
@@ -113,8 +113,8 @@ floating IPs are resources of their own.
 - `mix ehos.release.file` refuses a release whose modules lack `deploy/tofu/ovh/main.tf`.
 - In ehos-tools, `EhosPlatform.Server.ProviderTest` and `EhosPlatform.ServerTest` hold the
   provider's variables, credentials, identity, size and environment.
-- The real run, `up`, `install`, `down` on an OVHcloud project, is the step that makes the module
-  more than a draft.
+- The real run, `up`, `install`, `down` on an OVHcloud project, with AWS's and GCP's in #273, is
+  what makes the module more than a draft.
 
 ## Pros and cons of the options
 
