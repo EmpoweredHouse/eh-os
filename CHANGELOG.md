@@ -19,6 +19,15 @@ GitHub (`docs/releases.md`).
   and every exchange is recorded as `credential.exchange`. EHOS's API refuses it as `presented`
   (403) on every route until the routes that grant a role under a rule come (#736).
 
+### Changed
+
+- **Breaking:** four eyes on promotions is off unless an installation turns it on (D-128): whoever
+  deployed a candidate or asked for its promotion may approve it, and the approval is recorded as a
+  self-approval. A new installation turns it on with `governance.promotion.fourEyes: true`
+  (`ehosctl install --four-eyes`). An upgrade that does not give the value keeps what the running
+  server has, so an installation made before keeps its four eyes; a tool that renders the chart
+  without the cluster (`helm template`, Argo CD) must give it.
+
 ### Security
 
 - **Breaking:** the governance plane ends the console's TLS itself, and Traefik passes the

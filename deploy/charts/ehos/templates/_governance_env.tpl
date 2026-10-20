@@ -1,4 +1,34 @@
 {{- /*
+D-128: whether four eyes holds on promotions, "true" or "false". `governance.promotion.fourEyes`
+when it is given; otherwise what the governance plane's server already runs with, so an upgrade
+never turns it off, and "false" for a new installation. Reading the server back needs the cluster:
+a render without one (`helm template`, Argo CD) gives "false", which is why values.yaml says to give
+the value there.
+*/ -}}
+{{- define "ehos.fourEyes" -}}
+{{- $given := (.context.Values.governance.promotion | default dict).fourEyes -}}
+{{- if has (toString $given) (list "true" "false") -}}
+{{ toString $given }}
+{{- else if not (kindIs "invalid" $given) -}}
+{{ fail (printf "governance.promotion.fourEyes must be true or false, not %v" $given) }}
+{{- else -}}
+{{- $running := "false" -}}
+{{- with lookup "apps/v1" "Deployment" (include "ehos.namespace" .context) .name -}}
+{{- range .spec.template.spec.containers -}}
+{{- if eq .name "governance" -}}
+{{- range .env -}}
+{{- if and (eq .name "EHOS_PROMOTION_FOUR_EYES") (eq (toString .value) "true") -}}
+{{- $running = "true" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{ $running }}
+{{- end -}}
+{{- end -}}
+
+{{- /*
 The settings of the governance role, shared by the server and its migrations. `as` is `owner` for
 the migrations and `runtime` for the server: only the database role differs (D-39).
 */ -}}
@@ -42,11 +72,10 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- end }}
 {{- /* D-33: only the server signs credentials; the migrations never see the keys. */}}
 {{- if eq $as "runtime" }}
-{{- /* D-105: whether the candidate's deployer and the requester are kept from approving; only the
-server decides promotions. */}}
-{{- $promotion := .Values.governance.promotion | default dict }}
+{{- /* D-105, D-128: whether the candidate's deployer and the requester are kept from approving;
+only the server decides promotions. */}}
 - name: EHOS_PROMOTION_FOUR_EYES
-  value: {{ if eq (toString $promotion.fourEyes) "false" }}"false"{{ else }}"true"{{ end }}
+  value: {{ include "ehos.fourEyes" (dict "context" . "name" $name) | quote }}
 {{- /* D-113: how long a sign-in to an application lasts, which only the server enforces. */}}
 {{- $signIn := include "ehos.signInLimits" . | fromJson }}
 - name: EHOS_SIGN_IN_ABSOLUTE

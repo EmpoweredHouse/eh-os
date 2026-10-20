@@ -120,8 +120,90 @@ tests:
             name: EHOS_EPHEMERAL
             value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"defaultHours":12,"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"maxHours":48,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
 
-  # D-105: four eyes on promotions is on unless the chart turns it off, and nothing else sets it.
-  - it: keeps four eyes on promotions by default (D-105)
+  # D-128: four eyes on promotions is off for a new installation, kept by an upgrade that does
+  # not say, and what the chart says when it says it; nothing else sets it.
+  - it: turns four eyes off for a new installation (D-128)
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "false"
+
+  - it: keeps four eyes on through an upgrade that does not say (D-128)
+    documentSelector:
+      path: kind
+      value: Deployment
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Deployment
+          apiVersion: apps/v1
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: governance
+                    env:
+                      - name: EHOS_PROMOTION_FOUR_EYES
+                        value: "true"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+
+  - it: turns four eyes off over a running server when the chart says false (D-128)
+    set:
+      governance.promotion.fourEyes: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Deployment
+          apiVersion: apps/v1
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: governance
+                    env:
+                      - name: EHOS_PROMOTION_FOUR_EYES
+                        value: "true"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "false"
+
+  - it: turns four eyes on when the chart says true (D-128)
+    set:
+      governance.promotion.fourEyes: true
     documentSelector:
       path: kind
       value: Deployment
@@ -132,18 +214,12 @@ tests:
             name: EHOS_PROMOTION_FOUR_EYES
             value: "true"
 
-  - it: turns four eyes off only when the chart says false (D-105)
+  - it: refuses a value for four eyes other than true or false (D-128)
     set:
-      governance.promotion.fourEyes: false
-    documentSelector:
-      path: kind
-      value: Deployment
+      governance.promotion.fourEyes: "no"
     asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: EHOS_PROMOTION_FOUR_EYES
-            value: "false"
+      - failedTemplate:
+          errorMessage: "governance.promotion.fourEyes must be true or false, not no"
 
   # D-113: how long a sign-in to an application lasts, D-66's 12 and 1 hours unless the chart sets
   # others, in seconds; refused here as the governance plane refuses it at start.
