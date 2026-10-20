@@ -41,6 +41,15 @@ defmodule EhosWeb.InstallationLive do
         <:item title="Console">
           <span id="installation-console" class="font-mono">{@description.console}</span>
         </:item>
+        <%!-- #749: set by the chart (D-128), recorded in the audit record when it changes. --%>
+        <:item title="Four eyes on promotions">
+          <span id="installation-four-eyes" data-four-eyes={to_string(@four_eyes.four_eyes)}>
+            {if @four_eyes.four_eyes, do: "on", else: "off"}
+            <time :if={@four_eyes.since} datetime={DateTime.to_iso8601(@four_eyes.since)}>
+              since {Calendar.strftime(@four_eyes.since, "%Y-%m-%d %H:%M UTC")}
+            </time>
+          </span>
+        </:item>
       </.list>
 
       <p :if={@reading == :pending} id="installation-pending" class="text-sm text-fg-tertiary">
@@ -151,6 +160,7 @@ defmodule EhosWeb.InstallationLive do
     {:ok,
      socket
      |> assign(:description, Installation.description())
+     |> assign(:four_eyes, Ehos.Promotions.setting())
      # `_` is in no name of a node, an environment or an application, so it parts a row's id from
      # the names in it and from its cells' ids: no two rows or cells share one.
      |> stream_configure(:nodes, dom_id: &"node_#{&1.name}")

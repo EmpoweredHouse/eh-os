@@ -140,6 +140,65 @@ defmodule Ehos.Promotions do
     do: Keyword.get(Elixir.Application.get_env(:ehos, __MODULE__, []), :four_eyes, false)
 
   @doc """
+  Records the installation's four eyes, `four_eyes?/0`, as `installation.four_eyes` under `scope`
+  when it differs from the last one recorded, or none was (#749): the release command runs it at
+  every start, so a change the chart made between two starts is in the audit record, with what it
+  was. Two starts at once record it once.
+  """
+  @spec record_setting(Scope.t()) :: :unchanged | {:changed, boolean() | nil}
+  def record_setting(scope) do
+    {:ok, recorded} =
+      Repo.transact(fn ->
+        _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext('installation.four_eyes'))")
+        current = four_eyes?()
+
+        case last_setting() do
+          %Audit.Event{details: %{"four_eyes" => ^current}} ->
+            {:ok, :unchanged}
+
+          last ->
+            was = last && last.details["four_eyes"]
+
+            _recorded =
+              Audit.allowed!(scope, "installation.four_eyes",
+                details: %{"four_eyes" => current, "was" => was}
+              )
+
+            {:ok, {:changed, was}}
+        end
+      end)
+
+    recorded
+  end
+
+  @doc """
+  The installation's four eyes, and since when it has held as it does, from the last
+  `installation.four_eyes` recorded (`record_setting/1`); `since` is `nil` when that record says
+  otherwise or there is none, as before the release command ran.
+  """
+  @spec setting() :: %{four_eyes: boolean(), since: DateTime.t() | nil}
+  def setting do
+    current = four_eyes?()
+
+    since =
+      case last_setting() do
+        %Audit.Event{details: %{"four_eyes" => ^current}, occurred_at: at} -> at
+        _other -> nil
+      end
+
+    %{four_eyes: current, since: since}
+  end
+
+  defp last_setting do
+    Repo.one(
+      from e in Audit.Event,
+        where: e.action == "installation.four_eyes" and e.outcome == :allowed,
+        order_by: [desc: e.occurred_at, desc: e.id],
+        limit: 1
+    )
+  end
+
+  @doc """
   Asks to promote the candidate `candidate_id` of the application `name` to the production
   environment `environment_name`, as a decision of `scope`. With `replace: id`, the request
   someone else made there, when it is still `id`, is withdrawn by this one. See the module's

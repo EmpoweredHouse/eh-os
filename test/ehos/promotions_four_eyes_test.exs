@@ -41,6 +41,37 @@ defmodule Ehos.PromotionsFourEyesTest do
     refute Promotions.four_eyes?()
   end
 
+  # #749: the release command records four eyes at a start when it differs from the last one
+  # recorded, with what it was, and the installation says since when it holds.
+  @tag evidence: "D-128"
+  test "a change of four eyes is recorded at the start that finds it, and only then" do
+    assert Promotions.setting() == %{four_eyes: false, since: nil}
+
+    assert Ehos.Release.record_four_eyes() == :ok
+    assert Ehos.Release.record_four_eyes() == :ok
+    assert [first] = settings_recorded()
+    assert first.via == :release and is_nil(first.actor_id)
+    assert first.details == %{"four_eyes" => false, "was" => nil}
+    assert Promotions.setting() == %{four_eyes: false, since: first.occurred_at}
+
+    Application.put_env(:ehos, Promotions, four_eyes: true)
+    assert Promotions.setting() == %{four_eyes: true, since: nil}
+    assert Promotions.record_setting(Scope.release()) == {:changed, false}
+    assert Promotions.record_setting(Scope.release()) == :unchanged
+
+    assert [^first, second] = settings_recorded()
+    assert second.details == %{"four_eyes" => true, "was" => false}
+    assert Promotions.setting() == %{four_eyes: true, since: second.occurred_at}
+  end
+
+  defp settings_recorded do
+    Repo.all(
+      from e in Event,
+        where: e.action == "installation.four_eyes",
+        order_by: [asc: e.occurred_at, asc: e.id]
+    )
+  end
+
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 

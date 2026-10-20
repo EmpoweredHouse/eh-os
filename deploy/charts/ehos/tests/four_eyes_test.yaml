@@ -691,6 +691,59 @@ tests:
           path: kind
           value: ConfigMap
 
+  - it: gives the migrations what it gives the server (#749)
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: ConfigMap
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-four-eyes
+            namespace: ehos-system
+          data:
+            fourEyes: "true"
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+
   - it: keeps the record across an uninstall
     template: templates/governance-four-eyes.yaml
     asserts:

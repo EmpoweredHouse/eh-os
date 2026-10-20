@@ -1014,6 +1014,9 @@ tests:
                   key: uri
             - name: DATABASE_CA_CERT_FILE
               value: /etc/ehos/database-ca/ca.crt
+            # #749: the migrations record four eyes when it changed; on, without the cluster (D-128).
+            - name: EHOS_PROMOTION_FOUR_EYES
+              value: "true"
             - name: SECRET_KEY_BASE
               valueFrom:
                 secretKeyRef:
@@ -1026,7 +1029,8 @@ tests:
   # D-39: the same settings, but the server connects as the runtime role, whose password is one
   # variable more. D-33: the directory of the signing keys is one more, the server's alone, and
   # #464: the store's address and password file two more, D-99: OpenBao's address, role, CA and
-  # token four more, and D-113: the two sign-in limits two more.
+  # token four more, and D-113: the two sign-in limits two more. Four eyes (D-128) is in both,
+  # since the migrations record it (#749).
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -1034,7 +1038,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 13
+          count: 14
       - lengthEqual:
           path: spec.template.spec.containers[0].env
           count: 25

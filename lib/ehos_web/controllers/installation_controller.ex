@@ -34,6 +34,8 @@ defmodule EhosWeb.InstallationController do
   defp reading(reading) do
     %{
       installation: reading.description,
+      # #749: four eyes on promotions (D-128), and since when, as the audit record says.
+      four_eyes: Ehos.Promotions.setting(),
       nodes: reading.nodes,
       quotas: reading.quotas,
       usage: reading.usage,
