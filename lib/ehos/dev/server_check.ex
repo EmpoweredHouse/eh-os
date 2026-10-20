@@ -76,7 +76,7 @@ defmodule Ehos.Dev.ServerCheck do
   @governance_port 4000
 
   @default_name "check"
-  # D-126: a run names its cloud; what the Server check workflow offers.
+  # D-126: a run names its cloud, one `ehosctl server up` takes; the workflow offers oci alone (D-85).
   @providers ~w(oci aws gcp)
   @stage_10_minutes 23.4
 

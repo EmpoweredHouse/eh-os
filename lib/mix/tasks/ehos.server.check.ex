@@ -12,8 +12,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   downgrade refused (Stage 13's closing test). See
   `Ehos.Dev.ServerCheck`. CI's Server check workflow runs it; it runs from a workstation too.
 
-      $ mix ehos.server.check --version 0.5.0 --provider oci --upgrade-to 0.6.0   # make the server and check it
-      $ mix ehos.server.check down --version 0.5.0                  # remove it, if one was made
+      $ mix ehos.server.check --version 0.5.0 --provider oci --upgrade-to 0.6.0  # make and check
+      $ mix ehos.server.check down --version 0.5.0                               # remove it
 
   The server stays after the checks, whatever they found, until `down`, which asks nothing and
   succeeds when nothing was made: run it after every check.
