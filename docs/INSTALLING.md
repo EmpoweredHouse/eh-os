@@ -517,9 +517,9 @@ bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v
 Steps 0 to 6, a restart, EHOS down, G-23 and an upgrade, without a person, as the installation
 administrator does them, with the server's and the cluster's own access, which also reaches the
 console's functions as the platform's administrator:
-`mix ehos.server.check --version <V> --provider oci [--upgrade-to <W>]`, from a checkout of eh-os, runs the
-`ehosctl` release eh-os pins, downloaded and checked by its SHA-256. It makes the installation
-`check` from nothing, installs release V, deploys `ehos-ledger` through the functions the console
+`mix ehos.server.check --version <V> --provider oci [--upgrade-to <W>]`, from a checkout of eh-os,
+runs the `ehosctl` release eh-os pins, downloaded and checked by its SHA-256. It makes the
+installation `check` from nothing, installs release V, deploys `ehos-ledger` through the functions the console
 calls, runs Stage 10's checks, and with `--upgrade-to`, upgrades to W, finds ledger still serving
 and is refused the way back; it prints each step's time beside Stage 10's 23.4 minutes. `mix
 ehos.server.check down` removes it, and succeeds when nothing was made. It asks nothing and reads

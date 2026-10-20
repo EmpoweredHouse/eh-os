@@ -107,8 +107,12 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   # What can be refused without the network or a binary is refused first.
   defp check_command(["down"], _opts), do: :ok
 
-  defp check_command([], opts),
-    do: if(opts[:version] && opts[:provider], do: :ok, else: Mix.raise(@usage))
+  # The provider is checked here, not left to `ehosctl`: the pinned release may predate
+  # ehos-tools#343 and still choose Oracle for a run that names none, or an empty one.
+  defp check_command([], opts) do
+    if opts[:version] && opts[:provider] in ~w(oci aws gcp), do: :ok, else: Mix.raise(@usage)
+  end
+
   defp check_command(_other, _opts), do: Mix.raise(@usage)
 
   # The pinned release's binary, in this checkout's `_build`, checked by its SHA-256: the one

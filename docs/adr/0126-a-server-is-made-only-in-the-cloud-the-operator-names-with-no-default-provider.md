@@ -44,13 +44,16 @@ the operator did not name, while an installation already made keeps reading its 
 `installation.json` as D-83 records it.
 
 - `ehosctl server up` (and `EhosPlatform.Server.up/1`) for an installation that has no recorded
-  provider refuses before running anything, naming `--provider aws, gcp, oci`.
+  provider refuses before running anything, naming `--provider aws, gcp, oci`: `ehosctl` asks
+  `EhosPlatform.Server.provider_named/1` before it looks for a release, and exits as a usage
+  error.
 - An installation made before D-83, with Oracle's variables and a state but no
   `installation.json`, is still read as Oracle's: it was made there.
-- `down`, `tunnel` and `status` on an installation whose first `up` stopped before anything was
-  made (variables, no recorded provider) say it is not made and suggest `up --provider …`.
-- `mix ehos.server.check` requires `--provider` for a run; the Server check workflow already
-  passes it.
+- `down`, `tunnel`, `status` and `remote` on an installation with variables but no recorded
+  provider (an older `up` that stopped before anything was made, or files edited by hand) say it is
+  not made and suggest `up --provider …`, rather than assume a cloud.
+- `mix ehos.server.check` requires `--provider` for a run, one of `oci`, `aws` and `gcp`, itself:
+  the `ehosctl` it pins may predate this record. The Server check workflow already passes it.
 
 ### Consequences
 
@@ -65,11 +68,12 @@ the operator did not name, while an installation already made keeps reading its 
 
 ### Confirmation
 
-`EhosPlatform.ServerTest`, "every command": "refuses to make a server on no provider, naming each,
-before running anything", which also holds `down`, `tunnel` and `status` on a half-made
-installation; the D-83 tests that run later commands without `:provider` on AWS and GCP hold that
-a made installation keeps its own. `Mix.Tasks.Ehos.Server.CheckTest`, "says how to use it", holds
-the check to `--provider`.
+In ehos-tools, `EhosPlatform.ServerTest`: "refuses to make a server on no provider, naming each,
+before running anything", which also holds `down`, `tunnel`, `status` and `remote` on variables
+with no provider; "keeps an installation on Oracle without :provider once it is made", with the
+D-83 tests that do the same on AWS and GCP. `Ehosctl.ServerTest`: "downloads no release for a
+server not made yet when no --provider names its cloud". In eh-os,
+`Mix.Tasks.Ehos.Server.CheckTest`, "says how to use it", holds the check to a named provider.
 
 ## Pros and cons of the options
 

@@ -1239,7 +1239,7 @@ defmodule Ehos.Dev.ServerCheck do
     """
     ## A server from nothing, with Stage 10's checks
 
-    EHOS #{version_said(opts)} on `#{Keyword.get(opts, :provider) || "oci"}`, with \
+    EHOS #{version_said(opts)}#{provider_said(opts[:provider])}, with \
     `ehosctl` #{Ehosctl.version()} and `#{@ledger_image}`.
 
     | Step | Outcome | Time | Notes |
@@ -1249,6 +1249,10 @@ defmodule Ehos.Dev.ServerCheck do
     #{from_nothing(steps)}
     """
   end
+
+  # A run always names its provider; a summary built without one claims none.
+  defp provider_said(nil), do: ""
+  defp provider_said(provider), do: " on `#{provider}`"
 
   defp version_said(opts) do
     case {Keyword.get(opts, :version, "?"), Keyword.get(opts, :upgrade_to)} do

@@ -590,7 +590,9 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert summary =~ "| Server made from nothing (`ehosctl server up`) | passed | 1 min 0 s |"
 
-      upgraded = ServerCheck.summary(steps, version: "0.5.0", upgrade_to: "0.6.0")
+      upgraded =
+        ServerCheck.summary(steps, version: "0.5.0", upgrade_to: "0.6.0", provider: "oci")
+
       assert upgraded =~ "EHOS `0.5.0`, upgraded to `0.6.0`, on `oci`"
       assert summary =~ "**From nothing to the application serving: 5.0 min**, against 23.4 min"
     end
