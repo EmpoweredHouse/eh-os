@@ -12,11 +12,11 @@ GitHub (`docs/releases.md`).
 ### Added
 
 - A person whose role may grant another, by a rule in their application's contract, grants it
-  through their application: `POST /api/v1/role-bindings/grants` invites the person an email
-  names, or binds an existing one, with the role, and
-  `DELETE /api/v1/role-bindings/grants/:person/:role` takes it away (D-112,
-  [grants-api.md](docs/grants-api.md)). Both take only a person's credential their application's
-  workload exchanged, refuse a role beyond the rule (`beyond_rule`), an installation without mail
+  through their application: `POST /api/v1/role-bindings/grants` invites a person by email, or
+  binds an existing person to the role, and `DELETE /api/v1/role-bindings/grants/:person/:role`
+  removes that role binding (D-112, [grants-api.md](docs/grants-api.md)). Both accept only the
+  credential EHOS issued for the granting person when their application exchanged the one they
+  signed in with. They refuse a role beyond the rule (`beyond_rule`), an installation without mail
   (`mail_required`) and a disabled person, and record `role_binding.grant` and
   `role_binding.revoke` with the person, the workload and the rule. The sign-in link goes only by
   mail, naming the person who granted (#744).
