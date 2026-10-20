@@ -2,7 +2,7 @@
 
 <!-- generated: concept deployment-identity -->
 
-**Maturity:** [Building](../../plans/stage-8-environments-and-promotion.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](../../evidence/stage-8.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-121](../../adr/0121-a-pipeline-credential-exchanged-for-a-pull-request-reaches-only-that-pull-request-s-ephemeral-environment.md)
 
@@ -16,9 +16,10 @@ ephemeral environments ([D-110](../../adr/0110-a-pipeline-deploys-as-its-applica
 
 What runs today: everything on EHOS's side, from the trust to the API admitting the credential.
 `ehosctl` sets trusts, links GitHub accounts and runs the exchange in a job
-([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)); the
-application template's pipeline does not use it yet, and no pipeline has yet deployed this way to a
-real installation.
+([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)), and the
+application template's pipeline previews each pull request this way. A generated application's CI
+has deployed its pull requests to a real installation so, with no key stored in the repository
+([Stage 8's evidence](../../evidence/stage-8.md)).
 
 ## A trust
 

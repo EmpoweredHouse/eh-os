@@ -23,7 +23,6 @@
 #authority .lbl{fill: var(--text-secondary); letter-spacing: 0.06em; font: 500 8.5px var(--mono)}
 #authority .legend{}
 #authority .legt{fill: var(--text-secondary); font: 400 10px var(--sans)}
-#authority .m-building{}
 #authority .mask{fill: var(--canvas)}
 #authority .n-back{fill: var(--surface-3); stroke: var(--text-primary); stroke-width: 1}
 #authority .n-focal{fill: var(--accent-soft); stroke: var(--accent-ink); stroke-width: 1.2}
@@ -31,8 +30,6 @@
 #authority .name{fill: var(--text-primary); letter-spacing: -0.01em; font: 500 13px var(--sans)}
 #authority .rule{stroke: var(--border-soft); stroke-width: 0.8}
 #authority .sub{fill: var(--text-secondary); font: 400 9.5px var(--mono)}
-#authority .tag{fill: none; stroke: var(--border-strong); stroke-width: 0.8}
-#authority .tagt{fill: var(--text-tertiary); letter-spacing: 0.08em; font: 500 7px var(--mono)}
 #authority .uses{fill: none; stroke: var(--text-tertiary); stroke-width: 1; stroke-dasharray: 4 3}
 #authority .zlabel{fill: var(--text-tertiary); letter-spacing: 0.08em; font: 500 8px var(--mono)}
 #authority .zone{fill: var(--surface-1); stroke: var(--border-soft); stroke-width: 0.8}</style></defs>
@@ -83,9 +80,7 @@
   <text class="name" x="170" y="132" text-anchor="middle">Person</text>
   <text class="sub" x="170" y="150" text-anchor="middle">invited · disabled, never deleted</text>
   <rect class="knock" x="60" y="336" width="220" height="72" rx="6"/>
-  <rect id="authority-identity" class="n-back m-building" x="60" y="336" width="220" height="72" rx="6"/>
-  <rect class="tag" x="218" y="342" width="56" height="12" rx="2"/>
-  <text class="tagt" x="246" y="351" text-anchor="middle">BUILDING</text>
+  <rect id="authority-identity" class="n-back" x="60" y="336" width="220" height="72" rx="6"/>
   <text class="name" x="160" y="368" text-anchor="middle">Deployment identity</text>
   <text class="sub" x="170" y="388" text-anchor="middle">a pipeline, for whoever ran it</text>
   <rect class="knock" x="60" y="448" width="220" height="64" rx="6"/>

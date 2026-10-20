@@ -234,6 +234,7 @@ concepts:
     title: Ephemeral environments and environment templates
     badge: built
     records: [D-98, D-100, D-103, D-108, D-114]
+    stages: [8]
     pulls: [472, 477, 484, 488, 497, 500]
   resources-and-schemas:
     area: operation
@@ -248,6 +249,7 @@ concepts:
     title: Secrets
     badge: built
     records: [D-99, D-103, D-104]
+    stages: [8]
     pulls: [475, 507, 512]
     gaps: [G-1]
   promotion:
@@ -256,14 +258,16 @@ concepts:
     badge: built
     interim: true
     records: [D-105, D-108, D-119]
+    stages: [8]
     pulls: [517, 520, 527]
     gaps: [G-16, G-17]
   deployment-identity:
     area: operation
     title: A deployment's own identity
-    badge: building
+    badge: built
     records: [D-110, D-114, D-121]
-    plans: [stage-8-environments-and-promotion.md]
+    stages: [8]
+    pulls: [533, 539, 541, 546, 548, 556]
   deployment-lifecycle:
     area: operation
     title: A deployment and its lifecycle
