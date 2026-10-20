@@ -14,11 +14,11 @@ page and its promotions and finding most of what they show unexplained.
 | --- | --- | --- |
 | 1 · Every section says what it shows and what its actions do | ☑ | [#758](https://github.com/EmpoweredHouse/eh-os/issues/758); [#761](https://github.com/EmpoweredHouse/eh-os/pull/761); follow-up [#760](https://github.com/EmpoweredHouse/eh-os/issues/760) |
 | 2 · A promotion is reviewed on a page of its own | ☑ | [#764](https://github.com/EmpoweredHouse/eh-os/issues/764); [#766](https://github.com/EmpoweredHouse/eh-os/pull/766); follow-up [#765](https://github.com/EmpoweredHouse/eh-os/issues/765) |
-| 3 · An application's roles are told apart from its deployments | ☐ | — |
+| 3 · An application's roles are told apart from its deployments | ◐ | [#767](https://github.com/EmpoweredHouse/eh-os/issues/767) |
 | 4 · A version is named by where it came from | ☐ | — |
 | 5 · The way to production is shown, and an environment's history leads somewhere | ☐ | — |
 
-**Current:** steps 1 and 2 are done; step 3, an application's roles told apart from its deployments, is next, and its issue opens when it starts.
+**Current:** steps 1 and 2 are done; step 3, an application's roles told apart from its deployments, is in progress.
 
 ## Context
 
@@ -101,17 +101,16 @@ eh-os, and ehosctl if a route changes (none is planned).
 
 ### 3 · An application's roles are told apart from its deployments
 
-eh-os.
+eh-os, `EhosWeb.ApplicationLive` only.
 
-- The Versions tab becomes "Roles": the roles and capabilities each environment grants, which
-  version of them is in force there, and the versions submitted; one sentence says a version of the
-  roles comes with a deployment's manifest and is not a deployment.
-- Reviewing an activation moves to a page of its own, as step 2's promotion, so the tab is a list
-  again.
-- Template defaults move off the Roles tab, to the Templates page's application view or a tab of
-  their own: they are secrets, not roles. Which one is decided on the step's issue.
-- Done when the tab names no deployment, an activation is reviewed and confirmed on its page, and
-  the defaults are where secrets are.
+- The Versions tab becomes "Roles", and its sentence says a version of the roles comes with a
+  deployment's manifest or is submitted on its own, and is not a deployment.
+- An activation's review opens in place of the tab, at an address of its own
+  (`?activate=<version>&environment=<name>`), with Activate and Cancel, as a section's form does.
+- Template defaults get a tab of their own, for whoever manages the application's secrets, who
+  today cannot reach them without `ehos.application.register` (decided on the step's issue).
+- Done when the tab names no deployment, an activation is reviewed and confirmed at its address,
+  and a secret manager without the register right sets a default on its tab.
 
 ### 4 · A version is named by where it came from
 

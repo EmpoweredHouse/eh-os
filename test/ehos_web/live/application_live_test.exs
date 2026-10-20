@@ -98,6 +98,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     view |> element("#confirm-activation") |> render_click()
 
     assert Applications.version_in_force(application, environment).id == version.id
+    assert_patch(view, ~p"/applications/taxvision")
     refute has_element?(view, "#activation-review")
 
     assert has_element?(
@@ -105,6 +106,48 @@ defmodule EhosWeb.ApplicationLiveTest do
              "#environments-#{environment.id}",
              String.slice(version.digest, 0, 19)
            )
+  end
+
+  # #767: the tab is the application's roles, and an activation is reviewed in its place, at an
+  # address of its own that Back and Cancel both leave for the tab, read again.
+  test "an activation is reviewed at its own address, in place of the Roles tab", %{
+    conn: conn,
+    version: version,
+    environment: environment
+  } do
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    assert has_element?(view, "#tab-versions", "Roles")
+
+    review(view, version, environment)
+
+    assert_patch(
+      view,
+      ~p"/applications/taxvision?#{[activate: version.id, activate_in: environment.id]}"
+    )
+
+    assert has_element?(view, "#activation-review")
+    refute has_element?(view, "#versions-tab")
+
+    view |> element("#cancel-activation") |> render_click()
+    assert_patch(view, ~p"/applications/taxvision")
+    refute has_element?(view, "#activation-review")
+    assert has_element?(view, "#versions-#{version.id}")
+    assert has_element?(view, "#environments-#{environment.id}")
+
+    # Back from the review's address shows the tab, its lists read again.
+    review(view, version, environment)
+    render_patch(view, ~p"/applications/taxvision")
+    refute has_element?(view, "#activation-review")
+    assert has_element?(view, "#versions-#{version.id}")
+
+    # Opened at its address, the review is there at once.
+    {:ok, view, _html} =
+      live(
+        conn,
+        ~p"/applications/taxvision?#{[activate: version.id, activate_in: environment.id]}"
+      )
+
+    assert has_element?(view, "#activation-review")
   end
 
   # D-112: a role's grant rule shows beside it, and a version that widens one says so before it is

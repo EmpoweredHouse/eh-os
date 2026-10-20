@@ -89,7 +89,7 @@ defmodule EhosWeb.ApplicationLive do
           patch={~p"/applications/#{@application.name}"}
           active={@tab == :versions}
         >
-          Versions
+          Roles
         </.tab>
         <.tab
           :for={environment <- @tabs}
@@ -160,12 +160,100 @@ defmodule EhosWeb.ApplicationLive do
         form={@default_form}
       />
 
-      <div :if={@tab == :versions and is_nil(@setting)} id="versions-tab" class="space-y-6">
+      <%!-- #767: an activation is reviewed in place of the tab, at its own address. --%>
+      <section
+        :if={@tab == :versions and is_nil(@setting) and @pending}
+        id="activation-review"
+        class="space-y-2"
+      >
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
+          Activate {short(@pending.version)} in {@pending.environment.name}
+        </h2>
+
+        <.notice :if={@pending.authority == "unchanged"} id="authority-unchanged">
+          This version grants what the version in force grants, so activating it changes no
+          one's authority in {@pending.environment.name}.
+        </.notice>
+
+        <.notice :if={@pending.described.grants_changed != []} id="grants-changed">
+          These capabilities change kind or who may use them, so what everyone bound to a role that holds them in {@pending.environment.name} may do changes:
+          <.redescribed changes={@pending.described.grants_changed} />
+        </.notice>
+
+        <p
+          :if={@pending.diff.grants_widened != []}
+          id="grants-widened"
+          class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
+        >
+          These roles' grant rules widen in {@pending.environment.name}. EHOS grants nothing under a rule yet; once it does, everyone bound to them may let more people in, through the application:
+          <.grant_changes changes={@pending.diff.grants_widened} verb="may grant" />
+        </p>
+
+        <p
+          :if={@pending.diff.roles_grown != []}
+          id="roles-grown"
+          class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
+        >
+          Everyone bound to these roles in {@pending.environment.name} gains capabilities:
+          <.role_changes
+            changes={@pending.diff.roles_grown}
+            verb="gains"
+            capabilities={@pending.described.capabilities}
+          />
+        </p>
+
+        <.list>
+          <:item title="In force now">{digest_or_none(@pending.in_force)}</:item>
+          <:item title="Capabilities added">
+            <.capability_list
+              names={@pending.diff.capabilities_added}
+              capabilities={@pending.described.capabilities}
+            />
+          </:item>
+          <:item title="Capabilities removed">
+            <.capability_list
+              names={@pending.diff.capabilities_removed}
+              capabilities={@pending.described.capabilities}
+            />
+          </:item>
+          <:item title="Roles added">
+            <.role_list roles={@pending.described.roles_added} />
+          </:item>
+          <:item title="Roles removed">{none_or(@pending.diff.roles_removed)}</:item>
+          <:item title="Labels, kinds and principals that change">
+            <.redescribed changes={@pending.described.redescribed} />
+          </:item>
+          <:item title="Roles that shrink">
+            <.role_changes
+              changes={@pending.diff.roles_shrunk}
+              verb="loses"
+              capabilities={@pending.described.capabilities}
+            />
+          </:item>
+          <:item title="Grant rules that narrow">
+            <.grant_changes changes={@pending.diff.grants_narrowed} verb="may no longer grant" />
+          </:item>
+        </.list>
+
+        <div class="flex items-center gap-2 pt-2">
+          <.button variant="primary" id="confirm-activation" phx-click="activate">
+            Activate
+          </.button>
+          <.button id="cancel-activation" phx-click="cancel">Cancel</.button>
+        </div>
+      </section>
+
+      <div
+        :if={@tab == :versions and is_nil(@setting) and is_nil(@pending)}
+        id="versions-tab"
+        class="space-y-6"
+      >
         <p id="activation-explained" class="text-sm">
-          A version of {@application.name}'s roles and capabilities says who may do what. Each
-          deployment puts its manifest's version in force where it is deployed; here another
-          version can be put in force in an environment without deploying anything. Review shows
-          who gains and who loses what there, before anything changes.
+          {@application.name}'s roles: who may do what in it, in each environment. A version of the
+          roles comes with a deployment's manifest, which puts it in force where it is deployed, or
+          is submitted on its own; it is not a deployment of code. Here another version can be put
+          in force in an environment without deploying anything. Review shows who gains and who
+          loses what there, before anything changes.
         </p>
         <.table id="environments" rows={@streams.environments} align="middle">
           <:col :let={{_id, row}} label="Environment">
@@ -197,84 +285,6 @@ defmodule EhosWeb.ApplicationLive do
             </span>
           </:empty>
         </.table>
-
-        <section :if={@pending} id="activation-review" class="space-y-2">
-          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
-            Activate {short(@pending.version)} in {@pending.environment.name}
-          </h2>
-
-          <.notice :if={@pending.authority == "unchanged"} id="authority-unchanged">
-            This version grants what the version in force grants, so activating it changes no
-            one's authority in {@pending.environment.name}.
-          </.notice>
-
-          <.notice :if={@pending.described.grants_changed != []} id="grants-changed">
-            These capabilities change kind or who may use them, so what everyone bound to a role that holds them in {@pending.environment.name} may do changes:
-            <.redescribed changes={@pending.described.grants_changed} />
-          </.notice>
-
-          <p
-            :if={@pending.diff.grants_widened != []}
-            id="grants-widened"
-            class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
-          >
-            These roles' grant rules widen in {@pending.environment.name}. EHOS grants nothing under a rule yet; once it does, everyone bound to them may let more people in, through the application:
-            <.grant_changes changes={@pending.diff.grants_widened} verb="may grant" />
-          </p>
-
-          <p
-            :if={@pending.diff.roles_grown != []}
-            id="roles-grown"
-            class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
-          >
-            Everyone bound to these roles in {@pending.environment.name} gains capabilities:
-            <.role_changes
-              changes={@pending.diff.roles_grown}
-              verb="gains"
-              capabilities={@pending.described.capabilities}
-            />
-          </p>
-
-          <.list>
-            <:item title="In force now">{digest_or_none(@pending.in_force)}</:item>
-            <:item title="Capabilities added">
-              <.capability_list
-                names={@pending.diff.capabilities_added}
-                capabilities={@pending.described.capabilities}
-              />
-            </:item>
-            <:item title="Capabilities removed">
-              <.capability_list
-                names={@pending.diff.capabilities_removed}
-                capabilities={@pending.described.capabilities}
-              />
-            </:item>
-            <:item title="Roles added">
-              <.role_list roles={@pending.described.roles_added} />
-            </:item>
-            <:item title="Roles removed">{none_or(@pending.diff.roles_removed)}</:item>
-            <:item title="Labels, kinds and principals that change">
-              <.redescribed changes={@pending.described.redescribed} />
-            </:item>
-            <:item title="Roles that shrink">
-              <.role_changes
-                changes={@pending.diff.roles_shrunk}
-                verb="loses"
-                capabilities={@pending.described.capabilities}
-              />
-            </:item>
-            <:item title="Grant rules that narrow">
-              <.grant_changes changes={@pending.diff.grants_narrowed} verb="may no longer grant" />
-            </:item>
-          </.list>
-
-          <div class="flex items-center gap-2 pt-2">
-            <.button variant="primary" id="confirm-activation" phx-click="activate">
-              Activate
-            </.button>
-            <.button id="cancel-activation" phx-click="cancel">Cancel</.button>
-          </div>
-        </section>
 
         <p id="versions-explained" class="text-sm">
           Every version of {@application.name}'s roles submitted to EHOS, by a deployment or on its
@@ -813,7 +823,7 @@ defmodule EhosWeb.ApplicationLive do
     case socket.assigns do
       %{register?: true} ->
         socket = socket |> versions() |> assign(tab: :versions, environment: nil, logs?: false)
-        {:noreply, setting(socket, params)}
+        {:noreply, socket |> setting(params) |> activation(params)}
 
       %{tabs: [environment | _]} ->
         {:noreply, socket |> gather_tab(environment) |> setting(params)}
@@ -839,7 +849,7 @@ defmodule EhosWeb.ApplicationLive do
   # event's guard once a value is set, as above. Shown already, or first, they were read by mount.
   defp versions(%{assigns: %{gathered: :versions}} = socket), do: assign(socket, :gathered, nil)
   defp versions(%{assigns: %{tab: nil}} = socket), do: socket
-  defp versions(%{assigns: %{tab: :versions, setting: nil}} = socket), do: socket
+  defp versions(%{assigns: %{tab: :versions, setting: nil, pending: nil}} = socket), do: socket
   defp versions(socket), do: gathering(socket, &load/1)
 
   # Still in the message that set a value, what is gathered is gathered inside the guard too, as
@@ -1177,26 +1187,34 @@ defmodule EhosWeb.ApplicationLive do
   @impl true
   # An event can carry anything, or nothing, for either id: the review authorizes it first all the
   # same, and records a refusal.
+  # #767: the review opens at its own address, which handle_params reads.
+  def handle_event("review", %{"version_id" => version, "environment_id" => environment}, socket)
+      when is_binary(version) and is_binary(environment) do
+    path =
+      ~p"/applications/#{socket.assigns.application.name}?#{[activate: version, activate_in: environment]}"
+
+    {:noreply, push_patch(socket, to: path)}
+  end
+
+  # A review that names no version or environment is refused, and recorded, as one naming an
+  # unknown one is (FM-21); it has no address to open.
   def handle_event("review", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns
     params = if is_map(params), do: params, else: %{}
 
     case Applications.review(scope, application, params["version_id"], params["environment_id"]) do
-      {:ok, pending} ->
-        {:noreply, assign(socket, :pending, pending)}
-
-      {:error, :not_found} ->
-        {:noreply, not_found(socket)}
-
       {:error, :not_its_environment} ->
         {:noreply, put_flash(socket, :error, refusal(:not_its_environment))}
 
       {:error, :forbidden} ->
         {:noreply, forbidden(socket, "review")}
+
+      _not_found ->
+        {:noreply, not_found(socket)}
     end
   end
 
-  def handle_event("cancel", _params, socket), do: {:noreply, assign(socket, :pending, nil)}
+  def handle_event("cancel", _params, socket), do: {:noreply, back_to_roles(socket)}
 
   # D-70: an event can name any client, or none; the decision checks it and records a refusal.
   def handle_event(action, params, %{assigns: %{environment: %{} = environment}} = socket)
@@ -1294,30 +1312,55 @@ defmodule EhosWeb.ApplicationLive do
         {:noreply,
          socket
          |> put_flash(:info, "#{short(version)} is in force in #{environment.name}.")
-         |> assign(:pending, nil)
-         |> load()}
+         |> back_to_roles()}
 
       {:error, :changed} ->
         {:noreply,
-         socket
-         |> put_flash(:error, refusal({:changed, environment.name}))
-         |> assign(:pending, nil)
-         |> load()}
+         socket |> put_flash(:error, refusal({:changed, environment.name})) |> back_to_roles()}
 
       {:error, :forbidden} ->
-        {:noreply, forbidden(socket, "activate in #{environment.name}")}
+        {:noreply, socket |> forbidden("activate in #{environment.name}") |> back_to_roles()}
 
       # D-58: the environment was removed after the review.
       {:error, :not_found} ->
-        {:noreply, socket |> not_found() |> load()}
+        {:noreply, socket |> not_found() |> back_to_roles()}
 
       {:error, :not_its_environment} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, refusal(:not_its_environment))
-         |> assign(:pending, nil)
-         |> load()}
+        {:noreply, socket |> put_flash(:error, refusal(:not_its_environment)) |> back_to_roles()}
     end
+  end
+
+  # #767: an activation's address read, its review in place of the tab; anything else there is
+  # the tab. A review refused goes back to the tab's address, which says why.
+  defp activation(%{assigns: %{setting: nil}} = socket, %{"activate" => version} = params)
+       when is_binary(version) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case Applications.review(scope, application, version, params["activate_in"]) do
+      {:ok, pending} ->
+        assign(socket, :pending, pending)
+
+      {:error, :not_its_environment} ->
+        socket |> put_flash(:error, refusal(:not_its_environment)) |> back_to_roles()
+
+      {:error, :forbidden} ->
+        socket |> forbidden("review") |> back_to_roles()
+
+      {:error, _not_found} ->
+        socket |> not_found() |> back_to_roles()
+    end
+  end
+
+  defp activation(socket, _params), do: assign(socket, :pending, nil)
+
+  # Back to the Roles tab, read again here so the patch does not read it again (#506), unless
+  # something already leads elsewhere.
+  defp back_to_roles(%{assigns: %{application: application}} = socket) do
+    socket
+    |> assign(:pending, nil)
+    |> load()
+    |> assign(:gathered, :versions)
+    |> back_to(~p"/applications/#{application.name}")
   end
 
   defp agreed("agree", client, application, environment),
