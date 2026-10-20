@@ -9,6 +9,13 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- **Bindings** lists each person and agent who holds a role where you manage bindings, with how
+  many and where. Each has a page of their bindings by where they hold, where each is unbound.
+  **Bind roles** asks where first, then lists the roles that can be bound there to choose any
+  number of. Each role is its own binding, and a refusal names its role (#703).
+
 ### Fixed
 
 - A form whose capability is taken while it is open, an environment's resource or a resource's

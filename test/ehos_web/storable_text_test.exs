@@ -195,7 +195,7 @@ defmodule EhosWeb.StorableTextTest do
         {~p"/people", "invite", %{"invitation" => %{"email" => "a\0b@example.com"}}},
         {~p"/me", "create_agent", %{"agent" => %{"name" => "a\0b"}}},
         {~p"/bindings", "bind",
-         %{"binding" => %{"principal_id" => "x", "role" => "a\0b", "scope" => "platform"}}},
+         %{"binding" => %{"principal_id" => "x", "roles" => ["a\0b"], "scope" => "platform"}}},
         {~p"/bindings", "unbind", %{"id" => "a\0b"}},
         {~p"/people/settings", "update_email", %{"person" => %{"email" => "a\0b@example.com"}}}
       ]
