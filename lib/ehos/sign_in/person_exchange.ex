@@ -1,0 +1,225 @@
+defmodule Ehos.SignIn.PersonExchange do
+  @moduledoc """
+  The exchange of a signed-in person's credential, presented by their application's workload, for
+  one to grant a role through it (D-112): RFC 8693 token exchange at `/oauth/token`, beside
+  D-110's, told apart from it by `subject_token_type`.
+
+  The workload's client authenticates as at its sign-in, with `private_key_jwt`
+  (`Ehos.SignIn.Token`); the terminal may not exchange. The request names `subject_token`, the
+  person's credential, with `subject_token_type=urn:ietf:params:oauth:token-type:access_token`,
+  `audience=ehos`, and no `scope`. It is issued when:
+
+  1. the subject token verifies for the client's own application and environment, and names the
+     client as its `client_id`: a credential that client's sign-in got;
+  2. its person exists and is not disabled;
+  3. the version in force there gives a role bound to the person there a grant rule, `may_grant`.
+
+  The second and third are decided under D-47's lock, shared. The credential
+  (`Ehos.Credentials.issue_for_grant/4`) names the person as `sub` and the workload as `act`, lives
+  a minute at most and never past the subject token, and is admitted by EHOS's API only on the
+  routes that grant a role under a rule (`EhosWeb.Plugs.APIAuth`).
+
+  Every exchange whose subject token has been checked is a `credential.exchange` row in the
+  application's and environment's scope: the person's, naming the workload, once the token names
+  one; the workload's otherwise. A request malformed before that is answered and not recorded.
+  Every refusal of the token or the person answers `invalid_grant` with no detail.
+  """
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Applications
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Credentials
+  alias Ehos.Repo
+  alias Ehos.RoleBindings
+  alias Ehos.SignIn.Client
+  alias Ehos.Workloads
+
+  @access_token "urn:ietf:params:oauth:token-type:access_token"
+  @action "credential.exchange"
+  # A subject token with less left than this is refused as expired: the credential would expire
+  # before it could be used, the lock it waits under included.
+  @least_remaining_seconds 5
+
+  @doc "The `subject_token_type` of a person's exchange: an access token, EHOS's credential."
+  @spec subject_token_type() :: String.t()
+  def subject_token_type, do: @access_token
+
+  @doc """
+  Whether `client` may ask for a person's exchange at all: a workload's client with an application
+  of its own. Asked before the client's requests are counted, so a client that may not exchange
+  is told so, never `slow_down`.
+  """
+  @spec eligible(Client.t()) :: :ok | Ehos.SignIn.Token.response()
+  def eligible(%Client{kind: :terminal}),
+    do: {:error, 400, "unauthorized_client", "the terminal exchanges no credential"}
+
+  def eligible(%Client{own: own}) when is_binary(own), do: :ok
+
+  def eligible(%Client{}),
+    do: {:error, 400, "unauthorized_client", "this client is no application's"}
+
+  @doc """
+  Serves a person's exchange for the authenticated `client`, its form's parameters as `params`, as
+  `Ehos.SignIn.Token` answers: the body, or the status and OAuth error.
+  """
+  @spec exchange(Client.t(), map()) :: Ehos.SignIn.Token.response()
+  def exchange(%Client{} = client, params) do
+    with :ok <- eligible(client),
+         :ok <- request(params),
+         {:ok, target} <- target(client.own) do
+      decided(client, target, params["subject_token"])
+    end
+  end
+
+  ## The request
+
+  defp request(params) do
+    cond do
+      not is_binary(params["subject_token"]) ->
+        {:error, 400, "invalid_request", "subject_token is required"}
+
+      params["audience"] != Credentials.ehos_audience() ->
+        {:error, 400, "invalid_target", "audience must be #{Credentials.ehos_audience()}"}
+
+      Map.has_key?(params, "scope") ->
+        {:error, 400, "invalid_scope", "a person's exchange takes no scope"}
+
+      Map.has_key?(params, "resource") ->
+        {:error, 400, "invalid_target", "a person's exchange takes no resource"}
+
+      params["requested_token_type"] not in [nil, @access_token] ->
+        {:error, 400, "invalid_request", "only an access token is issued"}
+
+      Enum.any?(~w(actor_token actor_token_type), &Map.has_key?(params, &1)) ->
+        {:error, 400, "invalid_request", "the client is the actor; no actor_token is taken"}
+
+      true ->
+        :ok
+    end
+  end
+
+  # The client's own application and environment, as its deployment names them.
+  defp target(own) do
+    case Credentials.audience_target(own) do
+      {:ok, {application, environment}} ->
+        {:ok, {application, environment}}
+
+      :error ->
+        {:error, 400, "unauthorized_client", "this client's environment is gone"}
+    end
+  end
+
+  ## The decision
+
+  defp decided(client, {application, environment} = target, token) do
+    # Made by its deployment's decision; one deployed before D-81's step 6 is made here, once.
+    {:ok, workload} =
+      Repo.transact(fn -> {:ok, Workloads.ensure!(application.id, environment.id)} end)
+
+    entry = [
+      scope: Credentials.audience_scope(target),
+      details: %{"client_id" => client.client_id}
+    ]
+
+    with {:ok, claims} <- subject(token, client, workload, entry),
+         {:ok, person} <- named_person(claims, workload, entry) do
+      issue(person, workload, client, target, claims, entry)
+    end
+  end
+
+  # The credential its client's sign-in got for the person: EHOS's, for the client's own audience,
+  # naming the client. Anything else is the workload's refusal, as it names no person EHOS checked.
+  defp subject(token, client, workload, entry) do
+    case Credentials.verify(token, client.own) do
+      {:ok, %{"client_id" => client_id} = claims} when client_id == client.client_id ->
+        {:ok, claims}
+
+      {:ok, _another_clients} ->
+        refused(Scope.workload(workload), :another_client, entry)
+
+      {:error, reason} ->
+        refused(Scope.workload(workload), reason, entry)
+    end
+  end
+
+  defp named_person(%{"sub" => id}, workload, entry) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} ->
+        case Accounts.get_person(id) do
+          %Person{} = person -> {:ok, person}
+          nil -> refused(Scope.workload(workload), :unknown_principal, entry)
+        end
+
+      :error ->
+        refused(Scope.workload(workload), :unknown_principal, entry)
+    end
+  end
+
+  defp issue(person, workload, client, {application, environment}, claims, entry) do
+    scope = Scope.presented(person, workload)
+    entry = Keyword.put(entry, :subject_id, person.id)
+
+    result =
+      Audit.decide(scope, @action, entry, fn ->
+        :ok = Authority.lock_bindings(:shared)
+        person = Repo.get(Person, person.id)
+
+        cond do
+          is_nil(person) ->
+            {:error, :unknown_principal}
+
+          not is_nil(person.disabled_at) ->
+            {:error, :disabled}
+
+          not grants?(person, application.id, environment.id) ->
+            {:error, :no_grant_rule}
+
+          claims["exp"] - System.os_time(:second) < @least_remaining_seconds ->
+            {:error, :expired}
+
+          true ->
+            issued =
+              Credentials.issue_for_grant(person, workload, client.client_id, claims["exp"])
+
+            {:ok, issued, details: %{"credential_jti" => issued.jti}}
+        end
+      end)
+
+    case result do
+      {:ok, issued} ->
+        {:ok,
+         %{
+           "access_token" => issued.token,
+           "issued_token_type" => @access_token,
+           "token_type" => "Bearer",
+           "expires_in" => issued.lifetime
+         }}
+
+      {:error, _reason} ->
+        invalid_grant()
+    end
+  end
+
+  # D-112: a role bound to the person there whose rule, in the version in force, names a role.
+  defp grants?(person, application_id, environment_id) do
+    held = RoleBindings.application_roles(person, application_id, environment_id)
+
+    case Applications.in_force_authority(application_id, environment_id) do
+      %{"roles" => roles} ->
+        Enum.any?(roles, &(&1["name"] in held and Map.get(&1, "may_grant", []) != []))
+
+      nil ->
+        false
+    end
+  end
+
+  defp refused(scope, reason, entry) do
+    _ = Audit.refused(scope, @action, reason, entry)
+    invalid_grant()
+  end
+
+  defp invalid_grant,
+    do: {:error, 400, "invalid_grant", "the credential cannot be exchanged"}
+end

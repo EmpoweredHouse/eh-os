@@ -113,6 +113,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | agent.create | `POST /api/v1/me/agents` |
 | api.call | None: the record of a call to the API itself |
 | audit.read | `GET /api/v1/audit` |
+| credential.exchange | None: an application's workload exchanges a signed-in person's credential at `POST /oauth/token` to grant a role through the application, which `ehosctl` does not do ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), #736); what a person sees of the grants is step 6 of [its plan](plans/people-brought-in-by-a-process.md) |
 | credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
 | deployment.deploy | `POST /api/v1/deployments` |
 | deployment.preview | `POST /api/v1/deployments/preview` |

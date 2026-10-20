@@ -9,6 +9,16 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- An application's workload can exchange the credential its sign-in got for a person for one
+  addressed to EHOS, at `POST /oauth/token` (RFC 8693 token exchange, D-112,
+  [grants-api.md](docs/grants-api.md)). It is issued only to the workload's own client, for a
+  person signed in through it who is not disabled and whose role there carries a grant rule
+  (`may_grant`); it names the person as `sub` and the workload as `act`, lives a minute at most,
+  and every exchange is recorded as `credential.exchange`. EHOS's API refuses it as `presented`
+  (403) on every route until the routes that grant a role under a rule come (#736).
+
 ### Security
 
 - **Breaking:** the governance plane ends the console's TLS itself, and Traefik passes the
