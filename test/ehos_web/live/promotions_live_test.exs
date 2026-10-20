@@ -296,6 +296,30 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#refuse-form textarea", long)
   end
 
+  # #730: a crafted decision on another promotion, which leaves it waiting, does not carry the
+  # form there.
+  test "a failed decision on another promotion takes it to that one's review, no form", c do
+    promotion = promoted(c, c.conn)
+    other = environment_fixture(%{type: "production"})
+    default_binding_fixture(other, resource_fixture(serves: :production))
+    admin = person_fixture()
+    bind_role(admin, "ehos.administrator")
+    {:ok, version, _} = Applications.submit_manifest(Scope.for_person(admin), File.read!(@v2))
+    {:ok, _} = Applications.activate(Scope.for_person(admin), version, other)
+
+    {:ok, theirs} =
+      Promotions.request(Scope.for_person(c.developer), "ledger", c.candidate.id, other.name)
+
+    Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^other.id)
+    view = reviewed(c, promotion, refuse: true)
+
+    render_click(view, "approve", %{"id" => theirs.id})
+
+    assert Repo.reload!(theirs).state == :requested
+    assert_patch(view, ~p"/applications/ledger/promotions?#{[promotion: theirs.id]}")
+    refute has_element?(view, "#refuse-form")
+  end
+
   # #730: and one whose review cannot be read afterwards says both, the decision's first, and
   # leaves the refusal's address.
   test "a decision on a promotion not read afterwards says so after its own error", c do
