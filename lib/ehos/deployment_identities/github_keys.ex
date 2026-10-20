@@ -4,8 +4,9 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
 
   They come from one fixed address, never discovered, so a changed discovery document cannot point
   elsewhere. Each governance node fetches them itself, one fetch at a time: TLS verified, no
-  redirect, five seconds at most in all and a body of at most 64 KiB. Only RSA keys for signing
-  are kept, and one that does not read as a key is left out.
+  redirect, five seconds at most in all and a body of at most 64 KiB, through the egress proxy
+  when one is configured (D-125). Only RSA keys for signing are kept, and one that does not read as
+  a key is left out.
 
   A lookup reads the set from memory and waits for nobody; only a lookup that finds the set due,
   or its key unknown, asks the process to fetch, and waits for that fetch alone. A successful
@@ -30,6 +31,28 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
   def start_link(opts) do
     name = Keyword.get(opts, :name, __MODULE__)
     GenServer.start_link(__MODULE__, opts, if(name, do: [name: name], else: []))
+  end
+
+  @doc """
+  The request options that send the fetch through the proxy at `address`, `host:port` (D-125): a
+  `CONNECT` tunnel to GitHub, inside which TLS is still verified against GitHub's name.
+  """
+  @spec proxy_options(String.t()) :: keyword()
+  def proxy_options(address) when is_binary(address) do
+    with [host, port] <- String.split(address, ":"),
+         true <- host != "",
+         {port, ""} when port in 1..65_535 <- Integer.parse(port) do
+      [
+        connect_options: [
+          proxy:
+            {:http, host, port,
+             [transport_opts: [timeout: @timeout_ms], tunnel_timeout: @timeout_ms]}
+        ]
+      ]
+    else
+      _not_an_address ->
+        raise ArgumentError, "EHOS_EGRESS_PROXY must be host:port, not #{inspect(address)}"
+    end
   end
 
   @doc """
@@ -87,7 +110,11 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
   def init(opts) do
     Process.flag(:trap_exit, true)
     clock = Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end)
-    {:ok, %{set: nil, now: clock}}
+
+    req_options =
+      Keyword.get_lazy(opts, :req_options, fn -> Keyword.get(config(), :req_options, []) end)
+
+    {:ok, %{set: nil, now: clock, req_options: req_options}}
   end
 
   @impl true
@@ -117,7 +144,7 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     previous = state.set || %{keys: %{}, fetched_at: nil, due_at: now, now: state.now}
 
     set =
-      case bounded_fetch() do
+      case bounded_fetch(state.req_options) do
         {:ok, keys, max_age_ms} ->
           %{previous | keys: keys, fetched_at: now, due_at: now + max_age_ms}
 
@@ -134,8 +161,8 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
   end
 
   # The fetch, five seconds at most in all, whatever the connection does.
-  defp bounded_fetch do
-    task = Task.async(&fetch/0)
+  defp bounded_fetch(req_options) do
+    task = Task.async(fn -> fetch(req_options) end)
 
     case Task.yield(task, @timeout_ms) || Task.shutdown(task, :brutal_kill) do
       {:ok, result} -> result
@@ -144,17 +171,21 @@ defmodule Ehos.DeploymentIdentities.GitHubKeys do
     end
   end
 
-  defp fetch do
+  # The configuration's request options, its `connect_options` merged into the bound's rather than
+  # beside them, where the proxy's would replace the connection's timeout.
+  defp fetch(req_options) do
+    {connect, given} = Keyword.pop(req_options, :connect_options, [])
+
     options =
       [
         url: @url,
         redirect: false,
         retry: false,
         receive_timeout: @timeout_ms,
-        connect_options: [timeout: @timeout_ms],
+        connect_options: Keyword.merge([timeout: @timeout_ms], connect),
         decode_body: false,
         into: &bounded/2
-      ] ++ Keyword.get(config(), :req_options, [])
+      ] ++ given
 
     case Req.get(options) do
       {:ok, %Req.Response{status: 200, body: body} = response} when is_binary(body) ->

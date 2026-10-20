@@ -1,6 +1,7 @@
 defmodule Ehos.Landscape.DocumentTest do
   # D-123's Confirmation, for what reads one document (#702): what is refused, what is skipped,
-  # what is dropped, what is kept and by which digest, and how long the worst document takes.
+  # what is dropped, and what is kept and by which digest. How long the worst document takes is
+  # `Ehos.Landscape.DocumentBoundsTest`'s (#713).
   use ExUnit.Case, async: true
 
   alias Ehos.Landscape.Document
@@ -332,104 +333,5 @@ defmodule Ehos.Landscape.DocumentTest do
       assert Enum.any?(reasons, &(&1 =~ "relations"))
       refute Enum.any?(reasons, &(&1 =~ "/relations:"))
     end
-  end
-
-  describe "the worst documents the bounds let through" do
-    setup do
-      # The first read builds the schema's validators, once per node.
-      Document.read("ledger", fixture("ledger"))
-      :ok
-    end
-
-    test "every list of nodes and relations full of empty objects" do
-      ledger = decoded("ledger")
-
-      kinds =
-        for section <- ["nodes", "relations"], {kind, _} <- ledger[section], do: {section, kind}
-
-      per = div(Document.max_values() - 100, length(kinds))
-
-      worst =
-        Enum.reduce(kinds, ledger, fn {section, kind}, document ->
-          put_in(document, [section, kind], List.duplicate(%{}, per))
-        end)
-
-      assert_quick(worst)
-    end
-
-    test "one node as large as a node may be, every value in it wrong" do
-      rehmed = decoded("rehmed")
-      [entity] = rehmed["nodes"]["entity"]
-      field = %{"name" => 1, "label" => 1, "required" => 1, "type" => "id"}
-      fields = List.duplicate(field, Document.max_entry_values() - 10)
-
-      assert_quick(put_in(rehmed, ["nodes", "entity"], [Map.put(entity, "fields", fields)]))
-    end
-
-    test "as many nodes as fit, each wrong" do
-      rehmed = decoded("rehmed")
-      [entity] = rehmed["nodes"]["entity"]
-      field = %{"name" => 1, "label" => 1, "required" => 1, "type" => "id"}
-
-      one = Map.merge(entity, %{"id" => "entity:99999", "fields" => [field, field, field]})
-      fit = div(Document.max_bytes() - 50_000, byte_size(Jason.encode!(one)) + 1)
-
-      entities =
-        for i <- 1..min(fit, div(Document.max_values() - 1000, 5)),
-            do: Map.merge(one, %{"id" => "entity:#{i}"})
-
-      assert_quick(put_in(rehmed, ["nodes", "entity"], entities))
-    end
-
-    test "one node of many numbers, refused at the node's bound" do
-      taxvision = decoded("taxvision")
-      [actor | rest] = taxvision["nodes"]["actor"]
-      numbers = Enum.to_list(1..10_000)
-
-      big =
-        Map.merge(actor, %{
-          "scope" => numbers,
-          "responsibilities" => numbers,
-          "capabilities" => numbers
-        })
-
-      assert_quick(put_in(taxvision, ["nodes", "actor"], [big | rest]))
-    end
-
-    test "dropped nodes sharing one id, each named by many others" do
-      ledger = decoded("ledger")
-      [subdomain | others] = ledger["nodes"]["subdomain"]
-      dropped = Map.put(subdomain, "type", "mythical")
-      subjects = for _ <- 1..4_000, do: %{"id" => "subject:x", "source" => subdomain["id"]}
-      externals = for i <- 1..4_000, do: %{"id" => "external:#{i}", "source" => "subject:x"}
-
-      document =
-        ledger
-        |> put_in(["nodes", "subdomain"], [dropped | others])
-        |> update_in(["nodes", "subject"], &(subjects ++ &1))
-        |> update_in(["nodes", "external"], &(externals ++ &1))
-
-      bytes = Jason.encode!(document)
-      {microseconds, _result} = :timer.tc(fn -> Document.read("ledger", bytes) end)
-      assert microseconds < 500_000, "took #{div(microseconds, 1000)} ms"
-    end
-
-    test "one long key over many values, refused at a bound" do
-      key = String.duplicate("k", 500_000)
-      inner = "[" <> Enum.join(List.duplicate("0", 2000), ",") <> "]"
-      bytes = ~s({"#{key}": [#{Enum.join(List.duplicate(inner, 100), ",")}]})
-
-      assert_quick(bytes)
-    end
-  end
-
-  defp assert_quick(document) do
-    bytes = if is_binary(document), do: document, else: Jason.encode!(document)
-    assert byte_size(bytes) <= Document.max_bytes()
-
-    {microseconds, result} = :timer.tc(fn -> Document.read("ledger", bytes) end)
-
-    assert {:error, [_ | _]} = result
-    assert microseconds < 500_000, "took #{div(microseconds, 1000)} ms"
   end
 end

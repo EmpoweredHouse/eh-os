@@ -1,0 +1,233 @@
+{{- /*
+D-125 (#582): where the governance plane may connect. It faces the internet, so whoever runs code
+in it must not be able to open a connection to a host of their own, the cloud's metadata service or
+another namespace's pods. One rule names what it reaches in the cluster and the SMTP relay's port;
+the internet, over HTTPS, it reaches only through a proxy, Squid, that admits the hosts in
+`governance.egress.proxy.allowedHosts` by name and refuses everything else. What it leaves open,
+the SMTP port, GitHub's API behind the token host's front end (#692) and DNS, D-125 says.
+
+The rule is egress only: who may reach the governance plane is the ingress controller's affair, and
+the components it calls admit it on their own side.
+*/ -}}
+{{- $governance := .Values.governance -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns -}}
+{{- $egress := $governance.egress | default dict -}}
+{{- $proxyValues := $egress.proxy | default dict -}}
+{{- $proxy := include "ehos.egressProxy" . -}}
+{{- $given := required "governance.egress.proxy.imageName is required (`helm upgrade --reuse-values` from a release before D-125 leaves it unset: pass the chart's values)" $proxyValues.imageName -}}
+{{- $image := include "ehos.pinnedImage" (dict "name" "governance.egress.proxy.imageName" "image" $given) -}}
+{{- $hosts := required "governance.egress.proxy.allowedHosts is required (`helm upgrade --reuse-values` from a release before D-125 leaves it unset: pass the chart's values)" $proxyValues.allowedHosts -}}
+{{- range $hosts }}
+{{- if not (regexMatch "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" .) }}
+{{- fail (printf "governance.egress.proxy.allowedHosts: %q is not a host name; the proxy admits names, never addresses or patterns" .) }}
+{{- end }}
+{{- end }}
+{{- $smtp := dig "mail" "smtp" dict $governance -}}
+{{- $smtpCidrs := dig "smtp" "cidrs" list $egress -}}
+{{- $config := include "ehos.egressProxyConfig" (dict "hosts" $hosts) -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "governance-egress") }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 6 }}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $dns.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $dns.podLabels | nindent 14 }}
+      ports:
+        {{- toYaml $dns.ports | nindent 8 }}
+    {{- include "ehos.apiServerEgress" . | nindent 4 }}
+    {{- if $governance.database.cloudnativepg.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ include "ehos.databaseCluster" . }}
+      ports:
+        - port: 5432
+          protocol: TCP
+    {{- end }}
+    {{- if include "ehos.secretsEnabled" . }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "openbao") | nindent 14 }}
+      ports:
+        - port: 8200
+          protocol: TCP
+    {{- end }}
+    {{- if include "ehos.telemetryReadable" . }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store") | nindent 14 }}
+      ports:
+        - port: 9428
+          protocol: TCP
+    {{- end }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "egress-proxy") | nindent 14 }}
+      ports:
+        - port: 3128
+          protocol: TCP
+    {{- if $smtp.host }}
+    # The SMTP relay, which the mail client reaches directly: it has no proxy option. By its
+    # addresses where they are given, else every public address on its port alone, so a relay on
+    # a private address, in the cluster or beside it, needs its addresses given.
+    - to:
+        {{- if $smtpCidrs }}
+        {{- range $smtpCidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+        {{- else }}
+        {{- include "ehos.publicAddresses" . | nindent 8 }}
+        {{- end }}
+      ports:
+        - port: {{ $smtp.port | default 587 | int }}
+          protocol: TCP
+    {{- end }}
+    {{- with $egress.extraRules }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $proxy }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxy
+data:
+  squid.conf: |
+    {{- $config | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $proxy }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxy
+spec:
+  replicas: {{ if hasKey $proxyValues "replicas" }}{{ $proxyValues.replicas }}{{ else }}1{{ end }}
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "egress-proxy") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: egress-proxy
+      annotations:
+        # Squid reads its configuration once: a changed list of hosts is a new pod.
+        checksum/config: {{ $config | sha256sum }}
+    spec:
+      # It talks to nothing in the cluster but its DNS, the Kubernetes API included.
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: squid
+          image: {{ $image }}
+          imagePullPolicy: IfNotPresent
+          # Squid itself in the foreground, without the image's entrypoint, which would prepare
+          # cache and log directories on a read-only root.
+          command: ["squid", "-N", "-f", "/etc/squid/ehos/squid.conf"]
+          ports:
+            - name: proxy
+              containerPort: 3128
+          readinessProbe:
+            tcpSocket:
+              port: proxy
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: proxy
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $proxyValues.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: configuration
+              mountPath: /etc/squid/ehos
+              readOnly: true
+      volumes:
+        {{- include "ehos.tmpVolume" (dict "resources" $proxyValues.resources "default" "64Mi") | nindent 8 }}
+        - name: configuration
+          configMap:
+            name: {{ $proxy }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $proxy }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxy
+spec:
+  selector:
+    {{- include "ehos.selectorLabels" (dict "context" . "component" "egress-proxy") | nindent 4 }}
+  ports:
+    - name: proxy
+      port: 3128
+      targetPort: proxy
+---
+# Only the governance plane reaches the proxy, and the proxy reaches the cluster's DNS and port 443
+# of public addresses: what it admits beyond that is its configuration's.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $proxy }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxy
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "egress-proxy") | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 14 }}
+      ports:
+        - port: 3128
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $dns.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $dns.podLabels | nindent 14 }}
+      ports:
+        {{- toYaml $dns.ports | nindent 8 }}
+    - to:
+        {{- include "ehos.publicAddresses" . | nindent 8 }}
+      ports:
+        - port: 443
+          protocol: TCP
