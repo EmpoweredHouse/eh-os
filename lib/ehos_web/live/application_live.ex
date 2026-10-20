@@ -91,6 +91,15 @@ defmodule EhosWeb.ApplicationLive do
         >
           Roles
         </.tab>
+        <%!-- #767: the application's secrets for ephemeral environments, for whoever manages them. --%>
+        <.tab
+          :if={is_list(@defaults)}
+          id="tab-template-defaults"
+          patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults"]}"}
+          active={@tab == :defaults}
+        >
+          Template defaults
+        </.tab>
         <.tab
           :for={environment <- @tabs}
           id={"tab-#{environment.name}"}
@@ -115,7 +124,7 @@ defmodule EhosWeb.ApplicationLive do
       </p>
 
       <.deployments
-        :if={is_nil(@setting) and @tab not in [:versions, nil]}
+        :if={is_nil(@setting) and is_binary(@tab)}
         application={@application}
         environment={@environment}
         history={@history}
@@ -124,7 +133,7 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.sign_in_requests
-        :if={is_nil(@setting) and @tab not in [:versions, nil] and @sign_in != []}
+        :if={is_nil(@setting) and is_binary(@tab) and @sign_in != []}
         application={@application}
         environment={@environment}
         requests={@sign_in}
@@ -132,7 +141,7 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.secrets
-        :if={is_nil(@setting) and @tab not in [:versions, nil] and @secrets}
+        :if={is_nil(@setting) and is_binary(@tab) and @secrets}
         application={@application}
         environment={@environment}
         secrets={@secrets}
@@ -147,7 +156,7 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.people_reading
-        :if={is_nil(@setting) and @tab not in [:versions, nil] and @people}
+        :if={is_nil(@setting) and is_binary(@tab) and @people}
         application={@application}
         environment={@environment}
         request={@people}
@@ -158,6 +167,12 @@ defmodule EhosWeb.ApplicationLive do
         application={@application}
         defaults={@defaults}
         form={@default_form}
+      />
+
+      <.template_defaults
+        :if={@tab == :defaults and is_nil(@setting)}
+        application={@application}
+        defaults={@defaults}
       />
 
       <%!-- #767: an activation is reviewed in place of the tab, at its own address. --%>
@@ -307,8 +322,6 @@ defmodule EhosWeb.ApplicationLive do
           </:col>
           <:empty>No version is submitted yet.</:empty>
         </.table>
-
-        <.template_defaults :if={@defaults} application={@application} defaults={@defaults} />
       </div>
     </Layouts.app>
     """
@@ -606,7 +619,7 @@ defmodule EhosWeb.ApplicationLive do
           :if={@defaults != []}
           id="new-default"
           class="btn btn-secondary btn-sm"
-          patch={~p"/applications/#{@application.name}?#{[set: "default"]}"}
+          patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults", set: "default"]}"}
         >
           Set a default
         </.button>
@@ -666,11 +679,11 @@ defmodule EhosWeb.ApplicationLive do
       <p class="text-sm">
         What {@application.name} gets in an ephemeral environment made from the template, when the environment has no value of its own.
         <.link
-          id="back-to-versions"
-          patch={~p"/applications/#{@application.name}"}
+          id="back-to-defaults"
+          patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults"]}"}
           class="underline"
         >
-          Back to the versions
+          Back to the template defaults
         </.link>
       </p>
       <.form for={@form} id="default-form" phx-submit="set_default">
@@ -817,8 +830,30 @@ defmodule EhosWeb.ApplicationLive do
     end
   end
 
-  # Without an environment, a holder of ehos.application.register sees the versions, and anyone
-  # else their first environment.
+  # #767: the template defaults' tab, for whoever may manage the application's secrets; read again
+  # each time it is shown, unless an event just read it (#506). Anyone else goes to the page's
+  # own address.
+  def handle_params(%{"tab" => "template-defaults"} = params, _uri, socket) do
+    case socket.assigns do
+      %{defaults: defaults} when is_list(defaults) ->
+        socket =
+          case socket.assigns.gathered do
+            :defaults -> assign(socket, :gathered, nil)
+            _other -> assign_defaults(socket)
+          end
+
+        {:noreply,
+         socket
+         |> assign(tab: :defaults, environment: nil, logs?: false, pending: nil)
+         |> setting(params)}
+
+      _none ->
+        {:noreply, push_patch(socket, to: ~p"/applications/#{socket.assigns.application.name}")}
+    end
+  end
+
+  # Without an environment, a holder of ehos.application.register sees the roles, someone else
+  # their first environment, and someone with neither the template defaults they manage.
   def handle_params(params, _uri, socket) do
     case socket.assigns do
       %{register?: true} ->
@@ -827,6 +862,12 @@ defmodule EhosWeb.ApplicationLive do
 
       %{tabs: [environment | _]} ->
         {:noreply, socket |> gather_tab(environment) |> setting(params)}
+
+      %{tabs: [], defaults: [_ | _]} ->
+        {:noreply,
+         push_patch(socket,
+           to: ~p"/applications/#{socket.assigns.application.name}?#{[tab: "template-defaults"]}"
+         )}
 
       %{tabs: []} ->
         {:noreply,
@@ -867,8 +908,8 @@ defmodule EhosWeb.ApplicationLive do
   defp setting(socket, params) do
     setting =
       case {params["set"], socket.assigns} do
-        {"secret", %{tab: tab, secrets_manage?: true}} when tab not in [:versions, nil] -> :secret
-        {"default", %{tab: :versions, defaults: [_ | _]}} -> :default
+        {"secret", %{tab: tab, secrets_manage?: true}} when is_binary(tab) -> :secret
+        {"default", %{tab: :defaults, defaults: [_ | _]}} -> :default
         _none -> nil
       end
 
@@ -884,8 +925,13 @@ defmodule EhosWeb.ApplicationLive do
   # (#699).
   defp unoffered(%{redirected: nil, assigns: %{application: application}} = socket, true) do
     case socket.assigns do
-      %{tab: tab, environment: %{} = environment} when tab not in [:versions, nil] ->
+      %{tab: tab, environment: %{} = environment} when is_binary(tab) ->
         back_to_tab(socket, environment)
+
+      %{tab: :defaults} ->
+        push_patch(socket,
+          to: ~p"/applications/#{application.name}?#{[tab: "template-defaults"]}"
+        )
 
       _versions_or_none ->
         push_patch(socket, to: ~p"/applications/#{application.name}")
@@ -998,7 +1044,7 @@ defmodule EhosWeb.ApplicationLive do
          |> assign(:default_form, empty_default_form())
          |> put_flash(:info, set_said(name, "as #{template}'s default", set))
          |> assign_defaults()
-         |> back_to_versions()}
+         |> back_to_defaults()}
 
       # The form stays, with the reason beside it, while there are defaults the person may set.
       {:error, reason} ->
@@ -1010,7 +1056,7 @@ defmodule EhosWeb.ApplicationLive do
 
         case socket.assigns.defaults do
           [_ | _] -> {:noreply, socket}
-          _none -> {:noreply, back_to_versions(socket)}
+          _none -> {:noreply, back_to_defaults(socket)}
         end
     end
   end
@@ -1042,16 +1088,17 @@ defmodule EhosWeb.ApplicationLive do
   defp empty_default_form,
     do: to_form(%{"template" => "", "name" => "", "value" => ""}, as: :default)
 
-  # From the default's form, the versions read again here, inside the event's guard (#506), and the
-  # patch told not to read them again. A crafted event from elsewhere changes nothing shown.
-  defp back_to_versions(%{assigns: %{setting: :default, application: application}} = socket) do
+  # From the default's form back to its tab, its defaults read again here, inside the event's guard
+  # (#506), and the patch told not to read them again. A crafted event from elsewhere changes
+  # nothing shown.
+  defp back_to_defaults(%{assigns: %{setting: :default, application: application}} = socket) do
     socket
-    |> load()
-    |> assign(:gathered, :versions)
-    |> back_to(~p"/applications/#{application.name}")
+    |> assign_defaults()
+    |> assign(:gathered, :defaults)
+    |> back_to(~p"/applications/#{application.name}?#{[tab: "template-defaults"]}")
   end
 
-  defp back_to_versions(socket), do: socket
+  defp back_to_defaults(socket), do: socket
 
   # Where the form goes back to, unless gathering again already leads elsewhere.
   defp back_to(%{redirected: nil} = socket, to), do: push_patch(socket, to: to)

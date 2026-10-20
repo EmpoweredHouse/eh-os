@@ -107,10 +107,10 @@ eh-os, `EhosWeb.ApplicationLive` only.
   deployment's manifest or is submitted on its own, and is not a deployment.
 - An activation's review opens in place of the tab, at an address of its own
   (`?activate=<version>&environment=<name>`), with Activate and Cancel, as a section's form does.
-- Template defaults get a tab of their own, for whoever manages the application's secrets, who
-  today cannot reach them without `ehos.application.register` (decided on the step's issue).
+- Template defaults get a tab of their own, for whoever manages the application's secrets: they
+  are secrets, not roles (decided on the step's issue).
 - Done when the tab names no deployment, an activation is reviewed and confirmed at its address,
-  and a secret manager without the register right sets a default on its tab.
+  and a default is set and deleted on its own tab.
 
 ### 4 · A version is named by where it came from
 

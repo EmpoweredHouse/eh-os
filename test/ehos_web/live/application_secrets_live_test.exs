@@ -221,20 +221,23 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert render(view) =~ "staging"
   end
 
-  # D-98, D-99: a template's defaults for the application, on its Versions tab.
+  # D-98, D-99: a template's defaults for the application, on a tab of their own (#767).
   test "an administrator sets a template's default, sees who set it, never the value, and deletes it",
        c do
     {:ok, _template} =
       Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/applications/taxvision")
+    refute has_element?(view, "#template-defaults")
 
+    view |> element("#tab-template-defaults") |> render_click()
+    assert_patch(view, ~p"/applications/taxvision?#{[tab: "template-defaults"]}")
     assert has_element?(view, "#no-defaults-sandbox")
     assert has_element?(view, "#template-defaults-explained", "Production never gets them")
 
-    # The versions open the form in their place, and show again once it is set.
+    # The tab opens the form in its place, and shows again once it is set.
     view |> element("#new-default") |> render_click()
-    refute has_element?(view, "#versions-tab")
+    refute has_element?(view, "#template-defaults")
 
     html =
       view
@@ -243,7 +246,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       )
       |> render_submit()
 
-    assert_patch(view, ~p"/applications/taxvision")
+    assert_patch(view, ~p"/applications/taxvision?#{[tab: "template-defaults"]}")
     refute html =~ @value
     assert render(view) =~ "smtp_password is set as sandbox&#39;s default, version 1."
     assert has_element?(view, "#default-sandbox-smtp_password", c.administrator.email)
@@ -252,24 +255,21 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#no-defaults-sandbox")
   end
 
-  # The versions are not rendered while the form stands in their place, so what was streamed to
-  # them then is gone.
-  test "lists the versions again when the default's form is left", c do
+  # The defaults are read again when their form is left, as they may have changed meanwhile.
+  test "lists the defaults again when the default's form is left", c do
     {:ok, _template} =
       Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
-
-    [version] = Applications.list_versions(c.application)
 
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?#{[set: "default"]}"
+        ~p"/applications/taxvision?#{[tab: "template-defaults", set: "default"]}"
       )
 
-    view |> element("#back-to-versions") |> render_click()
+    view |> element("#back-to-defaults") |> render_click()
 
-    assert_patch(view, ~p"/applications/taxvision")
-    assert has_element?(view, "#versions-#{version.id}")
+    assert_patch(view, ~p"/applications/taxvision?#{[tab: "template-defaults"]}")
+    assert has_element?(view, "#defaults-sandbox")
   end
 
   # The review of #699: a secret set by someone whose binding goes as it is set, whose tab is then
@@ -336,7 +336,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?#{[set: "default"]}"
+        ~p"/applications/taxvision?#{[tab: "template-defaults", set: "default"]}"
       )
 
     Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)

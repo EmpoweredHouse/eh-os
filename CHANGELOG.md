@@ -39,6 +39,10 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- An application's page calls its first tab "Roles", which says a version of the roles is not a
+  deployment, and reviews an activation in the tab's place at an address of its own
+  (`?activate=<version>&activate_in=<environment>`). Template defaults have a tab of their own
+  (`?tab=template-defaults`) (#767).
 - An application's page and its promotions page say under each section what it shows and what
   its buttons change: that activating a version of the roles deploys nothing, that setting a secret
   restarts the deployments that use it, in production too, and how refusing a promotion differs
