@@ -1645,6 +1645,42 @@ defmodule Ehos.Deployments do
     Enum.filter(application_ids, &visible?(held, environment, &1))
   end
 
+  @doc """
+  The environment named `name`, for reading its landscape (D-123, #791): `{:ok, environment}` when
+  `scope` may see some application there by D-98's rule, whether or not one is deployed. Otherwise
+  as reading an application's deployments there answers a name it cannot read: `:not_found` to
+  someone who holds `ehos.application.deploy` or `ehos.application.register` at the whole platform,
+  or to a pipeline for an environment not its own (D-110); `:forbidden` to anyone else, recorded as
+  `deployment.read` with the name given, so that a name is not learned by asking.
+  """
+  @spec landscape_environment(Scope.t() | nil, String.t()) ::
+          {:ok, Environment.t()} | {:error, :not_found | :forbidden}
+  def landscape_environment(scope, name) when is_binary(name) do
+    given = %{"environment" => Audit.given(name)}
+
+    with %Environment{} = environment <- Environments.visible_named(scope, name),
+         true <- Enum.any?(held(scope), &reads_in?(&1, environment)) do
+      {:ok, environment}
+    else
+      _none -> unknown(scope, nil, given)
+    end
+  end
+
+  # Whether a scope holds some application there: the whole platform, an application whose
+  # environment it may be, or one there.
+  defp reads_in?(:platform, _environment), do: true
+
+  defp reads_in?({:application, id}, environment),
+    do: Environments.of_application?(environment, id)
+
+  defp reads_in?(
+         {:application, id, environment_id},
+         %Environment{id: environment_id} = environment
+       ),
+       do: Environments.of_application?(environment, id)
+
+  defp reads_in?(_scope, _environment), do: false
+
   defp visible?(held, environment, id),
     do:
       Environments.of_application?(environment, id) and

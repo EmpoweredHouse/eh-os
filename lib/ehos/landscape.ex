@@ -200,15 +200,8 @@ defmodule Ehos.Landscape do
   @spec documents(Deployment.t() | Ecto.UUID.t()) :: [GraphDocument.t()]
   def documents(%Deployment{id: id}), do: documents(id)
 
-  def documents(deployment_id) when is_binary(deployment_id) do
-    Repo.all(
-      from g in GraphDocument,
-        join: c in "deployment_graph_documents",
-        on: c.graph_document_id == g.id,
-        where: c.deployment_id == type(^deployment_id, :binary_id),
-        order_by: [g.domain, g.digest]
-    )
-  end
+  def documents(deployment_id) when is_binary(deployment_id),
+    do: [deployment_id] |> carried() |> Map.get(deployment_id, [])
 
   @typedoc """
   An environment's landscape, as the console draws it and `/api/v1` answers it: the joined
@@ -233,18 +226,33 @@ defmodule Ehos.Landscape do
   """
   @spec of_environment(Scope.t() | nil, Environment.t()) :: landscape()
   def of_environment(scope, %Environment{id: environment_id} = environment) do
+    # Each application asked once whether it has a deployment there, by the index on an
+    # application's deployments in an environment, not every deployment the environment had (#791).
     deployed =
       Repo.all(
         from a in Application,
-          join: d in Deployment,
-          on: d.application_id == a.id and d.environment_id == ^environment_id,
-          distinct: true,
+          as: :application,
+          where:
+            exists(
+              from d in Deployment,
+                where:
+                  d.application_id == parent_as(:application).id and
+                    d.environment_id == ^environment_id,
+                select: 1
+            ),
           select: {a.id, a.name}
       )
       |> Map.new()
 
-    visible = Deployments.visible_applications(scope, environment, Map.keys(deployed))
+    deployed
+    |> Map.keys()
+    |> then(&Deployments.visible_applications(scope, environment, &1))
+    |> drawn(deployed, environment_id)
+  end
 
+  defp drawn([], _deployed, _environment_id), do: landscape([], [], %{})
+
+  defp drawn(visible, deployed, environment_id) do
     active =
       Repo.all(
         from d in Deployment,
@@ -255,6 +263,10 @@ defmodule Ehos.Landscape do
           order_by: [d.application_id, desc: d.inserted_at, desc: d.id]
       )
 
+    landscape(visible, active, deployed)
+  end
+
+  defp landscape(visible, active, deployed) do
     carried = carried(Enum.map(active, & &1.id))
 
     drawn =

@@ -72,8 +72,9 @@ defmodule EhosWeb.LandscapeControllerTest do
     assert domain["application"] == "ledger"
   end
 
-  test "answers an empty picture to someone who may see no application there", c do
-    conn = landscape(c.conn, person_fixture(), c.target.name)
+  test "answers an empty picture where the caller may see applications, none deployed", c do
+    empty = environment_fixture()
+    conn = landscape(c.conn, c.administrator, empty.name)
 
     assert %{"landscape" => %{"nodes" => %{"domain" => []}}, "beside" => beside} =
              json_response(conn, 200)
@@ -81,7 +82,22 @@ defmodule EhosWeb.LandscapeControllerTest do
     assert Enum.all?(Map.values(beside), &(&1 == []))
   end
 
-  test "is 404 for a name no environment has", c do
+  # #791's review: an empty picture and a 404 told anyone which names were environments.
+  test "is 403, recorded, to someone who may see no application there, named or not", c do
+    stranger = person_fixture()
+
+    for name <- [c.target.name, "no-such-environment"] do
+      assert %{"error" => "forbidden"} = json_response(landscape(c.conn, stranger, name), 403)
+    end
+
+    assert [_, _] =
+             Repo.all(
+               from e in Ehos.Audit.Event,
+                 where: e.action == "deployment.read" and e.outcome == :refused
+             )
+  end
+
+  test "is 404 for a name no environment has, to someone who may read at the whole platform", c do
     conn = landscape(c.conn, c.administrator, "no-such-environment")
     assert %{"error" => "not_found"} = json_response(conn, 404)
   end

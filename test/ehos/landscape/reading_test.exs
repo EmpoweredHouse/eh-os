@@ -183,13 +183,35 @@ defmodule Ehos.Landscape.ReadingTest do
       ledger = active(c, "ledger", [ledger_graph()])
       taxvision = active(c, "taxvision", [graph_fixture("taxvision")])
 
-      # As an ephemeral environment of ledger's is: the rule reads its owner, not its rows.
-      ephemeral = %{environment_fixture() | application_id: ledger.application_id}
+      # taxvision's deployment there was made before the environment became ledger's own, as an
+      # ephemeral one made from a template is.
+      {:ok, template} =
+        Ehos.Environments.Templates.create(c.admin, %{
+          "name" => "sandbox-#{System.unique_integer([:positive])}"
+        })
 
-      assert Deployments.visible_applications(c.admin, ephemeral, [
-               ledger.application_id,
-               taxvision.application_id
-             ]) == [ledger.application_id]
+      Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^c.target.id),
+        set: [
+          application_id: ledger.application_id,
+          template_id: template.id,
+          expires_at: DateTime.add(DateTime.utc_now(), 3600)
+        ]
+      )
+
+      environment = Repo.reload!(c.target)
+      assert boxes(Landscape.of_environment(c.admin, environment)) == ["ledger"]
+
+      reader = person_fixture()
+
+      bind_role(
+        reader,
+        "ehos.application_administrator",
+        {:application, taxvision.application_id}
+      )
+
+      landscape = Landscape.of_environment(Scope.for_person(reader), environment)
+      assert boxes(landscape) == []
+      assert landscape.no_active_deployment == []
     end
   end
 
