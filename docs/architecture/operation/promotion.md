@@ -64,7 +64,10 @@ keeps it through an upgrade or a reinstall, and where the chart cannot tell what
 had, it is on ([D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
 A pipeline's deployment counts as the person it acted for
 ([a deployment's own identity](deployment-identity.md)). Each approval records whether four eyes
-was on, and whether the approver was the deployer or the requester.
+was on, and whether the approver was the deployer or the requester. A governance server that
+starts with four eyes changed records it in the audit record (`installation.four_eyes`, with what
+it was), and the Installation page says whether it holds and since when
+([#749](https://github.com/EmpoweredHouse/eh-os/issues/749)).
 
 Four eyes counts people, not who wrote the code: a run of a pipeline counts as the person who
 started it. A secret the candidate uses, set in its environment or its environment template by

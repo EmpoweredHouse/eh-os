@@ -84,6 +84,7 @@ defmodule Ehos.Installation do
   """
   @type t :: %{
           description: description(),
+          four_eyes: four_eyes(),
           nodes: [node_reading()] | nil,
           quotas: :available | :unavailable,
           usage: :available | :unavailable,
@@ -100,6 +101,16 @@ defmodule Ehos.Installation do
       {:ok, reading(lists())}
     end
   end
+
+  @typedoc "Whether four eyes holds on promotions, and since when (`Ehos.Promotions.setting/0`)."
+  @type four_eyes :: %{on: boolean(), since: DateTime.t() | nil}
+
+  @doc """
+  Whether four eyes holds on the installation's promotions as the chart set it (D-128), and since
+  when, as the audit record says (#749): part of the reading, and shown before it is read.
+  """
+  @spec four_eyes() :: four_eyes()
+  def four_eyes, do: Ehos.Promotions.setting()
 
   @doc """
   What the chart said the installation is (`EHOS_INSTALLATION`), with the console's address.
@@ -239,6 +250,7 @@ defmodule Ehos.Installation do
 
     %{
       description: description(),
+      four_eyes: four_eyes(),
       nodes: nodes && nodes(nodes, node_metrics),
       quotas: if(quotas, do: :available, else: :unavailable),
       usage: if(node_metrics && pod_metrics, do: :available, else: :unavailable),

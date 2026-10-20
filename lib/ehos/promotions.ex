@@ -36,6 +36,8 @@ defmodule Ehos.Promotions do
 
   import Ecto.Query, only: [from: 2, dynamic: 2]
 
+  require Logger
+
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
@@ -141,15 +143,20 @@ defmodule Ehos.Promotions do
 
   @doc """
   Records the installation's four eyes, `four_eyes?/0`, as `installation.four_eyes` under `scope`
-  when it differs from the last one recorded, or none was (#749): the release command runs it at
-  every start, so a change the chart made between two starts is in the audit record, with what it
-  was. Two starts at once record it once.
+  when it differs from the last one recorded, or none was (#749). The governance plane's server
+  runs it as it starts (`record_at_start/0`), with the setting it enforces, so a change the chart
+  made between two starts is in the audit record, with what it was; the first is recorded with
+  `was` none. Two servers starting at once record it once.
   """
-  @spec record_setting(Scope.t()) :: :unchanged | {:changed, boolean() | nil}
+  @spec record_setting(Scope.t()) :: :unchanged | {:changed, boolean(), boolean() | nil}
   def record_setting(scope) do
     {:ok, recorded} =
       Repo.transact(fn ->
-        _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext('installation.four_eyes'))")
+        _ =
+          Repo.query!(
+            "SELECT pg_advisory_xact_lock(hashtext('ehos.installation'), hashtext('four_eyes'))"
+          )
+
         current = four_eyes?()
 
         case last_setting() do
@@ -164,7 +171,7 @@ defmodule Ehos.Promotions do
                 details: %{"four_eyes" => current, "was" => was}
               )
 
-            {:ok, {:changed, was}}
+            {:ok, {:changed, current, was}}
         end
       end)
 
@@ -172,27 +179,59 @@ defmodule Ehos.Promotions do
   end
 
   @doc """
-  The installation's four eyes, and since when it has held as it does, from the last
-  `installation.four_eyes` recorded (`record_setting/1`); `since` is `nil` when that record says
-  otherwise or there is none, as before the release command ran.
+  `record_setting/1` as the governance plane's own decision (`Scope.governance/0`), logged: what
+  a server that serves runs as it starts (`Ehos.Application`).
   """
-  @spec setting() :: %{four_eyes: boolean(), since: DateTime.t() | nil}
+  @spec record_at_start() :: :ok
+  def record_at_start do
+    case record_setting(Scope.governance()) do
+      :unchanged ->
+        Logger.info("Four eyes on promotions: #{on_off(four_eyes?())}")
+
+      {:changed, current, nil} ->
+        Logger.info("Four eyes on promotions: #{on_off(current)}, recorded for the first time")
+
+      {:changed, current, was} ->
+        Logger.info(
+          "Four eyes on promotions: #{on_off(current)}, recorded as changed from #{on_off(was)}"
+        )
+    end
+  end
+
+  defp on_off(true), do: "on"
+  defp on_off(false), do: "off"
+
+  @doc """
+  The installation's four eyes, and since when it has held as it does: the time of the last
+  `installation.four_eyes` recorded (`record_setting/1`) when that record says the same and was a
+  change. `since` is `nil` when it says otherwise, when it was the first one recorded, which does
+  not say since when it held, or when there is none.
+  """
+  @spec setting() :: %{on: boolean(), since: DateTime.t() | nil}
   def setting do
     current = four_eyes?()
 
     since =
       case last_setting() do
-        %Audit.Event{details: %{"four_eyes" => ^current}, occurred_at: at} -> at
-        _other -> nil
+        %Audit.Event{details: %{"four_eyes" => ^current, "was" => was}, occurred_at: at}
+        when is_boolean(was) ->
+          at
+
+        _other ->
+          nil
       end
 
-    %{four_eyes: current, since: since}
+    %{on: current, since: since}
   end
 
+  # Recorded by the governance plane only: no person's or workload's decision is one of these.
+  # priv/repo/migrations/20261020120000 indexes it.
   defp last_setting do
     Repo.one(
       from e in Audit.Event,
-        where: e.action == "installation.four_eyes" and e.outcome == :allowed,
+        where:
+          e.action == "installation.four_eyes" and e.outcome == :allowed and
+            e.via == :governance and is_nil(e.actor_id),
         order_by: [desc: e.occurred_at, desc: e.id],
         limit: 1
     )

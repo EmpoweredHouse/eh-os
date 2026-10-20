@@ -11,6 +11,7 @@ defmodule Ehos.PromotionsFourEyesTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
@@ -41,27 +42,40 @@ defmodule Ehos.PromotionsFourEyesTest do
     refute Promotions.four_eyes?()
   end
 
-  # #749: the release command records four eyes at a start when it differs from the last one
-  # recorded, with what it was, and the installation says since when it holds.
+  # #749: a server records the four eyes it enforces as it starts, when it differs from the last
+  # one recorded, with what it was; the installation says since when it holds once a change is.
   @tag evidence: "D-128"
   test "a change of four eyes is recorded at the start that finds it, and only then" do
-    assert Promotions.setting() == %{four_eyes: false, since: nil}
+    assert Promotions.setting() == %{on: false, since: nil}
 
-    assert Ehos.Release.record_four_eyes() == :ok
-    assert Ehos.Release.record_four_eyes() == :ok
+    assert Promotions.record_at_start() == :ok
+    assert Promotions.record_at_start() == :ok
     assert [first] = settings_recorded()
-    assert first.via == :release and is_nil(first.actor_id)
+    assert first.via == :governance and is_nil(first.actor_id)
     assert first.details == %{"four_eyes" => false, "was" => nil}
-    assert Promotions.setting() == %{four_eyes: false, since: first.occurred_at}
+    # The first one says what it was then, not since when.
+    assert Promotions.setting() == %{on: false, since: nil}
 
     Application.put_env(:ehos, Promotions, four_eyes: true)
-    assert Promotions.setting() == %{four_eyes: true, since: nil}
-    assert Promotions.record_setting(Scope.release()) == {:changed, false}
-    assert Promotions.record_setting(Scope.release()) == :unchanged
+    assert Promotions.setting() == %{on: true, since: nil}
+    assert Promotions.record_setting(Scope.governance()) == {:changed, true, false}
+    assert Promotions.record_setting(Scope.governance()) == :unchanged
 
     assert [^first, second] = settings_recorded()
     assert second.details == %{"four_eyes" => true, "was" => false}
-    assert Promotions.setting() == %{four_eyes: true, since: second.occurred_at}
+    assert Promotions.setting() == %{on: true, since: second.occurred_at}
+  end
+
+  # #749: only the governance plane's own record is read back; one made otherwise, as a release
+  # command could, neither hides a change nor says since when.
+  @tag evidence: "D-128"
+  test "a record of four eyes the governance plane did not make is not read back" do
+    Audit.allowed!(Scope.release(), "installation.four_eyes",
+      details: %{"four_eyes" => false, "was" => true}
+    )
+
+    assert Promotions.setting() == %{on: false, since: nil}
+    assert Promotions.record_setting(Scope.governance()) == {:changed, false, nil}
   end
 
   defp settings_recorded do

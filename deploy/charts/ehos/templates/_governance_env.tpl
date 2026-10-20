@@ -90,12 +90,12 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 - name: DATABASE_TLS
   value: disable
 {{- end }}
-{{- /* D-105, D-128: whether the candidate's deployer and the requester are kept from approving.
-The server decides promotions with it; the migrations record it when it changed (#749). */}}
-- name: EHOS_PROMOTION_FOUR_EYES
-  value: {{ include "ehos.fourEyes" (dict "context" . "name" $name) | quote }}
 {{- /* D-33: only the server signs credentials; the migrations never see the keys. */}}
 {{- if eq $as "runtime" }}
+{{- /* D-105, D-128: whether the candidate's deployer and the requester are kept from approving;
+only the server decides promotions. */}}
+- name: EHOS_PROMOTION_FOUR_EYES
+  value: {{ include "ehos.fourEyes" (dict "context" . "name" $name) | quote }}
 {{- /* D-113: how long a sign-in to an application lasts, which only the server enforces. */}}
 {{- $signIn := include "ehos.signInLimits" . | fromJson }}
 - name: EHOS_SIGN_IN_ABSOLUTE

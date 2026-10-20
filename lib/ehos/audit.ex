@@ -60,7 +60,7 @@ defmodule Ehos.Audit do
     "installation.read" =>
       "Read where the installation runs and what it uses (recorded only when refused, D-90)",
     "installation.four_eyes" =>
-      "Start with four eyes on promotions turned on or off by the chart (recorded when it changes, D-128)",
+      "Start a server with four eyes on promotions as the chart set it (recorded when it changes, D-128)",
     "audit.read" => "Read the audit record (recorded only when refused)",
     "person.disable" => "Disable a person",
     "person.enable" => "Re-enable a person",

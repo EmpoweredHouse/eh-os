@@ -56,29 +56,8 @@ defmodule Ehos.Release do
       )
 
     migrated = Ecto.Migrator.run(repo, :up, all: true)
-
-    if repo == Ehos.Repo do
-      :ok = register_resources()
-      :ok = record_four_eyes()
-    end
-
+    if repo == Ehos.Repo, do: :ok = register_resources()
     migrated
-  end
-
-  @doc """
-  Records the installation's four eyes on promotions when the chart changed it since the last
-  start (`Ehos.Promotions.record_setting/1`, #749), and prints it.
-  """
-  @spec record_four_eyes() :: :ok
-  def record_four_eyes do
-    on = if Ehos.Promotions.four_eyes?(), do: "on", else: "off"
-
-    case Ehos.Promotions.record_setting(Scope.release()) do
-      :unchanged -> Logger.info("Four eyes on promotions: #{on}")
-      {:changed, _was} -> Logger.info("Four eyes on promotions: #{on}, recorded as changed")
-    end
-
-    :ok
   end
 
   @doc """
