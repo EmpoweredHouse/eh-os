@@ -38,6 +38,7 @@ defmodule Ehos do
       Grants,
       Health,
       Installation,
+      Landscape,
       Mailer,
       People.Agreement,
       People.Agreements,
