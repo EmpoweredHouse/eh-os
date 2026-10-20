@@ -44,7 +44,7 @@ defmodule Ehos.Cluster.TlsTest do
     traefik =
       kubectl!([
         "-n",
-        "kube-system",
+        "ehos-ingress",
         "get",
         "service",
         "traefik",

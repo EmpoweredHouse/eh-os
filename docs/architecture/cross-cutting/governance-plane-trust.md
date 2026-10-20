@@ -143,7 +143,10 @@ writes to OpenBao or adds to the logs.
   CloudNativePG's operator, read every secret in the cluster, the key that signs credentials
   included ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)). Decided, not built: EHOS
   installs its own ingress controller, which reads only namespaces of its own and passes the
-  console's HTTPS through unopened, and counts the other two as the platform; that ingress
+  console's HTTPS through unopened, and counts the other two as the platform. The console's HTTPS
+  is passed through; the installer installs that ingress controller on the clusters it makes, the
+  local one alone so far and still reading every namespace
+  ([#762](https://github.com/EmpoweredHouse/eh-os/issues/762)). That ingress
   controller still sees every application's traffic, and [#631](https://github.com/EmpoweredHouse/eh-os/issues/631) and
   [#632](https://github.com/EmpoweredHouse/eh-os/issues/632) stay open
   ([D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).

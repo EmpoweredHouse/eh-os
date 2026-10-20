@@ -146,7 +146,8 @@ governance:
     # they are served on an internal port the Service does not carry
     # (docs/architecture/cross-cutting/properties.md).
     enabled: true
-    # -- Ingress class, for the Ingress made when TLS ends at a proxy in front. k3s bundles Traefik.
+    # -- Ingress class, for the Ingress made when TLS ends at a proxy in front: the Traefik the
+    # installer installs (D-117).
     className: traefik
     # -- Annotations for that Ingress. With `tls.secretName` set, the console is Traefik's TCP route
     # and none is made; a `cert-manager.io/cluster-issuer` here is then read as `tls.clusterIssuer`,
@@ -366,8 +367,8 @@ environments:
   # -- What every `Ingress` the operator makes for an application carries (D-62): the ingress
   # class, the annotations, which the operator's admission policy holds every such `Ingress` to,
   # and whether it asks for a certificate for its host in the Secret `ehos-tls-<its name>`, which
-  # something the annotations name, such as cert-manager, issues. The class is k3s's Traefik, as
-  # `ingressController` is. Empty means none, which only a cluster without a default class admits:
+  # something the annotations name, such as cert-manager, issues. The class is the Traefik the
+  # installer installs, as `ingressController` is. Empty means none, which only a cluster without a default class admits:
   # the API server gives an `Ingress` without one the default class, which the policy then refuses.
   # With `tls` and `httpsOnly` (#578), every such `Ingress` also carries Traefik's annotations for
   # its TLS entrypoint, `websecure`, alone, and for HSTS ahead of any middlewares `annotations`
@@ -461,7 +462,8 @@ environments:
   tmpSizeLimit: 512Mi
   # -- Where the ingress controller's pods run, and their TLS port, which an environment's pods may
   # reach to fetch EHOS's keys. The pods' own port, not the Service's: kube-router evaluates a rule
-  # after the Service's translation. k3s's Traefik listens on 8443.
+  # after the Service's translation. k3s's Traefik listens on 8443, as the one the installer
+  # installs in `ehos-ingress` does (D-117), which sets this to it.
   ingressController:
     namespace: kube-system
     podLabels:

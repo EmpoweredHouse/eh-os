@@ -236,7 +236,7 @@ defmodule Ehos.Cluster.WorkloadTest do
     traefik =
       kubectl!([
         "-n",
-        "kube-system",
+        "ehos-ingress",
         "get",
         "service",
         "traefik",

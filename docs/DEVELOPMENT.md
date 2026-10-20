@@ -102,7 +102,8 @@ the cluster ([D-45](adr/0045-local-cluster-serves-ehos-over-tls.md)).
 What it does, in order:
 
 1. Creates the k3d cluster described by `deploy/k3d/ehos.yaml`: one k3s server pinned to
-   `rancher/k3s:v1.36.4-k3s1`, Traefik's HTTPS published on port 443, and a registry on port 5111.
+   `rancher/k3s:v1.36.4-k3s1`, without k3s's bundled Traefik, port 443 published for the Traefik
+   the installer installs, and a registry on port 5111.
    It checks both ports are free first. An existing cluster is kept.
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)), pulled by the digest of its chart.
