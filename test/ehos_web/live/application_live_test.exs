@@ -48,7 +48,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     # #177: each role's capabilities by the label the manifest gives whoever binds it, folded
     # under the role's line, which counts them (#710).
     role = ~s(#versions-#{version.id} details.role[data-role="taxvision.accountant"])
-    assert has_element?(view, role <> " > summary", "capabilities")
+    assert has_element?(view, role <> " > summary", "2 capabilities")
     refute has_element?(view, role <> "[open]")
     capability = role <> ~s( [data-capability="taxvision.retrigger_verification"])
 
