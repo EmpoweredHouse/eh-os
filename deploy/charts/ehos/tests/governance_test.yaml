@@ -120,12 +120,36 @@ tests:
             name: EHOS_EPHEMERAL
             value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"defaultHours":12,"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"maxHours":48,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
 
-  # D-128: four eyes on promotions is off for a new installation, kept by an upgrade that does
-  # not say, and what the chart says when it says it; nothing else sets it.
+  # D-128: four eyes on promotions is off for a new installation, what a running server has
+  # through an upgrade that does not say, on where the chart cannot tell, and what the chart says
+  # when it says it.
   - it: turns four eyes off for a new installation (D-128)
     documentSelector:
       path: kind
       value: Deployment
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
@@ -139,6 +163,16 @@ tests:
       value: Deployment
     kubernetesProvider:
       scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
         "apps/v1/Deployment":
           gvr:
             group: "apps"
@@ -146,6 +180,17 @@ tests:
             resource: "deployments"
           namespaced: true
       objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
         - kind: Deployment
           apiVersion: apps/v1
           metadata:
@@ -166,6 +211,164 @@ tests:
             name: EHOS_PROMOTION_FOUR_EYES
             value: "true"
 
+  - it: keeps four eyes off through an upgrade that does not say (D-128)
+    documentSelector:
+      path: kind
+      value: Deployment
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: Deployment
+          apiVersion: apps/v1
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: governance
+                    env:
+                      - name: EHOS_PROMOTION_FOUR_EYES
+                        value: "false"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "false"
+
+  - it: keeps four eyes on for a server from before the setting (D-128)
+    documentSelector:
+      path: kind
+      value: Deployment
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: Deployment
+          apiVersion: apps/v1
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: governance
+                    env: []
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+
+  - it: keeps four eyes on for a reinstall over what an uninstall kept (D-128)
+    documentSelector:
+      path: kind
+      value: Deployment
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+
+  - it: keeps four eyes on for a render without the cluster (D-128)
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+
   - it: turns four eyes off over a running server when the chart says false (D-128)
     set:
       governance.promotion.fourEyes: false
@@ -174,6 +377,16 @@ tests:
       value: Deployment
     kubernetesProvider:
       scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
         "apps/v1/Deployment":
           gvr:
             group: "apps"
@@ -181,6 +394,17 @@ tests:
             resource: "deployments"
           namespaced: true
       objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
         - kind: Deployment
           apiVersion: apps/v1
           metadata:
@@ -207,6 +431,29 @@ tests:
     documentSelector:
       path: kind
       value: Deployment
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env

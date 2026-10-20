@@ -40,7 +40,8 @@ would therefore turn four eyes off on such an installation at its next upgrade, 
 
 1. **Off for a new installation; an upgrade keeps what the running server has.** When
    `governance.promotion.fourEyes` is not given, the chart reads the setting from the governance
-   plane's deployment already there and keeps it; with none there, it is off.
+   plane's deployment already there and keeps it; it is off only where the chart sees that the
+   installation is new, and on where it cannot tell.
 2. **Off everywhere.** The chart's default becomes `false`, and every installation that never set
    it loses four eyes at its next upgrade.
 3. **No default.** `ehosctl install` refuses to run without `--four-eyes` or `--no-four-eyes`, and
@@ -54,9 +55,15 @@ already runs with. The user chose it on 20 October 2026.
 
 - **The chart's value.** `governance.promotion.fourEyes` is `true`, `false`, or not given. Given,
   it is what the server runs with, as before.
-- **Not given.** The chart looks up the governance plane's deployment in its namespace and keeps the
-  `EHOS_PROMOTION_FOUR_EYES` its server runs with. With no such deployment, a new installation, it
-  is `"false"`. This is how the chart already keeps the keys it generated (`lookup`).
+- **Not given.** The chart asks the cluster (`lookup`), as it does for the keys it generated:
+  - the governance plane's deployment there: the `EHOS_PROMOTION_FOUR_EYES` its server runs with,
+    or `"true"` for a server from before the setting, whose installation had four eyes by D-105's
+    default;
+  - no such deployment, the cluster answering, and no session key an uninstall kept: a new
+    installation, `"false"`;
+  - anything else, `"true"`: a render without the cluster, or a reinstall over what an uninstall
+    kept, where the chart cannot tell what the installation had. When in doubt, it keeps the
+    control rather than drops it.
 - **The server.** `Ehos.Promotions.four_eyes?/0` is `false` when `EHOS_PROMOTION_FOUR_EYES` is
   unset, as when the governance plane runs outside the chart.
 - **`ehosctl`.** `--four-eyes` and `--no-four-eyes` stay, and say what they did; with neither, an
@@ -78,16 +85,20 @@ already runs with. The user chose it on 20 October 2026.
   asks for one. Mitigated: `ehosctl install --four-eyes`, the installing guide's "Who approves",
   and the notice on the promotions page while it is off.
 - Bad, because a tool that renders the chart without reading the cluster (`helm template`,
-  Argo CD) cannot look up the running setting, and renders four eyes off where the value is not
-  given. Mitigated: the chart's README says to give the value with such tools, as it says of the
-  keys.
+  Argo CD) cannot look up the running setting, and renders four eyes on where the value is not
+  given, a new installation included. Mitigated: the chart's README says to give the value with
+  such tools, as it says of the keys; the side it errs on is the one D-105 chose.
+- Bad, because an installation moved to another cluster from a backup, without its session key,
+  is new to the chart and runs without four eyes. Mitigated: the promotions page says when it is
+  off, and every approval records it.
 - Neutral: an installation that wants the other answer than the one it has says so with
   `ehosctl upgrade --four-eyes` or `--no-four-eyes`, as before.
 
 ### Confirmation
 
-- The chart's unit tests (`deploy/charts/ehos/tests/governance_test.yaml`): four eyes off when
-  nothing sets it, and each value given rendered as given.
+- The chart's unit tests (`deploy/charts/ehos/tests/governance_test.yaml`): four eyes off for a
+  new installation; kept, on or off, through an upgrade; on for a server from before the setting,
+  for a reinstall and for a render without the cluster; and each value given rendered as given.
 - `test/ehos/promotions_four_eyes_test.exs`: the server's answer with the variable unset.
 - The cluster test of promotion (`test/cluster/promotion_test.exs`) still refuses the requester on
   the local cluster and in CI's Cluster job, which install with four eyes on.

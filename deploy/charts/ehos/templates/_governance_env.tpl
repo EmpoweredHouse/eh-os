@@ -1,9 +1,13 @@
 {{- /*
 D-128: whether four eyes holds on promotions, "true" or "false". `governance.promotion.fourEyes`
-when it is given; otherwise what the governance plane's server already runs with, so an upgrade
-never turns it off, and "false" for a new installation. Reading the server back needs the cluster:
-a render without one (`helm template`, Argo CD) gives "false", which is why values.yaml says to give
-the value there.
+when it is given. Otherwise, from the cluster, so that no upgrade turns it off:
+- what the governance plane's server runs with, or "true" for a server from before the setting,
+  whose installation had four eyes by D-105's default;
+- "false" for a new installation: the cluster answers, and neither the server nor the session key
+  an installation keeps across an uninstall (governance-secret.yaml) is there;
+- "true" otherwise: a render without the cluster (`helm template`, Argo CD), or a reinstall over
+  what an uninstall kept, where it cannot tell what the installation had. Such a tool gives the
+  value instead, as values.yaml says.
 */ -}}
 {{- define "ehos.fourEyes" -}}
 {{- $given := (.context.Values.governance.promotion | default dict).fourEyes -}}
@@ -12,19 +16,26 @@ the value there.
 {{- else if not (kindIs "invalid" $given) -}}
 {{ fail (printf "governance.promotion.fourEyes must be true or false, not %v" $given) }}
 {{- else -}}
-{{- $running := "false" -}}
-{{- with lookup "apps/v1" "Deployment" (include "ehos.namespace" .context) .name -}}
+{{- $namespace := include "ehos.namespace" .context -}}
+{{- $answer := "true" -}}
+{{- with lookup "apps/v1" "Deployment" $namespace .name -}}
 {{- range .spec.template.spec.containers -}}
 {{- if eq .name "governance" -}}
 {{- range .env -}}
-{{- if and (eq .name "EHOS_PROMOTION_FOUR_EYES") (eq (toString .value) "true") -}}
-{{- $running = "true" -}}
+{{- if eq .name "EHOS_PROMOTION_FOUR_EYES" -}}
+{{- $answer = ternary "false" "true" (eq (toString .value) "false") -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- else -}}
+{{- $cluster := lookup "v1" "Namespace" "" "kube-system" -}}
+{{- $kept := lookup "v1" "Secret" $namespace (printf "%s-secret-key-base" .name) -}}
+{{- if and $cluster (not $kept) -}}
+{{- $answer = "false" -}}
 {{- end -}}
-{{ $running }}
+{{- end -}}
+{{ $answer }}
 {{- end -}}
 {{- end -}}
 

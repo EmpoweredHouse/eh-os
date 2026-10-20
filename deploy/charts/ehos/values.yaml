@@ -187,9 +187,10 @@ governance:
     # -- (bool) Four eyes on promotions to production (D-105, D-128): `true` keeps the candidate's
     # deployer and the promotion's requester from approving it, for an installation of several
     # people. `false` lets them, and every such approval is recorded as a self-approval. Not given,
-    # an upgrade keeps what the running server has, and a new installation gets `false`. Reading
-    # the server back needs the cluster: with a tool that renders without one (`helm template`,
-    # Argo CD), give the value. Nothing in the console or EHOS's API changes it.
+    # an upgrade keeps what the running server has, a new installation gets `false`, and where the
+    # chart cannot tell, `true`. Reading the server back needs the cluster: a tool that renders
+    # without one (`helm template`, Argo CD) gets `true` unless it gives the value. Nothing in the
+    # console or EHOS's API changes it.
     # @default -- not given: kept from the running server, `false` for a new installation
     fourEyes: null
   signIn:

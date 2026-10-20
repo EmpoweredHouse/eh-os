@@ -25,8 +25,9 @@ GitHub (`docs/releases.md`).
   deployed a candidate or asked for its promotion may approve it, and the approval is recorded as a
   self-approval. A new installation turns it on with `governance.promotion.fourEyes: true`
   (`ehosctl install --four-eyes`). An upgrade that does not give the value keeps what the running
-  server has, so an installation made before keeps its four eyes; a tool that renders the chart
-  without the cluster (`helm template`, Argo CD) must give it.
+  server has, so an installation made before keeps its four eyes; where the chart cannot tell, a
+  reinstall or a tool that renders it without the cluster (`helm template`, Argo CD), four eyes
+  stays on unless the value says `false`.
 
 ### Security
 
