@@ -38,27 +38,36 @@ defmodule Ehos.Deployments.Source do
   credential `credential_jti` names; a person's, what they `stated`; otherwise nil.
   """
   @spec of(Scope.t() | nil, keyword()) :: t() | nil
-  def of(%Scope{deployment_identity: %{}}, opts),
-    do: exchanged(Keyword.get(opts, :credential_jti))
+  def of(%Scope{deployment_identity: %{id: identity}}, opts),
+    do: exchanged(identity, Keyword.get(opts, :credential_jti))
 
-  def of(_scope, opts) do
+  # Who stated it is kept with it: a promotion's production deployment, decided by another, keeps
+  # the statement as its stater's.
+  def of(%Scope{person: %{email: email}}, opts) do
     case Keyword.get(opts, :stated) do
       %{} = stated when map_size(stated) > 0 ->
-        %{"kind" => "stated", "commit" => stated[:commit], "ref" => stated[:ref]}
+        %{
+          "kind" => "stated",
+          "commit" => stated[:commit],
+          "ref" => stated[:ref],
+          "stated_by" => email
+        }
 
       _none ->
         nil
     end
   end
 
+  def of(_scope, _opts), do: nil
+
   # D-110: the exchange's record, allowed, that names this credential; its claims as GitHub signed
   # them and Ehos.DeploymentIdentities.Exchange checked them.
-  defp exchanged(jti) when is_binary(jti) do
+  defp exchanged(identity, jti) when is_binary(jti) do
     details =
       Repo.one(
         from e in Event,
           where:
-            e.action == @exchange and e.outcome == :allowed and
+            e.action == @exchange and e.outcome == :allowed and e.subject_id == ^identity and
               fragment("?->>'credential_jti' = ?", e.details, ^jti),
           order_by: [desc: e.occurred_at],
           limit: 1,
@@ -71,7 +80,7 @@ defmodule Ehos.Deployments.Source do
     end
   end
 
-  defp exchanged(_none), do: nil
+  defp exchanged(_identity, _none), do: nil
 
   defp run(details) do
     %{
@@ -117,8 +126,11 @@ defmodule Ehos.Deployments.Source do
   defp ref?(value) do
     byte_size(value) in 1..@max_ref_bytes and value =~ ~r/\A[\x21-\x7e]+\z/ and
       not String.contains?(value, ["..", "@{", "//", "~", "^", ":", "?", "*", "[", "\\"]) and
-      value != "@" and not String.starts_with?(value, ["/", "."]) and
-      not String.ends_with?(value, ["/", ".", ".lock"]) and
-      not Enum.any?(String.split(value, "/"), &String.starts_with?(&1, "."))
+      value != "@" and not String.starts_with?(value, "/") and
+      not String.ends_with?(value, ["/", "."]) and
+      not Enum.any?(
+        String.split(value, "/"),
+        &(String.starts_with?(&1, ".") or String.ends_with?(&1, ".lock"))
+      )
   end
 end

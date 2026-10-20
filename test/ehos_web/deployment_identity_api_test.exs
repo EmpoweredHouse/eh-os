@@ -220,7 +220,8 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
               environment: name,
               image: @image,
               commit: String.duplicate("b", 40),
-              ref: "refs/tags/v9.9.9"
+              # Outside a stated ref's form: not taken, so not refused either.
+              ref: "refs/tags/~v9.9.9"
             }),
           File.read!(@v2)
         )

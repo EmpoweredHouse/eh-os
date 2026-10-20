@@ -473,6 +473,8 @@ defmodule Ehos.Deployments do
   def deploy(scope, %Environment{} = environment, image, document, opts \\ [])
       when is_binary(image) and is_binary(document) and is_list(opts) do
     about = %{"environment" => environment.name}
+    # D-129: where it came from, read before the decision, outside its locks.
+    opts = Keyword.put(opts, :source, Source.of(scope, opts))
 
     with :ok <- deploys_there(scope, environment, "deployment.deploy"),
          :ok <- not_production(scope, environment, about, "deployment.deploy"),
@@ -1134,7 +1136,7 @@ defmodule Ehos.Deployments do
         spec: spec,
         graph_skipped_versions: if(from, do: from.graph_skipped_versions, else: graph.skipped),
         # D-129: a promotion's deployment keeps its candidate's source, as it keeps its image.
-        source: if(from, do: from.source, else: Source.of(scope, opts)),
+        source: if(from, do: from.source, else: Keyword.get(opts, :source)),
         deployed_by_id: Scope.acting_person(scope).id,
         deployed_through_id: scope.deployment_identity && scope.deployment_identity.id
       })

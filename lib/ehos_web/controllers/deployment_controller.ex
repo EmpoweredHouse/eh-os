@@ -60,8 +60,8 @@ defmodule EhosWeb.DeploymentController do
     conn = fetch_query_params(conn)
 
     with {:ok, name, image} <- parameters(conn.query_params),
-         {:ok, stated} <- stated(conn.query_params),
-         {:ok, environment} <- environment(conn, name) do
+         {:ok, environment} <- environment(conn, name),
+         {:ok, stated} <- stated(conn.assigns.current_scope, conn.query_params) do
       conn.assigns.current_scope
       |> Deployments.deploy(environment, image, conn.private.ehos_raw_body,
         credential_jti: conn.assigns[:credential_jti],
@@ -231,7 +231,9 @@ defmodule EhosWeb.DeploymentController do
 
   # D-129: the commit and ref a person states, in their form; a pipeline's are its token's, and
   # what it states is not taken.
-  defp stated(params) do
+  defp stated(%{deployment_identity: %{}}, _params), do: {:ok, %{}}
+
+  defp stated(_scope, params) do
     case Deployments.stated_source(params["commit"], params["ref"]) do
       {:ok, stated} ->
         {:ok, stated}

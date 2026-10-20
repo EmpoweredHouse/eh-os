@@ -69,7 +69,6 @@ defmodule EhosWeb.DeploymentControllerTest do
              Repo.all(from e in Event, where: e.action == "deployment.deploy")
   end
 
-  @tag evidence: "D-105"
   # D-129: a person states where it came from, in a form the server checks; it is kept as theirs.
   @tag evidence: "D-129"
   test "keeps a commit and ref a person states, and none when they state neither", c do
@@ -84,8 +83,16 @@ defmodule EhosWeb.DeploymentControllerTest do
         ref: "refs/heads/main"
       })
 
-    assert %{"source" => %{"kind" => "stated", "commit" => ^commit, "ref" => "refs/heads/main"}} =
-             json_response(conn, 201)
+    assert %{
+             "source" => %{
+               "kind" => "stated",
+               "commit" => ^commit,
+               "ref" => "refs/heads/main",
+               "stated_by" => stated_by
+             }
+           } = json_response(conn, 201)
+
+    assert stated_by == c.administrator.email
 
     conn = deploy(build_conn(), c.administrator, %{environment: c.target.name, image: @image})
     assert %{"source" => nil} = json_response(conn, 201)
@@ -103,6 +110,7 @@ defmodule EhosWeb.DeploymentControllerTest do
           ref: "refs/heads/\u202emain",
           ref: "refs/heads/../main",
           ref: "refs/heads/main.lock",
+          ref: "refs/heads/main.lock/x",
           ref: String.duplicate("a", 256)
         ] do
       conn =
@@ -119,6 +127,7 @@ defmodule EhosWeb.DeploymentControllerTest do
     assert Repo.aggregate(Ehos.Deployments.Deployment, :count) == 0
   end
 
+  @tag evidence: "D-105"
   test "is 409 promotion_required for a production environment, and records it", c do
     production = environment_fixture(%{type: "production"})
     conn = deploy(c.conn, c.administrator, %{environment: production.name, image: @image})

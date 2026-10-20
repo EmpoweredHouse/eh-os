@@ -7,11 +7,5 @@ defmodule Ehos.Repo.Migrations.AddSourceToDeployments do
     alter table(:deployments) do
       add :source, :map
     end
-
-    # A deployment finds the exchange that issued its credential by the credential's jti.
-    create index(:audit_events, ["(details->>'credential_jti')"],
-             name: :audit_events_exchange_credential_jti_index,
-             where: "action = 'deployment_identity.exchange' AND outcome = 'allowed'"
-           )
   end
 end

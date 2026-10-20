@@ -65,7 +65,8 @@ gave.
   `github_run`, the run whose exchange issued the pipeline's credential, with the repository, ref,
   commit, event, run and attempt GitHub's token named (for a pull request, its merge ref and
   test-merge commit); or `stated`, the `commit` and `ref` the person who deployed it gave, in their
-  form, never checked. It says which run deployed the image, not what it was built from, and nothing
+  form, never checked, with `stated_by`, that person, kept when a promotion carries it to
+  production. It says which run deployed the image, not what it was built from, and nothing
   is decided on it.
 - A refusal's `id` is its row in the audit record, `digest` the manifest's, and `why` the sentence
   the page says.

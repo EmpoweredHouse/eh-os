@@ -22,21 +22,24 @@ defmodule EhosWeb.SourceComponents do
         From GitHub's token
       </span>
       <span class="block">
-        <span class="font-mono">{@source["repository"]}</span>
-        <span :if={ref(@source["ref"])}>· {ref(@source["ref"])}</span>
+        <span class="font-mono">{visible(@source["repository"])}</span>
+        <span :if={ref(@source["ref"])}>· {visible(ref(@source["ref"]))}</span>
       </span>
       <span :if={@source["commit"]} class="block">
         {if pull_request?(@source["ref"]), do: "test-merge commit", else: "commit"}
-        <a
-          :if={url = commit_url(@source)}
-          href={url}
-          title={@source["commit"]}
-          class="font-mono underline"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {short(@source["commit"])}
-        </a>
+        <%= if url = commit_url(@source) do %>
+          <a
+            href={url}
+            title={@source["commit"]}
+            class="font-mono underline"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {short(@source["commit"])}
+          </a>
+        <% else %>
+          <span class="font-mono break-all">{visible(@source["commit"])}</span>
+        <% end %>
       </span>
       <span :if={url = run_url(@source)} class="block">
         deployed by
@@ -52,10 +55,10 @@ defmodule EhosWeb.SourceComponents do
     ~H"""
     <span id={@id} class="block text-xs text-fg-secondary" data-kind="stated">
       <span class="font-mono uppercase tracking-[0.07em] text-[10px] text-fg-tertiary">
-        Stated by {@by || "its deployer"}
+        Stated by {@source["stated_by"] || @by || "its deployer"}
       </span>
       <span :if={@source["commit"]} class="block">
-        commit <span class="font-mono" title={@source["commit"]}>{short(@source["commit"])}</span>
+        commit <span class="font-mono break-all">{@source["commit"]}</span>
       </span>
       <span :if={@source["ref"]} class="block font-mono">{@source["ref"]}</span>
     </span>
@@ -82,11 +85,21 @@ defmodule EhosWeb.SourceComponents do
 
   defp short(commit) when is_binary(commit), do: String.slice(commit, 0, 12)
 
+  # A token's text is GitHub's, which allows format characters in a branch's name: a right-to-left
+  # override or a zero-width space is shown as its code point, never applied.
+  defp visible(text) when is_binary(text),
+    do:
+      Regex.replace(~r/\p{Cf}/u, text, fn char ->
+        "<U+" <> (char |> String.to_charlist() |> hd() |> Integer.to_string(16)) <> ">"
+      end)
+
+  defp visible(other), do: other
+
   # Built from what GitHub's token named and Exchange checked, each part encoded; nothing stated.
   defp commit_url(%{"repository" => repository, "commit" => commit})
        when is_binary(repository) and is_binary(commit) do
     with {:ok, path} <- repository_path(repository),
-         true <- commit =~ ~r/\A[0-9a-f]{40,64}\z/ do
+         true <- commit =~ ~r/\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/ do
       "#{@github}/#{path}/commit/#{commit}"
     else
       _not_one -> nil

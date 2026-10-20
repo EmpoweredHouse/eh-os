@@ -307,15 +307,29 @@ defmodule EhosWeb.PromotionsLiveTest do
     view = reviewed(c, promotion)
     assert has_element?(view, "#review-source[data-kind=github_run]", "pull request #42")
 
+    # A format character in a branch's name GitHub signed is shown, never applied.
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id),
+      set: [source: %{run | "ref" => "refs/heads/\u202emain"}]
+    )
+
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#review-source", "branch <U+202E>main")
+    refute render(view) =~ "\u202e"
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id), set: [source: run])
+    view = reviewed(c, promotion)
+
     view |> element("#approve") |> render_click()
     %Promotion{deployment_id: production} = Repo.reload!(promotion)
     assert Repo.get!(Deployment, production).source == run
 
-    # A stated one says whose statement it is, and links nothing.
+    # A stated one says whose statement it is, its stater's whoever decides the next deployment,
+    # and links nothing.
     stated = %{
       "kind" => "stated",
       "commit" => String.duplicate("b", 40),
-      "ref" => "refs/heads/main"
+      "ref" => "refs/heads/main",
+      "stated_by" => "ada@example.com"
     }
 
     Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id), set: [source: stated])
@@ -324,7 +338,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
 
     candidate = "#candidate-source-#{c.candidate.id}[data-kind=stated]"
-    assert has_element?(view, candidate, "Stated by")
+    assert has_element?(view, candidate, "Stated by ada@example.com")
     refute has_element?(view, candidate <> " a")
     refute has_element?(view, candidate, "From GitHub's token")
   end
