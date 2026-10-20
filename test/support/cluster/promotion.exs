@@ -20,7 +20,7 @@
 #   candidate's and production's deployments, and the audit record's decisions on them since the
 #   action began.
 # - `"expire"`, with `ephemeral`, `image` and `manifest`: removes the ephemeral environments
-#   `promotion-pr-*` an interrupted run left over 15 minutes ago, since an application may have
+#   `promotion-pr-*` an interrupted run left over 25 minutes ago, since an application may have
 #   only three and the installation six (D-98); makes `ephemeral`, an ephemeral environment of
 #   ledger's from the template `candidates` (environment.exs), deploys the image there as the
 #   administrator and waits until it is active; then sets its expiry a minute in the past and waits
@@ -158,8 +158,8 @@ end
           {_candidates, version} = candidate_environment.(admin, given.manifest)
           application = Repo.get!(App, version.application_id)
 
-          # Older than a run may last (the test's module timeout), so no running one loses its own.
-          started_before = DateTime.add(DateTime.utc_now(), -15, :minute)
+          # Older than a test may last (the test's module timeout), so no running one loses its own.
+          started_before = DateTime.add(DateTime.utc_now(), -25, :minute)
 
           for %Environment{type: :ephemeral, name: "promotion-pr-" <> _run} = leftover <-
                 Environments.list_environments(),

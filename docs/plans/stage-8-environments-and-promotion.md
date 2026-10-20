@@ -349,8 +349,9 @@ the Cluster job (`test/cluster/promotion_test.exs` and the tests it names) and o
    pod of `shared` (#523);
 3. the candidate is promoted by its process owner, bound `ehos.process_owner` and `ehos.registrar`
    in production as the generated guide says (D-119): the same digest (FM-26), the collision check
-   run again (FM-27; not built, recorded as not met, #725), the approval recorded, and the deployer's own approval refused. On taxvision
-   the user approves, signed in as the second account;
+   run again (FM-27; not built, recorded as not met, #725), the approval recorded, and the
+   requester's own approval refused; the deployer's is refused by `test/ehos/promotions_test.exs`
+   and on taxvision, where the user approves, signed in as the second account;
 4. a direct deployment to production is refused, and so is a deployment credential used as a
    runtime one (FM-17);
 5. a secret is rotated with `ehosctl secret rotate` while a workload is pinned to the previous
