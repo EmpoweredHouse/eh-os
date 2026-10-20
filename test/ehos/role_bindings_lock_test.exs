@@ -130,7 +130,8 @@ defmodule Ehos.RoleBindingsLockTest do
     await_waiting_on_lock(binding, backend)
     Ehos.Unboxed.commit(holder)
 
-    # Read before the lock, the owner not yet disabled would let the agent through as someone.
+    # Read before the lock, the owner not yet disabled would let the agent through as someone, and
+    # it would be refused only later, as beyond its owner.
     assert {:error, :unknown_principal} = Task.await(binding)
 
     Ehos.Unboxed.run(fn ->
