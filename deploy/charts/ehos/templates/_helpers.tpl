@@ -488,21 +488,27 @@ environment has nothing to bind a database to, which refuses a deployment that n
 {{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) -}}
 {{- fail (printf "dataResources.postgres %s: imageName must be pinned by digest (D-54)" $name) -}}
 {{- end -}}
-{{- $given := .parameters | default dict -}}
+{{- /* Only a missing key, or null, is none: `default` would also take false, 0 or "" for none. */ -}}
+{{- $given := dict -}}
+{{- if and (hasKey . "parameters") (not (kindIs "invalid" .parameters)) -}}
+{{- $given = .parameters -}}
+{{- end -}}
 {{- if not (kindIs "map" $given) -}}
 {{- fail (printf "dataResources.postgres %s: parameters must be a map of PostgreSQL's settings, such as shared_buffers: 64MB" $name) -}}
 {{- end -}}
 {{- /* #524: each a setting's name and a scalar, as text, a whole number without an exponent, since a
 values file gives numbers as float64. Refused too, by family since each PostgreSQL release adds to
 them: what would weaken TLS (D-59) or the passwords' hashing, and what would log the statements that
-set roles' passwords (D-54): every `ssl*`, `scram_*`, `password_*`, `log_*` and `debug_*`.
+set roles' passwords (D-54): every `ssl*`, `scram_*`, `password_*`, `log_*` and `debug_*`, and
+the extensions' that log statements, `pgaudit.*` (which CloudNativePG loads when one is set) and
+`auto_explain.*`.
 CloudNativePG refuses the settings it fixes itself. */ -}}
 {{- $parameters := dict -}}
 {{- range $setting, $value := $given -}}
 {{- if not (regexMatch "^[a-z_][a-z0-9_.]*$" $setting) -}}
 {{- fail (printf "dataResources.postgres %s: %q is not a PostgreSQL setting's name" $name $setting) -}}
 {{- end -}}
-{{- if regexMatch "^(ssl|scram_|password_|log_|debug_)" $setting -}}
+{{- if regexMatch "^(ssl|scram_|password_|log_|debug_|pgaudit\\.|auto_explain\\.)" $setting -}}
 {{- fail (printf "dataResources.postgres %s: %s is EHOS's to keep: it would weaken TLS or the passwords' hashing, or log the statements that set roles' passwords" $name $setting) -}}
 {{- end -}}
 {{- if or (kindIs "map" $value) (kindIs "slice" $value) (kindIs "invalid" $value) -}}
