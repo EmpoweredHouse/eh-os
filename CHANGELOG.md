@@ -43,12 +43,6 @@ GitHub (`docs/releases.md`).
   minute until the new governance pod is ready. An installation made before this release is
   upgraded with an `ehosctl` that hands the console's certificate over to the chart first.
 
-### Fixed
-
-- In the console, an approval or withdrawal of a promotion that fails while its refusal's form is
-  open keeps the form, with what was written, at its address; when the promotion cannot be read
-  afterwards, the console says why the decision failed before saying so (#730).
-
 ## [0.13.0] - 2026-10-20
 
 ### Added
