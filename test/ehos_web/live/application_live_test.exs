@@ -45,10 +45,12 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert has_element?(view, "#versions-#{version.id} [title='#{version.digest}']")
     assert has_element?(view, "#versions-#{version.id}", "taxvision.accountant")
 
-    # #177: each role's capabilities by the label the manifest gives whoever binds it.
-    capability =
-      ~s(#versions-#{version.id} .role[data-role="taxvision.accountant"] ) <>
-        ~s([data-capability="taxvision.retrigger_verification"])
+    # #177: each role's capabilities by the label the manifest gives whoever binds it, folded
+    # under the role's line, which counts them (#710).
+    role = ~s(#versions-#{version.id} details.role[data-role="taxvision.accountant"])
+    assert has_element?(view, role <> " > summary", "2 capabilities")
+    refute has_element?(view, role <> "[open]")
+    capability = role <> ~s( [data-capability="taxvision.retrigger_verification"])
 
     assert has_element?(view, capability, "Ponowienie weryfikacji rejestrowej")
     assert has_element?(view, capability <> ~s( .capability-kind[data-kind="command"]))

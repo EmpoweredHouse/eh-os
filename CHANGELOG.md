@@ -11,6 +11,9 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- A promotion's review puts **Approve**, **Refuse…** and **Withdraw** in one row, and **Refuse…**
+  opens a form for the reason in their place. An application's versions show each role folded,
+  with how many capabilities it grants, and open it to list them (#710).
 - **Bindings** lists each person and agent who holds a role where you manage bindings, with how
   many and where. Each has a page of their bindings by where they hold, where each is unbound.
   **Bind roles** asks where first, then lists the roles that can be bound there to choose any
@@ -18,6 +21,7 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- A candidate's address no longer pushes its **Promote** button out of the table (#710).
 - A form whose capability is taken while it is open, an environment's resource or a resource's
   class, goes back to its page instead of being refused at each submit, and to the environments
   when the environment was removed meanwhile. The new environment's form
