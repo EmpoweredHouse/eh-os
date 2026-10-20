@@ -58,9 +58,10 @@ recorded only on that request.
 ## Four eyes
 
 An installation may turn four eyes on where it is installed: then neither the person who deployed
-the candidate nor the one who requested the promotion may approve it. It is off unless turned on,
-so an installation of one person promotes on its own, and an installation that had it keeps it
-through an upgrade ([D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
+the candidate nor the one who requested the promotion may approve it. A new installation runs
+without it, so an installation of one person promotes on its own; an installation that had it
+keeps it through an upgrade or a reinstall, and where the chart cannot tell what an installation
+had, it is on ([D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
 A pipeline's deployment counts as the person it acted for
 ([a deployment's own identity](deployment-identity.md)). Each approval records whether four eyes
 was on, and whether the approver was the deployer or the requester.

@@ -1,13 +1,16 @@
 {{- /*
 D-128: whether four eyes holds on promotions, "true" or "false". `governance.promotion.fourEyes`
-when it is given. Otherwise, from the cluster, so that no upgrade turns it off:
-- what the governance plane's server runs with, or "true" for a server from before the setting,
-  whose installation had four eyes by D-105's default;
-- "false" for a new installation: the cluster answers, and neither the server nor the session key
-  an installation keeps across an uninstall (governance-secret.yaml) is there;
+when it is given. Otherwise, from the cluster, so that no upgrade or reinstall turns it off:
+- what the installation was last given or decided, kept in the ConfigMap `<name>-four-eyes`
+  (governance-four-eyes.yaml), which outlives an uninstall;
+- without it, an installation from before D-128: what its server runs with, or "true" for a server
+  from before the setting, which had four eyes by D-105's default;
+- "false" for a new installation: the cluster answers, and nothing an earlier installation keeps
+  across an uninstall is there (the session key, or a session key of its own it names);
 - "true" otherwise: a render without the cluster (`helm template`, Argo CD), or a reinstall over
-  what an uninstall kept, where it cannot tell what the installation had. Such a tool gives the
-  value instead, as values.yaml says.
+  what an installation from before D-128 kept, where it cannot tell what it had. Such a tool gives
+  the value instead, as values.yaml says.
+`name` is the governance plane's.
 */ -}}
 {{- define "ehos.fourEyes" -}}
 {{- $given := (.context.Values.governance.promotion | default dict).fourEyes -}}
@@ -18,6 +21,10 @@ when it is given. Otherwise, from the cluster, so that no upgrade turns it off:
 {{- else -}}
 {{- $namespace := include "ehos.namespace" .context -}}
 {{- $answer := "true" -}}
+{{- $recorded := dig "data" "fourEyes" "" (lookup "v1" "ConfigMap" $namespace (printf "%s-four-eyes" .name)) -}}
+{{- if $recorded -}}
+{{- $answer = ternary "false" "true" (eq $recorded "false") -}}
+{{- else -}}
 {{- with lookup "apps/v1" "Deployment" $namespace .name -}}
 {{- range .spec.template.spec.containers -}}
 {{- if eq .name "governance" -}}
@@ -30,9 +37,11 @@ when it is given. Otherwise, from the cluster, so that no upgrade turns it off:
 {{- end -}}
 {{- else -}}
 {{- $cluster := lookup "v1" "Namespace" "" "kube-system" -}}
+{{- $named := dig "secretKeyBase" "existingSecret" "" .context.Values.governance -}}
 {{- $kept := lookup "v1" "Secret" $namespace (printf "%s-secret-key-base" .name) -}}
-{{- if and $cluster (not $kept) -}}
+{{- if and $cluster (not $named) (not $kept) -}}
 {{- $answer = "false" -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{ $answer }}

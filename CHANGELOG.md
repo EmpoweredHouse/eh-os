@@ -24,10 +24,11 @@ GitHub (`docs/releases.md`).
 - **Breaking:** four eyes on promotions is off unless an installation turns it on (D-128): whoever
   deployed a candidate or asked for its promotion may approve it, and the approval is recorded as a
   self-approval. A new installation turns it on with `governance.promotion.fourEyes: true`
-  (`ehosctl install --four-eyes`). An upgrade that does not give the value keeps what the running
-  server has, so an installation made before keeps its four eyes; where the chart cannot tell, a
-  reinstall or a tool that renders it without the cluster (`helm template`, Argo CD), four eyes
-  stays on unless the value says `false`.
+  (`ehosctl install --four-eyes`). An upgrade or a reinstall that does not give the value keeps
+  what the installation had, which the chart records in the ConfigMap `ehos-governance-four-eyes`,
+  kept by an uninstall, so an installation made before keeps its four eyes. Where the chart cannot
+  tell, as with a tool that renders it without the cluster (`helm template`, Argo CD), four eyes
+  is on unless the value says `false`.
 
 ### Security
 
