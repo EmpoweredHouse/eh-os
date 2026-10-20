@@ -79,9 +79,10 @@ twice each:
 | AWS | EC2 `t4g.large`, 2 vCPUs, 8 GB, ARM, with an Elastic IP | the instance's system log (*Actions*, *Monitor and troubleshoot*) |
 | GCP | `e2-standard-2`, 2 vCPUs, 8 GB, x86, with a static address | the instance's serial port output |
 
-`--provider` has no default: `up` makes no server until it names the cloud, and from ehosctl
-0.19.0 on it refuses without one (ehos-tools#343). `--region` chooses another region on AWS and
-GCP; on Oracle it is the profile's. `up` records
+`--provider` has no default for a server not made yet: from ehosctl 0.19.0 on, `up` refuses to
+make one without it (ehos-tools#343). A server already made keeps its provider, and later
+commands need no `--provider`. `--region` chooses another region on AWS and GCP; on Oracle it is
+the profile's. `up` records
 where it made the server, the provider, the account and the region, and refuses another on every
 later command: another would make a second server and leave the first running unseen. On AWS the
 account is pinned by its ID, whatever a profile names later. Choose another `--installation` for
