@@ -29,7 +29,7 @@ defmodule Ehos.Release do
 
   @doc """
   Runs every pending migration for every repository, then registers the chart's data resources
-  (`register_resources/0`).
+  (`register_resources/0`) and records the version of EHOS that runs (`record_installed/0`).
 
   It first waits, for up to three minutes, until the database answers, so an init container that
   starts beside a new database waits for it instead of crashing into the kubelet's back-off.
@@ -56,7 +56,12 @@ defmodule Ehos.Release do
       )
 
     migrated = Ecto.Migrator.run(repo, :up, all: true)
-    if repo == Ehos.Repo, do: :ok = register_resources()
+
+    if repo == Ehos.Repo do
+      :ok = register_resources()
+      :ok = record_installed()
+    end
+
     migrated
   end
 
@@ -71,6 +76,23 @@ defmodule Ehos.Release do
 
     for {name, result} <- Ehos.Resources.register(entries) do
       Logger.info("Data resource #{name}: #{result}")
+    end
+
+    :ok
+  end
+
+  @doc """
+  Records the version of EHOS that runs, and the commit it was built from, as installed now, unless
+  they were recorded before (`Ehos.Installation.record_installed/0`), and says which.
+  """
+  @spec record_installed() :: :ok
+  def record_installed do
+    version = Ehos.Version.version()
+    built = if commit = Ehos.Version.commit(), do: "#{version} (#{commit})", else: version
+
+    case Ehos.Installation.record_installed() do
+      {:ok, :recorded} -> Logger.info("EHOS #{built}: installed")
+      {:ok, :unchanged} -> Logger.info("EHOS #{built}: already installed")
     end
 
     :ok

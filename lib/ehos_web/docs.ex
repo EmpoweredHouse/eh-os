@@ -26,6 +26,18 @@ defmodule EhosWeb.Docs do
       when is_binary(path),
       do: "#{@repository}/blob/#{ref(version, commit)}/docs/#{path}"
 
+  @doc """
+  The address of `commit` on GitHub, or `nil` when it names no commit there.
+
+      iex> EhosWeb.Docs.commit_url("3f9c2a1")
+      "https://github.com/EmpoweredHouse/eh-os/commit/3f9c2a1"
+
+      iex> EhosWeb.Docs.commit_url(nil)
+      nil
+  """
+  @spec commit_url(String.t() | nil) :: String.t() | nil
+  def commit_url(commit), do: if(sha?(commit), do: "#{@repository}/commit/#{commit}")
+
   defp ref(version, commit) do
     case Version.parse(version) do
       {:ok, %Version{pre: [], build: nil}} -> "v" <> version

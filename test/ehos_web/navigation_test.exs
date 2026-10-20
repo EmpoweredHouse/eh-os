@@ -87,6 +87,7 @@ defmodule EhosWeb.NavigationTest do
     assert has_element?(view, "#nav-environments")
     assert has_element?(view, "#nav-resources")
     assert has_element?(view, "#nav-installation")
+    assert [_first = "nav-installation" | _rest] = links(view)
   end
 
   defp links(view) do
