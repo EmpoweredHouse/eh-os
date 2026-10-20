@@ -17,15 +17,16 @@ defmodule Ehos.Grants do
   - the installation sends mail (`:mail_required`), since a sign-in link must never reach an
     application;
   - the person named is not disabled (`:person_disabled`);
-  - a new email registers a person, with the name given, at most 100 a day from one workload; a
-    person who has not joined is sent a new sign-in link, at most three an hour, ending their earlier ones (#446); one who
+  - a new email registers a person, with the name given, at most 100 a day from one workload
+    (`:too_many_invitations` past it); a person who has not joined is sent a new sign-in link, at
+    most three an hour from one workload, past which the role is still bound and no link is made, ending their earlier ones (#446); one who
     has joined is sent nothing, and signs in as before;
   - the role is bound there, `granted_by` the granting person, or, bound already, not bound again.
 
   The link is mailed once the decision has committed, naming the person who granted (D-122); a relay
   that refuses answers `:not_mailed` and keeps the binding, so asking again sends a new link.
 
-  Past either limit the grant is refused as `:too_many_invitations`, on each node.
+  Both limits are counted on each node.
 
   **Revoking** `role` from a person, named by id: the same rule, and the binding there, whoever made
   it (`:not_found` without one).
@@ -71,7 +72,7 @@ defmodule Ehos.Grants do
           person: Person.t(),
           binding: RoleBinding.t(),
           bound: :now | :before,
-          delivery: :mailed | :none
+          delivery: :mailed | :none | :held
         }
 
   ## Granting
@@ -105,7 +106,7 @@ defmodule Ehos.Grants do
              {:ok, person, how} <- person_for(email, workload),
              {:ok, person} <- named(person, how, params["name"]),
              {:ok, binding, bound} <- bound(person, role, application, environment, granter),
-             {:ok, person, token} <- link(person) do
+             {:ok, person, token} <- link(person, workload) do
           {:ok, {person, binding, bound, token},
            subject_id: person.id,
            details: %{
@@ -113,15 +114,16 @@ defmodule Ehos.Grants do
              "rule" => rule,
              "email" => person.email,
              "bound" => Atom.to_string(bound),
-             "delivery" => if(token, do: "mail", else: "none")
+             "delivery" => delivered(person, token)
            }}
         end
       end)
 
     # Mailed once the grant has committed, so a relay that refuses cannot undo it.
     case decided do
-      {:ok, {person, binding, bound, nil}} ->
-        {:ok, %{person: person, binding: binding, bound: bound, delivery: :none}}
+      {:ok, {person, binding, bound, token}} when token in [nil, :held] ->
+        delivery = if token == :held, do: :held, else: :none
+        {:ok, %{person: person, binding: binding, bound: bound, delivery: delivery}}
 
       {:ok, {person, binding, bound, token}} ->
         with {:ok, person} <- mail(person, url_fun.(token), scope.person),
@@ -227,24 +229,24 @@ defmodule Ehos.Grants do
         {:error, :person_disabled, subject_id: person.id}
 
       nil ->
-        with :ok <- within("grants:new_people:#{workload.id}", @day_ms, @new_people_a_day) do
+        with true <- Person.email_changeset(%Person{}, %{email: email}).valid? || :invalid_email,
+             :ok <- within("grants:new_people:#{workload.id}", @day_ms, @new_people_a_day) do
           registered(email)
+        else
+          :invalid_email -> {:error, :invalid_email}
+          refused -> refused
         end
     end
   end
 
   defp person_for(_email, _workload), do: {:error, :invalid_email}
 
-  # An address EHOS would refuse is refused before anything is written: a failed insert ends the
-  # decision's transaction. Another invitation registering the same address takes the same lock.
+  # The address was checked before anything is written: a failed insert ends the decision's
+  # transaction. Another invitation registering the same address takes the same lock.
   defp registered(email) do
-    if Person.email_changeset(%Person{}, %{email: email}).valid? do
-      case Accounts.register_person(%{email: email}) do
-        {:ok, person} -> {:ok, person, :new}
-        {:error, %Ecto.Changeset{}} -> {:error, :invalid_email}
-      end
-    else
-      {:error, :invalid_email}
+    case Accounts.register_person(%{email: email}) do
+      {:ok, person} -> {:ok, person, :new}
+      {:error, %Ecto.Changeset{}} -> {:error, :invalid_email}
     end
   end
 
@@ -306,14 +308,21 @@ defmodule Ehos.Grants do
 
   # A person who has joined signs in as before; one who has not is given a new link, which ends
   # their earlier ones (#446), so a link given out before the role was bound reaches nothing (D-47).
-  defp link(%Person{confirmed_at: %DateTime{}} = person), do: {:ok, person, nil}
+  defp link(%Person{confirmed_at: %DateTime{}} = person, _workload), do: {:ok, person, nil}
 
-  # At most `@invitations_an_hour` links an hour to one person, so granting again in a loop cannot
-  # fill their inbox or keep ending the link they were sent.
-  defp link(%Person{id: id, email: email}) do
-    with :ok <- within("grants:invitations:#{id}", @hour_ms, @invitations_an_hour),
-         do: invited(email)
+  # At most `@invitations_an_hour` links an hour from one workload to one person, so granting again
+  # in a loop cannot fill their inbox or keep ending the link they were sent. Past it the role is
+  # still bound and no link is made: the one sent last still signs them in.
+  defp link(%Person{id: id, email: email} = person, workload) do
+    case within("grants:invitations:#{workload.id}:#{id}", @hour_ms, @invitations_an_hour) do
+      :ok -> invited(email)
+      {:error, :too_many_invitations} -> {:ok, person, :held}
+    end
   end
+
+  defp delivered(%Person{}, nil), do: "none"
+  defp delivered(%Person{}, :held), do: "held"
+  defp delivered(%Person{}, _token), do: "mail"
 
   defp invited(email) do
     case Accounts.invite_person(email) do

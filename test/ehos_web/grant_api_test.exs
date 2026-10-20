@@ -311,7 +311,7 @@ defmodule EhosWeb.GrantAPITest do
       assert Repo.get!(Person, pending.id).name == nil
     end
 
-    test "granting again ends the earlier link, and at most three links an hour reach one person",
+    test "granting again ends the earlier link, and past three links an hour no new one is made",
          context do
       credential = exchanged(context, context.grace)
       email = "again-#{System.unique_integer([:positive])}@client.example"
@@ -327,8 +327,13 @@ defmodule EhosWeb.GrantAPITest do
       assert length(tokens) == 1
       refute hd(tokens).id == first.id
 
-      assert %{"error" => "too_many_invitations"} =
-               credential |> grant(body) |> json_response(429)
+      # Past the limit the role is still bound, no link is made, and the last one still holds.
+      assert %{"delivery" => "held"} = credential |> grant(body) |> json_response(200)
+
+      assert [held] =
+               Repo.all(from t in Ehos.Accounts.PersonToken, where: t.person_id == ^person.id)
+
+      assert held.id == hd(tokens).id
     end
 
     test "a relay that refuses answers not_mailed and keeps the binding, and asking again mails",

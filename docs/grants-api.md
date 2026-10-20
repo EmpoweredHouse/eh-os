@@ -81,9 +81,11 @@ EHOS checks:
 5. that the person the email names is not disabled (`person_disabled`, 409), and that the email is
    an address (`invalid_email`, 422) and a name given one EHOS can keep (`invalid_name`, 422).
 
-At most 100 new people a day are registered through one workload, and at most three links an hour
-are mailed to one person; past either the grant is refused as `too_many_invitations` (429). Both are
-counted on each node of the governance plane.
+At most 100 new people a day are registered through one workload, past which the grant is refused
+as `too_many_invitations` (429). At most three links an hour are mailed from one workload to one
+person; past that the role is still bound, no link is made, the last one sent still signs them in,
+and the answer says `"delivery": "held"`. Both are counted on each node of the governance plane. A
+role bound meanwhile by another decision is `already_bound` (409).
 
 A new email registers a person, with the name given, who is mailed an invitation naming the person
 who granted. A person invited and not joined is mailed a new link, which ends their earlier ones,
