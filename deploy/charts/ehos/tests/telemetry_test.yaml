@@ -213,6 +213,14 @@ tests:
       - failedTemplate:
           errorPattern: "must not be a Service in ehos-ingress"
 
+  - it: refuses a destination Service in cert-manager's or CloudNativePG's namespace
+    set:
+      telemetry.destination.endpoint: http://otel.cnpg-system.svc:4318
+    template: templates/telemetry-collector.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "must not be a Service in cnpg-system"
+
   - it: refuses a destination Service in an environment's namespace
     set:
       telemetry.destination.endpoint: http://otel.ehos-env-production.svc:4318

@@ -65,10 +65,14 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- `telemetry.destination.endpoint` is refused as a Service in `ehos-ingress`, `cert-manager` or
+  `cnpg-system`, as it is in `kube-system`: the collector would be let into every port of the
+  namespace, where the ingress controller, cert-manager and CloudNativePG's operator run (#762).
 - **Breaking:** the governance plane ends the console's TLS itself, and Traefik passes the
-  console's address through to it by SNI, unopened, so the ingress controller holds no key of the
-  console's and sees none of its traffic: the keys applications fetch, sign-ins and
-  administrators' sessions (D-117, #579). The chart asks cert-manager for the console's
+  console's address through to it by SNI, unopened, so the ingress controller is given no key of
+  the console's and routes its traffic without opening it: the keys applications fetch, sign-ins
+  and administrators' sessions (D-117, #579). Until the later steps of D-117 it can still read
+  every Secret, the console's key among them. The chart asks cert-manager for the console's
   certificate itself, from `governance.ingress.tls.clusterIssuer` or the issuer named in
   `governance.ingress.annotations`, and the governance plane takes up a renewed one without a
   restart. Traefik names each connection's client in a PROXY protocol v2 header, and the governance

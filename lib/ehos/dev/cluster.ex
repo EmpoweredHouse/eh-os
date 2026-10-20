@@ -397,7 +397,8 @@ defmodule Ehos.Dev.Cluster do
   end
 
   @doc """
-  `:ok` when the cluster exists and serves `https://ehos.localhost` (D-45), or what to do instead.
+  `:ok` when the cluster exists, serves `https://ehos.localhost` (D-45) and runs no k3s Traefik
+  (D-117), or what to do instead; what kubectl answers when it cannot ask the cluster.
   Same options as `up/1`.
   """
   @spec require_cluster(keyword()) :: :ok | {:error, String.t()}

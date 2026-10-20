@@ -483,6 +483,16 @@ defmodule Ehos.Dev.ClusterTest do
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
     end
+
+    test "stops when the cluster cannot be asked, rather than taking it for one without", %{
+      tmp_dir: dir
+    } do
+      calls = record_calls(exists: true, fail: {"kubectl", "--context"})
+
+      assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+      assert message =~ "`kubectl` failed"
+      refute Enum.any?(calls.(), &match?({"docker", _}, &1))
+    end
   end
 
   describe "ca_certificate/1" do
@@ -866,7 +876,8 @@ defmodule Ehos.Dev.ClusterTest do
     pull? = Keyword.get(opts, :pull_credential, false)
     published = Keyword.get(opts, :published, [443])
     build = Keyword.get(opts, :build, {"", 0})
-    bundled_traefik? = Keyword.get(opts, :bundled_traefik, false)
+    # D-117: a cluster created before EHOS installed its own Traefik runs k3s's.
+    Process.put({__MODULE__, :bundled_traefik}, Keyword.get(opts, :bundled_traefik, false))
 
     # Commands answered the same whatever came before.
     fixed = %{
@@ -895,17 +906,6 @@ defmodule Ehos.Dev.ClusterTest do
 
         match?({"k3d", ["cluster", "get", _, "--output", "json"]}, {program, args}) ->
           {k3d_description(published), 0}
-
-        # D-117: a cluster created before EHOS installed its own Traefik runs k3s's.
-        bundled_traefik? and
-            match?(
-              {"kubectl", [_, _, "get", "crd", "helmcharts.helm.cattle.io" | _]},
-              {program, args}
-            ) ->
-          {"customresourcedefinition.apiextensions.k8s.io/helmcharts.helm.cattle.io\n", 0}
-
-        bundled_traefik? and match?({"kubectl", [_, _, "get", "helmchart" | _]}, {program, args}) ->
-          {"traefik traefik-crd", 0}
 
         Map.has_key?(fixed, {program, args}) ->
           fixed[{program, args}]
@@ -983,6 +983,15 @@ defmodule Ehos.Dev.ClusterTest do
 
   defp answer("helm", ["package" | _], _exists?, _push, _installed?),
     do: {"Successfully packaged chart and saved it to: /tmp/x/ehos-0.1.0.tgz\n", 0}
+
+  defp answer("kubectl", [_, _, "get", "crd", "helmcharts.helm.cattle.io" | _], _, _, _) do
+    if Process.get({__MODULE__, :bundled_traefik}),
+      do: {"customresourcedefinition.apiextensions.k8s.io/helmcharts.helm.cattle.io\n", 0},
+      else: {"", 0}
+  end
+
+  defp answer("kubectl", [_, _, "get", "helmchart" | _], _, _, _),
+    do: {"traefik traefik-crd", 0}
 
   # Traefik's chart, unpacked with one of its CRDs.
   defp answer("helm", ["pull", _reference, "--untar", "--untardir", dir | _], _, _, _) do

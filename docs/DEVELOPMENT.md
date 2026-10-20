@@ -104,7 +104,8 @@ What it does, in order:
 1. Creates the k3d cluster described by `deploy/k3d/ehos.yaml`: one k3s server pinned to
    `rancher/k3s:v1.36.4-k3s1`, without k3s's bundled Traefik, port 443 published for the Traefik
    the installer installs, and a registry on port 5111.
-   It checks both ports are free first. An existing cluster is kept, unless it runs k3s's Traefik.
+   It checks both ports are free first. An existing cluster is kept; one that runs k3s's Traefik
+   is refused (below).
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)), pulled by the digest of its chart.
    A prerequisite already installed at its pinned version, with the same values, is left as it is.

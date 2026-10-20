@@ -559,7 +559,7 @@ telemetry:
     # (`http://collector.observability.svc:4318`), with no credential or query in it. Empty sends
     # nowhere else. The collector may then connect to any address on the endpoint's port, inside
     # the cluster too, or to every port of the Service's namespace, which may not be EHOS's own,
-    # `kube-system` or an environment's.
+    # `kube-system`, `ehos-ingress`, `cert-manager`, `cnpg-system` or an environment's.
     endpoint: ""
     # -- A Secret in ehos-system whose key `authorization` is sent as the destination's
     # `Authorization` header. Empty sends none.
