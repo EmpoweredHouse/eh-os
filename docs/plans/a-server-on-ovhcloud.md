@@ -10,14 +10,14 @@ decided under (`CONTRIBUTING.md`, "Where the work is recorded").
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · D-127 and this plan | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742) |
-| 2 · `deploy/tofu/ovh` | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742) |
-| 3 · `--provider ovh` in ehos-tools | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742) |
+| 1 · D-127 and this plan | ◐ D-127 proposed | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); [#743](https://github.com/EmpoweredHouse/eh-os/pull/743) |
+| 2 · `deploy/tofu/ovh` | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); [#743](https://github.com/EmpoweredHouse/eh-os/pull/743) |
+| 3 · `--provider ovh` in ehos-tools | ◐ | [#742](https://github.com/EmpoweredHouse/eh-os/issues/742); EmpoweredHouse/ehos-tools#349 |
 | 4 · The real run on an OVHcloud project | ☐ | waits for an account |
 
-**Current:** steps 1 and 2 are on one branch, with D-127 proposed; step 3 is on a branch of
-ehos-tools stacked on EmpoweredHouse/ehos-tools#346 (no default provider, D-126). D-127 joins
-Installation and upgrade's records in `maturity.yml` once accepted.
+**Current:** steps 1 to 3 are draft pull requests, #743 and EmpoweredHouse/ehos-tools#349,
+waiting for Emil to accept D-127; once he does, D-127 joins Installation and upgrade's records in
+`maturity.yml` and both are merged. Step 4 waits for an OVHcloud account.
 
 ## Context
 
