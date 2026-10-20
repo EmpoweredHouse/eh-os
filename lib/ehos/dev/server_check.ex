@@ -1118,6 +1118,25 @@ defmodule Ehos.Dev.ServerCheck do
   @oci_env ~w(OCI_TENANCY_OCID OCI_USER_OCID OCI_FINGERPRINT OCI_REGION OCI_PRIVATE_KEY)
 
   @doc """
+  Whether a run, or a `down`, acts on Oracle, and so needs `oci_credentials/1`: a run that names
+  `oci`, or a `down` of an installation recorded there, an Oracle one made before D-83 included.
+  Another provider's run or `down` never has Oracle's key written to the disk (#740), and a `down`
+  of what was never made, or of an installation whose record cannot be read, needs none: it
+  removes nothing, or `ehosctl` refuses it.
+
+  `opts` are `run/1`'s: `:provider` for a run, `:name` and `:home` for a `down`.
+  """
+  @spec oracle?(:run | :down, keyword()) :: boolean()
+  def oracle?(:run, opts), do: opts[:provider] == "oci"
+
+  def oracle?(:down, opts) do
+    ctx = context(opts)
+
+    Server.valid_name?(ctx.name) and
+      match?({:ok, %{"provider" => "oci"}}, Server.description(ctx.dir, ctx.name))
+  end
+
+  @doc """
   Writes Oracle's API key where OpenTofu's provider and `EhosPlatform.Server` read it, `~/.oci/config`
   and a key file beside it, from #{Enum.join(@oci_env, ", ")}: a CI job's secrets (D-85). With
   none of them set it does nothing, and the configuration a person keeps is read as it is. A file
