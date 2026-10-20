@@ -119,7 +119,10 @@ eh-os.
 - Each grant, revocation and refusal is an audit row naming the person, the workload and the
   rule; the invitation mail names the person who invited.
 - A workload's own credential, and a person's credential not presented through the exchange, are
-  refused on these routes.
+  refused on these routes. Admitted there, a presented scope holds the person, so the routes check
+  the rule themselves and nothing else: a test shows that a presented credential cannot do there
+  what the person's own could (#736's review). The routes keep the workload's calls apart from the
+  person's in the API's rate limit.
 - Done when D-112's Confirmation passes as tests tagged `D-112`, FM-18 in `docs/TESTING.md` has its
   row, and the routes are in `docs/ehosctl.md`'s table as routes a workload calls.
 

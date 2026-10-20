@@ -50,6 +50,9 @@ exchange answers `invalid_client`, `unauthorized_client`, `invalid_request`, `in
 `invalid_target`, and at most 60 requests a minute from one client are taken, as for its client
 credentials grant, then 429 `slow_down`.
 
+The same person's credential may be exchanged again while it lives, each exchange recorded: the
+workload asks once for each grant the person makes.
+
 **What is recorded.** Each exchange whose subject token has been checked is a
 `credential.exchange` row in the application's and environment's scope: the person's, its details
 naming the workload and the client, once the token names a person; the workload's otherwise. An
@@ -61,4 +64,5 @@ issued one keeps the credential's `jti`; a refused one says why, such as `anothe
 Only the routes that grant and revoke a role under a rule, which come with D-112's
 [next step](plans/people-brought-in-by-a-process.md). Any other route of EHOS's API answers 403
 `presented` ([refusals.md](refusals.md)) and records the refused call, naming the person and the
-workload. No application accepts it, since its audience is EHOS's.
+workload: at most 60 rows a minute of one credential and 60 of its workload's, the rest refused
+unrecorded. A person disabled since is refused `disabled` (401), recorded the same way. No application accepts it, since its audience is EHOS's.
