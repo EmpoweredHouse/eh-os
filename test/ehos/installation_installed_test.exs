@@ -22,13 +22,19 @@ defmodule Ehos.InstallationInstalledTest do
 
   defp built_from(commit), do: Application.put_env(:ehos, :commit, commit)
 
-  test "records the version and commit that run once, and again only when either changes" do
+  test "records each version and commit once, the first time it runs" do
     built_from("3f9c2a1")
     assert Installation.record_installed() == {:ok, :recorded}
     assert Installation.record_installed() == {:ok, :unchanged}
 
     built_from("9b1e4d0")
     assert Installation.record_installed() == {:ok, :recorded}
+
+    # An old pod rescheduled while the upgrade rolls out, then a new one: neither records again.
+    built_from("3f9c2a1")
+    assert Installation.record_installed() == {:ok, :unchanged}
+    built_from("9b1e4d0")
+    assert Installation.record_installed() == {:ok, :unchanged}
 
     assert [
              %Installed{commit: "3f9c2a1", version: version},
@@ -54,12 +60,21 @@ defmodule Ehos.InstallationInstalledTest do
     assert %{version: version, installed_at: %DateTime{} = at} = Installation.ehos()
     assert version == Ehos.Version.version()
 
-    # Another build, then this one again: it was installed when it came back.
+    # Another build, then this one again: it keeps when it was first installed.
     built_from("9b1e4d0")
     Installation.record_installed()
     built_from("3f9c2a1")
     Installation.record_installed()
 
-    assert DateTime.after?(Installation.ehos().installed_at, at)
+    assert Installation.ehos().installed_at == at
+  end
+
+  test "the server's role may read what was installed, and not write it" do
+    Repo.query!("SET LOCAL ROLE ehos_app")
+    assert Repo.all(Installed) == []
+
+    assert_raise Postgrex.Error, ~r/permission denied/, fn ->
+      Repo.query!("DELETE FROM installed_versions")
+    end
   end
 end

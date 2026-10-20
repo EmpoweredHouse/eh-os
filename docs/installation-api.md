@@ -79,8 +79,8 @@ A refused read is recorded as `installation.read`; an allowed one is not.
 - **`ehos`** is the EHOS that answers: its `version`, the `commit` its image was built from (null
   when the image did not say), and `installed_at`, when `bin/migrate` first ran that version and
   commit on this installation, on the install or upgrade that brought it (null when it never did,
-  as outside a cluster). Each install or upgrade that brings another version or commit records it;
-  a pod that restarts does not.
+  as outside a cluster). Each version and commit is recorded once: a pod that restarts records
+  nothing, and a version installed again after another keeps when it was first installed.
 - **CPU is in millicores and memory in bytes**, whole numbers, as Kubernetes counts them.
 - **A node** has its `capacity`, what it lets pods have of it (`allocatable`), and what it uses now
   (`used`).

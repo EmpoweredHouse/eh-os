@@ -118,8 +118,8 @@ defmodule Ehos.Installation do
   end
 
   @doc """
-  The EHOS that runs, and when it was installed here: the latest time `record_installed/0` recorded
-  its version and commit.
+  The EHOS that runs, and when it was installed here: when `record_installed/0` first recorded its
+  version and commit.
   """
   @spec ehos() :: ehos()
   def ehos do
@@ -127,22 +127,20 @@ defmodule Ehos.Installation do
     commit = Ehos.Version.commit()
 
     installed_at =
-      Installed
-      |> where([i], i.version == ^version)
-      |> same_commit(commit)
-      |> order_by(desc: :installed_at)
-      |> limit(1)
-      |> select([i], i.installed_at)
+      version
+      |> recorded(commit)
+      |> select([i], min(i.installed_at))
       |> Repo.one()
 
     %{version: version, commit: commit, installed_at: installed_at}
   end
 
   @doc """
-  Records that the EHOS that runs is installed, unless the last one recorded is the same version
-  from the same commit. `bin/migrate` calls it after the migrations, on every install and upgrade,
-  and each time a governance pod starts: only a change of version or commit is recorded, so a pod
-  that restarts records nothing. Pods that start together record it once.
+  Records that the EHOS that runs is installed, unless its version and commit were recorded before.
+  `bin/migrate` calls it after the migrations, each time a governance pod starts: the first pod of
+  an install or upgrade records it, and a pod that restarts, or an old one rescheduled while an
+  upgrade rolls out, records nothing. Pods that start together record it once. A version installed
+  again after another keeps when it was first installed.
   """
   @spec record_installed() :: {:ok, :recorded | :unchanged}
   def record_installed do
@@ -150,35 +148,30 @@ defmodule Ehos.Installation do
     commit = Ehos.Version.commit()
 
     Repo.transact(fn ->
-      # Two pods starting together read the same last row; the lock makes the second wait for the
-      # first's.
+      # Two pods starting together both find nothing; the lock makes the second wait for the
+      # first's row. It does not block the server's reads.
       _locked = Repo.query!("LOCK TABLE installed_versions IN SHARE ROW EXCLUSIVE MODE")
 
-      last =
-        Installed
-        |> order_by(desc: :installed_at)
-        |> limit(1)
-        |> Repo.one()
+      if version |> recorded(commit) |> Repo.exists?() do
+        {:ok, :unchanged}
+      else
+        _installed =
+          Repo.insert!(%Installed{
+            version: version,
+            commit: commit,
+            installed_at: DateTime.utc_now()
+          })
 
-      case last do
-        %Installed{version: ^version, commit: ^commit} ->
-          {:ok, :unchanged}
-
-        _other_or_none ->
-          _installed =
-            Repo.insert!(%Installed{
-              version: version,
-              commit: commit,
-              installed_at: DateTime.utc_now()
-            })
-
-          {:ok, :recorded}
+        {:ok, :recorded}
       end
     end)
   end
 
-  defp same_commit(query, nil), do: where(query, [i], is_nil(i.commit))
-  defp same_commit(query, commit), do: where(query, [i], i.commit == ^commit)
+  defp recorded(version, nil),
+    do: where(Installed, [i], i.version == ^version and is_nil(i.commit))
+
+  defp recorded(version, commit),
+    do: where(Installed, [i], i.version == ^version and i.commit == ^commit)
 
   @doc """
   What the chart said the installation is (`EHOS_INSTALLATION`), with the console's address.
