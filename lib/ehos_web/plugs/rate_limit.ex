@@ -60,6 +60,12 @@ defmodule EhosWeb.Plugs.RateLimit do
   # credential, since every job of a repository acts as one identity and twenty pull requests'
   # jobs would otherwise use up each other's allowance, and, at four times that, by its identity,
   # so fresh credentials from one repository do not multiply it without end.
+  # D-112: a person's credential a workload presented counts apart from the person's own calls, by
+  # the workload and the person, and, at four times that, by the workload, so a workload granting
+  # for many people does not multiply its allowance without end.
+  defp counted(_conn, %{person: %{id: person}, workload: %{id: workload}}),
+    do: [{"presented:#{workload}:#{person}", 1}, {"presented:#{workload}", 4}]
+
   defp counted(_conn, %{person: %{id: id}}), do: [{id, 1}]
   defp counted(_conn, %{workload: %{id: id}}), do: [{id, 1}]
 
