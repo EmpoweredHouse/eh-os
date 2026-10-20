@@ -139,6 +139,17 @@ defmodule EhosWeb.RoleBindingControllerTest do
       assert %RoleBinding{application_id: nil, environment_id: nil} = Repo.get!(RoleBinding, id)
     end
 
+    # #714
+    test "refuses a disabled person as one it does not know", c do
+      {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(c.administrator), c.ada)
+
+      conn = bind(c.conn, c.administrator, %{principal: c.ada.id, role: "ehos.people_reader"})
+
+      # As for an id no one has: the answer does not tell that they are disabled.
+      assert %{"error" => "not_found"} = json_response(conn, 404)
+      refute Repo.get_by(RoleBinding, principal_id: c.ada.id)
+    end
+
     test "refuses a binder what D-31 refuses on the page, in the page's words", c do
       application_administrator = person_fixture()
 

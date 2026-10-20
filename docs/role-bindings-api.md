@@ -61,9 +61,10 @@ A listed binding is:
 
 A principal is a person who is not disabled, `{"id", "kind": "person", "email"}`, or an agent,
 `{"id", "kind": "agent", "name", "owner"}` with its owner's email: people first, by email, then
-agents, by owner and name, as the page's form shows them. A binding may still name a disabled
-person by id, as the page's form would if it were sent one; it grants nothing while they are
-disabled.
+agents, by owner and name, as the page's form shows them. A disabled person is not bound: the
+call is answered `not_found`, as for an id no one has, so it does not tell that they are disabled.
+A role bound while they were disabled would come into force when someone enabled them again
+(#714). The bindings they held before they were disabled stay, and grant nothing until then.
 
 A binding names no `application` for the whole platform, an `application` alone for all of it, and
 an `application` with an `environment` for one of its environments. `sign_in_links_ended` counts the
@@ -77,7 +78,7 @@ new one, or are invited again.
 | --- | --- | --- |
 | 403 | `forbidden` | `ehos.role_binding.manage` is not held where the call needs it |
 | 403 | `escalation`, `beyond_owner` | A platform role grants something the binder does not hold there; an agent's role, something its owner does not |
-| 404 | `not_found` | No binding of that id, or no person or agent of that id |
+| 404 | `not_found` | No binding of that id, or no person who is not disabled and no agent of that id |
 | 404 | `unknown_scope` | No application or environment of that name, or an ephemeral environment of another application, which holds nothing of this one (D-98, #654); told only to someone who manages bindings at the whole platform, anyone else is answered `forbidden` |
 | 409 | `already_bound` | The role is bound to them there already |
 | 409 | `not_in_force` | The role is not one of the version in force there |
