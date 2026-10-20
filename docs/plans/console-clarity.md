@@ -106,7 +106,8 @@ eh-os, `EhosWeb.ApplicationLive` only.
 - The Versions tab becomes "Roles", and its sentence says a version of the roles comes with a
   deployment's manifest or is submitted on its own, and is not a deployment.
 - An activation's review opens in place of the tab, at an address of its own
-  (`?activate=<version>&environment=<name>`), with Activate and Cancel, as a section's form does.
+  (`?activate=<version id>&activate_in=<environment id>`), with Activate and Cancel, as a
+  section's form does.
 - Template defaults get a tab of their own, for whoever manages the application's secrets: they
   are secrets, not roles (decided on the step's issue).
 - Done when the tab names no deployment, an activation is reviewed and confirmed at its address,

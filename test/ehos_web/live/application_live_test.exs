@@ -446,6 +446,33 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert_raise Plug.BadRequestError, fn -> live(conn, ~p"/applications/#{"tax\0vision"}") end
   end
 
+  # #767, FM-21: a review asked for by someone who may only deploy is refused and recorded, though
+  # they have no Roles tab to open it in.
+  @tag evidence: "FM-21"
+  test "a review asked for by someone who may only deploy is refused and recorded", %{
+    version: version,
+    environment: environment
+  } do
+    deployer = person_fixture()
+    bind_role(deployer, "ehos.platform_operator")
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(deployer) |> live(~p"/applications/taxvision")
+
+    refute has_element?(view, "#tab-versions")
+
+    render_hook(view, "review", %{
+      "version_id" => version.id,
+      "environment_id" => environment.id
+    })
+
+    assert has_element?(view, "#flash-error", "ehos.application.register")
+    refute has_element?(view, "#activation-review")
+
+    assert [%Event{outcome: :refused, reason: "forbidden"}] =
+             Repo.all(from e in Event, where: e.action == "manifest.review")
+  end
+
   describe "an application administrator bound in one environment" do
     @describetag evidence: "D-31"
 

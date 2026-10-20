@@ -1,19 +1,21 @@
 defmodule EhosWeb.ApplicationLive do
   @moduledoc """
-  One application: its manifest versions, the version in force in each environment, and the
-  activation of a version in an environment (D-32); and a tab for each environment, with what is
-  deployed there (D-52, D-53).
+  One application: its roles, as the versions of its manifest in force in each environment, and the
+  activation of another version in an environment (D-32); a tab for each environment, with what is
+  deployed there (D-52, D-53); and a tab for its template defaults (D-98, D-99).
 
   Activating shows first what it changes against the version in force there now. A role that
   grows gives everyone bound to it more than they had, and the page says so before anything is
   changed. A version whose authority digest is the one in force, such as one that changes only a
   port, changes no one's authority, and the page says that instead (D-52). If another activation
   lands in between, the activation is refused and the page asks for a new review, so what is
-  activated is what was shown.
+  activated is what was shown. The review opens in place of the Roles tab at its own address,
+  `?activate=<version id>&activate_in=<environment id>`, once the review is allowed (#767).
 
   The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy`
-  within the application. The versions and their activation are for holders of the first, where
-  they hold it. An environment's tab, `?environment=<name>`, is for holders of either there: the
+  within the application. The Roles tab and activation are for holders of the first, where they
+  hold it. The template defaults' tab, `?tab=template-defaults`, is for whoever may manage the
+  application's secrets. An environment's tab, `?environment=<name>`, is for holders of either there: the
   deployment in force, with its image and manifest digests, its state and its address, then the
   deployments and refusals before it, with why each failed or was refused, and "Deploy" for a
   holder of `ehos.application.deploy` there. The open tab is read again when one of the
@@ -119,7 +121,7 @@ defmodule EhosWeb.ApplicationLive do
         <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
       </.link>
 
-      <p :if={not @register? and @tabs == []} id="no-tabs" class="text-sm">
+      <p :if={not @register? and @tabs == [] and @tab != :defaults} id="no-tabs" class="text-sm">
         You may deploy this application, but in no environment there is yet.
       </p>
 
@@ -386,7 +388,7 @@ defmodule EhosWeb.ApplicationLive do
         <%= if @environment.type == :production do %>
           <%!-- D-105: production is reached only by promoting a candidate. --%>
           A new image reaches it only by promotion: deployed to an ephemeral environment first,
-          then approved on the candidates and promotions page, linked above. Which version of its roles applies there can also be changed on the Versions tab,
+          then approved on the candidates and promotions page, linked above. Which version of its roles applies there can also be changed on the Roles tab,
           without deploying.
         <% end %>
       </p>
@@ -826,7 +828,7 @@ defmodule EhosWeb.ApplicationLive do
          |> push_patch(to: ~p"/applications/#{socket.assigns.application.name}")}
 
       environment ->
-        {:noreply, socket |> gather_tab(environment) |> setting(params)}
+        {:noreply, socket |> assign(:pending, nil) |> gather_tab(environment) |> setting(params)}
     end
   end
 
@@ -839,13 +841,20 @@ defmodule EhosWeb.ApplicationLive do
         socket =
           case socket.assigns.gathered do
             :defaults -> assign(socket, :gathered, nil)
-            _other -> assign_defaults(socket)
+            _other -> gathering(socket, &assign_defaults/1)
           end
 
-        {:noreply,
-         socket
-         |> assign(tab: :defaults, environment: nil, logs?: false, pending: nil)
-         |> setting(params)}
+        # Read again, they may no longer be the person's to manage.
+        case socket.assigns.defaults do
+          defaults when is_list(defaults) ->
+            {:noreply,
+             socket
+             |> assign(tab: :defaults, environment: nil, logs?: false, pending: nil)
+             |> setting(params)}
+
+          nil ->
+            {:noreply, back_to(socket, ~p"/applications/#{socket.assigns.application.name}")}
+        end
 
       _none ->
         {:noreply, push_patch(socket, to: ~p"/applications/#{socket.assigns.application.name}")}
@@ -863,7 +872,7 @@ defmodule EhosWeb.ApplicationLive do
       %{tabs: [environment | _]} ->
         {:noreply, socket |> gather_tab(environment) |> setting(params)}
 
-      %{tabs: [], defaults: [_ | _]} ->
+      %{tabs: [], defaults: defaults} when is_list(defaults) ->
         {:noreply,
          push_patch(socket,
            to: ~p"/applications/#{socket.assigns.application.name}?#{[tab: "template-defaults"]}"
@@ -904,7 +913,7 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   # `set` opens a secret's form in place of its environment's tab, or a template default's in
-  # place of the versions, for whoever may set it there, each time emptied.
+  # place of the template defaults' tab, for whoever may set it there, each time emptied.
   defp setting(socket, params) do
     setting =
       case {params["set"], socket.assigns} do
@@ -1234,29 +1243,27 @@ defmodule EhosWeb.ApplicationLive do
   @impl true
   # An event can carry anything, or nothing, for either id: the review authorizes it first all the
   # same, and records a refusal.
-  # #767: the review opens at its own address, which handle_params reads.
-  def handle_event("review", %{"version_id" => version, "environment_id" => environment}, socket)
-      when is_binary(version) and is_binary(environment) do
-    path =
-      ~p"/applications/#{socket.assigns.application.name}?#{[activate: version, activate_in: environment]}"
-
-    {:noreply, push_patch(socket, to: path)}
-  end
-
-  # A review that names no version or environment is refused, and recorded, as one naming an
-  # unknown one is (FM-21); it has no address to open.
+  # #767: the review is authorized here, as before, so a refusal is said and recorded for anyone
+  # (FM-21), and opens at its own address only when allowed, which handle_params reads.
   def handle_event("review", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns
     params = if is_map(params), do: params, else: %{}
+    {version, environment} = {params["version_id"], params["environment_id"]}
 
-    case Applications.review(scope, application, params["version_id"], params["environment_id"]) do
+    case Applications.review(scope, application, version, environment) do
+      {:ok, _pending} ->
+        path =
+          ~p"/applications/#{application.name}?#{[activate: version, activate_in: environment]}"
+
+        {:noreply, push_patch(socket, to: path)}
+
       {:error, :not_its_environment} ->
         {:noreply, put_flash(socket, :error, refusal(:not_its_environment))}
 
       {:error, :forbidden} ->
         {:noreply, forbidden(socket, "review")}
 
-      _not_found ->
+      {:error, :not_found} ->
         {:noreply, not_found(socket)}
     end
   end
