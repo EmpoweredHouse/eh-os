@@ -80,6 +80,8 @@ defmodule EhosWeb.DeploymentDocumentsTest do
       ])
 
     assert %{"deployment" => id, "state" => "activating"} = json_response(conn, 201)
+    # Read to its end, the body leaves the connection open.
+    assert get_resp_header(conn, "connection") == []
     assert [%GraphDocument{domain: "ledger"}] = Landscape.documents(id)
     assert Repo.get!(Deployment, id).graph_skipped_versions == [2]
   end
@@ -223,6 +225,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
       )
 
     assert %{"application" => "ledger", "refusals" => []} = json_response(conn, 200)
+    assert get_resp_header(conn, "connection") == ["close"]
     refute Repo.exists?(GraphDocument)
   end
 
@@ -231,8 +234,10 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     large = String.duplicate(" ", 3 * Landscape.max_document_bytes())
     body = multipart([{"manifest", File.read!(@v2)}, {"graph", large}])
 
-    assert %{"error" => "missing"} =
-             json_response(post_body(c, body, "/api/v1/deployments", :none), 401)
+    conn = post_body(c, body, "/api/v1/deployments", :none)
+    assert %{"error" => "missing"} = json_response(conn, 401)
+    # #785's review: the server would read up to 8 MB of what is left to keep the connection.
+    assert get_resp_header(conn, "connection") == ["close"]
 
     assert nothing_deployed?()
   end

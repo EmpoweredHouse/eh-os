@@ -23,8 +23,8 @@ defmodule EhosWeb.DeploymentController do
   | 422 | The environment or the image is missing, the image is not pinned by digest, the manifest or a graph document is refused, with `reasons` as a submission's, or a multipart body does not start with its one `manifest` part, holds a part of another name, or ends before its last part does |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
-  `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, its graph
-  documents left unread, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
+  `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, nothing
+  after its manifest read or checked, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
   confirmed (`Ehos.Deployments.preview/3`), and writes nothing; `refusals` says why the deployment
   would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
   the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the

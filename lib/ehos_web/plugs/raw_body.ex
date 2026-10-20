@@ -16,7 +16,8 @@ defmodule EhosWeb.Plugs.RawBody do
   On a path of `multipart`, a body of `multipart/form-data` is a deployment's manifest with its
   graph documents (D-123, #785), which `EhosWeb.Plugs.DeploymentParts` reads part by part once the
   caller is authenticated. Here nothing of it is read: its content type is moved to
-  `conn.private[:ehos_multipart]`, so `Plug.Parsers` leaves the body to that plug.
+  `conn.private[:ehos_multipart]`, so `Plug.Parsers` leaves the body to that plug, and an answer
+  given before that plug read it to its end closes the connection.
 
       plug EhosWeb.Plugs.RawBody, paths: […], length: 1_048_576, multipart: [["api", "v1", "deployments"]]
   """
@@ -51,12 +52,19 @@ defmodule EhosWeb.Plugs.RawBody do
     end
   end
 
+  # An answer to a body not read to its end, a 401 or a preview's, closes the connection, so the
+  # server does not read what is left of it to keep the connection open.
   defp set_aside(conn) do
     [type | _] = Plug.Conn.get_req_header(conn, "content-type")
 
     conn
     |> Plug.Conn.put_private(:ehos_multipart, type)
     |> Plug.Conn.delete_req_header("content-type")
+    |> Plug.Conn.register_before_send(fn conn ->
+      if conn.private[:ehos_multipart_read],
+        do: conn,
+        else: Plug.Conn.put_resp_header(conn, "connection", "close")
+    end)
   end
 
   defp read(conn, length) do

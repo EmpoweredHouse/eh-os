@@ -12,8 +12,8 @@ GitHub (`docs/releases.md`).
 ### Added
 
 - A deployment through the API brings the application's graph documents with its manifest (D-123,
-  #785): `POST /api/v1/deployments` takes `multipart/form-data`, a part `manifest` and a part
-  `graph` for each domain's document, each up to 1 MiB, at most 16. EHOS keeps each document once
+  #785): `POST /api/v1/deployments` takes `multipart/form-data`, first a part `manifest`, then a
+  part `graph` for each domain's document, each up to 1 MiB, at most 16. EHOS keeps each document once
   for the application, and a promotion or a rotation of secrets keeps those of the deployment it is
   made from. A document that is broken, of another application's facts or one too many refuses
   the deployment, recorded with its reasons; one of a newer version of the format is skipped, and
