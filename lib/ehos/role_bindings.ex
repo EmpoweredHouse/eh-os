@@ -713,21 +713,15 @@ defmodule Ehos.RoleBindings do
             where: ^within,
             select: {b.application_id, b.environment_id, b.role}
         )
-        |> Enum.map(fn
-          {nil, _environment_id, role} ->
-            {:platform, role}
-
-          {application_id, nil, role} ->
-            {{:application, application_id}, role}
-
-          {application_id, environment_id, role} ->
-            {{:application, application_id, environment_id}, role}
+        |> Enum.map(fn {application_id, environment_id, role} ->
+          {scope_of(%RoleBinding{application_id: application_id, environment_id: environment_id}),
+           role}
         end)
     end
   end
 
   # The bindings inside every scope where the caller manages bindings, as a condition on them; nil
-  # where they manage none. One filter for every listing, so they cannot drift apart.
+  # where they manage none. The listings of bindings and of roles held share it.
   defp managed_within(scope) do
     case Authority.scopes(scope && scope.person, @manage) do
       [] -> nil

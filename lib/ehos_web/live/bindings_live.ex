@@ -329,7 +329,7 @@ defmodule EhosWeb.BindingsLive do
   end
 
   defp offer_form(socket, principal),
-    do: socket |> assign(:held, held(socket, principal.id)) |> offer()
+    do: socket |> assign(held: held(socket, principal.id), held_for: principal.id) |> offer()
 
   # What the principal holds where the viewer manages bindings, by place and role.
   defp held(socket, id) do

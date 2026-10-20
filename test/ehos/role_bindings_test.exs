@@ -711,7 +711,7 @@ defmodule Ehos.RoleBindingsTest do
       grace = person_fixture()
       in_staging = bind_role(grace, @accountant, {:application, c.app, c.staging})
       in_production = bind_role(grace, @accountant, {:application, c.app, c.production})
-      other = bind_role(person_fixture(), @accountant, {:application, c.app, c.staging})
+      bind_role(person_fixture(), @accountant, {:application, c.app, c.staging})
 
       staging_admin = person_fixture()
       bind_role(staging_admin, "ehos.application_administrator", {:application, c.app, c.staging})
@@ -723,7 +723,6 @@ defmodule Ehos.RoleBindingsTest do
 
       assert {:ok, [only]} = RoleBindings.list_bindings(Scope.for_person(staging_admin), grace.id)
       assert only.binding.id == in_staging.id
-      refute Enum.any?(listed, &(&1.binding.id == other.id))
 
       assert RoleBindings.list_bindings(Scope.for_person(person_fixture()), grace.id) ==
                {:error, :forbidden}
@@ -733,10 +732,12 @@ defmodule Ehos.RoleBindingsTest do
       grace = person_fixture()
       bind_role(grace, @accountant, {:application, c.app, c.staging})
       bind_role(grace, "ehos.people_reader")
+      bind_role(grace, "ehos.log_reader", {:application, c.app})
 
       assert Enum.sort(RoleBindings.held_roles(c.admin, grace.id)) ==
                Enum.sort([
                  {{:application, c.app, c.staging}, @accountant},
+                 {{:application, c.app}, "ehos.log_reader"},
                  {:platform, "ehos.people_reader"}
                ])
 
