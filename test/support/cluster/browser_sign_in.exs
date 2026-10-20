@@ -8,9 +8,10 @@
 # Everything goes through the functions the console calls, as the platform's administrator, so each
 # is decided and recorded as it is there:
 #
-# - `"deploy"`, with `environment`, `image` and `manifests` (by application, ledger's a v5):
-#   deploys the image once per manifest there, in an environment served by `shared`
-#   (environment.exs). Prints each deployment, the applications' ids and the environment's.
+# - `"deploy"`, with `environment`, `images` and `manifests` (each by application, ledger's
+#   manifest a v5): deploys each application's image with its manifest there, in an environment
+#   served by `shared` (environment.exs). Prints each deployment, the applications' ids and the
+#   environment's.
 # - `"person"`, with `email`, `roles` (role names), `environment_id` and `application_ids` (by
 #   application): invites a person as the console does when it sends no mail, binds them each
 #   role in its application there, and invites them again, since binding a role ends the links of
@@ -63,7 +64,7 @@ given = Map.new(binding())
 
           deployments =
             Map.new(given.manifests, fn {name, manifest} ->
-              case promoted.(admin, environment, given.image, manifest) do
+              case promoted.(admin, environment, Map.fetch!(given.images, name), manifest) do
                 {:ok, deployment} ->
                   {name,
                    %{

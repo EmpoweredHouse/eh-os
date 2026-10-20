@@ -8,9 +8,9 @@ defmodule Ehos.Cluster.BrowserSignInTest do
   # (`/session/api`), to another application with the credential EHOS issues them there
   # (`/session/applications/<name>/commands/<capability>`), and grant and revoke a role under the
   # person's rule through `EhOsContract.Auth.Grants` (`/session/grants`, D-112). That other
-  # application is the same
-  # image deployed as `journal`: EHOS names every capability under its application, and the
-  # image's engine knows only `ledger.*`, so `journal` refuses the person's command as
+  # application is an earlier ehos-ledger image deployed as `journal`: EHOS names every capability
+  # under its application, and the image's engine knows only `ledger.*`, so `journal` refuses the
+  # person's command as
   # `missing_capability`, which it decides only for a credential it verified; one it did not verify
   # is a 401. Both are deployed in an environment of their own, `signin`, so that the other closing
   # tests keep theirs.
@@ -34,6 +34,9 @@ defmodule Ehos.Cluster.BrowserSignInTest do
   # ehos-ledger's CI on 702b80d (run 39503473425, EmpoweredHouse/ehos-ledger#11) pushed this index,
   # whose pages grant and revoke a role under the person's rule.
   @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:e1efae4130afe63adc2e1d5d313d022971071210f17c1c2c0801e0ed98d1dbfb"
+  # journal's: the image from before eh_os_contract_auth refused to start under an application
+  # name other than its domain's (eh-os-contract #180), which ledger's image now does.
+  @journal_image "ghcr.io/empoweredhouse/ehos-ledger@sha256:b05ff29313806d477670ef96ba1dfa50617e5f2303076546460653802be4cf5c"
   @environment "signin"
   @env_namespace "ehos-env-#{@environment}"
   @ledger "ledger.#{@environment}.ehos.localhost"
@@ -48,7 +51,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
       governance_eval!(@script, @marker,
         action: "deploy",
         environment: @environment,
-        image: @image,
+        images: %{"ledger" => @image, "journal" => @journal_image},
         manifests: %{"ledger" => manifest("ledger"), "journal" => manifest("journal")}
       )
 
