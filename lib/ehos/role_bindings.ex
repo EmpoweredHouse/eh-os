@@ -702,6 +702,33 @@ defmodule Ehos.RoleBindings do
   end
 
   @doc """
+  Which roles the principal `principal_id` holds where, inside every scope where the caller manages
+  bindings: only the scope and the role, for a form that shows them as bound (#715).
+  """
+  @spec held_roles(Scope.t() | nil, Ecto.UUID.t()) :: [{Authority.scope(), String.t()}]
+  def held_roles(scope, principal_id) do
+    case Authority.scopes(scope && scope.person, @manage) do
+      [] ->
+        []
+
+      managed ->
+        within = Enum.reduce(managed, dynamic(false), &dynamic([b], ^&2 or ^inside(&1)))
+
+        Repo.all(
+          from b in RoleBinding,
+            where: b.principal_id == ^principal_id,
+            where: ^within,
+            select: %RoleBinding{
+              application_id: b.application_id,
+              environment_id: b.environment_id,
+              role: b.role
+            }
+        )
+        |> Enum.map(&{scope_of(&1), &1.role})
+    end
+  end
+
+  @doc """
   The signed-in person's own bindings and their agents', each marked when its role is gone.
   """
   @spec list_own_bindings(Scope.t() | nil) :: [listed()]
