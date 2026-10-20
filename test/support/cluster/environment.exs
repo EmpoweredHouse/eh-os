@@ -9,7 +9,8 @@
 #   cluster has already, from an earlier run, is used again.
 # The ephemeral environments these make count against the installation's six (D-98): `unbound`
 # and `staging` (deployments.exs, ledger_credentials.exs), `moves` (served_by_trial), and one
-# candidate environment per application (ledger, journal), leaving room for isolation's.
+# candidate environment per application (ledger, journal), leaving room for isolation's or
+# promotion_test.exs's, which never run at once.
 #
 # - `served_by_trial.(admin, name)` is the environment `name`, ephemeral and of no application, as
 #   only the release command makes one (D-98), with `trial` as its default database: where the
