@@ -5,8 +5,8 @@ defmodule Ehos.Applications.Manifest.Role do
 
   From `ehos.manifest/v5` a role may carry `may_grant`, the other roles of the same manifest a
   person who holds it may grant through the application (D-112). It never names the role itself,
-  and, since it names only roles the manifest declares, never a platform role or another
-  application's.
+  nor a role whose rule leads back to it, and, since it names only roles the manifest declares,
+  never a platform role or another application's.
   """
 
   use Ecto.Schema
@@ -35,9 +35,9 @@ defmodule Ehos.Applications.Manifest.Role do
           String.t() | nil,
           MapSet.t(String.t()),
           String.t(),
-          MapSet.t(String.t())
+          %{names: MapSet.t(String.t()), cycles: %{String.t() => [String.t()]}}
         ) :: Ecto.Changeset.t()
-  def changeset(role, params, application, declared, schema, roles \\ MapSet.new()) do
+  def changeset(role, params, application, declared, schema, rules) do
     fields = if schema in @grant_rules, do: [:may_grant], else: []
 
     role
@@ -59,11 +59,11 @@ defmodule Ehos.Applications.Manifest.Role do
         {:capabilities, "names #{capability}, which this manifest does not declare"}
       end
     end)
-    |> validate_grant_rule(roles)
+    |> validate_grant_rule(rules)
   end
 
-  # D-112: only other roles of the same manifest, each once.
-  defp validate_grant_rule(changeset, roles) do
+  # D-112: only other roles of the same manifest, each once, and none that may grant this one back.
+  defp validate_grant_rule(changeset, %{names: roles, cycles: cycles}) do
     name = get_field(changeset, :name)
 
     changeset
@@ -71,6 +71,18 @@ defmodule Ehos.Applications.Manifest.Role do
     |> Strict.validate_unique(:may_grant)
     |> validate_change(:may_grant, fn :may_grant, granted ->
       for role <- granted, is_binary(role), reason = grant_refusal(role, name, roles), do: reason
+    end)
+    |> validate_change(:may_grant, fn :may_grant, _granted ->
+      case Map.get(cycles, name) do
+        nil ->
+          []
+
+        others ->
+          [
+            may_grant:
+              "lets a role it grants grant it back, through #{Enum.join(others, ", ")}"
+          ]
+      end
     end)
   end
 

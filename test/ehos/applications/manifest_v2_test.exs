@@ -798,6 +798,45 @@ defmodule Ehos.Applications.ManifestV2Test do
       end
     end
 
+    test "refuses rules that lead back to a role, and takes a chain that does not" do
+      owner = %{
+        "name" => "ledger.owner",
+        "label" => "Owner",
+        "capabilities" => ["ledger.record_entry"]
+      }
+
+      with_owner = fn rules ->
+        fixture()
+        |> update_in(["offers", "roles"], &(&1 ++ [owner]))
+        |> then(fn document ->
+          Enum.reduce(rules, document, fn {index, rule}, document ->
+            put_in(document, ["offers", "roles", Access.at(index), "may_grant"], rule)
+          end)
+        end)
+        |> v5()
+      end
+
+      # auditor (0), clerk (1), owner (2): owner → clerk → auditor is a chain.
+      assert {:ok, _parsed} =
+               parse(with_owner.(%{2 => ["ledger.clerk"], 1 => ["ledger.auditor"]}))
+
+      two = refused(with_owner.(%{0 => ["ledger.clerk"], 1 => ["ledger.auditor"]}))
+
+      assert "offers.roles[0].may_grant: lets a role it grants grant it back, through ledger.clerk" in two
+
+      assert "offers.roles[1].may_grant: lets a role it grants grant it back, through ledger.auditor" in two
+
+      three =
+        refused(
+          with_owner.(%{2 => ["ledger.clerk"], 1 => ["ledger.auditor"], 0 => ["ledger.owner"]})
+        )
+
+      assert ("offers.roles[2].may_grant: lets a role it grants grant it back, through " <>
+                "ledger.auditor, ledger.clerk") in three
+
+      assert length(three) == 3
+    end
+
     test "a manifest without a rule keeps its digests, and an empty rule is none" do
       {:ok, v4} = parse(Map.put(fixture(), "schema", "ehos.manifest/v4"))
       {:ok, without} = parse(v5(fixture()))
