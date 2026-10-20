@@ -11,7 +11,7 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
   @bound_ms 500
 
   # The bound on one node's values, which refuses it before it is validated.
-  @node_bound ~r"\A/nodes/[a-z_]+/\d+ holds more than #{Document.max_entry_values()} values; "
+  @node_bound ~r"\A/(nodes|relations)/[^/]+/\d+ holds more than #{Document.max_entry_values()} values; a node or a relation may hold at most that many\z"
 
   # A refusal of a field's value, which only validation gives: not a bound's refusal at a field.
   @wrong_field ~r"/fields/\d+/\w+: value is not of type"
@@ -119,8 +119,8 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
       assert_within(microseconds)
     end
 
-    # Every bound walked over a key's worth of bytes and as many values as fit, all within bounds,
-    # and refused only then, for naming no schema.
+    # Every bound walked over a long key and 200,000 values, all within bounds, and refused only
+    # then, for naming no schema.
     test "one long key over many values, walked to the end" do
       key = String.duplicate("k", 500_000)
       inner = "[" <> Enum.join(List.duplicate("0", 2000), ",") <> "]"
