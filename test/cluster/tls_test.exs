@@ -1,6 +1,6 @@
 defmodule Ehos.Cluster.TlsTest do
   # D-45: EHOS answers at https://ehos.localhost, on this machine and inside the cluster, with a
-  # certificate only the cluster's CA vouches for.
+  # certificate only the cluster's CA vouches for; since D-117 the governance plane ends its TLS.
   use Ehos.ClusterCase, async: true
 
   @moduletag evidence: "D-45"
@@ -99,6 +99,112 @@ defmodule Ehos.Cluster.TlsTest do
     assert {0, "resolved " <> _ip, output} = outcome(namespace, probe)
     assert output =~ "301 https://ehos.localhost/people/log-in"
     refute output =~ ~r/set-cookie/i
+  end
+
+  describe "the governance plane ends the console's TLS itself (D-117)" do
+    @describetag evidence: "D-117"
+
+    # A handshake with this machine's port 443, as a browser makes one: the certificate served and
+    # the protocol chosen for it.
+    defp handshake do
+      {:ok, socket} =
+        :ssl.connect(~c"127.0.0.1", cluster().https_port,
+          verify: :verify_peer,
+          cacertfile: String.to_charlist(ca_file()),
+          server_name_indication: ~c"ehos.localhost",
+          customize_hostname_check: [
+            match_fun: :public_key.pkix_verify_hostname_match_fun(:https)
+          ],
+          alpn_advertised_protocols: ["h2", "http/1.1"]
+        )
+
+      {:ok, certificate} = :ssl.peercert(socket)
+      protocol = :ssl.negotiated_protocol(socket)
+      :ssl.close(socket)
+      {certificate, protocol}
+    end
+
+    # Traefik, ending TLS, offers HTTP/2 on its TLS entrypoint; the governance plane serves
+    # HTTP/1.1 alone (config/config.exs). The protocol chosen says who ended the handshake.
+    test "the console's address is passed through to it, not ended at the ingress controller" do
+      assert {_certificate, {:ok, "http/1.1"}} = handshake()
+
+      route =
+        kubectl!(["-n", namespace(), "get", "ingressroutetcp", "ehos-governance", "-o", "json"])
+        |> Jason.decode!()
+
+      assert route["spec"]["tls"] == %{"passthrough" => true}
+
+      ingresses = kubectl!(["get", "ingress", "-A", "-o", "json"]) |> Jason.decode!()
+
+      refute Enum.any?(ingresses["items"], fn ingress ->
+               Enum.any?(
+                 ingress["spec"]["tls"] || [],
+                 &(&1["secretName"] == "ehos-governance-tls")
+               )
+             end),
+             "an Ingress still serves the console's certificate"
+    end
+
+    # Only port 443 is published on this machine; inside the cluster Traefik also serves port 80.
+    test "plain HTTP is redirected whatever X-Forwarded-Proto claims" do
+      namespace = "ehos-forwarded-check-#{System.unique_integer([:positive])}"
+      kubectl!(["create", "namespace", namespace])
+      on_exit(fn -> kubectl(["delete", "namespace", namespace, "--wait=false"]) end)
+
+      kubectl!([
+        "-n",
+        namespace,
+        "create",
+        "configmap",
+        "ehos-ca",
+        "--from-file=ca.crt=#{ca_file()}"
+      ])
+
+      probe =
+        curl_pod(namespace, "claims-https", [
+          "--output",
+          "/dev/null",
+          "--write-out",
+          "%{http_code} %{redirect_url}\\n",
+          "--header",
+          "X-Forwarded-Proto: https",
+          "http://ehos.localhost/people/log-in"
+        ])
+
+      assert {0, "resolved " <> _ip, output} = outcome(namespace, probe)
+      assert output =~ "301 https://ehos.localhost/people/log-in"
+    end
+
+    # cert-manager issues the certificate again into the Secret it is made to fill; the kubelet
+    # updates the pod's copy within its sync period, and the server reads it within a minute.
+    @tag timeout: :timer.minutes(6)
+    test "a renewed certificate is served without the governance plane restarting" do
+      {before, _protocol} = handshake()
+      pods = governance_pods()
+
+      kubectl!(["-n", namespace(), "delete", "secret", "ehos-governance-tls"])
+
+      await("the renewed certificate was not served", 240, fn ->
+        match?({served, _} when served != before, handshake())
+      end)
+
+      assert governance_pods() == pods
+    end
+
+    defp governance_pods do
+      kubectl!([
+        "-n",
+        namespace(),
+        "get",
+        "pods",
+        "-l",
+        "app.kubernetes.io/component=governance",
+        "-o",
+        "jsonpath={range .items[*]}{.metadata.uid}={.status.containerStatuses[0].restartCount} {end}"
+      ])
+      |> last_line()
+    end
   end
 
   # `eval` reads config/runtime.exs as the server does; `rpc` would need distribution, which the

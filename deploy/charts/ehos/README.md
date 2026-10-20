@@ -206,20 +206,23 @@ the new key, and once every workload has restarted with both certificates, remov
   gone, and the kept rules still admit any namespace labelled as the operator's.
 - The secrets it generates once and keeps: the session key, the runtime database role's password,
   and the keys that sign credentials, which only the governance plane's server mounts.
-- The governance plane: a Deployment, a Service and an Ingress for the console. Migrations run in
-  an init container before the server starts. Its service account
-  may write EHOS objects in `ehos-system` and nothing else, and its token is mounted in the
-  server's container only. Health endpoints are served on an internal port that neither the Service
-  nor the Ingress carries.
-- The page for when EHOS is unavailable (`unavailablePage`, on by default, Traefik only): a small
-  web server in `ehos-system`, which only the ingress controller reaches and which reaches nothing,
-  and Traefik `errors` middlewares on the console's Ingresses. While the governance plane has no
-  ready pod and the web server runs, the console's address answers 503 with a page saying that EHOS
-  is unavailable and that running applications keep serving, and `/api`, `/.well-known`,
-  `/schemas`, `/oauth/token` and `/oauth/userinfo`, on a second Ingress, with the same as JSON,
-  which also carries OAuth's `"error": "temporarily_unavailable"`. Nothing EHOS serves through the
-  Ingress answers 503, so a 503 there means EHOS is unavailable: with the page, or, with the web
-  server down too, Traefik's own. With the web server down alone, the console still answers.
+- The governance plane: a Deployment and a Service. Migrations run in an init container before
+  the server starts. Its service account may write EHOS objects in `ehos-system` and nothing else,
+  and its token is mounted in the server's container only. Health endpoints are served on an
+  internal port that the Service does not carry.
+- The console's address (`governance.ingress`). With `governance.ingress.tls.secretName`, the
+  governance plane ends the console's TLS itself, with the certificate the chart asks cert-manager
+  for (D-117): a Traefik `IngressRouteTCP` passes `governance.host` through by SNI, unopened, to
+  its TLS port, and an `IngressRoute` sends plain HTTP to its plain listener, which only
+  redirects. Traefik names each connection's client in a PROXY protocol v2 header, and the
+  governance plane holds a client to `governance.ingress.connectionsPerClient` connections, bounds
+  a TLS handshake to ten seconds and holds at most a thousand connections in all. A client is the
+  address Traefik sees, its own only where nothing in front hides it: the installer sets k3s's
+  Traefik to `externalTrafficPolicy: Local`, and a client entering through a node with no Traefik
+  pod counts as that node.
+  While the governance plane has no ready pod, a connection to the console's address fails:
+  nothing else can answer for it over TLS. Without the Secret, a plain Ingress serves the console
+  to a proxy in front that ends TLS.
 - Application addresses on HTTPS alone (`environments.ingress.httpsOnly`, on by default, Traefik
   only), where TLS ends at the application Ingresses (`environments.ingress.tls`): every Ingress
   the operator makes is served on Traefik's `websecure` entrypoint alone, with a `headers`
@@ -244,7 +247,7 @@ binding, and its network rule; `ehos-data`, its instances and their rules; OpenB
 log store's; the data CA's certificate and key; and the secrets the chart generated once. Everything
 else goes: the governance plane, the operator, OpenBao's and the log store's servers, the collector,
 the issuers that sign the instances' certificates, the trust-manager `Bundle`s that copy the CAs
-into every environment, the page for when EHOS is unavailable, the admission policies and the
+into every environment, the console's routes and Certificate, the admission policies and the
 roles. An application's pod keeps running but cannot start again until a reinstall, since the CA
 copies it mounts go with their `Bundle`s (#622). Nothing backs the governance database up yet
 (#249), so an uninstall run by mistake must not be the end of it. Its CloudNativePG instances keep
@@ -332,10 +335,12 @@ Kubernetes: `>=1.33.0-0`
 | governance.egress.proxy.resources | object | `{"limits":{"cpu":"200m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}` | Requests and limits of the proxy's container. It caches nothing; its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
 | governance.egress.smtp.cidrs | list | `[]` | The SMTP relay's addresses, as CIDRs, where they are known. Empty: the relay's port (`governance.mail.smtp.port`) is open to every public address, since a relay such as Google's has no published addresses. A relay on a private address, in the cluster or on the server's network, is reached only once its addresses are here. No rule at all while `governance.mail.smtp.host` is empty. |
 | governance.host | string | `""` | The public host name of the console. Required; also the host the application generates URLs for. |
-| governance.ingress.annotations | object | `{}` | Annotations for the Ingress, for example `cert-manager.io/cluster-issuer` to have cert-manager issue the certificate named in `tls.secretName`. |
-| governance.ingress.className | string | `"traefik"` | Ingress class. k3s bundles Traefik. |
-| governance.ingress.enabled | bool | `true` | Expose the console through an Ingress. Health endpoints are never exposed: they are served on an internal port the Service does not carry (docs/architecture/cross-cutting/properties.md). |
-| governance.ingress.tls.secretName | string | `""` | The TLS secret the Ingress serves `governance.host` with. Empty: the Ingress has no TLS section, and TLS is terminated in front of it. The local cluster sets it (D-45). Something must fill the secret, cert-manager through an annotation or the operator by hand: while it is missing, Traefik serves its own self-signed certificate instead, without an error. When it is set, TLS ends here, and with `governance.url.scheme` `https` (the default) EHOS redirects plain HTTP and sends HSTS. With `http` it does neither, the cookie is not `Secure`, and browsers at `https://` are refused the console's socket. When TLS ends at a proxy in front, that proxy must redirect plain HTTP and send HSTS itself; EHOS cannot tell, and does neither. |
+| governance.ingress.annotations | object | `{}` | Annotations for that Ingress. With `tls.secretName` set, the console is Traefik's TCP route and none is made; a `cert-manager.io/cluster-issuer` here is then read as `tls.clusterIssuer`, and a `cert-manager.io/issuer`, an issuer in `ehos-system`, when neither names one. |
+| governance.ingress.className | string | `"traefik"` | Ingress class, for the Ingress made when TLS ends at a proxy in front. k3s bundles Traefik. |
+| governance.ingress.connectionsPerClient | int | `100` | How many connections one client may hold open to the console at once, with `tls.secretName` set (D-117): Traefik names each connection's client in a PROXY protocol header, and the governance plane closes one more before its handshake. The client is the address Traefik sees: its own where Traefik's Service has `externalTrafficPolicy: Local`, as `ehosctl` sets on k3s, and the node's for a client entering through a node with no Traefik pod or for every client behind something that hides them. |
+| governance.ingress.enabled | bool | `true` | Expose the console through the ingress controller. Health endpoints are never exposed: they are served on an internal port the Service does not carry (docs/architecture/cross-cutting/properties.md). |
+| governance.ingress.tls.clusterIssuer | string | `""` | The cert-manager ClusterIssuer the chart's Certificate for `governance.host` is issued from, into `secretName`. Empty: the Secret is filled by something else, by hand or by another controller, and the governance plane does not start until it is. |
+| governance.ingress.tls.secretName | string | `""` | The Secret holding the console's certificate and key (`tls.crt`, `tls.key`). Set: the governance plane ends the console's TLS itself (D-117), Traefik passes `governance.host` through to it by SNI, unopened, and plain HTTP to the host is redirected and HTTPS answered with HSTS by the governance plane. The local cluster and `ehosctl` set it. Empty: TLS ends at a proxy in front, which must redirect plain HTTP and send HSTS itself; EHOS cannot tell, and does neither. |
 | governance.mail.from | string | `""` | The address EHOS sends mail from. Required when `smtp.host` is set. |
 | governance.mail.smtp.host | string | `""` | The SMTP server EHOS sends mail through (D-36). Empty: EHOS sends no mail, and the console says so where it would have mailed; people are then invited with the release command. |
 | governance.mail.smtp.password.secretKey | string | `"password"` | The key of the password within that secret. |
@@ -386,7 +391,3 @@ Kubernetes: `>=1.33.0-0`
 | telemetry.store.resources | object | `{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the store's container. Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its own logs (#586). |
 | telemetry.store.retention | string | `"7d"` | How long logs are kept, at least a day: `7d`, `4w`, `48h`. |
 | telemetry.store.storageSize | string | `"10Gi"` | The size of the store's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |
-| unavailablePage.enabled | bool | `true` | Serve the page. Traefik only: set `false` with another ingress controller, which would not know the middlewares. |
-| unavailablePage.imageName | string | `"docker.io/nginxinc/nginx-unprivileged:1.30.5-alpine@sha256:ed04ec1ff34502c339ee5c3ae3f855442398edc1d05591e2b98981dcbbd20b1e"` | The web server's image, pinned by digest: nginx's unprivileged build, stable 1.30.5 on Alpine. |
-| unavailablePage.replicas | int | `1` | Replicas of the web server. While it has none, the console still answers when the governance plane does, and Traefik's own 503 when it does not. |
-| unavailablePage.resources | object | `{"limits":{"cpu":"100m","ephemeral-storage":"128Mi","memory":"64Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"16Mi"}}` | Requests and limits of the web server's container. Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |

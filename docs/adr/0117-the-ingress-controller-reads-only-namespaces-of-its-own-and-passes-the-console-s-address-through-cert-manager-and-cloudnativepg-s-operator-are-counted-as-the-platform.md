@@ -7,6 +7,17 @@ consulted: ["#579 and its comment", "the local cluster's RBAC, asked as every se
 
 # D-117 · The ingress controller reads only namespaces of its own and passes the console's address through; cert-manager and CloudNativePG's operator are counted as the platform
 
+*Corrected on 19 October 2026, as Emil decided under
+[#579](https://github.com/EmpoweredHouse/eh-os/issues/579):* the console's connections are not
+limited per client at Traefik, whose limit counts by the address a connection comes from, which
+behind k3s's load balancer may be one for every client. Traefik opens each connection to the
+governance plane with a PROXY protocol v2 header naming the client, and the governance plane holds
+each client to its share of connections, bounds a handshake to ten seconds and holds at most a
+thousand connections in all (`EhosWeb.TLSTransport`). The installer has k3s's Traefik keep each
+client's address (`externalTrafficPolicy: Local`), on a single-node server as EHOS installs; a
+client entering through a node with no Traefik pod counts as that node, and where something in
+front hides addresses, every client counts as one. Where this record says Traefik limits connections per client, read this.
+
 Amends:
 [D-45](0045-local-cluster-serves-ehos-over-tls.md) (the console's TLS ending at its Ingress through
 k3s's bundled Traefik, HSTS and the redirect behind it, and the name rewrite to that Traefik);

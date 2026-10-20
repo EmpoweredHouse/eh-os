@@ -39,9 +39,8 @@ and `GET /api/v1` ([releases.md](releases.md)) the last as well. Every route ans
 and every route that reads a document its 413 (`too_large`) (#335): the submission at
 `/api/v1/applications/manifests` since Stage 7's step 9 (#340). Errors Phoenix renders itself, such as
 a 400 for text EHOS cannot store, still answer `{"errors": {"detail": …}}`.
-While the governance plane is stopped, the chart's page answers every `/api` path 503 with
-`{"error": "temporarily_unavailable", "error_description": "EHOS is unavailable. …"}` and the same
-sentence in `errors.detail`; a client reads it as Unavailable.
+While the governance plane is stopped, a connection to EHOS's address fails, since it ends its
+own TLS ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)); a client reads it as Unavailable.
 
 ## `GET /api/v1/me/roles`
 

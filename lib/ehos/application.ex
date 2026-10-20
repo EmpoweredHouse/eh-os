@@ -33,11 +33,14 @@ defmodule Ehos.Application do
   @doc """
   What must hold before a node in `role` starts: for the governance plane, that the longest
   credential it publishes covers the lifetime it issues (D-44), and that its issuer is HTTPS, or
-  plain HTTP on a loopback host alone (#118).
+  plain HTTP on a loopback host alone (#118); and, when it ends the console's TLS itself, that its
+  certificate reads (D-117).
   """
   @spec preflight(Ehos.Role.t()) :: :ok | {:error, String.t()}
   def preflight(:governance) do
-    with :ok <- Ehos.Credentials.check_lifetime(), do: Ehos.Credentials.check_issuer()
+    with :ok <- Ehos.Credentials.check_lifetime(),
+         :ok <- Ehos.Credentials.check_issuer(),
+         do: check_tls()
   end
 
   def preflight(:operator), do: :ok
@@ -59,6 +62,8 @@ defmodule Ehos.Application do
       {Phoenix.PubSub, name: Ehos.PubSub},
       # D-80: the API's limits per principal, counted on this node.
       {Ehos.RateLimit, clean_period: :timer.minutes(1)},
+      # D-117: each client's open connections to the console's TLS listener.
+      {Registry, keys: :duplicate, name: EhosWeb.TLSTransport.clients()},
       # D-97: the live tails of the logs, counted per principal.
       {Registry, keys: :duplicate, name: Ehos.Telemetry.Followers},
       # At most so many on a node, whoever follows: each holds a connection to the store.
@@ -70,10 +75,44 @@ defmodule Ehos.Application do
       # D-110: GitHub's OIDC keys, and the exchanges refused before a trust is known, counted.
       Ehos.DeploymentIdentities.GitHubKeys,
       Ehos.DeploymentIdentities.Refusals
-    ] ++ trusted() ++ [EhosWeb.Endpoint] ++ health_server() ++ poller() ++ expirer() ++ pruner()
+    ] ++
+      trusted() ++
+      tls() ++ [EhosWeb.Endpoint] ++ health_server() ++ poller() ++ expirer() ++ pruner()
   end
 
   def children(:operator), do: [Ehos.Operator]
+
+  # D-117: the console's certificate, when the governance plane ends its TLS, must read before the
+  # listener that serves it starts.
+  defp check_tls do
+    case Application.get_env(:ehos, EhosWeb.TLSCertificate) do
+      [_ | _] = settings -> EhosWeb.TLSCertificate.check(Keyword.fetch!(settings, :directory))
+      _none -> :ok
+    end
+  end
+
+  # D-117: when the governance plane ends the console's TLS, the certificate's keeper starts before
+  # the endpoint, whose HTTPS listener asks it at each handshake. The listener's options are put in
+  # the endpoint's configuration here rather than in config/runtime.exs, since they hold a function.
+  defp tls do
+    with true <- Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint),
+         [_ | _] = settings <- Application.get_env(:ehos, EhosWeb.TLSCertificate, []) do
+      directory = Keyword.fetch!(settings, :directory)
+      endpoint = Application.fetch_env!(:ehos, EhosWeb.Endpoint)
+
+      https =
+        EhosWeb.TLSCertificate.listener_options(
+          Keyword.get(endpoint, :http, []),
+          directory,
+          Keyword.fetch!(settings, :port)
+        )
+
+      Application.put_env(:ehos, EhosWeb.Endpoint, Keyword.put(endpoint, :https, https))
+      [{EhosWeb.TLSCertificate, directory: directory}]
+    else
+      _ -> []
+    end
+  end
 
   # The probes' own listener, on an internal port (see EhosWeb.Health). It listens exactly when the
   # endpoint does (PHX_SERVER, `mix phx.server`), so a node that serves nothing - `mix run`,

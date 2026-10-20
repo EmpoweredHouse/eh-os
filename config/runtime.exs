@@ -137,10 +137,33 @@ if config_env() == :prod and role == :governance do
   url_scheme = System.get_env("PHX_URL_SCHEME") || "https"
   url_port = String.to_integer(System.get_env("PHX_URL_PORT") || "443")
 
-  # D-45: when TLS ends at EHOS's own Ingress, plain HTTP is redirected and HSTS sent. Not when it
-  # ends at a proxy in front, where the Ingress sees HTTP and a redirect would loop.
-  config :ehos, EhosWeb.Plugs.ForceSSL,
-    enabled: System.get_env("PHX_FORCE_SSL") == "true" and url_scheme == "https"
+  # D-117: the governance plane ends the console's TLS itself, with the certificate the chart
+  # mounts, so the ingress controller passes the console's address through unopened. Its plain-HTTP
+  # listener then only redirects, and an answer over HTTPS carries HSTS, by the listener a request
+  # came in on. Without it, TLS ends at a proxy in front, which redirects instead.
+  tls_directory = System.get_env("EHOS_TLS_DIR")
+
+  if tls_directory do
+    config :ehos, EhosWeb.TLSCertificate,
+      directory: tls_directory,
+      port: String.to_integer(System.get_env("EHOS_TLS_PORT") || "4443")
+
+    # How many connections one client may hold open, as the ingress controller's PROXY header
+    # names it.
+    connections_per_client =
+      case Integer.parse(System.get_env("EHOS_TLS_CONNECTIONS_PER_CLIENT") || "100") do
+        {limit, ""} when limit >= 1 ->
+          limit
+
+        _other ->
+          raise "EHOS_TLS_CONNECTIONS_PER_CLIENT must be a whole number of at least 1: below it, " <>
+                  "every connection to the console would be refused"
+      end
+
+    config :ehos, EhosWeb.TLSTransport, connections_per_client: connections_per_client
+  end
+
+  config :ehos, EhosWeb.Plugs.ForceSSL, enabled: tls_directory != nil and url_scheme == "https"
 
   # D-33: the issuer is the console's public address, and the keys are the files the chart mounts
   # into the server. They are read when the server starts, which fails without them; a release

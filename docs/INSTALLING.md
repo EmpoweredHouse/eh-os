@@ -565,7 +565,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>` (step 1) |
 | `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel` |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
-| The console answers 503, a page saying EHOS is unavailable | EHOS's console is restarting, or stopped | Wait a minute; `kubectl -n ehos-system get pods` |
+| A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |

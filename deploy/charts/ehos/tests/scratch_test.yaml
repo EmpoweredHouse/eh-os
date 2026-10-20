@@ -3,7 +3,6 @@ templates:
   - templates/governance.yaml
   - templates/operator.yaml
   - templates/openbao.yaml
-  - templates/unavailable.yaml
   - templates/telemetry-collector.yaml
   - templates/telemetry-store.yaml
 release:
@@ -75,21 +74,6 @@ tests:
             name: tmp
             emptyDir:
               sizeLimit: 1Gi
-
-  - it: bounds the unavailable page's /tmp by its container's limit
-    template: templates/unavailable.yaml
-    documentSelector:
-      path: kind
-      value: Deployment
-    set:
-      unavailablePage.resources.limits.ephemeral-storage: 32Mi
-    asserts:
-      - contains:
-          path: spec.template.spec.volumes
-          content:
-            name: tmp
-            emptyDir:
-              sizeLimit: 32Mi
 
   - it: refuses an OpenBao limit below its volume, which a snapshot being restored fills
     template: templates/openbao.yaml

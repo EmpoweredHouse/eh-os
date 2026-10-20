@@ -411,21 +411,18 @@ defmodule Ehos.Cluster.BrowserSignInTest do
       "--timeout=2m"
     ])
 
-    # Traefik may take a moment to see the governance plane's endpoints gone. A renewal at EHOS is
-    # then answered in OAuth's JSON, not the console's page (#127).
-    unavailable =
-      Enum.find_value(1..30, fn _second ->
-        case token_request() do
-          {:ok, %Req.Response{status: 503} = response} ->
-            response
+    # Traefik may take a moment to see the governance plane's endpoints gone. Since the governance
+    # plane ends its own TLS (D-117), a renewal at EHOS then reaches no one.
+    Enum.find_value(1..30, fn _second ->
+      case token_request() do
+        {:error, %Req.TransportError{}} ->
+          true
 
-          _other ->
-            Process.sleep(1_000)
-            nil
-        end
-      end) || flunk("EHOS's token endpoint did not answer 503")
-
-    assert %{"error" => "temporarily_unavailable"} = unavailable.body
+        _other ->
+          Process.sleep(1_000)
+          nil
+      end
+    end) || flunk("EHOS's token endpoint still answered")
 
     # The credential renewed above is still in force: ledger decides with it, with no call to EHOS.
     {_jar, answer} = record_entry(keeps_jar)
