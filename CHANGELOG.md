@@ -9,6 +9,15 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- An application manifest `ehos.manifest/v5`, in which a role may name, in `may_grant`, the other
+  roles of its application that a person who holds it may grant through the application (D-112).
+  EHOS checks that the rule names only other roles the manifest declares and keeps it in the
+  authority digest. The reviews of a version, a deployment and a promotion name the rules that
+  widen and narrow (`grants_widened`, `grants_narrowed` in the API), and the application's page
+  shows each role's rule. Nothing is granted under a rule yet (#721).
+
 ### Changed
 
 - **Bindings** lists each person and agent who holds a role where you manage bindings, with how

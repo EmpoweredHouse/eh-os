@@ -108,7 +108,37 @@ defmodule EhosWeb.CapabilityComponents do
     """
   end
 
-  @doc "A role: its label, its name small, and each capability it grants, one to a line."
+  @doc """
+  Roles whose grant rule changes, as `Ehos.Applications.diff/2` gives them: each role, the verb,
+  and the roles it may grant or no longer may (D-112). Without any, "none".
+  """
+  attr :changes, :list,
+    required: true,
+    doc: "pairs of a role and the roles its rule adds or drops"
+
+  attr :verb, :string, required: true
+
+  def grant_changes(assigns) do
+    ~H"""
+    <%= if @changes == [] do %>
+      none
+    <% else %>
+      <span
+        :for={{role, granted} <- @changes}
+        class="grant-change mt-1.5 block first:mt-0"
+        data-role={role}
+      >
+        <span class="font-mono text-[12.5px] text-fg">{role}</span> {@verb}
+        <span class="font-mono text-[12.5px] text-fg">{Enum.join(granted, ", ")}</span>
+      </span>
+    <% end %>
+    """
+  end
+
+  @doc """
+  A role: its label, its name small, each capability it grants, one to a line, and the roles a
+  person who holds it may grant (D-112).
+  """
   attr :role, :map,
     required: true,
     doc: "a role as `Ehos.Applications.described_roles/1` gives it"
@@ -133,6 +163,12 @@ defmodule EhosWeb.CapabilityComponents do
           row
         />
       </.capability_grid>
+      <p
+        :if={Map.get(@role, :may_grant, []) != []}
+        class="may-grant mt-1.5 ml-0.5 text-[12.5px] text-fg-secondary"
+      >
+        may grant <span class="font-mono text-fg">{Enum.join(@role.may_grant, ", ")}</span>
+      </p>
     </div>
     """
   end

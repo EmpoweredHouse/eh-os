@@ -206,6 +206,15 @@ defmodule EhosWeb.ApplicationLive do
           </.notice>
 
           <p
+            :if={@pending.diff.grants_widened != []}
+            id="grants-widened"
+            class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
+          >
+            Everyone bound to these roles in {@pending.environment.name} may let more people in, through the application:
+            <.grant_changes changes={@pending.diff.grants_widened} verb="may grant" />
+          </p>
+
+          <p
             :if={@pending.diff.roles_grown != []}
             id="roles-grown"
             class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
@@ -245,6 +254,9 @@ defmodule EhosWeb.ApplicationLive do
                 verb="loses"
                 capabilities={@pending.described.capabilities}
               />
+            </:item>
+            <:item title="Grant rules that narrow">
+              <.grant_changes changes={@pending.diff.grants_narrowed} verb="no longer grants" />
             </:item>
           </.list>
 

@@ -40,6 +40,7 @@ defmodule EhosWeb.PromotionController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
 
+  alias Ehos.Applications
   alias Ehos.Promotions
 
   @doc false
@@ -103,13 +104,7 @@ defmodule EhosWeb.PromotionController do
       refusals: review.refusals,
       requester_can_deploy: review.requester_can_deploy,
       candidate_active: review.candidate_active,
-      diff:
-        review.diff &&
-          %{
-            review.diff
-            | roles_grown: Map.new(review.diff.roles_grown),
-              roles_shrunk: Map.new(review.diff.roles_shrunk)
-          },
+      diff: review.diff && Applications.json_diff(review.diff),
       described: review.described
     }
   end

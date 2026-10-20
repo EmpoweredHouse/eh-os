@@ -50,13 +50,22 @@ defmodule Ehos.Applications.Manifest.Offers do
       |> Enum.reject(&is_nil/1)
       |> MapSet.new()
 
+    # D-112: a role's rule names other roles, so it is checked against every role's name, as the
+    # document has them, before each role is cast.
+    roles = role_names(changeset.params["roles"])
+
     changeset
     |> cast_embed(:roles,
       required: true,
       required_message: "must declare at least one role",
-      with: &Role.changeset(&1, &2, application, declared, schema)
+      with: &Role.changeset(&1, &2, application, declared, schema, roles)
     )
     |> Strict.validate_unique_names(:capabilities)
     |> Strict.validate_unique_names(:roles)
   end
+
+  defp role_names(roles) when is_list(roles),
+    do: for(%{"name" => name} when is_binary(name) <- roles, into: MapSet.new(), do: name)
+
+  defp role_names(_roles), do: MapSet.new()
 end

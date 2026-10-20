@@ -569,7 +569,9 @@ defmodule Ehos.Applications.ManifestV2Test do
 
     test "a document whose schema names no version is read as v1, and told every version" do
       assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
-                "ehos.manifest/v4") in refused(Map.put(fixture(), "schema", "ehos.manifest/v5"))
+                "ehos.manifest/v4 or ehos.manifest/v5") in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v6")
+             )
     end
   end
 
@@ -748,6 +750,68 @@ defmodule Ehos.Applications.ManifestV2Test do
 
       refute with.digest == without.digest
       assert with.authority_digest == without.authority_digest
+    end
+  end
+
+  describe "ehos.manifest/v5 (D-112)" do
+    @describetag evidence: "D-112"
+
+    defp v5(fixture),
+      do: Map.merge(fixture, %{"schema" => "ehos.manifest/v5", "ehos_yaml" => "ehos.yaml/v4"})
+
+    defp ruled(fixture, rule),
+      do: put_in(fixture, ["offers", "roles", Access.at(1), "may_grant"], rule)
+
+    test "a role may name the other roles of its manifest it may grant" do
+      assert {:ok, parsed} = parse(v5(ruled(fixture(), ["ledger.auditor"])))
+
+      clerk = Enum.find(parsed.manifest.offers.roles, &(&1.name == "ledger.clerk"))
+      assert clerk.may_grant == ["ledger.auditor"]
+
+      assert %{"name" => "ledger.clerk", "may_grant" => ["ledger.auditor"]} =
+               Enum.find(parsed.authority["roles"], &(&1["name"] == "ledger.clerk"))
+    end
+
+    test "is refused in an earlier version, as a key it does not have" do
+      for schema <- ~w(ehos.manifest/v2 ehos.manifest/v3 ehos.manifest/v4) do
+        document = fixture() |> ruled(["ledger.auditor"]) |> Map.put("schema", schema)
+
+        assert ~s(offers.roles[1]: "may_grant" is not a field of #{schema}) in refused(document),
+               schema
+      end
+    end
+
+    test "names only other roles the manifest declares, each once" do
+      for {rule, reason} <- [
+            {["ledger.clerk"], "names the role itself"},
+            {["ledger.owner"],
+             "names ledger.owner, which this manifest does not declare as a role"},
+            {["ehos.administrator"],
+             "names ehos.administrator, which this manifest does not declare as a role"},
+            {["payroll.clerk"],
+             "names payroll.clerk, which this manifest does not declare as a role"},
+            {["ledger.auditor", "ledger.auditor"], "lists ledger.auditor twice"},
+            {["ledger.auditor", nil], "must not contain null"}
+          ] do
+        assert "offers.roles[1].may_grant: #{reason}" in refused(v5(ruled(fixture(), rule))),
+               inspect(rule)
+      end
+    end
+
+    test "a manifest without a rule keeps its digests, and an empty rule is none" do
+      {:ok, v4} = parse(Map.put(fixture(), "schema", "ehos.manifest/v4"))
+      {:ok, without} = parse(v5(fixture()))
+      {:ok, empty} = parse(v5(ruled(fixture(), [])))
+
+      assert without.authority_digest == v4.authority_digest
+      assert empty.digest == without.digest
+    end
+
+    test "a rule is part of the authority form, so adding one changes the authority digest" do
+      {:ok, without} = parse(v5(fixture()))
+      {:ok, with} = parse(v5(ruled(fixture(), ["ledger.auditor"])))
+
+      refute with.authority_digest == without.authority_digest
     end
   end
 end

@@ -349,6 +349,45 @@ defmodule Ehos.ApplicationsTest do
              } = Applications.diff(canonical(before), canonical(after_))
     end
 
+    @tag evidence: "D-112"
+    test "names the grant rules that widened, a new role's included, and the ones that narrowed" do
+      verifier = %{
+        "name" => "taxvision.verifier",
+        "label" => "Weryfikator",
+        "capabilities" => ["taxvision.open_month"]
+      }
+
+      opener = %{
+        "name" => "taxvision.opener",
+        "label" => "Otwierająca",
+        "capabilities" => ["taxvision.open_month"],
+        "may_grant" => ["taxvision.verifier"]
+      }
+
+      before =
+        manifest_fixture()
+        |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.verifier"])
+        |> Map.update!("roles", &(&1 ++ [verifier]))
+
+      after_ =
+        manifest_fixture()
+        |> put_in(["roles", Access.at(0), "may_grant"], [])
+        |> Map.update!(
+          "roles",
+          &(&1 ++ [Map.put(verifier, "may_grant", ["taxvision.accountant"]), opener])
+        )
+
+      assert %{
+               grants_widened: [
+                 {"taxvision.opener", ["taxvision.verifier"]},
+                 {"taxvision.verifier", ["taxvision.accountant"]}
+               ],
+               grants_narrowed: [{"taxvision.accountant", ["taxvision.verifier"]}],
+               roles_grown: [],
+               roles_shrunk: []
+             } = Applications.diff(canonical(as_v5(before)), canonical(as_v5(after_)))
+    end
+
     test "names capabilities and roles that were removed" do
       smaller =
         manifest_fixture()

@@ -1,4 +1,4 @@
-# The application manifest, `ehos.manifest/v1` to `v4`
+# The application manifest, `ehos.manifest/v1` to `v5`
 
 An application tells EHOS what it offers in an application manifest: its capabilities, which are
 its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
@@ -13,9 +13,10 @@ generator writes against, and what EHOS checks. The rules for the digest are in
 from its `ehos.yaml`, in the application's CI (`mix eh_os_contract.manifest`). A manifest written by
 hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
-All four versions are accepted. A v1 registers an application as it always has; a v2 or later can
+All five versions are accepted. A v1 registers an application as it always has; a v2 or later can
 also be deployed, since a v1 says nothing about the workload. A v3 is a v2 that may carry an
-`ehos.yaml/v3`, and a v4 one that may carry an `ehos.yaml/v4`.
+`ehos.yaml/v3`, a v4 one that may carry an `ehos.yaml/v4`, and a v5 a v4 whose roles may say which
+other roles they may grant.
 
 ## Submitting one
 
@@ -233,6 +234,27 @@ is what the workload runs with, and a deployment carries it only in an ephemeral
 never in production, whatever the manifest says. `needs.secrets` is in the digest and not in the
 authority form for the same reason: it names what the workload runs with, and grants nothing.
 
+## `ehos.manifest/v5`
+
+`ehos.manifest/v4` with one difference: a role may carry `may_grant`, the other roles of the same
+application that a person who holds it may grant through the application
+([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)).
+In TaxVision, `taxvision.office_employee` with `"may_grant": ["taxvision.client"]` lets an
+accountant bring a client's representative in with `taxvision.client`, and with nothing else.
+
+| Field of a role | Required | What it holds |
+| --- | --- | --- |
+| `may_grant` | no | Names of other roles declared in the same document, none twice. A role that names itself is refused, and so is a name the document does not declare as a role, which keeps out a platform role and another application's |
+
+Every other field, check and rule of v4 holds for v5 as written above, `schema` aside, which is
+`"ehos.manifest/v5"`, and so does `ehos_yaml`, which takes the versions v4 takes. A `may_grant` in
+v1 to v4 is refused as a field that version does not have.
+
+A grant rule is part of the authority form, so adding a role to one, or a new role that has one,
+changes the authority digest: a deployment or a promotion that does it asks for
+`ehos.application.register` as any change of authority does, and its review names it under the
+rules that widen ([D-10](ADR.md#d-10)). The rule only shows until EHOS grants under it.
+
 ## The digests
 
 EHOS computes both digests of a version itself and never takes one from the document.
@@ -245,7 +267,7 @@ The **manifest digest** covers the whole document
    `sign_in`, whose presence means the application signs people in: `sign_in: {}` is kept, and
    an empty `sign_in.applications` is left out of it.
 3. Sort `capabilities`, `roles` and `contracts` by `name`, and sort the strings in each role's
-   `capabilities` and each capability's `principals`. In v2 the first two are under `offers`, and
+   `capabilities` and `may_grant` and each capability's `principals`. In v2 the first two are under `offers`, and
    `serves` is sorted by `name` too, and `sign_in.applications`, a set, is sorted. `migrate` is a
    command and its arguments, so its order is kept. Nothing else is sorted, and `ehos.yaml`'s keys
    are otherwise kept as written, with no default filled in.
@@ -259,7 +281,8 @@ name, a label, a role's capabilities, a port or a path is a new one.
 
 The **authority digest** covers what the document says about authority, and nothing else (D-52). It
 is the digest, taken the same way, of the **authority form**: an object holding `application`,
-`capabilities`, each without its `process`, and `roles`, v2's taken out of `offers`, and a `needs`
+`capabilities`, each without its `process`, and `roles`, each with its `may_grant` when it has
+one, v2's taken out of `offers`, and a `needs`
 holding the keys of `needs` marked as authority, left out while there are none, each sorted as
 above. `schema`, `engine` and `contracts` are not in it (D-76). It is built the same way from v1 and
 v2, so a v1 and a v2 that offer the same have the same authority digest, and a v2 that changes only

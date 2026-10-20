@@ -95,6 +95,53 @@ defmodule EhosWeb.ApplicationLiveTest do
            )
   end
 
+  # D-112: a role's grant rule shows beside it, and a version that widens one says so before it is
+  # activated.
+  @tag evidence: "D-112"
+  test "a version whose role may grant another says so on the page and in the review", %{
+    conn: conn,
+    scope: scope,
+    environment: environment
+  } do
+    ruled =
+      manifest_fixture()
+      |> update_in(["roles"], fn roles ->
+        roles ++
+          [
+            %{
+              "name" => "taxvision.client",
+              "label" => "Klient",
+              "capabilities" => ["taxvision.open_month"]
+            }
+          ]
+      end)
+      |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.client"])
+      |> as_v5()
+
+    version = submit_manifest!(scope.person, ruled)
+
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+
+    assert has_element?(
+             view,
+             ~s(#versions-#{version.id} .role[data-role="taxvision.accountant"] .may-grant),
+             "taxvision.client"
+           )
+
+    refute has_element?(
+             view,
+             ~s(#versions-#{version.id} .role[data-role="taxvision.client"] .may-grant)
+           )
+
+    review(view, version, environment)
+
+    assert has_element?(
+             view,
+             ~s(#grants-widened .grant-change[data-role="taxvision.accountant"]),
+             "taxvision.client"
+           )
+  end
+
   test "a version that grows a role says who gains what before it is activated", %{
     conn: conn,
     scope: scope,
