@@ -11,6 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- A promotion to production is reviewed and decided on a page of its own,
+  `/applications/<name>/promotions/<id>`; the application's promotions page only lists, and asking
+  for a promotion opens its page. The address a review had before, `?promotion=<id>`, leads there
+  (#764).
 - The console's Installation page, now first in its navigation, and `GET /api/v1/installation`
   say which version of EHOS runs, the commit its image was built from, and when it was installed:
   `bin/migrate` records a version and commit the first time an install or upgrade runs them

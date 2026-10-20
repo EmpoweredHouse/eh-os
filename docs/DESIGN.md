@@ -135,6 +135,8 @@ Use the component before writing markup: it already follows the rules.
   keep it, and the page's lists are read again whenever they are shown. A form's address opened by
   someone it is not offered to, and a form whose right went before it was sent, go back to the
   page's own address (#688, #699).
+- **A decision is made on the page of what is decided**, at an address of its own, never below a
+  list: a list links each row's page, and asking for something lands on its page (#764).
 - **Decisions side by side** (approve, refuse, withdraw) are buttons in one row. One that needs
   a reason opens a form for it in place of the row, with the reason labelled above the action and
   **Cancel** beside it. Its address says so, as a section's form does.

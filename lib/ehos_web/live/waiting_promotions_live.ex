@@ -45,9 +45,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
         <:col :let={promotion} label="">
           <.link
             id={"open-#{promotion.id}"}
-            navigate={
-              ~p"/applications/#{promotion.application.name}/promotions?#{[promotion: promotion.id]}"
-            }
+            navigate={~p"/applications/#{promotion.application.name}/promotions/#{promotion.id}"}
             class="underline"
           >
             Review
