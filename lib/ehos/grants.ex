@@ -17,13 +17,15 @@ defmodule Ehos.Grants do
   - the installation sends mail (`:mail_required`), since a sign-in link must never reach an
     application;
   - the person named is not disabled (`:person_disabled`);
-  - a new email registers a person, with the name given, which a person not joined and with no
-    name is given too; a person who has not joined is sent a new sign-in link, ending their earlier ones (#446); one who
+  - a new email registers a person, with the name given, at most 100 a day from one workload; a
+    person who has not joined is sent a new sign-in link, at most three an hour, ending their earlier ones (#446); one who
     has joined is sent nothing, and signs in as before;
   - the role is bound there, `granted_by` the granting person, or, bound already, not bound again.
 
   The link is mailed once the decision has committed, naming the person who granted (D-122); a relay
   that refuses answers `:not_mailed` and keeps the binding, so asking again sends a new link.
+
+  Past either limit the grant is refused as `:too_many_invitations`, on each node.
 
   **Revoking** `role` from a person, named by id: the same rule, and the binding there, whoever made
   it (`:not_found` without one).
@@ -45,6 +47,12 @@ defmodule Ehos.Grants do
   alias Ehos.RoleBindings
   alias Ehos.Workloads.Workload
 
+  # D-112: what an application may send through grants, counted on each node.
+  @new_people_a_day 100
+  @invitations_an_hour 3
+  @day_ms 86_400_000
+  @hour_ms 3_600_000
+
   @type refusal ::
           :forbidden
           | :not_found
@@ -54,6 +62,9 @@ defmodule Ehos.Grants do
           | :person_disabled
           | :not_mailed
           | :invalid_email
+          | :invalid_name
+          | :already_bound
+          | :too_many_invitations
 
   @typedoc "What a grant did: the person, the binding, whether it was made now, and what was sent."
   @type granted :: %{
@@ -91,8 +102,8 @@ defmodule Ehos.Grants do
              {:ok, application, environment} <- target(workload),
              {:ok, rule} <- rule_for(granter, application, environment, role),
              :ok <- mail_sent(),
-             {:ok, person} <- person_for(email),
-             {:ok, person} <- named(person, params["name"]),
+             {:ok, person, how} <- person_for(email, workload),
+             {:ok, person} <- named(person, how, params["name"]),
              {:ok, binding, bound} <- bound(person, role, application, environment, granter),
              {:ok, person, token} <- link(person) do
           {:ok, {person, binding, bound, token},
@@ -205,33 +216,52 @@ defmodule Ehos.Grants do
   # D-112: a sign-in link goes only by mail, never through an application.
   defp mail_sent, do: if(Ehos.Mailer.enabled?(), do: :ok, else: {:error, :mail_required})
 
-  defp person_for(email) when is_binary(email) do
+  # The person the email names, or a new one: at most `@new_people_a_day` new people a day from one
+  # workload, so an application cannot fill the installation with people and its relay with mail.
+  defp person_for(email, workload) when is_binary(email) do
     case Accounts.get_person_by_email(email) do
       %Person{disabled_at: nil} = person ->
-        {:ok, person}
+        {:ok, person, :existing}
 
       %Person{} = person ->
         {:error, :person_disabled, subject_id: person.id}
 
       nil ->
-        case Accounts.register_person(%{email: email}) do
-          {:ok, person} -> {:ok, person}
-          {:error, %Ecto.Changeset{}} -> {:error, :invalid_email}
+        with :ok <- within("grants:new_people:#{workload.id}", @day_ms, @new_people_a_day) do
+          registered(email)
         end
     end
   end
 
-  defp person_for(_email), do: {:error, :invalid_email}
+  defp person_for(_email, _workload), do: {:error, :invalid_email}
 
-  # A name given is a person's only while they have none and have not joined: a grant does not name
-  # someone who signs in as themselves.
-  defp named(%Person{name: nil, confirmed_at: nil} = person, name) when is_binary(name) do
-    if String.trim(name) == "",
-      do: {:ok, person},
-      else: Repo.update(Person.name_changeset(person, %{name: name}))
+  # An address EHOS would refuse is refused before anything is written: a failed insert ends the
+  # decision's transaction. Another invitation registering the same address takes the same lock.
+  defp registered(email) do
+    if Person.email_changeset(%Person{}, %{email: email}).valid? do
+      case Accounts.register_person(%{email: email}) do
+        {:ok, person} -> {:ok, person, :new}
+        {:error, %Ecto.Changeset{}} -> {:error, :invalid_email}
+      end
+    else
+      {:error, :invalid_email}
+    end
   end
 
-  defp named(person, _name), do: {:ok, person}
+  # A name given is only that of a person this grant registers: a grant does not name someone
+  # another invitation brought, or who signs in as themselves.
+  defp named(person, :new, name) when is_binary(name) do
+    if String.trim(name) == "" do
+      {:ok, person}
+    else
+      case Repo.update(Person.name_changeset(person, %{name: name})) do
+        {:ok, person} -> {:ok, person}
+        {:error, %Ecto.Changeset{}} -> {:error, :invalid_name}
+      end
+    end
+  end
+
+  defp named(person, _how, _name), do: {:ok, person}
 
   defp bound(person, role, application, environment, granter) do
     case binding(person.id, role, application, environment) do
@@ -239,23 +269,34 @@ defmodule Ehos.Grants do
         {:ok, binding, :before}
 
       nil ->
-        binding =
-          Repo.insert!(%RoleBinding{
-            principal_id: person.id,
-            role: role,
-            application_id: application.id,
-            environment_id: environment.id,
-            granted_by_id: granter.id
-          })
-
-        {:ok, binding, :now}
+        %RoleBinding{
+          principal_id: person.id,
+          role: role,
+          application_id: application.id,
+          environment_id: environment.id,
+          granted_by_id: granter.id
+        }
+        |> Ecto.Changeset.change()
+        # As `Ehos.RoleBindings` matches it: PostgreSQL cut the index's name to 63 characters.
+        |> Ecto.Changeset.unique_constraint(:role,
+          name: :role_bindings_principal_id_role_application_id_environment_id,
+          match: :prefix
+        )
+        |> Repo.insert()
+        |> case do
+          {:ok, binding} -> {:ok, binding, :now}
+          {:error, %Ecto.Changeset{}} -> {:error, :already_bound}
+        end
     end
   end
 
+  # A person's binding only: a grant names people, and an agent's role is its owner's to give.
   defp binding(person_id, role, application, environment) do
     if uuid?(person_id) do
       Repo.one(
         from b in RoleBinding,
+          join: p in Person,
+          on: p.id == b.principal_id,
           where:
             b.principal_id == ^person_id and b.role == ^role and
               b.application_id == ^application.id and b.environment_id == ^environment.id
@@ -267,7 +308,14 @@ defmodule Ehos.Grants do
   # their earlier ones (#446), so a link given out before the role was bound reaches nothing (D-47).
   defp link(%Person{confirmed_at: %DateTime{}} = person), do: {:ok, person, nil}
 
-  defp link(%Person{email: email}) do
+  # At most `@invitations_an_hour` links an hour to one person, so granting again in a loop cannot
+  # fill their inbox or keep ending the link they were sent.
+  defp link(%Person{id: id, email: email}) do
+    with :ok <- within("grants:invitations:#{id}", @hour_ms, @invitations_an_hour),
+         do: invited(email)
+  end
+
+  defp invited(email) do
     case Accounts.invite_person(email) do
       {:ok, person, token} -> {:ok, person, token}
       {:error, :disabled} -> {:error, :person_disabled}
@@ -287,6 +335,13 @@ defmodule Ehos.Grants do
   defp refused_outright(scope, action) do
     _ = Audit.refused(scope, action, :forbidden)
     {:error, :forbidden}
+  end
+
+  defp within(key, window_ms, limit) do
+    case Ehos.RateLimit.hit(key, window_ms, limit) do
+      {:allow, _count} -> :ok
+      {:deny, _retry_after_ms} -> {:error, :too_many_invitations}
+    end
   end
 
   defp uuid?(id), do: is_binary(id) and match?({:ok, _}, Ecto.UUID.dump(id))

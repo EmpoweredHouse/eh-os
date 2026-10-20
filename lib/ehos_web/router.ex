@@ -125,6 +125,7 @@ defmodule EhosWeb.Router do
   pipeline :grants_api do
     plug :accepts, ["json"]
     plug EhosWeb.Plugs.APIAuth, grants: true
+    plug EhosWeb.Plugs.DeprecatedAPI
     plug EhosWeb.Plugs.RateLimit, name: :grants_api, limit: 120, window_ms: 60_000
   end
 

@@ -103,6 +103,19 @@ defmodule EhosWeb.GrantController do
 
   defp refusal(:invalid_email), do: {:unprocessable_entity, "That is not an email address."}
 
+  defp refusal(:invalid_name),
+    do:
+      {:unprocessable_entity,
+       "That name cannot be a person's: it is too long or holds a control character."}
+
+  defp refusal(:already_bound),
+    do: {:conflict, "That role was bound to them meanwhile. Ask again."}
+
+  defp refusal(:too_many_invitations),
+    do:
+      {:too_many_requests,
+       "Too many invitations from this application, or to this person. Try again later."}
+
   defp refusal(:not_mailed),
     do:
       {:bad_gateway,

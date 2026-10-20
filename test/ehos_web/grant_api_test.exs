@@ -281,6 +281,85 @@ defmodule EhosWeb.GrantAPITest do
     end
   end
 
+  describe "names, links and limits" do
+    test "a name EHOS cannot keep is refused as invalid_name, and nobody is registered",
+         context do
+      credential = exchanged(context, context.grace)
+      email = "long-#{System.unique_integer([:positive])}@client.example"
+
+      assert %{"error" => "invalid_name"} =
+               credential
+               |> grant(%{
+                 "email" => email,
+                 "name" => String.duplicate("n", 10_000),
+                 "role" => "taxvision.client"
+               })
+               |> json_response(422)
+
+      assert is_nil(Accounts.get_person_by_email(email))
+    end
+
+    test "a person another invitation brought keeps no name the grant gives", context do
+      credential = exchanged(context, context.grace)
+      email = "pending-#{System.unique_integer([:positive])}@client.example"
+      {:ok, pending} = Accounts.register_person(%{email: email})
+
+      credential
+      |> grant(%{"email" => email, "name" => "Chosen By Grace", "role" => "taxvision.client"})
+      |> json_response(201)
+
+      assert Repo.get!(Person, pending.id).name == nil
+    end
+
+    test "granting again ends the earlier link, and at most three links an hour reach one person",
+         context do
+      credential = exchanged(context, context.grace)
+      email = "again-#{System.unique_integer([:positive])}@client.example"
+      body = %{"email" => email, "role" => "taxvision.client"}
+
+      credential |> grant(body) |> json_response(201)
+      person = Accounts.get_person_by_email(email)
+      [first] = Repo.all(from t in Ehos.Accounts.PersonToken, where: t.person_id == ^person.id)
+
+      for _again <- 2..3, do: credential |> grant(body) |> json_response(200)
+
+      tokens = Repo.all(from t in Ehos.Accounts.PersonToken, where: t.person_id == ^person.id)
+      assert length(tokens) == 1
+      refute hd(tokens).id == first.id
+
+      assert %{"error" => "too_many_invitations"} =
+               credential |> grant(body) |> json_response(429)
+    end
+
+    test "a relay that refuses answers not_mailed and keeps the binding, and asking again mails",
+         context do
+      credential = exchanged(context, context.grace)
+      email = "relay-#{System.unique_integer([:positive])}@client.example"
+      body = %{"email" => email, "role" => "taxvision.client"}
+      mailer = Elixir.Application.fetch_env!(:ehos, Ehos.Mailer)
+
+      Elixir.Application.put_env(
+        :ehos,
+        Ehos.Mailer,
+        Keyword.put(mailer, :adapter, Ehos.RefusingMailAdapter)
+      )
+
+      {conn, _log} =
+        ExUnit.CaptureLog.with_log(fn -> grant(credential, body) end)
+
+      Elixir.Application.put_env(:ehos, Ehos.Mailer, mailer)
+
+      assert %{"error" => "not_mailed"} = json_response(conn, 502)
+      person = Accounts.get_person_by_email(email)
+      assert bound?(person.id, "taxvision.client", context)
+
+      assert %{"delivery" => "mailed", "role_binding" => %{"bound" => "before"}} =
+               credential |> grant(body) |> json_response(200)
+
+      assert_received {:email, %Swoosh.Email{to: [{"", ^email}]}}
+    end
+  end
+
   describe "who may call it" do
     test "a workload's own credential, and a person's own, are refused", context do
       {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
