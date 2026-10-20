@@ -15,14 +15,14 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 1 · EHOS reads a grant rule in the manifest | ☑ | [#721](https://github.com/EmpoweredHouse/eh-os/issues/721); [#723](https://github.com/EmpoweredHouse/eh-os/pull/723), EmpoweredHouse/ehos-tools#329; follow-up [#722](https://github.com/EmpoweredHouse/eh-os/issues/722) |
-| 2 · The contract says which roles an actor may grant | ◐ in review | [#729](https://github.com/EmpoweredHouse/eh-os/issues/729); EmpoweredHouse/eh-os-contract#392 |
+| 2 · The contract says which roles an actor may grant | ☑ | [#729](https://github.com/EmpoweredHouse/eh-os/issues/729); EmpoweredHouse/eh-os-contract#392 |
 | 3 · EHOS exchanges a person's credential presented by their application | ☐ | — |
 | 4 · A person grants and revokes a role through their application | ☐ | — |
 | 5 · The application's side of a grant, in `eh_os_contract_auth` | ☐ | — |
 | 6 · The console and `ehosctl` show the rules and the grants | ☐ | — |
 | 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
 
-**Current:** step 2's pull request, EmpoweredHouse/eh-os-contract#392, is open for review; step 3 is next.
+**Current:** step 2 is done, not yet released in `eh_os_contract`; step 3, EHOS's exchange of a person's credential, is next, and its issue opens when it starts.
 
 ## Context
 
