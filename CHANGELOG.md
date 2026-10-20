@@ -11,6 +11,13 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- An application's workload can exchange the credential its sign-in got for a person for one
+  addressed to EHOS, at `POST /oauth/token` (RFC 8693 token exchange, D-112,
+  [grants-api.md](docs/grants-api.md)). It is issued only to the workload's own client, for a
+  person signed in through it who is not disabled and whose role there carries a grant rule
+  (`may_grant`); it names the person as `sub` and the workload as `act`, lives a minute at most,
+  and every exchange is recorded as `credential.exchange`. EHOS's API refuses it as `presented`
+  (403) on every route until the routes that grant a role under a rule come (#736).
 - A release's OpenTofu modules make a server in OVHcloud's Public Cloud too, `deploy/tofu/ovh`
   (D-127, #742): a `d2-8` instance in `GRA11` unless given another, on a network and router of the
   installation's own, behind a floating IP that outlives it, with the credentials of a

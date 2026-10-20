@@ -61,7 +61,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Deployments
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, Clients, CodeStore, RefreshStore}
+  alias Ehos.SignIn.{Client, Clients, CodeStore, PersonExchange, RefreshStore}
   alias Ehos.Workloads
 
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
@@ -94,14 +94,27 @@ defmodule Ehos.SignIn.Token do
   @doc "Serves a token request, its form's parameters as `params`."
   @spec token(map()) :: response()
   def token(params) when is_map(params) do
-    # D-110: GitHub's token is the proof; no client authenticates.
-    if params["grant_type"] == Exchange.grant_type() do
-      with :ok <- served(), do: Exchange.exchange(params)
-    else
-      with :ok <- served(),
-           {:ok, client} <- authenticate(params) do
-        grant(client, params["grant_type"], params)
-      end
+    cond do
+      # D-112: a person's credential, presented by their application's workload, which proves
+      # itself as at its sign-in, and is counted as its client credentials grant is.
+      params["grant_type"] == Exchange.grant_type() and
+          params["subject_token_type"] == PersonExchange.subject_token_type() ->
+        with :ok <- served(),
+             {:ok, client} <- authenticate(params),
+             :ok <- PersonExchange.eligible(client),
+             :ok <- within_rate(client) do
+          PersonExchange.exchange(client, params)
+        end
+
+      # D-110: GitHub's token is the proof; no client authenticates.
+      params["grant_type"] == Exchange.grant_type() ->
+        with :ok <- served(), do: Exchange.exchange(params)
+
+      true ->
+        with :ok <- served(),
+             {:ok, client} <- authenticate(params) do
+          grant(client, params["grant_type"], params)
+        end
     end
   end
 

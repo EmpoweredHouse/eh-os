@@ -98,6 +98,8 @@ defmodule Ehos.Audit do
     "resource.bind" => "Bind a data resource in an environment",
     "resource.unbind" => "Remove a data resource's binding",
     "credential.issue" => "Issue a credential",
+    "credential.exchange" =>
+      "Exchange a person's credential, presented by their application, for one to grant a role",
     "sign_in.authorize" => "Sign in to an application's pages through EHOS",
     "sign_in.revoke" => "End a terminal's sign-in",
     "sign_in.agree" => "Agree that another application's pages may get credentials for this one",
@@ -290,6 +292,10 @@ defmodule Ehos.Audit do
   # D-110: a deployment identity's row names the person it acted for.
   defp acting_for(%Scope{deployment_identity: %{}, on_behalf_of: %{id: id}}, entry),
     do: Keyword.update(entry, :details, %{"on_behalf_of" => id}, &Map.put(&1, "on_behalf_of", id))
+
+  # D-112: a person's credential presented by a workload; the row names the workload beside them.
+  defp acting_for(%Scope{person: %{}, workload: %{id: id}}, entry),
+    do: Keyword.update(entry, :details, %{"workload" => id}, &Map.put(&1, "workload", id))
 
   defp acting_for(_scope, entry), do: entry
 

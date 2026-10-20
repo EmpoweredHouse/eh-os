@@ -16,13 +16,13 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 | --- | --- | --- |
 | 1 · EHOS reads a grant rule in the manifest | ☑ | [#721](https://github.com/EmpoweredHouse/eh-os/issues/721); [#723](https://github.com/EmpoweredHouse/eh-os/pull/723), EmpoweredHouse/ehos-tools#329; follow-up [#722](https://github.com/EmpoweredHouse/eh-os/issues/722) |
 | 2 · The contract says which roles an actor may grant | ☑ | [#729](https://github.com/EmpoweredHouse/eh-os/issues/729); EmpoweredHouse/eh-os-contract#392 |
-| 3 · EHOS exchanges a person's credential presented by their application | ☐ | — |
+| 3 · EHOS exchanges a person's credential presented by their application | ◐ on `d-112/03-person-exchange` | [#736](https://github.com/EmpoweredHouse/eh-os/issues/736) |
 | 4 · A person grants and revokes a role through their application | ☐ | — |
 | 5 · The application's side of a grant, in `eh_os_contract_auth` | ☐ | — |
 | 6 · The console and `ehosctl` show the rules and the grants | ☐ | — |
 | 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
 
-**Current:** step 2 is done, not yet released in `eh_os_contract`; step 3, EHOS's exchange of a person's credential, is next, and its issue opens when it starts.
+**Current:** step 3 is in progress ([#736](https://github.com/EmpoweredHouse/eh-os/issues/736)).
 
 ## Context
 
@@ -92,19 +92,19 @@ eh-os-contract.
 
 eh-os.
 
-- The token endpoint tells its RFC 8693 exchanges apart by the subject token's type and the
-  client, so D-110's pipeline exchange keeps its path unchanged.
-- The new exchange takes a person's credential addressed to an application's environment as the
-  subject token and the workload of that environment as the client, authenticated with
-  `private_key_jwt`; it issues a credential addressed to EHOS that names the person as `sub` and
-  the workload as `act` (RFC 8693, section 4.1), lives briefly and admits only the grant routes.
-  A subject token for another environment, a disabled person and an expired credential are
-  refused and recorded.
-- `EhosWeb.Plugs.ApiAuth` turns it into a scope that holds both the person and the workload; on
-  every other route it is refused.
+- The token endpoint tells its RFC 8693 exchanges apart by the subject token's type, so D-110's
+  pipeline exchange keeps its path unchanged.
+- The new exchange takes, from a workload's client authenticated with `private_key_jwt`, the
+  credential that client's sign-in got for a person, and issues one addressed to EHOS: `sub` the
+  person, `act` the workload (RFC 8693 §4.1), a minute at most and never past the subject token.
+  It is refused for the terminal, a credential of another client or audience, an expired one, a
+  disabled person, and a person whose roles there carry no grant rule; each exchange past the
+  client's authentication is recorded.
+- `EhosWeb.Plugs.APIAuth` admits such a credential only on a pipeline that says so, which step 4
+  adds, and refuses and records it everywhere else.
 - Done when tests, tagged `D-112`, show the exchange issued, each refusal, the D-110 exchange
-  unchanged, and the credential refused outside the grant routes; the discovery document and
-  `docs/` say what the endpoint accepts.
+  unchanged, and the credential refused on every existing route; `docs/` says what the endpoint
+  accepts.
 
 ### 4 · A person grants and revokes a role through their application
 
@@ -119,7 +119,10 @@ eh-os.
 - Each grant, revocation and refusal is an audit row naming the person, the workload and the
   rule; the invitation mail names the person who invited.
 - A workload's own credential, and a person's credential not presented through the exchange, are
-  refused on these routes.
+  refused on these routes. Admitted there, a presented scope holds the person, so the routes check
+  the rule themselves and nothing else: a test shows that a presented credential cannot do there
+  what the person's own could (#736's review). The routes keep the workload's calls apart from the
+  person's in the API's rate limit.
 - Done when D-112's Confirmation passes as tests tagged `D-112`, FM-18 in `docs/TESTING.md` has its
   row, and the routes are in `docs/ehosctl.md`'s table as routes a workload calls.
 

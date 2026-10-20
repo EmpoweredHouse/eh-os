@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-24](../../adr/0024-identity-issued-by-ehos.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-44](../../adr/0044-issuer-publishes-credential-metadata.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
+**Records:** [D-24](../../adr/0024-identity-issued-by-ehos.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-44](../../adr/0044-issuer-publishes-credential-metadata.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)
 
 <!-- /generated -->
 
@@ -97,6 +97,15 @@ routes that make, read, extend and remove an environment, preview and make a dep
 there, and `GET /api/v1`, which says which EHOS this is and what it accepts. On them it reaches only its application's
 ephemeral environments. Every other route refuses it as a pipeline's
 ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)).
+
+A person may also act through their application, to grant a role their rule lets them give
+([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)).
+The application's workload, proving itself with its key, exchanges the credential its sign-in got
+for the person for one for EHOS's API that names the person and, as the one acting, the workload.
+EHOS issues it only for a person who is not disabled and whose role there carries such a rule, and
+for a minute at most, so the person decides and the workload alone holds nothing. EHOS's API
+refuses it on every route but those that grant a role under a rule, which are not built yet
+([the plan](../../plans/people-brought-in-by-a-process.md)).
 
 ## Where the detail is
 
