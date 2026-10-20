@@ -145,7 +145,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
 
       conn = bind(c.conn, c.administrator, %{principal: c.ada.id, role: "ehos.people_reader"})
 
-      # As for an id no one has: the answer does not tell that they are disabled.
+      # As for an id no one has, with no refusal of its own.
       assert %{"error" => "not_found"} = json_response(conn, 404)
       refute Repo.get_by(RoleBinding, principal_id: c.ada.id)
     end

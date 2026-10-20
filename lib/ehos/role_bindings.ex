@@ -297,22 +297,28 @@ defmodule Ehos.RoleBindings do
     with true <- uuid?(id),
          %Principal{} = principal <- Repo.get(Principal, id) do
       case principal.kind do
-        # #714: a disabled person holds nothing, and is bound nothing that would come back with
-        # them; refused as no one, so the refusal does not tell that they are disabled.
-        :person -> if disabled?(id), do: {:error, :unknown_principal}, else: {:ok, principal}
-        :agent -> {:ok, Repo.get!(Agent, id)}
+        # #714: a disabled person holds nothing, and is bound nothing that would come into force
+        # once they are enabled again; refused as no one, with no refusal of its own.
+        :person ->
+          if Person.disabled?(Repo.get!(Person, id)),
+            do: {:error, :unknown_principal},
+            else: {:ok, principal}
+
+        :agent ->
+          {:ok, Repo.get!(Agent, id)}
+
         # D-81: a workload holds only a people manager's agreement, never a role.
-        :workload -> {:error, :unknown_principal}
+        :workload ->
+          {:error, :unknown_principal}
+
         # D-110: a deployment identity's reach is fixed by its kind; no administrator widens it.
-        :deployment_identity -> {:error, :unknown_principal}
+        :deployment_identity ->
+          {:error, :unknown_principal}
       end
     else
       _ -> {:error, :unknown_principal}
     end
   end
-
-  defp disabled?(person_id),
-    do: Repo.exists?(from p in Person, where: p.id == ^person_id and not is_nil(p.disabled_at))
 
   defp role_capabilities("ehos." <> _ = role, binding_scope) do
     case Map.fetch(Authority.roles(), role) do

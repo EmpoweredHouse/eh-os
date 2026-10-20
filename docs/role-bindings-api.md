@@ -62,7 +62,7 @@ A listed binding is:
 A principal is a person who is not disabled, `{"id", "kind": "person", "email"}`, or an agent,
 `{"id", "kind": "agent", "name", "owner"}` with its owner's email: people first, by email, then
 agents, by owner and name, as the page's form shows them. A disabled person is not bound: the
-call is answered `not_found`, as for an id no one has, so it does not tell that they are disabled.
+call is answered `not_found`, as for an id no one has, with no refusal of its own.
 A role bound while they were disabled would come into force when someone enabled them again
 (#714). The bindings they held before they were disabled stay, and grant nothing until then.
 
