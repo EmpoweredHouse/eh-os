@@ -16,7 +16,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 2 · Reading a graph document | ☑ merged on 19 October 2026 (`0ce1d0fa`) | [#702](https://github.com/EmpoweredHouse/eh-os/issues/702); PR #707 |
 | 3 · Keeping the documents with a deployment | ☑ merged on 20 October 2026 (`1377dcc6`) | [#774](https://github.com/EmpoweredHouse/eh-os/issues/774); PR #782; follow-ups #779, #780, #784 |
 | 4 · The documents arrive with a deployment | ☑ merged on 20 October 2026 (`df367d12`) | [#785](https://github.com/EmpoweredHouse/eh-os/issues/785); PR #788; EmpoweredHouse/ehos-tools#361 for step 7; follow-ups #786, #787 |
-| 5 · Reading a landscape | ☐ | |
+| 5 · Reading a landscape | ◐ | [#791](https://github.com/EmpoweredHouse/eh-os/issues/791) |
 | 6 · The console's landscape | ☐ | |
 | 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ☐ | |
 | 8 · The closing test | ☐ | |
@@ -28,7 +28,7 @@ authenticated, and `deploy/5` keeps or refuses them (step 3). No pipeline sends 
 
 **Next:**
 
-1. Step 5, reading a landscape, built on documents a test writes.
+1. Step 5 (#791), reading a landscape, started on 21 October 2026.
 2. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361), the pipeline and `ehosctl deploy` sending
    the documents, which step 4 unblocks.
 3. #779, whether kept documents need a bound or a retention rule, is the user's under D-123.
@@ -172,17 +172,23 @@ with #674 under it. Ends with it on `main`.
 
 ### 5 · Reading a landscape
 
-- One function behind the console and `/api/v1`: the applications the reader may see in the
-  environment, read once from their scopes with D-98's rule; each one's latest `active`
-  deployment's documents; `Landscape.join/1`; and what is said beside the picture. Nothing joined is
-  kept.
-- `GET /api/v1/environments/:environment/landscape` (named on the issue), returning the document
-  the console draws and the lists beside it, and its row in `docs/ehosctl.md`.
+- `Ehos.Landscape.read/2`, behind the console and `/api/v1`: the applications that have a
+  deployment in the environment and that the reader may see there, by D-98's rule as
+  `Deployments.visible_environments/2` applies it, from the scopes read once; each one's latest
+  `active` deployment's documents, read in one query; `EhOsContract.GraphRenderer.Landscape.join/1`;
+  and what is said beside the picture: the applications with no `active` deployment there, those
+  whose `active` one carried no documents, the versions of the format each did not read, and the
+  domains with nothing published or subscribed. Nothing joined is kept, and a read is not recorded.
+- `GET /api/v1/environments/:environment/landscape`, answering the landscape document and the
+  lists beside it, 404 for an environment the caller cannot name; its row in `docs/ehosctl.md`
+  (EmpoweredHouse/ehos-tools#361).
 - Tests: a reader bound on one application sees its boxes and none of another's, beside the picture
-  included, except as the beginning of a name it subscribes to; with a later deployment `pending`,
-  `activating` or `failed` the earlier one's documents; with none `active`, the application named
-  beside the picture; the read's cost with many applications measured.
-- Depends on step 3. May be built on documents written by a test before step 4.
+  included, except as the beginning of a name it subscribes to; one bound on an application sees
+  nothing of another application's ephemeral environment; with a later deployment `pending`,
+  `activating` or `failed`, the earlier one's documents; once a rotation is `active`, the documents
+  it carried; with none `active`, the application named beside the picture; the read's cost with
+  many applications measured.
+- Depends on step 3. Built on documents a test writes.
 
 ### 6 · The console's landscape
 
