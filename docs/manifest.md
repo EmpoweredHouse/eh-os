@@ -249,8 +249,8 @@ v1 to v4 is refused as a field that version does not have.
 A grant rule is part of the authority form, so adding a role to one, or a new role that has one,
 changes the authority digest: a deployment or a promotion that does it asks for
 `ehos.application.register` as any change of authority does, and its review names it under the
-rules that widen ([D-10](ADR.md#d-10)). For now EHOS only shows the rule and grants nothing under
-it.
+rules that widen ([D-10](ADR.md#d-10)). A person holding the role grants under it through the
+application ([grants-api.md](grants-api.md)).
 
 ## The digests
 

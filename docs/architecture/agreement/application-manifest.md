@@ -77,11 +77,13 @@ image beside it, and the pipeline publishing both from one commit is the only gu
 - **Its newest version has no generator.** EHOS accepts the version that carries secrets and a
   seed, and eh-os-contract's generator does not write it yet, so it is written by hand
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).
-- **A role's grant rule only shows.** A role may name the other roles of its application its
-  holders may grant ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS reads it, keeps it in the authority digest, so
-  adding or widening one is approved as any change of authority is, and shows it in each review.
-  Nothing is granted under it yet, and eh-os-contract's generator does not write it yet, so it is
-  written by hand ([the plan](../../plans/people-brought-in-by-a-process.md)).
+- **A role's grant rule is written by hand until eh-os-contract is released.** A role may name the
+  other roles of its application its holders may grant ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS reads it, keeps it in the
+  authority digest, so adding or widening one is approved as any change of authority is, shows it
+  in each review, and grants under it through the application
+  ([who may bind](../authority/roles-and-capabilities.md#who-may-bind)). eh-os-contract's generator
+  writes it from an actor's `may_grant:`, in a release not yet made
+  ([the plan](../../plans/people-brought-in-by-a-process.md)).
 - **An approval is of a deployment's digest and authority**, not of the contract version behind it
   ([G-17](../../ADR.md#g-17)).
 

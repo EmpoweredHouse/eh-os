@@ -59,10 +59,58 @@ naming the workload and the client, once the token names a person; the workload'
 issued one keeps the credential's `jti`; a refused one says why, such as `another_client`,
 `expired`, `disabled` or `no_grant_rule`.
 
+## Granting a role
+
+`POST /api/v1/role-bindings/grants` with the exchanged credential as
+`Authorization: Bearer <credential>`, and a JSON body:
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `email` | yes | Who is granted the role |
+| `role` | yes | The role, `<application>.<name>` |
+| `name` | no | Their name, given to a person who has not joined and has none |
+
+The application and environment are the workload's. Under the lock role bindings change under,
+EHOS checks:
+
+1. that the role is one of the version in force there (`unknown_role`, 422);
+2. that a role bound to the person there has a rule naming it (`beyond_rule`, 403);
+3. that the installation sends mail (`mail_required`, 409), since the sign-in link goes only by mail;
+4. that the person the email names is not disabled (`person_disabled`, 409).
+
+A new email registers a person, who is mailed an invitation naming the person who granted. A
+person invited and not joined is mailed a new link, which ends their earlier ones. A person who
+has joined is mailed nothing and signs in as before. The role is then bound there, `granted_by`
+the person who granted, or, bound already, left as it is:
+
+```json
+{"person": {"id": "…", "email": "…", "state": "invited"},
+ "role_binding": {"id": "…", "role": "taxvision.client", "bound": "now"},
+ "delivery": "mailed"}
+```
+
+It answers 201 when the role was bound now and 200 when it was bound before (`"bound": "before"`),
+so the application may ask again: after `not_mailed` (502), which keeps the binding, asking again
+mails a new link. The answer never holds the link. The application keeps the person's `id` to
+revoke the role later.
+
+## Revoking a role
+
+`DELETE /api/v1/role-bindings/grants/:person/:role`, the person named by the id the grant returned,
+never by an email in a path. Under the same rule it unbinds that role there, whoever bound it, and
+answers `{"role_binding": {"id", "role"}}`; without such a binding, `not_found` (404). Disabling a
+person stays a people manager's.
+
+## What is recorded
+
+Each grant and revocation, and each refusal, is a `role_binding.grant` or `role_binding.revoke`
+row in the application's and environment's scope: the person who granted as its actor, the person
+granted as its subject, and in its details the workload, the role and the rule it was made under,
+the role of the granting person whose rule names it.
+
 ## What the credential may call
 
-Only the routes that grant and revoke a role under a rule, which come with D-112's
-[next step](plans/people-brought-in-by-a-process.md). Any other route of EHOS's API answers 403
+Only the two routes above. Any other route of EHOS's API answers 403
 `presented` ([refusals.md](refusals.md)) and records the refused call, naming the person and the
 workload: at most 60 rows a minute of one credential and 60 of its workload's, the rest refused
 unrecorded. A person disabled since is refused `disabled` (401), recorded the same way. No application accepts it, since its audience is EHOS's.

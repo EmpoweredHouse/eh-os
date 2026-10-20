@@ -184,7 +184,7 @@ concepts:
     area: authority
     title: Roles, capabilities and role bindings
     badge: built
-    records: [D-10, D-15, D-31, D-73, D-82, D-102, D-103, D-105, D-119]
+    records: [D-10, D-15, D-31, D-73, D-82, D-102, D-103, D-105, D-112, D-119]
     stages: [4]
   credentials-and-keys:
     area: authority
