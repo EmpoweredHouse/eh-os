@@ -102,7 +102,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#production-promotions[href='/applications/ledger/promotions']")
     assert has_element?(view, "#application-links #application-promotions")
     refute has_element?(view, "#deployments #application-promotions")
-    assert has_element?(view, "#before-explained", "how each")
+    assert has_element?(view, "#before-explained", "every one refused")
   end
 
   # D-65: the deployment in force moved, by the poller, while its tab was open.

@@ -46,7 +46,7 @@ defmodule EhosWeb.ApplicationLiveTest do
 
     # #758: each table says what it is, and that activating deploys nothing.
     assert has_element?(view, "#activation-explained", "without deploying anything")
-    assert has_element?(view, "#versions-explained", "not deployed anywhere")
+    assert has_element?(view, "#versions-explained", "in force only where the table above names it")
     assert has_element?(view, "#versions-#{version.id}", "taxvision.accountant")
 
     # #177: each role's capabilities by the label the manifest gives whoever binds it, folded

@@ -277,8 +277,8 @@ defmodule EhosWeb.ApplicationLive do
         </section>
 
         <p id="versions-explained" class="text-sm">
-          Every version of {@application.name}'s roles that a deployment has submitted, newest
-          first. A version listed here is not deployed anywhere unless the table above says so.
+          Every version of {@application.name}'s roles submitted to EHOS, by a deployment or on its
+          own, newest first. A version is in force only where the table above names it.
         </p>
 
         <.table id="versions" rows={@streams.versions}>
@@ -351,7 +351,10 @@ defmodule EhosWeb.ApplicationLive do
       </div>
 
       <p id="in-force-explained" class="text-sm">
-        What runs of {@application.name} in {@environment.name} now.
+        <span :if={@history.in_force}>
+          The deployment of {@application.name} in force in {@environment.name}: what runs there,
+          or is being started, as its state says.
+        </span>
         <%= if @environment.type == :production do %>
           <%!-- D-105: production is reached only by promoting a candidate. --%>
           A new version reaches it only by promotion: deployed to an ephemeral environment first,
@@ -410,8 +413,9 @@ defmodule EhosWeb.ApplicationLive do
 
       <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Before</h2>
       <p id="before-explained" class="text-sm">
-        The deployments to {@environment.name} before the one in force, newest first, and how each
-        ended: superseded by the next, failed, or refused before it ran.
+        Every other deployment of {@application.name} to {@environment.name}, and every one refused
+        before it ran, newest first, with its state: superseded by a later one, failed, withdrawn,
+        or still running while the one in force starts.
       </p>
 
       <.table id="past-deployments" rows={@streams.past}>
@@ -601,7 +605,9 @@ defmodule EhosWeb.ApplicationLive do
       </div>
       <p id="template-defaults-explained" class="text-sm">
         The secrets {@application.name} gets in an ephemeral environment made from a template, when the environment has no value of its own. Production never gets them.
-        Each template lists the defaults set for it. A default a deployment uses cannot be deleted.
+        Each template lists the defaults set for it. Setting a new value restarts at once the
+        deployments in those environments that use it without a pinned version; a default a
+        deployment uses cannot be deleted.
       </p>
 
       <p :if={@defaults == []} id="no-template-defaults" class="text-sm text-fg-tertiary">

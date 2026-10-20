@@ -447,7 +447,7 @@ defmodule EhosWeb.PromotionsLive do
           what runs there.
         </li>
         <li :if={@review.approve?} id="refuse-explained">
-          Refusing is the process owner's decision that this version does not go to {@review.promotion.environment.name}, with a reason everyone who reads the promotion sees. The candidate keeps running where it is.
+          Refusing is an approver's decision, the process owner's or an administrator's, that this version does not go to {@review.promotion.environment.name}, with a reason everyone who reads the promotion sees. The candidate keeps running where it is.
         </li>
         <li :if={@review.withdraw?} id="withdraw-explained">
           Withdrawing takes the request back without a decision on it, as its requester or a
