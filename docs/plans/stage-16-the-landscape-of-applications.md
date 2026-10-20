@@ -15,7 +15,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 1 · EHOS's copy of the format, and the drawing package | ☑ merged on 19 October 2026 (`a862f33c`) | [#691](https://github.com/EmpoweredHouse/eh-os/issues/691); PR #695; follow-ups #701, EmpoweredHouse/eh-os-contract#377 |
 | 2 · Reading a graph document | ☑ merged on 19 October 2026 (`0ce1d0fa`) | [#702](https://github.com/EmpoweredHouse/eh-os/issues/702); PR #707 |
 | 3 · Keeping the documents with a deployment | ☑ merged on 20 October 2026 (`1377dcc6`) | [#774](https://github.com/EmpoweredHouse/eh-os/issues/774); PR #782; follow-ups #779, #780, #784 |
-| 4 · The documents arrive with a deployment | ☐ | |
+| 4 · The documents arrive with a deployment | ◐ | [#785](https://github.com/EmpoweredHouse/eh-os/issues/785); EmpoweredHouse/ehos-tools#361 for step 7 |
 | 5 · Reading a landscape | ☐ | |
 | 6 · The console's landscape | ☐ | |
 | 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ☐ | |
@@ -29,7 +29,7 @@ versions it skipped, and a promotion and a rotation carry both. No route sends d
 
 **Next:**
 
-1. Step 4, the route that carries the documents, its shape decided on its issue with ehos-tools.
+1. Step 4 (#785), the route that carries the documents, started on 20 October 2026.
 2. Then step 5, reading a landscape, which may be built on documents a test writes.
 3. #779, whether kept documents need a bound or a retention rule, is the user's under D-123.
 
@@ -157,15 +157,17 @@ with #674 under it. Ends with it on `main`.
 
 ### 4 · The documents arrive with a deployment
 
-- The route's shape, decided on the issue with ehos-tools before it is built: the manifest and the
-  documents in one request, or a route of their own; what an older `ehosctl` that sends the
-  manifest alone still gets, and whether the oldest `ehosctl` EHOS serves in full moves
-  ([releases.md](../releases.md#what-an-installation-says-about-itself-get-apiv1)). A record only if
-  it changes `ehos.api` in a way a reasonable engineer could do differently.
-- The documents read raw under a limit of their own, the number a deployment may carry times the
-  size of one, and a request past it answered 413 and unrecorded; what step 3's `deploy/5`
-  refuses answered as a refused manifest is.
-- `docs/ehosctl.md`'s rows for what changed, held by the router's test.
+- `POST /api/v1/deployments` takes the manifest and the documents in one request, as
+  `multipart/form-data`: a part `manifest`, its bytes as they are, and a part `graph` for each
+  document. A body of `application/json` is the manifest alone, as today, so an `ehosctl` that
+  sends no documents deploys as before and the oldest `ehosctl` EHOS serves in full does not move
+  (the user, 20 October 2026).
+- Each part read raw under a limit of its own, as `Plug.Conn.read_part_body/2` bounds it: the
+  manifest's, and a document's; a part past it answered 413 and unrecorded; a request without one
+  `manifest` part, or with a part of another name, 422 and unrecorded; what `deploy/5` refuses of
+  the documents answered as a refused manifest is.
+- `docs/ehosctl.md`'s row for the route, held by the router's test, and the ehos-tools issue for
+  `ehosctl deploy` sending them (step 7).
 - Depends on step 3. Ends with a deployment through the API keeping its documents.
 
 ### 5 · Reading a landscape
