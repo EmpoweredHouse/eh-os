@@ -13,13 +13,12 @@ with the security follow-ups it belongs to.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 1 · The governance plane ends the console's TLS itself | ☑ merged 2026-10-20 | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [#724](https://github.com/EmpoweredHouse/eh-os/pull/724); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325, EmpoweredHouse/ehos-tools#333, EmpoweredHouse/ehos-tools#336, EmpoweredHouse/ehos-tools#340 (`ehos_platform` 0.5.3) |
-| 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☐ | — |
+| 2 · EHOS installs its own Traefik, in `ehos-ingress` | ◐ started | [#762](https://github.com/EmpoweredHouse/eh-os/issues/762) |
 | 3 · Applications' addresses in `ehos-addresses` | ☐ | — |
 | 4 · Traefik reads only its two namespaces | ☐ | — |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
-**Current:** step 1 is merged; step 2, EHOS's own Traefik in `ehos-ingress`, is next, mostly in
-ehos-tools.
+**Current:** step 2 is started (#762): EHOS's own Traefik in `ehos-ingress`, mostly in ehos-tools.
 
 ## Context
 
@@ -65,20 +64,28 @@ eh-os, with a small ehos-tools part.
 
 ### 2 · EHOS installs its own Traefik, in `ehos-ingress`
 
-ehos-tools mostly; eh-os for the local cluster and the values.
+ehos-tools mostly; eh-os for the local cluster, the server's k3s configuration and the chart's
+values. For clusters made from now on; switching a server that runs k3s's bundled Traefik is step 5.
 
-- The installer installs Traefik from its chart, pinned by digest, into `ehos-ingress`, as the
-  other prerequisites are; reading every namespace still, as the bundled one did, so addresses
-  keep working until step 3. Its dashboard and API off, no default IngressClass beyond what step 4
-  needs.
-- k3s's bundled Traefik is disabled: `disable: [traefik]` in `k3s.yaml.tftpl`, `--disable=traefik`
-  in `deploy/k3d/ehos.yaml`; an upgrade of an existing server edits `/etc/rancher/k3s/config.yaml`
-  over SSH and restarts k3s, which removes the bundled Traefik and its `helm-traefik` bindings.
-- The name rewrite (`coredns-custom.yaml`) points at the new Service; the chart's
-  `environments.ingressController.namespace` becomes `ehos-ingress`, and the environments' rules
-  follow.
-- Done when the local cluster and a server made from nothing serve the console and an application
-  through the new Traefik, and no `helm-traefik` binding to `cluster-admin` is left.
+- `EhosPlatform.Install.prerequisites/1` installs Traefik from its OCI chart, pinned by digest as
+  cert-manager and CloudNativePG are, into `ehos-ingress`, with its CRDs. It still reads every
+  namespace, so the console's route in `ehos-system` and the applications' Ingresses keep working
+  until steps 3 and 4. It keeps the `traefik` IngressClass the chart's Ingresses name, takes over
+  the entrypoints k3s's has (`web`, `websecure` on 8443), keeps clients' addresses itself
+  (`externalTrafficPolicy: Local`, which replaces the `HelmChartConfig` of ehos-tools#324), and
+  turns its dashboard and API off.
+- k3s's bundled Traefik is not installed: `disable: [traefik]` in
+  `deploy/tofu/cloud-init/k3s.yaml.tftpl`, `--disable=traefik` among k3d's server arguments in
+  `deploy/k3d/ehos.yaml`; with it go the `helm-traefik` and `helm-traefik-crd` bindings to
+  `cluster-admin`. On a cluster where k3s's Traefik still runs, the installer stops and says so,
+  rather than installing a second one beside it, until step 5 switches it.
+- The name rewrite (`coredns-custom.yaml`) points at `traefik.ehos-ingress`; the chart's
+  `environments.ingressController.namespace` becomes `ehos-ingress`, which the installer also sets,
+  so an older chart installed by it (CI's Cluster job starts from the newest release) lets the
+  applications' traffic in.
+- Done when CI's Cluster job, on a k3d cluster with no bundled Traefik, serves the console and an
+  application through the new Traefik and every test passes; `kubectl get clusterrolebindings` has
+  no `helm-traefik`; and `mix ehos.tofu.check` passes with the server's k3s configuration changed.
 
 ### 3 · Applications' addresses in `ehos-addresses`
 
@@ -111,6 +118,9 @@ ehos-tools and eh-os.
 
 ### 5 · Upgrade an installation made the old way, and the pages
 
+- The installer switches a server that runs k3s's bundled Traefik: it edits
+  `/etc/rancher/k3s/config.yaml` over SSH and restarts k3s, which removes the bundled Traefik, its
+  CRDs and its `helm-traefik` bindings, then installs EHOS's Traefik (step 2).
 - `upgrade_test.exs` upgrades an installation made before step 1 to the release that carries step
   4; the addresses are down for minutes, as D-117 says, and come back with their certificates.
 - The architecture's pages (`certificates.md`, `reachability.md`, the trust boundary, the seams,
