@@ -61,7 +61,7 @@ never printing them; it exits 0 when every tool is there and one provider's cred
 
 ```bash
 # Oracle
-ehosctl server up
+ehosctl server up --provider oci
 # AWS, eu-central-1
 ehosctl server up --provider aws --aws-profile <profile>
 # GCP, europe-west3
@@ -79,7 +79,9 @@ twice each:
 | AWS | EC2 `t4g.large`, 2 vCPUs, 8 GB, ARM, with an Elastic IP | the instance's system log (*Actions*, *Monitor and troubleshoot*) |
 | GCP | `e2-standard-2`, 2 vCPUs, 8 GB, x86, with a static address | the instance's serial port output |
 
-`--region` chooses another region on AWS and GCP; on Oracle it is the profile's. `up` records
+`--provider` has no default: `up` makes no server until it names the cloud, and from ehosctl
+0.19.0 on it refuses without one (ehos-tools#343). `--region` chooses another region on AWS and
+GCP; on Oracle it is the profile's. `up` records
 where it made the server, the provider, the account and the region, and refuses another on every
 later command: another would make a second server and leave the first running unseen. On AWS the
 account is pinned by its ID, whatever a profile names later. Choose another `--installation` for
@@ -515,7 +517,7 @@ bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v
 Steps 0 to 6, a restart, EHOS down, G-23 and an upgrade, without a person, as the installation
 administrator does them, with the server's and the cluster's own access, which also reaches the
 console's functions as the platform's administrator:
-`mix ehos.server.check --version <V> [--upgrade-to <W>]`, from a checkout of eh-os, runs the
+`mix ehos.server.check --version <V> --provider oci [--upgrade-to <W>]`, from a checkout of eh-os, runs the
 `ehosctl` release eh-os pins, downloaded and checked by its SHA-256. It makes the installation
 `check` from nothing, installs release V, deploys `ehos-ledger` through the functions the console
 calls, runs Stage 10's checks, and with `--upgrade-to`, upgrades to W, finds ledger still serving

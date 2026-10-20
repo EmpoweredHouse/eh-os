@@ -27,7 +27,7 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
   end
 
   test "asks for the token eh-os's releases are read with before anything is downloaded or made" do
-    error = assert_raise Mix.Error, fn -> Check.run(~w(--version 0.6.0 --name nothing-made)) end
+    error = assert_raise Mix.Error, fn -> Check.run(~w(--version 0.6.0 --provider oci --name nothing-made)) end
     assert error.message =~ "Set GITHUB_TOKEN to a token that reads EmpoweredHouse/eh-os"
     refute_received {:mix_shell, :info, _summary}
   end
@@ -44,9 +44,16 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
   end
 
   test "says how to use it" do
-    for args <- [[], ~w(restart --version 0.6.0), ~w(up down), ~w(--upgrade-to 0.6.0)] do
+    # A run names its cloud: `ehosctl server up` chooses none (ehos-tools#343).
+    for args <- [
+          [],
+          ~w(restart --version 0.6.0 --provider oci),
+          ~w(up down),
+          ~w(--upgrade-to 0.6.0),
+          ~w(--version 0.6.0 --name nothing-made)
+        ] do
       error = assert_raise Mix.Error, fn -> Check.run(args) end
-      assert error.message =~ "Usage: mix ehos.server.check --version V [--upgrade-to W]"
+      assert error.message =~ "Usage: mix ehos.server.check --version V --provider oci|aws|gcp"
     end
   end
 end
