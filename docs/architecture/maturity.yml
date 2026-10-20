@@ -257,7 +257,7 @@ concepts:
     title: Promotion to production
     badge: built
     interim: true
-    records: [D-105, D-108, D-119, D-128]
+    records: [D-105, D-108, D-119, D-128, D-129]
     stages: [8]
     pulls: [517, 520, 527]
     gaps: [G-16, G-17]
