@@ -741,6 +741,22 @@ tests:
           path: kind
           value: Deployment
 
+  - it: refuses a per-client limit below one, or not a whole number
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.connectionsPerClient: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "connectionsPerClient must be a whole number of at least 1"
+
+  - it: refuses a per-client limit with a fraction
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.connectionsPerClient: 2.5
+    asserts:
+      - failedTemplate:
+          errorPattern: "connectionsPerClient must be a whole number of at least 1"
+
   - it: sends plain HTTP to the console's host to the governance plane, which redirects it
     set:
       governance.ingress.tls.secretName: ehos-governance-tls

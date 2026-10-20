@@ -59,8 +59,13 @@ server decides promotions. */}}
   value: /etc/ehos/tls
 - name: EHOS_TLS_PORT
   value: "4443"
+{{- $perClient := 100 }}
+{{- if hasKey .Values.governance.ingress "connectionsPerClient" }}{{ $perClient = .Values.governance.ingress.connectionsPerClient }}{{ end }}
+{{- if or (not (regexMatch "^[0-9]+$" (toString $perClient))) (lt (int $perClient) 1) }}
+{{- fail (printf "governance.ingress.connectionsPerClient must be a whole number of at least 1, not %v: below it, every connection to the console is refused" $perClient) }}
+{{- end }}
 - name: EHOS_TLS_CONNECTIONS_PER_CLIENT
-  value: {{ .Values.governance.ingress.connectionsPerClient | default 100 | int | quote }}
+  value: {{ $perClient | int | quote }}
 {{- end }}
 {{- /* D-125: the proxy the server reaches the internet through; the migrations never leave. */}}
 - name: EHOS_EGRESS_PROXY

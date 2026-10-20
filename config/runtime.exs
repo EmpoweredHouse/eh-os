@@ -150,9 +150,17 @@ if config_env() == :prod and role == :governance do
 
     # How many connections one client may hold open, as the ingress controller's PROXY header
     # names it.
-    config :ehos, EhosWeb.TLSTransport,
-      connections_per_client:
-        String.to_integer(System.get_env("EHOS_TLS_CONNECTIONS_PER_CLIENT") || "100")
+    connections_per_client =
+      case Integer.parse(System.get_env("EHOS_TLS_CONNECTIONS_PER_CLIENT") || "100") do
+        {limit, ""} when limit >= 1 ->
+          limit
+
+        _other ->
+          raise "EHOS_TLS_CONNECTIONS_PER_CLIENT must be a whole number of at least 1: below it, " <>
+                  "every connection to the console would be refused"
+      end
+
+    config :ehos, EhosWeb.TLSTransport, connections_per_client: connections_per_client
   end
 
   config :ehos, EhosWeb.Plugs.ForceSSL, enabled: tls_directory != nil and url_scheme == "https"

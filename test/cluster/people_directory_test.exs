@@ -152,14 +152,19 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   defp status({:ok, %Req.Response{status: status}}), do: status
   defp status({:error, exception}), do: {:error, exception.__struct__}
 
-  # A gateway's error is asked again, with a new assertion, since an assertion is used once: just
-  # after the governance plane comes back, Traefik answers 503 for a moment.
+  # A gateway's error or a failed connection is asked again, with a new assertion, since an
+  # assertion is used once: just after the governance plane comes back, Traefik answers 503 for a
+  # moment, or, for the console's address it passes through (D-117), the connection fails.
   defp credential(key, tries \\ 10) do
     case token_request(key) do
       {:ok, %Req.Response{status: 200, body: %{"access_token" => token}}} ->
         token
 
       {:ok, %Req.Response{status: gateway}} when gateway in 502..504 and tries > 1 ->
+        Process.sleep(1_000)
+        credential(key, tries - 1)
+
+      {:error, %Req.TransportError{}} when tries > 1 ->
         Process.sleep(1_000)
         credential(key, tries - 1)
 
