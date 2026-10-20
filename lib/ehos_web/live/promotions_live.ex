@@ -13,7 +13,9 @@ defmodule EhosWeb.PromotionsLive do
   while someone else's request waits there is refused until the person says, on a notice that
   names it, that theirs replaces that one.
 
-  A promotion is reviewed at `?promotion=<id>`: what its approval binds to (the candidate's image
+  A promotion is reviewed on a page of its own, `/applications/:name/promotions/:id` (#764), and
+  the list only lists; the address it had below the list, `?promotion=<id>`, patches there, so
+  links in mail and bookmarks keep leading to it. Its review shows what its approval binds to (the candidate's image
   and manifest digests, and the authority it puts in force against the version in force now), why
   production would refuse it today, what was not checked, and whether four eyes holds. Approving,
   refusing with a reason and withdrawing go through `Ehos.Promotions`, which checks and records
@@ -42,12 +44,26 @@ defmodule EhosWeb.PromotionsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
-        {@application.name}'s promotions
+        {if @live_action == :show,
+          do: "A promotion of #{@application.name}",
+          else: "#{@application.name}'s promotions"}
         <:subtitle>
           A version reaches production only by promotion: tried in an ephemeral environment, then
           approved by the application's process owner.
           <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
-          <.link navigate={~p"/applications/#{@application.name}"} class="underline">
+          <.link
+            :if={@live_action == :show}
+            id="back-to-promotions"
+            patch={~p"/applications/#{@application.name}/promotions"}
+            class="underline"
+          >
+            Back to {@application.name}'s promotions
+          </.link>
+          <.link
+            :if={@live_action == :index}
+            navigate={~p"/applications/#{@application.name}"}
+            class="underline"
+          >
             Back to {@application.name}
           </.link>
         </:subtitle>
@@ -58,138 +74,128 @@ defmodule EhosWeb.PromotionsLive do
         promotion may approve it, and every such approval is recorded as a self-approval.
       </.notice>
 
-      <section id="candidates" class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Candidates</h2>
-        <p :if={@overview.candidates == []} id="no-candidates" class="text-sm text-fg-tertiary">
-          No candidate: nothing of {@application.name}'s runs in an ephemeral environment.
-        </p>
-        <.table
-          :if={@overview.candidates != []}
-          id="candidates-list"
-          rows={@overview.candidates}
-          align="middle"
-          row_id={&"candidate-#{&1.deployment.id}"}
-        >
-          <:col :let={candidate} label="Environment">{candidate.environment.name}</:col>
-          <:col :let={candidate} label="Image">
-            <span class="font-mono text-xs">{short(candidate.deployment.image_digest)}</span>
-          </:col>
-          <:col :let={candidate} label="Deployed by">{candidate.by}</:col>
-          <:col :let={candidate} label="Try it">
-            <.link
-              :for={address <- candidate.addresses}
-              href={address}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="block underline [overflow-wrap:anywhere]"
-            >
-              {String.replace_prefix(address, "https://", "")}
-            </.link>
-          </:col>
-          <:col :let={candidate} label="">
-            <%= for environment <- @overview.production,
-                    waiting <- [waiting_for(@overview, candidate.deployment.id, environment.id)] do %>
+      <%!-- #764: the list only lists; a promotion is reviewed and decided on its own page. --%>
+      <div :if={@live_action == :index} class="space-y-6">
+        <section id="candidates" class="space-y-3">
+          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Candidates</h2>
+          <p :if={@overview.candidates == []} id="no-candidates" class="text-sm text-fg-tertiary">
+            No candidate: nothing of {@application.name}'s runs in an ephemeral environment.
+          </p>
+          <.table
+            :if={@overview.candidates != []}
+            id="candidates-list"
+            rows={@overview.candidates}
+            align="middle"
+            row_id={&"candidate-#{&1.deployment.id}"}
+          >
+            <:col :let={candidate} label="Environment">{candidate.environment.name}</:col>
+            <:col :let={candidate} label="Image">
+              <span class="font-mono text-xs">{short(candidate.deployment.image_digest)}</span>
+            </:col>
+            <:col :let={candidate} label="Deployed by">{candidate.by}</:col>
+            <:col :let={candidate} label="Try it">
               <.link
-                :if={waiting}
-                id={"waiting-#{candidate.deployment.id}-#{environment.name}"}
-                patch={review_path(@application, waiting.promotion.id)}
+                :for={address <- candidate.addresses}
+                href={address}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="block underline [overflow-wrap:anywhere]"
+              >
+                {String.replace_prefix(address, "https://", "")}
+              </.link>
+            </:col>
+            <:col :let={candidate} label="">
+              <%= for environment <- @overview.production,
+                    waiting <- [waiting_for(@overview, candidate.deployment.id, environment.id)] do %>
+                <.link
+                  :if={waiting}
+                  id={"waiting-#{candidate.deployment.id}-#{environment.name}"}
+                  patch={review_path(@application, waiting.promotion.id)}
+                  class="underline"
+                >
+                  Review its promotion to {environment.name}
+                </.link>
+                <.button
+                  :if={environment in @promotable and (is_nil(waiting) or waiting.stale)}
+                  id={"promote-#{candidate.deployment.id}-#{environment.name}"}
+                  phx-click="request"
+                  phx-value-candidate={candidate.deployment.id}
+                  phx-value-environment={environment.name}
+                  class="btn btn-secondary whitespace-nowrap"
+                >
+                  Promote to {environment.name}
+                </.button>
+              <% end %>
+            </:col>
+          </.table>
+
+          <.replace_notice :if={@replacing} application={@application} replacing={@replacing} />
+        </section>
+
+        <section id="promotions" class="space-y-3">
+          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Promotions</h2>
+          <p :if={@overview.promotions == []} id="no-promotions" class="text-sm text-fg-tertiary">
+            None asked for yet.
+          </p>
+          <.table
+            :if={@overview.promotions != []}
+            id="promotions-list"
+            rows={@overview.promotions}
+            row_id={&"promotion-#{&1.promotion.id}"}
+          >
+            <:col :let={listed} label="To">{listed.promotion.environment.name}</:col>
+            <:col :let={listed} label="From">{listed.promotion.candidate.environment.name}</:col>
+            <:col :let={listed} label="State">
+              <.badge kind={kind(listed.promotion.state)}>{listed.promotion.state}</.badge>
+            </:col>
+            <:col :let={listed} label="Asked by">{listed.requested_by}</:col>
+            <:col :let={listed} label="Decided by">
+              {listed.decided_by}
+              <%!-- #750: an approval without a second person says so where it is listed. --%>
+              <.badge
+                :if={listed.promotion.self_approved}
+                id={"self-approved-#{listed.promotion.id}"}
+                kind={:neutral}
+              >
+                self-approved
+              </.badge>
+            </:col>
+            <%!-- A reason may be 1024 characters: two lines here, whole in its review. --%>
+            <:col :let={listed} label="Reason">
+              <span
+                :if={listed.promotion.reason}
+                id={"reason-#{listed.promotion.id}"}
+                class="line-clamp-2 max-w-xs break-words"
+                title={listed.promotion.reason}
+              >
+                {listed.promotion.reason}
+              </span>
+            </:col>
+            <:col :let={listed} label="">
+              <.link
+                id={"review-#{listed.promotion.id}"}
+                patch={review_path(@application, listed.promotion.id)}
                 class="underline"
               >
-                Review its promotion to {environment.name}
+                Review
               </.link>
-              <.button
-                :if={environment in @promotable and (is_nil(waiting) or waiting.stale)}
-                id={"promote-#{candidate.deployment.id}-#{environment.name}"}
-                phx-click="request"
-                phx-value-candidate={candidate.deployment.id}
-                phx-value-environment={environment.name}
-                class="btn btn-secondary whitespace-nowrap"
-              >
-                Promote to {environment.name}
-              </.button>
-            <% end %>
-          </:col>
-        </.table>
+            </:col>
+          </.table>
+        </section>
+      </div>
 
-        <.notice :if={@replacing} id="replace-request">
-          A promotion to {@replacing.environment} that someone else asked for waits for its approval.
-          Asking for this one withdraws theirs.
-          <span class="mt-2 flex flex-wrap items-center gap-2">
-            <.link
-              id={"replacing-review-#{@replacing.waiting}"}
-              patch={review_path(@application, @replacing.waiting)}
-              class="underline"
-            >
-              Review the request by {@replacing.requested_by || "someone else"}
-            </.link>
-            <.button
-              id="replace"
-              phx-click="request"
-              phx-value-candidate={@replacing.candidate}
-              phx-value-environment={@replacing.environment}
-              phx-value-replace={@replacing.waiting}
-            >
-              Withdraw it and ask for this one
-            </.button>
-          </span>
-        </.notice>
-      </section>
-
-      <section id="promotions" class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Promotions</h2>
-        <p :if={@overview.promotions == []} id="no-promotions" class="text-sm text-fg-tertiary">
-          None asked for yet.
-        </p>
-        <.table
-          :if={@overview.promotions != []}
-          id="promotions-list"
-          rows={@overview.promotions}
-          row_id={&"promotion-#{&1.promotion.id}"}
-        >
-          <:col :let={listed} label="To">{listed.promotion.environment.name}</:col>
-          <:col :let={listed} label="From">{listed.promotion.candidate.environment.name}</:col>
-          <:col :let={listed} label="State">
-            <.badge kind={kind(listed.promotion.state)}>{listed.promotion.state}</.badge>
-          </:col>
-          <:col :let={listed} label="Asked by">{listed.requested_by}</:col>
-          <:col :let={listed} label="Decided by">
-            {listed.decided_by}
-            <%!-- #750: an approval without a second person says so where it is listed. --%>
-            <.badge
-              :if={listed.promotion.self_approved}
-              id={"self-approved-#{listed.promotion.id}"}
-              kind={:neutral}
-            >
-              self-approved
-            </.badge>
-          </:col>
-          <%!-- A reason may be 1024 characters: two lines here, whole in its review. --%>
-          <:col :let={listed} label="Reason">
-            <span
-              :if={listed.promotion.reason}
-              id={"reason-#{listed.promotion.id}"}
-              class="line-clamp-2 max-w-xs break-words"
-              title={listed.promotion.reason}
-            >
-              {listed.promotion.reason}
-            </span>
-          </:col>
-          <:col :let={listed} label="">
-            <.link
-              id={"review-#{listed.promotion.id}"}
-              patch={
-                ~p"/applications/#{@application.name}/promotions?#{[promotion: listed.promotion.id]}"
-              }
-              class="underline"
-            >
-              Review
-            </.link>
-          </:col>
-        </.table>
-      </section>
+      <%!-- The request it would replace is reviewed with the notice still offering to replace it. --%>
+      <.replace_notice
+        :if={
+          (@live_action == :show and @replacing) && @review &&
+            @replacing.waiting == @review.promotion.id
+        }
+        application={@application}
+        replacing={@replacing}
+      />
 
       <.review
-        :if={@review}
+        :if={@live_action == :show and @review}
         review={@review}
         reason_form={@reason_form}
         refusing?={@refusing?}
@@ -197,6 +203,36 @@ defmodule EhosWeb.PromotionsLive do
         refuse_path={review_path(@application, @review.promotion.id, refuse: true)}
       />
     </Layouts.app>
+    """
+  end
+
+  attr :application, :map, required: true
+  attr :replacing, :map, required: true
+
+  defp replace_notice(assigns) do
+    ~H"""
+    <.notice id="replace-request">
+      A promotion to {@replacing.environment} that someone else asked for waits for its approval.
+      Asking for this one withdraws theirs.
+      <span class="mt-2 flex flex-wrap items-center gap-2">
+        <.link
+          id={"replacing-review-#{@replacing.waiting}"}
+          patch={review_path(@application, @replacing.waiting)}
+          class="underline"
+        >
+          Review the request by {@replacing.requested_by || "someone else"}
+        </.link>
+        <.button
+          id="replace"
+          phx-click="request"
+          phx-value-candidate={@replacing.candidate}
+          phx-value-environment={@replacing.environment}
+          phx-value-replace={@replacing.waiting}
+        >
+          Withdraw it and ask for this one
+        </.button>
+      </span>
+    </.notice>
     """
   end
 
@@ -549,12 +585,33 @@ defmodule EhosWeb.PromotionsLive do
   end
 
   @impl true
+  # #764: the address a review had below the list, in mail and bookmarks, leads to its own page.
+  def handle_params(
+        %{"promotion" => id} = params,
+        _uri,
+        %{assigns: %{live_action: :index}} = socket
+      )
+      when is_binary(id) do
+    path =
+      if params["refuse"] == "true",
+        do: review_path(socket.assigns.application, id, refuse: true),
+        else: review_path(socket.assigns.application, id)
+
+    {:noreply, push_patch(socket, to: path, replace: true)}
+  end
+
+  def handle_params(%{"id" => id} = params, uri, %{assigns: %{live_action: :show}} = socket),
+    do: reviewing(Map.put(params, "promotion", id), uri, socket)
+
+  def handle_params(_params, _uri, socket),
+    do: {:noreply, assign(socket, review: nil, refusing?: false)}
+
   # #710: a review just read, or just found unreadable (#730), before the patch that drops `refuse`,
   # is not read again.
-  def handle_params(%{"promotion" => id}, _uri, %{assigns: %{review_read: id}} = socket),
+  defp reviewing(%{"promotion" => id}, _uri, %{assigns: %{review_read: id}} = socket),
     do: {:noreply, assign(socket, review_read: nil, refusing?: false)}
 
-  def handle_params(%{"promotion" => id} = params, _uri, socket) do
+  defp reviewing(%{"promotion" => id} = params, _uri, socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
     case Promotions.review(scope, id, application.id) do
@@ -591,9 +648,6 @@ defmodule EhosWeb.PromotionsLive do
           else: {:noreply, socket}
     end
   end
-
-  def handle_params(_params, _uri, socket),
-    do: {:noreply, assign(socket, review: nil, replacing: nil, refusing?: false)}
 
   # The review's own address, which the patch does not read again.
   defp to_review(socket, id) do
@@ -761,10 +815,10 @@ defmodule EhosWeb.PromotionsLive do
   end
 
   defp review_path(application, id),
-    do: ~p"/applications/#{application.name}/promotions?#{[promotion: id]}"
+    do: ~p"/applications/#{application.name}/promotions/#{id}"
 
   defp review_path(application, id, refuse: true),
-    do: ~p"/applications/#{application.name}/promotions?#{[promotion: id, refuse: true]}"
+    do: ~p"/applications/#{application.name}/promotions/#{id}?#{[refuse: true]}"
 
   defp said(:would_be_refused),
     do: "Production's deployment would be refused; ask again to see why."
