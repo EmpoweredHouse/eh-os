@@ -13,12 +13,12 @@ page and its promotions and finding most of what they show unexplained.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 1 · Every section says what it shows and what its actions do | ☑ | [#758](https://github.com/EmpoweredHouse/eh-os/issues/758); [#761](https://github.com/EmpoweredHouse/eh-os/pull/761); follow-up [#760](https://github.com/EmpoweredHouse/eh-os/issues/760) |
-| 2 · A promotion is reviewed on a page of its own | ◐ | [#764](https://github.com/EmpoweredHouse/eh-os/issues/764); [#766](https://github.com/EmpoweredHouse/eh-os/pull/766); follow-up [#765](https://github.com/EmpoweredHouse/eh-os/issues/765) |
+| 2 · A promotion is reviewed on a page of its own | ☑ | [#764](https://github.com/EmpoweredHouse/eh-os/issues/764); [#766](https://github.com/EmpoweredHouse/eh-os/pull/766); follow-up [#765](https://github.com/EmpoweredHouse/eh-os/issues/765) |
 | 3 · An application's roles are told apart from its deployments | ☐ | — |
 | 4 · A version is named by where it came from | ☐ | — |
 | 5 · The way to production is shown, and an environment's history leads somewhere | ☐ | — |
 
-**Current:** step 1 is done; step 2, a promotion reviewed on a page of its own, is in progress.
+**Current:** steps 1 and 2 are done; step 3, an application's roles told apart from its deployments, is next, and its issue opens when it starts.
 
 ## Context
 
