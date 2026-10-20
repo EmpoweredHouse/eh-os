@@ -631,6 +631,8 @@ defmodule Ehos.Dev.ServerCheckTest do
     test "removes the server a run made with ehosctl, without asking", %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+      # As `up` records it before any apply; an ehos_platform from ehos-tools#345 on needs it.
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
 
       assert {:ok, "removed"} = ServerCheck.down(opts)
 
@@ -774,6 +776,9 @@ defmodule Ehos.Dev.ServerCheckTest do
       File.write!(Path.join(dir, "server.tfvars.json"), ~s({"tenancy_ocid": "t"}))
       File.write!(Path.join(dir, "terraform.tfstate"), "encrypted")
       assert ServerCheck.oracle?(:down, opts)
+
+      # A name no installation can have reads nothing.
+      refute ServerCheck.oracle?(:down, Keyword.put(opts, :name, "../check"))
     end
   end
 
@@ -872,6 +877,7 @@ defmodule Ehos.Dev.ServerCheckTest do
   defp ehosctl(dir, ["server", "up" | _]) do
     File.mkdir_p!(dir)
     File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+    File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
     {:ok, "==> Making the server\nThe server ehos-check is up at #{@address} with k3s."}
   end
 

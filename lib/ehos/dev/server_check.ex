@@ -1132,7 +1132,8 @@ defmodule Ehos.Dev.ServerCheck do
   def oracle?(:down, opts) do
     ctx = context(opts)
 
-    match?({:ok, %{"provider" => "oci"}}, Server.description(ctx.dir, ctx.name))
+    Server.valid_name?(ctx.name) and
+      match?({:ok, %{"provider" => "oci"}}, Server.description(ctx.dir, ctx.name))
   end
 
   @doc """

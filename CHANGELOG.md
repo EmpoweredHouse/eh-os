@@ -43,6 +43,12 @@ GitHub (`docs/releases.md`).
   minute until the new governance pod is ready. An installation made before this release is
   upgraded with an `ehosctl` that hands the console's certificate over to the chart first.
 
+### Fixed
+
+- `mix ehos.server.check` writes Oracle's API key from the `OCI_*` variables only for a check on
+  Oracle, a run with `--provider oci` or a `down` of an installation recorded there, and the
+  Server check workflow hands those secrets only to a check on Oracle (#740).
+
 ## [0.13.0] - 2026-10-20
 
 ### Added
