@@ -205,6 +205,14 @@ tests:
       - failedTemplate:
           errorPattern: "must not be a Service in kube-system"
 
+  - it: refuses a destination Service in the ingress controller's namespace
+    set:
+      telemetry.destination.endpoint: http://otel.ehos-ingress.svc:4318
+    template: templates/telemetry-collector.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "must not be a Service in ehos-ingress"
+
   - it: refuses a destination Service in an environment's namespace
     set:
       telemetry.destination.endpoint: http://otel.ehos-env-production.svc:4318

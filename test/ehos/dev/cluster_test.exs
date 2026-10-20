@@ -111,7 +111,10 @@ defmodule Ehos.Dev.ClusterTest do
       assert [
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "create", "--config", "deploy/k3d/ehos.yaml"]},
-               # D-117: refused where k3s's bundled Traefik is installed.
+               # D-117: refused where k3s's bundled Traefik is installed, said for the local
+               # cluster, then by the prerequisites themselves.
+               {"kubectl",
+                ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
                {"helm", ["list", "--namespace", "cnpg-system" | _]},
@@ -145,6 +148,8 @@ defmodule Ehos.Dev.ClusterTest do
                {"kubectl", ["--context", "k3d-ehos", "rollout", "status" | _coredns]},
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
+               {"kubectl",
+                ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
                {"git", ["rev-parse", "HEAD"]},
                {"git", ["status", "--porcelain", "--untracked-files=all"]},
                {"docker",
@@ -455,6 +460,29 @@ defmodule Ehos.Dev.ClusterTest do
 
       refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1))
     end
+
+    test "refuses one created before EHOS installed its own Traefik, and says how to make it again",
+         %{tmp_dir: dir} do
+      calls = record_calls(exists: true, bundled_traefik: true)
+
+      assert {:error, message} = up(ca_file: Path.join(dir, "ca.crt"))
+      assert message =~ "runs k3s's Traefik"
+      assert message =~ "`mix ehos.cluster down`, then `mix ehos.cluster up`"
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+  end
+
+  describe "deploy/1 to a cluster created before EHOS installed its own Traefik" do
+    # D-117 (#762): deployed to, its applications would admit a Traefik in ehos-ingress that is
+    # not there, while k3s's in kube-system went on serving the console.
+    test "is refused before the build, with what to do", %{tmp_dir: dir} do
+      calls = record_calls(exists: true, bundled_traefik: true)
+
+      assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+      assert message =~ "`mix ehos.cluster down`, then `mix ehos.cluster up`"
+      refute Enum.any?(calls.(), &match?({"docker", _}, &1))
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
   end
 
   describe "ca_certificate/1" do
@@ -684,6 +712,7 @@ defmodule Ehos.Dev.ClusterTest do
       stub(CommandRunnerMock, :run, fn
         "k3d", ["cluster", "get", _name, "--output", "json"] -> {k3d_description([443]), 0}
         "k3d", _args -> {"", 0}
+        "kubectl", _args -> {"", 0}
         _program, _args -> {:error, :not_found}
       end)
 
@@ -837,6 +866,7 @@ defmodule Ehos.Dev.ClusterTest do
     pull? = Keyword.get(opts, :pull_credential, false)
     published = Keyword.get(opts, :published, [443])
     build = Keyword.get(opts, :build, {"", 0})
+    bundled_traefik? = Keyword.get(opts, :bundled_traefik, false)
 
     # Commands answered the same whatever came before.
     fixed = %{
@@ -865,6 +895,17 @@ defmodule Ehos.Dev.ClusterTest do
 
         match?({"k3d", ["cluster", "get", _, "--output", "json"]}, {program, args}) ->
           {k3d_description(published), 0}
+
+        # D-117: a cluster created before EHOS installed its own Traefik runs k3s's.
+        bundled_traefik? and
+            match?(
+              {"kubectl", [_, _, "get", "crd", "helmcharts.helm.cattle.io" | _]},
+              {program, args}
+            ) ->
+          {"customresourcedefinition.apiextensions.k8s.io/helmcharts.helm.cattle.io\n", 0}
+
+        bundled_traefik? and match?({"kubectl", [_, _, "get", "helmchart" | _]}, {program, args}) ->
+          {"traefik traefik-crd", 0}
 
         Map.has_key?(fixed, {program, args}) ->
           fixed[{program, args}]

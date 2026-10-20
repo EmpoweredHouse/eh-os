@@ -104,7 +104,7 @@ What it does, in order:
 1. Creates the k3d cluster described by `deploy/k3d/ehos.yaml`: one k3s server pinned to
    `rancher/k3s:v1.36.4-k3s1`, without k3s's bundled Traefik, port 443 published for the Traefik
    the installer installs, and a registry on port 5111.
-   It checks both ports are free first. An existing cluster is kept.
+   It checks both ports are free first. An existing cluster is kept, unless it runs k3s's Traefik.
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)), pulled by the digest of its chart.
    A prerequisite already installed at its pinned version, with the same values, is left as it is.
@@ -117,8 +117,12 @@ What it does, in order:
    ([D-59](adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)). A cluster made
    before 0.3.0 needs `mix ehos.cluster up` once to get trust-manager, since `deploy` does not
    install it.
+   Then Traefik, in `ehos-ingress`, pulled by the digest of its chart, its CRDs applied from that
+   chart first
+   ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).
 4. Writes `ehos_platform`'s `priv/manifests/coredns-custom.yaml`, so that a pod asking for
-   `ehos.localhost`, or any name under it, reaches Traefik, and restarts CoreDNS to read it.
+   `ehos.localhost`, or any name under it, reaches Traefik in `ehos-ingress`, and restarts CoreDNS
+   to read it.
 5. Builds the image from the working tree, pushes it to the cluster's registry, and reads its
    digest.
 6. Writes the CA's certificate, never its key, to `_build/k3d/ca.crt`.
@@ -156,6 +160,8 @@ in the cluster gets the same file as a ConfigMap and names it to `eh_os_contract
 `cacertfile`, as one behind an internal CA does in production.
 
 A cluster created before D-45 keeps its port 8080: run `mix ehos.cluster down` once, then `up`.
+One created before EHOS installed its own Traefik runs k3s's, which `up` and `deploy` refuse: run
+`mix ehos.cluster down` once, then `up` ([#762](https://github.com/EmpoweredHouse/eh-os/issues/762)).
 One created before D-62 keeps its CA in `ehos-system` until `mix ehos.cluster up` runs once, which
 makes a new CA in cert-manager's namespace, removes the old one, and has the console's certificate
 issued again: trust the new `_build/k3d/ca.crt` in place of the old.

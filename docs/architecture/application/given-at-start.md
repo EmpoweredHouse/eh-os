@@ -45,8 +45,10 @@ workload, these can read it:
 - **the installation administrator**, with the cluster's own access, and whoever holds a backup of the
   cluster's store with its key.
 
-- **controllers that read every secret in the cluster**: the ingress controller k3s brings,
-  cert-manager and CloudNativePG's operator ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)).
+- **controllers that read every secret in the cluster**: the ingress controller (k3s's on a
+  server, EHOS's on the local cluster,
+  [#762](https://github.com/EmpoweredHouse/eh-os/issues/762)), cert-manager and CloudNativePG's
+  operator ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)).
 
 EHOS's own jobs that grant the runtime role its rights and drop an ephemeral environment's data are
 given the owner role's password.

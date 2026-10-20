@@ -462,8 +462,9 @@ environments:
   tmpSizeLimit: 512Mi
   # -- Where the ingress controller's pods run, and their TLS port, which an environment's pods may
   # reach to fetch EHOS's keys. The pods' own port, not the Service's: kube-router evaluates a rule
-  # after the Service's translation. k3s's Traefik listens on 8443, as the one the installer
-  # installs in `ehos-ingress` does (D-117), which sets this to it.
+  # after the Service's translation. Traefik listens on 8443. The installer of D-117 installs its
+  # own Traefik in `ehos-ingress` and sets this to it; the default stays k3s's Traefik in
+  # `kube-system`, for installers from before it, until a server is switched (#762).
   ingressController:
     namespace: kube-system
     podLabels:
