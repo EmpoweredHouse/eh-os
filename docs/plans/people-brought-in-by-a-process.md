@@ -138,9 +138,10 @@ eh-os-contract, then eh-os.
 - It keeps no credential beyond the call and retries nothing on its own; the sign-in's client is
   all it needs, with no configuration of its own.
 - Done when its tests in eh-os-contract run against a stand-in for EHOS built from
-  `grants-api.md`, each answer and refusal covered; and, once step 4 is merged, when ledger, the
-  application eh-os's Cluster tests sign a person in to, grants and revokes a role under a rule
-  through it against EHOS itself (`test/cluster/browser_sign_in_test.exs`). eh-os-contract's
+  `grants-api.md`, each answer and refusal covered; and when ehos-ledger's pages, which eh-os's
+  Cluster tests sign a person in to, grant and revoke through it against EHOS itself
+  (`test/cluster/browser_sign_in_test.exs`): a grant refused as `mail_required`, since that
+  EHOS sends no mail, one beyond the rule refused, and a revocation made. eh-os-contract's
   sandbox has no EHOS to call. Releasing `eh_os_contract_auth` is the user's decision, and step
   7's.
 
