@@ -72,6 +72,20 @@ defmodule Ehos.Dev.ServerCheckTest do
   end
 
   describe "run/1" do
+    # D-126: the ehosctl eh-os pins may predate ehos-tools#343 and choose Oracle for a run that
+    # names no provider, so the check refuses one before it runs anything.
+    test "refuses a run on no provider, or one it does not know, before running anything", %{
+      opts: opts
+    } do
+      for provider <- [nil, "", "oracle"] do
+        assert_raise ArgumentError, ~r/names its provider/, fn ->
+          ServerCheck.run(Keyword.put(opts, :provider, provider))
+        end
+      end
+
+      refute_received {:ehosctl, _args}
+    end
+
     test "makes the server, installs EHOS, deploys ledger and runs every check, each timed",
          %{opts: opts, dir: dir} do
       assert {:ok, steps} = ServerCheck.run(opts)
@@ -590,7 +604,9 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert summary =~ "| Server made from nothing (`ehosctl server up`) | passed | 1 min 0 s |"
 
-      upgraded = ServerCheck.summary(steps, version: "0.5.0", upgrade_to: "0.6.0")
+      upgraded =
+        ServerCheck.summary(steps, version: "0.5.0", upgrade_to: "0.6.0", provider: "oci")
+
       assert upgraded =~ "EHOS `0.5.0`, upgraded to `0.6.0`, on `oci`"
       assert summary =~ "**From nothing to the application serving: 5.0 min**, against 23.4 min"
     end
