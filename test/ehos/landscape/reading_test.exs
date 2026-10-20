@@ -3,7 +3,9 @@ defmodule Ehos.Landscape.ReadingTest do
   # application's latest active deployment there, for what the reader may see, with what the
   # picture leaves out said beside it, and nothing kept. What a deployment keeps is
   # Ehos.Landscape.KeepingTest's.
-  use Ehos.DataCase, async: true
+  # #768: it makes many applications, ledger and taxvision among them, which other async tests
+  # make too, and making one name at once deadlocks now and then; run alone, it adds to nobody's.
+  use Ehos.DataCase, async: false
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -12,8 +14,10 @@ defmodule Ehos.Landscape.ReadingTest do
   import Mox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Landscape
   alias Ehos.Landscape.Document
 
@@ -103,7 +107,7 @@ defmodule Ehos.Landscape.ReadingTest do
 
     test "keeps nothing it joined, and records nothing", c do
       active(c, "ledger", [ledger_graph()])
-      tables = fn -> Repo.aggregate(Ehos.Audit.Event, :count) end
+      tables = fn -> Repo.aggregate(Event, :count) end
       before = tables.()
 
       assert Landscape.of_environment(c.admin, c.target) ==
@@ -186,11 +190,11 @@ defmodule Ehos.Landscape.ReadingTest do
       # taxvision's deployment there was made before the environment became ledger's own, as an
       # ephemeral one made from a template is.
       {:ok, template} =
-        Ehos.Environments.Templates.create(c.admin, %{
+        Templates.create(c.admin, %{
           "name" => "sandbox-#{System.unique_integer([:positive])}"
         })
 
-      Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^c.target.id),
+      Repo.update_all(from(e in Environment, where: e.id == ^c.target.id),
         set: [
           application_id: ledger.application_id,
           template_id: template.id,

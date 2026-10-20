@@ -1,7 +1,9 @@
 defmodule EhosWeb.LandscapeControllerTest do
   # D-123, #791: GET /api/v1/environments/:name/landscape answers an environment's landscape for
   # what the caller may see there, as Ehos.Landscape.of_environment/2 reads it.
-  use EhosWeb.ConnCase, async: true
+  # #768: it makes many applications, ledger and taxvision among them, which other async tests
+  # make too, and making one name at once deadlocks now and then; run alone, it adds to nobody's.
+  use EhosWeb.ConnCase, async: false
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -11,9 +13,13 @@ defmodule EhosWeb.LandscapeControllerTest do
   import Mox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Repo
 
   @moduletag evidence: "D-123"
@@ -92,7 +98,7 @@ defmodule EhosWeb.LandscapeControllerTest do
 
     refused =
       Repo.all(
-        from e in Ehos.Audit.Event,
+        from e in Event,
           where: e.action == "deployment.read" and e.outcome == :refused,
           select: e.details["environment"]
       )
@@ -103,16 +109,16 @@ defmodule EhosWeb.LandscapeControllerTest do
   # #791's review: a reader bound on one application tells another's ephemeral environment from a
   # name that is none no better than a stranger does.
   test "is 403 alike, to a reader bound on one application, for another's ephemeral one", c do
-    ledger = Repo.one!(from a in Ehos.Applications.Application, where: a.name == "ledger")
+    ledger = Repo.one!(from a in Application, where: a.name == "ledger")
 
     {:ok, template} =
-      Ehos.Environments.Templates.create(Scope.for_person(c.administrator), %{
+      Templates.create(Scope.for_person(c.administrator), %{
         "name" => "sandbox-#{System.unique_integer([:positive])}"
       })
 
     theirs = environment_fixture()
 
-    Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^theirs.id),
+    Repo.update_all(from(e in Environment, where: e.id == ^theirs.id),
       set: [
         application_id: ledger.id,
         template_id: template.id,
@@ -121,7 +127,7 @@ defmodule EhosWeb.LandscapeControllerTest do
     )
 
     {:ok, other, :created} =
-      Ehos.Applications.submit_manifest(
+      Applications.submit_manifest(
         Scope.for_person(c.administrator),
         @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2("other") |> Jason.encode!()
       )
