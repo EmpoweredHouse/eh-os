@@ -209,7 +209,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     {:ok, view, _html} = build_conn() |> log_in_person(c.owner) |> live(review)
 
-    for value <- ["false", ""] do
+    for value <- ["false", "", "1"] do
       render_patch(view, review <> "&refuse=#{value}")
       assert_patch(view, review)
       refute has_element?(view, "#refuse-form")
@@ -255,6 +255,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id, refuse: true]}")
 
     assert has_element?(view, "#refuse-form")
+
     render_click(view, "approve", %{"id" => promotion.id})
 
     assert %Promotion{state: :approved} = Repo.reload!(promotion)

@@ -615,17 +615,21 @@ defmodule EhosWeb.PromotionsLive do
       end
 
     socket
-    |> left_refusal(id)
+    |> left_refusal(id, review)
     |> assign(review: review, reason_form: reason_form(), replacing: nil, refusing?: false)
     |> load()
   end
 
   # #711: a decision that lands while the refusal's form is open closes it, and its address with
-  # it; the review just read is not read again by the patch.
-  defp left_refusal(%{assigns: %{refusing?: true, application: application}} = socket, id),
-    do: socket |> assign(:review_read, id) |> push_patch(to: review_path(application, id))
+  # it; the review just read is not read again by the patch, and one that could not be read is,
+  # to say so.
+  defp left_refusal(%{assigns: %{refusing?: true, application: application}} = socket, id, review) do
+    socket
+    |> assign(:review_read, if(review, do: id))
+    |> push_patch(to: review_path(application, id))
+  end
 
-  defp left_refusal(socket, _id), do: socket
+  defp left_refusal(socket, _id, _review), do: socket
 
   # The promotion of the candidate waiting there, which its row links instead of a new request.
   defp waiting_for(overview, candidate_id, environment_id) do

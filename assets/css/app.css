@@ -40,19 +40,21 @@
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
-/* A form in a row with its action (docs/DESIGN.md): the action sits level with the fields. Such a
-   form tells a refusal in a flash or a notice, never under a field, whose error would lift the
-   button with it. A utility, so one beside it on the form (gap-2) still applies; its fieldset rule
-   is more specific than the design system's .fieldset and a field's own margin. */
 /* The console's focus ring for a control drawn without the browser's outline: a summary, a bare
-   button. The canvas, then the accent, so it shows on any surface (#711). */
+   button. The canvas, then the accent, so it shows on any surface (#711). The outline stays,
+   transparent, for forced colours, where a shadow is not drawn and the outline is. */
 @utility focus-ring {
   &:focus-visible {
-    outline: none;
+    outline: 2px solid transparent;
+    outline-offset: 2px;
     box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent-ink);
   }
 }
 
+/* A form in a row with its action (docs/DESIGN.md): the action sits level with the fields. Such a
+   form tells a refusal in a flash or a notice, never under a field, whose error would lift the
+   button with it. A utility, so one beside it on the form (gap-2) still applies; its fieldset rule
+   is more specific than the design system's .fieldset and a field's own margin. */
 @utility form-row {
   display: flex;
   flex-wrap: wrap;
