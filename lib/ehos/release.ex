@@ -83,7 +83,7 @@ defmodule Ehos.Release do
 
   @doc """
   Records the version of EHOS that runs, and the commit it was built from, as installed now, unless
-  it is what was installed last (`Ehos.Installation.record_installed/0`), and says which.
+  they were recorded before (`Ehos.Installation.record_installed/0`), and says which.
   """
   @spec record_installed() :: :ok
   def record_installed do
