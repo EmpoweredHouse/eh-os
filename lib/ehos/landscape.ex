@@ -37,22 +37,27 @@ defmodule Ehos.Landscape do
   it by its place, or why the set is.
   """
   @spec read(String.t(), term()) :: {:ok, set()} | {:error, [String.t(), ...]}
-  def read(_application, documents) when not is_list(documents),
-    do: {:error, ["the graph documents must be a list of each one's bytes"]}
-
-  def read(_application, documents) when length(documents) > @max_documents,
-    do:
-      {:error,
-       [
-         "the deployment brings #{length(documents)} graph documents; " <>
-           "at most #{@max_documents} are accepted"
-       ]}
-
   def read(application, documents) when is_binary(application) do
-    if Enum.all?(documents, &is_binary/1),
-      do: application |> read_each(documents) |> one_for_each_domain(),
-      else: read(application, nil)
+    cond do
+      not bytes?(documents) ->
+        {:error, ["the graph documents must be a list of each one's bytes"]}
+
+      length(documents) > @max_documents ->
+        {:error,
+         [
+           "the deployment brings #{length(documents)} graph documents; " <>
+             "at most #{@max_documents} are accepted"
+         ]}
+
+      true ->
+        application |> read_each(documents) |> one_for_each_domain()
+    end
   end
+
+  # A proper list of binaries, walked without assuming it is one.
+  defp bytes?([]), do: true
+  defp bytes?([bytes | rest]) when is_binary(bytes), do: bytes?(rest)
+  defp bytes?(_other), do: false
 
   defp read_each(application, documents) do
     documents
@@ -117,8 +122,8 @@ defmodule Ehos.Landscape do
         }
       end
 
-    # Deployments of one application are decided one after another, so none of these is inserted
-    # meanwhile; one that was still keeps the document once, and is read back.
+    # Another deployment of the application, decided at the same moment, may insert one of these
+    # first: the conflict keeps the document once, and its row is read back.
     {count, _} =
       Repo.insert_all(GraphDocument, rows,
         on_conflict: :nothing,

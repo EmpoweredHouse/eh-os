@@ -91,7 +91,10 @@ defmodule Ehos.Landscape.KeepingTest do
         :telemetry.detach(handler)
       end
 
-      refute_received {^ref, "INSERT INTO \"graph_documents\"" <> _}
+      queries = received(ref)
+      # The handler saw the decision's queries, the one asking which documents it has among them.
+      assert Enum.any?(queries, &(&1 =~ ~r/^SELECT .* FROM "graph_documents"/))
+      refute Enum.any?(queries, &String.starts_with?(&1, ~s(INSERT INTO "graph_documents")))
     end
 
     # #774's review: `carried_from:` is a promotion's, never a caller's of deploy/5.
@@ -171,12 +174,17 @@ defmodule Ehos.Landscape.KeepingTest do
 
     # #774's review: what is not a list of bytes raised, and a route would answer 500.
     test "for documents that are not a list of bytes", c do
-      for documents <- [nil, "{}", [ledger_graph(), %{"schema" => "eh_os_contract.graph.v1"}]] do
+      for documents <- [
+            nil,
+            "{}",
+            [ledger_graph(), %{"schema" => "eh_os_contract.graph.v1"}],
+            [ledger_graph() | "an improper tail"]
+          ] do
         assert {:error, [reason]} = deploy(c, documents)
         assert reason =~ "bytes"
       end
 
-      assert length(refused()) == 3
+      assert length(refused()) == 4
       assert nothing_kept?()
     end
 
@@ -214,6 +222,14 @@ defmodule Ehos.Landscape.KeepingTest do
 
       assert [%Event{details: %{"refusals" => ^reasons}}] = refused()
       assert nothing_kept?()
+    end
+  end
+
+  defp received(ref) do
+    receive do
+      {^ref, query} -> [query | received(ref)]
+    after
+      0 -> []
     end
   end
 
