@@ -12,8 +12,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   downgrade refused (Stage 13's closing test). See
   `Ehos.Dev.ServerCheck`. CI's Server check workflow runs it; it runs from a workstation too.
 
-      $ mix ehos.server.check --version 0.5.0 --upgrade-to 0.6.0   # make the server and check it
-      $ mix ehos.server.check down --version 0.5.0                  # remove it, if one was made
+      $ mix ehos.server.check --version 0.5.0 --provider oci --upgrade-to 0.6.0  # make and check
+      $ mix ehos.server.check down --version 0.5.0                               # remove it
 
   The server stays after the checks, whatever they found, until `down`, which asks nothing and
   succeeds when nothing was made: run it after every check.
@@ -43,8 +43,10 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     * `--ssh-key` — the key to log in with, `~/.ssh/ehos_<name>` unless given; made when missing.
     * `--summary` — a file the run's Markdown summary is appended to. Unless given,
       `GITHUB_STEP_SUMMARY` when set, as in a GitHub Actions job.
-    * `--provider`, `--region`, `--aws-profile`, `--gcp-project`, `--ssh-from`,
-      `--availability-domain` — as for `ehosctl server up`.
+    * `--provider` — the cloud the server is made in, `oci`, `aws` or `gcp`: required for a run,
+      since `ehosctl server up` chooses none (ehos-tools#343).
+    * `--region`, `--aws-profile`, `--gcp-project`, `--ssh-from`, `--availability-domain` — as
+      for `ehosctl server up`.
   """
 
   use Mix.Task
@@ -68,7 +70,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     summary: :string
   ]
 
-  @usage "Usage: mix ehos.server.check --version V [--upgrade-to W] | mix ehos.server.check down"
+  @usage "Usage: mix ehos.server.check --version V --provider oci|aws|gcp [--upgrade-to W] | " <>
+           "mix ehos.server.check down"
 
   @impl Mix.Task
   def run(args) do
@@ -104,7 +107,14 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   # What can be refused without the network or a binary is refused first.
   defp check_command(["down"], _opts), do: :ok
 
-  defp check_command([], opts), do: if(opts[:version], do: :ok, else: Mix.raise(@usage))
+  # The provider is checked here, not left to `ehosctl`: the pinned release may predate
+  # ehos-tools#343 and still choose Oracle for a run that names none, or an empty one.
+  defp check_command([], opts) do
+    if opts[:version] && opts[:provider] in ServerCheck.providers(),
+      do: :ok,
+      else: Mix.raise(@usage)
+  end
+
   defp check_command(_other, _opts), do: Mix.raise(@usage)
 
   # The pinned release's binary, in this checkout's `_build`, checked by its SHA-256: the one

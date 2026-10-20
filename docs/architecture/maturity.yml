@@ -48,7 +48,7 @@ concepts:
     title: Installation and upgrade
     badge: built
     interim: true
-    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124]
+    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126]
     stages: [10, 13]
   ehosctl-planes:
     area: platform
