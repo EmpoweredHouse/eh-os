@@ -18,7 +18,8 @@ with the security follow-ups it belongs to.
 | 4 · Traefik reads only its two namespaces | ☐ | — |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
-**Current:** step 2 is started (#762): EHOS's own Traefik in `ehos-ingress`, mostly in ehos-tools.
+**Current:** step 2 is under way (#762): EHOS's own Traefik in `ehos-ingress`, mostly in
+ehos-tools. From its merge until step 5, `ehosctl` is not released.
 
 ## Context
 
@@ -64,8 +65,8 @@ eh-os, with a small ehos-tools part.
 
 ### 2 · EHOS installs its own Traefik, in `ehos-ingress`
 
-ehos-tools mostly; eh-os for the local cluster, the server's k3s configuration and the chart's
-values. For clusters made from now on; switching a server that runs k3s's bundled Traefik is step 5.
+ehos-tools mostly; eh-os for the local cluster. For clusters made from now on; a server is switched
+in step 5, and until then no `ehosctl` carrying this step is released (#762).
 
 - `EhosPlatform.Install.prerequisites/1` installs Traefik from its OCI chart, pinned by digest as
   cert-manager and CloudNativePG are, into `ehos-ingress`, with its CRDs. It still reads every
@@ -74,18 +75,17 @@ values. For clusters made from now on; switching a server that runs k3s's bundle
   the entrypoints k3s's has (`web`, `websecure` on 8443), keeps clients' addresses itself
   (`externalTrafficPolicy: Local`, which replaces the `HelmChartConfig` of ehos-tools#324), and
   turns its dashboard and API off.
-- k3s's bundled Traefik is not installed: `disable: [traefik]` in
-  `deploy/tofu/cloud-init/k3s.yaml.tftpl`, `--disable=traefik` among k3d's server arguments in
-  `deploy/k3d/ehos.yaml`; with it go the `helm-traefik` and `helm-traefik-crd` bindings to
-  `cluster-admin`. On a cluster where k3s's Traefik still runs, the installer stops and says so,
-  rather than installing a second one beside it, until step 5 switches it.
-- The name rewrite (`coredns-custom.yaml`) points at `traefik.ehos-ingress`; the chart's
-  `environments.ingressController.namespace` becomes `ehos-ingress`, which the installer also sets,
-  so an older chart installed by it (CI's Cluster job starts from the newest release) lets the
-  applications' traffic in.
-- Done when CI's Cluster job, on a k3d cluster with no bundled Traefik, serves the console and an
-  application through the new Traefik and every test passes; `kubectl get clusterrolebindings` has
-  no `helm-traefik`; and `mix ehos.tofu.check` passes with the server's k3s configuration changed.
+- On a cluster where k3s's Traefik still runs, the installer stops and says so, rather than
+  installing a second one beside it.
+- The name rewrite (`coredns-custom.yaml`) points at `traefik.ehos-ingress`, and the installer sets
+  the chart's `environments.ingressController.namespace` to `ehos-ingress`, so an older chart
+  installed by it (CI's Cluster job starts from the newest release) lets the applications' traffic
+  in.
+- The local cluster is made without k3s's Traefik: `--disable=traefik` among k3d's server arguments
+  in `deploy/k3d/ehos.yaml`, and with it go the `helm-traefik` and `helm-traefik-crd` bindings to
+  `cluster-admin`.
+- Done when CI's Cluster job serves the console and an application through the new Traefik and
+  every test passes, and `kubectl get clusterrolebindings` on that cluster has no `helm-traefik`.
 
 ### 3 · Applications' addresses in `ehos-addresses`
 
@@ -121,6 +121,11 @@ ehos-tools and eh-os.
 - The installer switches a server that runs k3s's bundled Traefik: it edits
   `/etc/rancher/k3s/config.yaml` over SSH and restarts k3s, which removes the bundled Traefik, its
   CRDs and its `helm-traefik` bindings, then installs EHOS's Traefik (step 2).
+- A server is made without it: `disable: [traefik]` in `deploy/tofu/cloud-init/k3s.yaml.tftpl`; and
+  the chart's `environments.ingressController.namespace` defaults to `ehos-ingress`. Both wait for
+  this step, so an `ehosctl` from before step 2 still makes and upgrades a server with an eh-os
+  released meanwhile (#762).
+- Then `ehosctl` is released again.
 - `upgrade_test.exs` upgrades an installation made before step 1 to the release that carries step
   4; the addresses are down for minutes, as D-117 says, and come back with their certificates.
 - The architecture's pages (`certificates.md`, `reachability.md`, the trust boundary, the seams,
