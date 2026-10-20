@@ -307,7 +307,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute has_element?(view, "#refuse-form")
 
     # #758: each decision says what follows from it, beside the buttons.
-    assert has_element?(view, "#approve-explained", "deploys this image")
+    assert has_element?(view, "#approve-explained", "starts deploying this image")
     assert has_element?(view, "#refuse-explained", "with a reason")
     view |> element("#refuse-promotion") |> render_click()
 

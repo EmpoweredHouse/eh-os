@@ -447,8 +447,8 @@ defmodule EhosWeb.PromotionsLive do
         class="list-disc space-y-1 pl-5 text-sm"
       >
         <li :if={@review.approvable?} id="approve-explained">
-          Approving deploys this image to {@review.promotion.environment.name} now, in place of
-          what runs there.
+          Approving starts deploying this image to {@review.promotion.environment.name}; it
+          replaces what runs there once it is up, as the deployment's state says.
         </li>
         <li :if={@review.approve?} id="refuse-explained">
           Refusing is an approver's decision, the process owner's or an administrator's, that this version does not go to {@review.promotion.environment.name}, with a reason everyone who reads the promotion sees. The candidate keeps running where it is.

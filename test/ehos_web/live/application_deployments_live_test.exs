@@ -98,7 +98,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     # #758: one way there, said where what runs is shown; the application's link is above the tabs.
     refute has_element?(view, "#promote")
-    assert has_element?(view, "#in-force-explained", "only by promotion")
+    assert has_element?(view, "#in-force-explained", "A new image reaches it only by promotion")
+    assert has_element?(view, "#in-force-explained", "without deploying")
     assert has_element?(view, "#production-promotions[href='/applications/ledger/promotions']")
     assert has_element?(view, "#application-links #application-promotions")
     refute has_element?(view, "#deployments #application-promotions")

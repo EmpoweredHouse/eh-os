@@ -362,7 +362,7 @@ defmodule EhosWeb.ApplicationLive do
         </span>
         <%= if @environment.type == :production do %>
           <%!-- D-105: production is reached only by promoting a candidate. --%>
-          A new version reaches it only by promotion: deployed to an ephemeral environment first,
+          A new image reaches it only by promotion: deployed to an ephemeral environment first,
           then approved on the
           <.link
             id="production-promotions"
@@ -371,7 +371,8 @@ defmodule EhosWeb.ApplicationLive do
           >
             candidates and promotions
           </.link>
-          page.
+          page. Which version of its roles applies there can also be changed on the Versions tab,
+          without deploying.
         <% end %>
       </p>
 
