@@ -137,6 +137,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | github_account.claim | `POST /api/v1/me/github-accounts` |
 | github_account.confirm | `POST /api/v1/github-accounts/:id/confirm` |
 | github_account.remove | `DELETE /api/v1/me/github-accounts/:id`, or `DELETE /api/v1/github-accounts/:id` by a people manager |
+| installation.four_eyes | None: the governance plane's server records it as it starts when the chart changed four eyes ([#749](https://github.com/EmpoweredHouse/eh-os/issues/749)); `GET /api/v1/installation` reads it |
 | installation.read | `GET /api/v1/installation` |
 | manifest.activate | `POST /api/v1/applications/:name/versions/:digest/activate` |
 | manifest.read | `GET /api/v1/applications/:name/versions` |

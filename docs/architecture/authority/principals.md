@@ -61,7 +61,9 @@ An **agent** is a principal a person owns, bound roles as a person is
 ([D-07](../../ADR.md#d-07)). Its rule is that it never gains beyond its owner
 ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). EHOS checks this twice:
 
-- **when a role is bound to it**, which is refused if the role grants what the owner does not hold;
+- **when a role is bound to it**, which is refused if the role grants what the owner does not hold,
+  and refused as no one while its owner is disabled
+  ([#726](https://github.com/EmpoweredHouse/eh-os/issues/726));
 - **whenever its authority is asked**, so that what the owner loses later, the agent loses with it,
   and an agent of a disabled owner holds nothing. Its role binding stays, marked as beyond its
   owner.

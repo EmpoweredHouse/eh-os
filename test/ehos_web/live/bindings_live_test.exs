@@ -619,6 +619,23 @@ defmodule EhosWeb.BindingsLiveTest do
              c.conn |> log_in_person(c.administrator) |> live(~p"/bindings/#{grace.id}")
   end
 
+  # #726: an agent whose owner is disabled holds nothing either, and is not offered.
+  test "an agent of a disabled owner is not offered, nor bound its own page's form", c do
+    owner = person_fixture()
+    {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
+
+    view = open_form(c.conn, c.administrator)
+    assert has_element?(view, ~s(#binding_principal_id option[value="#{agent.id}"]))
+
+    {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(c.administrator), owner)
+
+    view = open_form(c.conn, c.administrator)
+    refute has_element?(view, ~s(#binding_principal_id option[value="#{agent.id}"]))
+
+    assert {:error, {:live_redirect, %{to: "/bindings"}}} =
+             c.conn |> log_in_person(c.administrator) |> live(~p"/bindings/#{agent.id}?new")
+  end
+
   test "a role they hold there already is shown bound, not offered", c do
     grace = person_fixture()
     bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})

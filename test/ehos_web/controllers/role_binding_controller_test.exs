@@ -96,6 +96,27 @@ defmodule EhosWeb.RoleBindingControllerTest do
       assert List.last(principals)["kind"] == "agent"
     end
 
+    # #726: nor an agent whose owner is disabled, and binding it is refused as naming no one.
+    test "lists no agent of a disabled owner, and binding one names no one", c do
+      {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(c.ada), "month-closer")
+      {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(c.administrator), c.ada)
+
+      assert %{"principals" => principals} =
+               c.conn
+               |> as(c.administrator)
+               |> get(~p"/api/v1/role-bindings/principals")
+               |> json_response(200)
+
+      refute Enum.any?(principals, &(&1["id"] in [c.ada.id, agent.id]))
+
+      body = %{principal: agent.id, role: "ehos.people_reader"}
+
+      assert %{"error" => "not_found"} =
+               c.conn |> bind(c.administrator, body) |> json_response(404)
+
+      refute Repo.get_by(RoleBinding, principal_id: agent.id)
+    end
+
     test "refuses someone who manages no binding, recorded, as the page does", c do
       for path <- [~p"/api/v1/role-bindings", ~p"/api/v1/role-bindings/principals"] do
         assert %{"error" => "forbidden", "message" => message} =
