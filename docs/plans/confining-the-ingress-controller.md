@@ -12,13 +12,14 @@ with the security follow-ups it belongs to.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · The governance plane ends the console's TLS itself | ◐ built and reviewed on `security/579-console-tls`; waits for `ehos_platform` 0.5.0 (EmpoweredHouse/ehos-tools#325) to pin | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325 |
+| 1 · The governance plane ends the console's TLS itself | ☑ merged 2026-10-20 | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [#724](https://github.com/EmpoweredHouse/eh-os/pull/724); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325, EmpoweredHouse/ehos-tools#333, EmpoweredHouse/ehos-tools#336, EmpoweredHouse/ehos-tools#340 (`ehos_platform` 0.5.3) |
 | 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☐ | — |
 | 3 · Applications' addresses in `ehos-addresses` | ☐ | — |
 | 4 · Traefik reads only its two namespaces | ☐ | — |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
-**Current:** step 1 is built; its pull request opens once `ehos_platform` 0.5.0 is tagged and pinned.
+**Current:** step 1 is merged; step 2, EHOS's own Traefik in `ehos-ingress`, is next, mostly in
+ehos-tools.
 
 ## Context
 
