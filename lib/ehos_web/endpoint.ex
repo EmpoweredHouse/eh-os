@@ -23,8 +23,8 @@ defmodule EhosWeb.Endpoint do
     ],
     longpoll: [connect_info: [session: {__MODULE__, :session_options, []}]]
 
-  # Before anything is served: over plain HTTP a request is only redirected, when TLS ends at the
-  # Ingress.
+  # Before anything is served: over plain HTTP a request is only redirected, when the governance
+  # plane ends the console's TLS itself (D-117).
   plug EhosWeb.Plugs.ForceSSL
 
   # Serve at "/" the static files from "priv/static" directory.

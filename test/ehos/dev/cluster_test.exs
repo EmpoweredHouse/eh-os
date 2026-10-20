@@ -26,7 +26,9 @@ defmodule Ehos.Dev.ClusterTest do
   @commit String.duplicate("c0ffee12", 5)
   # A test CA, its certificate only, whose name constraints exclude every IP address, as the
   # cluster's CA's do (EhosPlatform.Install renews one that does not).
-  @ca_pem File.read!("test/support/fixtures/certificates/ca-excluding-ip.pem")
+  # A CA as the installer leaves it for this cluster: permitting ehos.localhost alone, and no IP
+  # address, which ehos_platform 0.5.0 checks before it goes on.
+  @ca_pem File.read!("test/support/fixtures/certificates/ca-ehos-localhost.pem")
   @cert_manager "oci://quay.io/jetstack/charts/cert-manager@sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610"
   @trust_manager "oci://quay.io/jetstack/charts/trust-manager@sha256:ef4540d4c3b7eb8cd498e3420aa5171ccc7434b7fa5e3168f1218d22906dbecb"
   @cnpg "oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg@sha256:3245fa051bb21d0dd9246272f57a2760b4234817a164a3167d2a1e7fb9f63fd9"
@@ -115,6 +117,10 @@ defmodule Ehos.Dev.ClusterTest do
                {"helm", ["list", "--namespace", "cert-manager" | _]},
                {"helm",
                 ["upgrade", "--install", "trust-manager", @trust_manager | trust_manager]},
+               # D-117: k3s's Traefik keeps clients' addresses, where it is k3s's.
+               {"kubectl",
+                ["--context", "k3d-ehos", "get", "crd", "helmchartconfigs.helm.cattle.io" | _]},
+               {"kubectl", ["--context", "k3d-ehos", "get", "helmchartconfig", "traefik" | _]},
                {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _before]},
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", local_ca]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_ca]},
@@ -145,6 +151,9 @@ defmodule Ehos.Dev.ClusterTest do
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "secret", "ehos-pull-credential" | _pull]},
                {"helm", ["package", chart, "--destination", _dir]},
+               # D-117: a console Certificate cert-manager made for the Ingress is handed over.
+               {"kubectl",
+                ["--context", "k3d-ehos", "get", "certificate", "ehos-governance-tls" | _]},
                {"helm", ["upgrade", "--install", "ehos", "/tmp/x/ehos-0.1.0.tgz" | ehos]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_tls]}
              ] = calls.()

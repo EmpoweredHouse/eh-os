@@ -2,9 +2,10 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
   # Stage 5's closing test, with first_deployment_test.exs: EHOS configures the path and is not on
   # it (P-7, FM-11). The first client application, `ehos-ledger`, deployed by EHOS by digest, keeps
   # serving and deciding at its address with the credentials EHOS issued before, while the
-  # governance plane is stopped; the operator keeps what it made as decided; and EHOS's address
-  # answers 503 with the chart's page for when EHOS is unavailable, so nothing can be deployed,
-  # granted or created.
+  # governance plane is stopped; the operator keeps what it made as decided; and a connection to
+  # EHOS's address fails, so nothing can be deployed, granted or created. Since the governance
+  # plane ends the console's TLS itself (D-117), nothing else can answer for its address over TLS:
+  # no page says EHOS is unavailable, and every client sees a connection that does not open.
   #
   # Before the tests, EHOS deploys ledger again and issues two credentials (Ehos.FirstDeployment),
   # then its governance plane is scaled to zero and stays there until every test here has run, as
@@ -48,78 +49,26 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
     context
   end
 
-  # P-7: deploying, granting and creating environments are refused with a clear message. The
-  # console's paths answer with the page, and those programs call with the same as JSON, in the
-  # API's own error shape. Traefik may take a moment to see the governance plane's endpoints gone,
-  # and the page's back after unavailable_page_test.exs, answering its own 503 meanwhile.
+  # P-7 (D-117): deploying, granting and creating environments are refused, as a connection to
+  # EHOS's address that does not open. Traefik passes the console's address through to the
+  # governance plane, which has no pod: the handshake is closed, or answered with Traefik's own
+  # certificate, which no client trusts for EHOS's name; it is never served by anything else.
+  # Traefik may take a moment to see the governance plane's endpoints gone.
   @tag evidence: "P-7"
-  test "EHOS's address answers 503 with a page saying EHOS is unavailable and running applications keep serving" do
-    page =
-      await("EHOS's address did not answer 503 with the page", 30, fn ->
-        case request("/", retry: false) do
-          {:ok, %Req.Response{status: 503} = response} ->
-            match?(["text/html" <> _], Req.Response.get_header(response, "content-type")) &&
-              response
+  test "a connection to EHOS's address fails, for the console's pages and the paths programs call" do
+    await("EHOS's address still answered", 30, fn ->
+      match?({:error, %Req.TransportError{}}, request("/", retry: false))
+    end)
 
-          _other ->
-            nil
-        end
-      end)
-
-    assert ["text/html" <> _] = Req.Response.get_header(page, "content-type")
-    assert ["no-store"] = Req.Response.get_header(page, "cache-control")
-    assert ["nosniff"] = Req.Response.get_header(page, "x-content-type-options")
-    assert ["default-src 'none';" <> _] = Req.Response.get_header(page, "content-security-policy")
-
-    document = LazyHTML.from_document(page.body)
-    assert document |> LazyHTML.query("main#ehos-unavailable") |> Enum.count() == 1
-    text = LazyHTML.text(document)
-    assert text =~ "EHOS is unavailable"
-    assert text =~ "Running applications keep serving"
-    assert text =~ "Deploying, granting roles and creating environments wait until EHOS returns"
-
-    # The console's pages, a deployment through the API, EHOS's keys, and the schemas it publishes.
-    for {method, path, type} <- [
-          {:get, "/environments", "text/html"},
-          {:post, "/api/v1/deployments?environment=#{environment()}", "application/json"},
-          {:get, "/.well-known/jwks.json", "application/json"},
-          {:get, "/schemas/ehos.yaml/v1.json", "application/json"},
-          # #127: sign-in's endpoints a client's server calls; the two a browser opens are pages.
-          {:post, "/oauth/token", "application/json"},
-          {:get, "/oauth/userinfo", "application/json"},
-          {:post, "/oauth/userinfo", "application/json"},
-          {:get, "/oauth/authorize", "text/html"},
-          {:get, "/oauth/end_session", "text/html"}
+    for {method, path} <- [
+          {:get, "/environments"},
+          {:post, "/api/v1/deployments?environment=#{environment()}"},
+          {:get, "/.well-known/jwks.json"},
+          {:post, "/oauth/token"}
         ] do
-      {:ok, response} = request(path, method: method, body: "{}", retry: false)
-      assert response.status == 503, "#{method} #{path}: #{response.status}"
-      assert [^type <> _] = Req.Response.get_header(response, "content-type")
-    end
-
-    {:ok, api} = request("/api/v1/deployments", method: :post, body: "{}", retry: false)
-    assert %{"errors" => %{"detail" => "EHOS is unavailable." <> _}} = api.body
-
-    {:ok, token} = request("/oauth/token", method: :post, body: "{}", retry: false)
-    assert %{"error" => "temporarily_unavailable"} = token.body
-  end
-
-  # Traefik fetches the page with the original request's headers, which nginx would answer with
-  # part of the page, or none, on a 200: it answers 503, so the whole page, whatever they ask.
-  @tag evidence: "P-7"
-  test "a conditional or partial request gets the whole page all the same" do
-    for {name, value} <- [
-          {"if-none-match", "*"},
-          {"if-match", ~s("x")},
-          {"if-unmodified-since", "Thu, 01 Jan 1970 00:00:00 GMT"},
-          {"range", "bytes=0-3"}
-        ] do
-      {:ok, api} = request("/api/v1/deployments", headers: [{name, value}], retry: false)
-      assert api.status == 503, "#{name}: #{api.status}"
-      assert %{"errors" => %{"detail" => "EHOS is unavailable." <> _}} = api.body
-
-      {:ok, page} = request("/", headers: [{name, value}], retry: false)
-      assert page.status == 503, "#{name}: #{page.status}"
-      assert page.body =~ "EHOS is unavailable"
+      assert {:error, %Req.TransportError{}} =
+               request(path, method: method, body: "{}", retry: false),
+             "#{method} #{path} was answered"
     end
   end
 

@@ -12,13 +12,14 @@ with the security follow-ups it belongs to.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · The governance plane ends the console's TLS itself | ◐ built and reviewed on `security/579-console-tls`; waits for `ehos_platform` 0.5.0 (EmpoweredHouse/ehos-tools#325) to pin | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325 |
+| 1 · The governance plane ends the console's TLS itself | ☑ merged 2026-10-20 | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [#724](https://github.com/EmpoweredHouse/eh-os/pull/724); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325, EmpoweredHouse/ehos-tools#333, EmpoweredHouse/ehos-tools#336, EmpoweredHouse/ehos-tools#340 (`ehos_platform` 0.5.3) |
 | 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☐ | — |
 | 3 · Applications' addresses in `ehos-addresses` | ☐ | — |
 | 4 · Traefik reads only its two namespaces | ☐ | — |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
-**Current:** step 1 is built; its pull request opens once `ehos_platform` 0.5.0 is tagged and pinned.
+**Current:** step 1 is merged; step 2, EHOS's own Traefik in `ehos-ingress`, is next, mostly in
+ehos-tools.
 
 ## Context
 
@@ -50,7 +51,10 @@ eh-os, with a small ehos-tools part.
   of the Ingress annotation; the Secret keeps its name, `ehos-governance-tls`, which the installer
   waits for.
 - The console's Ingresses give way to a Traefik `IngressRouteTCP` that passes its host through by
-  SNI to the governance plane's TLS port, with a limit on connections per client. On the bundled
+  SNI to the governance plane's TLS port, with a PROXY protocol v2 header naming each client, by
+  which the governance plane holds each client to its share of connections and bounds its
+  handshake (D-117's correction); the installer has k3s's Traefik keep clients' addresses
+  (`externalTrafficPolicy: Local`, ehos-tools#324). On the bundled
   Traefik, which still reads every namespace, the route lives in `ehos-system`.
 - The page for when EHOS is unavailable goes, since nothing can answer for the console's address
   over TLS but the governance plane: `unavailable.yaml`, its values and tests. P-7's wording, the

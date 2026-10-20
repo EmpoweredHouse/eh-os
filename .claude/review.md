@@ -78,8 +78,10 @@ Look for these on purpose; each one has already happened here.
 **TLS and the console's address**
 
 - TLS on the Ingress does not close plain HTTP: Traefik serves an Ingress on port 80 as well.
-  A redirect to HTTPS is safe only where TLS ends at EHOS's own Ingress; behind a proxy that ends
-  TLS in front of it, the Ingress sees HTTP and the redirect loops (`EhosWeb.Plugs.ForceSSL`).
+  The console's redirect to HTTPS follows the listener a request came in on, never
+  `X-Forwarded-Proto`, which a client writes, since the governance plane ends the console's TLS
+  itself (D-117); behind a proxy that ends TLS in front, every request arrives over HTTP and a
+  redirect would loop, so it is off there (`EhosWeb.Plugs.ForceSSL`).
 - A redirect goes to the console's configured host, never the `Host` a request names.
 - A session cookie on an HTTPS address is `Secure`, and sockets, which Phoenix dispatches before
   any plug, are protected by an exact `check_origin`.

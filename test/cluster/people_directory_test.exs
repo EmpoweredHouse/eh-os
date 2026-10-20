@@ -152,14 +152,19 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   defp status({:ok, %Req.Response{status: status}}), do: status
   defp status({:error, exception}), do: {:error, exception.__struct__}
 
-  # A gateway's error is asked again, with a new assertion, since an assertion is used once: just
-  # after the governance plane comes back, Traefik answers 503 for a moment.
+  # A gateway's error or a failed connection is asked again, with a new assertion, since an
+  # assertion is used once: just after the governance plane comes back, Traefik answers 503 for a
+  # moment, or, for the console's address it passes through (D-117), the connection fails.
   defp credential(key, tries \\ 10) do
     case token_request(key) do
       {:ok, %Req.Response{status: 200, body: %{"access_token" => token}}} ->
         token
 
       {:ok, %Req.Response{status: gateway}} when gateway in 502..504 and tries > 1 ->
+        Process.sleep(1_000)
+        credential(key, tries - 1)
+
+      {:error, %Req.TransportError{}} when tries > 1 ->
         Process.sleep(1_000)
         credential(key, tries - 1)
 
@@ -298,19 +303,20 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
       "--timeout=2m"
     ])
 
-    # Traefik may take a moment to see the governance plane's endpoints gone.
-    await("EHOS's address did not answer 503", 30, fn ->
-      match?({:ok, %Req.Response{status: 503}}, request("/api/v1/people", retry: false))
+    # Traefik may take a moment to see the governance plane's endpoints gone. Since the governance
+    # plane ends its own TLS (D-117), nothing else answers for its address meanwhile.
+    await("EHOS's address still answered", 30, fn ->
+      match?({:error, _}, request("/api/v1/people", retry: false))
     end)
 
-    assert status(token_request(key)) == 503
+    assert status(token_request(key)) == {:error, Req.TransportError}
 
     assert status(
              request("/api/v1/people",
                headers: [{"authorization", "Bearer #{token}"}],
                retry: false
              )
-           ) == 503
+           ) == {:error, Req.TransportError}
 
     # The application itself keeps serving and deciding at its address: a command without a
     # credential is refused by ledger, not by a gateway (P-7, FM-11).

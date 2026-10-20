@@ -48,7 +48,7 @@ concepts:
     title: Installation and upgrade
     badge: built
     interim: true
-    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124]
+    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126]
     stages: [10, 13]
   ehosctl-planes:
     area: platform
@@ -296,7 +296,7 @@ concepts:
     title: Certificates inside an installation
     badge: built
     interim: true
-    records: [D-30, D-45, D-59, D-61, D-62, D-79]
+    records: [D-30, D-45, D-59, D-61, D-62, D-79, D-117]
     stages: [5, 10]
     gaps: [G-19]
 

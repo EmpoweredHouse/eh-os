@@ -15,7 +15,8 @@ defmodule Ehos.Dev.ServerCheck do
     5. `ehos-ledger` deployed through the functions the console calls, by the script the Cluster
        job's closing test runs in the governance pod (`Ehos.FirstDeployment`);
     6. ledger serving at its address: a command recorded with a credential EHOS issued;
-    7. the governance plane down (P-7, FM-11): the console answers 503 and refuses a deployment,
+    7. the governance plane down (P-7, FM-11): a connection to the console fails, a deployment
+       through the API among them (D-117),
        ledger still decides with the credentials issued before, and the governance plane is put
        back;
     8. G-23 measured, not asserted: three pods in the environment try the governance pod
@@ -75,6 +76,8 @@ defmodule Ehos.Dev.ServerCheck do
   @governance_port 4000
 
   @default_name "check"
+  # D-126: a run names its cloud, one `ehosctl server up` takes; the workflow offers oci alone (D-85).
+  @providers ~w(oci aws gcp)
   @stage_10_minutes 23.4
 
   # The steps that, together, take a server from nothing to an application serving.
@@ -97,6 +100,10 @@ defmodule Ehos.Dev.ServerCheck do
   @spec ledger_manifest() :: Path.t()
   def ledger_manifest, do: @ledger_manifest
 
+  @doc "The providers a run may name (D-126)."
+  @spec providers() :: [String.t()]
+  def providers, do: @providers
+
   @doc "The installation a run makes unless told another: `#{@default_name}`."
   @spec default_name() :: String.t()
   def default_name, do: @default_name
@@ -115,7 +122,9 @@ defmodule Ehos.Dev.ServerCheck do
       a function that downloads it, `{:ok, path}` or `{:error, message}`, when it is needed. It
       takes `EHOS_STATE_PASSPHRASE`, `GHCR_TOKEN`, `GHCR_USERNAME` and the GitHub token that reads
       eh-os's releases from this process's environment.
-    * `ehosctl server up`'s options, passed on to it: `:provider`, `:region`, `:aws_profile`,
+    * `:provider` — `oci`, `aws` or `gcp` (required, D-126): the `ehosctl` this repository pins
+      may predate ehos-tools#343 and make a server on Oracle for a run that names none.
+    * `ehosctl server up`'s other options, passed on to it: `:region`, `:aws_profile`,
       `:gcp_project`, `:ssh_key`, `:ssh_from` and `:availability_domain`, never `--replace`.
     * `:ehosctl` — runs `ehosctl` with a list of arguments, `{:ok, output}` or `{:error,
       message}`. Defaults to running `:binary`; for tests.
@@ -131,6 +140,12 @@ defmodule Ehos.Dev.ServerCheck do
   """
   @spec run(keyword()) :: {:ok | :error, [step()]}
   def run(opts) do
+    unless opts[:provider] in @providers,
+      do:
+        raise(ArgumentError,
+          message: "a server check names its provider, one of #{Enum.join(@providers, ", ")}"
+        )
+
     steps =
       [
         {"doctor", "The platform plane's tools (`ehosctl doctor`)", &doctor/1},
@@ -553,18 +568,19 @@ defmodule Ehos.Dev.ServerCheck do
   # kubectl may merge a warning into what it prints; a pod is named `pod/<name>`.
   defp pod?(line), do: String.starts_with?(String.trim(line), "pod/")
 
-  # Traefik takes a moment to see the governance plane's endpoints gone and to route to the page.
+  # D-117: the governance plane ends the console's TLS, so with no pod of it nothing answers for its
+  # address; Traefik takes a moment to see its endpoints gone.
   defp console_unavailable(ctx) do
     with :ok <-
-           await(ctx, "EHOS's address did not answer 503", 30, 1_000, fn ->
-             match?({:ok, %{status: 503}}, console(ctx, :get, "/"))
+           await(ctx, "EHOS's address still answered", 30, 1_000, fn ->
+             match?({:error, _}, console(ctx, :get, "/"))
            end) do
       case console(ctx, :post, "/api/v1/deployments?environment=#{@environment}") do
-        {:ok, %{status: 503}} ->
+        {:error, _} ->
           :ok
 
         result ->
-          {:error, "A deployment through the API was not refused with 503: " <> describe(result)}
+          {:error, "A deployment through the API was answered: " <> describe(result)}
       end
     end
   end
@@ -573,7 +589,7 @@ defmodule Ehos.Dev.ServerCheck do
     case {ledger_command(ctx, ctx.clerk), ledger_command(ctx, ctx.auditor)} do
       {{:ok, 200, _recorded}, {:ok, 403, _refused}} ->
         {:ok,
-         "The console answered 503 and refused a deployment; ledger recorded the clerk's entry " <>
+         "The console and a deployment through the API did not connect; ledger recorded the clerk's entry " <>
            "and refused the auditor's, its credentials verified locally"}
 
       {clerk, auditor} ->
@@ -1237,7 +1253,7 @@ defmodule Ehos.Dev.ServerCheck do
     """
     ## A server from nothing, with Stage 10's checks
 
-    EHOS #{version_said(opts)} on `#{Keyword.get(opts, :provider) || "oci"}`, with \
+    EHOS #{version_said(opts)}#{provider_said(opts[:provider])}, with \
     `ehosctl` #{Ehosctl.version()} and `#{@ledger_image}`.
 
     | Step | Outcome | Time | Notes |
@@ -1247,6 +1263,10 @@ defmodule Ehos.Dev.ServerCheck do
     #{from_nothing(steps)}
     """
   end
+
+  # A run always names its provider; a summary built without one claims none.
+  defp provider_said(nil), do: ""
+  defp provider_said(provider), do: " on `#{provider}`"
 
   defp version_said(opts) do
     case {Keyword.get(opts, :version, "?"), Keyword.get(opts, :upgrade_to)} do

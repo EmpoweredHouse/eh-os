@@ -696,22 +696,96 @@ tests:
 
   # D-45: the TLS section is there only when a secret is named, so an install that terminates TLS
   # in front of the Ingress renders it as before.
-  - it: serves the console's host over TLS from the named secret
+  # D-117: with a Secret named, the governance plane ends the console's TLS, and Traefik passes the
+  # console's host through to it unopened.
+  - it: passes the console's host through to the governance plane's TLS port, by SNI
     set:
       governance.ingress.tls.secretName: ehos-governance-tls
     documentSelector:
       path: kind
-      value: Ingress
-      matchMany: true
+      value: IngressRouteTCP
     asserts:
       - equal:
-          path: spec.tls
+          path: spec
           value:
-            - hosts: [ehos.example.com]
-              secretName: ehos-governance-tls
+            entryPoints: [websecure]
+            routes:
+              - match: HostSNI(`ehos.example.com`)
+                services:
+                  - name: ehos-governance
+                    port: https
+                    serversTransport: ehos-governance
+            tls:
+              passthrough: true
 
-  # D-45's review: TLS ending at this Ingress is what makes a redirect of plain HTTP safe.
-  - it: tells the server that TLS ends at its Ingress when a secret is named
+  # The governance plane holds each client to its share by the address this header names.
+  - it: names each connection's client to the governance plane in a PROXY protocol v2 header
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.connectionsPerClient: 40
+    asserts:
+      - equal:
+          path: spec
+          value:
+            proxyProtocol:
+              version: 2
+        documentSelector:
+          path: kind
+          value: ServersTransportTCP
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_TLS_CONNECTIONS_PER_CLIENT
+            value: "40"
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: refuses a per-client limit below one, or not a whole number
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.connectionsPerClient: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "connectionsPerClient must be a whole number of at least 1"
+
+  - it: refuses a per-client limit with a fraction
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.connectionsPerClient: 2.5
+    asserts:
+      - failedTemplate:
+          errorPattern: "connectionsPerClient must be a whole number of at least 1"
+
+  - it: sends plain HTTP to the console's host to the governance plane, which redirects it
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+    documentSelector:
+      path: kind
+      value: IngressRoute
+    asserts:
+      - equal:
+          path: spec.entryPoints
+          value: [web]
+      - equal:
+          path: spec.routes[0].match
+          value: Host(`ehos.example.com`)
+      - equal:
+          path: spec.routes[0].services[0]
+          value:
+            name: ehos-governance
+            port: http
+
+  - it: makes no Ingress for the console when it ends the console's TLS
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+    asserts:
+      - containsDocument:
+          kind: Ingress
+          apiVersion: networking.k8s.io/v1
+        not: true
+
+  - it: gives the server the certificate, its TLS port and where to find them
     set:
       governance.ingress.tls.secretName: ehos-governance-tls
     documentSelector:
@@ -721,10 +795,116 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: PHX_FORCE_SSL
-            value: "true"
+            name: EHOS_TLS_DIR
+            value: /etc/ehos/tls
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: https
+            containerPort: 4443
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: console-tls
+            mountPath: /etc/ehos/tls
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: console-tls
+            secret:
+              secretName: ehos-governance-tls
+              defaultMode: 288
+              items:
+                - key: tls.crt
+                  path: tls.crt
+                - key: tls.key
+                  path: tls.key
+      # The migrations end no TLS.
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_TLS_DIR
+            value: /etc/ehos/tls
 
-  - it: leaves the redirect to a proxy in front when no secret is named
+  - it: carries the TLS port in the Service, beside the plain one, and never the health port
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 80
+              targetPort: http
+            - name: https
+              port: 443
+              targetPort: https
+
+  - it: asks cert-manager for the console's certificate from the issuer the installer names
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.tls.clusterIssuer: ehos-local-ca
+    documentSelector:
+      path: kind
+      value: Certificate
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-governance-tls
+      - equal:
+          path: spec
+          value:
+            secretName: ehos-governance-tls
+            dnsNames: [ehos.example.com]
+            issuerRef:
+              group: cert-manager.io
+              kind: ClusterIssuer
+              name: ehos-local-ca
+
+  # ehosctl and the local cluster name the issuer in the Ingress annotation they set before D-117.
+  - it: reads the issuer from the annotation the installer sets, when it names none itself
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.annotations:
+        cert-manager.io/cluster-issuer: ehos-local-ca
+    documentSelector:
+      path: kind
+      value: Certificate
+    asserts:
+      - equal:
+          path: spec.issuerRef.name
+          value: ehos-local-ca
+
+  - it: asks an issuer in EHOS's namespace when the annotation names one
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.annotations:
+        cert-manager.io/issuer: ehos-issuer
+    documentSelector:
+      path: kind
+      value: Certificate
+    asserts:
+      - equal:
+          path: spec.issuerRef
+          value:
+            group: cert-manager.io
+            kind: Issuer
+            name: ehos-issuer
+
+  - it: makes no Certificate when no issuer is named, for a Secret filled otherwise
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+    asserts:
+      - containsDocument:
+          kind: Certificate
+          apiVersion: cert-manager.io/v1
+        not: true
+
+  - it: leaves TLS and the redirect to a proxy in front when no secret is named
     documentSelector:
       path: kind
       value: Deployment
@@ -732,175 +912,32 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].env
           content:
-            name: PHX_FORCE_SSL
-            value: "true"
+            name: EHOS_TLS_DIR
+            value: /etc/ehos/tls
 
-  - it: has no TLS section without a secret
+  - it: serves the console through a plain Ingress, with no TLS, when no secret is named
     documentSelector:
       path: kind
       value: Ingress
-      matchMany: true
     asserts:
+      - equal:
+          path: spec.rules[0].host
+          value: ehos.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.name
+          value: http
       - notExists:
           path: spec.tls
 
-  - it: has no TLS section when the value is missing, as under --reuse-values
+  - it: serves the console through a plain Ingress when the value is missing, as under --reuse-values
     set:
       governance.ingress.tls: null
     documentSelector:
       path: kind
       value: Ingress
-      matchMany: true
     asserts:
       - notExists:
           path: spec.tls
-
-  # The page for when EHOS is unavailable (templates/unavailable.yaml): its HTML at the console's
-  # paths, its JSON at those programs call, each through its errors middleware.
-  - it: routes the console's paths through the page's middleware
-    documentSelector:
-      path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
-      value: ehos-system-ehos-unavailable-page@kubernetescrd
-    asserts:
-      - equal:
-          path: metadata.name
-          value: ehos-governance
-      - equal:
-          path: spec.rules[0].http.paths[*].path
-          value: /
-
-  - it: routes the API's paths through the middleware that answers with JSON
-    documentSelector:
-      path: metadata.name
-      value: ehos-governance-api
-    asserts:
-      - equal:
-          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
-          value: ehos-system-ehos-unavailable-api@kubernetescrd
-      - equal:
-          path: spec.rules[0].http.paths
-          value:
-            - path: /api
-              pathType: Prefix
-              backend:
-                service:
-                  name: ehos-governance
-                  port:
-                    name: http
-            - path: /.well-known
-              pathType: Prefix
-              backend:
-                service:
-                  name: ehos-governance
-                  port:
-                    name: http
-            - path: /schemas
-              pathType: Prefix
-              backend:
-                service:
-                  name: ehos-governance
-                  port:
-                    name: http
-            # #127: sign-in's endpoints an application's server calls, never the two a browser opens.
-            - path: /oauth/token
-              pathType: Prefix
-              backend:
-                service:
-                  name: ehos-governance
-                  port:
-                    name: http
-            - path: /oauth/revoke
-              pathType: Prefix
-              backend:
-                service:
-                  name: ehos-governance
-                  port:
-                    name: http
-            - path: /oauth/userinfo
-              pathType: Prefix
-              backend:
-                service:
-                  name: ehos-governance
-                  port:
-                    name: http
-
-  - it: puts the page's middleware ahead of the installer's, and keeps their other annotations
-    set:
-      governance.ingress.annotations:
-        traefik.ingress.kubernetes.io/router.middlewares: ehos-system-headers@kubernetescrd
-        cert-manager.io/cluster-issuer: local
-    documentSelector:
-      path: metadata.annotations["cert-manager.io/cluster-issuer"]
-      value: local
-    asserts:
-      - equal:
-          path: metadata.name
-          value: ehos-governance
-      - equal:
-          path: metadata.annotations
-          value:
-            traefik.ingress.kubernetes.io/router.middlewares: ehos-system-ehos-unavailable-page@kubernetescrd,ehos-system-headers@kubernetescrd
-            cert-manager.io/cluster-issuer: local
-
-  # cert-manager names a Certificate after its Secret: two Ingresses asking for one would contend
-  # for owning it, and removing the owner would delete it.
-  - it: asks cert-manager for the certificate from the console's Ingress only
-    set:
-      governance.ingress.tls.secretName: ehos-governance-tls
-      governance.ingress.annotations:
-        traefik.ingress.kubernetes.io/router.middlewares: ehos-system-headers@kubernetescrd
-        cert-manager.io/cluster-issuer: local
-        acme.cert-manager.io/http01-edit-in-place: "true"
-        kubernetes.io/tls-acme: "true"
-        traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    documentSelector:
-      path: metadata.name
-      value: ehos-governance-api
-    asserts:
-      - equal:
-          path: metadata.annotations
-          value:
-            traefik.ingress.kubernetes.io/router.middlewares: ehos-system-ehos-unavailable-api@kubernetescrd,ehos-system-headers@kubernetescrd
-            traefik.ingress.kubernetes.io/router.entrypoints: websecure
-      - equal:
-          path: spec.tls[0].secretName
-          value: ehos-governance-tls
-
-  - it: has one Ingress, with the installer's annotations alone, without the page
-    set:
-      unavailablePage.enabled: false
-      governance.ingress.annotations:
-        cert-manager.io/cluster-issuer: local
-    asserts:
-      - containsDocument:
-          kind: Ingress
-          apiVersion: networking.k8s.io/v1
-          name: ehos-governance-api
-        not: true
-      - equal:
-          path: metadata.annotations
-          value:
-            cert-manager.io/cluster-issuer: local
-        documentSelector:
-          path: kind
-          value: Ingress
-
-  # D-45's pattern: a value missing under --reuse-values from before it existed means the page is
-  # off, as before, rather than a nil pointer.
-  - it: has one Ingress when the page's values are missing, as under --reuse-values
-    set:
-      unavailablePage: null
-    asserts:
-      - containsDocument:
-          kind: Ingress
-          apiVersion: networking.k8s.io/v1
-          name: ehos-governance-api
-        not: true
-      - notExists:
-          path: metadata.annotations
-        documentSelector:
-          path: kind
-          value: Ingress
 
   - it: has no Ingress when it is disabled
     set:

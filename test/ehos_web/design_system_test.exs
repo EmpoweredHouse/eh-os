@@ -13,7 +13,6 @@ defmodule EhosWeb.DesignSystemTest do
   @package Path.join(@root, "deps/ehos_design/packages/ehos_design/priv/css")
   @tokens Path.join(@package, "colors_and_type.css")
   @layer Path.join(@package, "ehos_design.css")
-  @chart_copy Path.join(@root, "deploy/charts/ehos/files/unavailable/colors_and_type.css")
   @console Path.join(@root, "assets/css/app.css")
   @app_js Path.join(@root, "assets/js/app.js")
 
@@ -23,22 +22,6 @@ defmodule EhosWeb.DesignSystemTest do
     |> Regex.scan(css, capture: :all_but_first)
     |> List.flatten()
     |> MapSet.new()
-  end
-
-  # A chart is packaged alone, so the page for when EHOS is unavailable carries its own copy of the
-  # tokens. Comparing it with the package's file makes a raised ehos_design fail here until the
-  # chart's copy is replaced too.
-  test "the chart's copy, inlined in the page for when EHOS is unavailable, is the package's file" do
-    assert File.read!(@chart_copy) == File.read!(@tokens),
-           "deploy/charts/ehos/files/unavailable/colors_and_type.css differs from ehos_design's " <>
-             "tokens. Copy deps/ehos_design/packages/ehos_design/priv/css/colors_and_type.css " <>
-             "over it."
-  end
-
-  test "git keeps the chart's copy's bytes as they are, so the comparison holds on every checkout" do
-    attributes = @root |> Path.join(".gitattributes") |> File.read!() |> String.split("\n")
-
-    assert "deploy/charts/ehos/files/unavailable/colors_and_type.css -text" in attributes
   end
 
   # The package's own tests check its files too, but a raised version must not reach the console

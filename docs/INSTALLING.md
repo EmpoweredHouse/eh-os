@@ -61,7 +61,7 @@ never printing them; it exits 0 when every tool is there and one provider's cred
 
 ```bash
 # Oracle
-ehosctl server up
+ehosctl server up --provider oci
 # AWS, eu-central-1
 ehosctl server up --provider aws --aws-profile <profile>
 # GCP, europe-west3
@@ -79,7 +79,10 @@ twice each:
 | AWS | EC2 `t4g.large`, 2 vCPUs, 8 GB, ARM, with an Elastic IP | the instance's system log (*Actions*, *Monitor and troubleshoot*) |
 | GCP | `e2-standard-2`, 2 vCPUs, 8 GB, x86, with a static address | the instance's serial port output |
 
-`--region` chooses another region on AWS and GCP; on Oracle it is the profile's. `up` records
+`--provider` has no default for a server not made yet: from ehosctl 0.19.0 on, `up` refuses to
+make one without it (ehos-tools#343). A server already made keeps its provider, and later
+commands need no `--provider`. `--region` chooses another region on AWS and GCP; on Oracle it is
+the profile's. `up` records
 where it made the server, the provider, the account and the region, and refuses another on every
 later command: another would make a second server and leave the first running unseen. On AWS the
 account is pinned by its ID, whatever a profile names later. Choose another `--installation` for
@@ -515,9 +518,9 @@ bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v
 Steps 0 to 6, a restart, EHOS down, G-23 and an upgrade, without a person, as the installation
 administrator does them, with the server's and the cluster's own access, which also reaches the
 console's functions as the platform's administrator:
-`mix ehos.server.check --version <V> [--upgrade-to <W>]`, from a checkout of eh-os, runs the
-`ehosctl` release eh-os pins, downloaded and checked by its SHA-256. It makes the installation
-`check` from nothing, installs release V, deploys `ehos-ledger` through the functions the console
+`mix ehos.server.check --version <V> --provider oci [--upgrade-to <W>]`, from a checkout of eh-os,
+runs the `ehosctl` release eh-os pins, downloaded and checked by its SHA-256. It makes the
+installation `check` from nothing, installs release V, deploys `ehos-ledger` through the functions the console
 calls, runs Stage 10's checks, and with `--upgrade-to`, upgrades to W, finds ledger still serving
 and is refused the way back; it prints each step's time beside Stage 10's 23.4 minutes. `mix
 ehos.server.check down` removes it, and succeeds when nothing was made. It asks nothing and reads
@@ -565,7 +568,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>` (step 1) |
 | `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel` |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
-| The console answers 503, a page saying EHOS is unavailable | EHOS's console is restarting, or stopped | Wait a minute; `kubectl -n ehos-system get pods` |
+| A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |

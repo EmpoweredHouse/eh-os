@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-10.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)
+**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)
 
 **Known gaps:** [G-19](../../ADR.md#g-19)
 
@@ -57,14 +57,17 @@ the network path can relay an application's login ([D-61](../../adr/0061-no-chan
 
 ## What is not TLS
 
-Where TLS ends at the installation's own ingress controller, plain HTTP to the console is only
-redirected to HTTPS, and its answers carry HSTS (`EhosWeb.Plugs.ForceSSL`). The same holds for an
+The governance plane ends the console's TLS itself: the ingress controller passes the console's
+address through by SNI, unopened, and plain HTTP to it reaches the governance plane's plain
+listener, which only redirects to HTTPS, its HTTPS answers carrying HSTS
+(`EhosWeb.Plugs.ForceSSL`, [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)). It reads its certificate again when
+cert-manager renews it, without a restart (`EhosWeb.TLSCertificate`). The same holds for an
 application's public address where that controller is Traefik: the application's route is served on
 the controller's TLS entrypoint alone, and one route on port 80 redirects every name under the
 installation's ([`application-https.yaml`](../../../deploy/charts/ehos/templates/application-https.yaml),
 [#578](https://github.com/EmpoweredHouse/eh-os/issues/578)). With another controller the chart's
 switch for it must be turned off; then, or where TLS ends at a proxy in front, that controller or
-proxy must do both, or the application does. TLS ends at
+proxy must do both, or the application does. For applications, TLS ends at
 the ingress controller.
 From there to each workload and to the console, from a workload
 to the log collector, from the collector and the governance plane to the log store, and from the

@@ -52,9 +52,10 @@ config :ehos, EhosWeb.Endpoint,
     # (EhosWeb.Endpoint): Bandit would otherwise assemble 8 MB. A frame's own limit cannot be set
     # here, since WebSockAdapter gives every socket one of 10 MB that overrides it.
     websocket_options: [max_fragmented_message_size: 262_144],
-    # HTTP/1.1 only: TLS ends at the ingress, which speaks HTTP/1.1 to the pod, so HTTP/2 here
-    # would be h2c that only a pod inside the cluster can send, to a stack that serves EHOS nothing
-    # (EEF-CVE-2026-105659, which mix.exs's `hex:` lets `mix hex.audit` pass for this reason).
+    # HTTP/1.1 only, here and on the HTTPS listener that takes these options when the governance
+    # plane ends the console's TLS (EhosWeb.TLSCertificate.listener_options/4, D-117): HTTP/2 would
+    # be a stack that serves EHOS nothing (EEF-CVE-2026-105659, which mix.exs's `hex:` lets
+    # `mix hex.audit` pass for this reason).
     http_2_options: [enabled: false]
   ],
   render_errors: [
