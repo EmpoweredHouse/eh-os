@@ -318,7 +318,16 @@ defmodule EhosWeb.PromotionsLive do
 
       <.list>
         <:item title="State">{@review.promotion.state}</:item>
-        <:item :if={@review.promotion.reason} title="Why it was refused">
+        <%!-- A refusal's reason is the approver's; a withdrawal's says what withdrew it. --%>
+        <:item
+          :if={@review.promotion.reason}
+          title={
+            if(@review.promotion.state == :withdrawn,
+              do: "Why it was withdrawn",
+              else: "Why it was refused"
+            )
+          }
+        >
           <span id="review-reason" class="whitespace-pre-line break-words">
             {@review.promotion.reason}
           </span>

@@ -514,6 +514,16 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert candidate_id == next.id
     refute has_element?(view, "#replace-request")
+
+    # #758: a withdrawal's reason says what withdrew it, under its own heading.
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(colleague)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: theirs.id]}")
+
+    assert has_element?(view, "#review-reason", "a newer promotion was requested")
+    assert render(view) =~ "Why it was withdrawn"
+    refute render(view) =~ "Why it was refused"
   end
 
   test "a waiting request production has moved past is linked beside Promote", c do
