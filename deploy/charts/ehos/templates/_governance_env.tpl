@@ -14,7 +14,7 @@ when it is given. Otherwise, from the cluster, so that no upgrade turns it off:
 {{- if has (toString $given) (list "true" "false") -}}
 {{ toString $given }}
 {{- else if not (kindIs "invalid" $given) -}}
-{{ fail (printf "governance.promotion.fourEyes must be true or false, not %v" $given) }}
+{{ fail (printf "governance.promotion.fourEyes must be true or false, not %q" (toString $given)) }}
 {{- else -}}
 {{- $namespace := include "ehos.namespace" .context -}}
 {{- $answer := "true" -}}

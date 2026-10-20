@@ -242,4 +242,5 @@ the check is the call's first step, and the next call is refused.
 - A deployment it makes has `deployed_by` = the person and `deployed_through` = the identity.
 - An ephemeral environment it makes is the person's.
 - Every row it causes names the identity as its actor and the person as `on_behalf_of`.
-- Four eyes then keeps that person from approving the candidate's promotion (D-105).
+- Where an installation turns four eyes on, they keep that person from approving the candidate's
+  promotion (D-105, D-128).

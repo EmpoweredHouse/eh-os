@@ -385,7 +385,8 @@ defmodule Ehos.Dev.Cluster do
              pull_credential?: pull_credential?,
              # D-90: the local cluster is an installation too, on k3d, sized by the machine.
              installation: %{"name" => cluster.name, "provider" => "k3d"},
-             # D-128: off unless turned on; the cluster test of promotion proves the second person.
+             # D-128: off unless turned on. The local cluster has it on at every deploy, whatever an
+             # upgrade by hand set, since the cluster test of promotion proves the second person.
              four_eyes: true
            ) do
       {:ok,

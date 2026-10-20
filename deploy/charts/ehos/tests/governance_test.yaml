@@ -466,7 +466,7 @@ tests:
       governance.promotion.fourEyes: "no"
     asserts:
       - failedTemplate:
-          errorMessage: "governance.promotion.fourEyes must be true or false, not no"
+          errorMessage: 'governance.promotion.fourEyes must be true or false, not "no"'
 
   # D-113: how long a sign-in to an application lasts, D-66's 12 and 1 hours unless the chart sets
   # others, in seconds; refused here as the governance plane refuses it at start.

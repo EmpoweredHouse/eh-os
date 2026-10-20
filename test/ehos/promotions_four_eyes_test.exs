@@ -34,6 +34,7 @@ defmodule Ehos.PromotionsFourEyesTest do
   end
 
   # D-128: a server given no setting runs without four eyes. The setup below restores it.
+  @tag evidence: "D-128"
   test "four eyes is off when nothing turns it on" do
     Application.delete_env(:ehos, Promotions)
 
