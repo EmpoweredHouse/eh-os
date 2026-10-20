@@ -68,6 +68,109 @@ defmodule Ehos.RoleBindingsLockTest do
     end)
   end
 
+  test "a binding waits for its principal's disabling, and is then refused (#726)", %{
+    remover: disabler,
+    binder: binder,
+    target: target
+  } do
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(disabler), target)
+      end)
+
+    {binding, backend} =
+      Ehos.Unboxed.async(fn ->
+        RoleBindings.bind(
+          Scope.for_person(binder),
+          target.id,
+          "ehos.platform_operator",
+          :platform
+        )
+      end)
+
+    # Without the lock first, the target, not yet disabled for anyone else, would be bound a role
+    # that comes into force once they are enabled again.
+    await_waiting_on_lock(binding, backend)
+    Ehos.Unboxed.commit(holder)
+
+    assert {:error, :unknown_principal} = Task.await(binding)
+
+    Ehos.Unboxed.run(fn ->
+      refute Repo.get_by(RoleBinding, principal_id: target.id)
+    end)
+  end
+
+  test "a binding of an agent waits for its owner's disabling, and is then refused (#726)", %{
+    remover: disabler,
+    binder: binder,
+    target: owner
+  } do
+    agent =
+      Ehos.Unboxed.run(fn ->
+        bind_role(owner, "ehos.platform_operator")
+        {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "operator")
+        agent
+      end)
+
+    on_exit(fn ->
+      Ehos.Unboxed.run(fn -> Repo.delete!(agent) end)
+      remove_people([agent.id])
+    end)
+
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(disabler), owner)
+      end)
+
+    {binding, backend} =
+      Ehos.Unboxed.async(fn ->
+        RoleBindings.bind(Scope.for_person(binder), agent.id, "ehos.platform_operator", :platform)
+      end)
+
+    await_waiting_on_lock(binding, backend)
+    Ehos.Unboxed.commit(holder)
+
+    # Read before the lock, the owner not yet disabled would let the agent through as someone, and
+    # it would be refused only later, as beyond its owner.
+    assert {:error, :unknown_principal} = Task.await(binding)
+
+    Ehos.Unboxed.run(fn ->
+      refute Repo.get_by(RoleBinding, principal_id: agent.id)
+    end)
+  end
+
+  test "disabling waits for a binding of the same person, which then grants nothing (#726)", %{
+    remover: disabler,
+    binder: binder,
+    target: target
+  } do
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, _} =
+          RoleBindings.bind(
+            Scope.for_person(binder),
+            target.id,
+            "ehos.platform_operator",
+            :platform
+          )
+      end)
+
+    {disabling, backend} =
+      Ehos.Unboxed.async(fn ->
+        Ehos.Accounts.disable_person(Scope.for_person(disabler), target)
+      end)
+
+    await_waiting_on_lock(disabling, backend)
+    Ehos.Unboxed.commit(holder)
+
+    assert {:ok, _} = Task.await(disabling)
+
+    Ehos.Unboxed.run(fn ->
+      assert Repo.get_by(RoleBinding, principal_id: target.id)
+      refute Authority.allowed?(target, "ehos.environment.manage", :platform)
+    end)
+  end
+
   test "disabling waits for the removal of the disabler's own binding, and is then refused", %{
     remover: remover,
     binder: disabler,
