@@ -365,6 +365,46 @@ defmodule EhosWeb.GrantAPITest do
     end
   end
 
+  describe "the API's limit" do
+    test "counts a presented credential's calls by the workload and the person, apart from others",
+         context do
+      limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
+
+      Elixir.Application.put_env(
+        :ehos,
+        :rate_limits,
+        Map.put(Map.new(limits), :grants_api, %{limit: 2, window_ms: 60_000})
+      )
+
+      on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
+
+      colleague = person_fixture()
+      bind_role(colleague, "taxvision.accountant", context.scope)
+      graces = exchanged(context, context.grace)
+      colleagues = exchanged(context, colleague)
+      nobody = Ecto.UUID.generate()
+
+      # Each call reaches the route, which answers not_found: the limit is the plug's.
+      for _call <- 1..2,
+          do: assert(graces |> revoke(nobody, "taxvision.client") |> json_response(404))
+
+      limited = revoke(graces, nobody, "taxvision.client")
+      assert %{"error" => "too_many_calls"} = json_response(limited, 429)
+      assert [seconds] = get_resp_header(limited, "retry-after")
+      assert String.to_integer(seconds) in 1..60
+
+      # Another person through the same workload has an allowance of their own.
+      assert colleagues |> revoke(nobody, "taxvision.client") |> json_response(404)
+
+      # The person's own credential on the same route is not counted with what the workload carried
+      # for them: it is refused by the grant, not by the limit.
+      {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
+
+      assert %{"error" => "forbidden"} =
+               own.token |> revoke(nobody, "taxvision.client") |> json_response(403)
+    end
+  end
+
   describe "who may call it" do
     test "a workload's own credential, and a person's own, are refused", context do
       {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
