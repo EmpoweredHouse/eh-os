@@ -160,6 +160,7 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     render_patch(view, path(c.application) <> "?new")
 
     assert_patch(view, path(c.application))
+    assert has_element?(view, "#trusts")
     refute has_element?(view, "#trust-form")
     refute has_element?(view, "#new-trust-button")
   end
