@@ -20,8 +20,13 @@ someone reads the landscape, and keeps nothing joined
 
 What runs today: EHOS carries the package that draws the documents and its own copy of their
 format, held by a test to the one the package is built against, and draws the package's example
-documents on a page that exists in development only; it takes, keeps and draws no application's
-documents yet ([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)). eh-os-contract
+documents on a page that exists in development only. A deployment decided with documents reads,
+refuses or keeps them as the design below says, and a promotion and a rotation carry them; its
+database role may add a kept document and what a deployment carried, never change or delete them
+([the migration](../../../priv/repo/migrations/20261020150000_create_graph_documents.exs),
+[the test](../../../test/ehos/repo/runtime_role_test.exs)), though the database's owner, who runs
+the migrations, still may. No route takes the documents yet, so no application's are kept, and
+nothing joins or draws them ([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)). eh-os-contract
 writes the graph documents and draws them, one application at a time, in the dashboard an
 application may mount.
 
