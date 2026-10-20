@@ -2,7 +2,8 @@ defmodule EhosWeb.SourceComponents do
   @moduledoc """
   Where a deployment came from, beside its digest (D-129): the GitHub run its credential was
   exchanged for, or what its deployer stated. Who vouches for it is a label this module writes, from
-  the kind EHOS set, never from the text that follows it; only a run's commit and run are linked, and
+  the kind EHOS set, never from the text that follows it; a statement's label names its stater as
+  EHOS kept them; only a run's commit and run are linked, and
   only from the repository and the numeric run id its token named.
   """
 
