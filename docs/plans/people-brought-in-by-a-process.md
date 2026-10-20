@@ -17,12 +17,12 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 | 1 · EHOS reads a grant rule in the manifest | ☑ | [#721](https://github.com/EmpoweredHouse/eh-os/issues/721); [#723](https://github.com/EmpoweredHouse/eh-os/pull/723), EmpoweredHouse/ehos-tools#329; follow-up [#722](https://github.com/EmpoweredHouse/eh-os/issues/722) |
 | 2 · The contract says which roles an actor may grant | ☑ | [#729](https://github.com/EmpoweredHouse/eh-os/issues/729); EmpoweredHouse/eh-os-contract#392 |
 | 3 · EHOS exchanges a person's credential presented by their application | ☑ | [#736](https://github.com/EmpoweredHouse/eh-os/issues/736); [#737](https://github.com/EmpoweredHouse/eh-os/pull/737) |
-| 4 · A person grants and revokes a role through their application | ◐ on `d-112/04-grant-routes` | [#744](https://github.com/EmpoweredHouse/eh-os/issues/744) |
-| 5 · The application's side of a grant, in `eh_os_contract_auth` | ☐ | — |
+| 4 · A person grants and revokes a role through their application | ☑ | [#744](https://github.com/EmpoweredHouse/eh-os/issues/744); [#754](https://github.com/EmpoweredHouse/eh-os/pull/754) |
+| 5 · The application's side of a grant, in `eh_os_contract_auth` | ◐ | [#773](https://github.com/EmpoweredHouse/eh-os/issues/773); EmpoweredHouse/eh-os-contract#397; follow-up [#777](https://github.com/EmpoweredHouse/eh-os/issues/777) |
 | 6 · The console and `ehosctl` show the rules and the grants | ☐ | — |
 | 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
 
-**Current:** step 4 is in progress ([#744](https://github.com/EmpoweredHouse/eh-os/issues/744)).
+**Current:** step 5 is in progress ([#773](https://github.com/EmpoweredHouse/eh-os/issues/773)): the client is merged in eh-os-contract; ledger granting through it against EHOS in the Cluster job is next.
 
 ## Context
 
