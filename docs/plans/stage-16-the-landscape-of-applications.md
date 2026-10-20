@@ -15,22 +15,22 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 1 · EHOS's copy of the format, and the drawing package | ☑ merged on 19 October 2026 (`a862f33c`) | [#691](https://github.com/EmpoweredHouse/eh-os/issues/691); PR #695; follow-ups #701, EmpoweredHouse/eh-os-contract#377 |
 | 2 · Reading a graph document | ☑ merged on 19 October 2026 (`0ce1d0fa`) | [#702](https://github.com/EmpoweredHouse/eh-os/issues/702); PR #707 |
 | 3 · Keeping the documents with a deployment | ☑ merged on 20 October 2026 (`1377dcc6`) | [#774](https://github.com/EmpoweredHouse/eh-os/issues/774); PR #782; follow-ups #779, #780, #784 |
-| 4 · The documents arrive with a deployment | ◐ | [#785](https://github.com/EmpoweredHouse/eh-os/issues/785); EmpoweredHouse/ehos-tools#361 for step 7 |
+| 4 · The documents arrive with a deployment | ☑ merged on 20 October 2026 (`df367d12`) | [#785](https://github.com/EmpoweredHouse/eh-os/issues/785); PR #788; EmpoweredHouse/ehos-tools#361 for step 7; follow-ups #786, #787 |
 | 5 · Reading a landscape | ☐ | |
 | 6 · The console's landscape | ☐ | |
 | 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 3 (#774) is done: `Ehos.Deployments.deploy/5` takes a deployment's graph
-documents (`documents:`), reads them as one set with `Ehos.Landscape.read/2` and refuses the
-deployment, recorded, when one is refused; it keeps each once per application by digest, names the
-versions it skipped, and a promotion and a rotation carry both. No route sends documents yet.
+**Current:** step 4 (#785) is done: `POST /api/v1/deployments` takes a deployment's graph
+documents beside its manifest, as `multipart/form-data` read part by part once the caller is
+authenticated, and `deploy/5` keeps or refuses them (step 3). No pipeline sends them yet.
 
 **Next:**
 
-1. Step 4 (#785), the route that carries the documents, started on 20 October 2026.
-2. Then step 5, reading a landscape, which may be built on documents a test writes.
+1. Step 5, reading a landscape, built on documents a test writes.
+2. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361), the pipeline and `ehosctl deploy` sending
+   the documents, which step 4 unblocks.
 3. #779, whether kept documents need a bound or a retention rule, is the user's under D-123.
 
 ## Context
@@ -158,7 +158,7 @@ with #674 under it. Ends with it on `main`.
 ### 4 · The documents arrive with a deployment
 
 - `POST /api/v1/deployments` takes the manifest and the documents in one request, as
-  `multipart/form-data`: a part `manifest`, its bytes as they are, and a part `graph` for each
+  `multipart/form-data`: first a part `manifest`, its bytes as they are, then a part `graph` for each
   document. A body of `application/json` is the manifest alone, as today, so an `ehosctl` that
   sends no documents deploys as before and the oldest `ehosctl` EHOS serves in full does not move
   (the user, 20 October 2026).
