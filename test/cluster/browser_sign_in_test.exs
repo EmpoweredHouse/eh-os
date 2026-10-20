@@ -31,7 +31,9 @@ defmodule Ehos.Cluster.BrowserSignInTest do
 
   @script "test/support/cluster/browser_sign_in.exs"
   @marker "BROWSER_SIGN_IN"
-  @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:b05ff29313806d477670ef96ba1dfa50617e5f2303076546460653802be4cf5c"
+  # ehos-ledger's CI on 702b80d (run 39503473425, EmpoweredHouse/ehos-ledger#11) pushed this index,
+  # whose pages grant and revoke a role under the person's rule.
+  @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:e1efae4130afe63adc2e1d5d313d022971071210f17c1c2c0801e0ed98d1dbfb"
   @environment "signin"
   @env_namespace "ehos-env-#{@environment}"
   @ledger "ledger.#{@environment}.ehos.localhost"
