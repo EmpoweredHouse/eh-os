@@ -112,8 +112,36 @@ defmodule EhosWeb.CapabilityComponents do
   end
 
   @doc """
+  Roles whose grant rule changes, as `Ehos.Applications.diff/2` gives them: each role, the verb,
+  and the roles it may grant or no longer may (D-112). Without any, "none".
+  """
+  attr :changes, :list,
+    required: true,
+    doc: "pairs of a role and the roles its rule adds or drops"
+
+  attr :verb, :string, required: true
+
+  def grant_changes(assigns) do
+    ~H"""
+    <%= if @changes == [] do %>
+      none
+    <% else %>
+      <span
+        :for={{role, granted} <- @changes}
+        class="grant-change mt-1.5 block first:mt-0"
+        data-role={role}
+      >
+        <span class="font-mono text-[12.5px] text-fg">{role}</span> {@verb}
+        <span class="font-mono text-[12.5px] text-fg">{Enum.join(granted, ", ")}</span>
+      </span>
+    <% end %>
+    """
+  end
+
+  @doc """
   A role: its label, its name small, and each capability it grants, one to a line; folded, the
-  capabilities are counted and open from the role's line (#710).
+  capabilities are counted and open from the role's line (#710). Beneath them, the roles a person
+  who holds it may grant (D-112).
   """
   attr :role, :map,
     required: true,
@@ -144,6 +172,7 @@ defmodule EhosWeb.CapabilityComponents do
         <span class="text-xs text-fg-tertiary">{capabilities_count(@role.capabilities)}</span>
       </summary>
       <.granted capabilities={@role.capabilities} class="mt-1.5 ml-2" />
+      <.may_grant role={@role} class="ml-2" />
     </details>
     """
   end
@@ -156,7 +185,23 @@ defmodule EhosWeb.CapabilityComponents do
         <span class="font-mono text-[11px] text-fg-tertiary">{@role.name}</span>
       </div>
       <.granted capabilities={@role.capabilities} class="mt-1.5 ml-0.5" />
+      <.may_grant role={@role} class="ml-0.5" />
     </div>
+    """
+  end
+
+  # D-112: the roles a person who holds the role may grant, when its rule names any.
+  attr :role, :map, required: true
+  attr :class, :any, default: nil
+
+  defp may_grant(assigns) do
+    ~H"""
+    <p
+      :if={Map.get(@role, :may_grant, []) != []}
+      class={["may-grant mt-1.5 text-[12.5px] text-fg-secondary", @class]}
+    >
+      may grant <span class="font-mono text-fg">{Enum.join(@role.may_grant, ", ")}</span>
+    </p>
     """
   end
 

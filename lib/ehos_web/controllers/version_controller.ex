@@ -119,7 +119,8 @@ defmodule EhosWeb.VersionController do
     }
   end
 
-  defp role(role), do: %{name: role.name, label: role.label, capabilities: role.capabilities}
+  defp role(role),
+    do: Map.take(role, [:name, :label, :capabilities, :may_grant])
 
   defp listed_environment(%{environment: environment, in_force: in_force}),
     do: %{name: environment.name, in_force: in_force && in_force.digest}
@@ -131,11 +132,7 @@ defmodule EhosWeb.VersionController do
       version: review.version.digest,
       in_force: review.in_force && review.in_force.digest,
       authority: review.authority,
-      diff: %{
-        review.diff
-        | roles_grown: Map.new(review.diff.roles_grown),
-          roles_shrunk: Map.new(review.diff.roles_shrunk)
-      },
+      diff: Applications.json_diff(review.diff),
       described: review.described
     }
   end

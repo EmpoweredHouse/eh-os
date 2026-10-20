@@ -349,6 +349,14 @@ defmodule EhosWeb.PromotionsLive do
             capabilities={@review.described.capabilities}
           />
         </:item>
+        <:item title="Grant rules that widen">
+          <span id="promotion-grants-widened">
+            <.grant_changes changes={@review.diff.grants_widened} verb="may grant" />
+          </span>
+        </:item>
+        <:item title="Grant rules that narrow">
+          <.grant_changes changes={@review.diff.grants_narrowed} verb="may no longer grant" />
+        </:item>
         <:item title="Labels, kinds and principals that change">
           <.redescribed changes={@review.described.redescribed} />
         </:item>
