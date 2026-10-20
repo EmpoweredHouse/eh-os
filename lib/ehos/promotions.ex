@@ -36,6 +36,11 @@ defmodule Ehos.Promotions do
 
   import Ecto.Query, only: [from: 2, dynamic: 2]
 
+  require Logger
+
+  # #749: how long recording four eyes waits for its lock and its queries, at a server's start.
+  @record_timeout :timer.seconds(10)
+
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
@@ -138,6 +143,124 @@ defmodule Ehos.Promotions do
   @spec four_eyes?() :: boolean()
   def four_eyes?,
     do: Keyword.get(Elixir.Application.get_env(:ehos, __MODULE__, []), :four_eyes, false)
+
+  @doc """
+  Records the installation's four eyes, `four_eyes?/0`, as `installation.four_eyes`, the
+  governance plane's own decision (`Scope.governance/0`), when it differs from the last one it
+  recorded, or none was (#749). The governance plane's server runs it as it starts
+  (`record_at_start/0`), with the setting it enforces, so a change the chart made between two
+  starts is in the audit record, with what it was; the first is recorded with `was` none. Two
+  servers starting at once record it once. While a rollout runs, servers before and after it
+  enforce each their own, and one that restarts then records what it enforces: the record follows
+  the servers, not the chart.
+  """
+  @spec record_setting() :: {:unchanged, boolean()} | {:changed, boolean(), boolean() | nil}
+  def record_setting do
+    {:ok, recorded} =
+      Repo.transact(
+        fn ->
+          _ =
+            Repo.query!(
+              "SELECT pg_advisory_xact_lock(hashtext('ehos.installation'), hashtext('four_eyes'))",
+              [],
+              timeout: @record_timeout
+            )
+
+          current = four_eyes?()
+
+          case last_setting() do
+            %Audit.Event{details: %{"four_eyes" => ^current}} ->
+              {:ok, {:unchanged, current}}
+
+            last ->
+              was = last && last.details["four_eyes"]
+
+              _recorded =
+                Audit.allowed!(Scope.governance(), "installation.four_eyes",
+                  details: %{"four_eyes" => current, "was" => was}
+                )
+
+              {:ok, {:changed, current, was}}
+          end
+        end,
+        timeout: @record_timeout
+      )
+
+    recorded
+  end
+
+  @doc """
+  `record_setting/0`, logged, tried `attempts` times `interval` ms apart while the database does
+  not answer, as a server that serves runs it as it starts (`Ehos.Application`): it runs beside
+  the endpoint, and nobody waits for it. Given up, it says so, and the next start records it.
+  """
+  @spec record_at_start(pos_integer(), non_neg_integer()) :: :ok | :gave_up
+  def record_at_start(attempts \\ 20, interval \\ 3_000) do
+    case record_setting() do
+      {:unchanged, current} ->
+        Logger.info("Four eyes on promotions: #{on_off(current)}")
+
+      {:changed, current, nil} ->
+        Logger.info("Four eyes on promotions: #{on_off(current)}, recorded for the first time")
+
+      {:changed, current, was} ->
+        Logger.info(
+          "Four eyes on promotions: #{on_off(current)}, recorded as changed from #{on_off(was)}"
+        )
+    end
+  rescue
+    exception in [DBConnection.ConnectionError, Postgrex.Error] ->
+      if attempts > 1 do
+        Process.sleep(interval)
+        record_at_start(attempts - 1, interval)
+      else
+        Logger.error(
+          "Four eyes on promotions were not recorded: #{Exception.message(exception)}. " <>
+            "The next start records them."
+        )
+
+        :gave_up
+      end
+  end
+
+  defp on_off(true), do: "on"
+  defp on_off(false), do: "off"
+
+  @doc """
+  The installation's four eyes, and since when it has held as it does: the time of the last
+  `installation.four_eyes` recorded (`record_setting/1`) when that record says the same and was a
+  change. `since` is `nil` when it says otherwise, when it was the first one recorded, which does
+  not say since when it held, or when there is none.
+  """
+  @spec setting() :: %{on: boolean(), since: DateTime.t() | nil}
+  def setting do
+    current = four_eyes?()
+
+    since =
+      case last_setting() do
+        %Audit.Event{details: %{"four_eyes" => ^current, "was" => was}, occurred_at: at}
+        when is_boolean(was) ->
+          at
+
+        _other ->
+          nil
+      end
+
+    %{on: current, since: since}
+  end
+
+  # Recorded by the governance plane only: no person's or workload's decision is one of these.
+  # priv/repo/migrations/20261020120000 indexes it.
+  defp last_setting do
+    Repo.one(
+      from e in Audit.Event,
+        where:
+          e.action == "installation.four_eyes" and e.outcome == :allowed and
+            e.via == :governance and is_nil(e.actor_id),
+        order_by: [desc: e.occurred_at, desc: e.id],
+        limit: 1
+    )
+  end
 
   @doc """
   Asks to promote the candidate `candidate_id` of the application `name` to the production

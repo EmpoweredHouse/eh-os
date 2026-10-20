@@ -59,6 +59,8 @@ defmodule Ehos.Audit do
     "resource.read" => "Read the resources (recorded only when refused, D-82)",
     "installation.read" =>
       "Read where the installation runs and what it uses (recorded only when refused, D-90)",
+    "installation.four_eyes" =>
+      "Start a server with four eyes on promotions as the chart set it (recorded when it changes, D-128)",
     "audit.read" => "Read the audit record (recorded only when refused)",
     "person.disable" => "Disable a person",
     "person.enable" => "Re-enable a person",

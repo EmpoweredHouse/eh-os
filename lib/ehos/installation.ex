@@ -100,6 +100,7 @@ defmodule Ehos.Installation do
   @type t :: %{
           description: description(),
           ehos: ehos(),
+          four_eyes: four_eyes(),
           nodes: [node_reading()] | nil,
           quotas: :available | :unavailable,
           usage: :available | :unavailable,
@@ -116,6 +117,16 @@ defmodule Ehos.Installation do
       {:ok, reading(lists())}
     end
   end
+
+  @typedoc "Whether four eyes holds on promotions, and since when (`Ehos.Promotions.setting/0`)."
+  @type four_eyes :: %{on: boolean(), since: DateTime.t() | nil}
+
+  @doc """
+  Whether four eyes holds on the installation's promotions as the chart set it (D-128), and since
+  when, as the audit record says (#749): part of the reading, and shown before it is read.
+  """
+  @spec four_eyes() :: four_eyes()
+  def four_eyes, do: Ehos.Promotions.setting()
 
   @doc """
   The EHOS that runs, and when it was installed here: when `record_installed/0` first recorded its
@@ -302,6 +313,7 @@ defmodule Ehos.Installation do
     %{
       description: description(),
       ehos: ehos(),
+      four_eyes: four_eyes(),
       nodes: nodes && nodes(nodes, node_metrics),
       quotas: if(quotas, do: :available, else: :unavailable),
       usage: if(node_metrics && pod_metrics, do: :available, else: :unavailable),

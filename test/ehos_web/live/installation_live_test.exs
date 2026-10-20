@@ -43,6 +43,8 @@ defmodule EhosWeb.InstallationLiveTest do
     refute has_element?(view, "#nodes.hidden")
     refute has_element?(view, "#installation-applications_empty:only-child")
     assert has_element?(view, "#installation-console", "https://ehos.test")
+    # #749: four eyes as the tests' configuration has it.
+    assert has_element?(view, "#installation-four-eyes[data-four-eyes=true]", "on")
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
     assert has_element?(view, "#node_k3d-ehos-server-0_memory", "4.5 GiB of 7.7 GiB")
 

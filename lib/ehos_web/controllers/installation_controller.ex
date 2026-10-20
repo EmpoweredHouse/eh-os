@@ -37,6 +37,7 @@ defmodule EhosWeb.InstallationController do
     %{
       installation: reading.description,
       ehos: reading.ehos,
+      four_eyes: reading.four_eyes,
       nodes: reading.nodes,
       quotas: reading.quotas,
       usage: reading.usage,

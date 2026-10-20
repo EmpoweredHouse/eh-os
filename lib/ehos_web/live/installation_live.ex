@@ -70,6 +70,15 @@ defmodule EhosWeb.InstallationLive do
             <span id="installation-installed-at">not recorded</span>
           <% end %>
         </:item>
+        <%!-- #749: set by the chart (D-128), recorded in the audit record when it changes. --%>
+        <:item title="Four eyes on promotions">
+          <span id="installation-four-eyes" data-four-eyes={to_string(@four_eyes.on)}>
+            {if @four_eyes.on, do: "on", else: "off"}
+            <time :if={@four_eyes.since} datetime={DateTime.to_iso8601(@four_eyes.since)}>
+              since {Calendar.strftime(@four_eyes.since, "%Y-%m-%d %H:%M UTC")}
+            </time>
+          </span>
+        </:item>
       </.list>
 
       <p :if={@reading == :pending} id="installation-pending" class="text-sm text-fg-tertiary">
@@ -181,6 +190,7 @@ defmodule EhosWeb.InstallationLive do
      socket
      |> assign(:description, Installation.description())
      |> assign(:ehos, Installation.ehos())
+     |> assign(:four_eyes, Installation.four_eyes())
      # `_` is in no name of a node, an environment or an application, so it parts a row's id from
      # the names in it and from its cells' ids: no two rows or cells share one.
      |> stream_configure(:nodes, dom_id: &"node_#{&1.name}")
@@ -259,6 +269,7 @@ defmodule EhosWeb.InstallationLive do
       stale?: false,
       description: reading.description,
       ehos: reading.ehos,
+      four_eyes: reading.four_eyes,
       nodes: if(reading.nodes, do: :available, else: :unavailable),
       quotas: reading.quotas,
       usage: reading.usage

@@ -15,7 +15,11 @@ GitHub (`docs/releases.md`).
   say which version of EHOS runs, the commit its image was built from, and when it was installed:
   `bin/migrate` records a version and commit the first time an install or upgrade runs them
   ([installation-api.md](docs/installation-api.md)).
-
+- An application's promotions page marks an approval made without a second person as
+  `self-approved`, in its list and in its review (#750).
+- A governance server that starts with four eyes on promotions changed by the chart records it in
+  the audit record as `installation.four_eyes`, with what it was; the Installation page and
+  `GET /api/v1/installation` (`four_eyes`: `on`, `since`) say whether it holds and since when (#749).
 - An application's workload can exchange the credential its sign-in got for a person for one
   addressed to EHOS, at `POST /oauth/token` (RFC 8693 token exchange, D-112,
   [grants-api.md](docs/grants-api.md)). It is issued only to the workload's own client, for a

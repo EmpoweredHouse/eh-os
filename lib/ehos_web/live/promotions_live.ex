@@ -149,7 +149,17 @@ defmodule EhosWeb.PromotionsLive do
             <.badge kind={kind(listed.promotion.state)}>{listed.promotion.state}</.badge>
           </:col>
           <:col :let={listed} label="Asked by">{listed.requested_by}</:col>
-          <:col :let={listed} label="Decided by">{listed.decided_by}</:col>
+          <:col :let={listed} label="Decided by">
+            {listed.decided_by}
+            <%!-- #750: an approval without a second person says so where it is listed. --%>
+            <.badge
+              :if={listed.promotion.self_approved}
+              id={"self-approved-#{listed.promotion.id}"}
+              kind={:neutral}
+            >
+              self-approved
+            </.badge>
+          </:col>
           <:col :let={listed} label="Reason">{listed.promotion.reason}</:col>
           <:col :let={listed} label="">
             <.link
@@ -226,6 +236,14 @@ defmodule EhosWeb.PromotionsLive do
       >
         You deployed this candidate or asked for its promotion, so with four eyes someone else
         approves it.
+      </.notice>
+
+      <.notice
+        :if={@review.promotion.state == :approved and @review.promotion.self_approved}
+        id="self-approved"
+      >
+        Approved by whoever deployed the candidate or asked for its promotion, without a second
+        person: four eyes was off on this installation (D-128).
       </.notice>
 
       <.notice
