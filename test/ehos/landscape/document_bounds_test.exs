@@ -11,7 +11,7 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
   @bound_ms 500
 
   # The bound on one node's values, which refuses it before it is validated.
-  @node_bound ~r/holds more than \d+ values; a node or a relation may hold at most that many/
+  @node_bound ~r"\A/nodes/[a-z_]+/\d+ holds more than #{Document.max_entry_values()} values; "
 
   # A refusal of a field's value, which only validation gives: not a bound's refusal at a field.
   @wrong_field ~r"/fields/\d+/\w+: value is not of type"
@@ -57,6 +57,7 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
 
       # As many fields as the node's bound lets through, found by asking, not more, which the bound
       # would refuse before anything is validated (#720).
+      refute at_bound?(with_fields.(0))
       fields = most(Document.max_entry_values(), &(not at_bound?(with_fields.(&1))))
 
       assert_quick(with_fields.(fields), @wrong_field)
@@ -118,6 +119,16 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
       assert_within(microseconds)
     end
 
+    # Every bound walked over a key's worth of bytes and as many values as fit, all within bounds,
+    # and refused only then, for naming no schema.
+    test "one long key over many values, walked to the end" do
+      key = String.duplicate("k", 500_000)
+      inner = "[" <> Enum.join(List.duplicate("0", 2000), ",") <> "]"
+      bytes = ~s({"#{key}": [#{Enum.join(List.duplicate(inner, 100), ",")}]})
+
+      assert_quick(bytes, ~r/names no schema/)
+    end
+
     # The bounds are walked before the schema is read, so the reason the list's bound gives starts
     # with the long key's path, and is cut there to a reason's length (#720).
     test "one long key over a list too long, refused at the list's bound" do
@@ -128,8 +139,8 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
     end
   end
 
-  # A refusal, in time; with `expected`, one reason matches it, so the read went as far as that.
-  defp assert_quick(document, expected \\ nil) do
+  # A refusal, in time, of which one reason matches `expected`, so the read went as far as that.
+  defp assert_quick(document, expected) do
     bytes = if is_binary(document), do: document, else: Jason.encode!(document)
     assert byte_size(bytes) <= Document.max_bytes()
 
@@ -137,8 +148,7 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
 
     assert {:error, [_ | _] = reasons} = result
 
-    if expected,
-      do: assert(Enum.any?(reasons, &(&1 =~ expected)), "no reason matches: #{inspect(reasons)}")
+    assert Enum.any?(reasons, &(&1 =~ expected)), "no reason matches: #{inspect(reasons)}"
 
     assert_within(microseconds)
   end
