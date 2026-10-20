@@ -35,6 +35,12 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- An application's page and its promotions page say under each section what it shows and what
+  its buttons change: that activating a version of the roles deploys nothing, that setting a secret
+  restarts the deployments that use it, in production too, and how refusing a promotion differs
+  from withdrawing it. The application's own links sit above its tabs, once, and production's tab
+  no longer repeats "Promote a candidate"; a long refusal reason is cut in the list and whole in
+  the review (#758).
 - **Breaking:** four eyes on promotions is off unless an installation turns it on (D-128): whoever
   deployed a candidate or asked for its promotion may approve it, and the approval is recorded as a
   self-approval. A new installation turns it on with `governance.promotion.fourEyes: true`

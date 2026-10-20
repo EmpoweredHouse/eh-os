@@ -55,6 +55,9 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       )
 
     assert has_element?(view, "#no-secrets")
+    # #758: what setting one does to what runs, in production too.
+    assert has_element?(view, "#secrets-explained", "restarts the deployments in force there")
+    assert has_element?(view, "#secrets-explained", "without a promotion")
 
     # The tab opens the form in its place, and shows again once it is set.
     view |> element("#new-secret") |> render_click()
@@ -71,6 +74,11 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#secret-smtp_password", c.administrator.email)
     # The form is emptied: no value stays in it.
     refute render(view) =~ @value
+
+    assert has_element?(
+             view,
+             "#delete-secret-smtp_password[data-confirm*='refused while a deployment in force there uses it']"
+           )
 
     view |> element("#delete-secret-smtp_password") |> render_click()
     assert has_element?(view, "#no-secrets")
@@ -222,6 +230,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/applications/taxvision")
 
     assert has_element?(view, "#no-defaults-sandbox")
+    assert has_element?(view, "#template-defaults-explained", "Production never gets them")
 
     # The versions open the form in their place, and show again once it is set.
     view |> element("#new-default") |> render_click()

@@ -67,6 +67,7 @@ defmodule EhosWeb.PromotionsLive do
           :if={@overview.candidates != []}
           id="candidates-list"
           rows={@overview.candidates}
+          align="middle"
           row_id={&"candidate-#{&1.deployment.id}"}
         >
           <:col :let={candidate} label="Environment">{candidate.environment.name}</:col>
@@ -162,7 +163,17 @@ defmodule EhosWeb.PromotionsLive do
               self-approved
             </.badge>
           </:col>
-          <:col :let={listed} label="Reason">{listed.promotion.reason}</:col>
+          <%!-- A reason may be 1024 characters: two lines here, whole in its review. --%>
+          <:col :let={listed} label="Reason">
+            <span
+              :if={listed.promotion.reason}
+              id={"reason-#{listed.promotion.id}"}
+              class="line-clamp-2 max-w-xs break-words"
+              title={listed.promotion.reason}
+            >
+              {listed.promotion.reason}
+            </span>
+          </:col>
           <:col :let={listed} label="">
             <.link
               id={"review-#{listed.promotion.id}"}
@@ -308,6 +319,24 @@ defmodule EhosWeb.PromotionsLive do
 
       <.list>
         <:item title="State">{@review.promotion.state}</:item>
+        <%!-- A refusal's reason is the approver's; a withdrawal's says what withdrew it. --%>
+        <:item
+          :if={@review.promotion.reason}
+          title={
+            if(@review.promotion.state == :withdrawn,
+              do: "Why it was withdrawn",
+              else: "Why it was refused"
+            )
+          }
+        >
+          <span
+            id="review-reason"
+            data-state={@review.promotion.state}
+            class="whitespace-pre-line break-words"
+          >
+            {@review.promotion.reason}
+          </span>
+        </:item>
         <:item title="Image">
           <span id="review-image" class="font-mono text-xs break-all">
             {@review.promotion.image}
@@ -412,6 +441,28 @@ defmodule EhosWeb.PromotionsLive do
           Withdraw
         </.button>
       </div>
+
+      <ul
+        :if={@review.promotion.state == :requested and not @refusing?}
+        id="review-actions-explained"
+        class="list-disc space-y-1 pl-5 text-sm"
+      >
+        <li :if={@review.approvable?} id="approve-explained">
+          Approving starts deploying this image to {@review.promotion.environment.name}; it
+          replaces what runs there once it is up, as the deployment's state says.
+        </li>
+        <li :if={@review.approve?} id="refuse-explained">
+          Refusing is an approver's decision, the process owner's or an administrator's, that this version does not go to {@review.promotion.environment.name}, with a reason everyone who reads the promotion sees. {if @review.candidate_active,
+            do: "The candidate keeps running where it is.",
+            else: "The candidate no longer runs."}
+        </li>
+        <li :if={@review.withdraw?} id="withdraw-explained">
+          Withdrawing takes the request back without a decision on it, as its requester or a
+          deployer may. {if @review.candidate_active,
+            do: "It can be asked for again.",
+            else: "The candidate no longer runs, so it cannot be asked for again."}
+        </li>
+      </ul>
 
       <.form
         :if={@refusing? and @review.promotion.state == :requested}

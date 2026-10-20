@@ -399,6 +399,10 @@ defmodule EhosWeb.PromotionsLiveTest do
     # address of its own, and Cancel goes back to them.
     assert has_element?(view, "#review-actions #approve")
     refute has_element?(view, "#refuse-form")
+
+    # #758: each decision says what follows from it, beside the buttons.
+    assert has_element?(view, "#approve-explained", "starts deploying this image")
+    assert has_element?(view, "#refuse-explained", "with a reason")
     view |> element("#refuse-promotion") |> render_click()
 
     assert_patch(
@@ -430,10 +434,15 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     refute has_element?(view, "#refuse-form textarea", "aaaa")
 
-    view |> form("#refuse-form", refusal: %{reason: "not before the audit"}) |> render_submit()
-    assert %Promotion{state: :refused, reason: "not before the audit"} = Repo.reload!(promotion)
+    reason = "not before the audit, " <> String.duplicate("and the auditor's notes ", 40)
+    view |> form("#refuse-form", refusal: %{reason: reason}) |> render_submit()
+    assert %Promotion{state: :refused, reason: ^reason} = Repo.reload!(promotion)
     assert_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
     refute has_element?(view, "#refuse-form")
+
+    # #758: a long reason is cut to two lines in the list, and whole in the review.
+    assert has_element?(view, "#reason-#{promotion.id}.line-clamp-2")
+    assert has_element?(view, "#review-reason", "not before the audit")
 
     # #689: a refused one changed nothing, and needs no one's register right.
     assert has_element?(view, "#not-applied[data-state=refused]")
@@ -505,11 +514,30 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#no-candidates")
   end
 
+  # #758: what refusing and withdrawing leave says whether the candidate still runs.
+  test "a promotion whose candidate stopped says it cannot be asked for again", c do
+    promotion = promoted(c, c.conn)
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id),
+      set: [state: :superseded]
+    )
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(c.developer)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+
+    assert has_element?(view, "#candidate-gone")
+    assert has_element?(view, "#withdraw-explained", "cannot be asked for again")
+    refute has_element?(view, "#withdraw-explained", "It can be asked for again")
+  end
+
   test "the requester withdraws it", c do
     promotion = promoted(c, c.conn)
 
     view = reviewed(c, promotion, as: c.developer)
 
+    assert has_element?(view, "#withdraw-explained", "without a decision on it")
     view |> element("#withdraw") |> render_click()
     assert Repo.reload!(promotion).state == :withdrawn
   end
@@ -594,6 +622,20 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert candidate_id == next.id
     refute has_element?(view, "#replace-request")
+
+    # #758: a withdrawal's reason says what withdrew it, under its own heading.
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(colleague)
+      |> live(~p"/applications/ledger/promotions?#{[promotion: theirs.id]}")
+
+    assert has_element?(
+             view,
+             "#review-reason[data-state=withdrawn]",
+             "a newer promotion was requested"
+           )
+
+    assert has_element?(view, "#promotion-review", "Why it was withdrawn")
   end
 
   test "a waiting request production has moved past is linked beside Promote", c do
