@@ -89,7 +89,7 @@ role bound meanwhile by another decision is `already_bound` (409).
 
 A new email registers a person, with the name given, who is mailed an invitation naming the person
 who granted. A person invited and not joined is mailed a new link, which ends their earlier ones,
-and keeps their name. A person who has joined is mailed nothing and signs in as before. The role is then bound there, `granted_by`
+and keeps their name. A person who has joined is mailed nothing, `"delivery": "none"`, and signs in as before. The role is then bound there, `granted_by`
 the person who granted, or, bound already, left as it is:
 
 ```json
