@@ -875,8 +875,9 @@ defmodule Ehos.RoleBindings do
 
   @doc """
   The principals a binder may bind, as the Bindings page offers them: every person who is not
-  disabled, by email, then every agent whose owner is not, by its owner's email and its name. Someone who holds
-  `ehos.role_binding.manage` nowhere is refused, recorded as a refused `role_binding.read`.
+  disabled, by email, then every agent whose owner is not, by its owner's email and its name.
+  Someone who holds `ehos.role_binding.manage` nowhere is refused, recorded as a refused
+  `role_binding.read`.
   """
   @spec principals(Scope.t() | nil) :: {:ok, [principal()]} | {:error, :forbidden}
   def principals(scope) do

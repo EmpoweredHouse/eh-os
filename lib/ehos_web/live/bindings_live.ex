@@ -283,9 +283,10 @@ defmodule EhosWeb.BindingsLive do
     end
   end
 
-  # The principal the address names: one the form offers, a person not disabled or an agent; or
-  # anyone else who holds a role where the viewer manages bindings, a disabled person, an
-  # application's workload or a deployment from CI, shown for what they hold and bound nothing.
+  # The principal the address names: one the form offers, a person not disabled or their agent; or
+  # anyone else who holds a role where the viewer manages bindings, a disabled person or their
+  # agent, an application's workload or a deployment from CI, shown for what they hold and bound
+  # nothing.
   # Anyone else is no one to the viewer. Nil at the list's.
   defp principal(scope, %{"principal" => id}) do
     case Ecto.UUID.cast(id) do

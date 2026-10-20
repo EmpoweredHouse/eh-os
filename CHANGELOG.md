@@ -19,6 +19,13 @@ GitHub (`docs/releases.md`).
   and every exchange is recorded as `credential.exchange`. EHOS's API refuses it as `presented`
   (403) on every route until the routes that grant a role under a rule come (#736).
 
+### Changed
+
+- An agent whose owner is disabled is no longer offered for a role binding, on the Bindings page or
+  in `GET /api/v1/role-bindings/principals`, and binding one is refused as naming no one (404
+  `not_found` in the API) rather than as more than its owner holds, as for a disabled person
+  (#726).
+
 ### Security
 
 - **Breaking:** the governance plane ends the console's TLS itself, and Traefik passes the
@@ -37,13 +44,6 @@ GitHub (`docs/releases.md`).
   the console's address fails rather than answering 503, and during the upgrade itself for the
   minute until the new governance pod is ready. An installation made before this release is
   upgraded with an `ehosctl` that hands the console's certificate over to the chart first.
-
-### Changed
-
-- An agent whose owner is disabled is no longer offered for a role binding, on the Bindings page or
-  in `GET /api/v1/role-bindings/principals`, and binding one is refused as naming no one (404
-  `not_found` in the API) rather than as more than its owner holds, as for a disabled person
-  (#726).
 
 ## [0.13.0] - 2026-10-20
 
