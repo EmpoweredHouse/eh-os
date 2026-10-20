@@ -65,6 +65,7 @@ defmodule EhosWeb.PromotionsLive do
           :if={@overview.candidates != []}
           id="candidates-list"
           rows={@overview.candidates}
+          align="middle"
           row_id={&"candidate-#{&1.deployment.id}"}
         >
           <:col :let={candidate} label="Environment">{candidate.environment.name}</:col>
@@ -160,7 +161,17 @@ defmodule EhosWeb.PromotionsLive do
               self-approved
             </.badge>
           </:col>
-          <:col :let={listed} label="Reason">{listed.promotion.reason}</:col>
+          <%!-- A reason may be 1024 characters: two lines here, whole in its review. --%>
+          <:col :let={listed} label="Reason">
+            <span
+              :if={listed.promotion.reason}
+              id={"reason-#{listed.promotion.id}"}
+              class="line-clamp-2 max-w-xs break-words"
+              title={listed.promotion.reason}
+            >
+              {listed.promotion.reason}
+            </span>
+          </:col>
           <:col :let={listed} label="">
             <.link
               id={"review-#{listed.promotion.id}"}
@@ -307,6 +318,11 @@ defmodule EhosWeb.PromotionsLive do
 
       <.list>
         <:item title="State">{@review.promotion.state}</:item>
+        <:item :if={@review.promotion.reason} title="Why it was refused">
+          <span id="review-reason" class="whitespace-pre-line break-words">
+            {@review.promotion.reason}
+          </span>
+        </:item>
         <:item title="Image">
           <span id="review-image" class="font-mono text-xs break-all">
             {@review.promotion.image}
@@ -411,6 +427,24 @@ defmodule EhosWeb.PromotionsLive do
           Withdraw
         </.button>
       </div>
+
+      <ul
+        :if={@review.promotion.state == :requested and not @refusing?}
+        id="review-actions-explained"
+        class="list-disc space-y-1 pl-5 text-sm"
+      >
+        <li :if={@review.approvable?} id="approve-explained">
+          Approving deploys this image to {@review.promotion.environment.name} now, in place of
+          what runs there.
+        </li>
+        <li :if={@review.approve?} id="refuse-explained">
+          Refusing is the process owner's decision that this version does not go to {@review.promotion.environment.name}, with a reason everyone who reads the promotion sees. The candidate keeps running where it is.
+        </li>
+        <li :if={@review.withdraw?} id="withdraw-explained">
+          Withdrawing takes the request back without a decision on it, as its requester or a
+          deployer may; it can be asked for again.
+        </li>
+      </ul>
 
       <.form
         :if={@refusing? and @review.promotion.state == :requested}

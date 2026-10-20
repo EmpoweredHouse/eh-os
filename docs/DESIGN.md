@@ -114,6 +114,15 @@ Use the component before writing markup: it already follows the rules.
   part of the documentation, which opens on GitHub at the version that runs (`EhosWeb.Docs`).
   Content follows on the canvas, and anything grouped sits in a panel: `surface-1`, a faint
   hairline, 12px radius.
+- **A section says what it shows**, in a sentence under its heading, in the words of the person's
+  task rather than the record's: "the deployments before the one in force, and how each ended", not
+  only "Before". A sentence that names a decision (`D-105`) says its consequence first (#758).
+- **A button that changes something says what changes**, on it, beside it, or in its confirmation:
+  that setting a secret restarts the deployments that use it, that deleting one is refused while a
+  deployment uses it, that refusing a promotion is the approver's decision and withdrawing it the
+  requester's. A reader learns what will happen before it does, not from the flash after (#758).
+- **What belongs to the page sits above its tabs**, once; a tab holds only what is the tab's. A
+  second way to the same place, in a tab, is left out (#758).
 - **A table** sits in a panel. Its column heads are mono uppercase labels in tertiary text, its rows
   are separated by faint hairlines and brighten on hover, and actions sit at the right end of a row.
 - **A list and its forms.** A page that lists things keeps to the list: creating one is a primary

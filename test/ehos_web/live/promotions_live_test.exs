@@ -305,6 +305,10 @@ defmodule EhosWeb.PromotionsLiveTest do
     # address of its own, and Cancel goes back to them.
     assert has_element?(view, "#review-actions #approve")
     refute has_element?(view, "#refuse-form")
+
+    # #758: each decision says what follows from it, beside the buttons.
+    assert has_element?(view, "#approve-explained", "deploys this image")
+    assert has_element?(view, "#refuse-explained", "with a reason")
     view |> element("#refuse-promotion") |> render_click()
 
     assert_patch(
@@ -336,10 +340,15 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     refute has_element?(view, "#refuse-form textarea", "aaaa")
 
-    view |> form("#refuse-form", refusal: %{reason: "not before the audit"}) |> render_submit()
-    assert %Promotion{state: :refused, reason: "not before the audit"} = Repo.reload!(promotion)
+    reason = "not before the audit, " <> String.duplicate("and the auditor's notes ", 40)
+    view |> form("#refuse-form", refusal: %{reason: reason}) |> render_submit()
+    assert %Promotion{state: :refused, reason: ^reason} = Repo.reload!(promotion)
     assert_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
     refute has_element?(view, "#refuse-form")
+
+    # #758: a long reason is cut to two lines in the list, and whole in the review.
+    assert has_element?(view, "#reason-#{promotion.id}.line-clamp-2")
+    assert has_element?(view, "#review-reason", "not before the audit")
 
     # #689: a refused one changed nothing, and needs no one's register right.
     assert has_element?(view, "#not-applied[data-state=refused]")
@@ -425,6 +434,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       |> log_in_person(c.developer)
       |> live(~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
 
+    assert has_element?(view, "#withdraw-explained", "without a decision on it")
     view |> element("#withdraw") |> render_click()
     assert Repo.reload!(promotion).state == :withdrawn
   end

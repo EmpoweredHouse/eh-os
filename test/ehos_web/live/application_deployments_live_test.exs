@@ -95,7 +95,14 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
       live(operator(c.conn), ~p"/applications/ledger?environment=#{production.name}")
 
     refute has_element?(view, "#deploy")
-    assert has_element?(view, "#promote[href='/applications/ledger/promotions']")
+
+    # #758: one way there, said where what runs is shown; the application's link is above the tabs.
+    refute has_element?(view, "#promote")
+    assert has_element?(view, "#in-force-explained", "only by promotion")
+    assert has_element?(view, "#production-promotions[href='/applications/ledger/promotions']")
+    assert has_element?(view, "#application-links #application-promotions")
+    refute has_element?(view, "#deployments #application-promotions")
+    assert has_element?(view, "#before-explained", "how each")
   end
 
   # D-65: the deployment in force moved, by the poller, while its tab was open.
