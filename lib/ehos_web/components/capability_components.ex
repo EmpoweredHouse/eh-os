@@ -8,7 +8,10 @@ defmodule EhosWeb.CapabilityComponents do
 
   use Phoenix.Component
 
+  import EhosWeb.CoreComponents, only: [icon: 1]
+
   alias EhosWeb.CoreComponents
+  alias Phoenix.LiveView.JS
 
   @doc """
   One capability. Without a description, which a capability no version describes would lack, it is
@@ -108,12 +111,42 @@ defmodule EhosWeb.CapabilityComponents do
     """
   end
 
-  @doc "A role: its label, its name small, and each capability it grants, one to a line."
+  @doc """
+  A role: its label, its name small, and each capability it grants, one to a line; folded, the
+  capabilities are counted and open from the role's line (#710).
+  """
   attr :role, :map,
     required: true,
     doc: "a role as `Ehos.Applications.described_roles/1` gives it"
 
   attr :class, :any, default: nil
+  attr :folded, :boolean, default: false
+
+  # A role with nothing to open is not folded.
+  def role(%{folded: true, role: %{capabilities: [_ | _]}} = assigns) do
+    ~H"""
+    <details
+      class={["role group", @class]}
+      data-role={@role.name}
+      phx-mounted={JS.ignore_attributes("open")}
+    >
+      <summary class={[
+        "flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 rounded-sm",
+        "[&::-webkit-details-marker]:hidden focus-visible:outline-none",
+        "focus-visible:shadow-[0_0_0_2px_var(--canvas),0_0_0_4px_var(--accent-ink)]"
+      ]}>
+        <.icon
+          name="hero-chevron-right-mini"
+          class="size-4 self-center text-fg-tertiary transition-transform duration-200 ease-eh group-open:rotate-90"
+        />
+        <bdi class="font-medium text-fg">{@role.label}</bdi>
+        <span class="font-mono text-[11px] text-fg-tertiary">{@role.name}</span>
+        <span class="text-xs text-fg-tertiary">{capabilities_count(@role.capabilities)}</span>
+      </summary>
+      <.granted capabilities={@role.capabilities} class="mt-1.5 ml-2" />
+    </details>
+    """
+  end
 
   def role(assigns) do
     ~H"""
@@ -122,20 +155,29 @@ defmodule EhosWeb.CapabilityComponents do
         <bdi class="font-medium text-fg">{@role.label}</bdi>
         <span class="font-mono text-[11px] text-fg-tertiary">{@role.name}</span>
       </div>
-      <.capability_grid
-        :if={@role.capabilities != []}
-        class="mt-1.5 ml-0.5 border-l border-line-soft pl-3"
-      >
-        <.capability
-          :for={capability <- @role.capabilities}
-          name={capability.name}
-          described={capability}
-          row
-        />
-      </.capability_grid>
+      <.granted capabilities={@role.capabilities} class="mt-1.5 ml-0.5" />
     </div>
     """
   end
+
+  attr :capabilities, :list, required: true
+  attr :class, :any, default: nil
+
+  defp granted(assigns) do
+    ~H"""
+    <.capability_grid :if={@capabilities != []} class={[@class, "border-l border-line-soft pl-3"]}>
+      <.capability
+        :for={capability <- @capabilities}
+        name={capability.name}
+        described={capability}
+        row
+      />
+    </.capability_grid>
+    """
+  end
+
+  defp capabilities_count([_one]), do: "1 capability"
+  defp capabilities_count(capabilities), do: "#{length(capabilities)} capabilities"
 
   @doc "Several roles, each as `role/1` shows it, or \"none\"."
   attr :roles, :list, required: true
