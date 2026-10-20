@@ -12,19 +12,60 @@ defmodule EhosWeb.Plugs.RawBody do
 
   A body longer than `length` is answered 413 here, before the parsers would read the rest of it,
   and the request goes no further.
+
+  On a path of `multipart`, a body of `multipart/form-data` is a deployment's manifest with its
+  graph documents (D-123, #785), which `EhosWeb.Plugs.DeploymentParts` reads part by part once the
+  caller is authenticated. Here nothing of it is read: its content type is moved to
+  `conn.private[:ehos_multipart]`, so `Plug.Parsers` leaves the body to that plug, and an answer
+  given before that plug read it to its end closes the connection.
+
+      plug EhosWeb.Plugs.RawBody, paths: […], length: 1_048_576, multipart: [["api", "v1", "deployments"]]
   """
 
   @behaviour Plug
 
-  @impl true
-  def init(opts), do: Map.new(Keyword.take(opts, [:paths, :length]))
+  alias Plug.Conn.Utils
 
   @impl true
-  def call(%Plug.Conn{method: "POST", path_info: path} = conn, %{paths: paths, length: length}) do
-    if path in paths, do: read(conn, length), else: conn
+  def init(opts),
+    do:
+      opts
+      |> Keyword.take([:paths, :length, :multipart])
+      |> Map.new()
+      |> Map.put_new(:multipart, [])
+
+  @impl true
+  def call(%Plug.Conn{method: "POST", path_info: path} = conn, %{paths: paths} = opts) do
+    cond do
+      path in opts.multipart and multipart?(conn) -> set_aside(conn)
+      path in paths -> read(conn, opts.length)
+      true -> conn
+    end
   end
 
   def call(conn, _opts), do: conn
+
+  defp multipart?(conn) do
+    case Plug.Conn.get_req_header(conn, "content-type") do
+      [type | _] -> match?({:ok, "multipart", "form-data", _}, Utils.content_type(type))
+      [] -> false
+    end
+  end
+
+  # An answer to a body not read to its end, a 401 or a preview's, closes the connection, so the
+  # server does not read what is left of it to keep the connection open.
+  defp set_aside(conn) do
+    [type | _] = Plug.Conn.get_req_header(conn, "content-type")
+
+    conn
+    |> Plug.Conn.put_private(:ehos_multipart, type)
+    |> Plug.Conn.delete_req_header("content-type")
+    |> Plug.Conn.register_before_send(fn conn ->
+      if conn.private[:ehos_multipart_read],
+        do: conn,
+        else: Plug.Conn.put_resp_header(conn, "connection", "close")
+    end)
+  end
 
   defp read(conn, length) do
     case Plug.Conn.read_body(conn, length: length) do

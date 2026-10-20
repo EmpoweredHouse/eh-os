@@ -15,22 +15,22 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 1 · EHOS's copy of the format, and the drawing package | ☑ merged on 19 October 2026 (`a862f33c`) | [#691](https://github.com/EmpoweredHouse/eh-os/issues/691); PR #695; follow-ups #701, EmpoweredHouse/eh-os-contract#377 |
 | 2 · Reading a graph document | ☑ merged on 19 October 2026 (`0ce1d0fa`) | [#702](https://github.com/EmpoweredHouse/eh-os/issues/702); PR #707 |
 | 3 · Keeping the documents with a deployment | ☑ merged on 20 October 2026 (`1377dcc6`) | [#774](https://github.com/EmpoweredHouse/eh-os/issues/774); PR #782; follow-ups #779, #780, #784 |
-| 4 · The documents arrive with a deployment | ☐ | |
-| 5 · Reading a landscape | ☐ | |
+| 4 · The documents arrive with a deployment | ☑ merged on 20 October 2026 (`df367d12`) | [#785](https://github.com/EmpoweredHouse/eh-os/issues/785); PR #788; EmpoweredHouse/ehos-tools#361 for step 7; follow-ups #786, #787 |
+| 5 · Reading a landscape | ◐ | [#791](https://github.com/EmpoweredHouse/eh-os/issues/791) |
 | 6 · The console's landscape | ☐ | |
 | 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 3 (#774) is done: `Ehos.Deployments.deploy/5` takes a deployment's graph
-documents (`documents:`), reads them as one set with `Ehos.Landscape.read/2` and refuses the
-deployment, recorded, when one is refused; it keeps each once per application by digest, names the
-versions it skipped, and a promotion and a rotation carry both. No route sends documents yet.
+**Current:** step 4 (#785) is done: `POST /api/v1/deployments` takes a deployment's graph
+documents beside its manifest, as `multipart/form-data` read part by part once the caller is
+authenticated, and `deploy/5` keeps or refuses them (step 3). No pipeline sends them yet.
 
 **Next:**
 
-1. Step 4, the route that carries the documents, its shape decided on its issue with ehos-tools.
-2. Then step 5, reading a landscape, which may be built on documents a test writes.
+1. Step 5 (#791), reading a landscape, started on 21 October 2026.
+2. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361), the pipeline and `ehosctl deploy` sending
+   the documents, which step 4 unblocks.
 3. #779, whether kept documents need a bound or a retention rule, is the user's under D-123.
 
 ## Context
@@ -157,30 +157,38 @@ with #674 under it. Ends with it on `main`.
 
 ### 4 · The documents arrive with a deployment
 
-- The route's shape, decided on the issue with ehos-tools before it is built: the manifest and the
-  documents in one request, or a route of their own; what an older `ehosctl` that sends the
-  manifest alone still gets, and whether the oldest `ehosctl` EHOS serves in full moves
-  ([releases.md](../releases.md#what-an-installation-says-about-itself-get-apiv1)). A record only if
-  it changes `ehos.api` in a way a reasonable engineer could do differently.
-- The documents read raw under a limit of their own, the number a deployment may carry times the
-  size of one, and a request past it answered 413 and unrecorded; what step 3's `deploy/5`
-  refuses answered as a refused manifest is.
-- `docs/ehosctl.md`'s rows for what changed, held by the router's test.
+- `POST /api/v1/deployments` takes the manifest and the documents in one request, as
+  `multipart/form-data`: first a part `manifest`, its bytes as they are, then a part `graph` for each
+  document. A body of `application/json` is the manifest alone, as today, so an `ehosctl` that
+  sends no documents deploys as before and the oldest `ehosctl` EHOS serves in full does not move
+  (the user, 20 October 2026).
+- Each part read raw under a limit of its own, as `Plug.Conn.read_part_body/2` bounds it: the
+  manifest's, and a document's; a part past it answered 413 and unrecorded; a request without one
+  `manifest` part, or with a part of another name, 422 and unrecorded; what `deploy/5` refuses of
+  the documents answered as a refused manifest is.
+- `docs/ehosctl.md`'s row for the route, held by the router's test, and the ehos-tools issue for
+  `ehosctl deploy` sending them (step 7).
 - Depends on step 3. Ends with a deployment through the API keeping its documents.
 
 ### 5 · Reading a landscape
 
-- One function behind the console and `/api/v1`: the applications the reader may see in the
-  environment, read once from their scopes with D-98's rule; each one's latest `active`
-  deployment's documents; `Landscape.join/1`; and what is said beside the picture. Nothing joined is
-  kept.
-- `GET /api/v1/environments/:environment/landscape` (named on the issue), returning the document
-  the console draws and the lists beside it, and its row in `docs/ehosctl.md`.
+- `Ehos.Landscape.read/2`, behind the console and `/api/v1`: the applications that have a
+  deployment in the environment and that the reader may see there, by D-98's rule as
+  `Deployments.visible_environments/2` applies it, from the scopes read once; each one's latest
+  `active` deployment's documents, read in one query; `EhOsContract.GraphRenderer.Landscape.join/1`;
+  and what is said beside the picture: the applications with no `active` deployment there, those
+  whose `active` one carried no documents, the versions of the format each did not read, and the
+  domains with nothing published or subscribed. Nothing joined is kept, and a read is not recorded.
+- `GET /api/v1/environments/:environment/landscape`, answering the landscape document and the
+  lists beside it, 404 for an environment the caller cannot name; its row in `docs/ehosctl.md`
+  (EmpoweredHouse/ehos-tools#361).
 - Tests: a reader bound on one application sees its boxes and none of another's, beside the picture
-  included, except as the beginning of a name it subscribes to; with a later deployment `pending`,
-  `activating` or `failed` the earlier one's documents; with none `active`, the application named
-  beside the picture; the read's cost with many applications measured.
-- Depends on step 3. May be built on documents written by a test before step 4.
+  included, except as the beginning of a name it subscribes to; one bound on an application sees
+  nothing of another application's ephemeral environment; with a later deployment `pending`,
+  `activating` or `failed`, the earlier one's documents; once a rotation is `active`, the documents
+  it carried; with none `active`, the application named beside the picture; the read's cost with
+  many applications measured.
+- Depends on step 3. Built on documents a test writes.
 
 ### 6 · The console's landscape
 

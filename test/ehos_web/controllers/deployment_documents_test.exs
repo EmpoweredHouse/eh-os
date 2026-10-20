@@ -1,0 +1,244 @@
+defmodule EhosWeb.DeploymentDocumentsTest do
+  # D-123, #785: POST /api/v1/deployments takes the application's graph documents with its
+  # manifest, as multipart/form-data, each part under its own limit; a body of application/json
+  # stays the manifest alone. What a deployment keeps of them is Ehos.Landscape.KeepingTest's.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Landscape
+  alias Ehos.Landscape.GraphDocument
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-123"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @boundary "ehos-test-boundary"
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(administrator), :ehos)
+    %{token: token, target: target}
+  end
+
+  # A multipart body of `parts`, each a name and its bytes, as a pipeline's ehosctl would send.
+  defp multipart(parts) do
+    Enum.map_join(parts, fn {name, bytes} ->
+      "--#{@boundary}\r\ncontent-disposition: form-data; name=\"#{name}\"\r\n" <>
+        "content-type: application/json\r\n\r\n#{bytes}\r\n"
+    end) <> "--#{@boundary}--\r\n"
+  end
+
+  defp deploy(c, parts, path \\ "/api/v1/deployments"), do: post_body(c, multipart(parts), path)
+
+  defp post_body(c, body, path \\ "/api/v1/deployments", token \\ :given) do
+    query = URI.encode_query(environment: c.target.name, image: @image)
+
+    conn =
+      if token == :given,
+        do: put_req_header(c.conn, "authorization", "Bearer #{c.token}"),
+        else: c.conn
+
+    conn
+    |> put_req_header("content-type", "multipart/form-data; boundary=#{@boundary}")
+    |> post(path <> "?" <> query, body)
+  end
+
+  defp refusals,
+    do:
+      Repo.all(from e in Event, where: e.action == "deployment.deploy" and e.outcome == :refused)
+
+  defp nothing_deployed?,
+    do: not Repo.exists?(Deployment) and not Repo.exists?(GraphDocument) and refusals() == []
+
+  test "deploys the manifest and keeps its graph documents", c do
+    conn =
+      deploy(c, [
+        {"manifest", File.read!(@v2)},
+        {"graph", ledger_graph()},
+        {"graph", ledger_graph_of_version(2)}
+      ])
+
+    assert %{"deployment" => id, "state" => "activating"} = json_response(conn, 201)
+    # Read to its end, the body leaves the connection open.
+    assert get_resp_header(conn, "connection") == []
+    assert [%GraphDocument{domain: "ledger"}] = Landscape.documents(id)
+    assert Repo.get!(Deployment, id).graph_skipped_versions == [2]
+  end
+
+  test "deploys a manifest alone, in either body, keeping no document", c do
+    conn = deploy(c, [{"manifest", File.read!(@v2)}])
+    assert %{"deployment" => id} = json_response(conn, 201)
+    assert Landscape.documents(id) == []
+
+    conn =
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{c.token}")
+      |> put_req_header("content-type", "application/json")
+      |> post(
+        "/api/v1/deployments?" <> URI.encode_query(environment: c.target.name, image: @image),
+        File.read!(@v2)
+      )
+
+    assert %{"deployment" => id} = json_response(conn, 201)
+    assert Landscape.documents(id) == []
+  end
+
+  test "is 422 for a refused document, with its reasons, and records it", c do
+    conn = deploy(c, [{"manifest", File.read!(@v2)}, {"graph", graph_fixture("taxvision")}])
+
+    assert %{"error" => "invalid", "reasons" => [reason | _]} = json_response(conn, 422)
+    assert reason =~ "graph document 1: "
+    assert [%Event{reason: "invalid"}] = refusals()
+    refute Repo.exists?(Deployment)
+  end
+
+  test "is 422 for more documents than a deployment carries, read no further, and records it",
+       c do
+    documents =
+      List.duplicate({"graph", ledger_graph_of_version(2)}, Landscape.max_documents() + 3)
+
+    conn = deploy(c, [{"manifest", File.read!(@v2)} | documents])
+
+    assert %{"reasons" => [reason]} = json_response(conn, 422)
+    # #785's review: the parts after the one too many are not read, so not counted.
+    assert reason =~ "more than #{Landscape.max_documents()} graph documents"
+    assert [%Event{}] = refusals()
+  end
+
+  describe "a multipart body answered before anything reads it, and not recorded" do
+    test "is 413 for a document past its limit", c do
+      large = String.duplicate(" ", Landscape.max_document_bytes() + 1)
+      conn = deploy(c, [{"manifest", File.read!(@v2)}, {"graph", large}])
+
+      assert %{"error" => "too_large", "message" => message} = json_response(conn, 413)
+      assert message =~ "A graph document is larger than"
+      assert nothing_deployed?()
+    end
+
+    # Read in chunks, a part this long is cut off at the limit rather than read whole.
+    test "is 413 for a document several times its limit", c do
+      large = String.duplicate(" ", 3 * Landscape.max_document_bytes())
+      conn = deploy(c, [{"manifest", File.read!(@v2)}, {"graph", large}])
+
+      assert %{"error" => "too_large"} = json_response(conn, 413)
+      assert nothing_deployed?()
+    end
+
+    test "is 422 for a body that is no multipart one", c do
+      conn = post_body(c, "not a multipart body")
+
+      assert %{"error" => "invalid", "message" => message} = json_response(conn, 422)
+      assert message =~ "ends before its last part does"
+      assert get_resp_header(conn, "connection") == ["close"]
+      assert nothing_deployed?()
+    end
+
+    test "is 413 for a part whose headers are past their limit", c do
+      long = String.duplicate("x", 10_000)
+
+      body =
+        "--#{@boundary}\r\ncontent-disposition: form-data; " <>
+          ~s(name="manifest"; x="#{long}") <> "\r\n\r\n{}\r\n--#{@boundary}--\r\n"
+
+      conn = post_body(c, body)
+
+      assert %{"error" => "too_large", "message" => "A part's headers are larger" <> _} =
+               json_response(conn, 413)
+
+      assert nothing_deployed?()
+    end
+
+    test "is 413 for a manifest past its limit", c do
+      large = String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)
+      conn = deploy(c, [{"manifest", large}])
+
+      assert %{"error" => "too_large", "message" => "The manifest is larger than " <> _} =
+               json_response(conn, 413)
+
+      assert nothing_deployed?()
+    end
+
+    test "is 422 for a body that does not start with its one manifest", c do
+      for {parts, said} <- [
+            {[{"graph", ledger_graph()}, {"manifest", File.read!(@v2)}], "first part"},
+            {[], "holds no part"},
+            {[{"manifest", File.read!(@v2)}, {"graph", ledger_graph()}, {"manifest", "{}"}],
+             "holds one manifest"}
+          ] do
+        conn = deploy(c, parts)
+        assert %{"error" => "invalid", "message" => message} = json_response(conn, 422)
+        assert message =~ said
+        assert get_resp_header(conn, "connection") == ["close"]
+      end
+
+      assert nothing_deployed?()
+    end
+
+    # #785's review: a second manifest was read, as many as were sent, before any was refused.
+    test "reads nothing after a second manifest", c do
+      large = String.duplicate(" ", 3 * Landscape.max_document_bytes())
+      parts = [{"manifest", File.read!(@v2)}, {"manifest", "{}"}, {"graph", large}]
+
+      assert %{"error" => "invalid"} = json_response(deploy(c, parts), 422)
+      assert nothing_deployed?()
+    end
+
+    test "is 422 for a part of another name", c do
+      conn = deploy(c, [{"manifest", File.read!(@v2)}, {"image", @image}])
+
+      assert %{"error" => "invalid", "message" => message} = json_response(conn, 422)
+      assert message =~ "parts named graph alone"
+      assert nothing_deployed?()
+    end
+  end
+
+  # #785's review: the preview read every document, before the caller was known, to drop them.
+  test "a preview takes the same body, and reads no document", c do
+    large = String.duplicate(" ", 3 * Landscape.max_document_bytes())
+
+    conn =
+      deploy(
+        c,
+        [{"manifest", File.read!(@v2)}, {"graph", ledger_graph()}, {"graph", large}],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{"application" => "ledger", "refusals" => []} = json_response(conn, 200)
+    assert get_resp_header(conn, "connection") == ["close"]
+    refute Repo.exists?(GraphDocument)
+  end
+
+  # #785's review: the parts were read before the caller was authenticated.
+  test "reads no part for a caller without a credential", c do
+    large = String.duplicate(" ", 3 * Landscape.max_document_bytes())
+    body = multipart([{"manifest", File.read!(@v2)}, {"graph", large}])
+
+    conn = post_body(c, body, "/api/v1/deployments", :none)
+    assert %{"error" => "missing"} = json_response(conn, 401)
+    # #785's review: the server would read up to 8 MB of what is left to keep the connection.
+    assert get_resp_header(conn, "connection") == ["close"]
+
+    assert nothing_deployed?()
+  end
+end

@@ -5,8 +5,10 @@ defmodule Ehos.Cluster.BrowserSignInTest do
   # callback, and the application's pages then send commands as them.
   #
   # The application is `ehos-ledger`'s image, by digest, whose pages send a command as the person
-  # (`/session/api`) and to another application with the credential EHOS issues them there
-  # (`/session/applications/<name>/commands/<capability>`). That other application is the same
+  # (`/session/api`), to another application with the credential EHOS issues them there
+  # (`/session/applications/<name>/commands/<capability>`), and grant and revoke a role under the
+  # person's rule through `EhOsContract.Auth.Grants` (`/session/grants`, D-112). That other
+  # application is the same
   # image deployed as `journal`: EHOS names every capability under its application, and the
   # image's engine knows only `ledger.*`, so `journal` refuses the person's command as
   # `missing_capability`, which it decides only for a credential it verified; one it did not verify
@@ -29,7 +31,9 @@ defmodule Ehos.Cluster.BrowserSignInTest do
 
   @script "test/support/cluster/browser_sign_in.exs"
   @marker "BROWSER_SIGN_IN"
-  @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:b05ff29313806d477670ef96ba1dfa50617e5f2303076546460653802be4cf5c"
+  # ehos-ledger's CI on 702b80d (run 39503473425, EmpoweredHouse/ehos-ledger#11) pushed this index,
+  # whose pages grant and revoke a role under the person's rule.
+  @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:e1efae4130afe63adc2e1d5d313d022971071210f17c1c2c0801e0ed98d1dbfb"
   @environment "signin"
   @env_namespace "ehos-env-#{@environment}"
   @ledger "ledger.#{@environment}.ehos.localhost"
@@ -81,8 +85,10 @@ defmodule Ehos.Cluster.BrowserSignInTest do
     context
   end
 
-  # ehos-ledger's v2 manifest, under `name`, from its `ehos.yaml/v2`: `ledger` signs people in and
-  # names `journal`, whose pages it calls (D-69, D-70); `journal` signs nobody in.
+  # ehos-ledger's manifest, under `name`, from its `ehos.yaml/v2`: `ledger` signs people in, names
+  # `journal`, whose pages it calls (D-69, D-70), and lets a clerk grant `ledger.auditor`, as its
+  # domain's `may_grant:` does, which makes it an `ehos.manifest/v5` (D-112); `journal` signs nobody
+  # in, and stays a v2.
   defp manifest(name) do
     document =
       Ehos.FirstDeployment.manifest()
@@ -91,9 +97,28 @@ defmodule Ehos.Cluster.BrowserSignInTest do
       |> rename(name)
       |> Map.put("ehos_yaml", "ehos.yaml/v2")
 
-    if name == "ledger",
-      do: document |> Map.put("sign_in", %{"applications" => ["journal"]}) |> Jason.encode!(),
-      else: Jason.encode!(document)
+    if name == "ledger" do
+      document
+      |> Map.put("schema", "ehos.manifest/v5")
+      |> Map.put("sign_in", %{"applications" => ["journal"]})
+      |> update_in(["offers", "roles"], &Enum.map(&1, fn role -> with_rule(role) end))
+      |> tap(&ruled!/1)
+      |> Jason.encode!()
+    else
+      Jason.encode!(document)
+    end
+  end
+
+  defp with_rule(%{"name" => "ledger.clerk"} = role),
+    do: Map.put(role, "may_grant", ["ledger.auditor"])
+
+  defp with_rule(role), do: role
+
+  # A fixture without `ledger.clerk` would deploy no rule, and every grant would be refused at the
+  # exchange for a reason it does not say.
+  defp ruled!(document) do
+    unless Enum.any?(document["offers"]["roles"], &Map.has_key?(&1, "may_grant")),
+      do: flunk("ledger's manifest has no ledger.clerk to give the grant rule to")
   end
 
   defp rename(document, "ledger"), do: document
@@ -110,12 +135,12 @@ defmodule Ehos.Cluster.BrowserSignInTest do
 
   # A person bound `roles`, with the one-time link an invitation makes (it lives 15 minutes, so it
   # is made by the test that uses it), signed in to EHOS's console with it, as a browser: their
-  # cookie jar, and the bindings' ids.
+  # cookie jar, their id, and the bindings' ids.
   defp person(context, roles) do
     email =
       "person-#{System.unique_integer([:positive])}-#{System.os_time(:millisecond)}@sign-in.test"
 
-    %{"bindings" => bindings, "sign_in" => link} =
+    %{"person_id" => id, "bindings" => bindings, "sign_in" => link} =
       governance_eval!(@script, @marker,
         action: "person",
         email: email,
@@ -124,7 +149,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
         application_ids: context.application_ids
       )
 
-    %{email: email, bindings: bindings, jar: console_sign_in!(link)}
+    %{email: email, id: id, bindings: bindings, jar: console_sign_in!(link)}
   end
 
   ## A browser: requests through the cluster's ingress, by host, with a cookie jar of each host's
@@ -262,7 +287,10 @@ defmodule Ehos.Cluster.BrowserSignInTest do
   # A command from ledger's page, as the page sends one: JSON, with the page's CSRF token, from the
   # session the cookie names. Returns the jar, and the answer's status and decoded body apart from
   # it, so that an assertion on the answer never prints a cookie.
-  defp page_command(jar, path, body) do
+  defp page_command(jar, path, body), do: page_request(jar, :post, path, json: body)
+
+  # `opts`, Req's: `json:` for a body, or none.
+  defp page_request(jar, method, path, opts) do
     # ledger's `/` is not behind its session plug, so reading the token renews and ends nothing:
     # the command is the request whose session is decided.
     {jar, page} = navigate(jar, "https://#{@ledger}/")
@@ -272,11 +300,14 @@ defmodule Ehos.Cluster.BrowserSignInTest do
       Regex.run(~r/<meta name="csrf-token" content="([^"]+)"/, page.body, capture: :all_but_first) ||
         flunk("ledger's page holds no CSRF token")
 
-    case at(@ledger, path,
-           jar: jar,
-           method: :post,
-           json: body,
-           headers: [{"x-csrf-token", csrf}, {"accept", "application/json"}]
+    case at(
+           @ledger,
+           path,
+           [
+             jar: jar,
+             method: method,
+             headers: [{"x-csrf-token", csrf}, {"accept", "application/json"}]
+           ] ++ opts
          ) do
       {:ok, response} -> {keep(jar, @ledger, response), {response.status, response.body}}
       {:error, exception} -> flunk("#{path}: #{inspect(reason(exception))}")
@@ -345,7 +376,69 @@ defmodule Ehos.Cluster.BrowserSignInTest do
 
     # ledger's own credential still serves ledger.
     {_jar, answer} = record_entry(jar)
-    assert {200, %{"events" => [%{"type" => "entries.recorded"}]}} = answer
+    # The image's contract has an id since ehos-ledger#9, which its events' types carry.
+    assert {200, %{"events" => [%{"type" => "ledger.entries.recorded"}]}} = answer
+  end
+
+  # D-112's grant through an application, against EHOS itself: ledger's page exchanges the clerk's
+  # credential and calls EHOS's grant routes. This installation sends no mail, so a grant the rule
+  # allows is refused before anyone is invited (#773); EHOS's own tests show a grant that invites
+  # (test/ehos_web/grant_api_test.exs). A revocation needs no mail.
+  @tag evidence: "D-112"
+  test "a clerk grants and revokes an auditor through ledger's pages, under ledger's rule, and " <>
+         "each is recorded, the revocation naming the rule",
+       context do
+    clerk = person(context, ["ledger.clerk"])
+    auditor = person(context, ["ledger.auditor"])
+    newcomer = "newcomer-#{System.unique_integer([:positive])}@sign-in.test"
+    jar = signed_in!(clerk.jar)
+
+    {jar, answer} =
+      page_request(jar, :post, "/session/grants",
+        json: %{email: newcomer, role: "ledger.auditor", name: "Newcomer"}
+      )
+
+    assert {409, %{"error" => "mail_required"}} = answer
+
+    # The clerk's rule names the auditor's role, not their own.
+    {jar, answer} =
+      page_request(jar, :post, "/session/grants", json: %{email: newcomer, role: "ledger.clerk"})
+
+    assert {403, %{"error" => "beyond_rule"}} = answer
+
+    # The auditor's role an administrator bound is taken back under the rule, whoever bound it.
+    [binding] = auditor.bindings
+
+    {jar, answer} =
+      page_request(jar, :delete, "/session/grants/#{auditor.id}/ledger.auditor", [])
+
+    assert {200, %{"role_binding_id" => ^binding, "role" => "ledger.auditor"}} = answer
+
+    # Gone: revoking again finds no binding.
+    {_jar, answer} =
+      page_request(jar, :delete, "/session/grants/#{auditor.id}/ledger.auditor", [])
+
+    assert {404, %{"error" => "not_found"}} = answer
+
+    assert [
+             %{
+               "action" => "role_binding.grant",
+               "outcome" => "refused",
+               "reason" => "mail_required"
+             },
+             %{
+               "action" => "role_binding.grant",
+               "outcome" => "refused",
+               "reason" => "beyond_rule"
+             },
+             %{
+               "action" => "role_binding.revoke",
+               "outcome" => "allowed",
+               "role" => "ledger.auditor",
+               "rule" => "ledger.clerk"
+             },
+             %{"action" => "role_binding.revoke", "outcome" => "refused", "reason" => "not_found"}
+           ] = governance_eval!(@script, @marker, action: "grants", email: clerk.email)
   end
 
   @tag evidence: "FM-20"

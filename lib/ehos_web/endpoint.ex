@@ -76,9 +76,16 @@ defmodule EhosWeb.Endpoint do
                       ],
                       do: prefix ++ path
 
+  # D-123, #785: a deployment's manifest with its graph documents, read once the caller is known
+  # (EhosWeb.Plugs.DeploymentParts).
+  @multipart_paths for prefix <- [["api", "v1"], ["api"]],
+                       path <- [["deployments"], ["deployments", "preview"]],
+                       do: prefix ++ path
+
   plug EhosWeb.Plugs.RawBody,
     paths: @raw_body_paths,
-    length: Ehos.Applications.max_manifest_bytes()
+    length: Ehos.Applications.max_manifest_bytes(),
+    multipart: @multipart_paths
 
   # #124: the token endpoint's form body, the revocation endpoint's (D-89) and userinfo's, is also
   # kept as it was sent, so a repeated parameter, which the parser would read as its last value,
