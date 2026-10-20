@@ -44,6 +44,15 @@
    form tells a refusal in a flash or a notice, never under a field, whose error would lift the
    button with it. A utility, so one beside it on the form (gap-2) still applies; its fieldset rule
    is more specific than the design system's .fieldset and a field's own margin. */
+/* The console's focus ring for a control drawn without the browser's outline: a summary, a bare
+   button. The canvas, then the accent, so it shows on any surface (#711). */
+@utility focus-ring {
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent-ink);
+  }
+}
+
 @utility form-row {
   display: flex;
   flex-wrap: wrap;

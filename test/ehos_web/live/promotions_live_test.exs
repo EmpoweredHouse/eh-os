@@ -202,6 +202,20 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#review-in-force-asked")
   end
 
+  # #711: only `refuse=true` opens the form; any other value is the review's address.
+  test "an address with another value of refuse is the review's", c do
+    promotion = promoted(c, c.conn)
+    review = ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}"
+
+    {:ok, view, _html} = build_conn() |> log_in_person(c.owner) |> live(review)
+
+    for value <- ["false", ""] do
+      render_patch(view, review <> "&refuse=#{value}")
+      assert_patch(view, review)
+      refute has_element?(view, "#refuse-form")
+    end
+  end
+
   # #710, as #688 for forms: the refusal's address, for someone who may not refuse, is the review's.
   test "the refusal's address takes someone who may not refuse to the review", c do
     promotion = promoted(c, c.conn)
@@ -245,6 +259,8 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert %Promotion{state: :approved} = Repo.reload!(promotion)
     refute has_element?(view, "#refuse-form")
+    # #711: and its address with it.
+    assert_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
   end
 
   test "four eyes keeps the developer from approving their own, and the owner refuses it", c do

@@ -478,7 +478,7 @@ defmodule EhosWeb.PromotionsLive do
 
         # #710: `refuse` opens the refusal's form for whoever may refuse it while it waits; its
         # address, for anyone else, is the review's (#688).
-        refusing? = Map.has_key?(params, "refuse") and refusable?(review)
+        refusing? = params["refuse"] == "true" and refusable?(review)
 
         socket =
           assign(socket,
@@ -615,9 +615,17 @@ defmodule EhosWeb.PromotionsLive do
       end
 
     socket
+    |> left_refusal(id)
     |> assign(review: review, reason_form: reason_form(), replacing: nil, refusing?: false)
     |> load()
   end
+
+  # #711: a decision that lands while the refusal's form is open closes it, and its address with
+  # it; the review just read is not read again by the patch.
+  defp left_refusal(%{assigns: %{refusing?: true, application: application}} = socket, id),
+    do: socket |> assign(:review_read, id) |> push_patch(to: review_path(application, id))
+
+  defp left_refusal(socket, _id), do: socket
 
   # The promotion of the candidate waiting there, which its row links instead of a new request.
   defp waiting_for(overview, candidate_id, environment_id) do
