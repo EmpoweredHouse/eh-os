@@ -7,6 +7,7 @@ defmodule Ehos.PromotionsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Mox
 
@@ -17,6 +18,7 @@ defmodule Ehos.PromotionsTest do
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
+  alias Ehos.Landscape
   alias Ehos.Promotions
   alias Ehos.Promotions.Promotion
   alias Ehos.Resources.Binding
@@ -92,8 +94,10 @@ defmodule Ehos.PromotionsTest do
 
   # Deployed by the developer and seen running: active, as the poller makes it from the status the
   # operator writes.
-  defp candidate(c, environment, image \\ @image) do
-    {:ok, deployment} = Deployments.deploy(c.developer, environment, image, File.read!(@v2))
+  defp candidate(c, environment, image \\ @image, documents \\ []) do
+    {:ok, deployment} =
+      Deployments.deploy(c.developer, environment, image, File.read!(@v2), documents: documents)
+
     assert_received {:written, _spec}
     activated(deployment)
   end
@@ -127,6 +131,9 @@ defmodule Ehos.PromotionsTest do
     _moved = Deployments.reconcile(object, pending_after: 30_000)
     %Deployment{state: :active} = Repo.reload!(deployment)
   end
+
+  # D-123: ledger's domain graph document, and one of a version EHOS does not read.
+  defp graph_documents, do: [ledger_graph(), ledger_graph_of_version(2)]
 
   defp request(c, scope \\ nil, candidate \\ nil, environment \\ nil),
     do:
@@ -347,6 +354,23 @@ defmodule Ehos.PromotionsTest do
       assert [%Event{details: details}] = events("promotion.approve", :allowed)
       assert details["deployment_id"] == deployment.id
       assert details["self_approved"] == false
+    end
+
+    test "names the candidate's graph documents and the versions it skipped (D-123)", c do
+      documented =
+        candidate(
+          c,
+          ephemeral(c, "graph-#{System.unique_integer([:positive])}"),
+          @later,
+          graph_documents()
+        )
+
+      {:ok, promotion} = request(c, nil, documented)
+      assert {:ok, %Promotion{deployment: deployment}} = Promotions.approve(c.owner, promotion.id)
+
+      assert [%{domain: "ledger"}] = carried = Landscape.documents(deployment)
+      assert carried == Landscape.documents(documented)
+      assert deployment.graph_skipped_versions == [2]
     end
 
     test "is refused to the requester and the candidate's deployer, with four eyes", c do
@@ -595,6 +619,20 @@ defmodule Ehos.PromotionsTest do
                events("environment.remove", :allowed)
 
       assert id == promotion.id
+    end
+
+    test "deletes none of the graph documents its deployments carried (D-123)", c do
+      environment = ephemeral(c, "graph-#{System.unique_integer([:positive])}")
+      documented = candidate(c, environment, @later, graph_documents())
+
+      stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+      stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+      stub(ClusterMock, :delete_deployment, fn _name -> :ok end)
+
+      assert {:ok, _removed} = Environments.remove(c.developer, environment, environment.name)
+
+      assert [%{domain: "ledger"}] = Landscape.documents(documented)
+      assert Repo.reload!(documented).graph_skipped_versions == [2]
     end
   end
 

@@ -131,10 +131,16 @@ defmodule Ehos.Unboxed do
   def remove_application(name) do
     removed(
       {"DELETE FROM audit_events WHERE application_id IN #{@application}", [name]},
-      for(
-        table <- @naming,
-        do: {"DELETE FROM #{table} WHERE application_id IN #{@application}", [name]}
-      ) ++
+      # D-123: what its deployments carried, before them, and its graph documents (#774).
+      [
+        {"DELETE FROM deployment_graph_documents WHERE deployment_id IN " <>
+           "(SELECT id FROM deployments WHERE application_id IN #{@application})", [name]},
+        {"DELETE FROM graph_documents WHERE application_id IN #{@application}", [name]}
+      ] ++
+        for(
+          table <- @naming,
+          do: {"DELETE FROM #{table} WHERE application_id IN #{@application}", [name]}
+        ) ++
         [
           {"DELETE FROM sign_in_agreements WHERE client_application_id IN #{@application}",
            [name]},
@@ -151,10 +157,15 @@ defmodule Ehos.Unboxed do
   def remove_environment(name) do
     removed(
       {"DELETE FROM audit_events WHERE environment_id IN #{@environment}", [name]},
-      for(
-        table <- @naming,
-        do: {"DELETE FROM #{table} WHERE environment_id IN #{@environment}", [name]}
-      ) ++
+      # D-123: what its deployments carried goes before them; the documents are the application's.
+      [
+        {"DELETE FROM deployment_graph_documents WHERE deployment_id IN " <>
+           "(SELECT id FROM deployments WHERE environment_id IN #{@environment})", [name]}
+      ] ++
+        for(
+          table <- @naming,
+          do: {"DELETE FROM #{table} WHERE environment_id IN #{@environment}", [name]}
+        ) ++
         [{"DELETE FROM environments WHERE name = $1", [name]}]
     )
   end

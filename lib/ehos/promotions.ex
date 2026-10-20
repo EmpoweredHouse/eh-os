@@ -570,7 +570,8 @@ defmodule Ehos.Promotions do
              promotion.environment,
              promotion.image,
              parsed,
-             promotion.in_force_digest
+             promotion.in_force_digest,
+             candidate
            ),
          {:ok, approved} <-
            decided(promotion, :approved,

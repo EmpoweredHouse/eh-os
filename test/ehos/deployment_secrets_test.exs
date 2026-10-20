@@ -7,6 +7,7 @@ defmodule Ehos.DeploymentSecretsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Mox
 
@@ -18,6 +19,7 @@ defmodule Ehos.DeploymentSecretsTest do
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
+  alias Ehos.Landscape
   alias Ehos.Secrets
 
   @moduletag evidence: "D-99"
@@ -315,6 +317,35 @@ defmodule Ehos.DeploymentSecretsTest do
 
       assert [event] = rotations(:allowed)
       assert event.details["replaces"] == first.id
+    end
+
+    test "names the graph documents and skipped versions of the deployment it replaces (D-123)",
+         c do
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+
+      {:ok, first} =
+        Deployments.deploy(
+          c.admin,
+          c.target,
+          @image,
+          Jason.encode!(declaring([%{"name" => "smtp_password"}])),
+          documents: [ledger_graph(), ledger_graph_of_version(2)]
+        )
+
+      assert_received {:deployment, _first}
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.target.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert [%{domain: "ledger"}] = carried = Landscape.documents(rotated)
+      assert carried == Landscape.documents(first)
+      assert rotated.graph_skipped_versions == [2]
     end
 
     test "leaves a deployment given the secret pinned in the version it pinned, recording nothing",
