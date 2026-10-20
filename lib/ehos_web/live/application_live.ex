@@ -279,7 +279,7 @@ defmodule EhosWeb.ApplicationLive do
             <span class="eh-record whitespace-nowrap">{at(row.version.inserted_at)}</span>
           </:col>
           <:col :let={{_id, row}} label="Roles">
-            <.role :for={role <- row.roles} role={role} class="mb-3 last:mb-0" />
+            <.role :for={role <- row.roles} role={role} folded class="mb-1.5 last:mb-0" />
           </:col>
           <:empty>No version is submitted yet.</:empty>
         </.table>
