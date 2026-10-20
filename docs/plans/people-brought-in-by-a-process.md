@@ -14,7 +14,7 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · EHOS reads a grant rule in the manifest | ◐ on `d-112/01-grant-rule-in-manifest` | [#721](https://github.com/EmpoweredHouse/eh-os/issues/721) |
+| 1 · EHOS reads a grant rule in the manifest | ◐ in review | [#721](https://github.com/EmpoweredHouse/eh-os/issues/721); [#723](https://github.com/EmpoweredHouse/eh-os/pull/723), EmpoweredHouse/ehos-tools#329 |
 | 2 · The contract says which roles an actor may grant | ☐ | — |
 | 3 · EHOS exchanges a person's credential presented by their application | ☐ | — |
 | 4 · A person grants and revokes a role through their application | ☐ | — |
@@ -22,7 +22,7 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 | 6 · The console and `ehosctl` show the rules and the grants | ☐ | — |
 | 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
 
-**Current:** step 1 is in progress ([#721](https://github.com/EmpoweredHouse/eh-os/issues/721)).
+**Current:** step 1's pull requests are open and wait for the user's review before they are merged; #722 is its follow-up. Step 2 is next.
 
 ## Context
 
@@ -59,24 +59,19 @@ gives the person's credential and `EhOsContract.Auth.People` the client assertio
 
 ### 1 · EHOS reads a grant rule in the manifest
 
-eh-os, with `ehosctl`'s review in ehos-tools.
+eh-os.
 
-- `ehos.manifest/v5`, which takes the `ehos.yaml` versions v4 does, and in which a role may carry
-  `may_grant`: the names of other roles of the same manifest. `Ehos.Applications.Manifest.Role`
-  refuses it in an earlier version, and refuses a rule that names the role itself, a name twice or
-  a role the manifest does not declare (so never a platform role or another application's).
-- The rule is in the canonical form only when it is not empty, so a manifest without one keeps its
-  digest, and it is part of the authority form and its digest (D-38, D-52): a deployment or a
-  promotion that adds or widens one asks for `ehos.application.register` as any widening does
-  (D-10).
-- `Applications.diff/2` reports rules that widen and narrow beside roles that grow and shrink; the
-  review in the console (a version, a deployment, a promotion), the API's JSON and `ehosctl`'s
-  review show them. The console's application page lists, beside each role, the roles it may
-  grant.
-- `docs/manifest.md` and `docs/versions-api.md` describe the field and the diff.
-- Done when a manifest with a rule is accepted and each broken one refused, tested; a widened rule
-  changes the authority digest and shows in each review; and manifests of the earlier versions
-  keep their digests.
+- A new manifest schema version in which a role may carry `may_grant`: the names of other human
+  roles of the same application. `Ehos.Applications.Manifest.Role` refuses a rule that names
+  itself, a role the manifest does not declare, a platform role or another application's role.
+- The rule is part of the authority form and its digest (D-38, D-52), so a deployment that adds or
+  widens one asks for `ehos.application.register` as any widening does (D-10), and
+  `Applications.diff/2` reports it.
+- `docs/manifest.md` describes the field; the console's application page lists, beside each role,
+  the roles it may grant.
+- Done when a manifest with a rule is accepted and one that breaks it refused, each case tested;
+  a widened rule changes the authority digest; and manifests of the earlier versions read as
+  before.
 
 ### 2 · The contract says which roles an actor may grant
 
