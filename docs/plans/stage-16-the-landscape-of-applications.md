@@ -25,14 +25,14 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 **Current:** step 2 (#702) is done: `Ehos.Landscape.Document.read/2` reads one domain's graph
 document, refuses what is broken, too large or claims another application's facts, skips another
 version of the format, and keeps what the copy of the schema knows under EHOS's own digest; nothing
-calls it yet. Stage 8 is still in progress (its step 7, the closing test).
+calls it yet. Stage 8 closed on 20 October 2026 ([its evidence](../evidence/stage-8.md)), so
+nothing outside the stage holds it back.
 
 **Next:**
 
-1. Steps 3 and 4, keeping the documents with a deployment and taking them with it, wait for Stage 8
-   to close, since Stage 8's closing test runs deployments and promotions on released versions, and
-   step 4 changes the route `ehosctl deploy` calls. Steps 5 to 7 depend on step 3, so nothing more
-   of the stage starts before Stage 8 closes.
+1. Step 3, keeping the documents with a deployment, its issue opened when it starts; promotions
+   changed since this plan was written (`Ehos.Promotions`, #721), so the step reads them first.
+2. Then step 4, the route that carries the documents, and steps 5 to 7 on step 3.
 
 ## Context
 
