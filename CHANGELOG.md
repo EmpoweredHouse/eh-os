@@ -65,9 +65,10 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
-- `telemetry.destination.endpoint` is refused as a Service in `ehos-ingress`, `cert-manager` or
-  `cnpg-system`, as it is in `kube-system`: the collector would be let into every port of the
-  namespace, where the ingress controller, cert-manager and CloudNativePG's operator run (#762).
+- **Breaking:** `telemetry.destination.endpoint` is refused as a Service in `ehos-ingress`,
+  `cert-manager` or `cnpg-system`, as it is in `kube-system`: the collector would be let into every
+  port of the namespace, where the ingress controller, cert-manager and CloudNativePG's operator run
+  (#762). An installation that sends there names a destination elsewhere before it upgrades.
 - **Breaking:** the governance plane ends the console's TLS itself, and Traefik passes the
   console's address through to it by SNI, unopened, so the ingress controller is given no key of
   the console's and routes its traffic without opening it: the keys applications fetch, sign-ins
