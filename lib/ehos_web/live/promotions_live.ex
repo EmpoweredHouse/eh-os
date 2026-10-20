@@ -585,7 +585,7 @@ defmodule EhosWeb.PromotionsLive do
          )}
 
       {:error, reason} ->
-        {:noreply, reviewed(socket, id, {:error, said(reason)})}
+        {:noreply, reviewed(socket, id, {:error, reason})}
     end
   end
 
@@ -615,7 +615,7 @@ defmodule EhosWeb.PromotionsLive do
   def handle_event("withdraw", %{"id" => id}, socket) when is_binary(id) do
     case Promotions.withdraw(socket.assigns.current_scope, id) do
       {:ok, _withdrawn} -> {:noreply, reviewed(socket, id, {:info, "Withdrawn."})}
-      {:error, reason} -> {:noreply, reviewed(socket, id, {:error, said(reason)})}
+      {:error, reason} -> {:noreply, reviewed(socket, id, {:error, reason})}
     end
   end
 
@@ -652,14 +652,20 @@ defmodule EhosWeb.PromotionsLive do
     |> load()
   end
 
-  # #730: a review that cannot be read says so after what the decision said, not in its place.
-  defp told(socket, {:error, message}, nil),
-    do: put_flash(socket, :error, message <> " " <> @no_such)
+  # #730: a review that cannot be read says so after what the decision said, not in its place,
+  # unless the decision found no such promotion either.
+  defp told(socket, {:error, :not_found}, _review),
+    do: put_flash(socket, :error, said(:not_found))
 
-  defp told(socket, {kind, message}, nil),
-    do: socket |> put_flash(kind, message) |> put_flash(:error, @no_such)
+  defp told(socket, {:error, reason}, nil),
+    do: put_flash(socket, :error, said(reason) <> " " <> @no_such)
 
-  defp told(socket, {kind, message}, _review), do: put_flash(socket, kind, message)
+  defp told(socket, {:error, reason}, _review), do: put_flash(socket, :error, said(reason))
+
+  defp told(socket, {:info, message}, nil),
+    do: socket |> put_flash(:info, message) |> put_flash(:error, @no_such)
+
+  defp told(socket, {:info, message}, _review), do: put_flash(socket, :info, message)
 
   # #711: a decision that closes the refusal's open form closes its address with it; the review,
   # just read or found unreadable, is not read again by the patch.

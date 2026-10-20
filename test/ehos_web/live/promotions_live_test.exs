@@ -298,8 +298,30 @@ defmodule EhosWeb.PromotionsLiveTest do
 
   # #730: and one whose review cannot be read afterwards says both, the decision's first, and
   # leaves the refusal's address.
-  test "a decision on a promotion that cannot be read afterwards says so after its own error",
-       c do
+  test "a decision on a promotion not read afterwards says so after its own error", c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion, refuse: true)
+
+    # Another application's now: the owner may neither decide it nor read it here.
+    admin = person_fixture()
+    bind_role(admin, "ehos.administrator")
+    taxvision = File.read!("test/support/fixtures/manifests/taxvision.json")
+    {:ok, version, :created} = Applications.submit_manifest(Scope.for_person(admin), taxvision)
+
+    Repo.update_all(from(p in Promotion, where: p.id == ^promotion.id),
+      set: [application_id: version.application_id]
+    )
+
+    render_click(view, "approve", %{"id" => promotion.id})
+
+    assert_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+    assert has_element?(view, "#flash-error", ~r/\.\s+No such promotion of this application/)
+    refute has_element?(view, "#promotion-review")
+    refute has_element?(view, "#refuse-form")
+  end
+
+  # #730: one that found no such promotion says it once.
+  test "a decision on a promotion that is gone says so once", c do
     promotion = promoted(c, c.conn)
     view = reviewed(c, promotion, refuse: true)
     Repo.delete!(promotion)
@@ -307,9 +329,8 @@ defmodule EhosWeb.PromotionsLiveTest do
     render_click(view, "approve", %{"id" => promotion.id})
 
     assert_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
-    assert has_element?(view, "#flash-error", ~r/\.\s+No such promotion/)
-    refute has_element?(view, "#promotion-review")
-    refute has_element?(view, "#refuse-form")
+    assert has_element?(view, "#flash-error", "No such application")
+    refute has_element?(view, "#flash-error", "No such promotion of this application")
   end
 
   test "four eyes keeps the developer from approving their own, and the owner refuses it", c do
