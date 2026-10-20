@@ -442,10 +442,27 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     render_click(view, "approve", %{"id" => promotion.id})
 
-    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    # #764: its page, with nothing to show, leads to the list, which says why.
+    assert_patch(view, ~p"/applications/ledger/promotions")
     assert has_element?(view, "#flash-error", ~r/\.\s+No such promotion of this application/)
     refute has_element?(view, "#promotion-review")
     refute has_element?(view, "#refuse-form")
+  end
+
+  # #764: someone whose bindings went while a promotion's page was open is sent away after a
+  # decision, as the list sends them away.
+  test "a decision by someone who may no longer read the promotions sends them away", c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion, as: c.developer)
+
+    Repo.delete_all(
+      from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.developer.id
+    )
+
+    # Its requester may withdraw it whatever they hold; reading it again is what they may not.
+    render_click(view, "withdraw", %{"id" => promotion.id})
+    assert Repo.reload!(promotion).state == :withdrawn
+    assert_redirect(view, ~p"/")
   end
 
   # #730: one that found no such promotion says it once.
@@ -456,7 +473,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     render_click(view, "approve", %{"id" => promotion.id})
 
-    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    assert_patch(view, ~p"/applications/ledger/promotions")
     assert has_element?(view, "#flash-error", "No such application")
     refute has_element?(view, "#flash-error", "No such promotion of this application")
   end

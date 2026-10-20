@@ -606,12 +606,15 @@ defmodule EhosWeb.PromotionsLive do
       )
 
     # A notice about a request that no longer waits would offer to replace nothing.
-    replacing =
-      with %{waiting: id} = replacing <- socket.assigns.replacing,
-           true <- Enum.any?(overview.waiting, &(&1.promotion.id == id)) do
-        %{replacing | requested_by: requested_by(overview, id)}
-      else
-        _gone -> nil
+    {socket, replacing} =
+      case socket.assigns.replacing do
+        nil ->
+          {socket, nil}
+
+        %{waiting: id} = replacing ->
+          if Enum.any?(overview.waiting, &(&1.promotion.id == id)),
+            do: {socket, %{replacing | requested_by: requested_by(overview, id)}},
+            else: {dropped(socket, replacing), nil}
       end
 
     assign(socket,
@@ -715,8 +718,7 @@ defmodule EhosWeb.PromotionsLive do
            :info,
            "Promotion to #{environment} asked for; its process owner approves it."
          )
-         |> push_patch(to: review_path(application, promotion.id))
-         |> load()}
+         |> push_patch(to: review_path(application, promotion.id))}
 
       # The notice names the waiting request's requester, which the list's reading fills in. Asked
       # from a promotion's page, it is shown on the list, whichever request it names (#764).
@@ -817,10 +819,21 @@ defmodule EhosWeb.PromotionsLive do
 
     socket
     |> told(said, review)
-    |> left_refusal(id, refusing?)
+    |> left(id, refusing?, review)
     |> assign(review: review, replacing: nil, refusing?: refusing?)
     |> load()
   end
+
+  # #764: a promotion's page whose review is gone after a decision leads to the list, which says
+  # so, or sends away someone who may no longer read it; otherwise the refusal's form closes as
+  # its address does (#711).
+  defp left(%{assigns: %{live_action: :show}} = socket, _id, _refusing?, nil),
+    do:
+      socket
+      |> assign(:reason_form, reason_form())
+      |> push_patch(to: ~p"/applications/#{socket.assigns.application.name}/promotions")
+
+  defp left(socket, id, refusing?, _review), do: left_refusal(socket, id, refusing?)
 
   # #730: a review that cannot be read says so after what the decision said, not in its place,
   # unless the decision found no such promotion either.
@@ -843,6 +856,13 @@ defmodule EhosWeb.PromotionsLive do
     do: socket |> assign(:reason_form, reason_form()) |> to_review(id)
 
   defp left_refusal(socket, _id, _refusing?), do: socket
+
+  # A request just refused as already asked, whose waiting request was decided before the list was
+  # read, says so rather than nothing; one shown before and decided since goes quietly.
+  defp dropped(socket, %{requested_by: nil}),
+    do: put_flash(socket, :info, "The request waiting there was decided meanwhile; ask again.")
+
+  defp dropped(socket, _shown), do: socket
 
   # The promotion of the candidate waiting there, which its row links instead of a new request.
   defp waiting_for(overview, candidate_id, environment_id) do
