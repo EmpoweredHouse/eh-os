@@ -1,0 +1,19 @@
+{{- /*
+D-128: whether four eyes holds on promotions, as the installation was last given or decided
+(`ehos.fourEyes`). The chart reads it back first, so an upgrade or a reinstall that does not give
+the value keeps it, and a change made to the server's variable by hand does not outlive the next
+upgrade. It outlives an uninstall. Only the chart reads it; the server reads its variable.
+*/ -}}
+{{- $name := include "ehos.name" (dict "context" . "component" "governance") -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-four-eyes
+  namespace: {{ include "ehos.namespace" . }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+  annotations:
+    helm.sh/resource-policy: keep
+data:
+  fourEyes: {{ include "ehos.fourEyes" (dict "context" . "name" $name) | quote }}

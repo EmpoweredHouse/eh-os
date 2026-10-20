@@ -105,8 +105,8 @@ defmodule Ehos.Promotions do
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `four_eyes:` from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or
-  `"false"`, or nothing when it is unset, so four eyes holds. Raises `ArgumentError` on anything
-  else, so a mistyped value never turns it off.
+  `"false"`, or nothing when it is unset, so four eyes is off (D-128). Raises `ArgumentError` on
+  anything else, so a mistyped value is never taken for either.
 
       iex> Ehos.Promotions.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "false"})
       [four_eyes: false]
@@ -132,12 +132,12 @@ defmodule Ehos.Promotions do
   end
 
   @doc """
-  Whether four eyes holds: on unless the installation's chart turned it off
-  (`governance.promotion.fourEyes`, D-105). Nothing in the console or the API changes it.
+  Whether four eyes holds: off unless the installation's chart turned it on
+  (`governance.promotion.fourEyes`, D-105, D-128). Nothing in the console or the API changes it.
   """
   @spec four_eyes?() :: boolean()
   def four_eyes?,
-    do: Keyword.get(Elixir.Application.get_env(:ehos, __MODULE__, []), :four_eyes, true)
+    do: Keyword.get(Elixir.Application.get_env(:ehos, __MODULE__, []), :four_eyes, false)
 
   @doc """
   Asks to promote the candidate `candidate_id` of the application `name` to the production

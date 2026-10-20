@@ -7,14 +7,16 @@ with `ehosctl` ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools
 Every command runs on your workstation, with the `ehosctl` binary and no checkout of eh-os; nothing
 is installed on the server by hand. EHOS is installed by version, from a release.
 
-The server is in Oracle Cloud's Always Free tier, which Stage 10 walked, or on AWS or GCP
-([D-83](adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md)).
+The server is in Oracle Cloud's Always Free tier, which Stage 10 walked, on AWS or GCP
+([D-83](adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md)),
+or in OVHcloud's Public Cloud ([D-127](adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md)).
 Everything from "Install EHOS" on is the same on any provider
 ([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
 
-> **AWS and GCP have not made a server yet.** Their modules are validated, but no account has run
-> them; the first run on each is #273. Until it passes, expect to find something only a real cloud
-> shows, and keep an eye on the provider's console for resources left behind.
+> **AWS, GCP and OVHcloud have not made a server yet.** Their modules are validated, but no account
+> has run them; the first run on each is #273. Until it passes, expect to find something only a
+> real cloud shows, and keep an eye on the provider's console for resources left behind. `--provider ovh`
+> needs `ehosctl` 0.19.0 or later.
 
 **Not for a client's data yet.** An installation made this way answers at a trial address, keeps
 its databases only on the server's disk, and sends no mail until it is given an SMTP server (step 3);
@@ -31,6 +33,7 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 | **On Oracle:** an API key | `ehosctl server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
 | **On AWS:** an account and a profile | The server, about 60 USD a month while it runs | A profile in `~/.aws`, SSO included (`aws configure sso`); its name is given as `--aws-profile` or `AWS_PROFILE` |
 | **On GCP:** a project and your sign-in | The server, about 60–70 USD a month while it runs | A project with billing and the Compute Engine API on; `gcloud auth application-default login`; its id is given as `--gcp-project` |
+| **On OVHcloud:** a Public Cloud project and an OpenStack user | The server, about 26 EUR a month while it runs, and a few for its router and address | In the Control Panel: *Public Cloud*, the project, *Users & Roles*, a user with the *Compute Operator*, *Network Operator* and *Network Security Operator* roles, *Download OpenStack's clouds.yaml file*; save its entry in `~/.config/openstack/clouds.yaml` (or an absolute `OS_CLIENT_CONFIG_FILE`) with the password added, named `ovh` or given as `--os-cloud` |
 | An SSH key | Logging in to the server and the tunnel to its Kubernetes API | `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci` |
 | A state passphrase | Encrypts what OpenTofu records about the server; without it the installation cannot be changed or removed with these commands | At least 16 characters, kept with your passwords, given as `EHOS_STATE_PASSPHRASE` |
 | A GitHub token with `read:packages` | EHOS's image and chart, and the application's image, are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from an account that sees EmpoweredHouse's packages (#219), given as `GHCR_TOKEN` |
@@ -66,6 +69,8 @@ ehosctl server up --provider oci
 ehosctl server up --provider aws --aws-profile <profile>
 # GCP, europe-west3
 ehosctl server up --provider gcp --gcp-project <project>
+# OVHcloud, GRA11
+ehosctl server up --provider ovh --os-cloud <entry>
 ```
 
 About four minutes. The server is described by the OpenTofu modules of an EHOS release, checked by
@@ -78,19 +83,24 @@ twice each:
 | Oracle | `VM.Standard.A1.Flex`, 2 OCPUs, 12 GB, ARM, with a reserved address | the instance's console history in Oracle's console |
 | AWS | EC2 `t4g.large`, 2 vCPUs, 8 GB, ARM, with an Elastic IP | the instance's system log (*Actions*, *Monitor and troubleshoot*) |
 | GCP | `e2-standard-2`, 2 vCPUs, 8 GB, x86, with a static address | the instance's serial port output |
+| OVHcloud | `d2-8`, 4 vCores, 8 GB, x86, behind a floating IP and a router of its own | the instance's console log (`openstack console log show ehos-<installation>`) |
 
 `--provider` has no default for a server not made yet: from ehosctl 0.19.0 on, `up` refuses to
 make one without it (ehos-tools#343). A server already made keeps its provider, and later
-commands need no `--provider`. `--region` chooses another region on AWS and GCP; on Oracle it is
-the profile's. `up` records
+commands need no `--provider`. `--region` chooses another region on AWS, GCP and OVHcloud
+(`GRA11` unless given, or `SBG5`, `WAW1` and the others the project offers); on Oracle it is the
+profile's. `up` records
 where it made the server, the provider, the account and the region, and refuses another on every
 later command: another would make a second server and leave the first running unseen. On AWS the
-account is pinned by its ID, whatever a profile names later. Choose another `--installation` for
+account is pinned by its ID, and on OVHcloud the project by its, checked before every command,
+whatever a profile or a `clouds.yaml` entry names later. Choose another `--installation` for
 a server elsewhere.
 
-- **"Out of host capacity"** (Oracle), **`InsufficientInstanceCapacity`** (AWS) or
-  **`ZONE_RESOURCE_POOL_EXHAUSTED`** (GCP). No machine of that shape is free in that zone right
-  now. Run it again later, or with `--availability-domain 1` or `2`; `up` keeps the one that worked.
+- **"Out of host capacity"** (Oracle), **`InsufficientInstanceCapacity`** (AWS),
+  **`ZONE_RESOURCE_POOL_EXHAUSTED`** (GCP) or **"No valid host was found"** (OVHcloud). No machine
+  of that shape is free in that zone right now. Run it again later, or with
+  `--availability-domain 1` or `2` (not on OVHcloud, whose regions have one zone: another
+  `--region` or `--instance-type` there); `up` keeps the one that worked.
 - **GCP: `up` waits for SSH that never comes.** An organisation policy that requires OS Login
   (`constraints/compute.requireOsLogin`) overrides the instance's own setting, and the key `up`
   put in its metadata is ignored. Use a project outside that policy.
@@ -115,8 +125,10 @@ memory and load, also with EHOS stopped.
 **The server's size** ([D-84](adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md))
 is given to `up` in the provider's terms: `--ocpus` and `--memory-gb` on Oracle (2 and
 12 unless given, 1 to 64 GB per OCPU), `--instance-type` on AWS (an arm64 type, `t4g.large` unless
-given) and on GCP (an E2, N1, N2, N2D, T2D, C2, C2D, C3 or C3D machine type, `e2-standard-2`
-unless given). `up` keeps a size it was given until it is given another, as it keeps the
+given), on GCP (an E2, N1, N2, N2D, T2D, C2, C2D, C3 or C3D machine type, `e2-standard-2`
+unless given) and on OVHcloud (an x86 flavor, `d2-8` unless given; `b3-8` for a general-purpose
+one of the same memory). OVHcloud's classic flavors grow only: OpenStack refuses one with a
+smaller disk before it stops the server. `up` keeps a size it was given until it is given another, as it keeps the
 availability domain. Another size on a server that exists is changed in place: the server restarts, so its applications are down for a few
 minutes, and its disk and address stay. A size that would replace the server instead is refused
 without `--replace`. A resize the provider refuses after stopping the server, such as a type the
@@ -213,12 +225,17 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     must name them for a server on a private address, which is not reached otherwise. Over HTTPS,
     EHOS reaches only GitHub's token host outside the cluster, through a proxy of its own
     ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
-- `--no-four-eyes` (`ehosctl` 0.17 and later) lets whoever deployed a candidate or asked for its
-  promotion approve that promotion themself, for an installation of one person
+- `--four-eyes` (`ehosctl` 0.17 and later) keeps whoever deployed a candidate or asked for its
+  promotion from approving that promotion, for an installation of several people
   ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md),
-  [Who approves](#6--deploy-an-application)). `upgrade` keeps what it finds, a value set by hand
-  with Helm included, unless `--four-eyes` turns the second person back on. It is the chart's
-  `governance.promotion.fourEyes`.
+  [Who approves](#6--deploy-an-application)). Without it, a new installation runs without four
+  eyes and each approval is recorded as a self-approval
+  ([D-128](adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
+  `upgrade`, and an `install` over an earlier one, keep what they find, a value set by hand with
+  Helm included, and an installation made before EHOS 0.14.0 keeps the four eyes it ran with;
+  `--no-four-eyes` turns them off. It is the chart's `governance.promotion.fourEyes`; installed
+  with Argo CD or `helm template`, which do not read the cluster, give it, since without it four
+  eyes is on.
 
   ```bash
   SMTP_PASSWORD="$(security find-generic-password -s ehos-smtp -w)" ehosctl upgrade \
@@ -307,12 +324,15 @@ gh run download <run> -R EmpoweredHouse/<application> -n ehos-deployment -D ~/.e
 ```
 
 **Who approves.** A promotion is approved by the application's process owner: someone bound
-`ehos.process_owner` on it, in **Bindings**. Four eyes holds by default: neither whoever deployed
-the candidate nor whoever asked for the promotion may approve it.
+`ehos.process_owner` on it, in **Bindings**.
 
-- **An installation of one person** turns four eyes off with `--no-four-eyes` when it is installed
-  (step 3). Each approval is then recorded as a self-approval.
-- **Otherwise**, invite the process owner (step 4) and bind them.
+- **An installation of one person** needs nothing more: a new installation runs without four
+  eyes, so whoever deployed the candidate or asked for the promotion may approve it, and each
+  approval is recorded as a self-approval. One made before EHOS 0.14.0 keeps the four eyes it had
+  until `ehosctl upgrade --no-four-eyes`.
+- **An installation of several people** turns four eyes on with `--four-eyes` (step 3): neither
+  whoever deployed the candidate nor whoever asked for the promotion may then approve it. Invite
+  the process owner (step 4) and bind them.
 
 The application's first promotion puts its roles and capabilities in force in production, as does
 any later one that changes them. Approving such a promotion also needs `ehos.application.register`
@@ -402,7 +422,7 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
-  every database on it, after asking. It releases the server's address, which Oracle, AWS or GCP
+  every database on it, after asking. It releases the server's address, which the provider
   may give to someone else: take it out of whatever admits it first, such as a mail relay's rule.
   There are no backups yet (#249): this cannot be undone.
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
@@ -585,8 +605,8 @@ Each is an issue, and none of it is needed for a trial:
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).
 - **Two installations on one account, proven**: the options are there (step 1), the run against a
   real account is not (#253).
-- **A server made on AWS or GCP**, which no account has done yet (#273), and their managed services
-  (#254 to #258).
+- **A server made on AWS, GCP or OVHcloud**, which no account has done yet (#273), and their
+  managed services (#254 to #258).
 - **A cluster other than the k3s `ehosctl server` installs.** Its controllers must act under their own
   service accounts (`--use-service-account-credentials`), as k3s, kubeadm, EKS and GKE run them: the
   admission rule that keeps an application's pod labels lets only `replicaset-controller`,

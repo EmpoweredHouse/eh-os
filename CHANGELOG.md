@@ -18,6 +18,22 @@ GitHub (`docs/releases.md`).
   (`may_grant`); it names the person as `sub` and the workload as `act`, lives a minute at most,
   and every exchange is recorded as `credential.exchange`. EHOS's API refuses it as `presented`
   (403) on every route until the routes that grant a role under a rule come (#736).
+- A release's OpenTofu modules make a server in OVHcloud's Public Cloud too, `deploy/tofu/ovh`
+  (D-127, #742): a `d2-8` instance in `GRA11` unless given another, on a network and router of the
+  installation's own, behind a floating IP that outlives it, with the credentials of a
+  `clouds.yaml` entry. `ehosctl server up --provider ovh` makes it, from `ehosctl` 0.19.0. No
+  OVHcloud account has run it yet.
+
+### Changed
+
+- **Breaking:** four eyes on promotions is off unless an installation turns it on (D-128): whoever
+  deployed a candidate or asked for its promotion may approve it, and the approval is recorded as a
+  self-approval. A new installation turns it on with `governance.promotion.fourEyes: true`
+  (`ehosctl install --four-eyes`). An upgrade or a reinstall that does not give the value keeps
+  what the installation had, which the chart records in the ConfigMap `ehos-governance-four-eyes`,
+  kept by an uninstall, so an installation made before keeps its four eyes. Where the chart cannot
+  tell, as with a tool that renders it without the cluster (`helm template`, Argo CD), four eyes
+  is on unless the value says `false`.
 
 ### Security
 

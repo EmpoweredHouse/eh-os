@@ -33,6 +33,14 @@ defmodule Ehos.PromotionsFourEyesTest do
                  end
   end
 
+  # D-128: a server given no setting runs without four eyes. The setup below restores it.
+  @tag evidence: "D-128"
+  test "four eyes is off when nothing turns it on" do
+    Application.delete_env(:ehos, Promotions)
+
+    refute Promotions.four_eyes?()
+  end
+
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 

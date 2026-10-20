@@ -1,4 +1,54 @@
 {{- /*
+D-128: whether four eyes holds on promotions, "true" or "false". `governance.promotion.fourEyes`
+when it is given. Otherwise, from the cluster, so that no upgrade or reinstall turns it off:
+- what the installation was last given or decided, kept in the ConfigMap `<name>-four-eyes`
+  (governance-four-eyes.yaml), which outlives an uninstall;
+- without it, an installation from before D-128: what its server runs with, or "true" for a server
+  from before the setting, which had four eyes by D-105's default;
+- "false" for a new installation: the cluster answers, and nothing an earlier installation keeps
+  across an uninstall is there (the session key, or a session key of its own it names);
+- "true" otherwise: a render without the cluster (`helm template`, Argo CD), or a reinstall over
+  what an installation from before D-128 kept, where it cannot tell what it had. Such a tool gives
+  the value instead, as values.yaml says.
+`name` is the governance plane's.
+*/ -}}
+{{- define "ehos.fourEyes" -}}
+{{- $given := (.context.Values.governance.promotion | default dict).fourEyes -}}
+{{- if has (toString $given) (list "true" "false") -}}
+{{ toString $given }}
+{{- else if not (kindIs "invalid" $given) -}}
+{{ fail (printf "governance.promotion.fourEyes must be true or false, not %q" (toString $given)) }}
+{{- else -}}
+{{- $namespace := include "ehos.namespace" .context -}}
+{{- $answer := "true" -}}
+{{- $recorded := dig "data" "fourEyes" "" (lookup "v1" "ConfigMap" $namespace (printf "%s-four-eyes" .name)) -}}
+{{- if $recorded -}}
+{{- $answer = ternary "false" "true" (eq $recorded "false") -}}
+{{- else -}}
+{{- with lookup "apps/v1" "Deployment" $namespace .name -}}
+{{- range .spec.template.spec.containers -}}
+{{- if eq .name "governance" -}}
+{{- range .env -}}
+{{- if eq .name "EHOS_PROMOTION_FOUR_EYES" -}}
+{{- $answer = ternary "false" "true" (eq (toString .value) "false") -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- else -}}
+{{- $cluster := lookup "v1" "Namespace" "" "kube-system" -}}
+{{- $named := dig "secretKeyBase" "existingSecret" "" .context.Values.governance -}}
+{{- $kept := lookup "v1" "Secret" $namespace (printf "%s-secret-key-base" .name) -}}
+{{- if and $cluster (not $named) (not $kept) -}}
+{{- $answer = "false" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{ $answer }}
+{{- end -}}
+{{- end -}}
+
+{{- /*
 The settings of the governance role, shared by the server and its migrations. `as` is `owner` for
 the migrations and `runtime` for the server: only the database role differs (D-39).
 */ -}}
@@ -42,11 +92,10 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- end }}
 {{- /* D-33: only the server signs credentials; the migrations never see the keys. */}}
 {{- if eq $as "runtime" }}
-{{- /* D-105: whether the candidate's deployer and the requester are kept from approving; only the
-server decides promotions. */}}
-{{- $promotion := .Values.governance.promotion | default dict }}
+{{- /* D-105, D-128: whether the candidate's deployer and the requester are kept from approving;
+only the server decides promotions. */}}
 - name: EHOS_PROMOTION_FOUR_EYES
-  value: {{ if eq (toString $promotion.fourEyes) "false" }}"false"{{ else }}"true"{{ end }}
+  value: {{ include "ehos.fourEyes" (dict "context" . "name" $name) | quote }}
 {{- /* D-113: how long a sign-in to an application lasts, which only the server enforces. */}}
 {{- $signIn := include "ehos.signInLimits" . | fromJson }}
 - name: EHOS_SIGN_IN_ABSOLUTE

@@ -220,8 +220,9 @@ and a refusal is recorded as carefully as a success, the same through each surfa
 *Planned in [stage-8-environments-and-promotion.md](plans/stage-8-environments-and-promotion.md),
 started on 13 October 2026 beside Stage 15. Decided with the user that day: promotion moves the
 trialled digest with the process owner's approval but without D-16's build stage, an interim the
-plan names; a process owner's role per application; four eyes unless an installation turns it off;
-and OpenBao in the chart for the values of secrets people supply.*
+plan names; a process owner's role per application; four eyes unless an installation turns it off,
+which the user reversed on 20 October 2026 (D-128); and OpenBao in the chart for the values of
+secrets people supply.*
 
 **What it is for.** To try a change without touching production.
 
