@@ -298,7 +298,7 @@ defmodule Ehos.RoleBindings do
          %Principal{} = principal <- Repo.get(Principal, id) do
       case principal.kind do
         :person -> enabled(principal)
-        :agent -> {:ok, Repo.get!(Agent, id)}
+        :agent -> enabled_owner(Repo.get!(Agent, id))
         # D-81: a workload holds only a people manager's agreement, never a role.
         :workload -> {:error, :unknown_principal}
         # D-110: a deployment identity's reach is fixed by its kind; no administrator widens it.
@@ -315,6 +315,13 @@ defmodule Ehos.RoleBindings do
     if Person.disabled?(Repo.get!(Person, id)),
       do: {:error, :unknown_principal},
       else: {:ok, principal}
+  end
+
+  # #726: nor is an agent whose owner is disabled, since it can hold only what its owner holds.
+  defp enabled_owner(%Agent{owner_id: owner_id} = agent) do
+    if Person.disabled?(Repo.get!(Person, owner_id)),
+      do: {:error, :unknown_principal},
+      else: {:ok, agent}
   end
 
   defp role_capabilities("ehos." <> _ = role, binding_scope) do
@@ -415,8 +422,8 @@ defmodule Ehos.RoleBindings do
   defp holds_all?(binder, capabilities, scope),
     do: Enum.all?(capabilities, &Authority.allowed?(binder, &1, scope))
 
-  # FM-18: an agent never holds more than its owner, whatever its role's kind. A disabled owner
-  # holds nothing, so their agent can be bound nothing.
+  # FM-18: an agent never holds more than its owner, whatever its role's kind. An agent of a
+  # disabled owner is refused before this, as no one (#726).
   defp within_owner(%Agent{owner_id: owner_id}, kind, capabilities, binding_scope, in_force) do
     owner = Repo.get!(Person, owner_id)
 
@@ -860,7 +867,7 @@ defmodule Ehos.RoleBindings do
 
   @typedoc """
   A principal a binding may name, as the Bindings page shows it: a person who is not disabled, by
-  email, or an agent, by its name and its owner's email.
+  email, or an agent whose owner is not disabled, by its name and its owner's email.
   """
   @type principal ::
           %{id: Ecto.UUID.t(), kind: :person, email: String.t()}
@@ -868,7 +875,7 @@ defmodule Ehos.RoleBindings do
 
   @doc """
   The principals a binder may bind, as the Bindings page offers them: every person who is not
-  disabled, by email, then every agent, by its owner's email and its name. Someone who holds
+  disabled, by email, then every agent whose owner is not, by its owner's email and its name. Someone who holds
   `ehos.role_binding.manage` nowhere is refused, recorded as a refused `role_binding.read`.
   """
   @spec principals(Scope.t() | nil) :: {:ok, [principal()]} | {:error, :forbidden}
@@ -889,7 +896,7 @@ defmodule Ehos.RoleBindings do
 
   @doc """
   The principal `id` as `principal_options/1` would offer it, with its kind and label, or nil: a
-  person not disabled, or an agent (#703).
+  person not disabled, or an agent whose owner is not (#703, #726).
   """
   @spec principal_option(Scope.t() | nil, Ecto.UUID.t()) ::
           %{id: Ecto.UUID.t(), kind: :person | :agent, label: String.t()} | nil
@@ -924,6 +931,7 @@ defmodule Ehos.RoleBindings do
       Repo.all(
         from a in Agent,
           join: o in assoc(a, :owner),
+          where: is_nil(o.disabled_at),
           where: ^if(id, do: dynamic([a], a.id == ^id), else: true),
           order_by: [o.email, a.name],
           select: %{id: a.id, kind: :agent, name: a.name, owner: o.email}

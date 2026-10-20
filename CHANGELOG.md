@@ -38,6 +38,13 @@ GitHub (`docs/releases.md`).
   minute until the new governance pod is ready. An installation made before this release is
   upgraded with an `ehosctl` that hands the console's certificate over to the chart first.
 
+### Changed
+
+- An agent whose owner is disabled is no longer offered for a role binding, on the Bindings page or
+  in `GET /api/v1/role-bindings/principals`, and binding one is refused as naming no one (404
+  `not_found` in the API) rather than as more than its owner holds, as for a disabled person
+  (#726).
+
 ## [0.13.0] - 2026-10-20
 
 ### Added
