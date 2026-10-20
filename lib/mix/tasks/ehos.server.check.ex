@@ -28,8 +28,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
       `GHCR_USERNAME`, its user;
     * the provider's credentials: on Oracle, `~/.oci/config`, or `OCI_TENANCY_OCID`,
       `OCI_USER_OCID`, `OCI_FINGERPRINT`, `OCI_REGION` and `OCI_PRIVATE_KEY`, from which it is
-      written (`Ehos.Dev.ServerCheck.oci_credentials/1`); on AWS and GCP, as `ehosctl server`
-      reads them;
+      written (`Ehos.Dev.ServerCheck.oci_credentials/1`) only for a run or a `down` on Oracle
+      (`Ehos.Dev.ServerCheck.oracle?/2`, #740); on AWS and GCP, as `ehosctl server` reads them;
     * mise, which `ehosctl` runs OpenTofu, Helm and kubectl through, at the versions it pins.
 
   ## Options
@@ -95,7 +95,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
     result =
       with :ok <- check_command(commands, opts),
-           :ok <- ServerCheck.oci_credentials(),
+           :ok <- oci_credentials(commands, opts),
            do: command(commands, options, opts)
 
     case result do
@@ -116,6 +116,12 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   end
 
   defp check_command(_other, _opts), do: Mix.raise(@usage)
+
+  # Oracle's key is written only for what acts on Oracle (#740).
+  defp oci_credentials(commands, opts) do
+    command = if commands == ["down"], do: :down, else: :run
+    if ServerCheck.oracle?(command, opts), do: ServerCheck.oci_credentials(), else: :ok
+  end
 
   # The pinned release's binary, in this checkout's `_build`, checked by its SHA-256: the one
   # there already, as after a check on this machine, or downloaded with EHOSCTL_RELEASE_TOKEN.

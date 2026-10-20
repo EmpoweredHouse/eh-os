@@ -153,16 +153,17 @@ jobs:
       # summary, inside this bound of 60; only an `up` that itself ran past the bound would be cut
       # off in the middle of `tofu apply` (docs/INSTALLING.md, "if down fails"). The cloud's secrets reach
       # the two steps that need them alone; Mix loads the locked dependencies in both, so whoever
-      # publishes one could read them, as in the Cluster job (D-85).
+      # publishes one could read them, as in the Cluster job (D-85). Oracle's reach them only for a
+      # check on Oracle, the down included: it removes what the same job's run made (#740).
       - name: Make a server from nothing and check it
         timeout-minutes: 60
         env:
           EHOS_STATE_PASSPHRASE: ${{ secrets.EHOS_STATE_PASSPHRASE }}
-          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
-          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
-          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
-          OCI_REGION: ${{ secrets.OCI_REGION }}
-          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_TENANCY_OCID: ${{ inputs.provider == 'oci' && secrets.OCI_TENANCY_OCID || '' }}
+          OCI_USER_OCID: ${{ inputs.provider == 'oci' && secrets.OCI_USER_OCID || '' }}
+          OCI_FINGERPRINT: ${{ inputs.provider == 'oci' && secrets.OCI_FINGERPRINT || '' }}
+          OCI_REGION: ${{ inputs.provider == 'oci' && secrets.OCI_REGION || '' }}
+          OCI_PRIVATE_KEY: ${{ inputs.provider == 'oci' && secrets.OCI_PRIVATE_KEY || '' }}
           VERSION: ${{ inputs.version }}
           UPGRADE_TO: ${{ inputs.upgrade_to }}
           PROVIDER: ${{ inputs.provider }}
@@ -199,11 +200,11 @@ jobs:
         timeout-minutes: 25
         env:
           EHOS_STATE_PASSPHRASE: ${{ secrets.EHOS_STATE_PASSPHRASE }}
-          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
-          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
-          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
-          OCI_REGION: ${{ secrets.OCI_REGION }}
-          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_TENANCY_OCID: ${{ inputs.provider == 'oci' && secrets.OCI_TENANCY_OCID || '' }}
+          OCI_USER_OCID: ${{ inputs.provider == 'oci' && secrets.OCI_USER_OCID || '' }}
+          OCI_FINGERPRINT: ${{ inputs.provider == 'oci' && secrets.OCI_FINGERPRINT || '' }}
+          OCI_REGION: ${{ inputs.provider == 'oci' && secrets.OCI_REGION || '' }}
+          OCI_PRIVATE_KEY: ${{ inputs.provider == 'oci' && secrets.OCI_PRIVATE_KEY || '' }}
           EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release-down.outputs.token }}
           # An `up` cut off before it kept its release's modules leaves `down` to read them again
           # from eh-os's release, with the job's token, by the version the check made it from.

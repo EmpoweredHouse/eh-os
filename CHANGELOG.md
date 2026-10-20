@@ -44,8 +44,6 @@ GitHub (`docs/releases.md`).
   tell, as with a tool that renders it without the cluster (`helm template`, Argo CD), four eyes
   is on unless the value says `false`.
 
-### Changed
-
 - An agent whose owner is disabled is no longer offered for a role binding, on the Bindings page or
   in `GET /api/v1/role-bindings/principals`, and binding one is refused as naming no one (404
   `not_found` in the API) rather than as more than its owner holds, as for a disabled person
@@ -72,6 +70,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- `mix ehos.server.check` writes Oracle's API key from the `OCI_*` variables only for a check on
+  Oracle, a run with `--provider oci` or a `down` of an installation recorded there, and the
+  Server check workflow hands those secrets only to a check on Oracle (#740).
 - An application's **deployments from CI** page opens its **Trust a repository** form by the right
   to set a trust held when the form is opened, not when the list was last shown: someone who lost
   it meanwhile stays on the list, and someone who gained it gets the form (#708).
