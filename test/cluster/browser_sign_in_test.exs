@@ -10,10 +10,9 @@ defmodule Ehos.Cluster.BrowserSignInTest do
   # person's rule through `EhOsContract.Auth.Grants` (`/session/grants`, D-112). That other
   # application is an earlier ehos-ledger image deployed as `journal`: EHOS names every capability
   # under its application, and the image's engine knows only `ledger.*`, so `journal` refuses the
-  # person's command as
-  # `missing_capability`, which it decides only for a credential it verified; one it did not verify
-  # is a 401. Both are deployed in an environment of their own, `signin`, so that the other closing
-  # tests keep theirs.
+  # person's command as `missing_capability`, which it decides only for a credential it verified;
+  # one it did not verify is a 401. Both are deployed in an environment of their own, `signin`, so
+  # that the other closing tests keep theirs.
   #
   # A credential lives ten minutes (`Ehos.Credentials.lifetime_seconds/0`), and is not shortened
   # for the test, which would need a configuration EHOS does not have (#198). The checks that need
