@@ -25,6 +25,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Deployments.{Cluster, Deployment}
   alias Ehos.Environments
   alias Ehos.Environments.Environment
+  alias Ehos.Landscape
   alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.Secrets
@@ -447,6 +448,11 @@ defmodule Ehos.Deployments do
   With `in_force:`, the digest of the version in force there that a preview showed, or nil for
   none, the decision is refused as `:changed`, and recorded, when another is in force by then: what
   is deployed is what the person confirmed, as an activation's `replacing:` makes it.
+
+  With `documents:`, the bytes of each graph document of the application's domains (D-123), read
+  as `Ehos.Landscape.read/2` reads them once the manifest names the application, before the
+  decision: one refused refuses the deployment with its reasons, recorded as a refused manifest
+  is, and the deployment keeps those it read and names the versions it skipped.
   """
   @spec deploy(Scope.t() | nil, Environment.t(), String.t(), binary(), keyword()) ::
           {:ok, Deployment.t()}
@@ -460,6 +466,7 @@ defmodule Ehos.Deployments do
          :ok <- not_production(scope, environment, about, "deployment.deploy"),
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
+         {:ok, graph} <- graph(scope, parsed, Keyword.get(opts, :documents, []), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
         Map.merge(about, %{
@@ -470,7 +477,7 @@ defmodule Ehos.Deployments do
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
-          decided(scope, environment, image, parsed, opts)
+          decided(scope, environment, image, parsed, Keyword.put(opts, :graph, graph))
         end)
 
       with {:ok, deployment} <- decided, do: realised(deployment)
@@ -478,7 +485,7 @@ defmodule Ehos.Deployments do
   end
 
   # D-105: production is reached only by promoting a candidate, the first time included. The
-  # decision `decide_promoted/6` makes from an approved promotion is the only one made there.
+  # decision `decide_promoted/7` makes from an approved promotion is the only one made there.
   defp not_production(scope, %Environment{type: :production}, about, action) do
     _ =
       Audit.refused(scope, action, :promotion_required,
@@ -541,6 +548,20 @@ defmodule Ehos.Deployments do
     end
   end
 
+  # D-123: read before the decision's transaction opens, as the manifest is, and refused as it is.
+  defp graph(scope, parsed, documents, about) do
+    case Landscape.read(parsed.manifest.application, documents) do
+      {:ok, graph} ->
+        {:ok, graph}
+
+      {:error, reasons} ->
+        _ =
+          Audit.refused(scope, "deployment.deploy", reasons, capability: @deploy, details: about)
+
+        {:error, reasons}
+    end
+  end
+
   defp decided(scope, environment, image, parsed, opts) do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
@@ -577,7 +598,13 @@ defmodule Ehos.Deployments do
         }
 
         deployment =
-          recorded(scope, application, environment, version, entry_names(name, runtime), objects)
+          recorded(
+            scope,
+            {application, environment, version},
+            entry_names(name, runtime),
+            objects,
+            opts
+          )
 
         {:ok, deployment,
          scope: {:application, application.id, environment.id},
@@ -597,7 +624,8 @@ defmodule Ehos.Deployments do
   its deployer. `approver` is the one who must also hold `ehos.application.register` there when
   the manifest's authority is not the one in force (D-52). `in_force` is the digest of the version
   in force when the promotion was requested, or nil: another in force by now refuses it as
-  `:changed`.
+  `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
+  its own, and names the candidate's and the versions it skipped (D-123).
 
   Returns what `Ehos.Audit.decide/4`'s function returns; the caller records it, and once its
   transaction has committed, writes the deployment's objects with `realise_promoted/1`.
@@ -608,13 +636,27 @@ defmodule Ehos.Deployments do
           Environment.t(),
           String.t(),
           Manifest.parsed(),
-          String.t() | nil
+          String.t() | nil,
+          Deployment.t()
         ) :: {:ok, Deployment.t(), keyword()} | {:error, term()} | {:error, term(), keyword()}
-  def decide_promoted(requester, approver, %Environment{} = environment, image, parsed, in_force),
-    do: decided(requester, environment, image, parsed, in_force: in_force, approver: approver)
+  def decide_promoted(
+        requester,
+        approver,
+        %Environment{} = environment,
+        image,
+        parsed,
+        in_force,
+        %Deployment{} = candidate
+      ),
+      do:
+        decided(requester, environment, image, parsed,
+          in_force: in_force,
+          approver: approver,
+          carried_from: candidate
+        )
 
   @doc """
-  Writes the objects of a deployment `decide_promoted/6` decided, once its transaction has
+  Writes the objects of a deployment `decide_promoted/7` decided, once its transaction has
   committed, as `deploy/5` does after its own decision.
   """
   @spec realise_promoted(Deployment.t()) ::
@@ -797,25 +839,31 @@ defmodule Ehos.Deployments do
   defp rotation(latest, spec) do
     id = Ecto.UUID.generate()
 
-    Repo.insert!(%Deployment{
-      id: id,
-      application_id: latest.application_id,
-      environment_id: latest.environment_id,
-      manifest_version_id: latest.manifest_version_id,
-      image: latest.image,
-      image_digest: latest.image_digest,
-      manifest_digest: latest.manifest_digest,
-      authority_digest: latest.authority_digest,
-      names: latest.names,
-      object: latest.object,
-      state: :pending,
-      spec: Map.put(spec, "deployment", id),
-      # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
-      # deployer it replaces, whom four eyes compares an approver with, and the identity a
-      # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
-      deployed_by_id: latest.deployed_by_id,
-      deployed_through_id: latest.deployed_through_id
-    })
+    deployment =
+      Repo.insert!(%Deployment{
+        id: id,
+        application_id: latest.application_id,
+        environment_id: latest.environment_id,
+        manifest_version_id: latest.manifest_version_id,
+        image: latest.image,
+        image_digest: latest.image_digest,
+        manifest_digest: latest.manifest_digest,
+        authority_digest: latest.authority_digest,
+        names: latest.names,
+        object: latest.object,
+        state: :pending,
+        spec: Map.put(spec, "deployment", id),
+        # D-123: the graph documents of the deployment it replaces, and the versions that one skipped.
+        graph_skipped_versions: latest.graph_skipped_versions,
+        # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
+        # deployer it replaces, whom four eyes compares an approver with, and the identity a
+        # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
+        deployed_by_id: latest.deployed_by_id,
+        deployed_through_id: latest.deployed_through_id
+      })
+
+    :ok = Landscape.carry(latest, deployment)
+    deployment
   end
 
   # D-99: each secret the workload declares, resolved where it is deployed, or the deployment is
@@ -1031,30 +1079,40 @@ defmodule Ehos.Deployments do
   #
   # D-81: the first deployment there that asks to read the people makes its workload a principal,
   # which the record of a people manager's agreement for it names.
-  defp recorded(scope, application, environment, version, names, objects) do
+  #
+  # D-123: a deployment keeps the graph documents it brought, or a promotion's those of the
+  # candidate it is made from, and names the versions either skipped.
+  defp recorded(scope, {application, environment, version}, names, objects, opts) do
     id = Ecto.UUID.generate()
     image = objects.image
     [_repository, digest] = String.split(image, "@", parts: 2)
     spec = Cluster.spec(objects, id)
 
     _workload = if spec["people"] == "read", do: Workloads.ensure!(application.id, environment.id)
+    graph = Keyword.get(opts, :graph, Landscape.none())
+    from = Keyword.get(opts, :carried_from)
 
-    Repo.insert!(%Deployment{
-      id: id,
-      application_id: application.id,
-      environment_id: environment.id,
-      manifest_version_id: version.id,
-      image: image,
-      image_digest: digest,
-      manifest_digest: version.digest,
-      authority_digest: version.authority_digest,
-      names: names,
-      object: Cluster.name(application.name, environment.name),
-      state: :pending,
-      spec: spec,
-      deployed_by_id: Scope.acting_person(scope).id,
-      deployed_through_id: scope.deployment_identity && scope.deployment_identity.id
-    })
+    deployment =
+      Repo.insert!(%Deployment{
+        id: id,
+        application_id: application.id,
+        environment_id: environment.id,
+        manifest_version_id: version.id,
+        image: image,
+        image_digest: digest,
+        manifest_digest: version.digest,
+        authority_digest: version.authority_digest,
+        names: names,
+        object: Cluster.name(application.name, environment.name),
+        state: :pending,
+        spec: spec,
+        graph_skipped_versions: if(from, do: from.graph_skipped_versions, else: graph.skipped),
+        deployed_by_id: Scope.acting_person(scope).id,
+        deployed_through_id: scope.deployment_identity && scope.deployment_identity.id
+      })
+
+    :ok = if from, do: Landscape.carry(from, deployment), else: Landscape.keep(deployment, graph)
+    deployment
   end
 
   # After the decision: the objects, then the state they leave the deployment in, under the

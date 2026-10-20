@@ -564,7 +564,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     # D-105: production's deployment is decided only from an approved promotion, by the decision
-    # Ehos.Promotions makes through decide_promoted/6.
+    # Ehos.Promotions makes through decide_promoted/7.
     test "is never seeded in production, whatever its manifest says", c do
       target = environment_fixture(%{type: "production"})
       default_binding_fixture(target, resource_fixture(serves: :production))
@@ -572,7 +572,19 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       assert {:ok, {:ok, deployment, _entry}} =
                Repo.transact(fn ->
-                 {:ok, Deployments.decide_promoted(c.admin, c.admin, target, @image, parsed, nil)}
+                 # A candidate that carried no graph document.
+                 candidate = %Ehos.Deployments.Deployment{id: Ecto.UUID.generate()}
+
+                 {:ok,
+                  Deployments.decide_promoted(
+                    c.admin,
+                    c.admin,
+                    target,
+                    @image,
+                    parsed,
+                    nil,
+                    candidate
+                  )}
                end)
 
       assert deployment.spec["migrate"] == ["/app/bin/migrate"]
