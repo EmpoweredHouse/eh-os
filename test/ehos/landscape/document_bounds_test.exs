@@ -10,6 +10,9 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
   # The longest a read of the worst document may take, alone.
   @bound_ms 500
 
+  # The bound on one node's values, which refuses it before it is validated.
+  @node_bound ~r"\A/(nodes|relations)/[^/]+/\d+ holds more than #{Document.max_entry_values()} values; a node or a relation may hold at most that many\z"
+
   # A refusal of a field's value, which only validation gives: not a bound's refusal at a field.
   @wrong_field ~r"/fields/\d+/\w+: value is not of type"
 
@@ -46,14 +49,19 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
       rehmed = decoded("rehmed")
       [entity] = rehmed["nodes"]["entity"]
       field = %{"name" => 1, "label" => 1, "required" => 1, "type" => "id"}
-      # A field holds five values: as many fields as the node's bound lets through, not more,
-      # which the bound would refuse before anything is validated.
-      fields = List.duplicate(field, div(Document.max_entry_values(), 5) - 10)
 
-      assert_quick(
-        put_in(rehmed, ["nodes", "entity"], [Map.put(entity, "fields", fields)]),
-        @wrong_field
-      )
+      with_fields =
+        &put_in(rehmed, ["nodes", "entity"], [
+          Map.put(entity, "fields", List.duplicate(field, &1))
+        ])
+
+      # As many fields as the node's bound lets through, found by asking, not more, which the bound
+      # would refuse before anything is validated (#720).
+      refute at_bound?(with_fields.(0))
+      fields = most(Document.max_entry_values(), &(not at_bound?(with_fields.(&1))))
+
+      assert_quick(with_fields.(fields), @wrong_field)
+      assert at_bound?(with_fields.(fields + 1))
     end
 
     test "as many nodes as fit, each wrong" do
@@ -84,7 +92,7 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
           "capabilities" => numbers
         })
 
-      assert_quick(put_in(taxvision, ["nodes", "actor"], [big | rest]))
+      assert_quick(put_in(taxvision, ["nodes", "actor"], [big | rest]), @node_bound)
     end
 
     test "dropped nodes sharing one id, each named by many others" do
@@ -111,17 +119,28 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
       assert_within(microseconds)
     end
 
-    test "one long key over many values, refused at a bound" do
+    # Every bound walked over a long key and 200,000 values, all within bounds, and refused only
+    # then, for naming no schema.
+    test "one long key over many values, walked to the end" do
       key = String.duplicate("k", 500_000)
       inner = "[" <> Enum.join(List.duplicate("0", 2000), ",") <> "]"
       bytes = ~s({"#{key}": [#{Enum.join(List.duplicate(inner, 100), ",")}]})
 
-      assert_quick(bytes)
+      assert_quick(bytes, ~r/names no schema/)
+    end
+
+    # The bounds are walked before the schema is read, so the reason the list's bound gives starts
+    # with the long key's path, and is cut there to a reason's length (#720).
+    test "one long key over a list too long, refused at the list's bound" do
+      key = String.duplicate("k", 500_000)
+      list = "[" <> Enum.join(List.duplicate("0", Document.max_items() + 1), ",") <> "]"
+
+      assert_quick(~s({"#{key}": #{list}}), ~r"\A/k{#{Document.max_reason_length() - 2}}…\z"u)
     end
   end
 
-  # A refusal, in time; with `expected`, one reason matches it, so the read went as far as that.
-  defp assert_quick(document, expected \\ nil) do
+  # A refusal, in time, of which one reason matches `expected`, so the read went as far as that.
+  defp assert_quick(document, expected) do
     bytes = if is_binary(document), do: document, else: Jason.encode!(document)
     assert byte_size(bytes) <= Document.max_bytes()
 
@@ -129,14 +148,29 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
 
     assert {:error, [_ | _] = reasons} = result
 
-    if expected,
-      do: assert(Enum.any?(reasons, &(&1 =~ expected)), "no reason matches: #{inspect(reasons)}")
+    assert Enum.any?(reasons, &(&1 =~ expected)), "no reason matches: #{inspect(reasons)}"
 
     assert_within(microseconds)
   end
 
   defp assert_within(microseconds),
     do: assert(microseconds < @bound_ms * 1000, "took #{microseconds} µs, over #{@bound_ms} ms")
+
+  defp at_bound?(document) do
+    case Document.read("ledger", Jason.encode!(document)) do
+      {:error, reasons} -> Enum.any?(reasons, &(&1 =~ @node_bound))
+      _read -> false
+    end
+  end
+
+  # The largest n in 0..high for which `fits?` holds, by halving; it holds for 0.
+  defp most(high, fits?), do: most(0, high, fits?)
+  defp most(low, high, _fits?) when low >= high, do: low
+
+  defp most(low, high, fits?) do
+    middle = div(low + high + 1, 2)
+    if fits?.(middle), do: most(middle, high, fits?), else: most(low, middle - 1, fits?)
+  end
 
   # The fastest of three reads of `bytes`, with what it returned.
   defp fastest(bytes) do
