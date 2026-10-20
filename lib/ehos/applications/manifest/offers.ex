@@ -102,9 +102,10 @@ defmodule Ehos.Applications.Manifest.Offers do
 
       for component <- :digraph_utils.cyclic_strong_components(graph),
           first = component |> Enum.sort() |> Enum.take(@named + 1),
+          others = length(component) - 1,
           role <- component,
           into: %{},
-          do: {role, {first |> List.delete(role) |> Enum.take(@named), length(component) - 1}}
+          do: {role, {first |> List.delete(role) |> Enum.take(@named), others}}
     after
       :digraph.delete(graph)
     end
