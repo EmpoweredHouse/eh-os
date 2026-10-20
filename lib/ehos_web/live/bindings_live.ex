@@ -237,7 +237,7 @@ defmodule EhosWeb.BindingsLive do
      |> assign(:platform_roles, platform_roles())
      |> assign(:application_roles, [])
      |> assign(:principal, nil)
-     |> assign(:held, MapSet.new())
+     |> assign(held: MapSet.new(), held_for: nil)
      |> assign(scopes: %{}, role_groups: [], places: [], roles_here: [], chosen: [])
      |> assign(:binding?, false)
      |> stream_configure(:principals, dom_id: &"principals-#{&1.id}")
@@ -324,7 +324,7 @@ defmodule EhosWeb.BindingsLive do
   defp offer_form(socket, nil) do
     socket
     |> assign(:principal_options, RoleBindings.principal_options(socket.assigns.current_scope))
-    |> assign(:held, MapSet.new())
+    |> assign(held: MapSet.new(), held_for: nil)
     |> offer()
   end
 
@@ -606,8 +606,10 @@ defmodule EhosWeb.BindingsLive do
   end
 
   # On the list's form, what the person or agent chosen holds, which shows as bound (#703).
+  defp chosen_held(%{assigns: %{principal: nil, held_for: id}} = socket, id), do: socket
+
   defp chosen_held(%{assigns: %{principal: nil}} = socket, id),
-    do: assign(socket, :held, held(socket, id))
+    do: assign(socket, held: held(socket, id), held_for: id)
 
   defp chosen_held(socket, _id), do: socket
 

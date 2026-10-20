@@ -723,7 +723,7 @@ defmodule Ehos.RoleBindingsTest do
 
       assert {:ok, [only]} = RoleBindings.list_bindings(Scope.for_person(staging_admin), grace.id)
       assert only.binding.id == in_staging.id
-      refute only.binding.id == other.id
+      refute Enum.any?(listed, &(&1.binding.id == other.id))
 
       assert RoleBindings.list_bindings(Scope.for_person(person_fixture()), grace.id) ==
                {:error, :forbidden}

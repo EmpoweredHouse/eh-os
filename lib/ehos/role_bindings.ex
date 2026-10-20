@@ -675,13 +675,9 @@ defmodule Ehos.RoleBindings do
   """
   @spec list_bindings(Scope.t() | nil) :: {:ok, [listed()]} | {:error, :forbidden}
   def list_bindings(scope) do
-    case Authority.scopes(scope && scope.person, @manage) do
-      [] ->
-        {:error, :forbidden}
-
-      managed ->
-        within = Enum.reduce(managed, dynamic(false), &dynamic([b], ^&2 or ^inside(&1)))
-        {:ok, list(from b in RoleBinding, where: ^within)}
+    case managed_within(scope) do
+      nil -> {:error, :forbidden}
+      within -> {:ok, list(from b in RoleBinding, where: ^within)}
     end
   end
 
@@ -691,12 +687,11 @@ defmodule Ehos.RoleBindings do
   """
   @spec list_bindings(Scope.t() | nil, Ecto.UUID.t()) :: {:ok, [listed()]} | {:error, :forbidden}
   def list_bindings(scope, principal_id) do
-    case Authority.scopes(scope && scope.person, @manage) do
-      [] ->
+    case managed_within(scope) do
+      nil ->
         {:error, :forbidden}
 
-      managed ->
-        within = Enum.reduce(managed, dynamic(false), &dynamic([b], ^&2 or ^inside(&1)))
+      within ->
         {:ok, list(from b in RoleBinding, where: b.principal_id == ^principal_id, where: ^within)}
     end
   end
@@ -707,24 +702,36 @@ defmodule Ehos.RoleBindings do
   """
   @spec held_roles(Scope.t() | nil, Ecto.UUID.t()) :: [{Authority.scope(), String.t()}]
   def held_roles(scope, principal_id) do
-    case Authority.scopes(scope && scope.person, @manage) do
-      [] ->
+    case managed_within(scope) do
+      nil ->
         []
 
-      managed ->
-        within = Enum.reduce(managed, dynamic(false), &dynamic([b], ^&2 or ^inside(&1)))
-
+      within ->
         Repo.all(
           from b in RoleBinding,
             where: b.principal_id == ^principal_id,
             where: ^within,
-            select: %RoleBinding{
-              application_id: b.application_id,
-              environment_id: b.environment_id,
-              role: b.role
-            }
+            select: {b.application_id, b.environment_id, b.role}
         )
-        |> Enum.map(&{scope_of(&1), &1.role})
+        |> Enum.map(fn
+          {nil, _environment_id, role} ->
+            {:platform, role}
+
+          {application_id, nil, role} ->
+            {{:application, application_id}, role}
+
+          {application_id, environment_id, role} ->
+            {{:application, application_id, environment_id}, role}
+        end)
+    end
+  end
+
+  # The bindings inside every scope where the caller manages bindings, as a condition on them; nil
+  # where they manage none. One filter for every listing, so they cannot drift apart.
+  defp managed_within(scope) do
+    case Authority.scopes(scope && scope.person, @manage) do
+      [] -> nil
+      managed -> Enum.reduce(managed, dynamic(false), &dynamic([b], ^&2 or ^inside(&1)))
     end
   end
 
