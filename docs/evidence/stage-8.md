@@ -50,7 +50,7 @@ From [ROADMAP.md, Stage 8](../ROADMAP.md#stage-8--environments-and-promotion).
 | A developer can create an environment with one command | pass | `ehosctl env create tryout-try --app tryout` made an ephemeral environment from the default template `sandbox`, expiring a day later, and its deployment bound its own schema on `trial` (#685); CI's `preview` job makes one per pull request with no stored key (D-110, D-121) |
 | … try a change there | pass | EmpoweredHouse/tryout#3's preview served the change at its own address, seeded, given the template's sandbox secret; `ehosctl deploy --env tryout-try` deployed `main`'s build there |
 | … and promote it | pass, through the console | Emil's account asked to promote the candidate; Emil's second account, bound `ehos.process_owner` and `ehos.registrar` as the generated guide says (D-119), approved it; both recorded. `ehosctl promote` and `approve` are EmpoweredHouse/ehos-tools#246, outside the stage |
-| Nothing in the test environment could have reached production | pass, except FM-27 | P-6 and FM-23 above; `trial` reaches no pod of `shared` (#523, `data_test.exs`); a direct deployment to production refused and recorded, on the cluster and on taxvision (D-105); another application's previews answered as none wherever they are named (#654). A breaking change to a contract another application reads is not caught (#725) |
+| Nothing in the test environment could have reached production | pass, within what D-98 leaves open, except FM-27 | Its credentials, data and secrets: P-6 and FM-23 above; `trial` reaches no pod of `shared` (#523, `data_test.exs`); a direct deployment to production refused and recorded, on the cluster and on taxvision (D-105); another application's previews answered as none wherever they are named (#654). A breaking change to a contract another application reads is not caught (#725). Two paths stay open, as D-98 and the [secrets](../architecture/operation/secrets.md) accept: an ephemeral environment reaches what the installation serves publicly, production's addresses included, through the ingress, as anyone on the network does; and whoever may deploy there is given its secrets |
 
 ## Found by the stage and fixed in it
 
@@ -97,7 +97,9 @@ From [ROADMAP.md, Stage 8](../ROADMAP.md#stage-8--environments-and-promotion).
 - **Promotion without D-16's build stage.** A candidate is the artifact CI built, deployed to an
   ephemeral environment; nothing boots it in a throwaway environment to extract its specifications.
   Decided with Emil on 13 October 2026, an interim the plan and D-105 name.
-- **FM-27 fails** (#725): left to a later stage, decided with Emil on 20 October 2026.
+- **Stage 8 closes against its row in TESTING.md as it was set**, FM-22 to FM-29: FM-27 fails and
+  is left to a later stage (#725), and FM-22 is unrun while EHOS has no stream. The row is not
+  changed to fit; closing with them so is Emil's decision, on 20 October 2026.
 - **FM-26's refusal.** EHOS promotes a candidate's own digest, never a version, so "a rebuilt
   artifact with the same version and a different digest" is a different candidate, and the
   promotion of the first moves the first's digest. What is shown is that production runs exactly
