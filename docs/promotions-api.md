@@ -43,9 +43,10 @@ serves the specifications its manifest names (D-105, "What stays interim").
   too. `ehos.application_administrator` does not, and cannot bind it. A promotion that changes the
   authority in force there also needs `ehos.application.register`, which a process owner gets
   from `ehos.registrar`, bound on the application in production (D-119).
-- **Four eyes.** Neither the candidate's deployer nor the requester may approve (`self_approval`).
-  An installation turns this off only with its chart's `governance.promotion.fourEyes: false`, and
-  every approval records whether four eyes held and whether it was a self-approval.
+- **Four eyes.** Where an installation turns it on, with its chart's
+  `governance.promotion.fourEyes: true`, neither the candidate's deployer nor the requester may
+  approve (`self_approval`). It is off unless turned on, and an upgrade keeps what the installation
+  had (D-128). Every approval records whether four eyes held and whether it was a self-approval.
 - **Only people.** A workload's credential is refused every call.
 
 ## The calls

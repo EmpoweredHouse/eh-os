@@ -67,9 +67,7 @@
 
   <!-- A deployment identity -->
   <rect class="knock" x="60" y="336" width="220" height="72" rx="6"/>
-  <rect id="authority-identity" class="n-back m-building" x="60" y="336" width="220" height="72" rx="6"/>
-  <rect class="tag" x="218" y="342" width="56" height="12" rx="2"/>
-  <text class="tagt" x="246" y="351" text-anchor="middle">BUILDING</text>
+  <rect id="authority-identity" class="n-back" x="60" y="336" width="220" height="72" rx="6"/>
   <text class="name" x="160" y="368" text-anchor="middle">Deployment identity</text>
   <text class="sub" x="170" y="388" text-anchor="middle">a pipeline, for whoever ran it</text>
 

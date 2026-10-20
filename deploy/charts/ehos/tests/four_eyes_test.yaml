@@ -1,0 +1,707 @@
+# D-128: four eyes on promotions is off for a new installation, kept through an upgrade or a
+# reinstall that does not say, on where the chart cannot tell, and what the chart says when it says
+# it. The ConfigMap records what the server was given.
+suite: four eyes on promotions
+templates:
+  - templates/governance.yaml
+  - templates/governance-four-eyes.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  - it: turns four eyes off for a new installation
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "false"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "false"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: keeps what the installation was last given over its server's variable
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: ConfigMap
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-four-eyes
+            namespace: ehos-system
+          data:
+            fourEyes: "false"
+        - kind: Deployment
+          apiVersion: apps/v1
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: governance
+                    env:
+                      - name: EHOS_PROMOTION_FOUR_EYES
+                        value: "true"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "false"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "false"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: keeps four eyes on through a reinstall that does not say
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: ConfigMap
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-four-eyes
+            namespace: ehos-system
+          data:
+            fourEyes: "true"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "true"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: keeps four eyes off through a reinstall that does not say
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: ConfigMap
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-four-eyes
+            namespace: ehos-system
+          data:
+            fourEyes: "false"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "false"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "false"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: keeps four eyes on for an installation from before D-128 that ran with them
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: Deployment
+          apiVersion: apps/v1
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: governance
+                    env:
+                      - name: EHOS_PROMOTION_FOUR_EYES
+                        value: "true"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "true"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: keeps four eyes off for an installation from before D-128 that ran without them
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: Deployment
+          apiVersion: apps/v1
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: governance
+                    env:
+                      - name: EHOS_PROMOTION_FOUR_EYES
+                        value: "false"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "false"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "false"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: keeps four eyes on for a server from before the setting
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: Deployment
+          apiVersion: apps/v1
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: governance
+                    env: []
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "true"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: keeps four eyes on for a reinstall over what an installation from before D-128 kept
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "true"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: keeps four eyes on where a session key of its own is named, which outlives anything
+    set:
+      governance.secretKeyBase.existingSecret: own-key
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "true"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: keeps four eyes on for a render without the cluster
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "true"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: turns four eyes off when the chart says false
+    set:
+      governance.promotion.fourEyes: false
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: ConfigMap
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-four-eyes
+            namespace: ehos-system
+          data:
+            fourEyes: "true"
+        - kind: Deployment
+          apiVersion: apps/v1
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: governance
+                    env:
+                      - name: EHOS_PROMOTION_FOUR_EYES
+                        value: "true"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "false"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "false"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: turns four eyes on when the chart says true
+    set:
+      governance.promotion.fourEyes: true
+    kubernetesProvider:
+      scheme:
+        "v1/Namespace":
+          gvr:
+            version: "v1"
+            resource: "namespaces"
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+        "v1/ConfigMap":
+          gvr:
+            version: "v1"
+            resource: "configmaps"
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: "apps"
+            version: "v1"
+            resource: "deployments"
+          namespaced: true
+      objects:
+        - kind: Namespace
+          apiVersion: v1
+          metadata:
+            name: kube-system
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdA==
+        - kind: ConfigMap
+          apiVersion: v1
+          metadata:
+            name: ehos-governance-four-eyes
+            namespace: ehos-system
+          data:
+            fourEyes: "false"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PROMOTION_FOUR_EYES
+            value: "true"
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: data.fourEyes
+          value: "true"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: keeps the record across an uninstall
+    template: templates/governance-four-eyes.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: refuses a value for four eyes other than true or false
+    set:
+      governance.promotion.fourEyes: "no"
+    template: templates/governance.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'governance.promotion.fourEyes must be true or false, not "no"'

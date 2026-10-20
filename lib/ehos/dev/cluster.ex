@@ -384,7 +384,10 @@ defmodule Ehos.Dev.Cluster do
              allowed_image_prefixes: allowed_image_prefixes(cluster),
              pull_credential?: pull_credential?,
              # D-90: the local cluster is an installation too, on k3d, sized by the machine.
-             installation: %{"name" => cluster.name, "provider" => "k3d"}
+             installation: %{"name" => cluster.name, "provider" => "k3d"},
+             # D-128: off unless turned on. The local cluster has it on at every deploy, whatever an
+             # upgrade by hand set, since the cluster test of promotion proves the second person.
+             four_eyes: true
            ) do
       {:ok,
        "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
