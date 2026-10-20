@@ -477,7 +477,14 @@ defmodule Ehos.Deployments do
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
-          decided(scope, environment, image, parsed, Keyword.put(opts, :graph, graph))
+          # A deployment keeps what it brought: `carried_from:` is a promotion's (#774).
+          decided(
+            scope,
+            environment,
+            image,
+            parsed,
+            opts |> Keyword.delete(:carried_from) |> Keyword.put(:graph, graph)
+          )
         end)
 
       with {:ok, deployment} <- decided, do: realised(deployment)
@@ -555,8 +562,13 @@ defmodule Ehos.Deployments do
         {:ok, graph}
 
       {:error, reasons} ->
+        details = Map.put(about, "application", parsed.manifest.application)
+
         _ =
-          Audit.refused(scope, "deployment.deploy", reasons, capability: @deploy, details: about)
+          Audit.refused(scope, "deployment.deploy", reasons,
+            capability: @deploy,
+            details: details
+          )
 
         {:error, reasons}
     end

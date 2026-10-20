@@ -36,7 +36,10 @@ defmodule Ehos.Landscape do
   each once, in ascending order; or the reasons the first refused document is refused, each naming
   it by its place, or why the set is.
   """
-  @spec read(String.t(), [binary()]) :: {:ok, set()} | {:error, [String.t(), ...]}
+  @spec read(String.t(), term()) :: {:ok, set()} | {:error, [String.t(), ...]}
+  def read(_application, documents) when not is_list(documents),
+    do: {:error, ["the graph documents must be a list of each one's bytes"]}
+
   def read(_application, documents) when length(documents) > @max_documents,
     do:
       {:error,
@@ -45,7 +48,13 @@ defmodule Ehos.Landscape do
            "at most #{@max_documents} are accepted"
        ]}
 
-  def read(application, documents) when is_binary(application) and is_list(documents) do
+  def read(application, documents) when is_binary(application) do
+    if Enum.all?(documents, &is_binary/1),
+      do: application |> read_each(documents) |> one_for_each_domain(),
+      else: read(application, nil)
+  end
+
+  defp read_each(application, documents) do
     documents
     |> Enum.with_index(1)
     |> Enum.reduce_while(none(), fn {bytes, place}, set ->
@@ -57,11 +66,12 @@ defmodule Ehos.Landscape do
           {:cont, %{set | skipped: [version | set.skipped]}}
 
         {:error, reasons} ->
-          {:halt, {:error, Enum.map(reasons, &"graph document #{place}: #{&1}")}}
+          {:halt, {:error, Enum.map(reasons, &cut("graph document #{place}: #{&1}"))}}
       end
     end)
-    |> one_for_each_domain()
   end
+
+  defp cut(reason), do: Ehos.Text.cut(reason, Document.max_reason_length())
 
   defp one_for_each_domain({:error, reasons}), do: {:error, reasons}
 
@@ -75,10 +85,9 @@ defmodule Ehos.Landscape do
       twice ->
         {:error,
          for {domain, n} <- Enum.sort(twice) do
-           Ehos.Text.cut(
+           cut(
              "#{n} graph documents of version 1 describe the domain #{inspect(domain)}; " <>
-               "a deployment carries one for each domain",
-             Document.max_reason_length()
+               "a deployment carries one for each domain"
            )
          end
          |> Enum.take(Document.max_reasons())}
@@ -93,34 +102,46 @@ defmodule Ehos.Landscape do
   def keep(%Deployment{}, %{documents: []}), do: :ok
 
   def keep(%Deployment{id: id, application_id: application_id}, %{documents: documents}) do
-    # Deployments of one application are decided one after another, and two bringing one document
-    # still keep it once.
-    {_count, _} =
-      Repo.insert_all(
-        GraphDocument,
-        for kept <- documents do
-          %{
-            id: Ecto.UUID.generate(),
-            application_id: application_id,
-            digest: kept.digest,
-            domain: kept.domain,
-            document: kept.document
-          }
-        end,
+    # Only what the application does not have yet is sent, inside the decision's transaction: a
+    # redeploy would otherwise send every document again for the conflict to discard (#774).
+    had = ids(application_id, Enum.map(documents, & &1.digest))
+
+    rows =
+      for kept <- documents, not is_map_key(had, kept.digest) do
+        %{
+          id: Ecto.UUID.generate(),
+          application_id: application_id,
+          digest: kept.digest,
+          domain: kept.domain,
+          document: kept.document
+        }
+      end
+
+    # Deployments of one application are decided one after another, so none of these is inserted
+    # meanwhile; one that was still keeps the document once, and is read back.
+    {count, _} =
+      Repo.insert_all(GraphDocument, rows,
         on_conflict: :nothing,
         conflict_target: [:application_id, :digest]
       )
 
-    digests = Enum.map(documents, & &1.digest)
+    added =
+      if count == length(rows),
+        do: Map.new(rows, &{&1.digest, &1.id}),
+        else: ids(application_id, Enum.map(rows, & &1.digest))
 
-    ids =
-      Repo.all(
-        from g in GraphDocument,
-          where: g.application_id == ^application_id and g.digest in ^digests,
-          select: g.id
-      )
+    link(id, Map.values(had) ++ Map.values(added))
+  end
 
-    link(id, ids)
+  defp ids(_application_id, []), do: %{}
+
+  defp ids(application_id, digests) do
+    Repo.all(
+      from g in GraphDocument,
+        where: g.application_id == ^application_id and g.digest in ^digests,
+        select: {g.digest, g.id}
+    )
+    |> Map.new()
   end
 
   @doc """

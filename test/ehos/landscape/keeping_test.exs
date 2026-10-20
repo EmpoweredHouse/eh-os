@@ -75,6 +75,39 @@ defmodule Ehos.Landscape.KeepingTest do
       assert Repo.reload!(first).graph_skipped_versions == []
     end
 
+    # #774's review: a redeploy sent every document to the database again, inside the decision's
+    # transaction, for the conflict to discard.
+    test "sends the database only the documents its application does not have yet", c do
+      {:ok, _first} = deploy(c, [ledger_graph()])
+
+      ref = make_ref()
+      handler = "inserts-#{inspect(ref)}"
+      :ok = :telemetry.attach(handler, [:ehos, :repo, :query], &__MODULE__.query/4, {self(), ref})
+
+      try do
+        assert {:ok, second} = deploy(c, [ledger_graph()])
+        assert [%GraphDocument{}] = Landscape.documents(second)
+      after
+        :telemetry.detach(handler)
+      end
+
+      refute_received {^ref, "INSERT INTO \"graph_documents\"" <> _}
+    end
+
+    # #774's review: `carried_from:` is a promotion's, never a caller's of deploy/5.
+    test "keeps what it brought, whatever a caller says it is carried from", c do
+      {:ok, skipping} = deploy(c, [ledger_graph_of_version(2)])
+
+      assert {:ok, deployment} =
+               Deployments.deploy(c.admin, c.target, @image, File.read!(@v2),
+                 documents: [ledger_graph()],
+                 carried_from: skipping
+               )
+
+      assert [%GraphDocument{domain: "ledger"}] = Landscape.documents(deployment)
+      assert Repo.reload!(deployment).graph_skipped_versions == []
+    end
+
     test "that brings none keeps none, and skipped none", c do
       assert {:ok, deployment} = Deployments.deploy(c.admin, c.target, @image, File.read!(@v2))
 
@@ -109,7 +142,41 @@ defmodule Ehos.Landscape.KeepingTest do
       assert {:error, [reason]} = deploy(c, [ledger_graph(), ledger_graph()])
       assert reason =~ ~s(2 graph documents of version 1 describe the domain "ledger")
 
-      assert [%Event{reason: "invalid", details: %{"refusals" => [^reason]}}] = refused()
+      assert [%Event{reason: "invalid", details: details}] = refused()
+      assert details["refusals"] == [reason]
+      # #774's review: the manifest is read by then, and names the application.
+      assert details["application"] == "ledger"
+      assert nothing_kept?()
+    end
+
+    # #774's review: the place a reason was given was added after it was cut.
+    test "with reasons no longer than one may be, as the record keeps them", c do
+      long = "other." <> String.duplicate("x", 400)
+
+      publishing_another =
+        ledger_graph(fn document ->
+          update_in(document, ["nodes", "publication"], fn [first | rest] ->
+            [Map.put(first, "name", long) | rest]
+          end)
+        end)
+
+      assert {:error, [_ | _] = reasons} =
+               deploy(c, [ledger_graph_of_version(2), publishing_another])
+
+      assert Enum.any?(reasons, &(&1 =~ "graph document 2: "))
+      assert Enum.all?(reasons, &(String.length(&1) <= Document.max_reason_length()))
+
+      assert [%Event{details: %{"refusals" => ^reasons}}] = refused()
+    end
+
+    # #774's review: what is not a list of bytes raised, and a route would answer 500.
+    test "for documents that are not a list of bytes", c do
+      for documents <- [nil, "{}", [ledger_graph(), %{"schema" => "eh_os_contract.graph.v1"}]] do
+        assert {:error, [reason]} = deploy(c, documents)
+        assert reason =~ "bytes"
+      end
+
+      assert length(refused()) == 3
       assert nothing_kept?()
     end
 
@@ -148,5 +215,9 @@ defmodule Ehos.Landscape.KeepingTest do
       assert [%Event{details: %{"refusals" => ^reasons}}] = refused()
       assert nothing_kept?()
     end
+  end
+
+  def query(_event, _measurements, metadata, {test, ref}) do
+    if self() == test, do: send(test, {ref, metadata.query})
   end
 end
