@@ -194,7 +194,7 @@ defmodule Ehos.Landscape.KeepingTest do
       ]
 
       assert {:error, [reason]} = deploy(c, documents)
-      assert reason =~ "at most #{Landscape.max_documents()}"
+      assert reason =~ "more than #{Landscape.max_documents()} graph documents"
 
       assert [%Event{}] = refused()
       assert nothing_kept?()

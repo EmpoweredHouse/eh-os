@@ -49,8 +49,9 @@ defmodule Ehos.Landscape do
       length(documents) > @max_documents ->
         {:error,
          [
-           "the deployment brings #{length(documents)} graph documents; " <>
-             "at most #{@max_documents} are accepted"
+           # A caller may stop reading past the bound, so the count is not said (#785).
+           "the deployment brings more than #{@max_documents} graph documents, " <>
+             "the most it may carry"
          ]}
 
       true ->
