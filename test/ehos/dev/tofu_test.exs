@@ -12,7 +12,7 @@ defmodule Ehos.Dev.TofuTest do
 
   test "finds each root module under deploy/tofu, the shared cloud-init document aside" do
     assert Tofu.root_modules("deploy/tofu") ==
-             ["deploy/tofu/aws", "deploy/tofu/gcp", "deploy/tofu/oci"]
+             ["deploy/tofu/aws", "deploy/tofu/gcp", "deploy/tofu/oci", "deploy/tofu/ovh"]
   end
 
   test "checks the formatting, then initialises and validates each module with the lock file read only",
@@ -100,7 +100,8 @@ defmodule Ehos.Dev.TofuTest do
     outlives = %{
       "aws" => "aws_eip.server.public_ip",
       "gcp" => "google_compute_address.server.address",
-      "oci" => "oci_core_public_ip.server.ip_address"
+      "oci" => "oci_core_public_ip.server.ip_address",
+      "ovh" => "openstack_networking_floatingip_v2.server.address"
     }
 
     for module <- Tofu.root_modules("deploy/tofu") do
@@ -117,6 +118,15 @@ defmodule Ehos.Dev.TofuTest do
     assert main =~ ~r/resource "oci_core_public_ip" "server" \{[^}]*lifetime\s*=\s*"RESERVED"/s
     assert main =~ ~r/assign_public_ip\s*=\s*false/
     refute main =~ ~r/assign_public_ip\s*=\s*true/
+
+    # D-127: on OVHcloud the floating IP is bound to the server's port, a resource of its own that a
+    # server made again is attached to, never to the instance.
+    ovh = File.read!("deploy/tofu/ovh/main.tf")
+
+    assert ovh =~
+             ~r/resource "openstack_networking_floatingip_associate_v2" "server" \{[^}]*port_id\s*=\s*openstack_networking_port_v2\.server\.id/s
+
+    assert ovh =~ ~r/network \{\s*port\s*=\s*openstack_networking_port_v2\.server\.id/
   end
 
   # A mistake in the first-boot document shows only on the next server made from nothing, as a

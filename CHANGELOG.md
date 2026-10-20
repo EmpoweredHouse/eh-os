@@ -18,6 +18,11 @@ GitHub (`docs/releases.md`).
   (`may_grant`); it names the person as `sub` and the workload as `act`, lives a minute at most,
   and every exchange is recorded as `credential.exchange`. EHOS's API refuses it as `presented`
   (403) on every route until the routes that grant a role under a rule come (#736).
+- A release's OpenTofu modules make a server in OVHcloud's Public Cloud too, `deploy/tofu/ovh`
+  (D-127, #742): a `d2-8` instance in `GRA11` unless given another, on a network and router of the
+  installation's own, behind a floating IP that outlives it, with the credentials of a
+  `clouds.yaml` entry. `ehosctl server up --provider ovh` makes it, from `ehosctl` 0.19.0. No
+  OVHcloud account has run it yet.
 
 ### Security
 

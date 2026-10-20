@@ -51,9 +51,9 @@ defmodule Mix.Tasks.Ehos.Release.File do
   # The governance database's migrations, where `Ecto.Migrator` reads them for `Ehos.Repo`.
   @migrations "priv/repo/migrations"
 
-  # What `deploy/tofu` must hold for every provider an installation may be made on (D-77, D-83):
-  # each module, and the cloud-init template each one reads as `../cloud-init/`.
-  @providers ["aws", "gcp", "oci"]
+  # What `deploy/tofu` must hold for every provider an installation may be made on (D-77, D-83,
+  # D-127): each module, and the cloud-init template each one reads as `../cloud-init/`.
+  @providers ["aws", "gcp", "oci", "ovh"]
   @cloud_init "deploy/tofu/cloud-init/k3s.yaml.tftpl"
 
   @doc false
