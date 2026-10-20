@@ -1,14 +1,16 @@
 defmodule Ehos.Cluster.PromotionTest do
   # Stage 8's closing test (TESTING.md, "What closes each stage"; #685), with the cluster tests it
-  # names. Here, on the local cluster: production is reached by promotion alone (D-105), the
-  # candidate's deployer may not approve it with four eyes on, its process owner bound as the
-  # generated guide binds them does (D-119), production then runs the candidate's own digest and
-  # manifest (FM-26), each decision recorded; and an ephemeral environment past its expiry is taken
-  # down by the governance plane, its namespace gone (D-98, D-100).
+  # names. Here, on the local cluster: production is reached by promotion alone (D-105); with four
+  # eyes on, whoever asked for a promotion may not approve it, and the application's process owner,
+  # bound as the generated guide binds them (D-119), does; production then runs the candidate's own
+  # digest and manifest (FM-26), each decision recorded; and an ephemeral environment made from a
+  # template, once past its expiry, is taken down by the governance server's expirer, its namespace
+  # gone (D-98, D-100).
   #
   # The rest of the stage's closing evidence is in the tests it names, each on this cluster:
   #
-  # - a preview from a template, seeded: environment_test.exs (its quota), seed_test.exs (D-98);
+  # - an ephemeral environment's quota and a deployment's seed, written as the governance plane
+  #   writes them: environment_test.exs, seed_test.exs (D-98);
   # - its secret the template's sandbox value, never production's (FM-23), a pinned version kept
   #   after a rotation (FM-25), and a new version that waits while OpenBao is stopped (FM-29):
   #   secrets_test.exs, secret_store_test.exs, secrets_backend_test.exs, which also shows the
@@ -19,9 +21,13 @@ defmodule Ehos.Cluster.PromotionTest do
   # - an environment's network and ingress rules: environment_test.exs, operator_access_test.exs;
   # - what a removal leaves: teardown_test.exs (D-100).
   #
-  # What the cluster cannot show, since no GitHub job runs here, is shown by CI's own tests and on
-  # taxvision (#685): the deployment identity's exchange (D-110, D-121) and its credential refused
-  # where a runtime one is admitted (FM-17).
+  # What the cluster cannot show, since no GitHub job runs here, is shown by the unit tests and on
+  # taxvision (#685): the deployment identity's exchange (D-110, D-121), its credential refused
+  # where a runtime one is admitted (FM-17), another application's previews answered as none
+  # (#654), a merged pull request's preview left to expire (#672), and the deployer of a candidate
+  # refused its approval (test/ehos/promotions_test.exs, D-119's registrar there too). Not shown
+  # anywhere: the collision check FM-27 asks for at promotion, which nothing does yet (#725); and
+  # FM-22, since EHOS has no stream an environment could publish to.
   #
   # Production here is `promotion`, an environment of its own, so that the other tests keep theirs,
   # and the image is `ehos-ledger`'s, by digest. The ephemeral environment that expires is ledger's,
@@ -62,22 +68,27 @@ defmodule Ehos.Cluster.PromotionTest do
              Enum.find(promoted["decisions"], &(&1["action"] == "deployment.deploy"))
   end
 
-  @tag evidence: "D-119"
-  test "the candidate's deployer may not approve it; its process owner, bound as the guide says, does",
+  # The candidate is whichever ledger-candidate runs this image, which an earlier test may have
+  # deployed through `ehosctl`: whoever asked is always refused, and is the deployer too when they
+  # deployed it.
+  @tag evidence: "D-105"
+  test "four eyes refuse the requester; the process owner, bound as the guide says, approves",
        %{promoted: promoted} do
     assert promoted["four_eyes"] == true
     assert promoted["own_approval"] == %{"refused" => ":self_approval"}
     assert promoted["promotion"]["state"] == "approved"
+    assert promoted["promotion"]["requested_by_id"] == promoted["administrator_id"]
 
     approvals = for d <- promoted["decisions"], d["action"] == "promotion.approve", do: d
 
     assert [
-             %{"outcome" => "refused", "reason" => "self_approval", "actor_id" => deployer},
+             %{"outcome" => "refused", "reason" => "self_approval", "actor_id" => refused},
              %{"outcome" => "allowed", "actor_id" => owner}
            ] = approvals
 
-    assert deployer == promoted["administrator_id"]
+    assert refused == promoted["administrator_id"]
     assert owner == promoted["owner_id"]
+    refute owner == promoted["candidate"]["deployed_by_id"]
   end
 
   @tag evidence: "FM-26"
@@ -124,25 +135,27 @@ defmodule Ehos.Cluster.PromotionTest do
       )
 
     assert expired["deployment"]["state"] == "active"
-    assert %{"removed_at" => removed_at} = expired["expired"]
-    assert is_binary(removed_at)
+    assert is_binary(expired["removed_at"]), "the expirer had not taken #{ephemeral} down"
     refute expired["current"]
 
     # The governance plane's own decision, not a person's.
-    assert [%{"outcome" => "allowed", "actor_id" => nil}] = expired["decisions"]
+    assert [%{"outcome" => "allowed", "actor_id" => nil, "via" => "governance"}] =
+             expired["decisions"]
 
     namespace = "ehos-env-#{ephemeral}"
 
+    # Gone is the API server saying so, not any failure to ask it.
     gone =
       Enum.find_value(1..60, fn attempt ->
         if attempt > 1, do: Process.sleep(5_000)
-        match?({_output, status} when status != 0, kubectl(["get", "namespace", namespace]))
+        {output, status} = kubectl(["get", "namespace", namespace])
+        status != 0 and output =~ "NotFound"
       end)
 
     assert gone, "#{namespace} was still there five minutes after #{ephemeral} expired"
   end
 
-  # Ledger's pods in `namespace` that serve, not its Jobs'.
+  # Ledger's pods in `namespace` that serve, not its Jobs', nor one a rollout is taking away.
   defp ledger_pods(namespace) do
     output =
       kubectl!([
@@ -157,6 +170,8 @@ defmodule Ehos.Cluster.PromotionTest do
         "json"
       ])
 
-    Jason.decode!(output)["items"]
+    for pod <- Jason.decode!(output)["items"],
+        not is_map_key(pod["metadata"], "deletionTimestamp"),
+        do: pod
   end
 end

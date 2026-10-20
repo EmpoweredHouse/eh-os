@@ -72,7 +72,8 @@ What exists:
 ## Decided with the user on 13 October 2026
 
 - **Promotion without D-16's build stage, as an interim.** A candidate is deployed to an ephemeral
-  environment; promotion moves the same digest (FM-26), runs the collision check again (FM-27) and
+  environment; promotion moves the same digest (FM-26), runs the collision check again (FM-27; not
+  built in this stage, #725) and
   needs a recorded approval. D-16's build stage — booting in a throwaway environment, extracting the
   specifications and comparing their digests with the manifest (D-52), contract tests with real
   writes — is **not** in this stage. See *What this stage leaves temporary*.
@@ -245,14 +246,15 @@ Tightened on 15 October 2026, when it started.
   the record allows the first time. Applications already in production keep running; their next
   version is promoted.
 - **A promotion** takes a candidate's image digest and manifest as they are (FM-26). It runs the
-  collision check and the bindings again against production (FM-27), resolves production's own
+  collision check (FM-27; not built in this stage, #725) and the bindings again against
+  production, resolves production's own
   secrets, never the candidate's (FM-23), and waits for the process owner's approval, which is
   recorded with what it binds to. The candidate's deployer may not approve it unless the
   installation turned four eyes off, and then the self-approval is recorded as one.
 - **Interfaces**: the console's application page, `/api/v1`, and `ehosctl promote` and
   `ehosctl approve`, through an issue in ehos-tools and each route's row in `docs/ehosctl.md`.
 - **Tests**:
-  - FM-26 and FM-27;
+  - FM-26, and FM-27, which this stage leaves to #725 (decided with Emil on 20 October 2026);
   - P-6 across environments: a grant in an ephemeral environment is refused in production, and an
     expansion waits for approval;
   - a direct deployment to production refused;
@@ -337,7 +339,7 @@ EmpoweredHouse/ehos_taxvision#10.
 
 Runs once EHOS 0.11.0 and `ehos_app` and `ehosctl` 0.17.0 are released and taxvision is upgraded to
 them (the user's approval), with `tryout`'s template moved to `ehos_app` 0.17.0. Each case runs on
-the Cluster job (`test/cluster/closing_test.exs` and the tests it names) and on taxvision with
+the Cluster job (`test/cluster/promotion_test.exs` and the tests it names) and on taxvision with
 `tryout`:
 
 1. CI opens a pull request's ephemeral environment from a template, with no stored secret, and its
@@ -347,7 +349,7 @@ the Cluster job (`test/cluster/closing_test.exs` and the tests it names) and on 
    pod of `shared` (#523);
 3. the candidate is promoted by its process owner, bound `ehos.process_owner` and `ehos.registrar`
    in production as the generated guide says (D-119): the same digest (FM-26), the collision check
-   run again (FM-27), the approval recorded, and the deployer's own approval refused. On taxvision
+   run again (FM-27; not built, recorded as not met, #725), the approval recorded, and the deployer's own approval refused. On taxvision
    the user approves, signed in as the second account;
 4. a direct deployment to production is refused, and so is a deployment credential used as a
    runtime one (FM-17);
