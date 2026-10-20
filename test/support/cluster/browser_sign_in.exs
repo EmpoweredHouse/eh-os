@@ -14,14 +14,18 @@
 # - `"person"`, with `email`, `roles` (role names), `environment_id` and `application_ids` (by
 #   application): invites a person as the console does when it sends no mail, binds them each
 #   role in its application there, and invites them again, since binding a role ends the links of
-#   someone who has not joined (D-47). Prints the bindings' ids and the path of the second
-#   one-time sign-in link, which lives 15 minutes and is a credential: the test never prints it.
+#   someone who has not joined (D-47). Prints the person's id, the bindings' ids and the path of
+#   the second one-time sign-in link, which lives 15 minutes and is a credential: the test never
+#   prints it.
 # - `"unbind"`, with `binding_ids`: removes those bindings, as the console does.
 # - `"agree"` and `"withdraw"`, with `client`, `application_id` and `environment_id`: the
 #   agreement on the application's side that the pages of `client`'s workload may get credentials
 #   for it there (D-70), and its withdrawal, which prints the refusal when there is none.
 # - `"refusals"`, with `email`: the reasons of the sign-ins at EHOS refused to that person, in the
 #   audit record (FM-16, FM-21).
+# - `"grants"`, with `email`: the grants and revocations that person made through an application
+#   (D-112), in the audit record, oldest first: each one's action, outcome, reason, and the role
+#   and the rule its details name.
 
 alias Ehos.Accounts
 alias Ehos.Accounts.Scope
@@ -97,7 +101,7 @@ given = Map.new(binding())
             end
 
           {_person, token} = invited.()
-          %{bindings: bindings, sign_in: "/people/log-in/" <> token}
+          %{person_id: person.id, bindings: bindings, sign_in: "/people/log-in/" <> token}
 
         "unbind" ->
           for id <- given.binding_ids do
@@ -133,6 +137,24 @@ given = Map.new(binding())
                 e.actor_id == ^person.id and e.action == "sign_in.authorize" and
                   e.outcome == :refused,
               select: e.reason
+          )
+
+        "grants" ->
+          person = Accounts.get_person_by_email(given.email)
+
+          Repo.all(
+            from e in Event,
+              where:
+                e.actor_id == ^person.id and
+                  e.action in ["role_binding.grant", "role_binding.revoke"],
+              order_by: [asc: e.occurred_at, asc: e.id],
+              select: %{
+                action: e.action,
+                outcome: e.outcome,
+                reason: e.reason,
+                role: e.details["role"],
+                rule: e.details["rule"]
+              }
           )
       end
 
