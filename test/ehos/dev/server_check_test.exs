@@ -750,6 +750,33 @@ defmodule Ehos.Dev.ServerCheckTest do
     end
   end
 
+  # #740: Oracle's key reaches the disk only for what acts on Oracle.
+  describe "oracle?/2" do
+    test "a run on oci, and a down of an installation recorded on Oracle, before D-83 too", %{
+      opts: opts,
+      dir: dir
+    } do
+      assert ServerCheck.oracle?(:run, opts)
+      refute ServerCheck.oracle?(:run, Keyword.put(opts, :provider, "aws"))
+
+      # Nothing made, nothing for down to remove.
+      refute ServerCheck.oracle?(:down, opts)
+
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "gcp"}))
+      refute ServerCheck.oracle?(:down, opts)
+
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
+      assert ServerCheck.oracle?(:down, opts)
+
+      # Made before D-83: Oracle's variables and a state, no installation.json.
+      File.rm!(Path.join(dir, "installation.json"))
+      File.write!(Path.join(dir, "server.tfvars.json"), ~s({"tenancy_ocid": "t"}))
+      File.write!(Path.join(dir, "terraform.tfstate"), "encrypted")
+      assert ServerCheck.oracle?(:down, opts)
+    end
+  end
+
   describe "oci_credentials/1" do
     @oci %{
       "OCI_TENANCY_OCID" => "ocid1.tenancy.oc1..t",
