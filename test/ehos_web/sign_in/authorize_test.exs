@@ -10,7 +10,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
   alias Attesto.AuthorizationCode
   alias Attesto.Secret
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
@@ -462,7 +462,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert refused.() =~ "#{last.email} gave you access"
 
       # A granter with a name is named by it, and by their address.
-      last |> Ehos.Accounts.Person.name_changeset(%{"name" => "Lena Last"}) |> Repo.update!()
+      last |> Person.name_changeset(%{"name" => "Lena Last"}) |> Repo.update!()
       assert refused.() =~ "Lena Last (#{last.email}) gave you access"
 
       administrator = person_fixture()

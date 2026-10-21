@@ -45,7 +45,7 @@ defmodule EhosWeb.SignInController do
         redirect(conn, external: url)
 
       {:sign_in, why} ->
-        return_to = "/oauth/authorize/continue?" <> URI.encode_query(again(pairs))
+        return_to = continue_path(pairs)
 
         if byte_size(return_to) > @max_request_bytes do
           refused(conn, :too_large)
@@ -96,7 +96,7 @@ defmodule EhosWeb.SignInController do
       application: application && Client.named(client_id),
       address: application && application.address,
       granted_by: application && application.granted_by,
-      again: URI.encode_query(again(pairs(conn))),
+      again: refusal == :no_role && URI.encode_query(again(pairs(conn))),
       person: person(conn)
     )
   end
@@ -112,29 +112,35 @@ defmodule EhosWeb.SignInController do
 
   @doc """
   Where a sign-in at EHOS returns for the authorization request `query`, and its client, as
-  `authorize/2` keeps them in the session: `:error` for a request too long to keep there, or one
-  naming no client. The request is decided again, as any other, once someone has signed in.
+  `authorize/2` keeps them in the session: the request rebuilt as `authorize/2` makes it again,
+  without what a sign-in satisfies. `:error` for a request too long to keep there, naming a
+  parameter twice, or naming no client EHOS serves: whoever signs in next is told the client's name
+  (#830). The request is decided again, as any other, once someone has signed in.
   """
   @spec sign_in_return(term()) :: {:ok, String.t(), String.t()} | :error
-  def sign_in_return(query) when is_binary(query) do
-    return_to = "/oauth/authorize/continue?" <> query
+  def sign_in_return(query) when is_binary(query) and byte_size(query) <= @max_request_bytes do
+    pairs = decode_pairs(query)
+    return_to = continue_path(pairs)
+    client_id = returning_client(return_to)
 
-    case returning_client(return_to) do
-      client_id when is_binary(client_id) and byte_size(return_to) <= @max_request_bytes ->
-        {:ok, return_to, client_id}
-
-      _none_or_too_long ->
-        :error
-    end
+    if not malformed?(pairs) and byte_size(return_to) <= @max_request_bytes and
+         is_binary(client_id) and SignIn.application_of(client_id, nil) != nil,
+       do: {:ok, return_to, client_id},
+       else: :error
   end
 
   def sign_in_return(_query), do: :error
 
+  # Where a sign-in at EHOS returns for a request: the request made again, without what the sign-in
+  # satisfies. D-89's mark for the terminal is a digest of this very path.
+  defp continue_path(pairs), do: "/oauth/authorize/continue?" <> URI.encode_query(again(pairs))
+
   @doc """
   The client a sign-in at EHOS returns to, read from where it returns (`:person_return_to`), or
   `nil` when it returns to the console. The login page names it, since the person came to sign in
-  to that application rather than to use the console. Only `authorize/2` keeps such a path in the
-  signed session, with each parameter once.
+  to that application rather than to use the console. Only `authorize/2`, and
+  `sign_in_return/1` for a log-out that begins a refused request again (#830), make such a path,
+  with each parameter once.
 
       iex> EhosWeb.SignInController.returning_client("/oauth/authorize/continue?client_id=a%2Fb&state=s")
       "a/b"
@@ -165,10 +171,10 @@ defmodule EhosWeb.SignInController do
   none is, or when it is older than 30 minutes (#178): someone who left it and signs in later for
   the console is not sent on to the application, nor told they sign in to it.
 
-  Only `authorize/2` writes `:sign_in`, together with the path; logging someone out from the
-  login page keeps both for whoever signs in next, from then
-  (`EhosWeb.PersonAuth.log_out_person_for_sign_in/1`). A path written by anything else names no
-  sign-in in progress.
+  Only `authorize/2` writes `:sign_in`, together with the path, and a log-out that keeps it, or
+  begins a refused request again from `sign_in_return/1` (#830), for whoever signs in next, from
+  then (`EhosWeb.PersonAuth.log_out_person_for_sign_in/2`). A path written by anything else names
+  no sign-in in progress.
   """
   @spec pending_sign_in(term(), term(), integer()) ::
           %{client_id: String.t(), why: String.t()} | nil

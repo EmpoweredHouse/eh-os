@@ -16,8 +16,8 @@ GitHub (`docs/releases.md`).
   returning to the application, and the signed-out page. A person refused an application is told
   in its terms that they have no access to it, and whom to ask: who last gave them a role there
   through an application, when someone did. They get a way back to the application and a way to
-  sign in as someone else. The sign-out confirmation names the application that asked, and leads
-  back to it (#830).
+  sign in as someone else. The sign-out confirmation says which application the request names, and
+  offers to stay signed in and go to it (#830).
 
 ## [0.16.0] - 2026-10-21
 

@@ -58,8 +58,8 @@ defmodule Ehos.SignIn.Client do
   A client named as a person reads it: `<application> in <environment>`, or the terminal's own
   name.
 
-      iex> Ehos.SignIn.Client.named("taxvision/production")
-      "taxvision in production"
+      iex> Ehos.SignIn.Client.named("ledger/production")
+      "ledger in production"
       iex> Ehos.SignIn.Client.named("ehosctl")
       "ehosctl"
   """

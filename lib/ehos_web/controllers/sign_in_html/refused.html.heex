@@ -12,8 +12,8 @@ application, not the console. --%>
           You are signed in as {@person.email}.
           <%= if @granted_by do %>
             <span id="sign-in-refused-granter">
-              {Ehos.Accounts.Person.display_name(@granted_by)} gave you access to it before: ask them, or whoever manages
-              access to it, to give it to you again.
+              {Ehos.Accounts.Person.display_name(@granted_by)} gave you access to it before:
+              ask them, or whoever manages access to it, to give it to you again.
             </span>
           <% else %>
             Ask whoever manages access to it to give it to you.
