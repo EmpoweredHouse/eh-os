@@ -373,155 +373,154 @@ defmodule EhosWeb.ApplicationLive do
 
   defp deployments(assigns) do
     ~H"""
-    <section id="deployments" class="space-y-6">
-      <div class="flex items-center justify-between gap-6">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
-          In force in {@environment.name}
-        </h2>
-        <.button
-          :if={@deploy? and @environment.type != :production}
-          id="deploy"
-          variant="primary"
-          navigate={~p"/deploy?#{[environment: @environment.name]}"}
-        >
-          Deploy
-        </.button>
-      </div>
-
-      <p
-        :if={@history.in_force || @environment.type == :production}
-        id="in-force-explained"
-        class="text-sm"
+    <div id="deployments" class="space-y-6">
+      <.section
+        id="in-force"
+        title={"In force in #{@environment.name}"}
+        explained="in-force-explained"
       >
-        <span :if={@history.in_force}>
+        <:description>
           The deployment of {@application.name} in force in {@environment.name}: what runs there,
           or is being started, as its state says.
-        </span>
-        <%= if @environment.type == :production do %>
-          <%!-- D-105: production is reached only by promoting a candidate. --%>
-          A new image reaches it only by promotion: deployed to an ephemeral environment first,
-          then approved on the candidates and promotions page, linked above. Which version of its roles applies there can also be changed on the Roles tab,
-          without deploying.
-        <% end %>
-      </p>
-
-      <.list :if={@history.in_force}>
-        <:item title="Image">
-          <span id="in-force-image" class="font-mono text-xs break-all">
-            {@history.in_force.deployment.image}
-          </span>
-        </:item>
-        <:item title="Manifest">
-          <span id="in-force-manifest" class="font-mono text-xs break-all">
-            {@history.in_force.deployment.manifest_digest}
-          </span>
-        </:item>
-        <%!-- D-129: where it came from, beside the digest; nothing is decided on it. --%>
-        <:item :if={@history.in_force.deployment.source} title="Came from">
-          <.source
-            id="in-force-source"
-            source={@history.in_force.deployment.source}
-            by={@history.in_force.by}
-          />
-        </:item>
-        <:item title="State">
-          <.state id="in-force-state" state={@history.in_force.deployment.state} />
-        </:item>
-        <%!-- D-105, #802: the promotion that brought it to production. --%>
-        <:item :if={@history.in_force.deployment.promotion} title="Promotion">
-          <.link
-            id="in-force-promotion"
-            navigate={
-              ~p"/applications/#{@application.name}/promotions/#{@history.in_force.deployment.promotion.id}"
-            }
-            class="text-accent-ink"
+          <%= if @environment.type == :production do %>
+            <%!-- D-105: production is reached only by promoting a candidate. --%>
+            A new image reaches it only by promotion: deployed to an ephemeral environment first,
+            then approved on the candidates and promotions page, linked above. Which version of its roles applies there can also be changed on the Roles tab,
+            without deploying.
+          <% end %>
+        </:description>
+        <:actions>
+          <.button
+            :if={@deploy? and @environment.type != :production}
+            id="deploy"
+            variant="primary"
+            navigate={~p"/deploy?#{[environment: @environment.name]}"}
           >
-            The promotion that brought it
-          </.link>
-        </:item>
-        <:item title="Address">
-          <span id="in-force-addresses">
-            <span :if={@history.addresses == []} id="no-address">
-              None: it serves nothing public
-            </span>
-            <a
-              :for={{address, index} <- Enum.with_index(@history.addresses)}
-              id={"in-force-address-#{index}"}
-              href={address}
-              class="block font-mono text-xs text-accent-ink break-all"
-            >
-              {address}
-            </a>
-          </span>
-        </:item>
-        <:item title="Deployed">
-          <span class="flex flex-wrap gap-x-2">
-            <span class="eh-record">{at(@history.in_force.at)}</span>
-            <span :if={@history.in_force.by} class="text-fg-tertiary">by {@history.in_force.by}</span>
-          </span>
-        </:item>
-      </.list>
+            Deploy
+          </.button>
+        </:actions>
 
-      <p :if={is_nil(@history.in_force)} id="no-deployment" class="text-sm">
-        Nothing of {@application.name} is deployed in {@environment.name}.
-      </p>
-
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Before</h2>
-      <p id="before-explained" class="text-sm">
-        The other deployments of {@application.name} to {@environment.name}, and those refused
-        before they ran, newest first, the latest {Deployments.history_limit()} of each, with how
-        each ended or where it stands: superseded by a later one, failed, or refused. Each says
-        which deployment came next and what that one changed: the image, the manifest, or only
-        the versions of secrets, as setting a secret's value rolls them; and in production, the
-        promotion that brought it.
-      </p>
-
-      <.table id="past-deployments" rows={@streams.past}>
-        <:col :let={{_id, past}} label="When">
-          <span class="eh-record whitespace-nowrap">{at(past.at)}</span>
-        </:col>
-        <:col :let={{id, past}} label="Image">
-          <span class="font-mono text-xs" title={image(past)}>{short_image(image(past))}</span>
-          <.source
-            :if={past.kind != :refused}
-            id={"#{id}-source"}
-            source={past.deployment.source}
-            by={past.by}
-          />
-        </:col>
-        <:col :let={{id, past}} label="Outcome">
-          <%= if past.kind == :refused do %>
-            <.badge kind={:error}>refused</.badge>
-            <span id={"#{id}-why"} class="mt-1 block">{past.why}</span>
-          <% else %>
-            <.state id={"#{id}-state"} state={past.deployment.state} />
-            <span :if={past.deployment.failure} id={"#{id}-failure"} class="mt-1 block break-words">
-              {past.deployment.failure}
+        <.list :if={@history.in_force}>
+          <:item title="Image">
+            <span id="in-force-image" class="font-mono text-xs break-all">
+              {@history.in_force.deployment.image}
             </span>
-            <%!-- #802: what came next, and what it changed. --%>
-            <span :if={past.next} id={"#{id}-next"} class="mt-1 block">
-              {followed(past)}
-              <a
-                href={"#" <> next_anchor(past.next, @history.in_force)}
-                class="text-accent-ink"
-              >{next_name(past.next, @history.in_force)}</a>{next_rest(past.next)}
+          </:item>
+          <:item title="Manifest">
+            <span id="in-force-manifest" class="font-mono text-xs break-all">
+              {@history.in_force.deployment.manifest_digest}
             </span>
+          </:item>
+          <%!-- D-129: where it came from, beside the digest; nothing is decided on it. --%>
+          <:item :if={@history.in_force.deployment.source} title="Came from">
+            <.source
+              id="in-force-source"
+              source={@history.in_force.deployment.source}
+              by={@history.in_force.by}
+            />
+          </:item>
+          <:item title="State">
+            <.state id="in-force-state" state={@history.in_force.deployment.state} />
+          </:item>
+          <%!-- D-105, #802: the promotion that brought it to production. --%>
+          <:item :if={@history.in_force.deployment.promotion} title="Promotion">
             <.link
-              :if={past.deployment.promotion}
-              id={"#{id}-promotion"}
+              id="in-force-promotion"
               navigate={
-                ~p"/applications/#{@application.name}/promotions/#{past.deployment.promotion.id}"
+                ~p"/applications/#{@application.name}/promotions/#{@history.in_force.deployment.promotion.id}"
               }
-              class="mt-1 block text-accent-ink"
+              class="text-accent-ink"
             >
               The promotion that brought it
             </.link>
-          <% end %>
-        </:col>
-        <:col :let={{_id, past}} label="By">{past.by}</:col>
-        <:empty><span id="no-past-deployments">Nothing before it.</span></:empty>
-      </.table>
-    </section>
+          </:item>
+          <:item title="Address">
+            <span id="in-force-addresses">
+              <span :if={@history.addresses == []} id="no-address">
+                None: it serves nothing public
+              </span>
+              <a
+                :for={{address, index} <- Enum.with_index(@history.addresses)}
+                id={"in-force-address-#{index}"}
+                href={address}
+                class="block font-mono text-xs text-accent-ink break-all"
+              >
+                {address}
+              </a>
+            </span>
+          </:item>
+          <:item title="Deployed">
+            <span class="flex flex-wrap gap-x-2">
+              <span class="eh-record">{at(@history.in_force.at)}</span>
+              <span :if={@history.in_force.by} class="text-fg-tertiary">
+                by {@history.in_force.by}
+              </span>
+            </span>
+          </:item>
+        </.list>
+
+        <p :if={is_nil(@history.in_force)} id="no-deployment" class="text-sm">
+          Nothing of {@application.name} is deployed in {@environment.name}.
+        </p>
+      </.section>
+
+      <.section id="before" title="Before">
+        <:description>
+          The other deployments of {@application.name} to {@environment.name}, and those refused
+          before they ran, newest first, the latest {Deployments.history_limit()} of each, with how
+          each ended or where it stands: superseded by a later one, failed, or refused. Each says
+          which deployment came next and what that one changed: the image, the manifest, or only
+          the versions of secrets, as setting a secret's value rolls them; and in production, the
+          promotion that brought it.
+        </:description>
+
+        <.table id="past-deployments" rows={@streams.past}>
+          <:col :let={{_id, past}} label="When">
+            <span class="eh-record whitespace-nowrap">{at(past.at)}</span>
+          </:col>
+          <:col :let={{id, past}} label="Image">
+            <span class="font-mono text-xs" title={image(past)}>{short_image(image(past))}</span>
+            <.source
+              :if={past.kind != :refused}
+              id={"#{id}-source"}
+              source={past.deployment.source}
+              by={past.by}
+            />
+          </:col>
+          <:col :let={{id, past}} label="Outcome">
+            <%= if past.kind == :refused do %>
+              <.badge kind={:error}>refused</.badge>
+              <span id={"#{id}-why"} class="mt-1 block">{past.why}</span>
+            <% else %>
+              <.state id={"#{id}-state"} state={past.deployment.state} />
+              <span :if={past.deployment.failure} id={"#{id}-failure"} class="mt-1 block break-words">
+                {past.deployment.failure}
+              </span>
+              <%!-- #802: what came next, and what it changed. --%>
+              <span :if={past.next} id={"#{id}-next"} class="mt-1 block">
+                {followed(past)}
+                <a
+                  href={"#" <> next_anchor(past.next, @history.in_force)}
+                  class="text-accent-ink"
+                >{next_name(past.next, @history.in_force)}</a>{next_rest(past.next)}
+              </span>
+              <.link
+                :if={past.deployment.promotion}
+                id={"#{id}-promotion"}
+                navigate={
+                  ~p"/applications/#{@application.name}/promotions/#{past.deployment.promotion.id}"
+                }
+                class="mt-1 block text-accent-ink"
+              >
+                The promotion that brought it
+              </.link>
+            <% end %>
+          </:col>
+          <:col :let={{_id, past}} label="By">{past.by}</:col>
+          <:empty><span id="no-past-deployments">Nothing before it.</span></:empty>
+        </.table>
+      </.section>
+    </div>
     """
   end
 

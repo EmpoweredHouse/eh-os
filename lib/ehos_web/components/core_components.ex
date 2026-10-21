@@ -375,7 +375,6 @@ defmodule EhosWeb.CoreComponents do
   attr :id, :string, required: true
   attr :title, :string, required: true
   attr :explained, :string, default: nil, doc: "the sentence's id, `<id>-explained` by default"
-  attr :rest, :global
 
   slot :description, required: true
   slot :actions
@@ -383,7 +382,7 @@ defmodule EhosWeb.CoreComponents do
 
   def section(assigns) do
     ~H"""
-    <section id={@id} class="space-y-3" {@rest}>
+    <section id={@id} class="space-y-3">
       <div class={[@actions != [] && "flex items-center justify-between gap-6"]}>
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">{@title}</h2>
         {render_slot(@actions)}

@@ -201,8 +201,9 @@ defmodule EhosWeb.PromotionsLive do
 
         <.section id="promotions" title="Promotions">
           <:description>
-            Every promotion of {@application.name} to production asked for, newest first: who asked,
-            who decided and how. Its review shows what approving it puts in force.
+            The latest {Promotions.history_limit()} promotions of {@application.name} to production
+            asked for, newest first: who asked, who decided and how. Each one's review shows what
+            approving it puts in force.
           </:description>
           <p :if={@overview.promotions == []} id="no-promotions" class="text-sm text-fg-tertiary">
             None asked for yet.

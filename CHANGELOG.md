@@ -12,7 +12,8 @@ GitHub (`docs/releases.md`).
 ### Changed
 
 - The candidates and the promotions on an application's promotions page each say in a sentence
-  what they list, as every other section of the console does (#760).
+  what they list, as the sections of an application's page do, and an environment's tab says what
+  "In force" shows when nothing is (#760).
 
 ### Fixed
 

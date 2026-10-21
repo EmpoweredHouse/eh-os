@@ -154,6 +154,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     refusal = Repo.get_by!(Event, action: "deployment.deploy", outcome: :refused)
 
     assert has_element?(view, "#no-deployment")
+    # #760: what the section shows is said with nothing in force too.
+    assert has_element?(view, "#in-force-explained", "what runs there")
 
     assert has_element?(
              view,
