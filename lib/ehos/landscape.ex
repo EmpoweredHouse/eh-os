@@ -207,8 +207,9 @@ defmodule Ehos.Landscape do
   end
 
   @typedoc """
-  An environment's landscape, as the console draws it and `/api/v1` answers it: the joined
-  document, and what the picture leaves out (D-123), each list ordered by application.
+  An environment's landscape, as the console draws it: the joined document, the applications with
+  a box, and what the picture leaves out (D-123), each list ordered by application. `/api/v1`
+  answers it without `drawn`, which the document itself says.
   """
   @type landscape :: %{
           landscape: map(),
