@@ -490,10 +490,10 @@ defmodule EhosWeb.ApplicationLive do
             <%!-- #802: what came next, and what it changed. --%>
             <span :if={past.next} id={"#{id}-next"} class="mt-1 block">
               {followed(past)}
-              <a href={"#" <> next_anchor(past.next, @history.in_force)} class="text-accent-ink">
-                {next_name(past.next, @history.in_force)}
-              </a>
-              <span class="eh-record">{at(past.next.at)}</span>: {changed(past.next.changes)}.
+              <a
+                href={"#" <> next_anchor(past.next, @history.in_force)}
+                class="text-accent-ink"
+              >{next_name(past.next, @history.in_force)}</a>{next_rest(past.next)}
             </span>
             <.link
               :if={past.deployment.promotion}
@@ -1255,6 +1255,8 @@ defmodule EhosWeb.ApplicationLive do
 
   defp next_name(%{id: id}, %{deployment: %{id: id}}), do: "the deployment in force"
   defp next_name(%{id: id}, _in_force), do: "deployment #{String.slice(id, 0, 8)}"
+
+  defp next_rest(next), do: ", on #{at(next.at)}, with #{changed(next.changes)}."
 
   defp changed([]), do: "the same image, manifest and secrets"
 

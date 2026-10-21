@@ -156,7 +156,10 @@ defmodule EhosWeb.PromotionsLiveTest do
     end
 
     test "marks a candidate, its promotion asked for, approved, and in production", c do
-      assert at?(way(c), c, "candidate")
+      view = way(c)
+      assert at?(view, c, "candidate")
+      # Four eyes holds here: who approves is said to be someone else.
+      assert has_element?(view, "#way-#{c.production.name}-approved", "someone other than")
 
       promotion = promoted(c, build_conn())
       view = way(c)

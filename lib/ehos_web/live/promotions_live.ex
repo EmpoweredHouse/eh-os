@@ -109,7 +109,7 @@ defmodule EhosWeb.PromotionsLive do
                   ]}
                 >
                   <span class="block font-medium">{index + 1}. {step_name(step)}</span>
-                  <span class="mt-1 block">{step_move(step, environment)}</span>
+                  <span class="mt-1 block">{step_move(step, environment, @four_eyes)}</span>
                 </li>
               <% end %>
             </ol>
@@ -942,23 +942,25 @@ defmodule EhosWeb.PromotionsLive do
   defp step_name(:in_production), do: "In production"
 
   # What moves a version to the step, and who may.
-  defp step_move(:deployed, _environment),
+  defp step_move(:deployed, _environment, _four_eyes?),
     do:
       "Someone who may deploy the application, or its CI, deploys an image to one of its " <>
         "ephemeral environments."
 
-  defp step_move(:candidate, _environment),
+  defp step_move(:candidate, _environment, _four_eyes?),
     do: "Once that deployment is active it is a candidate, to try at its address below."
 
-  defp step_move(:requested, environment),
+  defp step_move(:requested, environment, _four_eyes?),
     do: "Someone who may deploy to #{environment.name} asks to promote a candidate there."
 
-  defp step_move(:approved, _environment),
+  defp step_move(:approved, _environment, true),
     do:
-      "The application's process owner approves it: with four eyes, someone other than who " <>
-        "asked or deployed it."
+      "The application's process owner approves it, someone other than who asked or deployed it."
 
-  defp step_move(:in_production, environment),
+  defp step_move(:approved, _environment, false),
+    do: "The application's process owner approves it."
+
+  defp step_move(:in_production, environment, _four_eyes?),
     do:
       "#{environment.name} runs the candidate's own image and manifest once its deployment " <>
         "there is active."
