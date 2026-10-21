@@ -20,9 +20,9 @@ it now.
 | 4 · A person grants and revokes a role through their application | ☑ | [#744](https://github.com/EmpoweredHouse/eh-os/issues/744); [#754](https://github.com/EmpoweredHouse/eh-os/pull/754) |
 | 5 · The application's side of a grant, in `eh_os_contract_auth` | ☑ | [#773](https://github.com/EmpoweredHouse/eh-os/issues/773); EmpoweredHouse/eh-os-contract#397, EmpoweredHouse/ehos-ledger#11, [#792](https://github.com/EmpoweredHouse/eh-os/pull/792), [#797](https://github.com/EmpoweredHouse/eh-os/pull/797); follow-ups [#777](https://github.com/EmpoweredHouse/eh-os/issues/777), [#796](https://github.com/EmpoweredHouse/eh-os/issues/796) |
 | 6 · The console and `ehosctl` show the rules and the grants | ☑ | [#798](https://github.com/EmpoweredHouse/eh-os/issues/798); [#800](https://github.com/EmpoweredHouse/eh-os/pull/800), EmpoweredHouse/ehos-tools#363 |
-| 7 · The architecture, the releases, and the pilot application taking it up | ◐ | [#810](https://github.com/EmpoweredHouse/eh-os/issues/810) |
+| 7 · The architecture, the releases, and the pilot application taking it up | ◐ | [#810](https://github.com/EmpoweredHouse/eh-os/issues/810); [#811](https://github.com/EmpoweredHouse/eh-os/pull/811); releases [#812](https://github.com/EmpoweredHouse/eh-os/pull/812) (EHOS 0.14.0), EmpoweredHouse/eh-os-contract#398 (v0.8.0), EmpoweredHouse/ehos-tools#368 (ehosctl 0.19.0); EmpoweredHouse/ehos-ledger#12 |
 
-**Current:** step 7 is in progress ([#810](https://github.com/EmpoweredHouse/eh-os/issues/810)): the architecture's pages first; the releases wait for the user.
+**Current:** step 7 waits only for the pilot application to take it up on an installation upgraded to EHOS 0.14.0 ([#810](https://github.com/EmpoweredHouse/eh-os/issues/810)); the architecture is merged and every release is made.
 
 ## Context
 
