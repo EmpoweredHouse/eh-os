@@ -23,8 +23,7 @@ defmodule Ehos.Repo.Migrations.IndexAuditEventsExchangeCredentialJti do
 
   def up do
     case repo().query!(
-           "SELECT pg_index.indisvalid FROM pg_index " <>
-             "JOIN pg_class ON pg_class.oid = pg_index.indexrelid WHERE pg_class.relname = $1",
+           "SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass($1::text)",
            [@index]
          ).rows do
       [[true]] ->
