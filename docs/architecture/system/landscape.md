@@ -25,8 +25,9 @@ refuses or keeps them as the design below says, and a promotion and a rotation c
 database role may add a kept document and what a deployment carried, never change or delete them
 ([the migration](../../../priv/repo/migrations/20261020150000_create_graph_documents.exs),
 [the test](../../../test/ehos/repo/runtime_role_test.exs)), though the database's owner, who runs
-the migrations, still may. EHOS's API takes the documents beside the manifest of a deployment, but no
-pipeline writes or sends them yet, and nothing joins or draws them
+the migrations, still may. EHOS's API takes the documents beside the manifest of a deployment, and answers
+an environment's landscape joined from them for what the caller may see; no pipeline writes or
+sends them yet, and the console does not draw them
 ([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)). eh-os-contract
 writes the graph documents and draws them, one application at a time, in the dashboard an
 application may mount.

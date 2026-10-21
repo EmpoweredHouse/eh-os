@@ -61,6 +61,7 @@ words, starting with "None:".
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
 | GET | /api/v1/environments/:name | `ehosctl env show` |
+| GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
 | GET | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
 | POST | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
 | GET | /api/v1/environment-templates/:name | EmpoweredHouse/ehos-tools#224 |
@@ -119,7 +120,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
 | deployment.deploy | `POST /api/v1/deployments` |
 | deployment.preview | `POST /api/v1/deployments/preview` |
-| deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, the only one that records it: the console never refuses it, since an application's page offers only the environments where the person may read its deployments (`Deployments.visible_environments/2`) |
+| deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, and `GET /api/v1/environments/:name/landscape` for a caller who may see no application there (#791); only the API records it: the console never refuses it, since an application's page offers only the environments where the person may read its deployments (`Deployments.visible_environments/2`) |
 | deployment.rotate | None: the consequence of `secret.set` for each deployment given the secret unpinned ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
 | deployment_identity.exchange | `POST /oauth/token` with RFC 8693's token exchange: GitHub Actions' token for a deployment identity's credential, which `ehosctl` asks in a GitHub Actions job at the installation `EHOSCTL_URL` names ([T-18](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0018-in-a-github-actions-job-ehosctl-talks-to-the-installation-ehosctl-url-names-and-exchanges-the-job-s-token-for-each-credential-keeping-nothing.md), [D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)) |
 | deployment_identity.exchange_refused | None: exchanges refused before their repository is known to be trusted, counted once a minute per reason, which no person takes ([D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)) |

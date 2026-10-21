@@ -1,0 +1,239 @@
+defmodule Ehos.Landscape.ReadingTest do
+  # D-123's Confirmation, for reading an environment's landscape (#791): joined from each visible
+  # application's latest active deployment there, for what the reader may see, with what the
+  # picture leaves out said beside it, and nothing kept. What a deployment keeps is
+  # Ehos.Landscape.KeepingTest's.
+  # #768: it makes many applications, ledger and taxvision among them, which other async tests
+  # make too, and making one name at once deadlocks now and then; run alone, it adds to nobody's.
+  use Ehos.DataCase, async: false
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.Landscape
+  alias Ehos.Landscape.Document
+
+  @moduletag evidence: "D-123"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+    %{admin: admin, target: target}
+  end
+
+  defp manifest(name), do: @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2(name)
+
+  defp deploy(c, name, documents, environment \\ nil) do
+    {:ok, deployment} =
+      Deployments.deploy(
+        c.admin,
+        environment || c.target,
+        @image,
+        Jason.encode!(manifest(name)),
+        documents: documents
+      )
+
+    deployment
+  end
+
+  defp moved(deployment, state) do
+    Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: state])
+    Repo.reload!(deployment)
+  end
+
+  defp active(c, name, documents, environment \\ nil),
+    do: c |> deploy(name, documents, environment) |> moved(:active)
+
+  defp boxes(%{landscape: %{"nodes" => %{"domain" => domains}}}),
+    do: domains |> Enum.map(& &1["application"]) |> Enum.sort()
+
+  defp publication(%{landscape: %{"nodes" => %{"publication" => publications}}}, name),
+    do: Enum.find(publications, &(&1["name"] == name))
+
+  describe "an environment's landscape" do
+    test "joins the applications' domains where one publishes what another subscribes to", c do
+      active(c, "ledger", [ledger_graph()])
+      active(c, "taxvision", [graph_fixture("taxvision")])
+
+      landscape = Landscape.of_environment(c.admin, c.target)
+
+      assert boxes(landscape) == ["ledger", "taxvision"]
+      # taxvision publishes it, ledger subscribes: one card, drawn as published in the set.
+      assert %{"outside" => false} =
+               publication(landscape, "taxvision.accounting_month.opened.v1")
+
+      # Nobody here publishes what ledger subscribes to from payroll.
+      assert %{"outside" => true} = publication(landscape, "payroll.run.closed.v1")
+
+      assert %{no_active_deployment: [], no_documents: [], unread_versions: [], quiet_domains: []} =
+               landscape
+    end
+
+    test "says beside the picture what it leaves out, and why", c do
+      active(c, "ledger", [ledger_graph(), ledger_graph_of_version(2)])
+      active(c, "rehmed", [graph_fixture("rehmed")])
+      active(c, "nodocs", [])
+      deploy(c, "failing", []) |> moved(:failed)
+
+      landscape = Landscape.of_environment(c.admin, c.target)
+
+      assert landscape.no_active_deployment == ["failing"]
+      assert landscape.no_documents == ["nodocs"]
+      assert landscape.unread_versions == [%{application: "ledger", versions: [2]}]
+      assert landscape.quiet_domains == [%{application: "rehmed", domain: "rehmed"}]
+      refute "failing" in boxes(landscape)
+    end
+
+    test "keeps nothing it joined, and records nothing", c do
+      active(c, "ledger", [ledger_graph()])
+      tables = fn -> Repo.aggregate(Event, :count) end
+      before = tables.()
+
+      assert Landscape.of_environment(c.admin, c.target) ==
+               Landscape.of_environment(c.admin, c.target)
+
+      assert tables.() == before
+    end
+  end
+
+  describe "the deployment drawn" do
+    test "is the latest active one, not one rolled out after it or one that failed", c do
+      first = active(c, "ledger", [ledger_graph()])
+      relabelled = ledger_graph(&Map.put(&1, "label", "Ledger, relabelled"))
+
+      for state <- [:pending, :activating, :failed] do
+        c |> deploy("ledger", [relabelled]) |> moved(state)
+        landscape = Landscape.of_environment(c.admin, c.target)
+
+        assert [%{"name" => "ledger"}] = landscape.landscape["nodes"]["domain"]
+        refute Jason.encode!(landscape) =~ "relabelled"
+        assert Repo.reload!(first).state == :active
+      end
+    end
+
+    # A rotation of secrets is a deployment that names the documents of the one it replaces.
+    test "once a rotation is active, is the rotation, with the documents it carried", c do
+      first = active(c, "ledger", [ledger_graph()])
+      rotation = deploy(c, "ledger", [])
+      :ok = Landscape.carry(first, rotation)
+      moved(first, :superseded)
+      moved(rotation, :active)
+
+      assert ["ledger"] = boxes(Landscape.of_environment(c.admin, c.target))
+    end
+  end
+
+  describe "who sees what" do
+    test "a reader bound on one application sees its box, and of another only a name it hears",
+         c do
+      ledger = active(c, "ledger", [ledger_graph()])
+      active(c, "taxvision", [graph_fixture("taxvision")])
+      deploy(c, "failing", []) |> moved(:failed)
+      active(c, "nodocs", [])
+
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, ledger.application_id})
+      landscape = Landscape.of_environment(Scope.for_person(reader), c.target)
+
+      assert boxes(landscape) == ["ledger"]
+      # taxvision's publication is drawn as ledger declares it, from outside the set.
+      assert %{"outside" => true} = publication(landscape, "taxvision.accounting_month.opened.v1")
+
+      assert %{no_active_deployment: [], no_documents: [], unread_versions: [], quiet_domains: []} =
+               landscape
+
+      said =
+        landscape
+        |> Jason.encode!()
+        |> String.replace("taxvision.accounting_month.opened.v1", "")
+
+      refute said =~ "taxvision"
+      refute said =~ "failing"
+      refute said =~ "nodocs"
+    end
+
+    test "a reader who may see no application there sees an empty picture", c do
+      active(c, "ledger", [ledger_graph()])
+      landscape = Landscape.of_environment(Scope.for_person(person_fixture()), c.target)
+
+      assert boxes(landscape) == []
+      assert landscape.no_active_deployment == []
+    end
+
+    # D-98, #647: an ephemeral environment holds nothing of an application but its own, even for a
+    # reader whose binding covers the whole of another.
+    test "another application's ephemeral environment shows nothing of this one", c do
+      ledger = active(c, "ledger", [ledger_graph()])
+      taxvision = active(c, "taxvision", [graph_fixture("taxvision")])
+
+      # taxvision's deployment there was made before the environment became ledger's own, as an
+      # ephemeral one made from a template is.
+      {:ok, template} =
+        Templates.create(c.admin, %{
+          "name" => "sandbox-#{System.unique_integer([:positive])}"
+        })
+
+      Repo.update_all(from(e in Environment, where: e.id == ^c.target.id),
+        set: [
+          application_id: ledger.application_id,
+          template_id: template.id,
+          expires_at: DateTime.add(DateTime.utc_now(), 3600)
+        ]
+      )
+
+      environment = Repo.reload!(c.target)
+      assert boxes(Landscape.of_environment(c.admin, environment)) == ["ledger"]
+
+      reader = person_fixture()
+
+      bind_role(
+        reader,
+        "ehos.application_administrator",
+        {:application, taxvision.application_id}
+      )
+
+      landscape = Landscape.of_environment(Scope.for_person(reader), environment)
+      assert boxes(landscape) == []
+      assert landscape.no_active_deployment == []
+    end
+  end
+
+  # D-123 leaves a kept join for when reads grow slow: this measures one over many applications.
+  @tag timeout: 120_000
+  test "a read over many applications is measured", c do
+    {:ok, kept} = Document.read("ledger", ledger_graph())
+
+    for n <- 1..60 do
+      deployment = active(c, "app#{n}", [])
+      :ok = Landscape.keep(deployment, %{documents: [kept], skipped: []})
+    end
+
+    {microseconds, landscape} = :timer.tc(fn -> Landscape.of_environment(c.admin, c.target) end)
+
+    assert length(boxes(landscape)) == 60
+
+    # 7 ms on a laptop (#791); the bound leaves a busy CI runner room, as the documents' timing does.
+    assert microseconds < 1_000_000, "took #{microseconds} µs, over 1,000 ms"
+  end
+end
