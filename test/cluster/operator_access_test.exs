@@ -349,7 +349,10 @@ defmodule Ehos.Cluster.OperatorAccessTest do
   test "in ehos-addresses it writes nothing but addresses", %{operator: operator, tmp_dir: dir} do
     assert {:forbidden, _} = create_as(operator, @addresses, config_map(), dir)
     assert {:forbidden, _} = create_as(operator, @addresses, secret(), dir)
-    assert create_as(operator, @addresses, role_binding(), dir) == {:denied, @writes}
+    # Both policies refuse it: the operator's, and the one on who writes in ehos-addresses, which
+    # the API server may ask first.
+    assert {:denied, policy} = create_as(operator, @addresses, role_binding(), dir)
+    assert policy in [@writes, "ehos-addresses-writers"]
     refute can_i?(operator, "get", "secrets", @addresses)
   end
 
