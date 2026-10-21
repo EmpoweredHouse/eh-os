@@ -213,6 +213,8 @@ defmodule Ehos.HeadlessBrowser do
   """
   @spec refused_inline!(page()) :: {[map()], boolean()}
   def refused_inline!(page) do
+    before = length(violations!(page))
+
     evaluate!(page, """
     (() => {
       const script = document.createElement("script");
@@ -222,8 +224,16 @@ defmodule Ehos.HeadlessBrowser do
     """)
 
     # The violation event is dispatched after the script element is refused, in a task of its own.
-    Process.sleep(500)
-    {violations!(page), evaluate!(page, "window.__ehosInlineRan === true")}
+    ok!(
+      Frame.wait_for_function(page.frame,
+        expression: "() => window.__ehosViolations.length > #{before}",
+        is_function: true,
+        timeout: @step_ms
+      ),
+      "the inline script's violation"
+    )
+
+    {Enum.drop(violations!(page), before), evaluate!(page, "window.__ehosInlineRan === true")}
   end
 
   # The key of the certificate the console serves, verified against the cluster's CA and the

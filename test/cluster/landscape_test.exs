@@ -133,13 +133,14 @@ defmodule Ehos.Cluster.LandscapeTest do
       json!(deployer, args)
     end
 
-    # 1. Both applications, each with its domain's document.
+    # 1. Both applications, each with its domain's document, rolled out side by side: ehosctl
+    # waits for nothing, and each is awaited below.
     first =
       for {application, document} <- [
             {publisher, documents.publisher},
             {subscriber, documents.subscriber}
           ] do
-        deployed = deploy.(application, manifest[application], [document], [])
+        deployed = deploy.(application, manifest[application], [document], ["--no-wait"])
         {application, deployed}
       end
 
@@ -202,7 +203,11 @@ defmodule Ehos.Cluster.LandscapeTest do
     after_refusals = kept!(environment, people["deployer"])
 
     # 4. The publisher again, with its document and one of a later version of the format.
-    again = deploy.(publisher, manifest[publisher], [documents.publisher, documents.later], [])
+    again =
+      deploy.(publisher, manifest[publisher], [documents.publisher, documents.later], [
+        "--no-wait"
+      ])
+
     await_deployment(%{"id" => again["deployment"]}, "active", 600)
     later_shown = api_landscape!(tokens.deployer, environment)
 
@@ -411,13 +416,20 @@ defmodule Ehos.Cluster.LandscapeTest do
   defp published(name),
     do: document(name, %{"ledger.month.booked.v1" => "#{name}.month.booked.v1"})
 
-  # The same, as `name`, subscribing to `publisher`'s name where the fixture subscribes to
-  # another domain's.
+  # The same, as `name`, subscribing to `publisher`'s name where the fixture subscribes, as
+  # `month_opened`, to another domain's.
   defp subscribed(name, publisher) do
     document(name, %{
       "ledger.month.booked.v1" => "#{name}.month.booked.v1",
-      "taxvision.accounting_month.opened.v1" => "#{publisher}.month.booked.v1"
+      subscription("month_opened") => "#{publisher}.month.booked.v1"
     })
+  end
+
+  # The name the fixture subscribes to as `as`.
+  defp subscription(as) do
+    fixture = "ledger" |> GraphDocumentFixtures.graph_fixture() |> Jason.decode!()
+    %{"from" => id} = Enum.find(fixture["relations"]["subscribed_by"], &(&1["as"] == as))
+    Enum.find(fixture["nodes"]["publication"], &(&1["id"] == id))["name"]
   end
 
   defp later(bytes, version),
@@ -495,12 +507,15 @@ defmodule Ehos.Cluster.LandscapeTest do
     assert visit!(page, path) == path
     await!(page, "#landscape-canvas .ehg-card", "the landscape's canvas")
 
+    # Both ends of each relation in one read, so a redraw between two reads cannot pair them wrong.
+    pairs =
+      evaluate!(page, """
+      Array.from(document.querySelectorAll("#landscape-canvas .ehg-relation"),
+        (e) => [e.getAttribute("data-from"), e.getAttribute("data-to")])
+      """)
+
     relations =
-      for {from, to} <-
-            Enum.zip(
-              attributes!(page, "#landscape-canvas .ehg-relation", "data-from"),
-              attributes!(page, "#landscape-canvas .ehg-relation", "data-to")
-            ) do
+      for [from, to] <- pairs do
         if String.starts_with?(from, "publication:"),
           do: {from, :subscribed_by},
           else: {to, :publishes}
@@ -531,8 +546,11 @@ defmodule Ehos.Cluster.LandscapeTest do
 
     query = URI.encode_query(environment: environment, image: @image)
 
+    # Sent once: a retried POST would be refused and recorded twice.
     case request("/api/v1/deployments?" <> query,
            method: :post,
+           retry: false,
+           receive_timeout: 60_000,
            body: body,
            headers: [
              {"authorization", "Bearer #{token}"},
