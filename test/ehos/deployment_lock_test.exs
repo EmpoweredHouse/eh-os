@@ -99,11 +99,11 @@ defmodule Ehos.DeploymentLockTest do
   @tag evidence: "#784"
   test "the cleanup removes every row that names the application, a pipeline's trust among them",
        c do
-    application_id =
+    {application_id, trust_id} =
       Ehos.Unboxed.run(fn ->
         {:ok, deployment} = Deployments.deploy(c.admin, c.environment, @image, c.first)
 
-        {:ok, _trust} =
+        {:ok, trust} =
           DeploymentIdentities.trust(c.admin, c.name, %{
             "repository" => "EmpoweredHouse/#{c.name}",
             "repository_owner_id" => 101,
@@ -111,7 +111,7 @@ defmodule Ehos.DeploymentLockTest do
             "refs" => ["refs/heads/main"]
           })
 
-        deployment.application_id
+        {deployment.application_id, trust.id}
       end)
 
     assert :ok = remove_application(c.name)
@@ -122,6 +122,8 @@ defmodule Ehos.DeploymentLockTest do
              )
 
       refute Repo.exists?(from d in Deployment, where: d.application_id == ^application_id)
+      # The trust is a principal too, and goes with it.
+      refute Repo.exists?(from p in "principals", where: p.id == type(^trust_id, :binary_id))
     end)
   end
 

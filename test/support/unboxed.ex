@@ -170,32 +170,69 @@ defmodule Ehos.Unboxed do
     end)
   end
 
-  defp removed(table, where, params),
-    do: transacted(fn -> rows_removed(table, where, params, [table]) end)
+  # A pipeline's trust and a workload are principals too, which the rows naming the application
+  # do not name: they go after it, with what names them, found the same way.
+  defp removed(table, where, params) do
+    transacted(fn ->
+      case rows_removed(table, where, params, [table]) do
+        [] -> :ok
+        ids -> rows_removed("principals", "id = ANY($1)", [ids], ["principals"])
+      end
+    end)
+  end
 
   defp transacted(fun) do
-    run(fn -> {:ok, :removed} = Repo.transact(fn -> {:ok, fun.() && :removed} end) end)
+    run(fn ->
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          _ = fun.()
+          {:ok, :removed}
+        end)
+    end)
+
     :ok
   end
 
   # The rows of `table` that match `where`, after every row naming them, found by the foreign keys
   # that would refuse their deletion; one that cascades or sets null is PostgreSQL's to follow.
-  # `path` is the tables on the way here, for a cycle, which this would never finish.
+  # `path` is the tables on the way here, for a cycle, which this would never finish. Returns the
+  # ids of the principals the removed rows were, whose own rows stay.
   defp rows_removed(table, where, params, path) do
-    for [child, column, key] <- refusing_keys(table) do
-      child_removed(
-        child,
-        "#{column} IN (SELECT #{key} FROM #{table} WHERE #{where})",
-        params,
-        path
-      )
-    end
+    principals =
+      for [child, column, key] <- refusing_keys(table),
+          reduce: principal_ids(table, where, params) do
+        ids ->
+          where = "#{column} IN (SELECT #{key} FROM #{table} WHERE #{where})"
+          ids ++ child_removed(child, where, params, path)
+      end
 
     statement = "DELETE FROM #{table} WHERE #{where}"
 
     if table == "audit_events",
       do: audit_removed(statement, params),
       else: _ = Repo.query!(statement, params)
+
+    principals
+  end
+
+  # The rows of a table whose id is a principal's (a person, an agent, a workload, a trust).
+  defp principal_ids(table, where, params) do
+    %{rows: [[principal?]]} =
+      Repo.query!(
+        """
+        SELECT EXISTS (
+          SELECT FROM pg_constraint c JOIN pg_attribute a
+            ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+          WHERE c.contype = 'f' AND c.conrelid = $1::text::regclass
+            AND c.confrelid = 'principals'::regclass AND a.attname = 'id'
+        )
+        """,
+        [table]
+      )
+
+    if principal?,
+      do: Repo.query!("SELECT id FROM #{table} WHERE #{where}", params).rows |> List.flatten(),
+      else: []
   end
 
   defp child_removed(child, where, params, path) do
