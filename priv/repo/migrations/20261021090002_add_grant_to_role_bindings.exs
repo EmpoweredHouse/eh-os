@@ -6,9 +6,9 @@ defmodule Ehos.Repo.Migrations.AddGrantToRoleBindings do
   # made in the console or by `ehosctl` keeps neither. A workload is never removed while the record
   # may name it (Ehos.Workloads), so its key restricts.
   #
-  # Merged as 20261021090000, the version of 20261021090000_add_source_to_deployments.exs too,
-  # which Ecto refuses to run, it moved here. A database that ran it under that version has what it
-  # adds, so each part is added only when it is not there.
+  # It was merged as 20261021090000, which 20261021090000_add_source_to_deployments.exs has too,
+  # and Ecto refuses a version twice, so it moved here. A database that ran it under that version
+  # has what it adds already, so each part is added only when it is not there.
   def up do
     alter table(:role_bindings) do
       add_if_not_exists :granted_under, :string
@@ -33,7 +33,10 @@ defmodule Ehos.Repo.Migrations.AddGrantToRoleBindings do
     execute """
     DO $$
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '#{name}') THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = '#{name}' AND conrelid = 'role_bindings'::regclass
+      ) THEN
         ALTER TABLE role_bindings ADD CONSTRAINT #{name} #{definition};
       END IF;
     END
