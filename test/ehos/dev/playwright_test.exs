@@ -44,7 +44,13 @@ defmodule Ehos.Dev.PlaywrightTest do
 
     assert {:ok, %{cli: ^cli, browsers: ^browsers} = installed} = Playwright.install(opts)
     assert_received {:browser, [^cli, "install", "--only-shell", "chromium"], env}
-    assert env == [{"PLAYWRIGHT_BROWSERS_PATH", browsers}]
+    # From Playwright's own host, whatever the caller's environment names.
+    assert env == [
+             {"PLAYWRIGHT_BROWSERS_PATH", browsers},
+             {"PLAYWRIGHT_DOWNLOAD_HOST", nil},
+             {"PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST", nil}
+           ]
+
     assert Playwright.env(installed) == %{"PLAYWRIGHT_BROWSERS_PATH" => browsers}
 
     # The second run installs no package again, and asks Playwright for what is missing only.

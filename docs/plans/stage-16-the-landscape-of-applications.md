@@ -22,17 +22,17 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · The closing test | ◐ | [#820](https://github.com/EmpoweredHouse/eh-os/issues/820) |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 7 is merged in ehos-tools. `ehosctl` 0.19.0 sends each domain's graph
-document with `deploy --graph`, and reads a landscape with `ehosctl landscape --env E`. The
-template's workflow writes the domain's document beside the manifest and its preview sends it
-(EmpoweredHouse/ehos-tools#374). That needs EHOS 0.14.0 or later. `ehos_app` is not released with
-it yet: the user chose to release it after step 8 (21 October 2026).
+**Current:** step 8 (#820) is under way. Its closing test (`test/cluster/landscape_test.exs`)
+passed all seven of its cases on a fresh local cluster on 21 October 2026, the console's part in a
+headless Chromium driven by Playwright
+([D-130](../adr/0130-the-cluster-tests-load-a-console-page-in-a-headless-chromium-driven-by-playwright-to-show-it-raises-no-content-security-policy-violation.md)).
+Its pull request waits for the Cluster job.
 
 **Next:**
 
-1. Step 8, the closing test on the local cluster, with the released `ehosctl` 0.19.0.
-2. Then `ehos_app`'s release, with the user's go, and step 7 ☑ with EmpoweredHouse/ehos-tools#361
-   closed.
+1. Step 8 merged once Cluster passes; then `ehos_app`'s release, with the user's go, and step 7 ☑
+   with EmpoweredHouse/ehos-tools#361 closed.
+2. Step 9: #701 first, then the evidence record.
 3. The user's: #779 and #793, whether kept documents and what one read joins need bounds, under
    D-123.
 

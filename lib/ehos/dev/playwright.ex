@@ -6,8 +6,10 @@ defmodule Ehos.Dev.Playwright do
   rather than the user's cache, so that a checkout's browser is the one its Playwright expects and
   CI can cache it by the lock file.
 
-  `playwright install chromium` downloads only what is missing, so after the first run it needs no
-  network. Renovate proposes a newer `playwright` when one comes; `playwright_ex` asks for 1.64 or
+  `playwright install --only-shell chromium` downloads only what is missing, so after the first run
+  it needs no network. Playwright checks the download by nothing but TLS, so it is always fetched
+  from Playwright's own host: a `PLAYWRIGHT_DOWNLOAD_HOST` in the caller's environment is taken
+  out. Renovate proposes a newer `playwright` when one comes; `playwright_ex` asks for 1.64 or
   later.
   """
 
@@ -49,7 +51,9 @@ defmodule Ehos.Dev.Playwright do
 
   defp chromium(runner, cli, browsers) do
     case runner.run_env("node", [cli, "install", "--only-shell", "chromium"], [
-           {"PLAYWRIGHT_BROWSERS_PATH", browsers}
+           {"PLAYWRIGHT_BROWSERS_PATH", browsers},
+           {"PLAYWRIGHT_DOWNLOAD_HOST", nil},
+           {"PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST", nil}
          ]) do
       {_output, 0} ->
         :ok

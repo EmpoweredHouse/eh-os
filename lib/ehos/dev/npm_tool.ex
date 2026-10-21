@@ -30,7 +30,9 @@ defmodule Ehos.Dev.NpmTool do
     if installed?(install, binary, digest) do
       :ok
     else
-      staging = "#{install}.#{System.unique_integer([:positive])}"
+      # The OS process too: an integer is unique only within one BEAM, and two `mix` runs start
+      # at once.
+      staging = "#{install}.#{System.pid()}.#{System.unique_integer([:positive])}"
       File.mkdir_p!(staging)
       Enum.each(@files, &File.cp!(Path.join(tool, &1), Path.join(staging, &1)))
 

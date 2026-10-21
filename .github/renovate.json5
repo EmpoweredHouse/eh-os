@@ -9,7 +9,8 @@
     "helpers:pinGitHubActionDigests",
   ],
   // Mix, GitHub Actions, Docker and asdf's .tool-versions are detected by default.
-  // npm: the markdownlint-cli2 in tools/markdownlint, the one version CI and `mix check` lint with.
+  // npm: the markdownlint-cli2 in tools/markdownlint, the one version CI and `mix check` lint with,
+  // and the Playwright in tools/playwright, which the cluster tests drive Chromium with (D-130).
   enabledManagers: ["mix", "github-actions", "dockerfile", "docker-compose", "asdf", "custom.regex", "npm"],
   customManagers: [
     {
@@ -35,6 +36,12 @@
       matchDepTypes: ["dev"],
       matchUpdateTypes: ["patch"],
       groupName: "development tools (patch)",
+    },
+    {
+      // D-130: playwright_ex speaks to the Playwright driver, and asks for a version of it at least;
+      // the two move in one pull request, tried together by the Cluster job.
+      matchPackageNames: ["playwright", "playwright_ex"],
+      groupName: "Playwright",
     },
   ],
 }
