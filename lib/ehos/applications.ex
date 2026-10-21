@@ -1076,12 +1076,14 @@ defmodule Ehos.Applications do
   defp grantable_grown(diff, from, to) do
     gains = Map.new(diff.roles_grown)
     may_grant = Map.new(diff.grants_widened)
-    from_rules = rules_of(from)
-    to_rules = rules_of(to)
+    named_before = named_by(from)
+    named_now = named_by(to)
 
     for role <- Enum.sort(Enum.uniq(Map.keys(gains) ++ Map.keys(may_grant))),
-        Map.has_key?(from_rules, role),
-        granted_by = granted_by(role, from_rules, to_rules),
+        before = Map.get(named_before, role),
+        now = Map.get(named_now, role),
+        before != nil and now != nil,
+        granted_by = before |> MapSet.intersection(now) |> Enum.sort(),
         granted_by != [],
         do: %{
           role: role,
@@ -1091,12 +1093,12 @@ defmodule Ehos.Applications do
         }
   end
 
-  # The roles whose rule named `role` and still does.
-  defp granted_by(role, from_rules, to_rules) do
-    for {granter, rule} <- Enum.sort(to_rules),
-        role in rule,
-        role in Map.get(from_rules, granter, []),
-        do: granter
+  # Each role a rule names, and the roles whose rule names it: once, so a manifest's rules are read
+  # in one pass whatever their number.
+  defp named_by(authority) do
+    for {granter, rule} <- rules_of(authority), role <- rule, reduce: %{} do
+      named -> Map.update(named, role, MapSet.new([granter]), &MapSet.put(&1, granter))
+    end
   end
 
   defp diff_names(diff) do
