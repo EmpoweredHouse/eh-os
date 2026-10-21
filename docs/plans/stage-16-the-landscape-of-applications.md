@@ -17,7 +17,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3 · Keeping the documents with a deployment | ☑ merged on 20 October 2026 (`1377dcc6`) | [#774](https://github.com/EmpoweredHouse/eh-os/issues/774); PR #782; follow-ups #779, #780, #784 |
 | 4 · The documents arrive with a deployment | ☑ merged on 20 October 2026 (`df367d12`) | [#785](https://github.com/EmpoweredHouse/eh-os/issues/785); PR #788; EmpoweredHouse/ehos-tools#361 for step 7; follow-ups #786, #787 |
 | 5 · Reading a landscape | ☑ merged on 21 October 2026 (`f7407fa1`) | [#791](https://github.com/EmpoweredHouse/eh-os/issues/791); PR #795; follow-ups #793, #794 |
-| 6 · The console's landscape | ☐ | |
+| 6 · The console's landscape | ◐ | [#799](https://github.com/EmpoweredHouse/eh-os/issues/799) |
 | 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
@@ -30,7 +30,7 @@ nothing.
 
 **Next:**
 
-1. Step 6, the console's landscape page, which loads the canvas's script only where it draws.
+1. Step 6 (#799), the console's landscape page, started on 21 October 2026.
 2. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361): the pipeline and `ehosctl deploy` send the
    documents, and `ehosctl landscape` reads them; steps 4 and 5 unblock it.
 3. The user's: #779 and #793, whether kept documents and what one read joins need bounds, under
@@ -195,13 +195,16 @@ with #674 under it. Ends with it on `main`.
 
 ### 6 · The console's landscape
 
-- A page per environment, linked from the environment's page, drawing the landscape with the
-  package's canvas, and the lists beside it; a box leads to the application's page.
-- The canvas's script loaded only by the pages that draw: since step 1 it is in the console's one
-  bundle, about 37 KB more gzipped on every page (#691's review); esbuild's splitting and an
-  `import()` on the hook's first mount, or a bundle of its own, decided on the issue.
-- Tests: the page for a reader who sees two applications and one who sees one; no violation of the
-  content security policy.
+- `/environments/:name/landscape`, a page per environment, open to whoever may read the landscape
+  there (`Deployments.landscape_environment/2`), drawing `Landscape.of_environment/2` with the
+  package's canvas and the lists beside it; a box's application leads to the application's page.
+  Linked from the environment's page and from each environment of an application's page.
+- The canvas's script loaded only by the pages that draw: esbuild's splitting, the console's
+  bundle loaded as a module, and the hook importing the package on its first mount, so the
+  console's one bundle stops carrying it.
+- Tests: the page for a reader who sees two applications and one who sees one; a reader who may see
+  nothing there is sent away, recorded; the bundle without the package's code; no violation of
+  the content security policy in a browser.
 - Depends on steps 1 and 5.
 
 ### 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools)
