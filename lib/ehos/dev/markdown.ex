@@ -7,8 +7,9 @@ defmodule Ehos.Dev.Markdown do
   The tool is the version `tools/markdownlint/package-lock.json` pins, the one CI's Docs job runs
   too, installed with `npm ci`, which checks every package against the lock file's integrity
   hashes, into `_build`. It is installed again only when `package.json` or the lock file changes,
-  so a run needs the network once. A new install is renamed into place whole, so two checks at
-  once do not break each other. `npm ci` runs with `--ignore-scripts`, so no package's install
+  so a run needs the network once. Each install is a directory of its own, named by those files'
+  digest and renamed into place whole, and never replaced, so two checks at once do not break each
+  other (#845). `npm ci` runs with `--ignore-scripts`, so no package's install
   script runs, and `--no-audit`. The audit's findings, accepted on 8 October 2026, each need
   hostile input that here comes only from this repository, as trusted as its code:
 
@@ -57,15 +58,17 @@ defmodule Ehos.Dev.Markdown do
       |> Path.join("markdownlint")
       |> Path.expand()
 
-    with :ok <- install(runner, tool, install) do
-      lint(runner, root, install)
+    with {:ok, installed} <- install(runner, tool, install) do
+      lint(runner, root, installed)
     end
   end
 
-  # The package files' digest beside the installed tool says which ones it came from. A new install
-  # is made in a directory of its own and renamed into place, so a check running at the same time
-  # never sees one half made or half removed; when another run renamed its own in first, for the
-  # same files, that one is used.
+  # Each install is `install/<digest>`, the package files' digest, which a check reads and none
+  # replaces. A new one is made in a directory of its own beside it and renamed into place whole,
+  # which is atomic while the name is free, so a check running at the same time never sees one half
+  # made, or none (#845); when another run renamed its own in first, for the same files, that one is
+  # used. The installs of other files are removed after: only a check that started before those
+  # files changed still reads one.
   # The paths are this repository's and its `_build`'s, or a test's temporary directory.
   # sobelow_skip ["Traversal.FileModule"]
   defp install(runner, tool, install) do
@@ -73,20 +76,26 @@ defmodule Ehos.Dev.Markdown do
     # installed again rather than passed over.
     contents = Enum.map(@files, &File.read!(Path.join(tool, &1)))
     digest = :crypto.hash(:sha256, contents) |> Base.encode16(case: :lower)
+    installed = Path.join(install, digest)
 
-    if installed?(install, digest) do
-      :ok
+    if installed?(installed, digest) do
+      {:ok, installed}
     else
       # The OS process too: an integer is unique only within one BEAM, and two `mix` runs start
-      # at once.
-      staging = "#{install}.#{System.pid()}.#{System.unique_integer([:positive])}"
+      # at once. A leading dot keeps it apart from the installs.
+      staging =
+        Path.join(install, ".#{digest}.#{System.pid()}.#{System.unique_integer([:positive])}")
+
       File.mkdir_p!(staging)
       Enum.each(@files, &File.cp!(Path.join(tool, &1), Path.join(staging, &1)))
 
       result =
         with :ok <- npm_ci(runner, staging),
              :ok <- stamp(Path.join(staging, @stamp), digest),
-             do: swap(staging, install, digest)
+             :ok <- placed(staging, installed, digest) do
+          others_removed(install, digest)
+          {:ok, installed}
+        end
 
       _removed = File.rm_rf!(staging)
       result
@@ -107,23 +116,40 @@ defmodule Ehos.Dev.Markdown do
   defp installed?(install, digest),
     do: File.read(Path.join(install, @stamp)) == {:ok, digest} and File.exists?(binary(install))
 
+  # A directory is renamed onto a name only while it is free. One there already is another run's
+  # install of the same files, used as it is, or one left broken, by hand, which goes.
   # sobelow_skip ["Traversal.FileModule"]
-  defp swap(staging, install, digest) do
-    old = "#{staging}.old"
-    _moved = File.rename(install, old)
-
-    case File.rename(staging, install) do
+  defp placed(staging, installed, digest) do
+    case File.rename(staging, installed) do
       :ok ->
-        _removed = File.rm_rf!(old)
         :ok
 
       {:error, reason} ->
-        _removed = File.rm_rf!(old)
+        cond do
+          installed?(installed, digest) ->
+            :ok
 
-        if installed?(install, digest),
-          do: :ok,
-          else: {:error, "#{install} cannot be replaced: #{:file.format_error(reason)}"}
+          File.exists?(installed) ->
+            _removed = File.rm_rf!(installed)
+            placed(staging, installed, digest)
+
+          true ->
+            {:error, "#{installed} cannot be made: #{:file.format_error(reason)}"}
+        end
     end
+  end
+
+  # The installs of other package files, and what an install before #845 left at the top; never
+  # a directory another run is making, whose name starts with a dot.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp others_removed(install, digest) do
+    for name <- File.ls!(install),
+        name != digest,
+        name == @stamp or not String.starts_with?(name, ".") do
+      _removed = File.rm_rf!(Path.join(install, name))
+    end
+
+    :ok
   end
 
   # sobelow_skip ["Traversal.FileModule"]
