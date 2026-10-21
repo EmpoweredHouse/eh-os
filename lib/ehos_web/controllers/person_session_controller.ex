@@ -24,15 +24,14 @@ defmodule EhosWeb.PersonSessionController do
         _ = signed_in!(person, "magic_link")
 
         conn
-        |> put_flash(:info, info)
+        |> put_flash(:info, switched(conn, person, info))
         |> PersonAuth.log_in_person(person, person_params)
 
       _ ->
         _ = PersonAuth.refused_link(token)
 
-        conn
-        |> put_flash(:error, "The link is invalid or it has expired.")
-        |> redirect(to: ~p"/people/log-in")
+        # #832: the log-in page says the link was refused, and offers a new one.
+        redirect(conn, to: ~p"/people/log-in?link=refused")
     end
   end
 
@@ -48,7 +47,7 @@ defmodule EhosWeb.PersonSessionController do
 
       # D-89: only a password typed on EHOS's page, which names the client, counts for the terminal.
       conn
-      |> put_flash(:info, info)
+      |> put_flash(:info, switched(conn, person, info))
       |> PersonAuth.log_in_person(person, person_params, password: true)
     else
       _ = refused_password(email)
@@ -143,6 +142,17 @@ defmodule EhosWeb.PersonSessionController do
         else: conn
 
     redirect(conn, to: ~p"/")
+  end
+
+  # #832: a log-in as someone else than the browser was signed in as has signed them out; it says so.
+  defp switched(conn, person, info) do
+    case conn.assigns.current_scope do
+      %Scope{person: %Person{id: id, email: email}} when id != person.id ->
+        "Logged in as #{person.email}. #{email} was signed out."
+
+      _same_or_nobody ->
+        info
+    end
   end
 
   # D-39: the row is written before the session exists, so there is no session without one.

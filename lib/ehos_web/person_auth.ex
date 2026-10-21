@@ -384,7 +384,7 @@ defmodule EhosWeb.PersonAuth do
       socket =
         socket
         |> Phoenix.LiveView.put_flash(:error, "You must re-authenticate to access this page.")
-        |> Phoenix.LiveView.redirect(to: ~p"/people/log-in")
+        |> Phoenix.LiveView.redirect(to: ~p"/people/reauthenticate")
 
       {:halt, socket}
     end

@@ -109,7 +109,7 @@ defmodule EhosWeb.SignInAuditTest do
        %{conn: conn} do
     for token <- ["!!!", %{"x" => "1"}] do
       conn = post(conn, ~p"/people/log-in", %{"person" => %{"token" => token}})
-      assert redirected_to(conn) == ~p"/people/log-in"
+      assert redirected_to(conn) == ~p"/people/log-in?link=refused"
     end
 
     assert [_, _] = rows = sign_ins()
@@ -124,7 +124,7 @@ defmodule EhosWeb.SignInAuditTest do
     {token, _hashed} = generate_person_magic_link_token(person)
     post(conn, ~p"/people/log-in", %{"person" => %{"token" => token}})
 
-    assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
+    assert {:error, {:live_redirect, %{to: "/people/log-in?link=refused"}}} =
              live(build_conn(), ~p"/people/log-in/#{token}")
 
     assert [%Event{outcome: :allowed}, %Event{outcome: :refused} = refused] =

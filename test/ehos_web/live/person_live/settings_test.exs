@@ -44,15 +44,18 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     end
 
     test "redirects if person is not in sudo mode", %{conn: conn} do
-      {:ok, conn} =
-        conn
-        |> log_in_person(person_fixture(),
+      conn =
+        log_in_person(conn, person_fixture(),
           token_authenticated_at: DateTime.add(DateTime.utc_now(:second), -11, :minute)
         )
+
+      {:ok, conn} =
+        conn
         |> live(~p"/people/settings")
-        |> follow_redirect(conn, ~p"/people/log-in")
+        |> follow_redirect(conn, ~p"/people/reauthenticate")
 
       assert conn.resp_body =~ "You must re-authenticate to access this page."
+      assert conn.resp_body =~ ~s(id="reauthenticate")
     end
   end
 

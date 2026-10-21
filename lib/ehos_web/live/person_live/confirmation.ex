@@ -6,11 +6,23 @@ defmodule EhosWeb.PersonLive.Confirmation do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+    <%!-- #832: the page a visitor gets, as the log-in page is: the link may be someone else's than
+    whoever the browser is signed in as. --%>
+    <Layouts.app flash={@flash}>
       <div class="mx-auto max-w-sm">
         <div class="text-center">
           <.header>Welcome {@person.email}</.header>
         </div>
+
+        <%!-- #832: logging in with someone else's link ends the session it replaces, with what that
+        signed in to through EHOS (D-64), as a log-out does; nothing is spent until the click. --%>
+        <.notice :if={@signed_in_as} id="signs-out" class="mb-4 flex gap-3">
+          <.icon name="hero-arrows-right-left" class="size-5 shrink-0 text-fg-tertiary" />
+          <p>
+            You are signed in as {@signed_in_as}. Logging in as {@person.email} signs {@signed_in_as} out of EHOS and of every application signed in to through it on this
+            browser.
+          </p>
+        </.notice>
 
         <.form
           :if={!@person.confirmed_at}
@@ -45,7 +57,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
           phx-trigger-action={@trigger_submit}
         >
           <input type="hidden" name={@form[:token].name} value={@form[:token].value} />
-          <%= if @current_scope do %>
+          <%= if @current_scope && !@signed_in_as do %>
             <.button phx-disable-with="Logging in..." class="btn btn-primary w-full">
               Log in
             </.button>
@@ -80,18 +92,25 @@ defmodule EhosWeb.PersonLive.Confirmation do
     if person = Accounts.get_person_by_magic_link_token(token) do
       form = to_form(%{"token" => token}, as: "person")
 
-      {:ok, assign(socket, person: person, form: form, trigger_submit: false),
-       temporary_assigns: [form: nil]}
+      {:ok,
+       assign(socket,
+         person: person,
+         form: form,
+         trigger_submit: false,
+         signed_in_as: someone_else(socket.assigns.current_scope, person)
+       ), temporary_assigns: [form: nil]}
     else
       # A refused link redirects from the first mount, so it is recorded once.
       _ = EhosWeb.PersonAuth.refused_link(token)
 
-      {:ok,
-       socket
-       |> put_flash(:error, "Magic link is invalid or it has expired.")
-       |> push_navigate(to: ~p"/people/log-in")}
+      # #832: to the log-in page that says so, whoever is signed in: never their re-authentication.
+      {:ok, push_navigate(socket, to: ~p"/people/log-in?link=refused")}
     end
   end
+
+  # The address of whoever is signed in, when the link is another person's.
+  defp someone_else(%{person: %{id: id, email: email}}, %{id: other}) when id != other, do: email
+  defp someone_else(_scope, _person), do: nil
 
   @impl true
   def handle_event("submit", %{"person" => params}, socket) do

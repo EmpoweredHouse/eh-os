@@ -33,6 +33,15 @@ GitHub (`docs/releases.md`).
   ledger.auditor, which gains ledger.close_month", in the console's reviews before an activation,
   a deployment and a promotion, and as `described.grantable_grown` in the API (#722).
 
+### Fixed
+
+- The log-in page, and the page of a sign-in link, no longer show the console's navigation or the
+  account menu of whoever the browser is signed in as. A sign-in link that has been used or has
+  expired says so and offers a new one, rather than asking whoever is signed in to
+  re-authenticate. A link for someone else says that logging in signs out whoever is signed in,
+  and the page after it says they were. Re-authenticating for the account's settings has its own
+  page, `/people/reauthenticate` (#832).
+
 ## [0.15.0] - 2026-10-21
 
 ### Changed

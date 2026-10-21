@@ -837,6 +837,10 @@ defmodule Ehos.Accounts do
     Repo.one(query)
   end
 
+  @doc "How long a sign-in link, an invitation's included, works: minutes after it was made."
+  @spec magic_link_validity_in_minutes() :: pos_integer()
+  defdelegate magic_link_validity_in_minutes, to: PersonToken
+
   @doc """
   Gets the person with the given magic link token.
   """
