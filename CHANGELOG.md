@@ -26,6 +26,12 @@ GitHub (`docs/releases.md`).
   while it is open: the way to production marks a version in production once its deployment there
   is active, and a promotion someone else asks for, approves, refuses or withdraws shows on the
   list and on its own page, without a reload (#805).
+- A person's credential exchange for a grant (D-112) is counted against that person, 60 a minute,
+  and no longer against their application's client: one person asking to grant again and again
+  no longer stops every other person of the application from granting, nor the application from
+  reading the people, for a minute. All of one client's persons' exchanges together are taken at
+  most 600 a minute. An exchange whose subject token does not verify as the client's own sign-in
+  got it is still counted against the client (#777).
 
 ## [0.14.0] - 2026-10-21
 

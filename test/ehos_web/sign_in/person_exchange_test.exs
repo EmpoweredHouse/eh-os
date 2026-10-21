@@ -1,8 +1,9 @@
 defmodule EhosWeb.SignIn.PersonExchangeTest do
   # D-112: an application's workload exchanges a person's credential, which its sign-in got, for
   # one to grant a role through it. Clients come from Ehos.SignIn.ClientsMock, stubbed in this
-  # test's process, which the endpoint runs in.
-  use EhosWeb.ConnCase, async: true
+  # test's process, which the endpoint runs in. Not async: the token endpoint's limit is set in the
+  # application's environment.
+  use EhosWeb.ConnCase, async: false
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -245,6 +246,125 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       terminal = Map.put(unauthenticated, "client_id", Client.terminal_id())
       assert %{"error" => "unauthorized_client"} = terminal |> token() |> json_response(400)
       assert rows(:refused) == []
+    end
+  end
+
+  describe "the token endpoint's limit" do
+    # #777: the endpoint's allowance, set small here; the environment is the application's, so this
+    # module runs alone.
+    @limit 2
+
+    setup do
+      limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
+
+      Elixir.Application.put_env(
+        :ehos,
+        :rate_limits,
+        Map.put(Map.new(limits), :token, %{limit: @limit, window_ms: 60_000})
+      )
+
+      on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
+    end
+
+    test "one person's exchanges spend their own allowance, not their client's", context do
+      clara = subject_token(context, context.clara)
+
+      # Clara's roles carry no grant rule: every exchange of hers is refused, and counted.
+      for _request <- 1..@limit do
+        assert %{"error" => "invalid_grant"} =
+                 context |> exchange_params(clara) |> token() |> json_response(400)
+      end
+
+      assert %{"error" => "slow_down"} =
+               context |> exchange_params(clara) |> token() |> json_response(429)
+
+      # Refused by the limit before anything is checked: no row.
+      assert length(rows(:refused)) == @limit
+
+      # Another person through the same client still exchanges.
+      grace = subject_token(context, context.grace)
+      assert context |> exchange_params(grace) |> token() |> json_response(200)
+
+      # And the client still takes its own credential to read the people.
+      client = %{
+        context.client
+        | grant_types: ["client_credentials"],
+          workload: {context.application.id, context.production.id}
+      }
+
+      stub(ClientsMock, :fetch, fn id when id == context.own -> {:ok, client} end)
+
+      assert context
+             |> client_auth()
+             |> Map.put("grant_type", "client_credentials")
+             |> token()
+             |> json_response(200)
+    end
+
+    test "a subject token that does not verify as this client's is counted against the client",
+         context do
+      # The person's credential for this application, as another client's sign-in got it (D-70).
+      {:ok, another_clients} =
+        Credentials.issue_for_client(context.grace, context.own, "pages/elsewhere", ["openid"])
+
+      for token <- [another_clients.token, "not-a-credential"] do
+        assert %{"error" => "invalid_grant"} =
+                 context |> exchange_params(token) |> token() |> json_response(400)
+      end
+
+      assert %{"error" => "slow_down"} =
+               context |> exchange_params(another_clients.token) |> token() |> json_response(429)
+
+      # A person's exchange is not counted there.
+      grace = subject_token(context, context.grace)
+      assert context |> exchange_params(grace) |> token() |> json_response(200)
+    end
+
+    test "all of one client's persons together are taken ten times one person's", context do
+      ceiling = 10 * @limit
+
+      # Each person spends their own allowance whole; Clara's last is past hers and not counted
+      # against the ceiling.
+      clara = subject_token(context, context.clara)
+
+      for _request <- 1..@limit do
+        assert %{"error" => "invalid_grant"} =
+                 context |> exchange_params(clara) |> token() |> json_response(400)
+      end
+
+      assert %{"error" => "slow_down"} =
+               context |> exchange_params(clara) |> token() |> json_response(429)
+
+      people =
+        for _person <- 1..(div(ceiling, @limit) - 1) do
+          person = person_fixture()
+
+          bind_role(
+            person,
+            "taxvision.client",
+            {:application, context.application.id, context.production.id}
+          )
+
+          subject_token(context, person)
+        end
+
+      for subject <- people, _request <- 1..@limit do
+        assert %{"error" => "invalid_grant"} =
+                 context |> exchange_params(subject) |> token() |> json_response(400)
+      end
+
+      # Grace has spent nothing of her own, but the client's persons have spent the ceiling.
+      grace = subject_token(context, context.grace)
+
+      assert %{"error" => "slow_down"} =
+               context |> exchange_params(grace) |> token() |> json_response(429)
+
+      # Refused before anything is checked: no row, and the client's own allowance is untouched.
+      assert length(rows(:refused)) == ceiling
+      assert rows(:allowed) == []
+
+      assert %{"error" => "invalid_grant"} =
+               context |> exchange_params("not-a-credential") |> token() |> json_response(400)
     end
   end
 
