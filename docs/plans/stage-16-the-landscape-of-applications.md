@@ -17,22 +17,22 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3 · Keeping the documents with a deployment | ☑ merged on 20 October 2026 (`1377dcc6`) | [#774](https://github.com/EmpoweredHouse/eh-os/issues/774); PR #782; follow-ups #779, #780, #784 |
 | 4 · The documents arrive with a deployment | ☑ merged on 20 October 2026 (`df367d12`) | [#785](https://github.com/EmpoweredHouse/eh-os/issues/785); PR #788; EmpoweredHouse/ehos-tools#361 for step 7; follow-ups #786, #787 |
 | 5 · Reading a landscape | ☑ merged on 21 October 2026 (`f7407fa1`) | [#791](https://github.com/EmpoweredHouse/eh-os/issues/791); PR #795; follow-ups #793, #794 |
-| 6 · The console's landscape | ◐ | [#799](https://github.com/EmpoweredHouse/eh-os/issues/799) |
+| 6 · The console's landscape | ☑ merged on 21 October 2026 (`bb552f48`) | [#799](https://github.com/EmpoweredHouse/eh-os/issues/799); PR #801 |
 | 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 5 (#791) is done: `Ehos.Landscape.of_environment/2` joins an environment's
-landscape from each visible application's latest `active` deployment, with what the picture leaves
-out beside it, and `GET /api/v1/environments/:name/landscape` answers it, refusing, recorded, a
-caller who may see no application there. No pipeline sends documents yet, and the console draws
-nothing.
+**Current:** step 6 (#799) is done: the console draws an environment's landscape at
+`/environments/<name>/landscape`, linked from the environment's page and each environment of an
+application's page, for whoever may see one of its applications there; the graph's code is fetched
+only by the pages that draw. No pipeline sends documents yet, so every landscape is empty.
 
 **Next:**
 
-1. Step 6 (#799), the console's landscape page, started on 21 October 2026.
-2. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361): the pipeline and `ehosctl deploy` send the
-   documents, and `ehosctl landscape` reads them; steps 4 and 5 unblock it.
+1. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361): the template's pipeline writes each
+   domain's document and `ehosctl deploy` sends them, and `ehosctl landscape` reads one; then
+   `ehosctl` and `ehos_app` are released.
+2. Step 8, the closing test on the local cluster, once step 7 is released.
 3. The user's: #779 and #793, whether kept documents and what one read joins need bounds, under
    D-123.
 
