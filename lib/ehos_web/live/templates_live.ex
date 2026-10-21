@@ -107,7 +107,7 @@ defmodule EhosWeb.TemplatesLive do
         </.form>
       </.section>
 
-      <.section id="template-resources" title="Resources">
+      <.section id="template-resource-bindings" title="Resources">
         <:description>
           The resource an environment made from it gets for each kind of need. Only resources
           serving non-production are offered.

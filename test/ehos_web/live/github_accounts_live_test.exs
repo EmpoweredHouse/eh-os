@@ -53,6 +53,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
     assert has_element?(view, "#no-accounts")
     refute has_element?(view, "#waiting")
     assert has_element?(view, "#my-github-accounts-explained", "deploy on your behalf")
+    assert has_element?(view, "#claimable-explained", "Claim the one that is yours")
     [button] = view |> element("#claimable-runs button") |> render() |> List.wrap()
     assert button =~ "It is mine"
 

@@ -118,8 +118,9 @@ defmodule EhosWeb.EnvironmentLive do
 
         <.section id="environment-deployments" title="Deployed here">
           <:description>
-            What runs in {@environment.name}: each application's deployment in force, by the
-            application's name, for the applications whose deployments here you may see.
+            Each application's deployment in force in {@environment.name}, running or being started
+            as its state says, for the applications whose deployments here you may see, ordered by
+            the application's name.
           </:description>
 
           <.table id="deployed" rows={@streams.deployed}>

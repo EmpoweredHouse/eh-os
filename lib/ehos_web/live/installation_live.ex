@@ -129,8 +129,9 @@ defmodule EhosWeb.InstallationLive do
 
       <.section id="environment-use" title="Environments">
         <:description>
-          The quota limits what an environment's pods request; a pod may use more than it requested,
-          up to its limit.
+          The CPU and memory each environment's pods use now, and what they request against its
+          quota. The quota limits what an environment's pods request; a pod may use more than it
+          requested, up to its limit.
         </:description>
         <.table
           id="installation-environments"

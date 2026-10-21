@@ -212,6 +212,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     {:ok, edit, _html} = live(conn, ~p"/templates/large/edit")
     assert has_element?(edit, "#template-resources-quota-pods[value='10']")
     assert has_element?(edit, "#template-limits-explained", "the installation's ceiling")
+    assert has_element?(edit, "#template-resource-bindings-explained", "serving non-production")
 
     # Every field emptied gives the quota and limits back to the installation.
     edit

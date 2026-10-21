@@ -387,6 +387,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       expect(ClusterMock, :delete_environment, fn "review-6" -> :ok end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-6")
+      assert has_element?(view, "#environment-removal-explained", "deletes its namespace")
 
       # D-100: not without its name.
       view |> form("#remove-environment", remove: %{confirm: "review-7"}) |> render_submit()
@@ -476,7 +477,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       refute has_element?(view, "#deployed-ledger")
       assert has_element?(view, "#deployed_empty:only-child #nothing-deployed")
-      assert has_element?(view, "#environment-deployments-explained", "deployment in force")
+      assert has_element?(view, "#environment-deployments-explained", "being started")
     end
 
     # D-65: a deployment there moved, by the poller, while the page was open.

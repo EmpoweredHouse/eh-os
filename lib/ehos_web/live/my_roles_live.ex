@@ -100,7 +100,7 @@ defmodule EhosWeb.MyRolesLive do
           </.button>
         </:actions>
         <:description>
-          The agents you created to act in your name, each with only the roles bound to it above.
+          The agents you created, each to hold only the roles bound to it above.
         </:description>
         <.table id="my-agents" rows={@streams.agents}>
           <:col :let={{_id, agent}} label="Name">{agent.name}</:col>

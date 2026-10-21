@@ -64,6 +64,7 @@ defmodule EhosWeb.InstallationLiveTest do
     refute has_element?(view, "#cluster-unavailable")
     assert has_element?(view, "#node-use-explained", "what it can give its pods")
     assert has_element?(view, "#application-use-explained", "in each environment")
+    assert has_element?(view, "#environment-use-explained", "against its")
   end
 
   test "says which EHOS runs, from which commit, and when it was installed", %{conn: conn} do

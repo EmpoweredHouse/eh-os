@@ -40,9 +40,8 @@ defmodule EhosWeb.CredentialsLive do
           For <span id="issued-audience">{@issued.audience}</span>, until <time
             id="issued-expires-at"
             datetime={DateTime.to_iso8601(@issued.expires_at)}
-          >
-            {Calendar.strftime(@issued.expires_at, "%H:%M:%S UTC")}
-          </time>, with what your roles there grant. Copy it now: it is not shown again.
+          >{Calendar.strftime(@issued.expires_at, "%H:%M:%S UTC")}</time>, with what your roles
+          there grant. Copy it now: it is not shown again.
         </:description>
         <div :if={@issued.capabilities != []} id="issued-capabilities" class="text-sm">
           It carries:
