@@ -530,6 +530,11 @@ defmodule EhosWeb.PromotionsLive do
             <.grant_changes changes={@review.diff.grants_widened} verb="may grant" />
           </span>
         </:item>
+        <:item title="Roles others may grant that give more">
+          <span id="promotion-grantable-grown">
+            <.grantable_changes changes={@review.described.grantable_grown} />
+          </span>
+        </:item>
         <:item title="Grant rules that narrow">
           <.grant_changes changes={@review.diff.grants_narrowed} verb="may no longer grant" />
         </:item>

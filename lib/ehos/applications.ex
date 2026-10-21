@@ -1021,13 +1021,28 @@ defmodule Ehos.Applications do
     names none; each changes the authority digest, and what a person reads before binding a role;
   - `grants_changed`, those of `redescribed` whose kind or principals changed: a query that
     becomes a command lets everyone bound to a role that holds it act where they only read (D-73),
-    and new principals let another kind of principal use it (#185).
+    and new principals let another kind of principal use it (#185);
+  - `grantable_grown`, each role both have that grows or whose grant rule widens, and that a rule
+    named before and still names, `granted_by`: whoever holds one of those may then give more than
+    before, though their own rule did not change (D-112, #722). `gains` are the capabilities it
+    gains and `may_grant` the roles its rule adds. A rule that starts naming it is not counted:
+    `diff/2`'s `grants_widened` names that one. A capability whose kind or principals change is
+    `grants_changed`'s, for every role that holds it.
   """
   @type described_diff :: %{
           capabilities: %{String.t() => described()},
           roles_added: [described_role()],
           redescribed: [%{name: String.t(), from: map(), to: map()}],
-          grants_changed: [%{name: String.t(), from: map(), to: map()}]
+          grants_changed: [%{name: String.t(), from: map(), to: map()}],
+          grantable_grown: [grantable_grown()]
+        }
+
+  @typedoc "A role others may grant that gives more, in `t:described_diff/0`."
+  @type grantable_grown :: %{
+          role: String.t(),
+          granted_by: [String.t()],
+          gains: [String.t()],
+          may_grant: [String.t()]
         }
 
   @doc """
@@ -1052,8 +1067,39 @@ defmodule Ehos.Applications do
         Enum.filter(
           capabilities_redescribed,
           &(&1.from.kind != &1.to.kind or &1.from.principals != &1.to.principals)
-        )
+        ),
+      grantable_grown: grantable_grown(diff, from, to)
     }
+  end
+
+  defp grantable_grown(_diff, nil, _to), do: []
+
+  defp grantable_grown(diff, from, to) do
+    gains = Map.new(diff.roles_grown)
+    may_grant = Map.new(diff.grants_widened)
+    named_before = named_by(from)
+    named_now = named_by(to)
+
+    for role <- Enum.sort(Enum.uniq(Map.keys(gains) ++ Map.keys(may_grant))),
+        before = Map.get(named_before, role),
+        now = Map.get(named_now, role),
+        before != nil and now != nil,
+        granted_by = before |> MapSet.intersection(now) |> Enum.sort(),
+        granted_by != [],
+        do: %{
+          role: role,
+          granted_by: granted_by,
+          gains: Map.get(gains, role, []),
+          may_grant: Map.get(may_grant, role, [])
+        }
+  end
+
+  # Each role a rule names, and the roles whose rule names it: once, so a manifest's rules are read
+  # in one pass whatever their number.
+  defp named_by(authority) do
+    for {granter, rule} <- rules_of(authority), role <- rule, reduce: %{} do
+      named -> Map.update(named, role, MapSet.new([granter]), &MapSet.put(&1, granter))
+    end
   end
 
   defp diff_names(diff) do
