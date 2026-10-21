@@ -14,7 +14,7 @@ with the security follow-ups it belongs to.
 | --- | --- | --- |
 | 1 · The governance plane ends the console's TLS itself | ☑ merged 2026-10-20 | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [#724](https://github.com/EmpoweredHouse/eh-os/pull/724); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325, EmpoweredHouse/ehos-tools#333, EmpoweredHouse/ehos-tools#336, EmpoweredHouse/ehos-tools#340 (`ehos_platform` 0.5.3) |
 | 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☑ merged 2026-10-21 | [#762](https://github.com/EmpoweredHouse/eh-os/issues/762); [#783](https://github.com/EmpoweredHouse/eh-os/pull/783); EmpoweredHouse/ehos-tools#358, EmpoweredHouse/ehos-tools#359 (`ehos_platform` 0.6.0) |
-| 2b · Servers made and switched without k3s's Traefik | ◐ started | [#823](https://github.com/EmpoweredHouse/eh-os/issues/823) |
+| 2b · Servers made and switched without k3s's Traefik | ◐ eh-os part released in 0.15.0; the switch in review | [#823](https://github.com/EmpoweredHouse/eh-os/issues/823); [#825](https://github.com/EmpoweredHouse/eh-os/pull/825) (EHOS 0.15.0) |
 | 3 · Applications' addresses in `ehos-addresses` | ☐ | — |
 | 4 · Traefik reads only its two namespaces | ☐ | — |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
@@ -106,7 +106,8 @@ from step 5 what a server needs.
 - Done when a server made on Oracle with `ehosctl` 0.18.0, k3s's Traefik on it, is switched by the
   new `ehosctl` and serves the console and an application through EHOS's Traefik, with no
   `helm-traefik` binding left; and `ehosctl server up` with the released modules makes a server
-  `ehosctl install` accepts. taxvision's server is switched after, in a window the user picks.
+  `ehosctl install` accepts. The pilot installation's server is switched after, in a window the user
+  picks.
 
 ### 3 · Applications' addresses in `ehos-addresses`
 
@@ -145,7 +146,7 @@ ehos-tools and eh-os.
   4; the addresses are down for minutes, as D-117 says, and come back with their certificates.
 - The architecture's pages (`certificates.md`, `reachability.md`, the trust boundary, the seams,
   what breaks), INSTALLING.md and DEVELOPMENT.md say what is built; the record's badge follows.
-- taxvision's server is upgraded in a window the user picks.
+- The pilot installation's server is upgraded in a window the user picks.
 
 ## Not in this plan
 
