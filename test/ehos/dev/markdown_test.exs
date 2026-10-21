@@ -59,13 +59,8 @@ defmodule Ehos.Dev.MarkdownTest do
     refute_received {:npm, _args}
   end
 
-  # The digest an install of the tool's package files is named by.
-  defp digest(opts) do
-    contents =
-      Enum.map(["package.json", "package-lock.json"], &File.read!(Path.join(opts[:tool], &1)))
-
-    :crypto.hash(:sha256, contents) |> Base.encode16(case: :lower)
-  end
+  # The name an install of the tool's package files is made under.
+  defp digest(opts), do: Markdown.digest(opts[:tool])
 
   # #845: an install was renamed aside and the new one renamed in, a moment with none, and a
   # failed second rename lost the old one. Each install now has a name of its own.
@@ -125,6 +120,26 @@ defmodule Ehos.Dev.MarkdownTest do
 
     assert {:ok, _} = Markdown.check(opts)
     assert File.ls!(Path.join(tmp_dir, "markdownlint")) == [digest(opts)]
+  end
+
+  test "keeps another run's directory while it is young, and removes it once it is left",
+       %{opts: opts, tmp_dir: tmp_dir} do
+    root = Path.join(tmp_dir, "markdownlint")
+    young = Path.join(root, ".#{String.duplicate("a", 64)}.4242.1")
+    left = Path.join(root, ".#{String.duplicate("b", 64)}.4243.2")
+    aside = Path.join(root, ".aside.4244.3")
+    other = Path.join(root, "not-ours")
+    for dir <- [young, left, aside, other], do: File.mkdir_p!(dir)
+    an_hour_ago = System.os_time(:second) - 3_700
+    for dir <- [left, aside], do: File.touch!(dir, an_hour_ago)
+
+    expect(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
+    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> {"", 0} end)
+
+    assert {:ok, _} = Markdown.check(opts)
+    # Another run's making it now, and a name this module never makes, stay.
+    assert Enum.sort(File.ls!(root)) ==
+             Enum.sort([digest(opts), Path.basename(young), "not-ours"])
   end
 
   test "replaces an install left broken under its name, and what an older layout left",

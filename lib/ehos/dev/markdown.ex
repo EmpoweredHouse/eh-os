@@ -8,8 +8,9 @@ defmodule Ehos.Dev.Markdown do
   too, installed with `npm ci`, which checks every package against the lock file's integrity
   hashes, into `_build`. It is installed again only when `package.json` or the lock file changes,
   so a run needs the network once. Each install is a directory of its own, named by those files'
-  digest and renamed into place whole, and never replaced, so two checks at once do not break each
-  other (#845). `npm ci` runs with `--ignore-scripts`, so no package's install
+  digest and renamed into place whole; one is taken away only by renaming it aside first, so a
+  check never finds one half made or half removed under its name, and two checks at once do not
+  break each other (#845). `npm ci` runs with `--ignore-scripts`, so no package's install
   script runs, and `--no-audit`. The audit's findings, accepted on 8 October 2026, each need
   hostile input that here comes only from this repository, as trusted as its code:
 
@@ -68,14 +69,11 @@ defmodule Ehos.Dev.Markdown do
   # which is atomic while the name is free, so a check running at the same time never sees one half
   # made, or none (#845); when another run renamed its own in first, for the same files, that one is
   # used. The installs of other files are removed after: only a check that started before those
-  # files changed still reads one.
+  # files changed still reads one, and fails if it loses it.
   # The paths are this repository's and its `_build`'s, or a test's temporary directory.
   # sobelow_skip ["Traversal.FileModule"]
   defp install(runner, tool, install) do
-    # Both files: a package.json changed without its lock file is what `npm ci` refuses, so it is
-    # installed again rather than passed over.
-    contents = Enum.map(@files, &File.read!(Path.join(tool, &1)))
-    digest = :crypto.hash(:sha256, contents) |> Base.encode16(case: :lower)
+    digest = digest(tool)
     installed = Path.join(install, digest)
 
     if installed?(installed, digest) do
@@ -116,40 +114,95 @@ defmodule Ehos.Dev.Markdown do
   defp installed?(install, digest),
     do: File.read(Path.join(install, @stamp)) == {:ok, digest} and File.exists?(binary(install))
 
-  # A directory is renamed onto a name only while it is free. One there already is another run's
-  # install of the same files, used as it is, or one left broken, by hand, which goes.
+  # A directory is renamed onto a name only while it is free, or holds an empty directory. One there
+  # already is another run's install of the same files, used as it is, or one left broken, by hand
+  # or by a removal cut short, which is set aside and goes.
   # sobelow_skip ["Traversal.FileModule"]
   defp placed(staging, installed, digest) do
     case File.rename(staging, installed) do
-      :ok ->
-        :ok
-
-      {:error, reason} ->
-        cond do
-          installed?(installed, digest) ->
-            :ok
-
-          File.exists?(installed) ->
-            _removed = File.rm_rf!(installed)
-            placed(staging, installed, digest)
-
-          true ->
-            {:error, "#{installed} cannot be made: #{:file.format_error(reason)}"}
-        end
+      :ok -> :ok
+      {:error, reason} -> taken(staging, installed, digest, reason)
     end
   end
 
-  # The installs of other package files, and what an install before #845 left at the top; never
-  # a directory another run is making, whose name starts with a dot.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp taken(staging, installed, digest, reason) do
+    cond do
+      installed?(installed, digest) ->
+        :ok
+
+      File.exists?(installed) ->
+        with :ok <- discarded(installed), do: placed(staging, installed, digest)
+
+      true ->
+        {:error, "#{installed} cannot be made: #{:file.format_error(reason)}"}
+    end
+  end
+
+  @doc false
+  # The name of the install of the package files in `tool`: their digest, each file's length before
+  # it, so that no two pairs of files share one. Both files: a package.json changed without its lock
+  # file is what `npm ci` refuses, so it is installed again rather than passed over.
+  # sobelow_skip ["Traversal.FileModule"]
+  @spec digest(Path.t()) :: String.t()
+  def digest(tool) do
+    contents = Enum.map(@files, &File.read!(Path.join(tool, &1)))
+
+    :crypto.hash(:sha256, Enum.map(contents, &[<<byte_size(&1)::64>>, &1]))
+    |> Base.encode16(case: :lower)
+  end
+
+  # The names this module makes, and nothing else under `install`: the installs of other package
+  # files, what an install before #845 left at the top, and what a run cut short left of a
+  # directory it was making or setting aside, an hour on. Another run's, younger, is its own.
+  @before_845 ["node_modules", "package.json", "package-lock.json", @stamp]
+  @left_after 3_600
+
   # sobelow_skip ["Traversal.FileModule"]
   defp others_removed(install, digest) do
-    for name <- File.ls!(install),
-        name != digest,
-        name == @stamp or not String.starts_with?(name, ".") do
-      _removed = File.rm_rf!(Path.join(install, name))
+    # Best done: what is left goes on a later run.
+    for name <- File.ls!(install), name != digest, removable?(install, name) do
+      _set_aside = discarded(Path.join(install, name))
     end
 
     :ok
+  end
+
+  defp removable?(install, name) do
+    cond do
+      name =~ ~r/\A[0-9a-f]{64}\z/ or name in @before_845 -> true
+      name =~ ~r/\A\.([0-9a-f]{64}|aside)\.\d+\.\d+\z/ -> left?(Path.join(install, name))
+      true -> false
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp left?(path) do
+    case File.stat(path, time: :posix) do
+      {:ok, %{mtime: mtime}} -> System.os_time(:second) - mtime > @left_after
+      {:error, _reason} -> false
+    end
+  end
+
+  # Renamed aside first, in one step, so nothing finds a half-removed install under its name,
+  # then removed. What cannot be removed stays aside, and goes on a later run, an hour on: the
+  # check has its install, and fails on nothing it did not need.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp discarded(path) do
+    aside =
+      Path.join(
+        Path.dirname(path),
+        ".aside.#{System.pid()}.#{System.unique_integer([:positive])}"
+      )
+
+    case File.rename(path, aside) do
+      :ok ->
+        _removed = File.rm_rf(aside)
+        :ok
+
+      {:error, reason} ->
+        {:error, "#{path} cannot be set aside: #{:file.format_error(reason)}"}
+    end
   end
 
   # sobelow_skip ["Traversal.FileModule"]
