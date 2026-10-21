@@ -8,7 +8,7 @@ defmodule Ehos.Authority.RoleBinding do
   `granted_by_id` is the principal who made the binding, or nil when the release command made it
   (D-37). A binding a person made through their application (`Ehos.Grants`, D-112) also keeps
   `granted_under`, the role of theirs whose rule named it, and `granted_through_id`, the
-  application's workload it came through, nil once that workload is removed.
+  application's workload it came through, which is never removed (`Ehos.Workloads`).
 
   `sign_in_links_ended` is not stored: `Ehos.RoleBindings.bind/4` sets it on the binding it returns
   to the number of sign-in links the binding ended, of someone who had not joined (D-47).

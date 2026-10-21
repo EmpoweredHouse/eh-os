@@ -59,7 +59,7 @@ defmodule Ehos.RoleBindings do
   `beyond_owner?` when it is an agent's and grants something its owner does not hold there, which
   the agent then does not hold either (D-47). `granted_by` labels who made it, nil when the release
   command did; `grant` is set for one a person made through their application (D-112): the role of
-  theirs whose rule named it, and the application, nil once its workload is removed.
+  theirs whose rule named it, and the application.
   """
   @type listed :: %{
           binding: RoleBinding.t(),
@@ -68,7 +68,7 @@ defmodule Ehos.RoleBindings do
           gone?: boolean(),
           beyond_owner?: boolean(),
           granted_by: String.t() | nil,
-          grant: %{rule: String.t(), through: String.t() | nil} | nil
+          grant: %{rule: String.t(), through: String.t()} | nil
         }
 
   ## Binding
@@ -810,7 +810,7 @@ defmodule Ehos.RoleBindings do
   defp grant(%RoleBinding{granted_under: nil}), do: nil
 
   defp grant(%RoleBinding{granted_under: rule} = binding),
-    do: %{rule: rule, through: binding.granted_through_id && binding.application.name}
+    do: %{rule: rule, through: binding.application.name}
 
   # The roles in force for each application × environment the bindings are in, in two queries for
   # all of them (#329); none in force is no roles, as `in_force/2` says it.

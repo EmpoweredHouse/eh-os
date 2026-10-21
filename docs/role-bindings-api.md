@@ -64,8 +64,7 @@ A listed binding is:
 - `rule` and `through`: for a binding a person made through their application under their role's
   rule ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md),
   [grants-api.md](grants-api.md)), the role of theirs whose `may_grant` named it and that
-  application's name, which is null once its workload is removed. Both are null for a binding made
-  here or in the console.
+  application's name. Both are null for a binding made here or in the console.
 
 A principal is a person who is not disabled, `{"id", "kind": "person", "email"}`, or an agent
 whose owner is not disabled, `{"id", "kind": "agent", "name", "owner"}` with its owner's email:

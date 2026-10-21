@@ -54,10 +54,8 @@ defmodule EhosWeb.BindingComponents do
       class="granted block text-[12.5px] text-fg-tertiary"
       data-rule={@listed.grant.rule}
     >
-      granted by {@listed.granted_by}
-      <%= if @listed.grant.through do %>
-        through {@listed.grant.through}
-      <% end %>, under the rule of <span class="font-mono">{@listed.grant.rule}</span>
+      {"granted by #{@listed.granted_by} through #{@listed.grant.through}, under the rule of"}
+      <span class="font-mono">{@listed.grant.rule}</span>
     </span>
     """
   end

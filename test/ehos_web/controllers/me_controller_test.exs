@@ -64,7 +64,9 @@ defmodule EhosWeb.MeControllerTest do
                "application" => "taxvision",
                "environment" => c.staging.name,
                "gone" => false,
-               "beyond_owner" => false
+               "beyond_owner" => false,
+               # Bound by a fixture, not a grant; a grant's is GrantAPITest's (#798).
+               "grant" => nil
              } in roles["roles"]
 
       assert %{"role" => "ehos.people_reader", "application" => nil, "environment" => nil} =

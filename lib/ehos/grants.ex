@@ -206,7 +206,10 @@ defmodule Ehos.Grants do
       not Enum.any?(roles, &(&1["name"] == role)) ->
         {:error, :unknown_role}
 
-      rule = Enum.find(roles, &(&1["name"] in held and role in Map.get(&1, "may_grant", []))) ->
+      rule =
+          roles
+          |> Enum.filter(&(&1["name"] in held and role in Map.get(&1, "may_grant", [])))
+          |> Enum.min_by(& &1["name"], fn -> nil end) ->
         {:ok, rule["name"]}
 
       true ->
@@ -286,6 +289,9 @@ defmodule Ehos.Grants do
         |> Ecto.Changeset.unique_constraint(:role,
           name: :role_bindings_principal_id_role_application_id_environment_id,
           match: :prefix
+        )
+        |> Ecto.Changeset.check_constraint(:granted_through_id,
+          name: :granted_through_needs_a_rule
         )
         |> Repo.insert()
         |> case do
