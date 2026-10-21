@@ -12,6 +12,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
   alias Ehos.Applications
   alias Ehos.Cluster.SecretStore
   alias Ehos.Environments.Templates
+  alias Ehos.Repo
   alias Ehos.Secrets
 
   @moduletag evidence: "D-103"
@@ -351,6 +352,26 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
     refute has_element?(view, "#default-form")
     refute render(view) =~ @value
+  end
+
+  # #769: whether someone may manage the secrets is read again as the tab opens; one whose right
+  # went since the page opened goes to the page's own address.
+  test "the template defaults' tab is left by someone whose right to them went meanwhile", c do
+    manager = person_fixture()
+
+    binding =
+      bind_role(manager, "ehos.application_administrator", {:application, c.application.id})
+
+    bind_role(manager, "ehos.platform_operator", {:application, c.application.id})
+
+    {:ok, view, _html} = live(log_in_person(c.conn, manager), ~p"/applications/taxvision")
+    assert has_element?(view, "#tab-template-defaults")
+
+    Repo.delete!(binding)
+    view |> element("#tab-template-defaults") |> render_click()
+
+    assert_patch(view, ~p"/applications/taxvision")
+    refute has_element?(view, "#template-defaults")
   end
 
   test "someone who may not manage the application's secrets sees no template defaults", c do
