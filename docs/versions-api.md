@@ -60,8 +60,8 @@ A review is what the console shows before it activates:
   "application": "ledger", "environment": "staging",
   "version": "sha256:…", "in_force": "sha256:…", "authority": "changed",
   "diff": {"capabilities_added": [], "capabilities_removed": [], "roles_added": [],
-           "roles_removed": [], "roles_grown": {"ledger.clerk": ["ledger.close_month"]},
-           "roles_shrunk": {}, "grants_widened": {"ledger.clerk": ["ledger.auditor"]},
+           "roles_removed": [], "roles_grown": {"ledger.auditor": ["ledger.close_month"]},
+           "roles_shrunk": {}, "grants_widened": {"ledger.clerk": ["ledger.reader"]},
            "grants_narrowed": {}},
   "described": {"capabilities": {…}, "roles_added": [], "redescribed": [], "grants_changed": [],
                 "grantable_grown": [{"role": "ledger.auditor", "granted_by": ["ledger.clerk"],
@@ -81,9 +81,12 @@ A review is what the console shows before it activates:
   lets someone do.
 - `grantable_grown` names each role that grows, or whose grant rule widens, under a rule that named
   it before and still does, with the roles whose rule that is, `granted_by`: everyone bound to one
-  of them may give more than before, though their own rule did not change. `gains` are the
-  capabilities it gains and `may_grant` the roles its rule adds. A rule that starts naming it is
-  in `grants_widened` instead (#722).
+  of them may give more than before, though their own rule did not change. Above, the clerk's rule
+  named the auditor in force and still does, and the auditor gains `ledger.close_month`. `gains`
+  are the capabilities it gains and `may_grant` the roles its rule adds. A rule that starts naming
+  a role is in `grants_widened` instead, and only the rules that name the role itself are said, one
+  step: whoever may grant those is found under their own entry. A capability whose kind or
+  principals change is in `grants_changed`, for every role that holds it (#722).
 
 An activation names in `replacing` the digest of the version it expects in force there, as its
 review showed it, or null when none was. It is required: an activation where another version is

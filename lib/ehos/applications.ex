@@ -1026,7 +1026,8 @@ defmodule Ehos.Applications do
     named before and still names, `granted_by`: whoever holds one of those may then give more than
     before, though their own rule did not change (D-112, #722). `gains` are the capabilities it
     gains and `may_grant` the roles its rule adds. A rule that starts naming it is not counted:
-    `diff/2`'s `grants_widened` names that one.
+    `diff/2`'s `grants_widened` names that one. A capability whose kind or principals change is
+    `grants_changed`'s, for every role that holds it.
   """
   @type described_diff :: %{
           capabilities: %{String.t() => described()},
