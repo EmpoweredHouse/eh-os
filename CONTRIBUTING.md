@@ -199,6 +199,11 @@ written.
   `@tag evidence: "FM-16"`, so an evidence record can be produced from the suite.
 - Tests run against a real PostgreSQL through the Ecto SQL sandbox, and are `async: true` unless
   they cannot be.
+- A test names what it inserts uniquely (`System.unique_integer([:positive])`) unless the name is
+  what it tests. Each test's rows stay uncommitted until it ends, so two async tests that insert
+  the same two names under a unique index, in opposite orders, wait on each other and deadlock
+  (#768). A test that needs two fixed names takes them in the order the others do: `taxvision`
+  before `ledger`, an environment `b-c` before `c`.
 - Mocks exist only at boundaries we own a behaviour for, using `Mox`. We do not mock what we do not
   own; we wrap it in a behaviour first.
 - LiveView screens are tested with `Phoenix.LiveViewTest`.

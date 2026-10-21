@@ -425,9 +425,9 @@ defmodule Ehos.DeploymentDecisionsTest do
     # With a database, their schema, a_b_c, is refused first; without one, only the object's name is.
     test "when another application in another environment has its object's name", c do
       cluster_takes_it()
-      # a-b in c and a in b-c are both a-b-c.
-      c_env = environment_fixture(%{name: "c"})
+      # a-b in c and a in b-c are both a-b-c. b-c first, as Ehos.ResourcesTest makes them (#768).
       b_c = environment_fixture(%{name: "b-c"})
+      c_env = environment_fixture(%{name: "c"})
 
       for environment <- [c_env, b_c],
           do: default_binding_fixture(environment, resource_fixture(serves: :non_production))
@@ -469,8 +469,8 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "but not by a pair whose only deployment failed", c do
-      c_env = environment_fixture(%{name: "c"})
       b_c = environment_fixture(%{name: "b-c"})
+      c_env = environment_fixture(%{name: "c"})
 
       ClusterMock
       |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
