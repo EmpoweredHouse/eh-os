@@ -164,27 +164,17 @@ defmodule Ehos.Unboxed do
 
   # One transaction: a statement that fails rolls the audit record's rows back with the rest.
   defp removed({audit, audit_params}, statements) do
-    run(fn ->
-      {:ok, :removed} =
-        Repo.transact(fn ->
-          audit_removed(audit, audit_params)
-          for {statement, params} <- statements, do: _ = Repo.query!(statement, params)
-          {:ok, :removed}
-        end)
+    transacted(fn ->
+      audit_removed(audit, audit_params)
+      for {statement, params} <- statements, do: _ = Repo.query!(statement, params)
     end)
-
-    :ok
   end
 
-  defp removed(table, where, params) do
-    run(fn ->
-      {:ok, :removed} =
-        Repo.transact(fn ->
-          rows_removed(table, where, params, [table])
-          {:ok, :removed}
-        end)
-    end)
+  defp removed(table, where, params),
+    do: transacted(fn -> rows_removed(table, where, params, [table]) end)
 
+  defp transacted(fun) do
+    run(fn -> {:ok, :removed} = Repo.transact(fn -> {:ok, fun.() && :removed} end) end)
     :ok
   end
 
@@ -221,7 +211,8 @@ defmodule Ehos.Unboxed do
     %{rows: rows} =
       Repo.query!(
         """
-        SELECT c.conrelid::regclass::text, a.attname, f.attname, cardinality(c.conkey)
+        SELECT c.conrelid::regclass::text, quote_ident(a.attname), quote_ident(f.attname),
+          cardinality(c.conkey)
         FROM pg_constraint c
         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
         JOIN pg_attribute f ON f.attrelid = c.confrelid AND f.attnum = c.confkey[1]
