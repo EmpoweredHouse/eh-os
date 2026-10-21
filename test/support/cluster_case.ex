@@ -173,7 +173,7 @@ defmodule Ehos.ClusterCase do
   @spec request(String.t(), keyword()) :: {:ok, Req.Response.t()} | {:error, Exception.t()}
   def request(path, opts \\ []) do
     transport_opts = if Keyword.get(opts, :ca, true), do: [cacertfile: ca_file()], else: []
-    retry = if Keyword.get(opts, :retry, true), do: &gateway_error?/2, else: false
+    retry = if Keyword.get(opts, :retry, true), do: &retry?/2, else: false
 
     Req.request(
       [
@@ -218,13 +218,14 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc false
-  # Whether `request/2` sends `request` again after `result` (#836). Public for its test only.
-  @spec gateway_error?(Req.Request.t(), Req.Response.t() | Exception.t()) :: boolean()
-  def gateway_error?(%Req.Request{method: method}, result) when method in [:get, :head],
+  # Whether `request/2` sends `request` again after `result` (#836). Public for its test only. Not
+  # Req's `:safe_transient`, which retries EHOS's own 408, 429 and 500 and never a refused POST.
+  @spec retry?(Req.Request.t(), Req.Response.t() | Exception.t()) :: boolean()
+  def retry?(%Req.Request{method: method}, result) when method in [:get, :head],
     do: gateway_error?(result)
 
-  def gateway_error?(_request, %Req.TransportError{reason: :econnrefused}), do: true
-  def gateway_error?(_request, _result), do: false
+  def retry?(_request, %Req.TransportError{reason: :econnrefused}), do: true
+  def retry?(_request, _result), do: false
 
   defp gateway_error?(%Req.Response{status: status}), do: status in 502..504
   defp gateway_error?(%Req.TransportError{reason: {:tls_alert, _alert}}), do: false

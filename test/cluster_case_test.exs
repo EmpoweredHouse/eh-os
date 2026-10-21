@@ -4,7 +4,7 @@ defmodule Ehos.ClusterCaseTest do
 
   alias Ehos.ClusterCase
 
-  describe "gateway_error?/2, what request/2 sends again" do
+  describe "what request/2 sends again" do
     test "retries a read after a gateway error or a failed connection" do
       for method <- [:get, :head],
           result <- [
@@ -15,7 +15,7 @@ defmodule Ehos.ClusterCaseTest do
             %Req.TransportError{reason: :timeout},
             %Req.TransportError{reason: :closed}
           ] do
-        assert ClusterCase.gateway_error?(Req.new(method: method), result),
+        assert ClusterCase.retry?(Req.new(method: method), result),
                inspect({method, result})
       end
     end
@@ -26,14 +26,14 @@ defmodule Ehos.ClusterCaseTest do
             %Req.Response{status: 200},
             %Req.Response{status: 500}
           ] do
-        refute ClusterCase.gateway_error?(Req.new(method: :get), result), inspect(result)
+        refute ClusterCase.retry?(Req.new(method: :get), result), inspect(result)
       end
     end
 
     @tag evidence: "#836"
     test "retries a request that changes something only when nothing was sent" do
       for method <- [:post, :put, :patch, :delete] do
-        assert ClusterCase.gateway_error?(
+        assert ClusterCase.retry?(
                  Req.new(method: method),
                  %Req.TransportError{reason: :econnrefused}
                )
@@ -46,7 +46,7 @@ defmodule Ehos.ClusterCaseTest do
               %Req.TransportError{reason: :timeout},
               %Req.TransportError{reason: :closed}
             ] do
-          refute ClusterCase.gateway_error?(Req.new(method: method), result),
+          refute ClusterCase.retry?(Req.new(method: method), result),
                  inspect({method, result})
         end
       end
