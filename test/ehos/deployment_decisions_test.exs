@@ -422,33 +422,40 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert [%Event{reason: "name_too_long"}] = events(:refused)
     end
 
-    # b-c<n> and c<n>, in which a and a-b name the same object.
-    defp colliding_environments do
+    # a<n>-b in c<n> and a<n> in b-c<n> are both a<n>-b-c<n>: named for the test alone, so no
+    # other module takes the same names (#768).
+    defp colliding do
       n = System.unique_integer([:positive])
-      {environment_fixture(%{name: "b-c#{n}"}), environment_fixture(%{name: "c#{n}"})}
+
+      %{
+        a: "a#{n}",
+        a_b: "a#{n}-b",
+        b_c: environment_fixture(%{name: "b-c#{n}"}),
+        c: environment_fixture(%{name: "c#{n}"})
+      }
     end
 
-    # With a database, their schema, a_b_c, is refused first; without one, only the object's name is.
+    # With a database, their schema, a<n>_b_c<n>, is refused first; without one, only the object's
+    # name is.
     test "when another application in another environment has its object's name", c do
       cluster_takes_it()
-      # a-b in c<n> and a in b-c<n> are both a-b-c<n>; named for this test alone (#768).
-      {b_c, c_env} = colliding_environments()
+      %{a: a, a_b: a_b, b_c: b_c, c: c_env} = colliding()
 
       for environment <- [c_env, b_c],
           do: default_binding_fixture(environment, resource_fixture(serves: :non_production))
 
-      {:ok, _} = deploy(c.admin, c_env, v2() |> rename_manifest_v2("a-b") |> Map.delete("needs"))
+      {:ok, _} = deploy(c.admin, c_env, v2() |> rename_manifest_v2(a_b) |> Map.delete("needs"))
 
-      assert deploy(c.admin, b_c, v2() |> rename_manifest_v2("a") |> Map.delete("needs")) ==
+      assert deploy(c.admin, b_c, v2() |> rename_manifest_v2(a) |> Map.delete("needs")) ==
                {:error, :object_taken}
 
       assert [event] = events(:refused)
-      assert event.details["object"] == "a-" <> b_c.name
+      assert event.details["object"] == a <> "-" <> b_c.name
 
       assert Map.take(event.details, ~w(application environment held_by held_in)) == %{
-               "application" => "a",
+               "application" => a,
                "environment" => b_c.name,
-               "held_by" => "a-b",
+               "held_by" => a_b,
                "held_in" => c_env.name
              }
     end
@@ -474,16 +481,16 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "but not by a pair whose only deployment failed", c do
-      {b_c, c_env} = colliding_environments()
+      %{a: a, a_b: a_b, b_c: b_c, c: c_env} = colliding()
 
       ClusterMock
       |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
 
       assert {:error, {:cluster_refused, _}} =
-               deploy(c.admin, c_env, v2() |> rename_manifest_v2("a-b") |> Map.delete("needs"))
+               deploy(c.admin, c_env, v2() |> rename_manifest_v2(a_b) |> Map.delete("needs"))
 
       assert {:error, {:cluster_refused, _}} =
-               deploy(c.admin, b_c, v2() |> rename_manifest_v2("a") |> Map.delete("needs"))
+               deploy(c.admin, b_c, v2() |> rename_manifest_v2(a) |> Map.delete("needs"))
     end
 
     test "when a manifest drops the database the application used there", c do

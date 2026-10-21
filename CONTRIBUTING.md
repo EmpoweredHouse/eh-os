@@ -203,8 +203,8 @@ written.
   when the name is what it tests. Async modules run at once, each test in a sandbox whose rows
   stay uncommitted until it ends, so tests of two modules that insert the same two names under a
   unique index, in opposite orders, wait on each other and deadlock (#768). Where two fixed names
-  stay, as the application of `Ehos.AuthorityFixtures.manifest_fixture/0` and `ledger` do, they
-  are taken in the order every other module takes them: that one before `ledger`.
+  that other modules take too stay in one test, they are taken in the order those modules take
+  them: the application of `Ehos.AuthorityFixtures.manifest_fixture/0` before `ledger`, for one.
 - Mocks exist only at boundaries we own a behaviour for, using `Mox`. We do not mock what we do not
   own; we wrap it in a behaviour first.
 - LiveView screens are tested with `Phoenix.LiveViewTest`.
