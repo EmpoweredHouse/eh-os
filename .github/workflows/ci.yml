@@ -972,7 +972,7 @@ jobs:
 
       # D-26's role checks, the rest of Stage 3's cluster checks, Stage 4's closing test, which
       # builds and deploys the ledger application itself, step 6c's, which deploys ehos-ledger's
-      # image by digest, and Stage 7's, which runs the released ehosctl (test/cluster).
+      # image by digest, Stage 7's, which runs the released ehosctl, and Stage 16's (test/cluster).
       - name: Cluster tests
         env:
           EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}

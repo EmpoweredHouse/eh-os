@@ -19,20 +19,20 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 5 · Reading a landscape | ☑ merged on 21 October 2026 (`f7407fa1`) | [#791](https://github.com/EmpoweredHouse/eh-os/issues/791); PR #795; follow-ups #793, #794 |
 | 6 · The console's landscape | ☑ merged on 21 October 2026 (`bb552f48`) | [#799](https://github.com/EmpoweredHouse/eh-os/issues/799); PR #801 |
 | 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ◐ `ehosctl` 0.19.0 released; the template merged on 21 October 2026 (`22e7450`), its release after step 8 | EmpoweredHouse/ehos-tools#361; PRs EmpoweredHouse/ehos-tools#367, EmpoweredHouse/ehos-tools#374; follow-ups EmpoweredHouse/ehos-tools#372, EmpoweredHouse/ehos-tools#373 |
-| 8 · The closing test | ☐ | |
+| 8 · The closing test | ◐ | [#820](https://github.com/EmpoweredHouse/eh-os/issues/820) |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 7 is merged in ehos-tools. `ehosctl` 0.19.0 sends each domain's graph
-document with `deploy --graph`, and reads a landscape with `ehosctl landscape --env E`. The
-template's workflow writes the domain's document beside the manifest and its preview sends it
-(EmpoweredHouse/ehos-tools#374). That needs EHOS 0.14.0 or later. `ehos_app` is not released with
-it yet: the user chose to release it after step 8 (21 October 2026).
+**Current:** step 8 (#820) is under way. Its closing test (`test/cluster/landscape_test.exs`)
+checks the landscape through the API and `ehosctl` on the local cluster; the console's
+page and its content security policy are checked by hand, the browser test of
+[D-130](../adr/0130-the-cluster-tests-load-a-console-page-in-a-headless-chromium-driven-by-playwright-to-show-it-raises-no-content-security-policy-violation.md)
+having been rejected. Its pull request waits for the Cluster job.
 
 **Next:**
 
-1. Step 8, the closing test on the local cluster, with the released `ehosctl` 0.19.0.
-2. Then `ehos_app`'s release, with the user's go, and step 7 ☑ with EmpoweredHouse/ehos-tools#361
-   closed.
+1. Step 8 merged once Cluster passes; then `ehos_app`'s release, with the user's go, and step 7 ☑
+   with EmpoweredHouse/ehos-tools#361 closed.
+2. Step 9: #701 first, then the evidence record.
 3. The user's: #779 and #793, whether kept documents and what one read joins need bounds, under
    D-123.
 
@@ -228,14 +228,16 @@ On the local cluster, in `test/cluster/`, with the released `ehosctl`:
 1. two applications are deployed to one environment with their domain documents, one publishing a
    name the other subscribes to, and the landscape draws both boxes and the arrow between them;
 2. a reader bound on one of them sees its box, and the other's name only as the beginning of the
-   name it subscribes to, in the console, through the API and with `ehosctl landscape` (P-4);
+   name it subscribes to, through the API and with `ehosctl landscape` (P-4), and in the console,
+   checked by hand in a browser;
 3. a deployment carrying a document published under another application's name is refused and
    recorded, and keeps nothing;
 4. a deployment carrying a document of a later version is kept, and its application is named beside
    the picture with that version;
 5. while a later deployment of one application rolls out and after it fails, the landscape draws
    the earlier one's documents;
-6. the landscape page raises no violation of the content security policy.
+6. the landscape page raises no violation of the content security policy, checked by hand in a
+   browser (the user, 21 October 2026, rejecting the browser test of D-130).
 
 **It ends** when the Cluster job passes and the stage's row in `docs/TESTING.md` holds.
 
