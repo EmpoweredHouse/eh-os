@@ -356,6 +356,51 @@ defmodule EhosWeb.PromotionsLiveTest do
       {:ok, _refused} = Promotions.refuse(Scope.for_person(c.owner), promotion.id, "Not yet.")
       assert at?(way(c), c, "candidate")
     end
+
+    # #805: the list follows the application's deployments while it is open, as the poller moves
+    # them.
+    test "marks production once its deployment is active, without a reload", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      view = way(c)
+      assert at?(view, c, "approved")
+
+      activated(approved.deployment)
+
+      assert at?(view, c, "in_production")
+    end
+  end
+
+  # The cluster reports `deployment` available on its own image, and the poller compares it.
+  defp activated(deployment) do
+    deployment = Repo.reload!(deployment)
+    object = deployment.object || "probe"
+    spec = deployment.spec || %{}
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id),
+      set: [state: :activating, object: object, spec: spec]
+    )
+
+    _moved =
+      Deployments.reconcile(
+        %{
+          object => %{
+            "metadata" => %{"name" => object, "generation" => 1},
+            "spec" => spec,
+            "status" => %{
+              "deployment" => deployment.id,
+              "image" => deployment.image_digest,
+              "conditions" => [
+                %{"type" => "Available", "status" => "True", "reason" => "Available"},
+                %{"type" => "Progressing", "status" => "True", "reason" => "NewReplicaSetAvailable"}
+              ]
+            }
+          }
+        },
+        pending_after: 30_000
+      )
+
+    %Deployment{state: :active} = Repo.reload!(deployment)
   end
 
   test "what changes in grants is told while it waits and once approved, in tense", c do
@@ -1049,6 +1094,36 @@ defmodule EhosWeb.PromotionsLiveTest do
            )
 
     assert has_element?(view, "#promotion-review", "Why it was withdrawn")
+  end
+
+  # #765: asked from a promotion's page, a request refused as already asked is shown on the list,
+  # with the notice naming who asked; on the page of the request it would replace, the notice
+  # offers no link to the page it is on.
+  test "a request refused as already asked from a promotion's page leads to the list's notice",
+       c do
+    theirs = promoted(c, c.conn)
+    colleague = person_fixture()
+    bind_role(colleague, "ehos.application_administrator", {:application, theirs.application_id})
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(colleague)
+      |> live(~p"/applications/ledger/promotions/#{theirs.id}")
+
+    render_click(view, "request", %{
+      "candidate" => c.candidate.id,
+      "environment" => c.production.name
+    })
+
+    assert_patch(view, ~p"/applications/ledger/promotions")
+    assert has_element?(view, "#replace-request")
+    assert has_element?(view, "#replacing-review-#{theirs.id}", c.developer.email)
+
+    view |> element("#replacing-review-#{theirs.id}") |> render_click()
+    assert has_element?(view, "#promotion-review")
+    assert has_element?(view, "#replace-request")
+    refute has_element?(view, "#replacing-review-#{theirs.id}")
+    assert Repo.reload!(theirs).state == :requested
   end
 
   test "a waiting request production has moved past is linked beside Promote", c do
