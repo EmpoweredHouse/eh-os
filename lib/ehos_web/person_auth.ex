@@ -238,16 +238,22 @@ defmodule EhosWeb.PersonAuth do
       end
 
     token = Accounts.generate_person_session_token(person, sign_in_sid)
-    # #832: "stay logged in" is the previous person's choice, not the next one's.
-    remember_me =
-      if !replaced_person(conn.assigns[:current_scope], person),
-        do: get_session(conn, :person_remember_me)
+    # #832: "stay logged in" is kept only for the person who chose it: a session reissued, or its
+    # person signing in again. Anyone else's, live or not, goes with their session.
+    same_person = signed_in && signed_in.id == person.id
+    remember_me = if same_person, do: get_session(conn, :person_remember_me)
 
     conn
     |> renew_session(person)
     |> put_token_in_session(token)
+    |> forget_remember_me(same_person)
     |> maybe_write_remember_me_cookie(token, params, remember_me)
   end
+
+  defp forget_remember_me(conn, true), do: conn
+
+  defp forget_remember_me(conn, _other),
+    do: delete_resp_cookie(conn, @remember_me_cookie, @remember_me_options)
 
   # The previous person's session, signed out as log_out_person/2 would: what it signed in to
   # ended, its tokens deleted, its live views disconnected.

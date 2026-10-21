@@ -75,7 +75,10 @@ defmodule EhosWeb.PersonSessionController do
   end
 
   # #832: a password refused on the re-authentication page asks for it there again.
-  defp log_in_path(%{params: %{"from" => "reauthenticate"}}), do: ~p"/people/reauthenticate"
+  # Someone whose session ended meanwhile has nothing to re-authenticate, and logs in.
+  defp log_in_path(%{params: %{"from" => "reauthenticate"}, assigns: %{current_scope: %Scope{}}}),
+    do: ~p"/people/reauthenticate"
+
   defp log_in_path(_conn), do: ~p"/people/log-in"
 
   def update_password(conn, %{"person" => person_params}) do
@@ -151,8 +154,11 @@ defmodule EhosWeb.PersonSessionController do
   # #832: a log-in as someone else than the browser was signed in as has signed them out; it says so.
   defp switched(conn, person, info) do
     case PersonAuth.replaced_person(conn.assigns.current_scope, person) do
-      nil -> info
-      replaced -> "#{info} #{replaced.email} was signed out."
+      nil ->
+        info
+
+      replaced ->
+        "#{info} You are logged in as #{person.email}; #{replaced.email} was signed out."
     end
   end
 

@@ -155,7 +155,19 @@ defmodule EhosWeb.PersonAuthTest do
         |> PersonAuth.log_in_person(person)
 
       refute get_session(conn, :person_remember_me)
-      refute conn.resp_cookies[@remember_me_cookie][:value]
+      assert %{max_age: 0} = conn.resp_cookies[@remember_me_cookie]
+    end
+
+    # #832: a session whose person's token has ended keeps their choice in the session alone.
+    test "keeps no remember_me of a session whose person is gone", %{conn: conn, person: person} do
+      conn =
+        conn
+        |> put_session(:person_remember_me, true)
+        |> assign(:current_scope, nil)
+        |> fetch_cookies()
+        |> PersonAuth.log_in_person(person)
+
+      refute get_session(conn, :person_remember_me)
     end
 
     test "writes a cookie if remember_me was set in previous session", %{
@@ -177,8 +189,13 @@ defmodule EhosWeb.PersonAuthTest do
 
       # the conn is already logged in and has the remember_me cookie set,
       # now we log in again and even without explicitly setting remember_me,
-      # the cookie should be set again
-      conn = conn |> PersonAuth.log_in_person(person, %{})
+      # the cookie should be set again. #832: as fetch_current_scope_for_person leaves it, signed
+      # in as that person.
+      conn =
+        conn
+        |> assign(:current_scope, Scope.for_person(person))
+        |> PersonAuth.log_in_person(person, %{})
+
       assert %{value: signed_token, max_age: max_age} = conn.resp_cookies[@remember_me_cookie]
       assert signed_token != get_session(conn, :person_token)
       assert max_age == @remember_me_cookie_max_age

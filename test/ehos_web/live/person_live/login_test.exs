@@ -332,6 +332,16 @@ defmodule EhosWeb.PersonLive.LoginTest do
       assert redirected_to(conn) == ~p"/people/reauthenticate"
     end
 
+    test "sends a refused password to log in once the session has ended", %{conn: conn} do
+      conn =
+        post(conn, ~p"/people/log-in", %{
+          "from" => "reauthenticate",
+          "person" => %{"email" => "a@example.com", "password" => "not the password"}
+        })
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+    end
+
     test "stays after sending a link", %{conn: conn} do
       conn = log_in_person(conn, person_fixture())
       {:ok, lv, _html} = live(conn, ~p"/people/reauthenticate")

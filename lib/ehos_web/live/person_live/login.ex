@@ -266,8 +266,7 @@ defmodule EhosWeb.PersonLive.Login do
     if Mailer.enabled?() do
       _ =
         Accounts.request_login_link(
-          # #832: whoever asks for a link for someone else's address may not be who is signed in.
-          if(socket.assigns.own_email, do: socket.assigns.current_scope),
+          socket.assigns.current_scope,
           email,
           &url(~p"/people/log-in/#{&1}")
         )

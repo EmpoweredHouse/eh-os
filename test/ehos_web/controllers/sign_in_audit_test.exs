@@ -160,14 +160,15 @@ defmodule EhosWeb.SignInAuditTest do
       assert subject == person.id
     end
 
-    # #832: the browser's session may be someone else's than whoever types an address.
-    test "asked for another address with someone signed in, names no actor", %{conn: conn} do
+    # D-39: the actor is whoever is signed in, whatever address they ask a link for (#832).
+    test "asked for another address with someone signed in, names them", %{conn: conn} do
       person = person_fixture()
+      signed_in = person_fixture()
 
-      conn |> log_in_person(person_fixture()) |> ask_for_link(person.email)
+      conn |> log_in_person(signed_in) |> ask_for_link(person.email)
 
-      assert [%Event{outcome: :allowed, actor_id: nil, subject_id: subject}] = link_requests()
-      assert subject == person.id
+      assert [%Event{outcome: :allowed, actor_id: actor, subject_id: subject}] = link_requests()
+      assert {actor, subject} == {signed_in.id, person.id}
     end
 
     test "is refused for a disabled person, naming them", %{conn: conn} do
