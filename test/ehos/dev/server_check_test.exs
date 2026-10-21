@@ -930,6 +930,9 @@ defmodule Ehos.Dev.ServerCheckTest do
     {Jason.encode!(%{"installed" => %{"version" => version, "image" => "i", "chart" => "c"}}), 0}
   end
 
+  # The objects the revision applied, which say nothing of four eyes here.
+  defp helm(["get", "manifest" | _]), do: {"", 0}
+
   # A server with EHOS installed, as kubectl sees it.
   defp kubectl(args) do
     Process.put(:calls, (Process.get(:calls) || []) ++ [{"kubectl", args}])

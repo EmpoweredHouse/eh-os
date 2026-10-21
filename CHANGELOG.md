@@ -20,6 +20,17 @@ GitHub (`docs/releases.md`).
   limits, and an issued credential. The reviews that open on what they would change, and the
   bindings page's scopes, keep their headings alone (#817).
 
+### Security
+
+- **Breaking:** `telemetry.destination.endpoint` is refused as a Service in `ehos-ingress`,
+  `cert-manager` or `cnpg-system`, as it is in `kube-system`: the collector would be let into every
+  port of the namespace, where the ingress controller, cert-manager and CloudNativePG's operator run
+  (#762). An installation that sends there names a destination elsewhere before it upgrades.
+- 0.14.0's notes said the ingress controller holds no key of the console's since the governance
+  plane ends its TLS (D-117, #579). Traefik is given none and routes the console's traffic unopened,
+  but until the later steps of D-117 it can still read every Secret, the console's key among them
+  (#762).
+
 ### Fixed
 
 - An application's promotions page follows its deployments and the decisions on its promotions
