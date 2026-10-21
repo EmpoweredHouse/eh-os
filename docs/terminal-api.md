@@ -51,7 +51,7 @@ The roles bound to the caller and to their agents, as My roles lists them:
 {"roles": [
   {"role": "ledger.clerk", "held_by": {"kind": "person", "name": "ada@example.com"},
    "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false,
-   "grant": {"by": "grace@example.com", "rule": "ledger.clerk", "through": "ledger"}},
+   "grant": {"by": "grace@example.com", "rule": "ledger.manager", "through": "ledger"}},
   {"role": "ehos.people_reader", "held_by": {"kind": "person", "name": "ada@example.com"},
    "application": null, "environment": null, "gone": false, "beyond_owner": false, "grant": null}
 ]}

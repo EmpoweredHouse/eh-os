@@ -290,9 +290,6 @@ defmodule Ehos.Grants do
           name: :role_bindings_principal_id_role_application_id_environment_id,
           match: :prefix
         )
-        |> Ecto.Changeset.check_constraint(:granted_through_id,
-          name: :granted_through_needs_a_rule
-        )
         |> Repo.insert()
         |> case do
           {:ok, binding} -> {:ok, binding, :now}
