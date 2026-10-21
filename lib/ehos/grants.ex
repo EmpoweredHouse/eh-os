@@ -137,6 +137,28 @@ defmodule Ehos.Grants do
 
   def grant(scope, _params, _url_fun), do: refused_outright(scope, "role_binding.grant")
 
+  @doc """
+  Who last granted `person` a role in the application and environment named through an application
+  (D-112), as recorded when it was granted, or `nil` when nobody did or they are disabled. The
+  binding itself may be gone: whoever took it back did so through the same rule, so the person who
+  granted it is still whom to ask (#830).
+  """
+  @spec last_granted_by(Person.t(), Ecto.UUID.t(), Ecto.UUID.t()) :: Person.t() | nil
+  def last_granted_by(%Person{id: person_id}, application_id, environment_id) do
+    Repo.one(
+      from e in Audit.Event,
+        join: granter in Person,
+        on: granter.id == e.actor_id,
+        where:
+          e.action == "role_binding.grant" and e.outcome == :allowed and
+            e.subject_id == ^person_id and e.application_id == ^application_id and
+            e.environment_id == ^environment_id and is_nil(granter.disabled_at),
+        order_by: [desc: e.occurred_at],
+        limit: 1,
+        select: granter
+    )
+  end
+
   ## Revoking
 
   @doc """

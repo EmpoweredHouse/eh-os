@@ -122,6 +122,19 @@ defmodule EhosWeb.PersonSessionController do
     end
   end
 
+  # #830: "Sign in as someone else", from the page refusing a sign-in, goes back to the application,
+  # whose sign-in starts again for whoever signs in next. Its address is the client's own, never one
+  # the request names.
+  def delete(conn, %{"continue" => "application", "client_id" => client_id} = params) do
+    case Ehos.SignIn.application_of(client_id, nil) do
+      %{address: address} when is_binary(address) ->
+        PersonAuth.log_out_person(conn, external: address)
+
+      _none ->
+        delete(conn, Map.drop(params, ["continue", "client_id"]))
+    end
+  end
+
   def delete(conn, _params) do
     conn
     |> put_flash(:info, "Logged out successfully.")

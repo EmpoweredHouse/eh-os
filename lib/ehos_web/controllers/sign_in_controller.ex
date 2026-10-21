@@ -82,10 +82,22 @@ defmodule EhosWeb.SignInController do
     end
   end
 
+  # #830: the pages of sign-in are drawn bare, whoever is signed in: whoever meets them came to use
+  # an application, and may be no one the console is for.
   defp refused(conn, refusal) do
+    client_id = pairs(conn) |> List.keyfind("client_id", 0, {nil, nil}) |> elem(1)
+    application = refusal == :no_role && SignIn.application_of(client_id, person(conn))
+
     conn
     |> put_status(if(refusal == :no_role, do: :forbidden, else: :bad_request))
-    |> render(:refused, refusal: refusal, navigation: EhosWeb.Navigation.links(person(conn)))
+    |> render(:refused,
+      refusal: refusal,
+      client_id: client_id,
+      application: application && named(client_id),
+      address: application && application.address,
+      granted_by: application && application.granted_by,
+      person: person(conn)
+    )
   end
 
   @doc false
@@ -94,11 +106,20 @@ defmodule EhosWeb.SignInController do
   # followed the sign-in form, and the console's `form-action 'self'` makes the browser refuse it.
   # It goes to the authorization endpoint only, which decides the request as any other.
   def continue(conn, _params) do
-    render(conn, :continue,
-      authorize: "/oauth/authorize?" <> URI.encode_query(pairs(conn)),
-      navigation: EhosWeb.Navigation.links(person(conn))
-    )
+    render(conn, :continue, authorize: "/oauth/authorize?" <> URI.encode_query(pairs(conn)))
   end
+
+  @doc """
+  An application's client named as a person reads it: `<application> in <environment>`, or the
+  terminal's own name.
+
+      iex> EhosWeb.SignInController.named("taxvision/production")
+      "taxvision in production"
+      iex> EhosWeb.SignInController.named("ehosctl")
+      "ehosctl"
+  """
+  @spec named(String.t()) :: String.t()
+  def named(client_id), do: String.replace(client_id, "/", " in ", global: false)
 
   @doc """
   The client a sign-in at EHOS returns to, read from where it returns (`:person_return_to`), or
@@ -228,9 +249,14 @@ defmodule EhosWeb.SignInController do
         sign_out(conn, target)
 
       {:confirm, request} ->
+        client_id = request["client_id"]
+        application = SignIn.application_of(client_id, nil)
+
         render(conn, :confirm_sign_out,
           request: request,
-          navigation: EhosWeb.Navigation.links(person(conn))
+          application: application && named(client_id),
+          address: application && application.address,
+          person: person(conn)
         )
 
       {:refused, reason} ->
@@ -273,7 +299,7 @@ defmodule EhosWeb.SignInController do
         _none_or_refused -> nil
       end
 
-    render(conn, :signed_out, return_to: return_to, navigation: [])
+    render(conn, :signed_out, return_to: return_to)
   end
 
   # The session's sign-in id, kept with its console token (D-64), or nil when nobody is signed in.

@@ -9,6 +9,16 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- The pages a person meets signing in to and out of an application no longer show the console's
+  navigation, whoever is signed in. These are the refusal, the "Sign out?" confirmation, the page
+  returning to the application, and the signed-out page. A person refused an application is told
+  in its terms that they have no access to it, and whom to ask: who last gave them a role there
+  through an application, when someone did. They get a way back to the application and a way to
+  sign in as someone else. The sign-out confirmation names the application that asked, and leads
+  back to it (#830).
+
 ## [0.16.0] - 2026-10-21
 
 ### Changed

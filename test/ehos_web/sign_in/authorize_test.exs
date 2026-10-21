@@ -20,7 +20,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
   @moduletag evidence: "D-64"
 
-  doctest EhosWeb.SignInController, only: [returning_client: 1]
+  doctest EhosWeb.SignInController, only: [returning_client: 1, named: 1]
 
   # RFC 7636 §4.1: 43 to 128 unreserved characters.
   @verifier String.duplicate("v", 43)
@@ -375,6 +375,75 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
   ## A person who may not sign in
 
   describe "a person with no role in the client's own application or any the request names" do
+    # #830: whoever is refused came to use the application, not the console.
+    test "is told in the application's terms, on a bare page with a way back", context do
+      person = person_fixture()
+      bind_role(person, "ehos.administrator")
+      conn = build_conn() |> log_in_person(person) |> authorize(context)
+
+      page = conn |> html_response(403) |> LazyHTML.from_document()
+      [name, environment] = String.split(context.own, "/")
+
+      assert page |> LazyHTML.query("#sign-in-refused") |> LazyHTML.text() =~
+               "You have no access to #{name} in #{environment}"
+
+      assert page |> LazyHTML.query("#sidebar") |> Enum.empty?()
+      assert page |> LazyHTML.query("#log-in") |> Enum.empty?()
+      assert page |> LazyHTML.query("#sign-in-refused-granter") |> Enum.empty?()
+
+      assert page |> LazyHTML.query("#back-to-application") |> LazyHTML.attribute("href") ==
+               [context.client.post_logout_redirect_uri]
+
+      assert [href] =
+               page |> LazyHTML.query("#sign-in-as-someone-else") |> LazyHTML.attribute("href")
+
+      assert URI.decode_query(URI.parse(href).query) == %{
+               "continue" => "application",
+               "client_id" => context.client.client_id
+             }
+    end
+
+    # #830, D-112: someone whose role an application's person gave and took back is told whom to ask.
+    test "names who last gave them a role there, unless that person is disabled", context do
+      person = person_fixture()
+      first = person_fixture()
+      last = person_fixture()
+
+      for {granter, at} <- [
+            {first, ~U[2026-10-01 10:00:00.000000Z]},
+            {last, ~U[2026-10-02 10:00:00.000000Z]}
+          ] do
+        Repo.insert!(%Event{
+          occurred_at: at,
+          actor_id: granter.id,
+          via: :api,
+          action: "role_binding.grant",
+          outcome: :allowed,
+          application_id: context.own_application,
+          environment_id: context.production.id,
+          subject_id: person.id
+        })
+      end
+
+      refused = fn ->
+        build_conn()
+        |> log_in_person(person)
+        |> authorize(context)
+        |> html_response(403)
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("#sign-in-refused-granter")
+        |> LazyHTML.text()
+      end
+
+      assert refused.() =~ "#{last.email} gave you access"
+
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(administrator), last)
+
+      assert refused.() =~ "#{first.email} gave you access"
+    end
+
     @tag evidence: "FM-16"
     test "is refused on EHOS's page, and nothing is sent back", context do
       conn = build_conn() |> log_in_person(person_fixture()) |> authorize(context)

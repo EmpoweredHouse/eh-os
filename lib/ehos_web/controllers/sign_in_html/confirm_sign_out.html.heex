@@ -1,16 +1,21 @@
-<Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-  <section id="sign-out-confirm" class="flex max-w-[64ch] flex-col gap-3">
+<%!-- #830: a page of sign-in, bare whoever is signed in: an application's person may meet it. --%>
+<Layouts.app flash={@flash} log_in={false}>
+  <section id="sign-out-confirm" class="mx-auto flex max-w-sm flex-col gap-3">
     <.header>
-      Sign out of EHOS?
-      <:subtitle>An application asked to sign you out.</:subtitle>
+      Sign out?
+      <:subtitle>{@application || "An application"} asked to sign you out.</:subtitle>
     </.header>
     <p class="text-[15px] leading-relaxed text-fg-secondary">
-      Signing out of EHOS signs you out of every application you signed in to through it on this
-      browser. Nothing was signed out yet: the request did not show it came from you.
+      You are signed in as {@person.email}. Signing out signs you out of every application you
+      signed in to on this browser. Nothing was signed out yet: the request did not show it came
+      from you.
     </p>
     <.form for={%{}} id="sign-out-confirm-form" action={~p"/oauth/end_session"} method="post">
       <input :for={{name, value} <- @request} type="hidden" name={name} value={value} />
       <.button id="sign-out-confirm-button">Sign out</.button>
     </.form>
+    <.link :if={@address} id="sign-out-back" href={@address} class="text-sm underline">
+      Stay signed in and go back to {@application}
+    </.link>
   </section>
 </Layouts.app>

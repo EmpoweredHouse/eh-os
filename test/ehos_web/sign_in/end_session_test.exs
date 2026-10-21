@@ -337,6 +337,29 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       assert alive?(ledger)
     end
 
+    # #830: an application's person may meet the confirmation: it is bare, and leads back.
+    test "asks on a bare page naming the application, with a way back to it", context do
+      {client, _key} = context.ledger
+      {browser, _ledger, _pages} = both(context)
+      {_elsewhere, theirs, _} = both(context)
+
+      page =
+        browser
+        |> end_session(%{"id_token_hint" => theirs["id_token"]})
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      [name, environment] = String.split(client.client_id, "/")
+
+      assert page |> LazyHTML.query("#sign-out-confirm") |> LazyHTML.text() =~
+               "#{name} in #{environment} asked to sign you out"
+
+      assert page |> LazyHTML.query("#sidebar") |> Enum.empty?()
+
+      assert page |> LazyHTML.query("#sign-out-back") |> LazyHTML.attribute("href") ==
+               [client.post_logout_redirect_uri]
+    end
+
     test "with an ID token of the same person from another browser's session, asks too",
          context do
       {browser, ledger, _pages} = both(context)

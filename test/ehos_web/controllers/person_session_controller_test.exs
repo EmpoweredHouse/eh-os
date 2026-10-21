@@ -127,6 +127,42 @@ defmodule EhosWeb.PersonSessionControllerTest do
   end
 
   describe "DELETE /people/log-out" do
+    # #830: "Sign in as someone else" on a refused sign-in returns to the application's own address.
+    test "back to an application, at the address its client has", %{conn: conn, person: person} do
+      client = %Ehos.SignIn.Client{
+        client_id: "ledger/production",
+        redirect_uri: "https://ledger.production.ehos.test/auth/ehos/callback",
+        post_logout_redirect_uri: "https://ledger.production.ehos.test/",
+        jwks: %{"keys" => []},
+        own: "ledger/production",
+        resources: %{}
+      }
+
+      Mox.stub(Ehos.SignIn.ClientsMock, :fetch, fn
+        "ledger/production" -> {:ok, client}
+        _other -> :error
+      end)
+
+      out =
+        conn
+        |> log_in_person(person)
+        |> delete(
+          ~p"/people/log-out?#{%{continue: "application", client_id: "ledger/production"}}"
+        )
+
+      assert redirected_to(out) == "https://ledger.production.ehos.test/"
+      refute get_session(out, :person_token)
+
+      unknown =
+        conn
+        |> log_in_person(person)
+        |> delete(
+          ~p"/people/log-out?#{%{continue: "application", client_id: "https://evil.test"}}"
+        )
+
+      assert redirected_to(unknown) == ~p"/"
+    end
+
     test "logs the person out", %{conn: conn, person: person} do
       conn = conn |> log_in_person(person) |> delete(~p"/people/log-out")
       assert redirected_to(conn) == ~p"/"

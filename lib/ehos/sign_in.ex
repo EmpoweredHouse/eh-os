@@ -40,10 +40,12 @@ defmodule Ehos.SignIn do
   alias Attesto.ResourceIndicator
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Applications
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
   alias Ehos.DeploymentIdentities.Exchange
+  alias Ehos.Grants
   alias Ehos.Repo
 
   alias Ehos.SignIn.{
@@ -470,6 +472,37 @@ defmodule Ehos.SignIn do
       :error -> :error
     end
   end
+
+  @doc """
+  The application a client signs people in to, as the pages of its sign-in name it to a person
+  (#830): where its pages are (`address`, the client's own post-logout address, never one a
+  request names), and who gave `person` a role there through an application before
+  (`Ehos.Grants.last_granted_by/3`), whom they can ask again. `nil` for a client EHOS does not
+  serve.
+  """
+  @spec application_of(term(), Person.t() | nil) ::
+          %{address: String.t() | nil, granted_by: Person.t() | nil} | nil
+  def application_of(client_id, person) do
+    case signing_in(client_id) do
+      {:ok, %Client{} = client} ->
+        %{address: client.post_logout_redirect_uri, granted_by: granted_by(client, person)}
+
+      :error ->
+        nil
+    end
+  end
+
+  defp granted_by(%Client{own: own}, %Person{} = person) when is_binary(own) do
+    case Credentials.audience_target(own) do
+      {:ok, {%Applications.Application{} = application, environment}} ->
+        Grants.last_granted_by(person, application.id, environment.id)
+
+      _none ->
+        nil
+    end
+  end
+
+  defp granted_by(_client, _person), do: nil
 
   ## The authorization endpoint
 
