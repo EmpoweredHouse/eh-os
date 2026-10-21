@@ -1690,6 +1690,14 @@ defmodule Ehos.Deployments do
     end
   end
 
+  @doc """
+  Whether `scope` may read the landscape of `environment`, as `landscape_environment/2` would let
+  it, without recording anything: for a page that offers the landscape only to whom it opens.
+  """
+  @spec reads_landscape?(Scope.t() | nil, Environment.t()) :: boolean()
+  def reads_landscape?(scope, %Environment{} = environment),
+    do: Enum.any?(held(scope), &reads_in?(&1, environment))
+
   # Whether a scope holds some application there: the whole platform, an application whose
   # environment it may be, or one there.
   defp reads_in?(:platform, _environment), do: true

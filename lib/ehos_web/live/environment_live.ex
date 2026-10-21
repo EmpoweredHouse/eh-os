@@ -44,6 +44,17 @@ defmodule EhosWeb.EnvironmentLive do
           there, and the resources its applications keep their data on.
           <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
         </:subtitle>
+        <:actions>
+          <%!-- D-123 (#799): offered to whom it opens for. --%>
+          <.link
+            :if={@landscape?}
+            id="environment-landscape"
+            navigate={~p"/environments/#{@environment.name}/landscape"}
+            class="inline-flex items-center gap-1 text-sm underline"
+          >
+            <.icon name="hero-share" class="size-4" /> Landscape
+          </.link>
+        </:actions>
       </.header>
 
       <.resource_form
@@ -376,6 +387,10 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
          |> assign(:remove?, Environments.remove?(socket.assigns.current_scope, environment))
          |> assign(:extend?, Environments.extend?(socket.assigns.current_scope, environment))
+         |> assign(
+           :landscape?,
+           Deployments.reads_landscape?(socket.assigns.current_scope, environment)
+         )
          |> assign(:max_hours, Ephemeral.settings().max_hours)
          |> assign(:extend_form, to_form(%{"hours" => nil}, as: :extend))
          |> assign(:remove_form, to_form(%{"confirm" => ""}, as: :remove))

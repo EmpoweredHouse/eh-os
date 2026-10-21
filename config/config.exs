@@ -94,8 +94,10 @@ config :ehos, Ehos.Credentials,
 config :esbuild,
   version: "0.25.4",
   ehos: [
+    # D-123, #799: an ES module split into chunks, so the graph canvas's code is fetched only by
+    # a page that draws with it (assets/js/app.js).
     args:
-      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+      ~w(js/app.js --bundle --splitting --format=esm --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
     cd: Path.expand("../assets", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ]

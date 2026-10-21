@@ -11,6 +11,11 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- The console draws an environment's landscape, `/environments/<name>/landscape`, linked from the
+  environment's page and from each environment of an application's page: its applications as one
+  system, with what the picture leaves out beside it and each application named leading to its
+  page, for whoever may see one of them there (D-123, #799). The code that draws it is fetched
+  only by the pages that draw, so every other page's script is about 37 KB smaller, gzipped.
 - A deployment shows where it came from beside its digest (D-129), in the console (candidates, a
   promotion's review, "In force", "Before") and as `source` in the API: for a pipeline's, the GitHub
   run its credential was exchanged for, with the repository, the pull request or branch, the commit
