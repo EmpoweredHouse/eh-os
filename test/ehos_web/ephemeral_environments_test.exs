@@ -209,6 +209,8 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
 
       assert has_element?(view, "#environment-template option[value=standard][selected]")
 
+      before = DateTime.utc_now(:second)
+
       view
       |> form("#environment-form",
         environment: %{name: "ledger-pr-3", type: "ephemeral", application: "ledger", hours: ""}
@@ -217,7 +219,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
 
       environment = Environments.get_environment_by_name("ledger-pr-3")
       assert environment.template_id == Templates.get_template_by_name("standard").id
-      assert DateTime.diff(environment.expires_at, environment.inserted_at) == 24 * 3600
+      # The life counts from the decision, which a loaded runner may finish in another second than
+      # it inserts the row in (86399 on #795's run), so it is measured from before the submit.
+      assert DateTime.diff(environment.expires_at, before) in (24 * 3600)..(24 * 3600 + 5)
     end
 
     test "a crafted removal or extension is refused, not a crash", c do
