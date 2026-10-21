@@ -116,59 +116,23 @@ defmodule Ehos.Unboxed do
     end
   end
 
-  # The tables whose rows name an application or an environment, besides the audit record's.
-  @naming ~w(sign_in_agreements deployments resource_bindings role_bindings versions_in_force)
-  @application "(SELECT id FROM applications WHERE name = $1)"
-  @environment "(SELECT id FROM environments WHERE name = $1)"
-
   @doc """
-  Removes the application named `name` and every row that names it, in any environment.
+  Removes the application named `name` and every row that names it, in any environment, its
+  ephemeral environments' rows among them.
 
-  The audit record's rows go with triggers lifted (see `remove_people/1`), and the rest, in the same
-  transaction, with every constraint in force again: a row this misses that names the application
-  fails the removal, all of it rolled back, rather than being left behind.
+  Which rows those are is read from PostgreSQL's foreign keys, not listed here (#784): every row
+  of a table whose key refuses the application's deletion goes first, and the rows naming those
+  rows before them. The audit record's go with triggers lifted (see `remove_people/1`), the rest
+  with every constraint in force, all in one transaction: a row this cannot remove fails the
+  removal, rolled back, rather than being left behind.
   """
-  def remove_application(name) do
-    removed(
-      {"DELETE FROM audit_events WHERE application_id IN #{@application}", [name]},
-      # D-123: what its deployments carried, before them, and its graph documents (#774).
-      [
-        {"DELETE FROM deployment_graph_documents WHERE deployment_id IN " <>
-           "(SELECT id FROM deployments WHERE application_id IN #{@application})", [name]},
-        {"DELETE FROM graph_documents WHERE application_id IN #{@application}", [name]}
-      ] ++
-        for(
-          table <- @naming,
-          do: {"DELETE FROM #{table} WHERE application_id IN #{@application}", [name]}
-        ) ++
-        [
-          {"DELETE FROM sign_in_agreements WHERE client_application_id IN #{@application}",
-           [name]},
-          {"DELETE FROM manifest_versions WHERE application_id IN #{@application}", [name]},
-          {"DELETE FROM applications WHERE name = $1", [name]}
-        ]
-    )
-  end
+  def remove_application(name), do: removed("applications", "name = $1", [name])
 
   @doc """
   Removes the environment named `name` and every row that names it, whichever its application,
   as `remove_application/1` does.
   """
-  def remove_environment(name) do
-    removed(
-      {"DELETE FROM audit_events WHERE environment_id IN #{@environment}", [name]},
-      # D-123: what its deployments carried goes before them; the documents are the application's.
-      [
-        {"DELETE FROM deployment_graph_documents WHERE deployment_id IN " <>
-           "(SELECT id FROM deployments WHERE environment_id IN #{@environment})", [name]}
-      ] ++
-        for(
-          table <- @naming,
-          do: {"DELETE FROM #{table} WHERE environment_id IN #{@environment}", [name]}
-        ) ++
-        [{"DELETE FROM environments WHERE name = $1", [name]}]
-    )
-  end
+  def remove_environment(name), do: removed("environments", "name = $1", [name])
 
   @doc """
   Removes sign-in's rows for the client `client_id`: its refresh tokens, its client assertions,
@@ -199,19 +163,86 @@ defmodule Ehos.Unboxed do
   end
 
   # One transaction: a statement that fails rolls the audit record's rows back with the rest.
-  defp removed(audit, statements) do
-    run(fn -> {:ok, :removed} = Repo.transact(fn -> rows_removed(audit, statements) end) end)
+  defp removed({audit, audit_params}, statements) do
+    run(fn ->
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          audit_removed(audit, audit_params)
+          for {statement, params} <- statements, do: _ = Repo.query!(statement, params)
+          {:ok, :removed}
+        end)
+    end)
+
     :ok
+  end
+
+  defp removed(table, where, params) do
+    run(fn ->
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          rows_removed(table, where, params, [table])
+          {:ok, :removed}
+        end)
+    end)
+
+    :ok
+  end
+
+  # The rows of `table` that match `where`, after every row naming them, found by the foreign keys
+  # that would refuse their deletion; one that cascades or sets null is PostgreSQL's to follow.
+  # `path` is the tables on the way here, for a cycle, which this would never finish.
+  defp rows_removed(table, where, params, path) do
+    for [child, column, key] <- refusing_keys(table) do
+      child_removed(
+        child,
+        "#{column} IN (SELECT #{key} FROM #{table} WHERE #{where})",
+        params,
+        path
+      )
+    end
+
+    statement = "DELETE FROM #{table} WHERE #{where}"
+
+    if table == "audit_events",
+      do: audit_removed(statement, params),
+      else: _ = Repo.query!(statement, params)
+  end
+
+  defp child_removed(child, where, params, path) do
+    if child in path,
+      do: flunk("the foreign keys go round: #{inspect(Enum.reverse([child | path]))}")
+
+    rows_removed(child, where, params, [child | path])
+  end
+
+  # The foreign keys that refuse deleting a row of `table`: the referencing table, its column, and
+  # the column of `table` it names. Each is of one column; a key of several would not be followed.
+  defp refusing_keys(table) do
+    %{rows: rows} =
+      Repo.query!(
+        """
+        SELECT c.conrelid::regclass::text, a.attname, f.attname, cardinality(c.conkey)
+        FROM pg_constraint c
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        JOIN pg_attribute f ON f.attrelid = c.confrelid AND f.attnum = c.confkey[1]
+        WHERE c.contype = 'f' AND c.confrelid = $1::text::regclass AND c.confdeltype IN ('a', 'r')
+        ORDER BY 1, 2
+        """,
+        [table]
+      )
+
+    for [child, column, key, columns] <- rows do
+      if columns != 1, do: flunk("#{child}'s key on #{table} has #{columns} columns")
+      [child, column, key]
+    end
   end
 
   # The audit record refuses deletion (D-39); see remove_people/1. Replica mode also turns off the
   # foreign keys' checks, so it is lifted for the audit record's rows alone.
-  defp rows_removed({audit, audit_params}, statements) do
+  defp audit_removed(statement, params) do
     _ = Repo.query!("SET LOCAL session_replication_role = replica")
-    _ = Repo.query!(audit, audit_params)
+    _ = Repo.query!(statement, params)
     _ = Repo.query!("SET LOCAL session_replication_role TO DEFAULT")
-    for {statement, params} <- statements, do: _ = Repo.query!(statement, params)
-    {:ok, :removed}
   end
 
   @doc """
