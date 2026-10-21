@@ -83,6 +83,7 @@ defmodule Ehos.MixProject do
         Ehos.ExitingHTTPProvider,
         Ehos.FakeKubernetes,
         Ehos.FirstDeployment,
+        Ehos.HeadlessBrowser,
         Ehos.Unboxed,
         EhosWeb.ConnCase
       ]

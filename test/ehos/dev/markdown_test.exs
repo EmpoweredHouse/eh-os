@@ -139,4 +139,24 @@ defmodule Ehos.Dev.MarkdownTest do
     assert {:error, message} = Markdown.check(opts)
     assert message =~ "Node.js" and message =~ ".tool-versions"
   end
+
+  test "shows the whole output when a failed run names no finding", %{opts: opts} do
+    stub(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
+
+    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args ->
+      {"Error: cannot read config", 2}
+    end)
+
+    assert {:error, message} = Markdown.check(opts)
+    assert message =~ "markdownlint-cli2 exited with 2"
+    assert message =~ "Error: cannot read config"
+  end
+
+  test "says how to get Node.js when the installed tool cannot be run", %{opts: opts} do
+    stub(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
+    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> {:error, :not_found} end)
+
+    assert {:error, message} = Markdown.check(opts)
+    assert message =~ "`markdownlint-cli2` is not installed"
+  end
 end
