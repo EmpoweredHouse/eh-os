@@ -26,7 +26,7 @@ words, starting with "None:".
 | POST | /api/v1/promotions/:id/approve | EmpoweredHouse/ehos-tools#246, `ehosctl approve` |
 | POST | /api/v1/promotions/:id/refuse | EmpoweredHouse/ehos-tools#246, `ehosctl refuse` |
 | POST | /api/v1/promotions/:id/withdraw | EmpoweredHouse/ehos-tools#246, `ehosctl promote --withdraw` |
-| GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment |
+| GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment; `ehosctl apps history` (EmpoweredHouse/ehos-tools#366) |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
 | GET | /api/v1/me/github-accounts | `ehosctl github list`; `ehosctl github claim` to show the run it claims from |
