@@ -1,0 +1,114 @@
+suite: what the ingress controller reaches, and who reaches the governance plane
+templates:
+  - templates/ingress-controller.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  environments.ingressController.namespace: ehos-ingress
+  dataResources.apiServer.cidrs: [10.0.0.1/32]
+  dataResources.apiServer.ports:
+    - port: 6443
+      protocol: TCP
+tests:
+  # D-117 (#846): Traefik reaches DNS, the API server, the environments' pods and the console's
+  # two listeners, and nothing else: not EHOS's database, OpenBao or the log store.
+  - it: lets Traefik reach only DNS, the API server, environments and the console's listeners
+    documentSelector:
+      path: metadata.name
+      value: ehos-ingress-controller-egress
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec
+          value:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: traefik
+            policyTypes: [Egress]
+            egress:
+              - to:
+                  - namespaceSelector:
+                      matchLabels:
+                        kubernetes.io/metadata.name: kube-system
+                    podSelector:
+                      matchLabels:
+                        k8s-app: kube-dns
+                ports:
+                  - port: 53
+                    protocol: UDP
+                  - port: 53
+                    protocol: TCP
+              - to:
+                  - ipBlock:
+                      cidr: 10.0.0.1/32
+                ports:
+                  - port: 6443
+                    protocol: TCP
+              - to:
+                  - namespaceSelector:
+                      matchLabels:
+                        app.kubernetes.io/managed-by: ehos-operator
+              - to:
+                  - namespaceSelector:
+                      matchLabels:
+                        kubernetes.io/metadata.name: ehos-system
+                    podSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: ehos
+                        app.kubernetes.io/instance: ehos
+                        app.kubernetes.io/component: governance
+                ports:
+                  - port: 4000
+                    protocol: TCP
+                  - port: 4443
+                    protocol: TCP
+
+  # #778: the governance plane believes the PROXY header on its TLS port.
+  - it: admits only the ingress controller to the governance plane's plain and TLS ports
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-ingress
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: spec
+          value:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: governance
+            policyTypes: [Ingress]
+            ingress:
+              - from:
+                  - namespaceSelector:
+                      matchLabels:
+                        kubernetes.io/metadata.name: ehos-ingress
+                    podSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: traefik
+                ports:
+                  - port: 4000
+                    protocol: TCP
+                  - port: 4443
+                    protocol: TCP
+
+  # Until step 5 of D-117 the chart's default is k3s's Traefik in kube-system.
+  - it: follows the ingress controller the installation names
+    set:
+      environments.ingressController.namespace: kube-system
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-ingress
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels
+          value:
+            kubernetes.io/metadata.name: kube-system

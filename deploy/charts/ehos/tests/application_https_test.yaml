@@ -20,7 +20,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
-          pattern: '"ingress":\{"annotations":\{"traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-system-ehos-application-hsts@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\},"className":"traefik","tls":true\}'
+          pattern: '"ingress":\{"annotations":\{"traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-ingress-ehos-application-hsts@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\},"className":"traefik","tls":true\}'
 
   - it: keeps the installer's annotations, and its middlewares after HSTS
     template: templates/operator.yaml
@@ -34,7 +34,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
-          pattern: '"annotations":\{"cert-manager.io/cluster-issuer":"ehos-local-ca","traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-system-ehos-application-hsts@kubernetescrd,kube-system-other@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\}'
+          pattern: '"annotations":\{"cert-manager.io/cluster-issuer":"ehos-local-ca","traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-ingress-ehos-application-hsts@kubernetescrd,kube-system-other@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\}'
 
   # The operator's admission policy holds every Ingress to the same annotations.
   - it: holds every application Ingress to the TLS entrypoint and HSTS
@@ -43,7 +43,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.validations[7].expression
-          pattern: 'annotations.orValue\(\{\}\) == \{"kubernetes.io/ingress.class":"traefik","traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-system-ehos-application-hsts@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\}'
+          pattern: 'annotations.orValue\(\{\}\) == \{"kubernetes.io/ingress.class":"traefik","traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-ingress-ehos-application-hsts@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\}'
 
   - it: sends HSTS for a year, as the console does
     template: templates/application-https.yaml

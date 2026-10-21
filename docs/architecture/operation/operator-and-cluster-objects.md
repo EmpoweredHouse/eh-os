@@ -74,9 +74,12 @@ environment a pod belongs to.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
-- **The governance plane and the operator have no network rule of their own.** Nothing
-  limits what they reach out to, and any pod whose traffic is not denied reaches the governance plane's ports directly
-  ([#128](https://github.com/EmpoweredHouse/eh-os/issues/128)).
+- **The operator has no network rule of its own.** Nothing limits what it reaches out to
+  ([#128](https://github.com/EmpoweredHouse/eh-os/issues/128)). The governance plane's rules hold
+  what it reaches out to
+  ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md))
+  and admit only the ingress controller to its console's listeners
+  ([#778](https://github.com/EmpoweredHouse/eh-os/issues/778)).
 
 ## What a compromised one reaches
 

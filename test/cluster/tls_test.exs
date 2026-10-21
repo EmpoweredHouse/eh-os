@@ -129,11 +129,31 @@ defmodule Ehos.Cluster.TlsTest do
     test "the console's address is passed through to it, not ended at the ingress controller" do
       assert {_certificate, {:ok, "http/1.1"}} = handshake()
 
+      # D-117 (#846): in the ingress controller's namespace, which it reads, and none left in
+      # EHOS's, which it will not.
       route =
-        kubectl!(["-n", namespace(), "get", "ingressroutetcp", "ehos-governance", "-o", "json"])
+        kubectl!([
+          "-n",
+          "ehos-ingress",
+          "get",
+          "ingressroutetcp",
+          "ehos-governance",
+          "-o",
+          "json"
+        ])
         |> Jason.decode!()
 
       assert route["spec"]["tls"] == %{"passthrough" => true}
+
+      assert kubectl!([
+               "-n",
+               namespace(),
+               "get",
+               "ingressroutetcp,ingressroute,middleware",
+               "-o",
+               "name"
+             ])
+             |> String.trim() == ""
 
       ingresses = kubectl!(["get", "ingress", "-A", "-o", "json"]) |> Jason.decode!()
 

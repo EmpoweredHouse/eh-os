@@ -47,6 +47,9 @@ This page states both halves, and what would contain it, which is only an idea.
   ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); the cluster's DNS; and whatever
   the installation adds in `governance.egress.extraRules`, which the chart applies as given
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+  Only the ingress controller reaches its console's listeners, so no other pod can claim to be a
+  client it is not in the header that names each connection's client
+  ([#778](https://github.com/EmpoweredHouse/eh-os/issues/778)).
 
 ## What no interface returns
 
@@ -150,7 +153,10 @@ writes to OpenBao or adds to the logs.
   and on a server made from EHOS 0.15.0's modules on; a server made from an earlier release's
   runs k3s's until it is switched
   ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823)), and either still reads every
-  namespace ([#762](https://github.com/EmpoweredHouse/eh-os/issues/762)). That ingress
+  namespace ([#762](https://github.com/EmpoweredHouse/eh-os/issues/762)). EHOS's own network rule
+  for it already lets it reach, in EHOS's namespace, only the console's two listeners: not EHOS's
+  database, OpenBao or the log store
+  ([#846](https://github.com/EmpoweredHouse/eh-os/issues/846)). That ingress
   controller still sees every application's traffic, and [#631](https://github.com/EmpoweredHouse/eh-os/issues/631) and
   [#632](https://github.com/EmpoweredHouse/eh-os/issues/632) stay open
   ([D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).

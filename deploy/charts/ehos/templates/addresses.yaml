@@ -13,10 +13,9 @@ deployments.
 {{- $namespace := include "ehos.namespace" . -}}
 {{- $addresses := include "ehos.addressesNamespace" . -}}
 {{- $operator := include "ehos.name" (dict "context" . "component" "operator") -}}
-{{- /* The namespace the installer installs Traefik in, named, never a value: the chart's
-environments.ingressController.namespace may still be kube-system, which this policy must not
-match. */ -}}
-{{- $controller := "ehos-ingress" -}}
+{{- /* Never environments.ingressController.namespace, which may still be kube-system, which this
+policy must not match. */ -}}
+{{- $controller := include "ehos.ingressNamespace" . -}}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -135,7 +134,7 @@ spec:
          ((request.resource.group == 'cert-manager.io' &&
            request.resource.resource in ['certificates', 'certificaterequests']) ||
           (request.resource.group == '' && request.resource.resource == 'secrets'))) ||
-        (variables.addresses &&
+        (request.resource.resource != 'namespaces' &&
          variables.user == {{ printf "system:serviceaccount:%s:traefik" $controller | squote }} &&
          request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses' &&
          request.?subResource.orValue('') == 'status')

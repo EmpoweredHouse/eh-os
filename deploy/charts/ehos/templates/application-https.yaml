@@ -6,11 +6,12 @@ this route instead, which redirects it to the same address over HTTPS: a person 
 arrives. Its priority is the lowest, so any other route on port 80 for the same name wins, a
 cert-manager HTTP-01 solver's among them. The console's own name is not under its domain; the
 console redirects itself (`EhosWeb.Plugs.ForceSSL`). The HSTS middleware is named by every
-application Ingress, from its environment's namespace, which Traefik admits for an Ingress's
-annotation without `allowCrossNamespace` (tested on 3.7.8). Its max-age is the console's, a year.
+application Ingress, from ehos-addresses, which Traefik admits for an Ingress's annotation without
+`allowCrossNamespace` (tested on 3.7.8). Its max-age is the console's, a year. All three are in
+ehos-ingress, which Traefik reads (D-117, #846).
 */ -}}
 {{- if include "ehos.applicationHttpsOnly" . }}
-{{- $namespace := include "ehos.namespace" . -}}
+{{- $namespace := include "ehos.ingressNamespace" . -}}
 {{- $redirect := include "ehos.name" (dict "context" . "component" "application-redirect") -}}
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
