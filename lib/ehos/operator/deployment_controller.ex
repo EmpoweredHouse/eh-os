@@ -350,23 +350,16 @@ defmodule Ehos.Operator.DeploymentController do
     |> Enum.filter(&ours?(&1, workload))
     |> each(fn %{"metadata" => %{"name" => name}} ->
       case List.keyfind(addresses, name, 0) do
-        nil ->
-          :ok
-
-        {_host_label, _service, ingress} ->
-          with :ok <- certified(conn, ingress),
-               :ok <- certificate_removed(conn, "Ingress", namespace, name, "AddressNotMoved"),
-               do:
-                 deleted(
-                   conn,
-                   "networking.k8s.io/v1",
-                   "Ingress",
-                   namespace,
-                   name,
-                   "AddressNotMoved"
-                 )
+        nil -> :ok
+        {_host_label, _service, ingress} -> earlier_removed(conn, namespace, name, ingress)
       end
     end)
+  end
+
+  defp earlier_removed(conn, namespace, name, ingress) do
+    with :ok <- certified(conn, ingress),
+         :ok <- certificate_removed(conn, "Ingress", namespace, name, "AddressNotMoved"),
+         do: deleted(conn, "networking.k8s.io/v1", "Ingress", namespace, name, "AddressNotMoved")
   end
 
   # An address with no certificate cert-manager issues, because the installation asks for none or
@@ -868,8 +861,7 @@ defmodule Ehos.Operator.DeploymentController do
             {:error, "EnvironmentNotReady", "The namespace #{namespace} is being deleted."}
 
           true ->
-            with :ok <- pull_copy(conn, environment, namespace, settings),
-                 do: {:ok, existing["metadata"]["uid"]}
+            pulled(conn, environment, existing, settings)
         end
 
       {:error, :not_found} ->
@@ -903,6 +895,11 @@ defmodule Ehos.Operator.DeploymentController do
       {:error, reason} ->
         {:error, "EnvironmentNotReady", "EhosEnvironment #{environment}: #{describe(reason)}"}
     end
+  end
+
+  defp pulled(conn, environment, %{"metadata" => metadata}, settings) do
+    with :ok <- pull_copy(conn, environment, metadata["name"], settings),
+         do: {:ok, metadata["uid"]}
   end
 
   defp pull_copy(_conn, _environment, _namespace, %Environment{pull_credential: nil}), do: :ok
@@ -1780,13 +1777,15 @@ defmodule Ehos.Operator.DeploymentController do
     kinds = [{"networking.k8s.io/v1", "Ingress"}, {"v1", "Service"}]
 
     with {:ok, found} <- found(conn, kinds, namespace, name) do
-      if Enum.all?(found, &unowned_or_ours?(&1, workload)) do
-        with :ok <- each(found, &entry_object_removed(conn, namespace, name, &1)),
-             do: certificate_removed(conn, "Ingress", namespace, name, "NotRemoved")
-      else
-        :ok
-      end
+      if Enum.all?(found, &unowned_or_ours?(&1, workload)),
+        do: entry_objects_removed(conn, namespace, name, found),
+        else: :ok
     end
+  end
+
+  defp entry_objects_removed(conn, namespace, name, found) do
+    with :ok <- each(found, &entry_object_removed(conn, namespace, name, &1)),
+         do: certificate_removed(conn, "Ingress", namespace, name, "NotRemoved")
   end
 
   defp unowned_or_ours?({_api, _kind, object}, workload),

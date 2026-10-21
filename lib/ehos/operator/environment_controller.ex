@@ -279,8 +279,7 @@ defmodule Ehos.Operator.EnvironmentController do
             axn
 
           true ->
-            with :ok <- addresses_removed(axn, name, existing),
-                 do: delete_namespace(axn, namespace)
+            torn_down(axn, name, existing)
         end
 
       {:error, reason} ->
@@ -318,6 +317,11 @@ defmodule Ehos.Operator.EnvironmentController do
     end
   end
 
+  defp torn_down(axn, name, existing) do
+    with :ok <- addresses_removed(axn, name, existing),
+         do: delete_namespace(axn, existing["metadata"]["name"])
+  end
+
   # D-117: its deployments' removal took their addresses already; these are what any of them left.
   # Ingresses first, each taking its certificate with it, then Services. One that cannot be listed or
   # removed holds the namespace until the next reconciliation.
@@ -349,13 +353,23 @@ defmodule Ehos.Operator.EnvironmentController do
   defp removed_all(conn, api_version, kind, labels) do
     namespace = Workload.addresses_namespace()
 
-    with {:ok, objects} <- Kube.impl().list(conn, api_version, kind, namespace, labels) do
-      Enum.reduce_while(objects, :ok, fn %{"metadata" => %{"name" => object}}, :ok ->
-        case Kube.impl().delete(conn, api_version, kind, namespace, object) do
-          result when result in [:ok, {:error, :not_found}] -> {:cont, :ok}
-          {:error, reason} -> {:halt, {:error, reason}}
-        end
-      end)
+    with {:ok, objects} <- Kube.impl().list(conn, api_version, kind, namespace, labels),
+         do: each_removed(conn, api_version, kind, namespace, objects)
+  end
+
+  defp each_removed(conn, api_version, kind, namespace, objects) do
+    Enum.reduce_while(objects, :ok, fn %{"metadata" => %{"name" => object}}, :ok ->
+      case removed(conn, api_version, kind, namespace, object) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp removed(conn, api_version, kind, namespace, name) do
+    case Kube.impl().delete(conn, api_version, kind, namespace, name) do
+      result when result in [:ok, {:error, :not_found}] -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 
