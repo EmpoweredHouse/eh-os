@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-10-21
+
 ### Changed
 
 - **Breaking:** applications' addresses move to `ehos-addresses`, a namespace of their own apart
