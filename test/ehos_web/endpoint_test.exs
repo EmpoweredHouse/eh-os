@@ -61,6 +61,23 @@ defmodule EhosWeb.EndpointTest do
       assert get_resp_header(conn, "location") == ["https://#{Endpoint.host()}/people/log-in"]
     end
 
+    @tag evidence: "#794"
+    test "tells the browser not to sniff any answer: an API's, an error's, a static file's" do
+      for path <- [
+            "/api/v1/environments/staging/landscape",
+            "/api/v1/no-such-route",
+            "/api/v1",
+            "/api/environments/staging",
+            "/.well-known/jwks.json",
+            "/robots.txt",
+            "/people/log-in"
+          ] do
+        conn = get(build_conn(), path)
+
+        assert get_resp_header(conn, "x-content-type-options") == ["nosniff"], path
+      end
+    end
+
     test "serves the session cookie with the options session_options/0 gives" do
       conn = get(build_conn(), "/people/log-in")
 
