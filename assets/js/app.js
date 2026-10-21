@@ -25,9 +25,37 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/ehos"
 // D-86: the design system's components' hooks, such as the role picker's keyboard.
 import {hooks as designHooks} from "phoenix-colocated/ehos_design"
-// D-123: the graph canvas's hook, from eh_os_contract_graph: its layout, pan, zoom and panels.
-import {EhOsContractGraph} from "../../deps/eh_os_contract_graph/packages/eh_os_contract_graph/priv/static/eh_os_contract_graph.esm.js"
 import topbar from "../vendor/topbar"
+
+// D-123, #799: the graph canvas's hook, from eh_os_contract_graph: its layout, pan, zoom and
+// panels. Its code is imported on the first mount of a canvas, into a chunk of its own, so a page
+// that draws nothing never fetches it. Each of LiveView's callbacks runs the hook's once that code
+// is there, and the hook's other functions, which its callbacks call on `this`, are put on it then,
+// never over what LiveView gives a hook. A chunk that cannot be fetched, as when a deployment
+// replaced it meanwhile, is said in the browser's console, and the canvas stays as the server drew it.
+const graphHook = () =>
+  import("../../deps/eh_os_contract_graph/packages/eh_os_contract_graph/priv/static/eh_os_contract_graph.esm.js")
+    .then(module => module.EhOsContractGraph)
+    .catch(error => {
+      console.error("The graph canvas's code could not be loaded; reload the page.", error)
+      return {}
+    })
+
+const callbacks = ["mounted", "beforeUpdate", "updated", "destroyed", "disconnected", "reconnected"]
+
+const EhOsContractGraph = Object.fromEntries(callbacks.map(name => [name, function () {
+  if (name === "mounted") {
+    this._ehosGraph = graphHook().then(hook => {
+      for (const [key, value] of Object.entries(hook)) {
+        if (callbacks.includes(key)) continue
+        if (key in this) console.error(`The graph canvas's hook would replace ${key}; it is left out.`)
+        else this[key] = value
+      }
+      return hook
+    })
+  }
+  this._ehosGraph?.then(hook => hook[name]?.call(this))
+}]))
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {

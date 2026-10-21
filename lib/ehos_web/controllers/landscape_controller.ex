@@ -44,7 +44,7 @@ defmodule EhosWeb.LandscapeController do
         json(conn, %{
           environment: environment.name,
           landscape: landscape.landscape,
-          beside: Map.delete(landscape, :landscape)
+          beside: Map.drop(landscape, [:landscape, :drawn])
         })
     end
   end
