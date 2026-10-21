@@ -380,8 +380,8 @@ defmodule EhosWeb.ApplicationLive do
         explained="in-force-explained"
       >
         <:description>
-          The deployment of {@application.name} in force in {@environment.name}: what runs there,
-          or is being started, as its state says.
+          The deployment of {@application.name} in force in {@environment.name}, if any: what runs
+          there, or is being started, and its state.
           <%= if @environment.type == :production do %>
             <%!-- D-105: production is reached only by promoting a candidate. --%>
             A new image reaches it only by promotion: deployed to an ephemeral environment first,
