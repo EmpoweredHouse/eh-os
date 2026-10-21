@@ -1,8 +1,8 @@
 # Granting a role through an application
 
 A person whose role may grant another, by a rule in their application's contract, grants it from
-the application's own page: an accountant in TaxVision invites a client's representative with
-`taxvision.client`
+the application's own page: an accountant in an accounting office's application invites a client's
+representative with `office.client`
 ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)).
 The person decides and EHOS checks: the application's workload presents the person's own
 credential, exchanged for one addressed to EHOS, and the application holds no authority of its
@@ -94,7 +94,7 @@ the person who granted, or, bound already, left as it is:
 
 ```json
 {"person": {"id": "…", "email": "…", "state": "invited"},
- "role_binding": {"id": "…", "role": "taxvision.client", "bound": "now"},
+ "role_binding": {"id": "…", "role": "office.client", "bound": "now"},
  "delivery": "mailed"}
 ```
 

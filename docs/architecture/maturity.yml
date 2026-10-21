@@ -177,7 +177,7 @@ concepts:
     area: authority
     title: Who can act
     badge: built
-    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-114]
+    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114]
     stages: [4, 11]
     gaps: [G-3, G-13]
   roles-and-capabilities:
@@ -208,7 +208,7 @@ concepts:
     area: authority
     title: Where a permission stops something
     badge: built
-    records: [D-31, D-39, D-43, D-46, D-49, D-50, D-55, D-94, D-99, D-102, D-104]
+    records: [D-31, D-39, D-43, D-46, D-49, D-50, D-55, D-94, D-99, D-102, D-104, D-112]
     stages: [4, 5, 15]
     gaps: [G-1, G-20, G-21, G-23]
 

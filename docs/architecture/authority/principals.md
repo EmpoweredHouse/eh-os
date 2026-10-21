@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-11.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-07](../../ADR.md#d-07), [D-35](../../adr/0035-people-join-by-invitation.md), [D-37](../../adr/0037-principals-share-one-key.md), [D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-109](../../adr/0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md), [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)
+**Records:** [D-07](../../ADR.md#d-07), [D-35](../../adr/0035-people-join-by-invitation.md), [D-37](../../adr/0037-principals-share-one-key.md), [D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-109](../../adr/0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md), [D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)
 
 **Known gaps:** [G-3](../../ADR.md#g-3), [G-13](../../ADR.md#g-13)
 
@@ -20,9 +20,9 @@ removed. A principal's kind never changes, and no principal another row refers t
 
 | Kind | Who it is | How it comes to exist | What it may do |
 | --- | --- | --- | --- |
-| **Person** | A human known by an email address | Invited by someone who manages people, by the installation administrator from the server, or through an application by a person whose role's rule lets them give a role there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | What their role bindings grant, while they are not disabled |
+| **Person** | A human known by an email address | Invited by someone who manages people, by the installation administrator from the server, or through an application by a person whose grant rule lets them give a role there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | What their role bindings grant, while they are not disabled |
 | **Agent** | A principal a person owns | Made by its owner, any person signed in | What its own role bindings grant, never beyond what its owner holds at that moment |
-| **Workload principal** | One application in one environment, acting as itself | Made by EHOS with the first deployment in that environment that asks to read the people directory, or at the first exchange of a signed-in person's credential there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | Read the people directory, while a people agreement stands; carry a person's grant, which is theirs and never its own; it can be bound no role |
+| **Workload principal** | One application in one environment, acting as itself | Made by EHOS with the first deployment in that environment that asks to read the people directory, or at the application's first request to exchange a signed-in person's credential there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | Read the people directory, while a people agreement stands; present a signed-in person's credential, exchanged, for that person to give a role their grant rule allows, which is their act and never its own; it can be bound no role |
 | **Deployment identity** | An application's pipeline in one GitHub repository; an application may trust several | Made with a trust in that repository | Deploy that application to its ephemeral environments, for the person who started the run; it can be bound no role |
 
 A person signs in, to the console, to `ehosctl` and to applications, through EHOS
@@ -34,7 +34,9 @@ key or a token of their own ([credentials and keys](credentials-and-keys.md)).
 Nobody joins EHOS by signing up ([D-35](../../adr/0035-people-join-by-invitation.md)). A person
 exists because someone invited them: anyone who manages people, in the console or through the API,
 or the installation administrator, with a command run on the server ([D-37](../../adr/0037-principals-share-one-key.md)). While nobody administers the whole platform, the first person invited from
-the server becomes it.
+the server becomes it. A person may also be brought in through an application, by someone whose
+grant rule there lets them give a role ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS invites them with that role alone, and their
+sign-in link goes only by mail, never through the application.
 
 The command on the server is not checked against anyone's role bindings ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). It works
 at any time and for anyone not disabled: for a person who has already joined, it prints a link that
@@ -77,7 +79,9 @@ A **workload principal** is one application in one environment acting for nobody
 ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)). It is the one principal whose authority does not come from role bindings: no role
 can be bound to it. What it may do is read the people directory, and only while a person who
 manages people agrees, as the [people directory](people-directory.md) describes. It cannot be
-disabled; its people agreement is withdrawn instead.
+disabled; its people agreement is withdrawn instead. It also carries, for a minute, the credential
+of a person signed in to it, exchanged so that the person may give a role their grant rule allows
+([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS checks the person's own bindings and the rule, and what is granted is theirs.
 
 ## A pipeline that deploys
 
@@ -111,7 +115,9 @@ use one yet.
 
 When one principal acts for another, a person through an application that calls a second one for
 example, nothing says how that is authorised nor that the record names both
-([G-3](../../ADR.md#g-3)). The deployment identity is the one case decided, for deploying only.
+([G-3](../../ADR.md#g-3)). Two cases are decided: the deployment identity, for deploying only, and
+a person granting through their application ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)), for giving a role their grant rule allows, each
+recorded with both names.
 
 Nor does anything say how EHOS or an application proves who it is to a system the company already
 runs outside the installation: every principal and credential here governs a call coming in
