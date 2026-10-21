@@ -317,7 +317,7 @@ defmodule Ehos.Promotions do
          replace
        ) do
     case Deployments.refusals(environment, application, parsed) do
-      [] -> decide_request(scope, entry, it, replace)
+      [] -> scope |> decide_request(entry, it, replace) |> told()
       refusals -> would_be_refused(scope, entry, refusals)
     end
   end
@@ -530,7 +530,7 @@ defmodule Ehos.Promotions do
       case decided do
         {:ok, {approved, deployment}} ->
           {_result, deployment} = moved(Deployments.realise_promoted(deployment))
-          {:ok, %{approved | deployment: deployment}}
+          told({:ok, %{approved | deployment: deployment}})
 
         # Nobody decided it: the candidate went, so the governance plane withdraws it.
         {:error, :candidate_gone} ->
@@ -642,6 +642,7 @@ defmodule Ehos.Promotions do
       Audit.decide(scope, "promotion.refuse", entry(promotion, @approve), fn ->
         refused(scope, promotion, reason)
       end)
+      |> told()
     end
   end
 
@@ -666,6 +667,7 @@ defmodule Ehos.Promotions do
       Audit.decide(scope, "promotion.withdraw", entry(promotion, @deploy), fn ->
         withdrawn(scope, promotion)
       end)
+      |> told()
     end
   end
 
@@ -730,6 +732,32 @@ defmodule Ehos.Promotions do
 
     withdrawn
   end
+
+  @doc """
+  Subscribes the caller to the decisions on the promotions of the application `application_id`:
+  each request, approval, refusal and withdrawal a person makes arrives, once it has committed, as
+  `{Ehos.Promotions, :decided, promotion}` (#805). A withdrawal because its candidate went is not
+  sent: the candidate's move that withdrew it is (`Ehos.Deployments.subscribe/1`).
+  """
+  @spec subscribe(Ecto.UUID.t()) :: :ok | {:error, term()}
+  def subscribe(application_id) when is_binary(application_id),
+    do: Phoenix.PubSub.subscribe(Ehos.PubSub, topic(application_id))
+
+  defp topic(application_id), do: "promotions:application:#{application_id}"
+
+  # A decision that committed is told to whoever follows the application's promotions.
+  defp told({:ok, %Promotion{} = promotion} = decided) do
+    :ok =
+      Phoenix.PubSub.broadcast(
+        Ehos.PubSub,
+        topic(promotion.application_id),
+        {__MODULE__, :decided, promotion}
+      )
+
+    decided
+  end
+
+  defp told(refused), do: refused
 
   # A move made only from `requested`, so of two decisions one moves it, and the other is refused.
   defp decided(promotion, state, set) do

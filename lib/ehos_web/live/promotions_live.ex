@@ -627,11 +627,15 @@ defmodule EhosWeb.PromotionsLive do
   @impl true
   def mount(_params, _session, socket) do
     # #805: every move of the application's deployments, its candidates' and production's, as the
-    # application's page follows its open tab (D-65).
+    # application's page follows its open tab (D-65), and every decision on its promotions.
     :ok =
-      if connected?(socket),
-        do: Deployments.subscribe({:application, socket.assigns.application.id}),
-        else: :ok
+      if connected?(socket) do
+        id = socket.assigns.application.id
+        :ok = Deployments.subscribe({:application, id})
+        Promotions.subscribe(id)
+      else
+        :ok
+      end
 
     {:ok,
      socket
@@ -863,12 +867,35 @@ defmodule EhosWeb.PromotionsLive do
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
-  # #805: a deployment of the application moved, by the poller or a decision: the list is read
-  # again, its way to production with it. A promotion's page shows no deployment's state.
-  def handle_info({Deployments, :moved, _deployment}, %{assigns: %{live_action: :index}} = socket),
-    do: {:noreply, load(socket)}
+  # #805: a deployment of the application moved, by the poller or a decision, or someone decided on
+  # one of its promotions. The list is read again, its way to production with it; a promotion's
+  # page, which shows no deployment's state, reads its review again on a decision.
+  def handle_info({module, _what, _it}, %{assigns: %{live_action: :index}} = socket)
+      when module in [Deployments, Promotions],
+      do: {:noreply, load(socket)}
 
-  def handle_info({Deployments, :moved, _deployment}, socket), do: {:noreply, socket}
+  def handle_info({Promotions, :decided, _promotion}, %{assigns: %{review: %{} = open}} = socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+    id = open.promotion.id
+
+    case Promotions.review(scope, id, application.id) do
+      # A refusal's form open on a promotion that no longer waits closes with its address (#711).
+      {:ok, review} ->
+        refusing? = socket.assigns.refusing? and refusable?(review)
+
+        {:noreply,
+         socket
+         |> left_refusal(id, refusing?)
+         |> assign(review: review, four_eyes: review.four_eyes, refusing?: refusing?)}
+
+      # What can no longer be read says so on the next decision, or reading of its address.
+      {:error, _reason} ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_info({module, _what, _it}, socket) when module in [Deployments, Promotions],
+    do: {:noreply, socket}
 
   # What was written, kept to be shortened: text only, and not past a few times what a reason may
   # be, which only a crafted request sends.

@@ -77,4 +77,11 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
     assert has_element?(view, "#promotion-review")
     assert has_element?(view, "#four-eyes-off")
   end
+
+  test "the list says four eyes is off, from its overview", c do
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(c.administrator) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#four-eyes-off")
+  end
 end

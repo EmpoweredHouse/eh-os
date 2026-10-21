@@ -9,10 +9,12 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
-### Changed
+### Fixed
 
-- An application's promotions page follows its deployments while it is open: the way to production
-  marks a version in production once its deployment there is active, without a reload (#805).
+- An application's promotions page follows its deployments and the decisions on its promotions
+  while it is open: the way to production marks a version in production once its deployment there
+  is active, and a promotion someone else asks for, approves, refuses or withdraws shows on the
+  list and on its own page, without a reload (#805).
 
 ## [0.14.0] - 2026-10-21
 

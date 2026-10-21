@@ -374,25 +374,23 @@ defmodule EhosWeb.PromotionsLiveTest do
   # The cluster reports `deployment` available on its own image, and the poller compares it.
   defp activated(deployment) do
     deployment = Repo.reload!(deployment)
-    object = deployment.object || "probe"
-    spec = deployment.spec || %{}
-
-    Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id),
-      set: [state: :activating, object: object, spec: spec]
-    )
 
     _moved =
       Deployments.reconcile(
         %{
-          object => %{
-            "metadata" => %{"name" => object, "generation" => 1},
-            "spec" => spec,
+          deployment.object => %{
+            "metadata" => %{"name" => deployment.object, "generation" => 1},
+            "spec" => deployment.spec,
             "status" => %{
               "deployment" => deployment.id,
               "image" => deployment.image_digest,
               "conditions" => [
                 %{"type" => "Available", "status" => "True", "reason" => "Available"},
-                %{"type" => "Progressing", "status" => "True", "reason" => "NewReplicaSetAvailable"}
+                %{
+                  "type" => "Progressing",
+                  "status" => "True",
+                  "reason" => "NewReplicaSetAvailable"
+                }
               ]
             }
           }
@@ -932,7 +930,10 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     {:ok, _} = Ehos.Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
 
-    assert view |> element("#approve") |> render_click() =~ "already decided"
+    # The page drops Approve once it hears of the withdrawal (#805); a click sent before it did
+    # is refused all the same.
+    refute has_element?(view, "#approve")
+    assert render_click(view, "approve", %{"id" => promotion.id}) =~ "already decided"
     refute has_element?(view, "#withdraw")
   end
 
@@ -1094,6 +1095,40 @@ defmodule EhosWeb.PromotionsLiveTest do
            )
 
     assert has_element?(view, "#promotion-review", "Why it was withdrawn")
+  end
+
+  # #805: decisions made elsewhere reach an open list and an open promotion's page.
+  test "the list shows a promotion someone else asks for while it is open", c do
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#no-promotions")
+
+    {:ok, promotion} =
+      Promotions.request(
+        Scope.for_person(c.developer),
+        "ledger",
+        c.candidate.id,
+        c.production.name
+      )
+
+    assert has_element?(view, "#promotion-#{promotion.id}")
+    assert at?(view, c, "requested")
+  end
+
+  test "a promotion's page shows its withdrawal by someone else, and closes the refusal's form",
+       c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion, refuse: true)
+    assert has_element?(view, "#refuse-form")
+    # Four eyes holds in this suite, so its notice is not shown (#765).
+    refute has_element?(view, "#four-eyes-off")
+
+    {:ok, _withdrawn} = Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
+
+    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    refute has_element?(view, "#refuse-form")
+    assert has_element?(view, "#review-reason[data-state=withdrawn]")
   end
 
   # #765: asked from a promotion's page, a request refused as already asked is shown on the list,
