@@ -9,12 +9,14 @@ defmodule EhosWeb.PersonLive.Login do
   @impl true
   def render(assigns) do
     ~H"""
-    <%!-- Someone signing in to an application gets the page a visitor does: they came to use that
-    application, not the console, and may not be anyone the console's navigation is for. --%>
+    <%!-- #832: the log-in page is the page a visitor gets, whoever the browser is signed in as:
+    whoever logs in here may be someone else, or have come to use an application, not the console.
+    Only the re-authentication a console page asks for keeps the console around it. --%>
     <Layouts.app
       flash={@flash}
-      current_scope={if(@application, do: nil, else: @current_scope)}
-      navigation={if(@application, do: [], else: @navigation)}
+      current_scope={if(@reauthenticate, do: @current_scope)}
+      navigation={if(@reauthenticate, do: @navigation, else: [])}
+      log_in={false}
     >
       <div class="mx-auto max-w-sm space-y-4">
         <div class="text-center">
@@ -23,6 +25,18 @@ defmodule EhosWeb.PersonLive.Login do
             <:subtitle>
               <%!-- D-35: people join by invitation, so there is no sign-up link. --%>
               <%= cond do %>
+                <% @link_refused -> %>
+                  <%!-- #832: whose link it was is not said: a spent link's token is gone, and
+                  the address is not for whoever holds the link to learn. --%>
+                  <span id="link-refused">
+                    This sign-in link cannot be used: it has been used already, has expired, or is
+                    not valid. Each link works once, for {@link_minutes} minutes.
+                    <%!-- D-36: an installation without mail promises no link. --%>
+                    {if(@mail,
+                      do: "Enter your email to get a new one.",
+                      else: "Ask an administrator for a new one."
+                    )}
+                  </span>
                 <% @application && @current_scope && @why == "again" -> %>
                   <%!-- D-66: a sign-in past its limit, or older than the application asks. --%>
                   <span id="sign-in-again">
@@ -36,9 +50,14 @@ defmodule EhosWeb.PersonLive.Login do
                   <span id="sign-in-to-application">
                     Sign in to continue to {@application}. EHOS accounts are created by invitation.
                   </span>
-                <% @current_scope -> %>
+                <% @reauthenticate -> %>
                   <span id="reauthenticate">
                     You need to reauthenticate to perform sensitive actions on your account.
+                  </span>
+                <% @current_scope -> %>
+                  <span id="signed-in-as">
+                    You are signed in as {@current_scope.person.email}. Logging in as someone else
+                    signs you out.
                   </span>
                 <% true -> %>
                   EHOS accounts are created by invitation.
@@ -97,7 +116,7 @@ defmodule EhosWeb.PersonLive.Login do
           phx-submit="submit_magic"
         >
           <.input
-            readonly={!!@current_scope}
+            readonly={@own_email}
             field={f[:email]}
             type="email"
             label="Email"
@@ -121,8 +140,10 @@ defmodule EhosWeb.PersonLive.Login do
           phx-submit="submit_password"
           phx-trigger-action={@trigger_submit}
         >
+          <%!-- A wrong password brings the person back here, not to the log-in page. --%>
+          <input :if={@reauthenticate} type="hidden" name="from" value="reauthenticate" />
           <.input
-            readonly={!!@current_scope}
+            readonly={@own_email}
             field={f[:email]}
             type="email"
             label="Email"
@@ -146,11 +167,16 @@ defmodule EhosWeb.PersonLive.Login do
         </.form>
 
         <%!-- The bare page has no account menu: someone else's sign-in is left here instead. --%>
-        <p :if={@application && @current_scope} class="text-center text-sm text-fg-secondary">
+        <p :if={@current_scope && !@reauthenticate} class="text-center text-sm text-fg-secondary">
           Not {@current_scope.person.email}?
           <.link
             id="log-out"
-            href={~p"/people/log-out?continue=sign-in"}
+            href={
+              if(@application,
+                do: ~p"/people/log-out?continue=sign-in",
+                else: ~p"/people/log-out"
+              )
+            }
             method="delete"
             class="underline"
           >
@@ -163,24 +189,47 @@ defmodule EhosWeb.PersonLive.Login do
   end
 
   @impl true
-  def mount(_params, session, socket) do
-    email =
-      Phoenix.Flash.get(socket.assigns.flash, :email) ||
-        get_in(socket.assigns, [:current_scope, Access.key(:person), Access.key(:email)])
+  # Nobody to re-authenticate: whoever comes here logs in.
+  def mount(
+        _params,
+        _session,
+        %{assigns: %{live_action: :reauthenticate, current_scope: nil}} = socket
+      ),
+      do: {:ok, push_navigate(socket, to: ~p"/people/log-in")}
 
-    form = to_form(%{"email" => email}, as: "person")
-
+  def mount(params, session, socket) do
+    scope = socket.assigns.current_scope
+    link_refused = params["link"] == "refused"
     pending = SignInController.pending_sign_in(session["person_return_to"], session["sign_in"])
+    # A log-in made here returns to the sign-in in progress, whatever sent the person here: the
+    # page is that sign-in's.
+    reauthenticate = socket.assigns.live_action == :reauthenticate and is_nil(pending)
+    own_email = own_email?(scope, reauthenticate, link_refused, pending)
+
+    email =
+      Phoenix.Flash.get(socket.assigns.flash, :email) || if(own_email, do: scope.person.email)
 
     {:ok,
      assign(socket,
-       form: form,
+       form: to_form(%{"email" => email}, as: "person"),
        trigger_submit: false,
+       reauthenticate: reauthenticate,
+       own_email: own_email,
+       link_refused: link_refused,
+       link_minutes: Accounts.magic_link_validity_in_minutes(),
+       mail: Mailer.enabled?(),
        application: pending && application(pending.client_id),
        why: pending && pending.why,
        terminal_port: pending && terminal_port(pending.client_id, session["person_return_to"])
      )}
   end
+
+  # #832: the address is the signed-in person's only where it is they who must log in again: for
+  # the console's sensitive actions, or for the sign-in in progress (#179, D-89). Anywhere else,
+  # whoever logs in may be someone else, as whoever opened a refused link likely is.
+  defp own_email?(nil, _reauthenticate, _link_refused, _pending), do: false
+  defp own_email?(_scope, _reauthenticate, true, _pending), do: false
+  defp own_email?(_scope, reauthenticate, false, pending), do: reauthenticate or !!pending
 
   # D-89: the local port the terminal's request returns to, from the request the log-in returns to.
   defp terminal_port("ehosctl", "/oauth/authorize/continue?" <> query) do
@@ -228,11 +277,14 @@ defmodule EhosWeb.PersonLive.Login do
       {:noreply,
        socket
        |> put_flash(:info, info)
-       |> push_navigate(to: ~p"/people/log-in")}
+       |> push_navigate(to: here(socket))}
     else
       {:noreply, put_flash(socket, :error, no_mail_message())}
     end
   end
+
+  defp here(%{assigns: %{reauthenticate: true}}), do: ~p"/people/reauthenticate"
+  defp here(_socket), do: ~p"/people/log-in"
 
   defp no_mail_message,
     do: "This installation does not send email. Ask an administrator for a sign-in link."

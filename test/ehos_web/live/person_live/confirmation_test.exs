@@ -63,11 +63,11 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       # log out, new conn
       conn = build_conn()
 
-      {:ok, _lv, html} =
+      {:ok, lv, _html} =
         live(conn, ~p"/people/log-in/#{token}")
-        |> follow_redirect(conn, ~p"/people/log-in")
+        |> follow_redirect(conn, ~p"/people/log-in?link=refused")
 
-      assert html =~ "Magic link is invalid or it has expired"
+      assert has_element?(lv, "#link-refused")
     end
 
     test "logs confirmed person in without changing confirmed_at", %{
@@ -91,19 +91,80 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       # log out, new conn
       conn = build_conn()
 
-      {:ok, _lv, html} =
+      {:ok, lv, _html} =
         live(conn, ~p"/people/log-in/#{token}")
-        |> follow_redirect(conn, ~p"/people/log-in")
+        |> follow_redirect(conn, ~p"/people/log-in?link=refused")
 
-      assert html =~ "Magic link is invalid or it has expired"
+      assert has_element?(lv, "#link-refused")
     end
 
     test "raises error for invalid token", %{conn: conn} do
-      {:ok, _lv, html} =
+      {:ok, lv, _html} =
         live(conn, ~p"/people/log-in/invalid-token")
-        |> follow_redirect(conn, ~p"/people/log-in")
+        |> follow_redirect(conn, ~p"/people/log-in?link=refused")
 
-      assert html =~ "Magic link is invalid or it has expired"
+      assert has_element?(lv, "#link-refused")
+    end
+  end
+
+  # #832: a link opened in a browser signed in as someone else.
+  describe "a link for someone else than whoever is signed in" do
+    setup %{conn: conn, confirmed_person: other} do
+      signed_in = person_fixture()
+      conn = log_in_person(conn, signed_in)
+      %{conn: conn, signed_in: signed_in, other: other}
+    end
+
+    test "is bare, says who will be signed out, and is not spent by opening it", %{
+      conn: conn,
+      signed_in: signed_in,
+      other: other
+    } do
+      {token, _hashed} = generate_person_magic_link_token(other)
+
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
+
+      refute has_element?(lv, "#sidebar")
+      refute has_element?(lv, "#log-in")
+      assert lv |> element("#signs-out") |> render() =~ signed_in.email
+      assert has_element?(lv, ~s(#login_form button[name="person[remember_me]"]))
+      assert Accounts.get_person_by_magic_link_token(token).id == other.id
+    end
+
+    test "logs the other person in and says whoever was signed in was signed out", %{
+      conn: conn,
+      signed_in: signed_in,
+      other: other
+    } do
+      previous = get_session(conn, :person_token)
+      {token, _hashed} = generate_person_magic_link_token(other)
+
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
+      form = form(lv, "#login_form", %{"person" => %{"token" => token}})
+      render_submit(form)
+      conn = follow_trigger_action(form, conn)
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) ==
+               "Welcome back! You are logged in as #{other.email}; #{signed_in.email} was signed out."
+
+      assert redirected_to(conn) == ~p"/"
+
+      assert {person, _at} =
+               Accounts.get_person_by_session_token(get_session(conn, :person_token))
+
+      assert person.id == other.id
+      refute Accounts.get_person_by_session_token(previous)
+    end
+
+    test "says nothing of a sign-out when the link is the signed-in person's own", %{
+      conn: conn,
+      signed_in: signed_in
+    } do
+      {token, _hashed} = generate_person_magic_link_token(signed_in)
+
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
+
+      refute has_element?(lv, "#signs-out")
     end
   end
 end

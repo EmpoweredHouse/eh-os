@@ -109,7 +109,7 @@ defmodule EhosWeb.SignInAuditTest do
        %{conn: conn} do
     for token <- ["!!!", %{"x" => "1"}] do
       conn = post(conn, ~p"/people/log-in", %{"person" => %{"token" => token}})
-      assert redirected_to(conn) == ~p"/people/log-in"
+      assert redirected_to(conn) == ~p"/people/log-in?link=refused"
     end
 
     assert [_, _] = rows = sign_ins()
@@ -124,7 +124,7 @@ defmodule EhosWeb.SignInAuditTest do
     {token, _hashed} = generate_person_magic_link_token(person)
     post(conn, ~p"/people/log-in", %{"person" => %{"token" => token}})
 
-    assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
+    assert {:error, {:live_redirect, %{to: "/people/log-in?link=refused"}}} =
              live(build_conn(), ~p"/people/log-in/#{token}")
 
     assert [%Event{outcome: :allowed}, %Event{outcome: :refused} = refused] =
@@ -158,6 +158,17 @@ defmodule EhosWeb.SignInAuditTest do
 
       assert [%Event{outcome: :allowed, actor_id: nil, subject_id: subject}] = link_requests()
       assert subject == person.id
+    end
+
+    # D-39: the actor is whoever is signed in, whatever address they ask a link for (#832).
+    test "asked for another address with someone signed in, names them", %{conn: conn} do
+      person = person_fixture()
+      signed_in = person_fixture()
+
+      conn |> log_in_person(signed_in) |> ask_for_link(person.email)
+
+      assert [%Event{outcome: :allowed, actor_id: actor, subject_id: subject}] = link_requests()
+      assert {actor, subject} == {signed_in.id, person.id}
     end
 
     test "is refused for a disabled person, naming them", %{conn: conn} do

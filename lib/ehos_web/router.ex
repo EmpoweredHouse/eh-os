@@ -419,7 +419,7 @@ defmodule EhosWeb.Router do
   scope "/", EhosWeb do
     pipe_through [:browser]
 
-    # EhosWeb.Navigation: someone signed in who is asked to log in again keeps their sidebar.
+    # EhosWeb.Navigation: someone a console page asks to log in again keeps their sidebar (#832).
     live_session :current_person,
       on_mount: [
         EhosWeb.StorableText,
@@ -427,6 +427,7 @@ defmodule EhosWeb.Router do
         EhosWeb.Navigation
       ] do
       live "/people/log-in", PersonLive.Login, :new
+      live "/people/reauthenticate", PersonLive.Login, :reauthenticate
       live "/people/log-in/:token", PersonLive.Confirmation, :new
     end
 

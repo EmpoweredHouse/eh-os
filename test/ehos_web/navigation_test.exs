@@ -160,11 +160,20 @@ defmodule EhosWeb.NavigationTest do
   end
 
   @tag evidence: "D-42"
-  test "someone signed in who is asked to log in again keeps their navigation", %{conn: conn} do
-    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/people/log-in")
+  test "someone a console page asks to re-authenticate keeps their navigation", %{conn: conn} do
+    {:ok, view, _html} =
+      conn |> log_in_person(person_fixture()) |> live(~p"/people/reauthenticate")
 
     assert has_element?(view, "#nav-my-roles")
     assert has_element?(view, "#nav-credentials")
+  end
+
+  # #832: whoever logs in may be someone else than whoever the browser is signed in as.
+  test "someone signed in is shown no navigation on the log-in page", %{conn: conn} do
+    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/people/log-in")
+
+    refute has_element?(view, "#navigation")
+    refute has_element?(view, "#sidebar")
   end
 
   test "someone signed out is shown no navigation on the log-in page", %{conn: conn} do

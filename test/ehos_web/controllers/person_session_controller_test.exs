@@ -122,10 +122,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
           "person" => %{"token" => "invalid"}
         })
 
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
-               "The link is invalid or it has expired."
-
-      assert redirected_to(conn) == ~p"/people/log-in"
+      assert redirected_to(conn) == ~p"/people/log-in?link=refused"
     end
   end
 

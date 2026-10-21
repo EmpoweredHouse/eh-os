@@ -24,15 +24,14 @@ defmodule EhosWeb.PersonSessionController do
         _ = signed_in!(person, "magic_link")
 
         conn
-        |> put_flash(:info, info)
+        |> put_flash(:info, switched(conn, person, info))
         |> PersonAuth.log_in_person(person, person_params)
 
       _ ->
         _ = PersonAuth.refused_link(token)
 
-        conn
-        |> put_flash(:error, "The link is invalid or it has expired.")
-        |> redirect(to: ~p"/people/log-in")
+        # #832: the log-in page says the link was refused, and offers a new one.
+        redirect(conn, to: ~p"/people/log-in?link=refused")
     end
   end
 
@@ -48,7 +47,7 @@ defmodule EhosWeb.PersonSessionController do
 
       # D-89: only a password typed on EHOS's page, which names the client, counts for the terminal.
       conn
-      |> put_flash(:info, info)
+      |> put_flash(:info, switched(conn, person, info))
       |> PersonAuth.log_in_person(person, person_params, password: true)
     else
       _ = refused_password(email)
@@ -57,7 +56,7 @@ defmodule EhosWeb.PersonSessionController do
       conn
       |> put_flash(:error, "Invalid email or password")
       |> put_flash(:email, String.slice(email, 0, 160))
-      |> redirect(to: ~p"/people/log-in")
+      |> redirect(to: log_in_path(conn))
     end
   end
 
@@ -72,8 +71,15 @@ defmodule EhosWeb.PersonSessionController do
 
     conn
     |> put_flash(:error, "Invalid email or password")
-    |> redirect(to: ~p"/people/log-in")
+    |> redirect(to: log_in_path(conn))
   end
+
+  # #832: a password refused on the re-authentication page asks for it there again.
+  # Someone whose session ended meanwhile has nothing to re-authenticate, and logs in.
+  defp log_in_path(%{params: %{"from" => "reauthenticate"}, assigns: %{current_scope: %Scope{}}}),
+    do: ~p"/people/reauthenticate"
+
+  defp log_in_path(_conn), do: ~p"/people/log-in"
 
   def update_password(conn, %{"person" => person_params}) do
     scope = conn.assigns.current_scope
@@ -143,6 +149,17 @@ defmodule EhosWeb.PersonSessionController do
         else: conn
 
     redirect(conn, to: ~p"/")
+  end
+
+  # #832: a log-in as someone else than the browser was signed in as has signed them out; it says so.
+  defp switched(conn, person, info) do
+    case PersonAuth.replaced_person(conn.assigns.current_scope, person) do
+      nil ->
+        info
+
+      replaced ->
+        "#{info} You are logged in as #{person.email}; #{replaced.email} was signed out."
+    end
   end
 
   # D-39: the row is written before the session exists, so there is no session without one.

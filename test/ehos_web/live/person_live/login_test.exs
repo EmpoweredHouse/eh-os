@@ -95,7 +95,7 @@ defmodule EhosWeb.PersonLive.LoginTest do
     end
 
     test "shows login page with email filled in", %{conn: conn, person: person} do
-      {:ok, _lv, html} = live(conn, ~p"/people/log-in")
+      {:ok, _lv, html} = live(conn, ~p"/people/reauthenticate")
 
       assert html =~ "You need to reauthenticate"
       refute html =~ "Register"
@@ -237,8 +237,8 @@ defmodule EhosWeb.PersonLive.LoginTest do
       conn = conn |> log_in_person(person_fixture()) |> signing_in("again", ago: 31 * 60)
       {:ok, lv, _html} = live(conn, ~p"/people/log-in")
 
-      assert has_element?(lv, "#reauthenticate")
-      assert has_element?(lv, "#sidebar")
+      assert has_element?(lv, "#signed-in-as")
+      refute has_element?(lv, "#sign-in-again")
     end
 
     test "a return path whose client is not the one the sign-in names is not named",
@@ -247,7 +247,7 @@ defmodule EhosWeb.PersonLive.LoginTest do
       conn = conn |> log_in_person(person_fixture()) |> signing_in("again", return_to: return_to)
       {:ok, lv, _html} = live(conn, ~p"/people/log-in")
 
-      assert has_element?(lv, "#reauthenticate")
+      assert has_element?(lv, "#signed-in-as")
     end
 
     test "re-authenticating for the console keeps its navigation and its reason", %{conn: conn} do
@@ -256,11 +256,118 @@ defmodule EhosWeb.PersonLive.LoginTest do
         |> log_in_person(person_fixture())
         |> put_session(:person_return_to, ~p"/people/settings")
 
-      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+      {:ok, lv, _html} = live(conn, ~p"/people/reauthenticate")
 
       assert has_element?(lv, "#reauthenticate")
       assert has_element?(lv, "#sidebar")
       refute has_element?(lv, "#sign-in-again")
+    end
+  end
+
+  # #832: the log-in page is only a log-in page, whoever the browser is signed in as.
+  describe "someone signed in on the log-in page" do
+    setup %{conn: conn} do
+      person = person_fixture()
+      bind_role(person, "ehos.administrator")
+      %{person: person, conn: log_in_person(conn, person)}
+    end
+
+    test "gets the bare page, an empty address and a way to log out", %{
+      conn: conn,
+      person: person
+    } do
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      refute has_element?(lv, "#sidebar")
+      refute has_element?(lv, "#navigation")
+      refute has_element?(lv, "#reauthenticate")
+      assert lv |> element("#signed-in-as") |> render() =~ person.email
+      assert has_element?(lv, "#login_form_magic_email:not([readonly]):not([value])")
+      assert has_element?(lv, ~s(#log-out[href="/people/log-out"][data-method="delete"]))
+      refute has_element?(lv, "#log-in")
+    end
+
+    test "after a refused link is told so, and not asked to re-authenticate", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in?link=refused")
+
+      assert lv |> element("#link-refused") |> render() =~ "15 minutes"
+      refute has_element?(lv, "#reauthenticate")
+      refute has_element?(lv, "#sidebar")
+      assert has_element?(lv, "#login_form_magic_email:not([readonly]):not([value])")
+    end
+
+    test "a refused link during an application's sign-in leaves the address empty", %{
+      conn: conn
+    } do
+      at = System.os_time(:second)
+
+      conn =
+        conn
+        |> put_session(:person_return_to, "/oauth/authorize/continue?client_id=equipment%2Fx")
+        |> put_session(:sign_in, %{"client_id" => "equipment/x", "why" => "again", "at" => at})
+
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in?link=refused")
+
+      assert has_element?(lv, "#link-refused")
+      assert has_element?(lv, "#login_form_magic_email:not([readonly]):not([value])")
+    end
+  end
+
+  describe "the re-authentication page" do
+    test "sends whoever is not signed in to log in", %{conn: conn} do
+      assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
+               live(conn, ~p"/people/reauthenticate")
+    end
+
+    test "asks again for a password it refused", %{conn: conn} do
+      person = person_fixture()
+      conn = log_in_person(conn, person)
+      {:ok, lv, _html} = live(conn, ~p"/people/reauthenticate")
+
+      form = form(lv, "#login_form_password", person: %{password: "not the password"})
+      render_submit(form)
+      conn = follow_trigger_action(form, conn)
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Invalid email or password"
+      assert redirected_to(conn) == ~p"/people/reauthenticate"
+    end
+
+    test "sends a refused password to log in once the session has ended", %{conn: conn} do
+      conn =
+        post(conn, ~p"/people/log-in", %{
+          "from" => "reauthenticate",
+          "person" => %{"email" => "a@example.com", "password" => "not the password"}
+        })
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+    end
+
+    test "stays after sending a link", %{conn: conn} do
+      conn = log_in_person(conn, person_fixture())
+      {:ok, lv, _html} = live(conn, ~p"/people/reauthenticate")
+
+      {:ok, lv, _html} =
+        form(lv, "#login_form_magic")
+        |> render_submit()
+        |> follow_redirect(conn, ~p"/people/reauthenticate")
+
+      assert has_element?(lv, "#reauthenticate")
+    end
+
+    test "is the sign-in's bare page while one to an application is in progress", %{conn: conn} do
+      at = System.os_time(:second)
+
+      conn =
+        conn
+        |> log_in_person(person_fixture())
+        |> put_session(:person_return_to, "/oauth/authorize/continue?client_id=equipment%2Fx")
+        |> put_session(:sign_in, %{"client_id" => "equipment/x", "why" => "again", "at" => at})
+
+      {:ok, lv, _html} = live(conn, ~p"/people/reauthenticate")
+
+      assert has_element?(lv, "#sign-in-again")
+      refute has_element?(lv, "#reauthenticate")
+      refute has_element?(lv, "#sidebar")
     end
   end
 end
