@@ -34,7 +34,7 @@ asking EHOS again.
   ([D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)).
 - **Machines are principals too, with narrow reach.** An application acting as itself reads only
   the people directory, and carries a signed-in person's credential only for that person to grant
-  under their grant rule; a pipeline deploys only to its application's ephemeral environments.
+  or revoke under their grant rule; a pipeline deploys only to its application's ephemeral environments.
   Neither can be bound a role.
 - **What EHOS decides is recorded.** Every change, allowed or refused, and the reads it refuses,
   under the principal that asked ([D-39](../adr/0039-audit-record-of-platform-decisions.md)).

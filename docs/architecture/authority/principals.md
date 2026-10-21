@@ -22,7 +22,7 @@ removed. A principal's kind never changes, and no principal another row refers t
 | --- | --- | --- | --- |
 | **Person** | A human known by an email address | Invited by someone who manages people, by the installation administrator from the server, or through an application by a person whose grant rule lets them give a role there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | What their role bindings grant, while they are not disabled |
 | **Agent** | A principal a person owns | Made by its owner, any person signed in | What its own role bindings grant, never beyond what its owner holds at that moment |
-| **Workload principal** | One application in one environment, acting as itself | Made by EHOS with the first deployment in that environment that asks to read the people directory, or at the application's first request to exchange a signed-in person's credential there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | Read the people directory, while a people agreement stands; present a signed-in person's credential, exchanged, for that person to give a role their grant rule allows, which is their act and never its own; it can be bound no role |
+| **Workload principal** | One application in one environment, acting as itself | Made by EHOS with the first deployment in that environment that asks to read the people directory, or at the application's first request to exchange a signed-in person's credential there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | Read the people directory, while a people agreement stands; present a signed-in person's credential, exchanged, for that person to grant or revoke a role their grant rule names, which is their act and never its own; it can be bound no role |
 | **Deployment identity** | An application's pipeline in one GitHub repository; an application may trust several | Made with a trust in that repository | Deploy that application to its ephemeral environments, for the person who started the run; it can be bound no role |
 
 A person signs in, to the console, to `ehosctl` and to applications, through EHOS
@@ -80,7 +80,7 @@ A **workload principal** is one application in one environment acting for nobody
 can be bound to it. What it may do is read the people directory, and only while a person who
 manages people agrees, as the [people directory](people-directory.md) describes. It cannot be
 disabled; its people agreement is withdrawn instead. It also carries, for a minute, the credential
-of a person signed in to it, exchanged so that the person may give a role their grant rule allows
+of a person signed in to it, exchanged so that the person may grant or revoke a role their grant rule names
 ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS checks the person's own bindings and the rule, and what is granted is theirs.
 
 ## A pipeline that deploys
@@ -116,7 +116,7 @@ use one yet.
 When one principal acts for another, a person through an application that calls a second one for
 example, nothing says how that is authorised nor that the record names both
 ([G-3](../../ADR.md#g-3)). Two cases are decided: the deployment identity, for deploying only, and
-a person granting through their application ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)), for giving a role their grant rule allows, each
+a person granting or revoking through their application ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)), for giving and taking back a role their grant rule names, each
 recorded with both names.
 
 Nor does anything say how EHOS or an application proves who it is to a system the company already

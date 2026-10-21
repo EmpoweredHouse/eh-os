@@ -1,5 +1,5 @@
 <!-- title: Who presents what to whom, and where a request is refused -->
-<!-- desc: A person signs in through EHOS's OpenID Connect provider, which gives the application a ten-minute credential for them; the application's eh_os_contract_auth checks it and refuses in its engine what it does not allow. A pipeline exchanges GitHub Actions' token for its deployment identity's credential and deploys through EHOS's API, and a workload principal reads the people directory there; an application grants there a role a signed-in person's rule lets them give, on that person's credential; the API decides each call, and the provider each credential, from the role bindings in force. -->
+<!-- desc: A person signs in through EHOS's OpenID Connect provider, which gives the application a ten-minute credential for them; the application's eh_os_contract_auth checks it and refuses in its engine what it does not allow. A pipeline exchanges GitHub Actions' token for its deployment identity's credential and deploys through EHOS's API, and a workload principal reads the people directory there; an application presents there a signed-in person's credential for them to grant a role their grant rule names; the API decides each call, and the provider each credential, from the role bindings and grant rules in force. -->
 <!-- words: person, workload principal, deployment identity, credential, role binding, application, governance plane -->
 <!-- technical: OpenID Connect, ehos.api/v1, ehos.credential, eh_os_contract_auth -->
 <!-- verbs: signs, exchanges, deploys, reads, grants -->
@@ -138,7 +138,7 @@
   <text class="keyt" x="520" y="632">An application reads the people directory as itself, once agreed to.</text>
   <circle class="badge" cx="506" cy="652" r="6"/>
   <text class="badget" x="506" y="655" text-anchor="middle">6</text>
-  <text class="keyt" x="520" y="656">An application grants, on a signed-in person's credential, what their rule allows.</text>
+  <text class="keyt" x="520" y="656">It presents a person's credential for them to grant.</text>
   <text class="keyt" x="60" y="680">EHOS decides from role bindings, the application from its credential.</text>
   </g>
 
