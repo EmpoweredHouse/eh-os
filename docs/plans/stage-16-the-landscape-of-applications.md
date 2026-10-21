@@ -19,7 +19,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 5 · Reading a landscape | ☑ merged on 21 October 2026 (`f7407fa1`) | [#791](https://github.com/EmpoweredHouse/eh-os/issues/791); PR #795; follow-ups #793, #794 |
 | 6 · The console's landscape | ☑ merged on 21 October 2026 (`bb552f48`) | [#799](https://github.com/EmpoweredHouse/eh-os/issues/799); PR #801 |
 | 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ◐ `ehosctl` 0.19.0 released; the template merged on 21 October 2026 (`22e7450`), its release after step 8 | EmpoweredHouse/ehos-tools#361; PRs EmpoweredHouse/ehos-tools#367, EmpoweredHouse/ehos-tools#374; follow-ups EmpoweredHouse/ehos-tools#372, EmpoweredHouse/ehos-tools#373 |
-| 8 · The closing test | ☐ | |
+| 8 · The closing test | ◐ | [#820](https://github.com/EmpoweredHouse/eh-os/issues/820) |
 | 9 · Close the stage | ☐ | |
 
 **Current:** step 7 is merged in ehos-tools. `ehosctl` 0.19.0 sends each domain's graph
