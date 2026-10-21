@@ -422,12 +422,17 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert [%Event{reason: "name_too_long"}] = events(:refused)
     end
 
+    # b-c<n> and c<n>, in which a and a-b name the same object.
+    defp colliding_environments do
+      n = System.unique_integer([:positive])
+      {environment_fixture(%{name: "b-c#{n}"}), environment_fixture(%{name: "c#{n}"})}
+    end
+
     # With a database, their schema, a_b_c, is refused first; without one, only the object's name is.
     test "when another application in another environment has its object's name", c do
       cluster_takes_it()
-      # a-b in c and a in b-c are both a-b-c. b-c first, as Ehos.ResourcesTest makes them (#768).
-      b_c = environment_fixture(%{name: "b-c"})
-      c_env = environment_fixture(%{name: "c"})
+      # a-b in c<n> and a in b-c<n> are both a-b-c<n>; named for this test alone (#768).
+      {b_c, c_env} = colliding_environments()
 
       for environment <- [c_env, b_c],
           do: default_binding_fixture(environment, resource_fixture(serves: :non_production))
@@ -438,13 +443,13 @@ defmodule Ehos.DeploymentDecisionsTest do
                {:error, :object_taken}
 
       assert [event] = events(:refused)
-      assert event.details["object"] == "a-b-c"
+      assert event.details["object"] == "a-" <> b_c.name
 
       assert Map.take(event.details, ~w(application environment held_by held_in)) == %{
                "application" => "a",
-               "environment" => "b-c",
+               "environment" => b_c.name,
                "held_by" => "a-b",
-               "held_in" => "c"
+               "held_in" => c_env.name
              }
     end
 
@@ -469,8 +474,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "but not by a pair whose only deployment failed", c do
-      b_c = environment_fixture(%{name: "b-c"})
-      c_env = environment_fixture(%{name: "c"})
+      {b_c, c_env} = colliding_environments()
 
       ClusterMock
       |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)

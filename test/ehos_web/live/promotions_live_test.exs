@@ -736,11 +736,13 @@ defmodule EhosWeb.PromotionsLiveTest do
     view = reviewed(c, promotion, refuse: true)
 
     # Another application's now: the owner may neither decide it nor read it here. Named for this
-    # test alone: after ledger, taxvision would be taken in the order other tests reverse (#768).
+    # test alone, so no other test waits on it or it on another (#768).
     admin = person_fixture()
     bind_role(admin, "ehos.administrator")
     other = rename_manifest(manifest_fixture(), "other#{System.unique_integer([:positive])}")
-    version = submit_manifest!(admin, other)
+
+    {:ok, version, :created} =
+      Applications.submit_manifest(Scope.for_person(admin), Jason.encode!(other))
 
     Repo.update_all(from(p in Promotion, where: p.id == ^promotion.id),
       set: [application_id: version.application_id]
