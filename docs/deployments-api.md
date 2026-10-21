@@ -73,8 +73,8 @@ gave.
   production. It says which run deployed the image, not what it was built from, and nothing
   is decided on it.
 - A deployment's `promotion` is the promotion that brought it to production
-  ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)), or null; in production, a rotation of its secrets names the
-  promotion of its image and manifest. A deployment in `before` names in `next` the deployment
+  ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)), or null; in production, `in_force` made by a rotation of its secrets
+  names the promotion of its image and manifest. A deployment in `before` names in `next` the deployment
   decided next in the environment, or for a `superseded` one the deployment that took its place,
   the first after it that neither failed nor was withdrawn; null for the newest listed. It gives
   its `id`, `state` and `at`, and what it `changed` against this one, `image`, `manifest` and

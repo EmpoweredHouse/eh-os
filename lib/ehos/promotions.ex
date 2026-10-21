@@ -777,12 +777,13 @@ defmodule Ehos.Promotions do
   production deployment still starting; and `:in_production`, production running a promoted
   image and manifest, active, as a rotation of its secrets keeps them. `:none` is no step.
 
-  An attempt is newer than what production runs: a deployment decided after it, of another image
-  or manifest. A promotion asked for, or approved and starting, is the newest attempt; one refused,
-  withdrawn, or whose production deployment did not start, is over. Whether production runs a
-  version, and whether an approved one is starting there, is told only to someone who acts in that
-  environment, as a promotion's review tells production's version (D-105); to anyone else `known`
-  is false, and an approved promotion is shown approved.
+  An attempt is newer than what production runs: a deployment decided after the candidate that
+  version was promoted from, of another image or manifest. A promotion asked for, or approved and
+  starting, is the newest attempt; one refused, withdrawn, or whose production deployment did not
+  start, is over. Whether production runs a version, and whether an approved one is starting
+  there, is told only to someone who acts in that environment, as a promotion's review tells
+  production's version (D-105); to anyone else `known` is false, and an approved promotion is
+  shown approved until a candidate decided after its own is the next attempt.
   """
   @type way :: %{
           at: :none | :deployed | :candidate | :requested | :approved | :in_production,
@@ -1172,28 +1173,49 @@ defmodule Ehos.Promotions do
       at = {:application, application.id, environment.id}
       known? = Enum.any?([@approve, @deploy, @register], &Authority.allowed?(person, &1, at))
       running = if known?, do: running(application, environment)
-      promoted? = running != nil and promoted?(running)
-      attempts = Enum.filter(candidates, &newer?(&1, running))
+      brought = running && promotion_of(running)
+
+      # What an attempt is newer than: the candidate behind the version production runs, which a
+      # rotation there keeps, else that version; to someone who may not see it, the candidate of
+      # the newest promotion, approved.
+      since =
+        cond do
+          brought ->
+            brought.candidate
+
+          running ->
+            running
+
+          not known? and match?(%Promotion{state: :approved}, latest[environment.id]) ->
+            latest[environment.id].candidate
+
+          true ->
+            nil
+        end
 
       step =
         way_at(
           {latest[environment.id], known?},
-          attempts,
-          Enum.filter(starting, &newer?(&1, running)),
-          promoted?
+          Enum.filter(candidates, &newer?(&1, since)),
+          Enum.filter(starting, &newer?(&1, since)),
+          brought != nil
         )
 
-      {environment.id, %{at: step, in_production: promoted?, known: known?}}
+      {environment.id, %{at: step, in_production: brought != nil, known: known?}}
     end)
   end
 
   defp way_at({%Promotion{state: :requested}, _known?}, _candidates, _starting, _promoted?),
     do: :requested
 
-  # Approved and starting there; to someone who may not see production's side, approved.
-  defp way_at({%Promotion{state: :approved}, false}, _candidates, _starting, _promoted?),
-    do: :approved
+  # Approved, to someone who may not see production's side, until a newer candidate is the next
+  # attempt.
+  defp way_at({%Promotion{state: :approved}, false}, [_ | _], _starting, _promoted?),
+    do: :candidate
 
+  defp way_at({%Promotion{state: :approved}, false}, [], _starting, _promoted?), do: :approved
+
+  # Approved and starting there.
   defp way_at({%Promotion{state: :approved} = latest, true}, candidates, starting, promoted?) do
     if latest.deployment && latest.deployment.state in [:pending, :activating],
       do: :approved,
@@ -1214,7 +1236,7 @@ defmodule Ehos.Promotions do
         where: p.application_id == ^application.id and p.environment_id in ^ids,
         order_by: [asc: p.environment_id, desc: p.inserted_at, desc: p.id],
         distinct: p.environment_id,
-        preload: :deployment
+        preload: [:deployment, :candidate]
     )
     |> Map.new(&{&1.environment_id, &1})
   end
@@ -1232,15 +1254,19 @@ defmodule Ehos.Promotions do
     )
   end
 
-  # An approved promotion there brought what runs: its image and manifest, which a rotation keeps.
-  defp promoted?(running) do
-    Repo.exists?(
+  # The approved promotion there that brought what runs: of its image and manifest, which a
+  # rotation keeps, with its candidate.
+  defp promotion_of(running) do
+    Repo.one(
       from p in Promotion,
         where:
           p.application_id == ^running.application_id and
             p.environment_id == ^running.environment_id and p.state == :approved and
             p.image_digest == ^running.image_digest and
-            p.manifest_digest == ^running.manifest_digest
+            p.manifest_digest == ^running.manifest_digest,
+        order_by: [desc: p.inserted_at, desc: p.id],
+        limit: 1,
+        preload: :candidate
     )
   end
 
@@ -1260,14 +1286,16 @@ defmodule Ehos.Promotions do
     )
   end
 
-  # Decided after what production runs, and of another image or manifest.
+  # Decided after `since`, in EHOS's order (the moment, then the id), and of another image or
+  # manifest.
   defp newer?(_deployment, nil), do: true
 
-  defp newer?(deployment, running),
+  defp newer?(deployment, since),
     do:
-      DateTime.after?(deployment.inserted_at, running.inserted_at) and
-        (deployment.image_digest != running.image_digest or
-           deployment.manifest_digest != running.manifest_digest)
+      {DateTime.to_unix(deployment.inserted_at, :microsecond), deployment.id} >
+        {DateTime.to_unix(since.inserted_at, :microsecond), since.id} and
+        (deployment.image_digest != since.image_digest or
+           deployment.manifest_digest != since.manifest_digest)
 
   # #649: a waiting request, and whether the version in force has moved past it since.
   defp waiting_one(application, promotion, labels) do

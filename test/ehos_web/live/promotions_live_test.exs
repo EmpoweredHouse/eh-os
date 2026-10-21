@@ -239,28 +239,56 @@ defmodule EhosWeb.PromotionsLiveTest do
       refute reached?(view, c, "in_production")
     end
 
-    test "takes a candidate older than what production runs for no new attempt", c do
-      {:ok, older} =
-        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
-
-      state(older, :active)
-
-      Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id),
-        set: [state: :active]
-      )
-
-      {:ok, promotion} =
+    defp approved_active(c) do
+      promotion =
         Promotions.request(
           Scope.for_person(c.developer),
           "ledger",
           c.candidate.id,
           c.production.name
         )
+        |> elem(1)
 
       {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
       state(approved.deployment, :active)
+      approved
+    end
+
+    defp later_candidate(c) do
+      {:ok, later} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+      state(later, :active)
+      later
+    end
+
+    test "takes a candidate decided before the promoted one for no new attempt", c do
+      older = later_candidate(c)
+      before = DateTime.add(c.candidate.inserted_at, -60, :second)
+      Repo.update_all(from(d in Deployment, where: d.id == ^older.id), set: [inserted_at: before])
+      state(c.candidate, :active)
+      approved_active(c)
 
       assert at?(way(c), c, "in_production")
+    end
+
+    test "takes a candidate decided while a promotion waited for the next attempt", c do
+      later_candidate(c)
+      state(c.candidate, :active)
+      approved_active(c)
+
+      assert at?(way(c), c, "candidate")
+      assert reached?(way(c), c, "in_production")
+    end
+
+    test "keeps a newer candidate the next attempt after a rotation in production", c do
+      approved = approved_active(c)
+      later_candidate(c)
+      rotation = rotated(approved.deployment, :active)
+      state(approved.deployment, :superseded)
+      assert rotation.image_digest == approved.deployment.image_digest
+
+      assert at?(way(c), c, "candidate")
     end
 
     test "tells production's side only to someone who acts there", c do
@@ -283,6 +311,14 @@ defmodule EhosWeb.PromotionsLiveTest do
       refute reached?(view, c, "in_production")
       assert has_element?(view, "#way-#{c.production.name}-unknown")
       refute has_element?(way(c), "#way-#{c.production.name}-unknown")
+
+      # A candidate decided after the approved one's is the next attempt, to them too.
+      later_candidate(c)
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
+
+      assert at?(view, c, "candidate")
     end
 
     test "goes back to the candidate when its promotion is refused", c do
