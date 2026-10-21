@@ -144,11 +144,10 @@ defmodule EhosWeb.PeopleLive do
   # D-81: an agreement is given only to an application that asks, and listed until it is withdrawn.
   defp reading_requests(assigns) do
     ~H"""
-    <section id="reading-requests" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Applications reading people</h2>
-      <p class="text-sm">
+    <.section id="reading-requests" title="Applications reading people">
+      <:description>
         These applications ask to read the people listed above, in one environment each. One reads them only once a people manager agrees, and only while its deployment there still asks.
-      </p>
+      </:description>
 
       <.table id="reading" rows={@requests} row_id={&"reading-#{key(&1)}"}>
         <:col :let={request} label="Application">
@@ -187,7 +186,7 @@ defmodule EhosWeb.PeopleLive do
           </.button>
         </:col>
       </.table>
-    </section>
+    </.section>
     """
   end
 

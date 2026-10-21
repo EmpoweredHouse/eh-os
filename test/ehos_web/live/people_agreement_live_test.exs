@@ -60,6 +60,8 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
       {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/people")
 
       assert has_element?(view, "#reading-#{key(c)}", "asks")
+      # #760: the section says what it lists.
+      assert has_element?(view, "#reading-requests-explained", "These applications ask")
       view |> element("#agree-#{key(c)}") |> render_click()
 
       assert has_element?(view, "#reading-#{key(c)}", "agreed")

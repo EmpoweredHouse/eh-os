@@ -107,8 +107,11 @@ defmodule EhosWeb.InstallationLive do
         without metrics-server has none.
       </.notice>
 
-      <section class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Nodes</h2>
+      <.section id="node-use" title="Nodes">
+        <:description>
+          The machines of the cluster EHOS runs on: the CPU and memory each uses now, against what
+          it can give its pods, and all it has.
+        </:description>
         <.table id="nodes" rows={@streams.nodes} loading={@reading == :pending}>
           <:col :let={{_id, node}} label="Node"><span class="font-mono">{node.name}</span></:col>
           <:col :let={{id, node}} label="CPU used">
@@ -122,14 +125,14 @@ defmodule EhosWeb.InstallationLive do
           </:col>
           <:empty>{unread(@reading) || nodes_empty(@nodes)}</:empty>
         </.table>
-      </section>
+      </.section>
 
-      <section class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Environments</h2>
-        <p class="text-sm text-fg-tertiary">
-          The quota limits what an environment's pods request; a pod may use more than it requested,
-          up to its limit.
-        </p>
+      <.section id="environment-use" title="Environments">
+        <:description>
+          The CPU and memory each environment's pods use now, and what they request against its
+          quota. The quota limits what an environment's pods request; a pod may use more than it
+          requested, up to its limit.
+        </:description>
         <.table
           id="installation-environments"
           rows={@streams.environments}
@@ -157,10 +160,13 @@ defmodule EhosWeb.InstallationLive do
           <:col :let={{_id, environment}} label="Pods">{against(environment, :pods, @quotas)}</:col>
           <:empty>{unread(@reading) || "There are no environments yet."}</:empty>
         </.table>
-      </section>
+      </.section>
 
-      <section class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Applications</h2>
+      <.section id="application-use" title="Applications">
+        <:description>
+          What each application runs in each environment now: how many of its pods report their
+          use, and the CPU and memory they use together.
+        </:description>
         <.table
           id="installation-applications"
           rows={@streams.applications}
@@ -179,7 +185,7 @@ defmodule EhosWeb.InstallationLive do
             </span>
           </:empty>
         </.table>
-      </section>
+      </.section>
     </Layouts.app>
     """
   end

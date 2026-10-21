@@ -31,8 +31,11 @@ defmodule EhosWeb.GitHubAccountsLive do
         </:subtitle>
       </.header>
 
-      <section id="my-github-accounts" class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Yours</h2>
+      <.section id="my-github-accounts" title="Yours">
+        <:description>
+          The GitHub accounts you claimed: once a people manager links one to you, the runs it
+          starts in a trusted repository deploy on your behalf.
+        </:description>
         <.table id="mine" rows={@streams.mine}>
           <:col :let={{_id, account}} label="Account">
             <span class="font-mono">{account.login}</span>
@@ -59,14 +62,13 @@ defmodule EhosWeb.GitHubAccountsLive do
             <span id="no-accounts">No GitHub account is linked to you.</span>
           </:empty>
         </.table>
-      </section>
+      </.section>
 
-      <section id="claimable" class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Runs to claim from</h2>
-        <p class="text-sm">
+      <.section id="claimable" title="Runs to claim from">
+        <:description>
           Runs of the last week that EHOS refused because their GitHub account is linked to nobody,
           in the applications you may deploy. Claim the one that is yours.
-        </p>
+        </:description>
         <.table id="claimable-runs" rows={@streams.claimable}>
           <:col :let={{_id, run}} label="Account">
             <span class="font-mono">{run.login}</span>
@@ -88,14 +90,15 @@ defmodule EhosWeb.GitHubAccountsLive do
             <span id="no-claimable">No refused run to claim from.</span>
           </:empty>
         </.table>
-      </section>
+      </.section>
 
-      <section :if={@manager?} id="waiting" class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Waiting for you</h2>
-        <p class="text-sm">
-          A login is whatever its owner chose. Check the run with the person, outside EHOS, before
-          you confirm: from then on that account's runs deploy on their behalf.
-        </p>
+      <.section :if={@manager?} id="waiting" title="Waiting for you">
+        <:description>
+          The GitHub accounts people claimed, each waiting for a people manager to confirm or
+          refuse it; nobody confirms their own. A login is whatever its owner chose. Check the run
+          with the person, outside EHOS, before you confirm: from then on that account's runs
+          deploy on their behalf.
+        </:description>
         <.table id="waiting-claims" rows={@streams.waiting}>
           <:col :let={{_id, %{account: account}}} label="Person">{account.person.email}</:col>
           <:col :let={{_id, %{account: account, contested: contested}}} label="Claims">
@@ -133,7 +136,7 @@ defmodule EhosWeb.GitHubAccountsLive do
             <span id="no-waiting">No claim is waiting.</span>
           </:empty>
         </.table>
-      </section>
+      </.section>
     </Layouts.app>
     """
   end

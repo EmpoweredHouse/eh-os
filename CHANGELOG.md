@@ -9,6 +9,17 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- The candidates and the promotions on an application's promotions page each say in a sentence
+  what they list, as the sections of an application's page do, and an environment's tab says what
+  "In force" shows when nothing is (#760).
+- The sections of the other pages say in a sentence what they show too: what is deployed in an
+  environment, the installation's nodes, environments and applications, your GitHub accounts,
+  agents and signed-in terminals, an application's trusted repositories, a template's quota and
+  limits, and an issued credential. The reviews that open on what they would change, and the
+  bindings page's scopes, keep their headings alone (#817).
+
 ### Fixed
 
 - An application's promotions page follows its deployments and the decisions on its promotions

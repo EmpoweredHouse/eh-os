@@ -86,12 +86,11 @@ defmodule EhosWeb.PersonLive.Settings do
       <div class="divider" />
 
       <%!-- D-89: each `ehosctl login`, until it ends; a lost laptop's is signed out here. --%>
-      <section id="terminals" class="space-y-2">
-        <h2 class="font-semibold">Signed-in terminals</h2>
-        <p class="text-sm text-fg-secondary">
+      <.section id="terminals" title="Signed-in terminals">
+        <:description>
           Each <code>ehosctl login</code> stays signed in for up to seven days, or three without use.
           Changing your password signs every terminal out.
-        </p>
+        </:description>
         <ul id="terminal-list" phx-update="stream" class="space-y-2">
           <li id="no-terminals" class="hidden only:block text-sm">No terminal is signed in.</li>
           <li
@@ -114,7 +113,7 @@ defmodule EhosWeb.PersonLive.Settings do
             </.link>
           </li>
         </ul>
-      </section>
+      </.section>
     </Layouts.app>
     """
   end

@@ -79,6 +79,8 @@ Use the component before writing markup: it already follows the rules.
 - `<.button>` is secondary; `variant="primary"` is the one primary action on a view.
 - `<.input>`, with its label above the field.
 - `<.header>` for the page's title, with `:subtitle` and `:actions`.
+- `<.section>` for a section of a page: its heading, the sentence that says what it shows
+  (`:description`, required), and `:actions` beside the heading.
 - `<.table>` for anything tabular; `<.list>` for one item's properties. A table says what it lacks
   in its `:empty` slot rather than in a paragraph under it, shows placeholder rows with `loading`
   while what fills it is still being read, and takes `align="middle"` when a row holds a control.
@@ -117,6 +119,7 @@ Use the component before writing markup: it already follows the rules.
 - **A section says what it shows**, in a sentence under its heading, in the words of the person's
   task rather than the record's: "the deployments before the one in force, and how each ended", not
   only "Before". A sentence that names a decision (`D-105`) says its consequence first (#758).
+  `<.section>` takes the sentence as a required slot, so a new section cannot leave it out (#760).
 - **A button that changes something says what changes**, on it, beside it, or in its confirmation:
   that setting a secret restarts the deployments that use it, that deleting one is refused while a
   deployment uses it, that refusing a promotion is the approver's decision and withdrawing it the

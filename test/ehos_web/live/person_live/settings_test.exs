@@ -27,6 +27,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
 
       assert has_element?(lv, "#terminals-#{issued.family_id}")
+      assert has_element?(lv, "#terminals-explained", "seven days")
       lv |> element("#sign-out-#{issued.family_id}") |> render_click()
 
       refute has_element?(lv, "#terminals-#{issued.family_id}")
