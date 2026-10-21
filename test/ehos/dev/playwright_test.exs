@@ -45,11 +45,18 @@ defmodule Ehos.Dev.PlaywrightTest do
     assert {:ok, %{cli: ^cli, browsers: ^browsers} = installed} = Playwright.install(opts)
     assert_received {:browser, [^cli, "install", "--only-shell", "chromium"], env}
     # From Playwright's own host, whatever the caller's environment names.
-    assert env == [
-             {"PLAYWRIGHT_BROWSERS_PATH", browsers},
-             {"PLAYWRIGHT_DOWNLOAD_HOST", nil},
-             {"PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST", nil}
-           ]
+    assert [{"PLAYWRIGHT_BROWSERS_PATH", ^browsers} | unset] = env
+
+    assert Enum.sort(unset) ==
+             Enum.sort(
+               for name <- ~w(PLAYWRIGHT_DOWNLOAD_HOST PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST
+                              npm_config_playwright_download_host
+                              npm_config_playwright_chromium_download_host
+                              npm_package_config_playwright_download_host
+                              npm_package_config_playwright_chromium_download_host
+                              NODE_TLS_REJECT_UNAUTHORIZED NODE_EXTRA_CA_CERTS),
+                   do: {name, nil}
+             )
 
     assert Playwright.env(installed) == %{"PLAYWRIGHT_BROWSERS_PATH" => browsers}
 

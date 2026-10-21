@@ -7,9 +7,11 @@ defmodule Ehos.Dev.Playwright do
   CI can cache it by the lock file.
 
   `playwright install --only-shell chromium` downloads only what is missing, so after the first run
-  it needs no network. Playwright checks the download by nothing but TLS, so it is always fetched
-  from Playwright's own host: a `PLAYWRIGHT_DOWNLOAD_HOST` in the caller's environment is taken
-  out. Renovate proposes a newer `playwright` when one comes; `playwright_ex` asks for 1.64 or
+  it needs no network. Playwright checks the download by nothing but TLS, so it is fetched from
+  Playwright's own host with Node.js's own certificate checks: what in the caller's environment
+  would name another host (`PLAYWRIGHT_DOWNLOAD_HOST` and the forms npm passes on) or weaken the
+  checks (`NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_EXTRA_CA_CERTS`) is taken out. A proxy the
+  environment names is kept: it relays the connection, whose certificate is still checked. Renovate proposes a newer `playwright` when one comes; `playwright_ex` asks for 1.64 or
   later.
   """
 
@@ -17,6 +19,14 @@ defmodule Ehos.Dev.Playwright do
   alias EhosPlatform.CommandRunner
 
   @tool "tools/playwright"
+
+  # Playwright reads its download host from each of these (playwright-core's `getFromENV`), and
+  # Node.js its certificate checks from the last two.
+  @unset for(
+           name <- ["playwright_download_host", "playwright_chromium_download_host"],
+           form <- [String.upcase(name), "npm_config_" <> name, "npm_package_config_" <> name],
+           do: form
+         ) ++ ["NODE_TLS_REJECT_UNAUTHORIZED", "NODE_EXTRA_CA_CERTS"]
 
   @typedoc "Where the installed Playwright is: its command line, and the browsers it downloaded."
   @type installed :: %{cli: Path.t(), browsers: Path.t()}
@@ -51,9 +61,7 @@ defmodule Ehos.Dev.Playwright do
 
   defp chromium(runner, cli, browsers) do
     case runner.run_env("node", [cli, "install", "--only-shell", "chromium"], [
-           {"PLAYWRIGHT_BROWSERS_PATH", browsers},
-           {"PLAYWRIGHT_DOWNLOAD_HOST", nil},
-           {"PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST", nil}
+           {"PLAYWRIGHT_BROWSERS_PATH", browsers} | Enum.map(@unset, &{&1, nil})
          ]) do
       {_output, 0} ->
         :ok

@@ -223,10 +223,12 @@ defmodule Ehos.HeadlessBrowser do
     })()
     """)
 
-    # The violation event is dispatched after the script element is refused, in a task of its own.
+    # The violation event is dispatched after the script element is refused, in a task of its own;
+    # a policy that let the script run says so at once, rather than as a timeout.
     ok!(
       Frame.wait_for_function(page.frame,
-        expression: "() => window.__ehosViolations.length > #{before}",
+        expression:
+          "() => window.__ehosViolations.length > #{before} || window.__ehosInlineRan === true",
         is_function: true,
         timeout: @step_ms
       ),
