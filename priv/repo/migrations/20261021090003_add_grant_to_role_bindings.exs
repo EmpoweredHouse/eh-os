@@ -24,7 +24,9 @@ defmodule Ehos.Repo.Migrations.AddGrantToRoleBindings do
     DO $$
     BEGIN
       IF NOT EXISTS (
-        SELECT FROM pg_constraint WHERE conname = 'granted_through_needs_a_rule'
+        SELECT FROM pg_constraint
+        WHERE conname = 'granted_through_needs_a_rule'
+          AND conrelid = 'role_bindings'::regclass
       ) THEN
         ALTER TABLE role_bindings ADD CONSTRAINT granted_through_needs_a_rule
           CHECK (granted_through_id IS NULL OR granted_under IS NOT NULL);
