@@ -11,9 +11,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
   import Ehos.ResourcesFixtures
   import Mox
 
-  alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Landscape
   alias Ehos.Landscape.GraphDocument
@@ -37,7 +35,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     |> stub(:apply_application, fn _name -> :ok end)
     |> stub(:apply_deployment, fn _deployment -> :ok end)
 
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(administrator), :ehos)
+    {:ok, %{token: token}} = ehos_credential(administrator)
     %{token: token, target: target}
   end
 

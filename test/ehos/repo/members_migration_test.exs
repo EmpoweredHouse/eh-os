@@ -49,7 +49,7 @@ defmodule Ehos.Repo.MembersMigrationTest do
     unrecorded = person_fixture()
 
     already = person_fixture()
-    :bound = Authority.bind_member(already)
+    {:bound, _} = Authority.bind_member(already)
 
     [{migration, _bytecode}] = Code.require_file(@migration)
     :ok = Ecto.Migrator.down(Repo, @version, migration, log: false, migration_lock: false)

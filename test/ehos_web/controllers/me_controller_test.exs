@@ -34,7 +34,7 @@ defmodule EhosWeb.MeControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
     put_req_header(conn, "authorization", "Bearer #{token}")
   end
 
@@ -75,7 +75,8 @@ defmodule EhosWeb.MeControllerTest do
       assert %{"held_by" => %{"kind" => "agent", "name" => "helper (agent of " <> _}} =
                Enum.find(roles["roles"], &(&1["held_by"]["kind"] == "agent"))
 
-      assert length(roles["roles"]) == 3
+      # And ehos.member, which let them in (D-131).
+      assert length(roles["roles"]) == 4
       # An allowed read is not recorded.
       assert Repo.aggregate(Event, :count) == before
     end
@@ -84,12 +85,14 @@ defmodule EhosWeb.MeControllerTest do
       person = person_fixture()
       bind_role(person, "office.ghost", {:application, c.app, c.staging.id})
 
-      assert %{"roles" => [%{"role" => "office.ghost", "gone" => true}]} =
-               c.conn |> as(person) |> get(~p"/api/v1/me/roles") |> json_response(200)
+      %{"roles" => roles} =
+        c.conn |> as(person) |> get(~p"/api/v1/me/roles") |> json_response(200)
+
+      assert %{"gone" => true} = Enum.find(roles, &(&1["role"] == "office.ghost"))
     end
 
-    test "answers someone who holds nothing with an empty list", c do
-      assert %{"roles" => []} =
+    test "answers someone invited and bound nothing more with ehos.member alone (D-131)", c do
+      assert %{"roles" => [%{"role" => "ehos.member"}]} =
                c.conn |> as(person_fixture()) |> get(~p"/api/v1/me/roles") |> json_response(200)
     end
   end

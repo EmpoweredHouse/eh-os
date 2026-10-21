@@ -8,7 +8,6 @@ defmodule EhosWeb.GitHubAccountControllerTest do
   import Ehos.GitHubTokenFixtures
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Credentials
   alias Ehos.DeploymentIdentities
   alias Ehos.Repo
   alias Ehos.SignIn
@@ -47,7 +46,7 @@ defmodule EhosWeb.GitHubAccountControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")

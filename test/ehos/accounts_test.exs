@@ -631,14 +631,15 @@ defmodule Ehos.AccountsTest do
                )
 
       assert row.actor_id == manager.id
-      assert row.details == %{"role" => "ehos.member", "invitation" => true}
+      assert %{"role" => "ehos.member", "invitation" => true, "binding_id" => id} = row.details
+      assert Repo.get!(Ehos.Authority.RoleBinding, id).principal_id == person.id
     end
 
     # D-47 as D-131 amends it: an invitation binds ehos.member anyway, so it asks nothing of whoever
     # hands its link over.
     test "ehos.member asks nothing of whoever re-invites without mail" do
       invited = person_fixture()
-      :bound = Ehos.Authority.bind_member(invited)
+      {:bound, _} = Ehos.Authority.bind_member(invited)
 
       assert Ehos.RoleBindings.covers?(person_fixture(), invited)
     end

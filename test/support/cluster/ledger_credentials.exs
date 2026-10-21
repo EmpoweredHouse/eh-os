@@ -64,8 +64,10 @@ alias Ehos.RoleBindings
     clerk = credential.(:clerk)
 
     # The clerk's credential for EHOS's own API: signed by the same key, for another audience.
-    {:ok, for_ehos} =
-      Credentials.issue(Scope.for_person(Accounts.get_person!(clerk.subject)), :ehos)
+    # D-131: EHOS's API is for someone let in, as an invitation lets them in.
+    clerk_person = Accounts.get_person!(clerk.subject)
+    Ehos.Authority.bind_member(clerk_person)
+    {:ok, for_ehos} = Credentials.issue(Scope.for_person(clerk_person), :ehos)
 
     Jason.encode!(%{
       clerk: Map.put(clerk, :ehos_token, for_ehos.token),

@@ -198,7 +198,7 @@ defmodule Ehos.CredentialsTest do
 
   describe "issuing for EHOS's API" do
     test "proves who is calling and carries no capability", c do
-      assert {:ok, issued} = Credentials.issue(Scope.for_person(c.grace), :ehos)
+      assert {:ok, issued} = ehos_credential(c.grace)
       {_header, claims} = claims(issued.token)
 
       assert claims["aud"] == "ehos"
@@ -226,7 +226,7 @@ defmodule Ehos.CredentialsTest do
 
   describe "verifying a credential presented to EHOS" do
     test "accepts one it issued for that audience", c do
-      {:ok, issued} = Credentials.issue(Scope.for_person(c.grace), :ehos)
+      {:ok, issued} = ehos_credential(c.grace)
 
       assert {:ok, %{"sub" => sub}} = Credentials.verify(issued.token, "ehos")
       assert sub == c.grace.id

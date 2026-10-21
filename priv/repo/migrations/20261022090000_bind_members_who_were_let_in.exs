@@ -8,9 +8,21 @@ defmodule Ehos.Repo.Migrations.BindMembersWhoWereLetIn do
   # does. Each binding is recorded as the release's (D-39), naming no actor, as the release
   # command's invitation is.
   #
-  # Under role bindings' lock, as every change to them is (D-47, `Ehos.Authority.lock_bindings/1`:
-  # "EHOS" in ASCII), and in one statement, so what is recorded is exactly what was bound.
+  # The invitations are read first, into a table of this transaction: a scan of the whole record,
+  # which nothing waiting on the bindings' lock should wait for. Then, under that lock, as every
+  # change to bindings is (D-47, `Ehos.Authority.lock_bindings/1`: "EHOS" in ASCII), the grants,
+  # through their index (20261021150000), and the bindings, in one statement, so what is recorded
+  # is exactly what was bound. Someone a grant names after the invitations were read is left out
+  # unless an invitation read then names them: a binding puts that right.
   def up do
+    execute("DROP TABLE IF EXISTS pg_temp.d131_invited")
+
+    execute("""
+    CREATE TEMPORARY TABLE d131_invited ON COMMIT DROP AS
+    SELECT DISTINCT subject_id FROM audit_events
+    WHERE action = 'person.invite' AND outcome = 'allowed' AND subject_id IS NOT NULL
+    """)
+
     execute("SELECT pg_advisory_xact_lock(1162366803)")
 
     execute("""
@@ -18,16 +30,12 @@ defmodule Ehos.Repo.Migrations.BindMembersWhoWereLetIn do
       SELECT DISTINCT subject_id FROM audit_events
       WHERE action = 'role_binding.grant' AND outcome = 'allowed' AND subject_id IS NOT NULL
     ),
-    invited AS (
-      SELECT DISTINCT subject_id FROM audit_events
-      WHERE action = 'person.invite' AND outcome = 'allowed' AND subject_id IS NOT NULL
-    ),
     bound AS (
       INSERT INTO role_bindings (id, principal_id, role, inserted_at)
       SELECT gen_random_uuid(), p.id, 'ehos.member', date_trunc('second', now() AT TIME ZONE 'UTC')
       FROM people p
       WHERE NOT (p.id IN (SELECT subject_id FROM granted)
-                 AND p.id NOT IN (SELECT subject_id FROM invited))
+                 AND p.id NOT IN (SELECT subject_id FROM d131_invited))
         AND NOT EXISTS (
           SELECT 1 FROM role_bindings b
           WHERE b.principal_id = p.id AND b.role = 'ehos.member' AND b.application_id IS NULL

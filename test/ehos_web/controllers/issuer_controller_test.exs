@@ -3,7 +3,6 @@ defmodule EhosWeb.IssuerControllerTest do
 
   import Ehos.AccountsFixtures
 
-  alias Ehos.Accounts.Scope
   alias Ehos.Credentials
 
   @moduletag evidence: "D-44"
@@ -25,7 +24,7 @@ defmodule EhosWeb.IssuerControllerTest do
   test "names the issuer an issued credential names, and a maximum that covers its lifetime",
        %{conn: conn} do
     document = conn |> get("/.well-known/ehos-issuer") |> json_response(200)
-    {:ok, issued} = Credentials.issue(Scope.for_person(person_fixture()), :ehos)
+    {:ok, issued} = ehos_credential(person_fixture())
     {:ok, claims} = Joken.peek_claims(issued.token)
 
     assert claims["iss"] == document["issuer"]

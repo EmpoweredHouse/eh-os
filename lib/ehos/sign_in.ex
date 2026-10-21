@@ -746,6 +746,10 @@ defmodule Ehos.SignIn do
       {:error, :no_role} ->
         {:refused, :no_role}
 
+      # D-131: the terminal is told, at its own address, that this account may not use it.
+      {:error, :no_console} ->
+        refuse(request, "access_denied", "this account may not use EHOS's console or terminal")
+
       # D-89: the terminal's browser session ended while the code was decided.
       {:error, :session_ended} ->
         {:sign_in, :required}
@@ -785,9 +789,10 @@ defmodule Ehos.SignIn do
   # renewal. A workload's pages need a role in its own application or one the request names
   # (D-64): a role only in an application D-88 added to the granted set could give the client
   # nothing of its own.
-  # D-131: anyone who may open the console, which a person a process brought in may not.
+  # D-131: anyone who may open the console, which a person a process brought in may not; decided
+  # under the bindings' lock, as every sign-in is.
   defp may_sign_in?(person, %Client{kind: :terminal}, _requested, _own),
-    do: Authority.console?(person)
+    do: Authority.console?(person) || {:error, :no_console}
 
   # Each audience is resolved only when `Enum.any?/2` reaches it; the client's own as it was
   # resolved for the record (#121).

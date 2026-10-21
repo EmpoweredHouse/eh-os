@@ -703,8 +703,18 @@ defmodule Ehos.SignIn.Token do
 
     cond do
       # A person disabled is refused as such under the lock, whatever they named, and recorded so.
-      resource in [nil, issuer] or person.disabled_at ->
-        ehos_audience(person, client)
+      # A person disabled is refused later, under the lock, as such.
+      person.disabled_at ->
+        {:ok, Credentials.ehos_audience()}
+
+      # D-131: the terminal reaches EHOS's API and applications as the console's Credentials page
+      # does; whoever may not open it is renewed nothing, EHOS's API being checked again under the
+      # lock (`Credentials.capable?/2`).
+      not Authority.console?(person) ->
+        refuse_without_console(person, client)
+
+      resource in [nil, issuer] ->
+        {:ok, Credentials.ehos_audience()}
 
       audience = is_binary(resource) && bound_at(person, resource) ->
         {:ok, audience}
@@ -715,15 +725,6 @@ defmodule Ehos.SignIn.Token do
       true ->
         refuse_target(person, client, resource)
     end
-  end
-
-  # A person disabled is refused later, under the lock, as such.
-  defp ehos_audience(%{disabled_at: %DateTime{}}, _client), do: {:ok, Credentials.ehos_audience()}
-
-  defp ehos_audience(person, client) do
-    if Authority.console?(person),
-      do: {:ok, Credentials.ehos_audience()},
-      else: refuse_without_console(person, client)
   end
 
   # D-131: a terminal is renewed only for someone who may open the console, as it was signed in;

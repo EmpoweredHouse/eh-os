@@ -423,11 +423,15 @@ defmodule Ehos.Accounts do
       :held ->
         :ok
 
-      :bound ->
+      {:bound, binding} ->
         _ =
           Audit.allowed!(scope, "role_binding.bind",
             subject_id: person.id,
-            details: %{"role" => Authority.member_role(), "invitation" => true}
+            details: %{
+              "binding_id" => binding.id,
+              "role" => Authority.member_role(),
+              "invitation" => true
+            }
           )
 
         :ok

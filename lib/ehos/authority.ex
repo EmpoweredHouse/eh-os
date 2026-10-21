@@ -262,7 +262,7 @@ defmodule Ehos.Authority do
   invitation into the installation does, in the invitation's own decision. The caller holds the
   bindings' lock (`lock_bindings/0`) in its transaction.
   """
-  @spec bind_member(Person.t()) :: :bound | :held
+  @spec bind_member(Person.t()) :: {:bound, RoleBinding.t()} | :held
   def bind_member(%Person{id: person_id}) do
     if Repo.exists?(
          from b in RoleBinding,
@@ -270,8 +270,7 @@ defmodule Ehos.Authority do
        ) do
       :held
     else
-      Repo.insert!(%RoleBinding{principal_id: person_id, role: @member})
-      :bound
+      {:bound, Repo.insert!(%RoleBinding{principal_id: person_id, role: @member})}
     end
   end
 

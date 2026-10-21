@@ -7,10 +7,8 @@ defmodule EhosWeb.LogControllerTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
-  alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
-  alias Ehos.Credentials
   alias Ehos.Repo
   alias Ehos.Telemetry.Store
 
@@ -45,7 +43,7 @@ defmodule EhosWeb.LogControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
     put_req_header(conn, "authorization", "Bearer #{token}")
   end
 

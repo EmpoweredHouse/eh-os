@@ -13,7 +13,6 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Environments.Templates
   alias Ehos.Repo
 
@@ -26,7 +25,7 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")

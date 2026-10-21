@@ -195,6 +195,17 @@ defmodule EhosWeb.MyRolesLiveTest do
       address = Ehos.Deployments.web_address("ledger", with_pages.name)
       assert view |> element("#open-#{a.id}") |> render() =~ ~s(href="#{address}")
       refute has_element?(view, "#open-#{b.id}")
+
+      # D-131: someone without the console finds the same pages on their home page.
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding,
+          where: b.principal_id == ^person.id and b.role == "ehos.member"
+      )
+
+      home = c.conn |> log_in_person(person, member: false) |> get(~p"/") |> html_response(200)
+      links = home |> LazyHTML.from_document() |> LazyHTML.query("#applications a")
+      assert LazyHTML.attribute(links, "href") == [address]
+      assert LazyHTML.text(links) =~ "ledger in #{with_pages.name}"
     end
 
     test "links none of an agent's roles, a platform role, or a deployment not yet a client", c do

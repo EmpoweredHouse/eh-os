@@ -45,6 +45,8 @@ role = Map.get(given, :role, "ehos.application_administrator")
 
     {:ok, _binding} = RoleBindings.bind(admin, reader.id, role, scope)
 
+    # D-131: EHOS's API is for someone let in, as an invitation lets them in.
+    Ehos.Authority.bind_member(reader)
     {:ok, issued} = Credentials.issue(Scope.for_person(reader), :ehos)
     Jason.encode!(%{token: issued.token, email: reader.email})
   end)

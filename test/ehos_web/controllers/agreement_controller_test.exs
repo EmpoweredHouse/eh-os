@@ -13,7 +13,6 @@ defmodule EhosWeb.AgreementControllerTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
   alias Ehos.Environments.{Environment, Templates}
@@ -43,7 +42,7 @@ defmodule EhosWeb.AgreementControllerTest do
   end
 
   defp credential(person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
     token
   end
 
