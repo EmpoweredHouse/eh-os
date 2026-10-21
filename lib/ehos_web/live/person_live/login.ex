@@ -28,8 +28,13 @@ defmodule EhosWeb.PersonLive.Login do
                   <%!-- #832: whose link it was is not said: a spent link's token is gone, and
                   the address is not for whoever holds the link to learn. --%>
                   <span id="link-refused">
-                    This sign-in link has been used already, or has expired: each link works once,
-                    for {@link_minutes} minutes. Enter your email to get a new one.
+                    This sign-in link cannot be used: it has been used already, has expired, or is
+                    not valid. Each link works once, for {@link_minutes} minutes.
+                    <%!-- D-36: an installation without mail promises no link. --%>
+                    {if(@mail,
+                      do: "Enter your email to get a new one.",
+                      else: "Ask an administrator for a new one."
+                    )}
                   </span>
                 <% @application && @current_scope && @why == "again" -> %>
                   <%!-- D-66: a sign-in past its limit, or older than the application asks. --%>
@@ -211,6 +216,7 @@ defmodule EhosWeb.PersonLive.Login do
        own_email: own_email,
        link_refused: link_refused,
        link_minutes: Accounts.magic_link_validity_in_minutes(),
+       mail: Mailer.enabled?(),
        application: pending && application(pending.client_id),
        why: pending && pending.why,
        terminal_port: pending && terminal_port(pending.client_id, session["person_return_to"])
@@ -259,7 +265,8 @@ defmodule EhosWeb.PersonLive.Login do
     if Mailer.enabled?() do
       _ =
         Accounts.request_login_link(
-          socket.assigns.current_scope,
+          # #832: whoever asks for a link for someone else's address may not be who is signed in.
+          if(socket.assigns.own_email, do: socket.assigns.current_scope),
           email,
           &url(~p"/people/log-in/#{&1}")
         )

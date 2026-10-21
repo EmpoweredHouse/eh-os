@@ -70,4 +70,11 @@ defmodule EhosWeb.PersonLive.WithoutMailTest do
       assert_no_email_sent()
     end
   end
+
+  # #832: a refused link promises no new one where none can be mailed.
+  test "a refused link points to an administrator", %{conn: conn} do
+    {:ok, lv, _html} = live(conn, ~p"/people/log-in?link=refused")
+
+    assert lv |> element("#link-refused") |> render() =~ "Ask an administrator for a new one."
+  end
 end
