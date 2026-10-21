@@ -205,6 +205,56 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
       assert actor == c.trust.id and person == c.grace.id
     end
 
+    # D-129: what it deployed comes from the run GitHub's token named, as the exchange checked it;
+    # a commit or ref the pipeline sends is not taken instead.
+    @tag evidence: "D-129"
+    test "a candidate it deploys is named by its exchange's run, not by what it sends", c do
+      {_conn, name} = ephemeral(c)
+
+      conn =
+        build_conn()
+        |> as(c.credential)
+        |> post(
+          "/api/v1/deployments?" <>
+            URI.encode_query(%{
+              environment: name,
+              image: @image,
+              commit: String.duplicate("b", 40),
+              # Outside a stated ref's form: not taken, so not refused either.
+              ref: "refs/tags/~v9.9.9"
+            }),
+          File.read!(@v2)
+        )
+
+      assert %{"deployment" => id, "source" => source} = json_response(conn, 201)
+
+      assert source == %{
+               "kind" => "github_run",
+               "repository" => "EmpoweredHouse/ledger",
+               "ref" => "refs/heads/main",
+               "commit" => String.duplicate("a", 40),
+               "event" => "push",
+               "run_id" => 40_001,
+               "run_attempt" => 1
+             }
+
+      assert Repo.get!(Deployment, id).source == source
+
+      # A credential from another exchange carries that one's run, not this one's.
+      other =
+        credential(c, %{"ref" => "refs/heads/main", "event_name" => "push", "run_id" => "40002"})
+
+      again =
+        build_conn()
+        |> as(other)
+        |> post(
+          "/api/v1/deployments?" <> URI.encode_query(%{environment: name, image: @image}),
+          File.read!(@v2)
+        )
+
+      assert %{"source" => %{"run_id" => 40_002}} = json_response(again, 201)
+    end
+
     test "it says what this EHOS offers", c do
       assert build_conn() |> as(c.credential) |> get(~p"/api/v1") |> json_response(200)
     end

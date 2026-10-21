@@ -11,6 +11,13 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- A deployment shows where it came from beside its digest (D-129), in the console (candidates, a
+  promotion's review, "In force", "Before") and as `source` in the API: for a pipeline's, the GitHub
+  run its credential was exchanged for, with the repository, the pull request or branch, the commit
+  and the run, as GitHub's token named them; for a person's, the `commit` and `ref` they give
+  `POST /api/v1/deployments`, shown as stated by them. A promotion's production deployment keeps
+  its candidate's. Nothing is decided on it. `GET /api/v1/promotions/:id` also gives the
+  candidate's `addresses` (#772).
 - `GET /api/v1/environments/:name/landscape` answers an environment's landscape: its applications
   as one system, joined from the graph documents each one's latest `active` deployment there
   carried, and beside it the applications with no `active` deployment, those that sent no
