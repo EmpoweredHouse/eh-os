@@ -23,7 +23,7 @@ defmodule EhosWeb.VersionControllerTest do
     %{
       administrator: administrator,
       version: version,
-      application: Applications.get_application_by_name("taxvision"),
+      application: Applications.get_application_by_name("office"),
       staging: environment_fixture(),
       nobody: person_fixture()
     }
@@ -45,16 +45,16 @@ defmodule EhosWeb.VersionControllerTest do
     )
   end
 
-  # A later version of taxvision: its accountant may also do what a new capability does.
+  # A later version of office: its accountant may also do what a new capability does.
   defp grown(administrator) do
     document = manifest_fixture()
     [first | _] = document["capabilities"]
-    added = %{first | "name" => "taxvision.close_month", "command" => "close_month"}
+    added = %{first | "name" => "office.close_month", "command" => "close_month"}
 
     document
     |> Map.update!("capabilities", &[added | &1])
     |> Map.update!("roles", fn [role] ->
-      [%{role | "capabilities" => ["taxvision.close_month" | role["capabilities"]]}]
+      [%{role | "capabilities" => ["office.close_month" | role["capabilities"]]}]
     end)
     |> then(&submit_manifest!(administrator, &1))
   end
@@ -63,27 +63,27 @@ defmodule EhosWeb.VersionControllerTest do
     conn
     |> as(person)
     |> get(
-      ~p"/api/v1/applications/taxvision/versions/#{version.digest}/review?environment=#{environment}"
+      ~p"/api/v1/applications/office/versions/#{version.digest}/review?environment=#{environment}"
     )
   end
 
   defp activate(conn, person, version, body) do
     conn
     |> as(person)
-    |> post(~p"/api/v1/applications/taxvision/versions/#{version.digest}/activate", body)
+    |> post(~p"/api/v1/applications/office/versions/#{version.digest}/activate", body)
   end
 
   describe "listing the versions" do
     test "lists the versions with their roles, and each environment with what is in force", c do
-      assert %{"application" => "taxvision", "versions" => [listed], "environments" => envs} =
+      assert %{"application" => "office", "versions" => [listed], "environments" => envs} =
                c.conn
                |> as(c.administrator)
-               |> get(~p"/api/v1/applications/taxvision/versions")
+               |> get(~p"/api/v1/applications/office/versions")
                |> json_response(200)
 
       assert listed["digest"] == c.version.digest
 
-      assert [%{"name" => "taxvision.accountant", "capabilities" => [_ | _], "may_grant" => []}] =
+      assert [%{"name" => "office.accountant", "capabilities" => [_ | _], "may_grant" => []}] =
                listed["roles"]
 
       assert %{"name" => c.staging.name, "in_force" => nil} in envs
@@ -96,7 +96,7 @@ defmodule EhosWeb.VersionControllerTest do
                |> get(~p"/api/v1/applications/nothing-here/versions")
                |> json_response(404)
 
-      for name <- ["nothing-here", "taxvision"] do
+      for name <- ["nothing-here", "office"] do
         assert %{"error" => "forbidden"} =
                  c.conn
                  |> as(c.nobody)
@@ -117,7 +117,7 @@ defmodule EhosWeb.VersionControllerTest do
                c.conn |> review(c.administrator, c.version, c.staging.name) |> json_response(200)
 
       assert %{
-               "application" => "taxvision",
+               "application" => "office",
                "environment" => environment,
                "version" => digest,
                "in_force" => nil,
@@ -125,8 +125,8 @@ defmodule EhosWeb.VersionControllerTest do
              } = review
 
       assert environment == c.staging.name and digest == c.version.digest
-      assert review["diff"]["roles_added"] == ["taxvision.accountant"]
-      assert [%{"name" => "taxvision.accountant"}] = review["described"]["roles_added"]
+      assert review["diff"]["roles_added"] == ["office.accountant"]
+      assert [%{"name" => "office.accountant"}] = review["described"]["roles_added"]
 
       {:ok, _in_force} =
         Applications.activate(Scope.for_person(c.administrator), c.version, c.staging)
@@ -137,7 +137,7 @@ defmodule EhosWeb.VersionControllerTest do
                c.conn |> review(c.administrator, later, c.staging.name) |> json_response(200)
 
       assert in_force == c.version.digest
-      assert diff["roles_grown"] == %{"taxvision.accountant" => ["taxvision.close_month"]}
+      assert diff["roles_grown"] == %{"office.accountant" => ["office.close_month"]}
       assert diff["grants_widened"] == %{} and diff["grants_narrowed"] == %{}
     end
 
@@ -150,20 +150,20 @@ defmodule EhosWeb.VersionControllerTest do
           roles ++
             [
               %{
-                "name" => "taxvision.client",
+                "name" => "office.client",
                 "label" => "Klient",
                 "capabilities" => client_capabilities
               }
             ]
         end)
-        |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.client"])
+        |> put_in(["roles", Access.at(0), "may_grant"], ["office.client"])
         |> as_v5()
         |> then(&submit_manifest!(c.administrator, &1))
       end
 
-      in_force = ruled.(["taxvision.open_month"])
+      in_force = ruled.(["office.open_month"])
       {:ok, _} = Applications.activate(Scope.for_person(c.administrator), in_force, c.staging)
-      grown = ruled.(["taxvision.open_month", "taxvision.retrigger_verification"])
+      grown = ruled.(["office.open_month", "office.retrigger_verification"])
 
       assert %{"review" => %{"diff" => diff, "described" => described}} =
                c.conn |> review(c.administrator, grown, c.staging.name) |> json_response(200)
@@ -172,9 +172,9 @@ defmodule EhosWeb.VersionControllerTest do
 
       assert described["grantable_grown"] == [
                %{
-                 "role" => "taxvision.client",
-                 "granted_by" => ["taxvision.accountant"],
-                 "gains" => ["taxvision.retrigger_verification"],
+                 "role" => "office.client",
+                 "granted_by" => ["office.accountant"],
+                 "gains" => ["office.retrigger_verification"],
                  "may_grant" => []
                }
              ]
@@ -213,7 +213,7 @@ defmodule EhosWeb.VersionControllerTest do
       assert %{"error" => "invalid"} =
                c.conn
                |> as(c.administrator)
-               |> get(~p"/api/v1/applications/taxvision/versions/#{c.version.digest}/review")
+               |> get(~p"/api/v1/applications/office/versions/#{c.version.digest}/review")
                |> json_response(422)
     end
   end

@@ -525,7 +525,7 @@ defmodule Ehos.TelemetryTest do
       application_id: c.application.id,
       environment_id: environment.id,
       manifest_version_id: c.version.id,
-      image: "ghcr.io/empoweredhouse/taxvision@" <> @digest,
+      image: "ghcr.io/empoweredhouse/office@" <> @digest,
       image_digest: @digest,
       manifest_digest: c.version.digest,
       authority_digest: "sha256:" <> String.duplicate("0", 64),

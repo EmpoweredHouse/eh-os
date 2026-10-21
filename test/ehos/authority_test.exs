@@ -147,17 +147,17 @@ defmodule Ehos.AuthorityTest do
 
     test "a binding at one application holds there and in its environments, and nowhere else" do
       person = person_fixture()
-      taxvision = application_row("taxvision")
+      office = application_row("office")
       payroll = application_row("payroll")
       environment = environment_fixture()
-      bind_role(person, "ehos.application_administrator", {:application, taxvision.id})
+      bind_role(person, "ehos.application_administrator", {:application, office.id})
 
-      assert Authority.allowed?(person, "ehos.application.register", {:application, taxvision.id})
+      assert Authority.allowed?(person, "ehos.application.register", {:application, office.id})
 
       assert Authority.allowed?(
                person,
                "ehos.application.register",
-               {:application, taxvision.id, environment.id}
+               {:application, office.id, environment.id}
              )
 
       refute Authority.allowed?(person, "ehos.application.register", :platform)
@@ -166,29 +166,29 @@ defmodule Ehos.AuthorityTest do
 
     test "a binding in one environment holds there only" do
       person = person_fixture()
-      taxvision = application_row("taxvision")
+      office = application_row("office")
       staging = environment_fixture()
       production = environment_fixture()
 
       bind_role(
         person,
         "ehos.application_administrator",
-        {:application, taxvision.id, staging.id}
+        {:application, office.id, staging.id}
       )
 
       assert Authority.allowed?(
                person,
                "ehos.application.deploy",
-               {:application, taxvision.id, staging.id}
+               {:application, office.id, staging.id}
              )
 
       refute Authority.allowed?(
                person,
                "ehos.application.deploy",
-               {:application, taxvision.id, production.id}
+               {:application, office.id, production.id}
              )
 
-      refute Authority.allowed?(person, "ehos.application.deploy", {:application, taxvision.id})
+      refute Authority.allowed?(person, "ehos.application.deploy", {:application, office.id})
       refute Authority.allowed?(person, "ehos.application.deploy", :platform)
     end
 
@@ -246,26 +246,26 @@ defmodule Ehos.AuthorityTest do
     @tag evidence: "P-6"
     test "an application's role is bound in one environment only" do
       person = person_fixture()
-      taxvision = application_row("taxvision")
+      office = application_row("office")
 
-      for scope <- [:platform, {:application, taxvision.id}] do
+      for scope <- [:platform, {:application, office.id}] do
         assert_raise Ecto.ConstraintError, ~r/application_role_in_one_environment/, fn ->
-          bind_role(person, "taxvision.accountant", scope)
+          bind_role(person, "office.accountant", scope)
         end
       end
 
       assert bind_role(
                person,
-               "taxvision.accountant",
-               {:application, taxvision.id, environment_fixture().id}
+               "office.accountant",
+               {:application, office.id, environment_fixture().id}
              )
     end
 
     test "the same role is bound once per scope, the whole platform included" do
       person = person_fixture()
-      taxvision = application_row("taxvision")
+      office = application_row("office")
       bind_role(person, "ehos.audit.read")
-      bind_role(person, "ehos.audit.read", {:application, taxvision.id})
+      bind_role(person, "ehos.audit.read", {:application, office.id})
 
       assert_raise Ecto.ConstraintError, fn -> bind_role(person, "ehos.audit.read") end
     end
@@ -304,7 +304,7 @@ defmodule Ehos.AuthorityTest do
       bind_role(
         application_administrator,
         "ehos.administrator",
-        {:application, application_row("taxvision").id}
+        {:application, application_row("office").id}
       )
 
       first = person_fixture()

@@ -154,7 +154,7 @@ defmodule EhosWeb.AuditControllerTest do
                c.conn |> as(application_auditor) |> get(~p"/api/v1/audit") |> json_response(200)
 
       assert events != []
-      assert Enum.all?(events, &(&1["application"] == "taxvision"))
+      assert Enum.all?(events, &(&1["application"] == "office"))
     end
 
     test "refuses someone who reads it nowhere, recorded, as the page does", c do

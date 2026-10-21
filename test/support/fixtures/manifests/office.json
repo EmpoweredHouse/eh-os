@@ -1,16 +1,16 @@
 {
   "schema": "ehos.manifest/v1",
-  "application": "taxvision",
+  "application": "office",
   "capabilities": [
     {
-      "name": "taxvision.open_month",
+      "name": "office.open_month",
       "command": "open_month",
       "label": "Otwarcie miesiąca księgowego",
       "process": "accounting_month",
       "principals": ["human"]
     },
     {
-      "name": "taxvision.retrigger_verification",
+      "name": "office.retrigger_verification",
       "command": "retrigger_verification",
       "label": "Ponowienie weryfikacji rejestrowej",
       "process": "accounting_month",
@@ -19,9 +19,9 @@
   ],
   "roles": [
     {
-      "name": "taxvision.accountant",
+      "name": "office.accountant",
       "label": "Księgowa",
-      "capabilities": ["taxvision.open_month", "taxvision.retrigger_verification"]
+      "capabilities": ["office.open_month", "office.retrigger_verification"]
     }
   ]
 }

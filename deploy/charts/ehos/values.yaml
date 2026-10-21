@@ -315,7 +315,7 @@ dataResources:
         limits:
           memory: 256Mi
       # #524: a quarter of its limit, where PostgreSQL's default of 128 MB was half. Three candidates
-      # at once used 178 Mi of it on a server (taxvision, 20 October 2026); six are #734.
+      # at once used 178 Mi of it on a pilot application's server (20 October 2026); six are #734.
       parameters:
         shared_buffers: 64MB
   ca:

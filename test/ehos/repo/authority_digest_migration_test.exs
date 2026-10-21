@@ -23,7 +23,7 @@ defmodule Ehos.Repo.AuthorityDigestMigrationTest do
     person = person_fixture()
 
     documents =
-      for path <- ~w(ledger taxvision),
+      for path <- ~w(ledger office),
           do: File.read!("test/support/fixtures/manifests/#{path}.json")
 
     parsed = for document <- documents, do: elem(Manifest.parse(document), 1)
@@ -35,7 +35,7 @@ defmodule Ehos.Repo.AuthorityDigestMigrationTest do
 
     migrate(:down)
 
-    for {parsed, name} <- Enum.zip(parsed ++ [with_engine], ~w(ledger taxvision ledger)) do
+    for {parsed, name} <- Enum.zip(parsed ++ [with_engine], ~w(ledger office ledger)) do
       application =
         Repo.insert!(%Application{name: name}, on_conflict: :nothing, conflict_target: :name)
 

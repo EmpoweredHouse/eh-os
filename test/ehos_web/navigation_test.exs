@@ -55,7 +55,7 @@ defmodule EhosWeb.NavigationTest do
 
     bind_role(
       user,
-      "taxvision.accountant",
+      "office.accountant",
       {:application, version.application_id, environment.id}
     )
 
@@ -143,7 +143,7 @@ defmodule EhosWeb.NavigationTest do
     end
 
     assert active.("/credentials") == ["nav-credentials"]
-    assert active.("/applications/taxvision") == ["nav-applications"]
+    assert active.("/applications/office") == ["nav-applications"]
     assert active.("/applicationsx") == []
     assert active.("/") == []
   end

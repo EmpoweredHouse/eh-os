@@ -30,8 +30,8 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     upload(view, Jason.encode!(manifest_fixture()))
 
-    assert assert_redirect(view, "/applications/taxvision")["info"] =~ "Recorded sha256:"
-    assert Applications.get_application_by_name("taxvision")
+    assert assert_redirect(view, "/applications/office")["info"] =~ "Recorded sha256:"
+    assert Applications.get_application_by_name("office")
   end
 
   test "the same manifest uploaded again changes nothing, and says so", %{
@@ -41,14 +41,14 @@ defmodule EhosWeb.ApplicationsLiveTest do
     submit_manifest!(administrator)
     {:ok, view, _html} = live(conn, ~p"/applications")
 
-    assert has_element?(view, "#applications a", "taxvision")
+    assert has_element?(view, "#applications a", "office")
 
     # The list opens the upload in its place.
     view |> element("#new-manifest") |> render_click()
     refute has_element?(view, "#applications")
     upload(view, Jason.encode!(manifest_fixture()))
 
-    assert assert_redirect(view, "/applications/taxvision")["info"] =~ "nothing changed"
+    assert assert_redirect(view, "/applications/office")["info"] =~ "nothing changed"
   end
 
   test "a refused manifest lists every reason and creates nothing", %{conn: conn} do
@@ -168,7 +168,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
     view |> element("#back-to-applications") |> render_click()
 
     assert_patch(view, ~p"/applications")
-    assert has_element?(view, "#applications a", "taxvision")
+    assert has_element?(view, "#applications a", "office")
   end
 
   @tag evidence: "D-31"

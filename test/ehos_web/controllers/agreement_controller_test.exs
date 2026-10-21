@@ -290,9 +290,9 @@ defmodule EhosWeb.AgreementControllerTest do
   # D-98, #654: another application's preview holds nothing of this one, so it is answered as an
   # environment that is none, as the console never offers it.
   test "another application's preview is none of this one's, for its sign-in and its people", c do
-    # taxvision before ledger, the order every other async test registers them in: two
+    # office before ledger, the order every other async test registers them in: two
     # transactions taking the two names in opposite orders deadlock on their unique index.
-    taxvision = submit_manifest!(c.administrator).application_id
+    office = submit_manifest!(c.administrator).application_id
     submit_manifest!(c.administrator, v2("ledger"))
 
     {:ok, template} = Templates.create(c.admin, %{"name" => "sandbox"})
@@ -300,7 +300,7 @@ defmodule EhosWeb.AgreementControllerTest do
     expires = DateTime.utc_now() |> DateTime.add(3600) |> DateTime.truncate(:second)
 
     Repo.update_all(from(e in Environment, where: e.id == ^preview.id),
-      set: [application_id: taxvision, expires_at: expires, template_id: template.id]
+      set: [application_id: office, expires_at: expires, template_id: template.id]
     )
 
     base = "/api/v1/applications/ledger/environments/#{preview.name}"

@@ -5,7 +5,7 @@ defmodule Ehos.Applications.ManifestTest do
 
   @moduletag evidence: "D-38"
 
-  @fixture "test/support/fixtures/manifests/taxvision.json"
+  @fixture "test/support/fixtures/manifests/office.json"
 
   defp fixture, do: @fixture |> File.read!() |> Jason.decode!()
   defp parse(document) when is_map(document), do: document |> Jason.encode!() |> Manifest.parse()
@@ -36,17 +36,17 @@ defmodule Ehos.Applications.ManifestTest do
       {:ok, parsed} = @fixture |> File.read!() |> Manifest.parse()
 
       assert parsed.canonical ==
-               ~s({"application":"taxvision","capabilities":[{"command":"open_month",) <>
-                 ~s("label":"Otwarcie miesiąca księgowego","name":"taxvision.open_month",) <>
+               ~s({"application":"office","capabilities":[{"command":"open_month",) <>
+                 ~s("label":"Otwarcie miesiąca księgowego","name":"office.open_month",) <>
                  ~s("principals":["human"],"process":"accounting_month"},) <>
                  ~s({"command":"retrigger_verification","label":"Ponowienie weryfikacji rejestrowej",) <>
-                 ~s("name":"taxvision.retrigger_verification","principals":["human"],) <>
-                 ~s("process":"accounting_month"}],"roles":[{"capabilities":["taxvision.open_month",) <>
-                 ~s("taxvision.retrigger_verification"],"label":"Księgowa","name":"taxvision.accountant"}],) <>
+                 ~s("name":"office.retrigger_verification","principals":["human"],) <>
+                 ~s("process":"accounting_month"}],"roles":[{"capabilities":["office.open_month",) <>
+                 ~s("office.retrigger_verification"],"label":"Księgowa","name":"office.accountant"}],) <>
                  ~s("schema":"ehos.manifest/v1"})
 
       assert parsed.digest ==
-               "sha256:44724a0ab510fd27cfea9a20386ab729e9fb0c0733feb53bacdd93c66460af38"
+               "sha256:a8ce33a9d0a6ff5cb6689822ab233a75de16b53c1f9ec0ec714b00481ffec7c1"
     end
 
     test "do not depend on the order of declarations, keys or formatting" do
@@ -78,7 +78,7 @@ defmodule Ehos.Applications.ManifestTest do
       for changed <- [
             put_in(fixture(), ["roles", Access.at(0), "label"], "Accountant"),
             put_in(fixture(), ["capabilities", Access.at(0), "label"], "Open the month"),
-            put_in(fixture(), ["roles", Access.at(0), "capabilities"], ["taxvision.open_month"])
+            put_in(fixture(), ["roles", Access.at(0), "capabilities"], ["office.open_month"])
           ] do
         {:ok, parsed} = parse(changed)
         refute parsed.digest == original.digest
@@ -108,9 +108,9 @@ defmodule Ehos.Applications.ManifestTest do
 
     test "a role that names a capability the manifest does not declare is refused" do
       document =
-        put_in(fixture(), ["roles", Access.at(0), "capabilities"], ["taxvision.close_year"])
+        put_in(fixture(), ["roles", Access.at(0), "capabilities"], ["office.close_year"])
 
-      assert "roles[0].capabilities: names taxvision.close_year, which this manifest does not declare" in refused(
+      assert "roles[0].capabilities: names office.close_year, which this manifest does not declare" in refused(
                document
              )
     end
@@ -119,12 +119,12 @@ defmodule Ehos.Applications.ManifestTest do
       document =
         put_in(fixture(), ["capabilities", Access.at(0), "name"], "sales.open_month")
 
-      assert "capabilities[0].name: must be taxvision.open_month: the application's namespace and the command" in refused(
+      assert "capabilities[0].name: must be office.open_month: the application's namespace and the command" in refused(
                document
              )
 
       document = put_in(fixture(), ["roles", Access.at(0), "name"], "sales.accountant")
-      assert Enum.any?(refused(document), &(&1 =~ "roles[0].name: must be taxvision.<name>"))
+      assert Enum.any?(refused(document), &(&1 =~ "roles[0].name: must be office.<name>"))
     end
 
     @tag evidence: "FM-21"
@@ -162,7 +162,7 @@ defmodule Ehos.Applications.ManifestTest do
                Map.put(fixture(), "application", "ehos")
              )
 
-      for name <- ["TaxVision", "1tax", "tax_vision", "tax-", String.duplicate("a", 64)] do
+      for name <- ["OfficeApp", "1tax", "the_office", "tax-", String.duplicate("a", 64)] do
         assert Enum.any?(
                  refused(Map.put(fixture(), "application", name)),
                  &(&1 =~ "application:")
@@ -178,13 +178,13 @@ defmodule Ehos.Applications.ManifestTest do
       command =
         fixture()
         |> put_in(["capabilities", Access.at(0), "command"], long)
-        |> put_in(["capabilities", Access.at(0), "name"], "taxvision.#{long}")
-        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.#{long}"])
+        |> put_in(["capabilities", Access.at(0), "name"], "office.#{long}")
+        |> put_in(["roles", Access.at(0), "capabilities"], ["office.#{long}"])
 
       assert refused(command) == ["capabilities[0].command: should be at most 63 character(s)"]
 
-      role = put_in(fixture(), ["roles", Access.at(0), "name"], "taxvision.#{long}")
-      assert refused(role) == ["roles[0].name: must be at most 63 characters after taxvision."]
+      role = put_in(fixture(), ["roles", Access.at(0), "name"], "office.#{long}")
+      assert refused(role) == ["roles[0].name: must be at most 63 characters after office."]
 
       principal = put_in(fixture(), ["capabilities", Access.at(0), "principals"], [long])
 
@@ -206,9 +206,9 @@ defmodule Ehos.Applications.ManifestTest do
                "capabilities[0].command: should be at most 63 character(s)"
              ]
 
-      assert refused(put_in(fixture(), ["roles", Access.at(0), "name"], "taxvision.#{upper}")) ==
+      assert refused(put_in(fixture(), ["roles", Access.at(0), "name"], "office.#{upper}")) ==
                [
-                 "roles[0].name: must be taxvision.<name>, in lowercase letters, digits and underscores"
+                 "roles[0].name: must be office.<name>, in lowercase letters, digits and underscores"
                ]
 
       assert refused(Map.put(fixture(), "application", lower)) == [
@@ -231,10 +231,10 @@ defmodule Ehos.Applications.ManifestTest do
       document =
         fixture()
         |> put_in(["capabilities", Access.at(0), "command"], name)
-        |> put_in(["capabilities", Access.at(0), "name"], "taxvision.#{name}")
+        |> put_in(["capabilities", Access.at(0), "name"], "office.#{name}")
         |> put_in(["capabilities", Access.at(0), "principals"], [name])
-        |> put_in(["roles", Access.at(0), "name"], "taxvision.#{name}")
-        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.#{name}"])
+        |> put_in(["roles", Access.at(0), "name"], "office.#{name}")
+        |> put_in(["roles", Access.at(0), "capabilities"], ["office.#{name}"])
         |> Ehos.AuthorityFixtures.rename_manifest(application)
 
       assert {:ok, parsed} = parse(document)
@@ -260,17 +260,17 @@ defmodule Ehos.Applications.ManifestTest do
     test "nothing is listed twice" do
       manifest = fixture()
       twice = Map.update!(manifest, "capabilities", &(&1 ++ [hd(&1)]))
-      assert "capabilities: lists taxvision.open_month twice" in refused(twice)
+      assert "capabilities: lists office.open_month twice" in refused(twice)
 
       role_twice = Map.update!(manifest, "roles", &(&1 ++ &1))
-      assert "roles: lists taxvision.accountant twice" in refused(role_twice)
+      assert "roles: lists office.accountant twice" in refused(role_twice)
 
       capability_twice =
         update_in(manifest, ["roles", Access.at(0), "capabilities"], &(&1 ++ &1))
 
       assert Enum.any?(
                refused(capability_twice),
-               &(&1 =~ "roles[0].capabilities: lists taxvision.open_month twice")
+               &(&1 =~ "roles[0].capabilities: lists office.open_month twice")
              )
     end
 

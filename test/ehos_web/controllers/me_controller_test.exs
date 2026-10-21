@@ -19,7 +19,7 @@ defmodule EhosWeb.MeControllerTest do
 
   @moduletag evidence: "D-89"
 
-  @accountant "taxvision.accountant"
+  @accountant "office.accountant"
 
   setup do
     administrator = person_fixture()
@@ -61,7 +61,7 @@ defmodule EhosWeb.MeControllerTest do
       assert %{
                "role" => @accountant,
                "held_by" => %{"kind" => "person", "name" => person.email},
-               "application" => "taxvision",
+               "application" => "office",
                "environment" => c.staging.name,
                "gone" => false,
                "beyond_owner" => false,
@@ -82,9 +82,9 @@ defmodule EhosWeb.MeControllerTest do
 
     test "marks a role the version in force no longer has", c do
       person = person_fixture()
-      bind_role(person, "taxvision.ghost", {:application, c.app, c.staging.id})
+      bind_role(person, "office.ghost", {:application, c.app, c.staging.id})
 
-      assert %{"roles" => [%{"role" => "taxvision.ghost", "gone" => true}]} =
+      assert %{"roles" => [%{"role" => "office.ghost", "gone" => true}]} =
                c.conn |> as(person) |> get(~p"/api/v1/me/roles") |> json_response(200)
     end
 
@@ -104,11 +104,11 @@ defmodule EhosWeb.MeControllerTest do
 
       granted = Applications.in_force_authority(c.app, c.staging.id) |> Applications.roles()
 
-      assert entry["application"] == "taxvision"
+      assert entry["application"] == "office"
       assert entry["environment"] == c.staging.name
-      assert entry["audience"] == "taxvision/#{c.staging.name}"
+      assert entry["audience"] == "office/#{c.staging.name}"
       # The address the terminal names as `resource` at a renewal (D-89, D-68).
-      assert entry["address"] == Deployments.web_address("taxvision", c.staging.name)
+      assert entry["address"] == Deployments.web_address("office", c.staging.name)
       assert entry["roles"] == [@accountant]
 
       assert Enum.map(entry["capabilities"], & &1["name"]) == Enum.sort(granted[@accountant])
@@ -128,7 +128,7 @@ defmodule EhosWeb.MeControllerTest do
     test "lists a role that grants nothing, with no capabilities, as the Credentials page does",
          c do
       person = person_fixture()
-      bind_role(person, "taxvision.ghost", {:application, c.app, c.staging.id})
+      bind_role(person, "office.ghost", {:application, c.app, c.staging.id})
       # No version is in force in this one.
       fresh = environment_fixture()
       bind_role(person, @accountant, {:application, c.app, fresh.id})

@@ -78,7 +78,7 @@ defmodule EhosWeb.SignIn.TokenTest do
 
     bind_role(
       grace,
-      "taxvision.accountant",
+      "office.accountant",
       {:application, own_version.application_id, production.id}
     )
 
@@ -1000,7 +1000,7 @@ defmodule EhosWeb.SignIn.TokenTest do
       # Kept: bound again, the same token renews.
       bind_role(
         context.grace,
-        "taxvision.accountant",
+        "office.accountant",
         {:application, context.own_application, context.production.id}
       )
 

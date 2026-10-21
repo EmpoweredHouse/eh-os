@@ -197,7 +197,7 @@ defmodule EhosWeb.LogsLiveTest do
   end
 
   test "offers the environment's deployments, and says what is wrong with a filter", c do
-    image = "ghcr.io/empoweredhouse/taxvision@sha256:" <> String.duplicate("ab", 32)
+    image = "ghcr.io/empoweredhouse/office@sha256:" <> String.duplicate("ab", 32)
 
     deployment =
       Repo.insert!(%Ehos.Deployments.Deployment{
@@ -209,7 +209,7 @@ defmodule EhosWeb.LogsLiveTest do
         manifest_digest: "sha256:" <> String.duplicate("0", 64),
         authority_digest: "sha256:" <> String.duplicate("0", 64),
         names: [],
-        object: "taxvision-#{c.staging.name}",
+        object: "office-#{c.staging.name}",
         state: :active,
         deployed_by_id: c.administrator.id
       })

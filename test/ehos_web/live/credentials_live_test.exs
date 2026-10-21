@@ -44,26 +44,26 @@ defmodule EhosWeb.CredentialsLiveTest do
 
   test "issues a credential for an application in an environment where a role is bound", c do
     grace = person_fixture()
-    bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+    bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
     view = open(c.conn, grace)
 
     view
     |> form("#credential-form", credential: %{audience: "#{c.app}:#{c.staging.id}"})
     |> render_submit()
 
-    assert has_element?(view, "#issued-audience", "taxvision/#{c.staging.name}")
-    assert has_element?(view, "#issued-capabilities", "taxvision.retrigger_verification")
+    assert has_element?(view, "#issued-audience", "office/#{c.staging.name}")
+    assert has_element?(view, "#issued-capabilities", "office.retrigger_verification")
 
     assert has_element?(
              view,
-             ~s(#issued-capabilities [data-capability="taxvision.retrigger_verification"]),
+             ~s(#issued-capabilities [data-capability="office.retrigger_verification"]),
              "Ponowienie weryfikacji rejestrowej"
            )
 
     assert {:ok, %{"sub" => sub, "aud" => aud}} =
-             Credentials.verify(token(view), "taxvision/#{c.staging.name}")
+             Credentials.verify(token(view), "office/#{c.staging.name}")
 
-    assert {sub, aud} == {grace.id, "taxvision/#{c.staging.name}"}
+    assert {sub, aud} == {grace.id, "office/#{c.staging.name}"}
   end
 
   test "issues a credential for EHOS's API to anyone signed in", c do
@@ -80,7 +80,7 @@ defmodule EhosWeb.CredentialsLiveTest do
   test "offers only EHOS's API and the environments where a role of the application is bound",
        c do
     grace = person_fixture()
-    bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+    bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
 
     assert has_element?(open(c.conn, grace), "option[value='#{c.app}:#{c.staging.id}']")
 
@@ -109,7 +109,7 @@ defmodule EhosWeb.CredentialsLiveTest do
   test "refuses a choice that names nothing", c do
     view = open(c.conn, person_fixture())
 
-    render_submit(view, "issue", %{"credential" => %{"audience" => "taxvision/staging"}})
+    render_submit(view, "issue", %{"credential" => %{"audience" => "office/staging"}})
 
     assert has_element?(view, "#flash-error", "does not exist")
     refute has_element?(view, "#issued-credential")

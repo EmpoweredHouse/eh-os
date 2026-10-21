@@ -36,20 +36,20 @@ defmodule EhosWeb.GrantAPITest do
 
     production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
 
-    # taxvision's accountant may grant its client; the client may grant nothing.
+    # office's accountant may grant its client; the client may grant nothing.
     ruled =
       manifest_fixture()
       |> update_in(["roles"], fn roles ->
         roles ++
           [
             %{
-              "name" => "taxvision.client",
+              "name" => "office.client",
               "label" => "Klient",
-              "capabilities" => ["taxvision.open_month"]
+              "capabilities" => ["office.open_month"]
             }
           ]
       end)
-      |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.client"])
+      |> put_in(["roles", Access.at(0), "may_grant"], ["office.client"])
       |> as_v5()
 
     version = submit_manifest!(administrator, ruled)
@@ -77,7 +77,7 @@ defmodule EhosWeb.GrantAPITest do
 
     scope = {:application, application.id, production.id}
     grace = person_fixture()
-    bind_role(grace, "taxvision.accountant", scope)
+    bind_role(grace, "office.accountant", scope)
 
     %{
       client: client,
@@ -143,14 +143,14 @@ defmodule EhosWeb.GrantAPITest do
       %{"person" => %{"id" => id}, "role_binding" => %{"id" => binding_id}} =
         context
         |> exchanged(context.grace)
-        |> grant(%{"email" => email, "role" => "taxvision.client"})
+        |> grant(%{"email" => email, "role" => "office.client"})
         |> json_response(201)
 
       # A binding made in the console, of the same role, keeps no grant.
       other = person_fixture()
 
       {:ok, console} =
-        Ehos.RoleBindings.bind(context.admin, other.id, "taxvision.client", context.scope)
+        Ehos.RoleBindings.bind(context.admin, other.id, "office.client", context.scope)
 
       %{granted: binding_id, representative: id, console: console.id}
     end
@@ -170,7 +170,7 @@ defmodule EhosWeb.GrantAPITest do
 
       assert %{
                "granted_by" => grace_email,
-               "rule" => "taxvision.accountant",
+               "rule" => "office.accountant",
                "through" => through
              } = listed[context.granted]
 
@@ -193,7 +193,7 @@ defmodule EhosWeb.GrantAPITest do
 
       assert has_element?(
                view,
-               "#bindings-#{context.granted} .granted[data-rule='taxvision.accountant']"
+               "#bindings-#{context.granted} .granted[data-rule='office.accountant']"
              )
 
       assert has_element?(view, "#bindings-#{context.granted} .granted", context.grace.email)
@@ -226,7 +226,7 @@ defmodule EhosWeb.GrantAPITest do
 
       assert role["grant"] == %{
                "by" => context.grace.email,
-               "rule" => "taxvision.accountant",
+               "rule" => "office.accountant",
                "through" => context.application.name
              }
 
@@ -249,22 +249,22 @@ defmodule EhosWeb.GrantAPITest do
         |> grant(%{
           "email" => email,
           "name" => "Rita Representative",
-          "role" => "taxvision.client"
+          "role" => "office.client"
         })
         |> json_response(201)
 
       assert %{"delivery" => "mailed", "person" => %{"email" => ^email, "state" => "invited"}} =
                body
 
-      assert %{"role" => "taxvision.client", "bound" => "now"} = body["role_binding"]
+      assert %{"role" => "office.client", "bound" => "now"} = body["role_binding"]
 
       person = Accounts.get_person_by_email(email)
       assert person.name == "Rita Representative"
-      assert bound?(person.id, "taxvision.client", context)
+      assert bound?(person.id, "office.client", context)
 
       binding = Repo.get!(RoleBinding, body["role_binding"]["id"])
       assert binding.granted_by_id == context.grace.id
-      assert binding.granted_under == "taxvision.accountant"
+      assert binding.granted_under == "office.accountant"
       assert binding.granted_through_id == workload(context).id
 
       assert_received {:email, %Swoosh.Email{to: [{"", ^email}]} = sent}
@@ -277,8 +277,8 @@ defmodule EhosWeb.GrantAPITest do
       assert row.application_id == context.application.id
       assert row.environment_id == context.production.id
       assert row.details["workload"] == workload(context).id
-      assert row.details["rule"] == "taxvision.accountant"
-      assert row.details["role"] == "taxvision.client"
+      assert row.details["rule"] == "office.accountant"
+      assert row.details["role"] == "office.client"
     end
 
     test "a person who has joined is bound, mailed nothing, and not made twice", context do
@@ -290,20 +290,20 @@ defmodule EhosWeb.GrantAPITest do
         |> grant(%{
           "email" => joined.email,
           "name" => "Another Name",
-          "role" => "taxvision.client"
+          "role" => "office.client"
         })
         |> json_response(201)
 
       assert body["delivery"] == "none"
       assert body["person"]["id"] == joined.id
       assert Repo.get!(Person, joined.id).name == joined.name
-      assert bound?(joined.id, "taxvision.client", context)
+      assert bound?(joined.id, "office.client", context)
       refute_received {:email, _}
 
       # Again: nothing new is bound, and the answer says so.
       again =
         credential
-        |> grant(%{"email" => joined.email, "role" => "taxvision.client"})
+        |> grant(%{"email" => joined.email, "role" => "office.client"})
         |> json_response(200)
 
       assert again["role_binding"]["bound"] == "before"
@@ -318,7 +318,7 @@ defmodule EhosWeb.GrantAPITest do
       email = "nobody-#{System.unique_integer([:positive])}@client.example"
 
       for {role, status, error} <- [
-            {"taxvision.accountant", 403, "beyond_rule"},
+            {"office.accountant", 403, "beyond_rule"},
             {"ehos.administrator", 422, "unknown_role"},
             {"payroll.client", 422, "unknown_role"}
           ] do
@@ -343,10 +343,10 @@ defmodule EhosWeb.GrantAPITest do
 
       assert %{"error" => "person_disabled"} =
                credential
-               |> grant(%{"email" => disabled.email, "role" => "taxvision.client"})
+               |> grant(%{"email" => disabled.email, "role" => "office.client"})
                |> json_response(409)
 
-      refute bound?(disabled.id, "taxvision.client", context)
+      refute bound?(disabled.id, "office.client", context)
       refute_received {:email, _}
     end
 
@@ -360,7 +360,7 @@ defmodule EhosWeb.GrantAPITest do
 
       assert %{"error" => "mail_required"} =
                credential
-               |> grant(%{"email" => email, "role" => "taxvision.client"})
+               |> grant(%{"email" => email, "role" => "office.client"})
                |> json_response(409)
 
       assert is_nil(Accounts.get_person_by_email(email))
@@ -371,16 +371,16 @@ defmodule EhosWeb.GrantAPITest do
       credential = exchanged(context, context.grace)
 
       for body <- [
-            %{"role" => "taxvision.client"},
+            %{"role" => "office.client"},
             %{"email" => "a@b.example"},
-            %{"email" => "a@b.example", "role" => "taxvision.client", "name" => 7}
+            %{"email" => "a@b.example", "role" => "office.client", "name" => 7}
           ] do
         assert %{"error" => "invalid"} = credential |> grant(body) |> json_response(422)
       end
 
       assert %{"error" => "invalid_email"} =
                credential
-               |> grant(%{"email" => "not an email", "role" => "taxvision.client"})
+               |> grant(%{"email" => "not an email", "role" => "office.client"})
                |> json_response(422)
 
       assert rows("role_binding.grant", :allowed) == []
@@ -398,7 +398,7 @@ defmodule EhosWeb.GrantAPITest do
                |> grant(%{
                  "email" => email,
                  "name" => String.duplicate("n", 10_000),
-                 "role" => "taxvision.client"
+                 "role" => "office.client"
                })
                |> json_response(422)
 
@@ -411,7 +411,7 @@ defmodule EhosWeb.GrantAPITest do
       {:ok, pending} = Accounts.register_person(%{email: email})
 
       credential
-      |> grant(%{"email" => email, "name" => "Chosen By Grace", "role" => "taxvision.client"})
+      |> grant(%{"email" => email, "name" => "Chosen By Grace", "role" => "office.client"})
       |> json_response(201)
 
       assert Repo.get!(Person, pending.id).name == nil
@@ -421,7 +421,7 @@ defmodule EhosWeb.GrantAPITest do
          context do
       credential = exchanged(context, context.grace)
       email = "again-#{System.unique_integer([:positive])}@client.example"
-      body = %{"email" => email, "role" => "taxvision.client"}
+      body = %{"email" => email, "role" => "office.client"}
 
       credential |> grant(body) |> json_response(201)
       person = Accounts.get_person_by_email(email)
@@ -446,7 +446,7 @@ defmodule EhosWeb.GrantAPITest do
          context do
       credential = exchanged(context, context.grace)
       email = "relay-#{System.unique_integer([:positive])}@client.example"
-      body = %{"email" => email, "role" => "taxvision.client"}
+      body = %{"email" => email, "role" => "office.client"}
       mailer = Elixir.Application.fetch_env!(:ehos, Ehos.Mailer)
 
       Elixir.Application.put_env(
@@ -462,7 +462,7 @@ defmodule EhosWeb.GrantAPITest do
 
       assert %{"error" => "not_mailed"} = json_response(conn, 502)
       person = Accounts.get_person_by_email(email)
-      assert bound?(person.id, "taxvision.client", context)
+      assert bound?(person.id, "office.client", context)
 
       assert %{"delivery" => "mailed", "role_binding" => %{"bound" => "before"}} =
                credential |> grant(body) |> json_response(200)
@@ -485,29 +485,29 @@ defmodule EhosWeb.GrantAPITest do
       on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
 
       colleague = person_fixture()
-      bind_role(colleague, "taxvision.accountant", context.scope)
+      bind_role(colleague, "office.accountant", context.scope)
       graces = exchanged(context, context.grace)
       colleagues = exchanged(context, colleague)
       nobody = Ecto.UUID.generate()
 
       # Each call reaches the route, which answers not_found: the limit is the plug's.
       for _call <- 1..2,
-          do: assert(graces |> revoke(nobody, "taxvision.client") |> json_response(404))
+          do: assert(graces |> revoke(nobody, "office.client") |> json_response(404))
 
-      limited = revoke(graces, nobody, "taxvision.client")
+      limited = revoke(graces, nobody, "office.client")
       assert %{"error" => "too_many_calls"} = json_response(limited, 429)
       assert [seconds] = get_resp_header(limited, "retry-after")
       assert String.to_integer(seconds) in 1..60
 
       # Another person through the same workload has an allowance of their own.
-      assert colleagues |> revoke(nobody, "taxvision.client") |> json_response(404)
+      assert colleagues |> revoke(nobody, "office.client") |> json_response(404)
 
       # The person's own credential on the same route is not counted with what the workload carried
       # for them: it is refused by the grant, not by the limit.
       {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
 
       assert %{"error" => "forbidden"} =
-               own.token |> revoke(nobody, "taxvision.client") |> json_response(403)
+               own.token |> revoke(nobody, "office.client") |> json_response(403)
     end
   end
 
@@ -517,7 +517,7 @@ defmodule EhosWeb.GrantAPITest do
 
       assert %{"error" => "forbidden"} =
                own.token
-               |> grant(%{"email" => "x@client.example", "role" => "taxvision.client"})
+               |> grant(%{"email" => "x@client.example", "role" => "office.client"})
                |> json_response(403)
 
       {:ok, workloads} =
@@ -525,7 +525,7 @@ defmodule EhosWeb.GrantAPITest do
 
       assert %{"error" => "workload"} =
                workloads.token
-               |> grant(%{"email" => "x@client.example", "role" => "taxvision.client"})
+               |> grant(%{"email" => "x@client.example", "role" => "office.client"})
                |> json_response(403)
 
       assert is_nil(Accounts.get_person_by_email("x@client.example"))
@@ -548,13 +548,13 @@ defmodule EhosWeb.GrantAPITest do
                |> as()
                |> post(~p"/api/v1/role-bindings", %{
                  "principal" => other.id,
-                 "role" => "taxvision.accountant",
+                 "role" => "office.accountant",
                  "application" => context.application.name,
                  "environment" => context.production.name
                })
                |> json_response(403)
 
-      refute bound?(other.id, "taxvision.accountant", context)
+      refute bound?(other.id, "office.accountant", context)
     end
   end
 
@@ -562,35 +562,35 @@ defmodule EhosWeb.GrantAPITest do
     test "under the rule unbinds the role there, whoever bound it, recorded", context do
       credential = exchanged(context, context.grace)
       client = person_fixture()
-      bind_role(client, "taxvision.client", context.scope)
+      bind_role(client, "office.client", context.scope)
 
-      assert %{"role_binding" => %{"role" => "taxvision.client"}} =
-               credential |> revoke(client.id, "taxvision.client") |> json_response(200)
+      assert %{"role_binding" => %{"role" => "office.client"}} =
+               credential |> revoke(client.id, "office.client") |> json_response(200)
 
-      refute bound?(client.id, "taxvision.client", context)
+      refute bound?(client.id, "office.client", context)
 
       assert [row] = rows("role_binding.revoke", :allowed)
       assert row.actor_id == context.grace.id
       assert row.subject_id == client.id
-      assert row.details["rule"] == "taxvision.accountant"
+      assert row.details["rule"] == "office.accountant"
       assert row.details["workload"] == workload(context).id
     end
 
     test "beyond the rule, or with no such binding, is refused", context do
       credential = exchanged(context, context.grace)
       colleague = person_fixture()
-      bind_role(colleague, "taxvision.accountant", context.scope)
+      bind_role(colleague, "office.accountant", context.scope)
 
       assert %{"error" => "beyond_rule"} =
-               credential |> revoke(colleague.id, "taxvision.accountant") |> json_response(403)
+               credential |> revoke(colleague.id, "office.accountant") |> json_response(403)
 
-      assert bound?(colleague.id, "taxvision.accountant", context)
-
-      assert %{"error" => "not_found"} =
-               credential |> revoke(colleague.id, "taxvision.client") |> json_response(404)
+      assert bound?(colleague.id, "office.accountant", context)
 
       assert %{"error" => "not_found"} =
-               credential |> revoke("not-an-id", "taxvision.client") |> json_response(404)
+               credential |> revoke(colleague.id, "office.client") |> json_response(404)
+
+      assert %{"error" => "not_found"} =
+               credential |> revoke("not-an-id", "office.client") |> json_response(404)
     end
   end
 end

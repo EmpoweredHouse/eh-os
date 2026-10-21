@@ -264,13 +264,13 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       render_patch(view, ~p"/environments")
       view |> element("#new-environment") |> render_click()
       assert has_element?(view, "#environment-form option[value=ephemeral]")
-      assert has_element?(view, "#environment-form option[value=taxvision]")
+      assert has_element?(view, "#environment-form option[value=office]")
 
       Ehos.Repo.delete!(binding)
 
       view
       |> form("#environment-form",
-        environment: %{name: "taxvision-try", type: "ephemeral", application: "taxvision"}
+        environment: %{name: "office-try", type: "ephemeral", application: "office"}
       )
       |> render_submit()
 
@@ -278,7 +278,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert has_element?(view, "#flash-error", "ehos.application.deploy")
       refute has_element?(view, "#environment-form")
       refute has_element?(view, "#new-environment")
-      assert Environments.get_environment_by_name("taxvision-try") == nil
+      assert Environments.get_environment_by_name("office-try") == nil
 
       # The form's address, shown again, is the list's.
       render_patch(view, ~p"/environments?new")

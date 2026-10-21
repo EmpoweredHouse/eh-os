@@ -34,20 +34,20 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
 
     production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
 
-    # taxvision's accountant may grant its client.
+    # office's accountant may grant its client.
     ruled =
       manifest_fixture()
       |> update_in(["roles"], fn roles ->
         roles ++
           [
             %{
-              "name" => "taxvision.client",
+              "name" => "office.client",
               "label" => "Klient",
-              "capabilities" => ["taxvision.open_month"]
+              "capabilities" => ["office.open_month"]
             }
           ]
       end)
-      |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.client"])
+      |> put_in(["roles", Access.at(0), "may_grant"], ["office.client"])
       |> as_v5()
 
     version = submit_manifest!(administrator, ruled)
@@ -76,9 +76,9 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
 
     scope = {:application, application.id, production.id}
     grace = person_fixture()
-    bind_role(grace, "taxvision.accountant", scope)
+    bind_role(grace, "office.accountant", scope)
     clara = person_fixture()
-    bind_role(clara, "taxvision.client", scope)
+    bind_role(clara, "office.client", scope)
 
     %{
       client: client,
@@ -218,7 +218,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       subject = subject_token(context, context.grace)
 
       for {extra, error} <- [
-            {%{"audience" => "taxvision"}, "invalid_target"},
+            {%{"audience" => "office"}, "invalid_target"},
             {%{"scope" => "openid"}, "invalid_scope"},
             {%{"resource" => "https://elsewhere"}, "invalid_target"},
             {%{"requested_token_type" => "urn:ietf:params:oauth:token-type:id_token"},
@@ -341,7 +341,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
 
           bind_role(
             person,
-            "taxvision.client",
+            "office.client",
             {:application, context.application.id, context.production.id}
           )
 

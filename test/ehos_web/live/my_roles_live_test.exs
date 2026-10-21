@@ -21,11 +21,11 @@ defmodule EhosWeb.MyRolesLiveTest do
     grace = person_fixture()
 
     binding =
-      bind_role(grace, "taxvision.accountant", {:application, version.application_id, staging.id})
+      bind_role(grace, "office.accountant", {:application, version.application_id, staging.id})
 
     {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
 
-    assert has_element?(view, "#my-bindings-#{binding.id}", "taxvision in staging")
+    assert has_element?(view, "#my-bindings-#{binding.id}", "office in staging")
     # An application's role does not open the application's page, so it is not linked.
     refute has_element?(view, "#my-bindings-#{binding.id} a")
     # The empty row is shown only as its table's only row, which is what CSS asks.
@@ -48,7 +48,7 @@ defmodule EhosWeb.MyRolesLiveTest do
 
     {:ok, view, _html} = conn |> log_in_person(linus) |> live(~p"/me")
 
-    assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/taxvision']")
+    assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/office']")
   end
 
   test "someone with no roles is told so", %{conn: conn} do

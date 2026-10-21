@@ -43,7 +43,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       conn: conn,
       administrator: administrator,
       environment: environment,
-      application: Applications.get_application_by_name("taxvision")
+      application: Applications.get_application_by_name("office")
     }
   end
 
@@ -52,7 +52,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?environment=staging"
+        ~p"/applications/office?environment=staging"
       )
 
     assert has_element?(view, "#no-secrets")
@@ -69,7 +69,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
       |> render_submit()
 
-    assert_patch(view, ~p"/applications/taxvision?#{[environment: "staging"]}")
+    assert_patch(view, ~p"/applications/office?#{[environment: "staging"]}")
     refute html =~ @value
     assert render(view) =~ "smtp_password is set in staging, version 1."
     assert has_element?(view, "#secret-smtp_password", c.administrator.email)
@@ -89,7 +89,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, _} =
       Secrets.set(
         Scope.for_person(c.administrator),
-        "taxvision",
+        "office",
         {:environment, "staging"},
         "smtp_password",
         @value
@@ -99,7 +99,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     bind_role(operator, "ehos.platform_operator")
 
     {:ok, view, html} =
-      live(log_in_person(c.conn, operator), ~p"/applications/taxvision?environment=staging")
+      live(log_in_person(c.conn, operator), ~p"/applications/office?environment=staging")
 
     assert has_element?(view, "#secret-smtp_password")
     refute has_element?(view, "#new-secret")
@@ -107,18 +107,18 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     refute html =~ @value
 
     # The form's address takes them to the tab's (#688), which is gathered once (#699).
-    assert {:error, {:live_redirect, %{to: "/applications/taxvision?environment=staging"}}} =
+    assert {:error, {:live_redirect, %{to: "/applications/office?environment=staging"}}} =
              live(
                log_in_person(c.conn, operator),
-               ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+               ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
              )
 
     {_html, read} =
       Ehos.Queries.made_by(view.pid, fn ->
-        render_patch(view, ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}")
+        render_patch(view, ~p"/applications/office?#{[environment: "staging", set: "secret"]}")
       end)
 
-    assert_patch(view, ~p"/applications/taxvision?#{[environment: "staging"]}")
+    assert_patch(view, ~p"/applications/office?#{[environment: "staging"]}")
     assert Enum.count(read, &(&1 == "people_agreements")) == 1
   end
 
@@ -133,18 +133,18 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     deployer = person_fixture()
     bind_role(deployer, "ehos.platform_operator", {:application, c.application.id})
 
-    {:ok, view, _html} = live(log_in_person(c.conn, deployer), ~p"/applications/taxvision")
+    {:ok, view, _html} = live(log_in_person(c.conn, deployer), ~p"/applications/office")
     assert has_element?(view, "#no-tabs")
 
-    assert {:error, {:live_redirect, %{to: "/applications/taxvision"}}} =
-             live(log_in_person(c.conn, deployer), ~p"/applications/taxvision?#{[set: "secret"]}")
+    assert {:error, {:live_redirect, %{to: "/applications/office"}}} =
+             live(log_in_person(c.conn, deployer), ~p"/applications/office?#{[set: "secret"]}")
   end
 
   test "an invalid name is said, and nothing is set", c do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
       )
 
     html =
@@ -167,7 +167,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
       )
 
     Req.Test.stub(SecretStore, fn _conn -> exit(:timeout) end)
@@ -195,7 +195,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?environment=staging"
+        ~p"/applications/office?environment=staging"
       )
 
     socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
@@ -228,11 +228,11 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, _template} =
       Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
 
-    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/applications/taxvision")
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/applications/office")
     refute has_element?(view, "#template-defaults")
 
     view |> element("#tab-template-defaults") |> render_click()
-    assert_patch(view, ~p"/applications/taxvision?#{[tab: "template-defaults"]}")
+    assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
     assert has_element?(view, "#no-defaults-sandbox")
     assert has_element?(view, "#template-defaults-explained", "Production never gets them")
 
@@ -247,7 +247,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       )
       |> render_submit()
 
-    assert_patch(view, ~p"/applications/taxvision?#{[tab: "template-defaults"]}")
+    assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
     refute html =~ @value
     assert render(view) =~ "smtp_password is set as sandbox&#39;s default, version 1."
     assert has_element?(view, "#default-sandbox-smtp_password", c.administrator.email)
@@ -264,12 +264,12 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?#{[tab: "template-defaults", set: "default"]}"
+        ~p"/applications/office?#{[tab: "template-defaults", set: "default"]}"
       )
 
     view |> element("#back-to-defaults") |> render_click()
 
-    assert_patch(view, ~p"/applications/taxvision?#{[tab: "template-defaults"]}")
+    assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
     assert has_element?(view, "#defaults-sandbox")
   end
 
@@ -279,7 +279,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
       )
 
     Req.Test.stub(SecretStore, fn conn ->
@@ -297,7 +297,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
     |> render_submit()
 
-    assert_patch(view, ~p"/applications/taxvision")
+    assert_patch(view, ~p"/applications/office")
     assert has_element?(view, "#flash-error", "may no longer see")
     refute render(view) =~ @value
   end
@@ -308,7 +308,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?#{[environment: "staging", set: "secret"]}"
+        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
       )
 
     Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
@@ -323,7 +323,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       end)
 
     assert Enum.count(read, &(&1 == "people_agreements")) == 1
-    assert_patch(view, ~p"/applications/taxvision?#{[environment: "staging"]}")
+    assert_patch(view, ~p"/applications/office?#{[environment: "staging"]}")
     assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
     refute has_element?(view, "#secret-form")
     refute render(view) =~ @value
@@ -337,7 +337,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/taxvision?#{[tab: "template-defaults", set: "default"]}"
+        ~p"/applications/office?#{[tab: "template-defaults", set: "default"]}"
       )
 
     Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
@@ -364,13 +364,13 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     bind_role(manager, "ehos.platform_operator", {:application, c.application.id})
 
-    {:ok, view, _html} = live(log_in_person(c.conn, manager), ~p"/applications/taxvision")
+    {:ok, view, _html} = live(log_in_person(c.conn, manager), ~p"/applications/office")
     assert has_element?(view, "#tab-template-defaults")
 
     Repo.delete!(binding)
     view |> element("#tab-template-defaults") |> render_click()
 
-    assert_patch(view, ~p"/applications/taxvision")
+    assert_patch(view, ~p"/applications/office")
     refute has_element?(view, "#template-defaults")
   end
 
@@ -381,7 +381,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
 
-    {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/applications/taxvision")
+    {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/applications/office")
     refute has_element?(view, "#template-defaults")
   end
 end

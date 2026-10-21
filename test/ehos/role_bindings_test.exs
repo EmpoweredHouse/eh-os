@@ -17,16 +17,16 @@ defmodule Ehos.RoleBindingsTest do
 
   @moduletag evidence: "D-31"
 
-  @accountant "taxvision.accountant"
-  @viewer "taxvision.viewer"
+  @accountant "office.accountant"
+  @viewer "office.viewer"
 
-  # taxvision with a second, narrower role: the viewer opens a month, the accountant also
+  # office with a second, narrower role: the viewer opens a month, the accountant also
   # retriggers a verification.
   defp with_viewer do
     viewer = %{
       "name" => @viewer,
       "label" => "Viewer",
-      "capabilities" => ["taxvision.open_month"]
+      "capabilities" => ["office.open_month"]
     }
 
     update_in(manifest_fixture(), ["roles"], &[viewer | &1])
@@ -115,7 +115,7 @@ defmodule Ehos.RoleBindingsTest do
 
       assert RoleBindings.holds?(
                grace,
-               "taxvision.retrigger_verification",
+               "office.retrigger_verification",
                {:application, c.app, c.staging}
              )
     end
@@ -129,11 +129,11 @@ defmodule Ehos.RoleBindingsTest do
 
       refute RoleBindings.holds?(
                grace,
-               "taxvision.open_month",
+               "office.open_month",
                {:application, c.app, c.production}
              )
 
-      refute RoleBindings.holds?(grace, "taxvision.open_month", {:application, c.app})
+      refute RoleBindings.holds?(grace, "office.open_month", {:application, c.app})
       assert RoleBindings.application_capabilities(grace, c.app, c.production) == MapSet.new()
     end
 
@@ -165,7 +165,7 @@ defmodule Ehos.RoleBindingsTest do
          c do
       # A version stored before D-48 was not refused for them, and is not validated again. One is
       # just over the limit, and the other would not fit role_bindings.role.
-      roles = for length <- [64, 300], do: "taxvision." <> String.duplicate("a", length)
+      roles = for length <- [64, 300], do: "office." <> String.duplicate("a", length)
       [template | _] = manifest_fixture()["roles"]
 
       canonical =
@@ -257,7 +257,7 @@ defmodule Ehos.RoleBindingsTest do
       assert RoleBindings.bind(c.admin, grace.id, @accountant, :platform) ==
                {:error, :needs_environment}
 
-      # The database cannot check this: the role's namespace is taxvision, the binding payroll's.
+      # The database cannot check this: the role's namespace is office, the binding payroll's.
       assert RoleBindings.bind(
                c.admin,
                grace.id,
@@ -273,7 +273,7 @@ defmodule Ehos.RoleBindingsTest do
       assert RoleBindings.bind(
                c.admin,
                grace.id,
-               "taxvision.auditor",
+               "office.auditor",
                {:application, c.app, c.staging}
              ) ==
                {:error, :not_in_force}
@@ -608,10 +608,10 @@ defmodule Ehos.RoleBindingsTest do
       {:ok, owners} = RoleBindings.bind(c.admin, owner.id, @viewer, staging)
       {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "month-closer")
       {:ok, _} = RoleBindings.bind(c.admin, agent.id, @viewer, staging)
-      assert RoleBindings.holds?(agent, "taxvision.open_month", staging)
+      assert RoleBindings.holds?(agent, "office.open_month", staging)
 
       {:ok, _} = RoleBindings.unbind(c.admin, owners.id)
-      refute RoleBindings.holds?(agent, "taxvision.open_month", staging)
+      refute RoleBindings.holds?(agent, "office.open_month", staging)
     end
 
     @tag evidence: "D-47"
@@ -885,7 +885,7 @@ defmodule Ehos.RoleBindingsTest do
       [listed] = RoleBindings.list_own_bindings(Scope.for_person(grace))
       assert listed.binding.id == binding.id
       assert listed.gone?
-      refute RoleBindings.holds?(grace, "taxvision.open_month", {:application, c.app, c.staging})
+      refute RoleBindings.holds?(grace, "office.open_month", {:application, c.app, c.staging})
     end
 
     @tag evidence: "D-47"
@@ -918,7 +918,7 @@ defmodule Ehos.RoleBindingsTest do
       assert Enum.find(all, &(&1.binding.id == agents.id)).beyond_owner?
       # Nobody owns nobody, and nobody holds nothing.
       assert Authority.owner(nil) == nil
-      refute RoleBindings.holds?(nil, "taxvision.open_month", {:application, c.app, c.staging})
+      refute RoleBindings.holds?(nil, "office.open_month", {:application, c.app, c.staging})
     end
 
     test "shows a person their own bindings and their agents'", c do

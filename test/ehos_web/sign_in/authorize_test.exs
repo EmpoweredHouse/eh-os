@@ -64,7 +64,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
     bind_role(
       grace,
-      "taxvision.accountant",
+      "office.accountant",
       {:application, own_version.application_id, production.id}
     )
 

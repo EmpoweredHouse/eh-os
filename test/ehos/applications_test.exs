@@ -30,17 +30,17 @@ defmodule Ehos.ApplicationsTest do
     end
 
     test "finds nothing, as get_application_by_name/1 and lock_application/1" do
-      assert %Application{} = Applications.get_application_by_name("taxvision")
+      assert %Application{} = Applications.get_application_by_name("office")
 
-      for name <- ["tax\0vision", "taxvision\0", "Taxvision", String.duplicate("a", 64)] do
+      for name <- ["off\0ice", "office\0", "Office", String.duplicate("a", 64)] do
         assert Applications.get_application_by_name(name) == nil
 
         assert {:ok, nil} =
                  Repo.transaction(fn -> Applications.lock_application({:name, name}) end)
       end
 
-      assert {:ok, %Application{name: "taxvision"}} =
-               Repo.transaction(fn -> Applications.lock_application({:name, "taxvision"}) end)
+      assert {:ok, %Application{name: "office"}} =
+               Repo.transaction(fn -> Applications.lock_application({:name, "office"}) end)
     end
   end
 
@@ -48,11 +48,11 @@ defmodule Ehos.ApplicationsTest do
     test "the first submission creates the application and its first version", %{scope: scope} do
       assert {:ok, version, :created} = submit(scope, manifest_fixture())
 
-      application = Applications.get_application_by_name("taxvision")
+      application = Applications.get_application_by_name("office")
       assert version.application_id == application.id
       assert version.submitted_by_id == scope.person.id
       assert version.digest =~ ~r/^sha256:[0-9a-f]{64}$/
-      assert ManifestVersion.document(version)["application"] == "taxvision"
+      assert ManifestVersion.document(version)["application"] == "office"
     end
 
     @tag evidence: "D-38"
@@ -74,7 +74,7 @@ defmodule Ehos.ApplicationsTest do
       assert second.application_id == first.application_id
       refute second.digest == first.digest
 
-      application = Applications.get_application_by_name("taxvision")
+      application = Applications.get_application_by_name("office")
 
       assert Enum.map(Applications.list_versions(application), & &1.id) |> Enum.sort() ==
                Enum.sort([first.id, second.id])
@@ -121,10 +121,10 @@ defmodule Ehos.ApplicationsTest do
     } do
       {:ok, _, :created} = submit(scope, manifest_fixture())
       {:ok, _, :created} = submit(scope, other_application())
-      taxvision = Applications.get_application_by_name("taxvision")
+      office = Applications.get_application_by_name("office")
 
       owner = person_fixture()
-      bind_role(owner, "ehos.application_administrator", {:application, taxvision.id})
+      bind_role(owner, "ehos.application_administrator", {:application, office.id})
       owner_scope = Scope.for_person(owner)
 
       relabelled = put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
@@ -142,7 +142,7 @@ defmodule Ehos.ApplicationsTest do
     test "a version is in force in the environment it is activated in, and nowhere else (P-6)",
          %{scope: scope} do
       version = submit_manifest!(scope.person)
-      application = Applications.get_application_by_name("taxvision")
+      application = Applications.get_application_by_name("office")
       staging = environment_fixture()
       production = environment_fixture(%{type: "production"})
 
@@ -164,7 +164,7 @@ defmodule Ehos.ApplicationsTest do
           put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
         )
 
-      application = Applications.get_application_by_name("taxvision")
+      application = Applications.get_application_by_name("office")
       environment = environment_fixture()
 
       {:ok, _} = Applications.activate(scope, first, environment)
@@ -207,7 +207,7 @@ defmodule Ehos.ApplicationsTest do
           put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
         )
 
-      application = Applications.get_application_by_name("taxvision")
+      application = Applications.get_application_by_name("office")
       environment = environment_fixture()
 
       assert {:ok, _} = Applications.activate(scope, first, environment, replacing: nil)
@@ -227,10 +227,10 @@ defmodule Ehos.ApplicationsTest do
       scope: scope
     } do
       version = submit_manifest!(scope.person)
-      application = Applications.get_application_by_name("taxvision")
+      application = Applications.get_application_by_name("office")
       environment = environment_fixture()
 
-      assert {:ok, %{in_force: nil, diff: %{roles_added: ["taxvision.accountant"]}}} =
+      assert {:ok, %{in_force: nil, diff: %{roles_added: ["office.accountant"]}}} =
                Applications.review(scope, application, version.id, environment.id)
 
       {:ok, _} = Applications.activate(scope, version, environment)
@@ -247,7 +247,7 @@ defmodule Ehos.ApplicationsTest do
 
       assert {:ok,
               %{
-                versions: [%{roles: [%{name: "taxvision.accountant", capabilities: [_ | _]}]}],
+                versions: [%{roles: [%{name: "office.accountant", capabilities: [_ | _]}]}],
                 environments: [row]
               }} =
                Applications.overview(scope, application)
@@ -258,7 +258,7 @@ defmodule Ehos.ApplicationsTest do
     @tag evidence: "D-31"
     test "need ehos.application.register for the application", %{scope: scope} do
       version = submit_manifest!(scope.person)
-      application = Applications.get_application_by_name("taxvision")
+      application = Applications.get_application_by_name("office")
       stranger = Scope.for_person(person_fixture())
 
       assert {:error, :forbidden} = Applications.overview(stranger, application)
@@ -272,11 +272,11 @@ defmodule Ehos.ApplicationsTest do
     test "finds a version of the application only", %{scope: scope} do
       version = submit_manifest!(scope.person)
       other = submit_manifest!(scope.person, other_application())
-      taxvision = Applications.get_application_by_name("taxvision")
+      office = Applications.get_application_by_name("office")
 
-      assert Applications.get_version(taxvision, version.id).id == version.id
-      assert Applications.get_version(taxvision, other.id) == nil
-      assert Applications.get_version(taxvision, "not-a-uuid") == nil
+      assert Applications.get_version(office, version.id).id == version.id
+      assert Applications.get_version(office, other.id) == nil
+      assert Applications.get_version(office, "not-a-uuid") == nil
     end
   end
 
@@ -290,7 +290,7 @@ defmodule Ehos.ApplicationsTest do
       submit_manifest!(scope.person, other_application())
 
       assert {:ok, applications} = Applications.list_applications(scope)
-      assert Enum.map(applications, & &1.name) == ["payroll", "taxvision"]
+      assert Enum.map(applications, & &1.name) == ["office", "payroll"]
 
       assert {:error, :forbidden} =
                Applications.list_applications(Scope.for_person(person_fixture()))
@@ -302,8 +302,8 @@ defmodule Ehos.ApplicationsTest do
       document = manifest_fixture()
 
       assert %{
-               capabilities_added: ["taxvision.open_month", "taxvision.retrigger_verification"],
-               roles_added: ["taxvision.accountant"],
+               capabilities_added: ["office.open_month", "office.retrigger_verification"],
+               roles_added: ["office.accountant"],
                capabilities_removed: [],
                roles_removed: [],
                roles_grown: [],
@@ -314,14 +314,14 @@ defmodule Ehos.ApplicationsTest do
     test "names the roles that grew, with what they gained, and the ones that shrank" do
       before =
         manifest_fixture()
-        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.open_month"])
+        |> put_in(["roles", Access.at(0), "capabilities"], ["office.open_month"])
         |> Map.update!("roles", fn roles ->
           roles ++
             [
               %{
-                "name" => "taxvision.verifier",
+                "name" => "office.verifier",
                 "label" => "Weryfikator",
-                "capabilities" => ["taxvision.open_month", "taxvision.retrigger_verification"]
+                "capabilities" => ["office.open_month", "office.retrigger_verification"]
               }
             ]
         end)
@@ -332,16 +332,16 @@ defmodule Ehos.ApplicationsTest do
           roles ++
             [
               %{
-                "name" => "taxvision.verifier",
+                "name" => "office.verifier",
                 "label" => "Weryfikator",
-                "capabilities" => ["taxvision.retrigger_verification"]
+                "capabilities" => ["office.retrigger_verification"]
               }
             ]
         end)
 
       assert %{
-               roles_grown: [{"taxvision.accountant", ["taxvision.retrigger_verification"]}],
-               roles_shrunk: [{"taxvision.verifier", ["taxvision.open_month"]}],
+               roles_grown: [{"office.accountant", ["office.retrigger_verification"]}],
+               roles_shrunk: [{"office.verifier", ["office.open_month"]}],
                roles_added: [],
                roles_removed: [],
                capabilities_added: [],
@@ -352,21 +352,21 @@ defmodule Ehos.ApplicationsTest do
     @tag evidence: "D-112"
     test "names the grant rules that widened, a new role's included, and the ones that narrowed" do
       verifier = %{
-        "name" => "taxvision.verifier",
+        "name" => "office.verifier",
         "label" => "Weryfikator",
-        "capabilities" => ["taxvision.open_month"]
+        "capabilities" => ["office.open_month"]
       }
 
       opener = %{
-        "name" => "taxvision.opener",
+        "name" => "office.opener",
         "label" => "Otwierająca",
-        "capabilities" => ["taxvision.open_month"],
-        "may_grant" => ["taxvision.verifier"]
+        "capabilities" => ["office.open_month"],
+        "may_grant" => ["office.verifier"]
       }
 
       before =
         manifest_fixture()
-        |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.verifier"])
+        |> put_in(["roles", Access.at(0), "may_grant"], ["office.verifier"])
         |> Map.update!("roles", &(&1 ++ [verifier]))
 
       after_ =
@@ -374,15 +374,15 @@ defmodule Ehos.ApplicationsTest do
         |> put_in(["roles", Access.at(0), "may_grant"], [])
         |> Map.update!(
           "roles",
-          &(&1 ++ [Map.put(verifier, "may_grant", ["taxvision.accountant"]), opener])
+          &(&1 ++ [Map.put(verifier, "may_grant", ["office.accountant"]), opener])
         )
 
       assert %{
                grants_widened: [
-                 {"taxvision.opener", ["taxvision.verifier"]},
-                 {"taxvision.verifier", ["taxvision.accountant"]}
+                 {"office.opener", ["office.verifier"]},
+                 {"office.verifier", ["office.accountant"]}
                ],
-               grants_narrowed: [{"taxvision.accountant", ["taxvision.verifier"]}],
+               grants_narrowed: [{"office.accountant", ["office.verifier"]}],
                roles_grown: [],
                roles_shrunk: []
              } = Applications.diff(canonical(as_v5(before)), canonical(as_v5(after_)))
@@ -393,15 +393,15 @@ defmodule Ehos.ApplicationsTest do
         manifest_fixture()
         |> Map.update!("capabilities", &Enum.take(&1, 1))
         |> put_in(["roles", Access.at(0)], %{
-          "name" => "taxvision.opener",
+          "name" => "office.opener",
           "label" => "Otwierająca",
-          "capabilities" => ["taxvision.open_month"]
+          "capabilities" => ["office.open_month"]
         })
 
       assert %{
-               capabilities_removed: ["taxvision.retrigger_verification"],
-               roles_removed: ["taxvision.accountant"],
-               roles_added: ["taxvision.opener"]
+               capabilities_removed: ["office.retrigger_verification"],
+               roles_removed: ["office.accountant"],
+               roles_added: ["office.opener"]
              } = Applications.diff(canonical(manifest_fixture()), canonical(smaller))
     end
   end
@@ -410,8 +410,8 @@ defmodule Ehos.ApplicationsTest do
   describe "capabilities/1, described_roles/1 and described_diff/2" do
     test "a v1's capabilities are described by their labels, as commands" do
       assert %{
-               "taxvision.retrigger_verification" => %{
-                 name: "taxvision.retrigger_verification",
+               "office.retrigger_verification" => %{
+                 name: "office.retrigger_verification",
                  label: "Ponowienie weryfikacji rejestrowej",
                  kind: :command
                }
@@ -442,7 +442,7 @@ defmodule Ehos.ApplicationsTest do
       smaller =
         relabelled
         |> update_in(["capabilities"], &Enum.take(&1, 1))
-        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.open_month"])
+        |> put_in(["roles", Access.at(0), "capabilities"], ["office.open_month"])
         |> put_in(["roles", Access.at(0), "label"], "Księgowa miesiąca")
 
       from = canonical(manifest_fixture())
@@ -451,19 +451,19 @@ defmodule Ehos.ApplicationsTest do
 
       # The removed capability is described as the version in force says it; the one kept,
       # whose name the diff does not name, is not described there but said to be relabelled.
-      assert Map.keys(described.capabilities) == ["taxvision.retrigger_verification"]
+      assert Map.keys(described.capabilities) == ["office.retrigger_verification"]
 
-      assert described.capabilities["taxvision.retrigger_verification"].label ==
+      assert described.capabilities["office.retrigger_verification"].label ==
                "Ponowienie weryfikacji rejestrowej"
 
       assert [
                %{
-                 name: "taxvision.open_month",
+                 name: "office.open_month",
                  from: %{label: "Otwarcie miesiąca księgowego", kind: :command},
                  to: %{label: "Otwarcie", kind: :command}
                },
                %{
-                 name: "taxvision.accountant",
+                 name: "office.accountant",
                  from: %{label: "Księgowa"},
                  to: %{label: "Księgowa miesiąca"}
                }
@@ -477,7 +477,7 @@ defmodule Ehos.ApplicationsTest do
       to = canonical(manifest_fixture())
       described = Applications.described_diff(nil, to)
 
-      assert [%{name: "taxvision.accountant", capabilities: [_, _]}] = described.roles_added
+      assert [%{name: "office.accountant", capabilities: [_, _]}] = described.roles_added
       assert described.redescribed == []
       assert map_size(described.capabilities) == 2
     end
@@ -585,9 +585,9 @@ defmodule Ehos.ApplicationsTest do
 
       assert [
                %{
-                 name: "taxvision.accountant",
+                 name: "office.accountant",
                  label: _label,
-                 capabilities: [%{name: "taxvision.open_month", kind: :command} | _]
+                 capabilities: [%{name: "office.open_month", kind: :command} | _]
                }
              ] = Applications.described_roles(version)
     end
@@ -613,7 +613,7 @@ defmodule Ehos.ApplicationsTest do
       assert Map.keys(in_force) |> Enum.sort() ==
                Enum.sort([{app, staging.id}, {app, production.id}])
 
-      assert [%{name: "taxvision.accountant", capabilities: [_, _]}] = in_force[{app, staging.id}]
+      assert [%{name: "office.accountant", capabilities: [_, _]}] = in_force[{app, staging.id}]
       assert in_force[{app, staging.id}] == in_force[{app, production.id}]
       assert Applications.described_roles_in_force([]) == %{}
     end
@@ -660,14 +660,14 @@ defmodule Ehos.ApplicationsTest do
       administrator = Ehos.AccountsFixtures.person_fixture()
       bind_role(administrator, "ehos.administrator")
       admin = Scope.for_person(administrator)
-      taxvision = submit_manifest!(administrator)
+      office = submit_manifest!(administrator)
       other = submit_manifest!(administrator, rename_manifest(manifest_fixture(), "ledgerx"))
       [one, two, empty] = for _ <- 1..3, do: environment_fixture()
 
-      for {version, environment} <- [{taxvision, one}, {taxvision, two}, {other, two}],
+      for {version, environment} <- [{office, one}, {office, two}, {other, two}],
           do: {:ok, _} = Applications.activate(admin, version, environment)
 
-      a = taxvision.application_id
+      a = office.application_id
       b = other.application_id
 
       # {a, two} is in force too, and was not asked for.
