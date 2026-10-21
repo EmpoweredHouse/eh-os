@@ -134,6 +134,8 @@ defmodule EhosWeb.PersonLive.Login do
           phx-submit="submit_password"
           phx-trigger-action={@trigger_submit}
         >
+          <%!-- A wrong password brings the person back here, not to the log-in page. --%>
+          <input :if={@reauthenticate} type="hidden" name="from" value="reauthenticate" />
           <.input
             readonly={@own_email}
             field={f[:email]}
@@ -191,9 +193,11 @@ defmodule EhosWeb.PersonLive.Login do
 
   def mount(params, session, socket) do
     scope = socket.assigns.current_scope
-    reauthenticate = socket.assigns.live_action == :reauthenticate
     link_refused = params["link"] == "refused"
     pending = SignInController.pending_sign_in(session["person_return_to"], session["sign_in"])
+    # A log-in made here returns to the sign-in in progress, whatever sent the person here: the
+    # page is that sign-in's.
+    reauthenticate = socket.assigns.live_action == :reauthenticate and is_nil(pending)
     own_email = own_email?(scope, reauthenticate, link_refused, pending)
 
     email =
@@ -266,11 +270,14 @@ defmodule EhosWeb.PersonLive.Login do
       {:noreply,
        socket
        |> put_flash(:info, info)
-       |> push_navigate(to: ~p"/people/log-in")}
+       |> push_navigate(to: here(socket))}
     else
       {:noreply, put_flash(socket, :error, no_mail_message())}
     end
   end
+
+  defp here(%{assigns: %{reauthenticate: true}}), do: ~p"/people/reauthenticate"
+  defp here(_socket), do: ~p"/people/log-in"
 
   defp no_mail_message,
     do: "This installation does not send email. Ask an administrator for a sign-in link."

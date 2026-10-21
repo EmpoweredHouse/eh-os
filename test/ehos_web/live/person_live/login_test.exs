@@ -317,5 +317,46 @@ defmodule EhosWeb.PersonLive.LoginTest do
       assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
                live(conn, ~p"/people/reauthenticate")
     end
+
+    test "asks again for a password it refused", %{conn: conn} do
+      person = person_fixture()
+      conn = log_in_person(conn, person)
+      {:ok, lv, _html} = live(conn, ~p"/people/reauthenticate")
+
+      form = form(lv, "#login_form_password", person: %{password: "not the password"})
+      render_submit(form)
+      conn = follow_trigger_action(form, conn)
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Invalid email or password"
+      assert redirected_to(conn) == ~p"/people/reauthenticate"
+    end
+
+    test "stays after sending a link", %{conn: conn} do
+      conn = log_in_person(conn, person_fixture())
+      {:ok, lv, _html} = live(conn, ~p"/people/reauthenticate")
+
+      {:ok, lv, _html} =
+        form(lv, "#login_form_magic")
+        |> render_submit()
+        |> follow_redirect(conn, ~p"/people/reauthenticate")
+
+      assert has_element?(lv, "#reauthenticate")
+    end
+
+    test "is the sign-in's bare page while one to an application is in progress", %{conn: conn} do
+      at = System.os_time(:second)
+
+      conn =
+        conn
+        |> log_in_person(person_fixture())
+        |> put_session(:person_return_to, "/oauth/authorize/continue?client_id=equipment%2Fx")
+        |> put_session(:sign_in, %{"client_id" => "equipment/x", "why" => "again", "at" => at})
+
+      {:ok, lv, _html} = live(conn, ~p"/people/reauthenticate")
+
+      assert has_element?(lv, "#sign-in-again")
+      refute has_element?(lv, "#reauthenticate")
+      refute has_element?(lv, "#sidebar")
+    end
   end
 end

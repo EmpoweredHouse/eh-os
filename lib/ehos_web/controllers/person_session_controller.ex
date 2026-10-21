@@ -56,7 +56,7 @@ defmodule EhosWeb.PersonSessionController do
       conn
       |> put_flash(:error, "Invalid email or password")
       |> put_flash(:email, String.slice(email, 0, 160))
-      |> redirect(to: ~p"/people/log-in")
+      |> redirect(to: log_in_path(conn))
     end
   end
 
@@ -71,8 +71,12 @@ defmodule EhosWeb.PersonSessionController do
 
     conn
     |> put_flash(:error, "Invalid email or password")
-    |> redirect(to: ~p"/people/log-in")
+    |> redirect(to: log_in_path(conn))
   end
+
+  # #832: a password refused on the re-authentication page asks for it there again.
+  defp log_in_path(%{params: %{"from" => "reauthenticate"}}), do: ~p"/people/reauthenticate"
+  defp log_in_path(_conn), do: ~p"/people/log-in"
 
   def update_password(conn, %{"person" => person_params}) do
     scope = conn.assigns.current_scope
