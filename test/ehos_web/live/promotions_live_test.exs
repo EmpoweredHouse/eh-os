@@ -735,11 +735,14 @@ defmodule EhosWeb.PromotionsLiveTest do
     promotion = promoted(c, c.conn)
     view = reviewed(c, promotion, refuse: true)
 
-    # Another application's now: the owner may neither decide it nor read it here.
+    # Another application's now: the owner may neither decide it nor read it here. Named for this
+    # test alone, so no other test waits on it or it on another (#768).
     admin = person_fixture()
     bind_role(admin, "ehos.administrator")
-    taxvision = File.read!("test/support/fixtures/manifests/taxvision.json")
-    {:ok, version, :created} = Applications.submit_manifest(Scope.for_person(admin), taxvision)
+    other = rename_manifest(manifest_fixture(), "other#{System.unique_integer([:positive])}")
+
+    {:ok, version, :created} =
+      Applications.submit_manifest(Scope.for_person(admin), Jason.encode!(other))
 
     Repo.update_all(from(p in Promotion, where: p.id == ^promotion.id),
       set: [application_id: version.application_id]
