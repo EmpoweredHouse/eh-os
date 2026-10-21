@@ -546,6 +546,7 @@ defmodule Ehos.Promotions do
     {:ok, _withdrawn} =
       Repo.transact(fn -> {:ok, withdraw_with_candidates([promotion.candidate_id])} end)
 
+    :ok = decided(promotion.application_id)
     {:error, :candidate_gone}
   end
 
@@ -734,27 +735,35 @@ defmodule Ehos.Promotions do
   end
 
   @doc """
-  Subscribes the caller to the decisions on the promotions of the application `application_id`:
-  each request, approval, refusal and withdrawal a person makes arrives, once it has committed, as
-  `{Ehos.Promotions, :decided, promotion}` (#805). A withdrawal because its candidate went is not
-  sent: the candidate's move that withdrew it is (`Ehos.Deployments.subscribe/1`).
+  Subscribes the caller to the decisions on the promotions of the application `application_id`.
+  Each arrives once it has committed as `{Ehos.Promotions, :decided, application_id}` (#805): a
+  request, approval, refusal or withdrawal a person makes, a withdrawal because the candidate an
+  approval found was gone, and those an ephemeral environment's teardown makes. One because its
+  candidate was superseded comes as that candidate's move (`Ehos.Deployments.subscribe/1`).
   """
   @spec subscribe(Ecto.UUID.t()) :: :ok | {:error, term()}
   def subscribe(application_id) when is_binary(application_id),
     do: Phoenix.PubSub.subscribe(Ehos.PubSub, topic(application_id))
 
+  @doc """
+  Tells whoever follows the promotions of `application_id` that something was decided on them,
+  once it has committed: for a caller that withdrew them inside a transaction of its own.
+  """
+  @spec decided(Ecto.UUID.t()) :: :ok
+  def decided(application_id) when is_binary(application_id),
+    do:
+      Phoenix.PubSub.broadcast(
+        Ehos.PubSub,
+        topic(application_id),
+        {__MODULE__, :decided, application_id}
+      )
+
   defp topic(application_id), do: "promotions:application:#{application_id}"
 
   # A decision that committed is told to whoever follows the application's promotions.
-  defp told({:ok, %Promotion{} = promotion} = decided) do
-    :ok =
-      Phoenix.PubSub.broadcast(
-        Ehos.PubSub,
-        topic(promotion.application_id),
-        {__MODULE__, :decided, promotion}
-      )
-
-    decided
+  defp told({:ok, %Promotion{application_id: application_id}} = result) do
+    :ok = decided(application_id)
+    result
   end
 
   defp told(refused), do: refused

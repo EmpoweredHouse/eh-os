@@ -1131,6 +1131,49 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#review-reason[data-state=withdrawn]")
   end
 
+  test "the list shows a promotion withdrawn by its candidate's teardown", c do
+    promotion = promoted(c, c.conn)
+    stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#promotion-#{promotion.id}", "requested")
+
+    {:ok, _removed} =
+      Environments.remove(Scope.for_person(c.developer), c.ephemeral, c.ephemeral.name)
+
+    assert has_element?(view, "#promotion-#{promotion.id}", "withdrawn")
+  end
+
+  test "a promotion's page shows its withdrawal when a newer candidate supersedes its own", c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#approve")
+
+    {:ok, later} =
+      Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+    activated(later)
+
+    refute has_element?(view, "#approve")
+    assert has_element?(view, "#review-reason[data-state=withdrawn]")
+  end
+
+  test "a promotion's page sends away someone who may no longer read it, on a decision", c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion)
+
+    Repo.delete_all(
+      from b in Ehos.Authority.RoleBinding,
+        where: b.principal_id == ^c.owner.id and b.role == "ehos.process_owner"
+    )
+
+    {:ok, _withdrawn} = Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
+
+    assert_redirect(view, ~p"/")
+  end
+
   # #765: asked from a promotion's page, a request refused as already asked is shown on the list,
   # with the notice naming who asked; on the page of the request it would replace, the notice
   # offers no link to the page it is on.

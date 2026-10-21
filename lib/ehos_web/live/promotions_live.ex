@@ -867,14 +867,15 @@ defmodule EhosWeb.PromotionsLive do
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
-  # #805: a deployment of the application moved, by the poller or a decision, or someone decided on
-  # one of its promotions. The list is read again, its way to production with it; a promotion's
-  # page, which shows no deployment's state, reads its review again on a decision.
+  # #805: a deployment of the application moved, by the poller or a decision, or something was
+  # decided on its promotions. The list, its way to production with it, or the review open, is read
+  # again: a candidate superseded withdraws its promotion by its move alone.
   def handle_info({module, _what, _it}, %{assigns: %{live_action: :index}} = socket)
       when module in [Deployments, Promotions],
       do: {:noreply, load(socket)}
 
-  def handle_info({Promotions, :decided, _promotion}, %{assigns: %{review: %{} = open}} = socket) do
+  def handle_info({module, _what, _it}, %{assigns: %{review: %{} = open}} = socket)
+      when module in [Deployments, Promotions] do
     %{current_scope: scope, application: application} = socket.assigns
     id = open.promotion.id
 
@@ -888,8 +889,15 @@ defmodule EhosWeb.PromotionsLive do
          |> left_refusal(id, refusing?)
          |> assign(review: review, four_eyes: review.four_eyes, refusing?: refusing?)}
 
-      # What can no longer be read says so on the next decision, or reading of its address.
-      {:error, _reason} ->
+      # Someone who may no longer read the promotions is sent away, as from the list.
+      {:error, :forbidden} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "You may no longer read its promotions.")
+         |> push_navigate(to: ~p"/")}
+
+      # A promotion gone says so on the next decision, or reading of its address.
+      {:error, _not_found} ->
         {:noreply, socket}
     end
   end
