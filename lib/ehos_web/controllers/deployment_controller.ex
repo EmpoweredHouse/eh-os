@@ -11,7 +11,7 @@ defmodule EhosWeb.DeploymentController do
   document, each read under its own limit once the caller is authenticated
   (`EhosWeb.Plugs.DeploymentParts`), the parameters checked, the environment found, and the caller
   known to hold `ehos.application.deploy` somewhere that reaches it: until then no part is read,
-  and a refusal closes the connection (#786). A document refused refuses the deployment, recorded, and is
+  and a refusal of a multipart body closes the connection rather than read the rest (#786). A document refused refuses the deployment, recorded, and is
   answered as a refused manifest is, with `reasons`; the deployment keeps those it read
   (`Ehos.Landscape`).
 
@@ -81,8 +81,7 @@ defmodule EhosWeb.DeploymentController do
 
   @doc false
   def create(conn, _params) do
-    %{environment: environment, current_scope: scope} = conn.assigns
-    {:ok, _name, image} = parameters(conn.query_params)
+    %{environment: environment, image: image, current_scope: scope} = conn.assigns
 
     case stated(scope, conn.query_params) do
       {:ok, stated} ->
@@ -290,24 +289,24 @@ defmodule EhosWeb.DeploymentController do
   defp target(conn, _opts) do
     conn = fetch_query_params(conn)
 
-    with {:ok, name, action} <- target_parameters(action_name(conn), conn.query_params),
+    with {:ok, name, image, action} <- target_parameters(action_name(conn), conn.query_params),
          {:ok, environment} <- environment(conn, name),
-         :ok <- deploys_there(conn, environment, action) do
-      assign(conn, :environment, environment)
+         :ok <- may_deploy_there(conn, environment, action) do
+      conn |> assign(:environment, environment) |> assign(:image, image)
     else
       {:error, status, code, message} -> conn |> refuse(status, code, message) |> halt()
     end
   end
 
   defp target_parameters(:create, params) do
-    with {:ok, name, _image} <- parameters(params), do: {:ok, name, "deployment.deploy"}
+    with {:ok, name, image} <- parameters(params), do: {:ok, name, image, "deployment.deploy"}
   end
 
   defp target_parameters(:preview, params) do
-    with {:ok, name} <- preview_parameters(params), do: {:ok, name, "deployment.preview"}
+    with {:ok, name} <- preview_parameters(params), do: {:ok, name, nil, "deployment.preview"}
   end
 
-  defp deploys_there(conn, environment, action) do
+  defp may_deploy_there(conn, environment, action) do
     case Deployments.deploys_there(conn.assigns.current_scope, environment, action) do
       :ok -> :ok
       {:error, :forbidden} -> {:error, :forbidden, :forbidden, forbidden(environment)}

@@ -294,6 +294,8 @@ defmodule EhosWeb.DeploymentDocumentsTest do
       assert get_resp_header(conn, "connection") == ["close"]
     end
 
+    # Neither answer is a decision, so neither is recorded, a preview's included.
     assert nothing_deployed?()
+    refute Repo.exists?(from e in Event, where: e.action == "deployment.preview")
   end
 end

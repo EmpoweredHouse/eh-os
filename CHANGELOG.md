@@ -22,8 +22,7 @@ GitHub (`docs/releases.md`).
   the manifest and the graph documents: a missing parameter (422), a name no environment has (404),
   and a caller who holds `ehos.application.deploy` nowhere that reaches the environment (403,
   recorded). Before, any of these was answered only after the parts were read, and a part past its
-  limit was answered 413 first. A caller without that right is now refused 403 for a deployment
-  with a missing image too, where it was 422 (#786).
+  limit was answered 413 first (#786).
 
 ## [0.16.0] - 2026-10-21
 
