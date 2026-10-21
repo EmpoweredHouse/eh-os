@@ -204,11 +204,12 @@ written.
   a sandbox whose rows stay uncommitted until it ends, so a test that inserts a name another
   module's test holds waits for that test to end: two in opposite orders deadlock (#768), and many
   on one name queue until their statements are cancelled (#771). So a module that inserts a shared
-  fixture's application joins that fixture's group, and modules of one group never run at the same
-  time: `group: :office_application` for `Ehos.AuthorityFixtures.manifest_fixture/0`'s `office`,
-  `group: :ledger_application` for the `ledger` manifests in `test/support/fixtures/manifests/`. A
-  module of one group that needs the other's application too names it uniquely, with
-  `rename_manifest/2` or `rename_manifest_v2/2`.
+  fixture's application, by whatever path, joins that fixture's group, and modules of one group
+  never run at the same time: `group: :office_application` for
+  `Ehos.AuthorityFixtures.manifest_fixture/0`'s `office`, `group: :ledger_application` for the
+  `ledger` manifests in `test/support/fixtures/manifests/`; `Ehos.ApplicationGroups` fails an async
+  test that inserts either outside it. A module of one group that needs the other's application
+  too names it uniquely, with `rename_manifest/2` or `rename_manifest_v2/2`.
 - Mocks exist only at boundaries we own a behaviour for, using `Mox`. We do not mock what we do not
   own; we wrap it in a behaviour first.
 - LiveView screens are tested with `Phoenix.LiveViewTest`.

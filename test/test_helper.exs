@@ -62,6 +62,8 @@ ExUnit.configure(exclude: [:cluster, :known_defect])
 :ok = Ehos.Ehosctl.take_release_token()
 ExUnit.start()
 Ecto.Adapters.SQL.Sandbox.mode(Ehos.Repo, :manual)
+# #771: an async test inserting a shared fixture's application outside its group fails.
+Ehos.ApplicationGroups.attach()
 
 # D-110: the node's key cache fetches GitHub's keys from the tests' own, served by this process,
 # which lives as long as the run, so no test that ends takes the stub away from it. The run's key

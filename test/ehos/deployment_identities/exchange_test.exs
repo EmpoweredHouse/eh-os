@@ -327,7 +327,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
             {%{"ref_protected" => "false"}, "ref_not_protected"},
             {%{
                "job_workflow_ref" =>
-                 "EmpoweredHouse/ledger/.github/workflows/other3.yml@refs/heads/main"
+                 "EmpoweredHouse/ledger/.github/workflows/other.yml@refs/heads/main"
              }, "workflow_not_accepted"},
             # The same path, called from another repository's workflow.
             {%{

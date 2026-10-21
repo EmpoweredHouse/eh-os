@@ -556,7 +556,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       template = Templates.get_template_by_name("demo")
 
       {:ok, _} =
-        Templates.update(c.admin, template, %{"seed_profile" => "other1"})
+        Templates.update(c.admin, template, %{"seed_profile" => "other"})
 
       assert {:ok, deployment} = deploy(c.admin, environment, seeding())
       assert_received {:deployment, written, _states}

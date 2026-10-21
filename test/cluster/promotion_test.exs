@@ -22,7 +22,7 @@ defmodule Ehos.Cluster.PromotionTest do
   # - what a removal leaves: teardown_test.exs (D-100).
   #
   # What the cluster cannot show, since no GitHub job runs here, is shown by the unit tests and on
-  # office (#685): the deployment identity's exchange (D-110, D-121), its credential refused
+  # a pilot application's server (#685): the deployment identity's exchange (D-110, D-121), its credential refused
   # where a runtime one is admitted (FM-17), another application's previews answered as none
   # (#654), a merged pull request's preview left to expire (#672), and the deployer of a candidate
   # refused its approval (test/ehos/promotions_test.exs, D-119's registrar there too). Not shown
