@@ -18,20 +18,21 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 4 · The documents arrive with a deployment | ☑ merged on 20 October 2026 (`df367d12`) | [#785](https://github.com/EmpoweredHouse/eh-os/issues/785); PR #788; EmpoweredHouse/ehos-tools#361 for step 7; follow-ups #786, #787 |
 | 5 · Reading a landscape | ☑ merged on 21 October 2026 (`f7407fa1`) | [#791](https://github.com/EmpoweredHouse/eh-os/issues/791); PR #795; follow-ups #793, #794 |
 | 6 · The console's landscape | ☑ merged on 21 October 2026 (`bb552f48`) | [#799](https://github.com/EmpoweredHouse/eh-os/issues/799); PR #801 |
-| 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ◐ | EmpoweredHouse/ehos-tools#361 |
+| 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ◐ `ehosctl` 0.19.0 released; the template merged on 21 October 2026 (`22e7450`), its release after step 8 | EmpoweredHouse/ehos-tools#361; PRs EmpoweredHouse/ehos-tools#367, EmpoweredHouse/ehos-tools#374; follow-ups EmpoweredHouse/ehos-tools#372, EmpoweredHouse/ehos-tools#373 |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 6 (#799) is done: the console draws an environment's landscape at
-`/environments/<name>/landscape`, linked from the environment's page and each environment of an
-application's page, for whoever may see one of its applications there; the graph's code is fetched
-only by the pages that draw. No pipeline sends documents yet, so every landscape is empty.
+**Current:** step 7 is merged in ehos-tools. `ehosctl` 0.19.0 sends each domain's graph
+document with `deploy --graph`, and reads a landscape with `ehosctl landscape --env E`. The
+template's workflow writes the domain's document beside the manifest and its preview sends it
+(EmpoweredHouse/ehos-tools#374). That needs EHOS 0.14.0 or later. `ehos_app` is not released with
+it yet: the user chose to release it after step 8 (21 October 2026).
 
 **Next:**
 
-1. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361), started on 21 October 2026: `ehosctl`
-   first, released, then the template.
-2. Step 8, the closing test on the local cluster, once step 7 is released.
+1. Step 8, the closing test on the local cluster, with the released `ehosctl` 0.19.0.
+2. Then `ehos_app`'s release, with the user's go, and step 7 ☑ with EmpoweredHouse/ehos-tools#361
+   closed.
 3. The user's: #779 and #793, whether kept documents and what one read joins need bounds, under
    D-123.
 
