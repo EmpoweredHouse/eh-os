@@ -16,13 +16,14 @@ with the security follow-ups it belongs to.
 | 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☑ merged 2026-10-21 | [#762](https://github.com/EmpoweredHouse/eh-os/issues/762); [#783](https://github.com/EmpoweredHouse/eh-os/pull/783); EmpoweredHouse/ehos-tools#358, EmpoweredHouse/ehos-tools#359 (`ehos_platform` 0.6.0) |
 | 2b · Servers made and switched without k3s's Traefik | ☑ merged 2026-10-21 | [#823](https://github.com/EmpoweredHouse/eh-os/issues/823); [#825](https://github.com/EmpoweredHouse/eh-os/pull/825) (EHOS 0.15.0); EmpoweredHouse/ehos-tools#378, EmpoweredHouse/ehos-tools#379, EmpoweredHouse/ehos-tools#380 (`ehosctl` 0.20.0, `ehos_platform` 0.7.0) |
 | 3 · Applications' addresses in `ehos-addresses` | ☑ merged 2026-10-21 | [#828](https://github.com/EmpoweredHouse/eh-os/issues/828); [#829](https://github.com/EmpoweredHouse/eh-os/pull/829), [#833](https://github.com/EmpoweredHouse/eh-os/pull/833) (EHOS 0.16.0); EmpoweredHouse/ehos-tools#382, EmpoweredHouse/ehos-tools#383, EmpoweredHouse/ehos-tools#385 (`ehos_platform` 0.8.0, `ehosctl` 0.21.0) |
-| 4 · Traefik reads only its two namespaces | ◐ | [#846](https://github.com/EmpoweredHouse/eh-os/issues/846) |
+| 4 · Traefik reads only its two namespaces | ◐ | [#846](https://github.com/EmpoweredHouse/eh-os/issues/846); [#850](https://github.com/EmpoweredHouse/eh-os/pull/850); EmpoweredHouse/ehos-tools#388, EmpoweredHouse/ehos-tools#389 (`ehos_platform` 0.9.0, `ehosctl` 0.22.0) |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
-**Current:** step 3 is merged and released: EHOS 0.16.0 keeps applications' addresses in
-`ehos-addresses`, and `ehosctl` 0.21.0 lets an installation issue and route them there; the pilot
-installation's addresses are moved. Step 4 is tightened, and its issue is [#846](https://github.com/EmpoweredHouse/eh-os/issues/846); it starts with its
-ehos-tools part, 4a.
+**Current:** step 4 is under way ([#846](https://github.com/EmpoweredHouse/eh-os/issues/846)).
+4a is released as `ehos_platform` 0.9.0 and `ehosctl` 0.22.0; 4b, the console's route and the
+applications' HSTS moved to `ehos-ingress` with Traefik's network rule, is in review as
+[#850](https://github.com/EmpoweredHouse/eh-os/pull/850). Next: #850 merged and released as EHOS
+0.17.0, the pilot installation upgraded with `ehosctl` 0.22.0, then 4c.
 
 ## Context
 
