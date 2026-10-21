@@ -82,8 +82,9 @@ image beside it, and the pipeline publishing both from one commit is the only gu
   authority digest, so adding or widening one is approved as any change of authority is, shows it
   in each review, and grants under it through the application
   ([who may bind](../authority/roles-and-capabilities.md#who-may-bind)). eh-os-contract's generator
-  writes it from an actor's `may_grant:`, in a release not yet made
-  ([the plan](../../plans/people-brought-in-by-a-process.md)).
+  writes it from an actor's `may_grant:`, but no released version of it does yet
+  ([the plan](../../plans/people-brought-in-by-a-process.md)), so an application writes the rule
+  into its manifest by hand until then.
 - **An approval is of a deployment's digest and authority**, not of the contract version behind it
   ([G-17](../../ADR.md#g-17)).
 

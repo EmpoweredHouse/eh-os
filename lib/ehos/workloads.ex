@@ -2,7 +2,8 @@ defmodule Ehos.Workloads do
   @moduledoc """
   Applications' workloads as principals (D-81, D-37 extended): one per application × environment,
   by their ids, made by the decision of the first deployment there whose manifest needs the
-  people, and never removed while the audit record may name it.
+  people, or at the application's first request to exchange a signed-in person's credential there
+  (D-112), and never removed while the audit record may name it.
   """
 
   import Ecto.Query, only: [from: 2]

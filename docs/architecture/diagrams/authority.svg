@@ -1,10 +1,10 @@
 <!-- title: Who presents what to whom, and where a request is refused -->
-<!-- desc: A person signs in through EHOS's OpenID Connect provider, which gives the application a ten-minute credential for them; the application's eh_os_contract_auth checks it and refuses in its engine what it does not allow. A pipeline exchanges GitHub Actions' token for its deployment identity's credential and deploys through EHOS's API, and a workload principal reads the people directory there; the API decides each call, and the provider each credential, from the role bindings in force. -->
+<!-- desc: A person signs in through EHOS's OpenID Connect provider, which gives the application a ten-minute credential for them; the application's eh_os_contract_auth checks it and refuses in its engine what it does not allow. A pipeline exchanges GitHub Actions' token for its deployment identity's credential and deploys through EHOS's API, and a workload principal reads the people directory there; an application presents there a signed-in person's credential for them to grant a role their grant rule names; the API decides each call, and the provider each credential, from the role bindings and grant rules in force. -->
 <!-- words: person, workload principal, deployment identity, credential, role binding, application, governance plane -->
 <!-- technical: OpenID Connect, ehos.api/v1, ehos.credential, eh_os_contract_auth -->
-<!-- verbs: signs, exchanges, deploys, reads -->
+<!-- verbs: signs, exchanges, deploys, reads, grants -->
 <!-- parts: person = principals, identity = deployment-identity, workload = principals, signin = application-sign-in, credential = credentials-and-keys, bindings = roles-and-capabilities, api = enforcement-points, app = how-a-command-runs, library = enforcement-points -->
-<svg viewBox="0 0 1000 720" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 1000 744" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <marker id="authority-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>
   </defs>
@@ -30,6 +30,7 @@
   <polyline class="arr" points="280,352 330,352 330,200 379,200" marker-end="url(#authority-arrow)"/>
   <line class="arr" x1="280" y1="388" x2="379" y2="388" marker-end="url(#authority-arrow)"/>
   <polyline class="arr" points="280,480 490,480 490,409" marker-end="url(#authority-arrow)"/>
+  <polyline class="arr" points="860,248 860,372 601,372" marker-end="url(#authority-arrow)"/>
   <line class="uses" x1="490" y1="216" x2="490" y2="248"/>
   <line class="uses" x1="490" y1="304" x2="490" y2="336"/>
 
@@ -58,6 +59,11 @@
   <circle class="badge" cx="394" cy="480" r="6"/>
   <text class="badget" x="394" y="483" text-anchor="middle">5</text>
   <text class="lbl" x="406" y="483">READS</text>
+
+  <rect class="mask" x="640" y="350" width="72" height="14" rx="2"/>
+  <circle class="badge" cx="650" cy="357" r="6"/>
+  <text class="badget" x="650" y="360" text-anchor="middle">6</text>
+  <text class="lbl" x="662" y="360">GRANTS</text>
 
   <!-- A person -->
   <rect class="knock" x="60" y="104" width="220" height="64" rx="6"/>
@@ -130,23 +136,26 @@
   <circle class="badge" cx="506" cy="628" r="6"/>
   <text class="badget" x="506" y="631" text-anchor="middle">5</text>
   <text class="keyt" x="520" y="632">An application reads the people directory as itself, once agreed to.</text>
-  <text class="keyt" x="520" y="656">EHOS decides from role bindings, the application from its credential.</text>
+  <circle class="badge" cx="506" cy="652" r="6"/>
+  <text class="badget" x="506" y="655" text-anchor="middle">6</text>
+  <text class="keyt" x="520" y="656">It presents a person's credential for them to grant.</text>
+  <text class="keyt" x="60" y="680">EHOS decides from role bindings, the application from its credential.</text>
   </g>
 
   <!-- Legend strip -->
   <g class="legend">
-  <line class="rule" x1="40" y1="676" x2="960" y2="676"/>
-  <rect class="n-focal" x="40" y="692" width="14" height="10" rx="2"/>
-  <text class="legt" x="60" y="701">EHOS deciding</text>
-  <rect class="n-back" x="150" y="692" width="14" height="10" rx="2"/>
-  <text class="legt" x="170" y="701">A principal or an application</text>
-  <rect class="n-store" x="340" y="692" width="14" height="10" rx="2"/>
-  <text class="legt" x="360" y="701">Kept, or inside another</text>
-  <rect class="chip" x="490" y="692" width="14" height="10" rx="2"/>
-  <text class="legt" x="520" y="701">What one issues</text>
-  <line class="arr" x1="640" y1="697" x2="667" y2="697" marker-end="url(#authority-arrow)"/>
-  <text class="legt" x="676" y="701">Presents or hands over</text>
-  <line class="uses" x1="820" y1="697" x2="848" y2="697"/>
-  <text class="legt" x="856" y="701">Decided from</text>
+  <line class="rule" x1="40" y1="700" x2="960" y2="700"/>
+  <rect class="n-focal" x="40" y="716" width="14" height="10" rx="2"/>
+  <text class="legt" x="60" y="725">EHOS deciding</text>
+  <rect class="n-back" x="150" y="716" width="14" height="10" rx="2"/>
+  <text class="legt" x="170" y="725">A principal or an application</text>
+  <rect class="n-store" x="340" y="716" width="14" height="10" rx="2"/>
+  <text class="legt" x="360" y="725">Kept, or inside another</text>
+  <rect class="chip" x="490" y="716" width="14" height="10" rx="2"/>
+  <text class="legt" x="520" y="725">What one issues</text>
+  <line class="arr" x1="640" y1="721" x2="667" y2="721" marker-end="url(#authority-arrow)"/>
+  <text class="legt" x="676" y="725">Presents or hands over</text>
+  <line class="uses" x1="820" y1="721" x2="848" y2="721"/>
+  <text class="legt" x="856" y="725">Decided from</text>
   </g>
 </svg>
