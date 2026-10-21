@@ -9,7 +9,9 @@ defmodule EhosWeb.DeploymentController do
   With the application's graph documents (D-123, #785), the body is `multipart/form-data`: first a
   part named `manifest`, its bytes as they are, then a part named `graph` for each domain's
   document, each read under its own limit once the caller is authenticated
-  (`EhosWeb.Plugs.DeploymentParts`). A document refused refuses the deployment, recorded, and is
+  (`EhosWeb.Plugs.DeploymentParts`) and holds `ehos.application.deploy` somewhere that reaches the
+  environment: a caller who holds it nowhere there is refused, 403 and recorded, before any part
+  is read (#786). A document refused refuses the deployment, recorded, and is
   answered as a refused manifest is, with `reasons`; the deployment keeps those it read
   (`Ehos.Landscape`).
 
@@ -71,6 +73,9 @@ defmodule EhosWeb.DeploymentController do
     most: Ehos.Landscape.max_documents()
   ]
 
+  # #786: someone who may deploy nowhere that reaches the environment is refused, recorded, before
+  # the parts are read; the action asks again once they are.
+  plug :deploys_there when action in [:create, :preview]
   plug EhosWeb.Plugs.DeploymentParts, @parts when action == :create
   plug EhosWeb.Plugs.DeploymentParts, [{:documents, false} | @parts] when action == :preview
 
@@ -287,6 +292,21 @@ defmodule EhosWeb.DeploymentController do
   end
 
   # D-110: a pipeline names only its application's ephemeral environments; any other is none to it.
+  defp deploys_there(conn, _opts) do
+    conn = fetch_query_params(conn)
+    action = if action_name(conn) == :create, do: "deployment.deploy", else: "deployment.preview"
+
+    # A missing parameter or an unknown environment is answered by the action, as before.
+    with name when is_binary(name) <- conn.query_params["environment"],
+         {:ok, environment} <- environment(conn, name),
+         {:error, :forbidden} <-
+           Deployments.deploys_there(conn.assigns.current_scope, environment, action) do
+      {:error, :forbidden} |> respond(conn, environment) |> halt()
+    else
+      _allowed_or_answered_later -> conn
+    end
+  end
+
   defp environment(conn, name) do
     case Environments.visible_named(conn.assigns.current_scope, name) do
       nil -> {:error, :not_found, :not_found, "There is no environment of that name."}

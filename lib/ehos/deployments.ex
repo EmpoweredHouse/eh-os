@@ -136,7 +136,16 @@ defmodule Ehos.Deployments do
     end
   end
 
-  defp deploys_there(scope, environment, action) do
+  @doc """
+  Whether `scope` holds `ehos.application.deploy` anywhere that could reach `environment`: at the
+  whole platform, for an application, or for an application in that environment (D-50). Refused, it
+  is recorded as `action`, `deployment.deploy` or `deployment.preview`. `deploy/5` and `preview/3`
+  ask it first; `EhosWeb.DeploymentController` asks it before a deployment's parts are read
+  (#786), so someone who may deploy nowhere there does not make EHOS read them.
+  """
+  @spec deploys_there(Scope.t() | nil, Environment.t(), String.t()) :: :ok | {:error, :forbidden}
+  def deploys_there(scope, environment, action)
+      when action in ["deployment.deploy", "deployment.preview"] do
     held = Authority.scopes(principal(scope), @deploy)
 
     if Enum.any?(held, &reaches?(&1, environment)) do

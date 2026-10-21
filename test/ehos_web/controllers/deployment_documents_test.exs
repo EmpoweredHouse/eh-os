@@ -241,4 +241,30 @@ defmodule EhosWeb.DeploymentDocumentsTest do
 
     assert nothing_deployed?()
   end
+
+  # #786: the parts were read before EHOS asked whether the caller may deploy anywhere there. A
+  # manifest past its limit tells which came first: read, it would be 413.
+  @tag evidence: "#786"
+  test "refuses, recorded, before reading a part, a caller who may deploy nowhere there", c do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person_fixture()), :ehos)
+    large = String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)
+
+    for {path, action} <- [
+          {"/api/v1/deployments", "deployment.deploy"},
+          {"/api/v1/deployments/preview", "deployment.preview"}
+        ] do
+      conn = deploy(%{c | token: token}, [{"manifest", large}], path)
+
+      assert %{"error" => "forbidden"} = json_response(conn, 403)
+      # The body was not read to its end, so nothing more of it is read to keep the connection.
+      assert get_resp_header(conn, "connection") == ["close"]
+
+      assert [%Event{capability: "ehos.application.deploy", details: details}] =
+               Repo.all(from e in Event, where: e.action == ^action and e.outcome == :refused)
+
+      assert details == %{"environment" => c.target.name}
+    end
+
+    refute Repo.exists?(Deployment)
+  end
 end
