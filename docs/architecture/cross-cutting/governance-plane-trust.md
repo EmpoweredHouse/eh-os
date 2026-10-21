@@ -147,7 +147,8 @@ writes to OpenBao or adds to the logs.
   that keeps the console's traffic only from what is on the path and is not that controller.
   Decided, not built: EHOS installs its own ingress controller, which reads only namespaces of its
   own, and counts the other two as the platform. The installer installs it on the local cluster
-  and on a server made from now on; a server made before still runs k3s's until it is switched
+  and on a server made from EHOS 0.15.0's modules on; a server made from an earlier release's
+  runs k3s's until it is switched
   ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823)), and either still reads every
   namespace ([#762](https://github.com/EmpoweredHouse/eh-os/issues/762)). That ingress
   controller still sees every application's traffic, and [#631](https://github.com/EmpoweredHouse/eh-os/issues/631) and

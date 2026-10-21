@@ -46,7 +46,7 @@ workload, these can read it:
   cluster's store with its key.
 
 - **controllers that read every secret in the cluster**: the ingress controller (EHOS's, or k3s's
-  on a server made before [#823](https://github.com/EmpoweredHouse/eh-os/issues/823)),
+  on a server made from a release before 0.15.0, [#823](https://github.com/EmpoweredHouse/eh-os/issues/823)),
   cert-manager and CloudNativePG's operator
   ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)).
 
