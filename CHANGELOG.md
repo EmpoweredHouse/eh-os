@@ -9,6 +9,13 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- The review before a version is put in force says who may give more when a role others may grant
+  grows, or its own grant rule widens, under a rule that does not change: "ledger.clerk may grant
+  ledger.auditor, which gains ledger.close_month", in the console's reviews before an activation,
+  a deployment and a promotion, and as `described.grantable_grown` in the API (#722).
+
 ### Changed
 
 - The candidates and the promotions on an application's promotions page each say in a sentence

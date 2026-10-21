@@ -520,6 +520,59 @@ defmodule Ehos.ApplicationsTest do
       assert described.grants_changed == described.redescribed
     end
 
+    # #722: a rule unchanged gives more when the role it names grows or gains a rule of its own.
+    test "a role others may grant that grows, or whose rule widens, names who may grant it" do
+      capabilities =
+        for name <- ~w(ledger.post ledger.read ledger.close_month),
+            do: %{"name" => name, "command" => name, "label" => name}
+
+      role = fn name, held, rule ->
+        %{"name" => name, "capabilities" => held, "may_grant" => rule}
+      end
+
+      from = %{
+        "capabilities" => capabilities,
+        "roles" => [
+          role.("ledger.clerk", ["ledger.post"], ["ledger.auditor"]),
+          role.("ledger.manager", ["ledger.post"], ["ledger.auditor", "ledger.reader"]),
+          role.("ledger.auditor", ["ledger.read"], []),
+          role.("ledger.reader", ["ledger.read"], []),
+          role.("ledger.owner", ["ledger.read"], [])
+        ]
+      }
+
+      to = %{
+        "capabilities" => capabilities,
+        "roles" => [
+          role.("ledger.clerk", ["ledger.post"], ["ledger.auditor"]),
+          role.("ledger.manager", ["ledger.post"], ["ledger.auditor", "ledger.reader"]),
+          role.("ledger.auditor", ["ledger.read", "ledger.close_month"], ["ledger.reader"]),
+          role.("ledger.reader", ["ledger.read"], []),
+          # Grows and gains a rule, but no rule names it: grants_widened says the rule.
+          role.("ledger.owner", ["ledger.read", "ledger.close_month"], ["ledger.reader"])
+        ]
+      }
+
+      described = Applications.described_diff(from, to)
+
+      assert described.grantable_grown == [
+               %{
+                 role: "ledger.auditor",
+                 granted_by: ["ledger.clerk", "ledger.manager"],
+                 gains: ["ledger.close_month"],
+                 may_grant: ["ledger.reader"]
+               }
+             ]
+
+      assert Applications.diff(from, to).grants_widened == [
+               {"ledger.auditor", ["ledger.reader"]},
+               {"ledger.owner", ["ledger.reader"]}
+             ]
+
+      # Nothing in force: nothing was granted before.
+      assert Applications.described_diff(nil, to).grantable_grown == []
+    end
+
     test "a version's roles carry their labels and their capabilities described" do
       administrator = Ehos.AccountsFixtures.person_fixture()
       bind_role(administrator, "ehos.administrator")

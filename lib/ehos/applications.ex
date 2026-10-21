@@ -1021,13 +1021,27 @@ defmodule Ehos.Applications do
     names none; each changes the authority digest, and what a person reads before binding a role;
   - `grants_changed`, those of `redescribed` whose kind or principals changed: a query that
     becomes a command lets everyone bound to a role that holds it act where they only read (D-73),
-    and new principals let another kind of principal use it (#185).
+    and new principals let another kind of principal use it (#185);
+  - `grantable_grown`, each role both have that grows or whose grant rule widens, and that a rule
+    named before and still names, `granted_by`: whoever holds one of those may then give more than
+    before, though their own rule did not change (D-112, #722). `gains` are the capabilities it
+    gains and `may_grant` the roles its rule adds. A rule that starts naming it is not counted:
+    `diff/2`'s `grants_widened` names that one.
   """
   @type described_diff :: %{
           capabilities: %{String.t() => described()},
           roles_added: [described_role()],
           redescribed: [%{name: String.t(), from: map(), to: map()}],
-          grants_changed: [%{name: String.t(), from: map(), to: map()}]
+          grants_changed: [%{name: String.t(), from: map(), to: map()}],
+          grantable_grown: [grantable_grown()]
+        }
+
+  @typedoc "A role others may grant that gives more, in `t:described_diff/0`."
+  @type grantable_grown :: %{
+          role: String.t(),
+          granted_by: [String.t()],
+          gains: [String.t()],
+          may_grant: [String.t()]
         }
 
   @doc """
@@ -1052,8 +1066,37 @@ defmodule Ehos.Applications do
         Enum.filter(
           capabilities_redescribed,
           &(&1.from.kind != &1.to.kind or &1.from.principals != &1.to.principals)
-        )
+        ),
+      grantable_grown: grantable_grown(diff, from, to)
     }
+  end
+
+  defp grantable_grown(_diff, nil, _to), do: []
+
+  defp grantable_grown(diff, from, to) do
+    gains = Map.new(diff.roles_grown)
+    may_grant = Map.new(diff.grants_widened)
+    from_rules = rules_of(from)
+    to_rules = rules_of(to)
+
+    for role <- Enum.sort(Enum.uniq(Map.keys(gains) ++ Map.keys(may_grant))),
+        Map.has_key?(from_rules, role),
+        granted_by = granted_by(role, from_rules, to_rules),
+        granted_by != [],
+        do: %{
+          role: role,
+          granted_by: granted_by,
+          gains: Map.get(gains, role, []),
+          may_grant: Map.get(may_grant, role, [])
+        }
+  end
+
+  # The roles whose rule named `role` and still does.
+  defp granted_by(role, from_rules, to_rules) do
+    for {granter, rule} <- Enum.sort(to_rules),
+        role in rule,
+        role in Map.get(from_rules, granter, []),
+        do: granter
   end
 
   defp diff_names(diff) do

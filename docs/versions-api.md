@@ -63,7 +63,9 @@ A review is what the console shows before it activates:
            "roles_removed": [], "roles_grown": {"ledger.clerk": ["ledger.close_month"]},
            "roles_shrunk": {}, "grants_widened": {"ledger.clerk": ["ledger.auditor"]},
            "grants_narrowed": {}},
-  "described": {"capabilities": {…}, "roles_added": [], "redescribed": [], "grants_changed": []}
+  "described": {"capabilities": {…}, "roles_added": [], "redescribed": [], "grants_changed": [],
+                "grantable_grown": [{"role": "ledger.auditor", "granted_by": ["ledger.clerk"],
+                                     "gains": ["ledger.close_month"], "may_grant": []}]}
 }}
 ```
 
@@ -77,6 +79,11 @@ A review is what the console shows before it activates:
   binding it grants, and each capability or role whose label, kind or principals changed under the
   same name; `grants_changed` are those whose kind or principals did, which change what a binding
   lets someone do.
+- `grantable_grown` names each role that grows, or whose grant rule widens, under a rule that named
+  it before and still does, with the roles whose rule that is, `granted_by`: everyone bound to one
+  of them may give more than before, though their own rule did not change. `gains` are the
+  capabilities it gains and `may_grant` the roles its rule adds. A rule that starts naming it is
+  in `grants_widened` instead (#722).
 
 An activation names in `replacing` the digest of the version it expects in force there, as its
 review showed it, or null when none was. It is required: an activation where another version is
