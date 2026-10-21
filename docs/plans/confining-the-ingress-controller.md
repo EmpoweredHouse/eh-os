@@ -15,13 +15,14 @@ with the security follow-ups it belongs to.
 | 1 · The governance plane ends the console's TLS itself | ☑ merged 2026-10-20 | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [#724](https://github.com/EmpoweredHouse/eh-os/pull/724); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325, EmpoweredHouse/ehos-tools#333, EmpoweredHouse/ehos-tools#336, EmpoweredHouse/ehos-tools#340 (`ehos_platform` 0.5.3) |
 | 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☑ merged 2026-10-21 | [#762](https://github.com/EmpoweredHouse/eh-os/issues/762); [#783](https://github.com/EmpoweredHouse/eh-os/pull/783); EmpoweredHouse/ehos-tools#358, EmpoweredHouse/ehos-tools#359 (`ehos_platform` 0.6.0) |
 | 2b · Servers made and switched without k3s's Traefik | ☑ merged 2026-10-21 | [#823](https://github.com/EmpoweredHouse/eh-os/issues/823); [#825](https://github.com/EmpoweredHouse/eh-os/pull/825) (EHOS 0.15.0); EmpoweredHouse/ehos-tools#378, EmpoweredHouse/ehos-tools#379, EmpoweredHouse/ehos-tools#380 (`ehosctl` 0.20.0, `ehos_platform` 0.7.0) |
-| 3 · Applications' addresses in `ehos-addresses` | ☐ issue opened, not started | [#828](https://github.com/EmpoweredHouse/eh-os/issues/828) |
+| 3 · Applications' addresses in `ehos-addresses` | ◐ ehos-tools part in review | [#828](https://github.com/EmpoweredHouse/eh-os/issues/828); EmpoweredHouse/ehos-tools#382 |
 | 4 · Traefik reads only its two namespaces | ☐ | — |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
 **Current:** step 2b is merged and released: EHOS 0.15.0 makes servers without k3s's Traefik,
 and `ehosctl` 0.20.0 switches one made before with `--switch-traefik`; the pilot installation is
-switched. Next is step 3, tightened below, with its issue [#828](https://github.com/EmpoweredHouse/eh-os/issues/828).
+switched. Step 3 ([#828](https://github.com/EmpoweredHouse/eh-os/issues/828)) has started: its ehos-tools
+part is EmpoweredHouse/ehos-tools#382; the eh-os part follows once `ehos_platform` 0.8.0 is out.
 
 ## Context
 
@@ -118,7 +119,9 @@ this step leaves where it is (step 4 moves it). Traefik still reads every namesp
 are served while an address moves.
 
 - **ehos-tools, released first** as `ehos_platform` 0.8.0 and `ehosctl` 0.21.0:
-  `allowExternalNameServices` on Traefik's Ingress provider; and the authority's policy
+  `allowExternalNameServices` on Traefik's Ingress provider, with an admission policy applied
+  before it that admits an `ExternalName` Service only in `ehos-addresses` and `ehos-ingress`, and
+  a refusal while one made before is elsewhere; and the authority's policy
   (`priv/manifests/local-ca.yaml`) admits a certificate in `ehos-addresses` whose names are each
   `<label>.<environment>.<domain>`, the environment read from the Certificate's
   `ehos.empowered.house/environment` label (cert-manager copies an Ingress's labels to the
@@ -145,8 +148,8 @@ are served while an address moves.
   the issue.
 - **The policies** (`operator-admission.yaml`): an Ingress in `ehos-addresses` names one host,
   `<host label>.<environment label>.<domain>`, both labels DNS labels, and a backend Service of its
-  own name; an `ExternalName` Service names `<host label>.ehos-env-<environment label>.svc.cluster.local`,
-  and none is admitted anywhere else; neither changes its labels. A service account writes in
+  own name; an `ExternalName` Service there names `<host label>.ehos-env-<environment label>.svc.cluster.local`
+  (ehos-tools' policy admits none outside the two namespaces); neither changes its labels. A service account writes in
   `ehos-addresses` and `ehos-ingress` only as listed: the operator its Ingresses and Services in
   `ehos-addresses`; cert-manager its Certificates, CertificateRequests and their Secrets there;
   Traefik its Ingresses' status; Kubernetes' own controllers. People, through the installer and
