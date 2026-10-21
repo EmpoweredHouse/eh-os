@@ -165,7 +165,7 @@ defmodule Ehos.Unboxed do
   # One transaction: a statement that fails rolls the audit record's rows back with the rest.
   defp removed({audit, audit_params}, statements) do
     transacted(fn ->
-      audit_removed(audit, audit_params)
+      :ok = audit_removed(audit, audit_params)
       for {statement, params} <- statements, do: _ = Repo.query!(statement, params)
     end)
   end
@@ -208,9 +208,10 @@ defmodule Ehos.Unboxed do
 
     statement = "DELETE FROM #{table} WHERE #{where}"
 
-    if table == "audit_events",
-      do: audit_removed(statement, params),
-      else: _ = Repo.query!(statement, params)
+    _ =
+      if table == "audit_events",
+        do: audit_removed(statement, params),
+        else: Repo.query!(statement, params)
 
     principals
   end
@@ -271,6 +272,7 @@ defmodule Ehos.Unboxed do
     _ = Repo.query!("SET LOCAL session_replication_role = replica")
     _ = Repo.query!(statement, params)
     _ = Repo.query!("SET LOCAL session_replication_role TO DEFAULT")
+    :ok
   end
 
   @doc """
