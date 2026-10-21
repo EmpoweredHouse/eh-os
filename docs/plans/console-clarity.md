@@ -118,16 +118,20 @@ eh-os, `EhosWeb.ApplicationLive` only.
 eh-os and ehos-tools, and a decision record first: what EHOS takes as a version's name, from whom,
 and what it trusts it for.
 
-- An image's revision and version, as the OCI annotations `org.opencontainers.image.revision` and
-  `org.opencontainers.image.version` give them, are read when it is deployed and shown beside its
-  digest: in the deployments, the candidates and the promotions. The template's CI sets them
-  (ehos-tools); an image without them shows its digest as now.
-- A manifest version shows the deployment that brought it, so a version of the roles is named by
-  the code that came with it.
-- The digest stays the identity: what is approved and pinned is the digest, and a name is a label
-  a pushed image may claim, said so where it is shown.
-- Done when a candidate built by the template's CI shows its commit and tag on the promotions page,
-  and one without them shows its digest.
+- A deployment made with a pipeline's credential is named by the GitHub run that credential was
+  exchanged for: its repository, its pull request or branch, its commit and its run, as GitHub's
+  token named them ([D-129](../adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)). A person's deployment shows the `commit` and `ref` they
+  give `POST /api/v1/deployments`, as stated by them; one with neither shows its digest alone.
+- The name is shown beside the digest wherever a version of the code is listed (the candidates, a
+  promotion's review, "In force", "Before"), and given by the API as `source`, whose `kind` tells
+  the two apart. A promotion's production deployment keeps its candidate's.
+- The digest stays the identity: what is approved and pinned is the digest, and the name decides
+  nothing.
+- `ehosctl deploy` sends `--commit` and `--ref` only when the person gives them, never a
+  checkout's, and prints `source` by its `kind` (EmpoweredHouse/ehos-tools#362).
+- Done when a candidate deployed by the template's pipeline shows its pull request, commit and run
+  on the promotions page and in the API, a person's shows what they stated, as theirs, and one
+  without either shows its digest alone; and the ehosctl part passes `mix check`.
 
 ### 5 · The way to production is shown, and an environment's history leads somewhere
 

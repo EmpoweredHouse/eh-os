@@ -24,8 +24,9 @@ default ([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-
 
 A candidate is named, beside its digest, by where it came from: the GitHub run whose token its
 pipeline exchanged, as that token names it, or the commit and ref the person who deployed it
-stated, shown as theirs ([D-129](../../adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)). The name is read by whoever approves, and
-decides nothing: what is approved is the digest.
+stated, shown as theirs ([D-129](../../adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)). A candidate with neither is shown by its
+digest alone. The name is read by whoever approves, and decides nothing: what is approved is the
+digest.
 
 ## A promotion
 
