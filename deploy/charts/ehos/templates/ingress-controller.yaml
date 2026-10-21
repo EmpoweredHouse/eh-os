@@ -14,7 +14,8 @@ be kube-system: there it would admit any pod carrying Traefik's labels, k3s's ow
 while EHOS's Traefik, the only one that serves the console's route, was refused. Its health port
 is the kubelet's, whose probes come from the node, which NetworkPolicy does not filter on k3s; so
 the node itself, and a pod on its network, also reach the TLS port, as only an administrator may
-make one.
+make one. With `governance.ingress.enabled` false the console is reached some other way, which
+the chart cannot name, and no rule admits or refuses it.
 
 kube-router evaluates after a Service's translation, so both rules name pods and their own ports,
 never a Service's.
@@ -67,6 +68,7 @@ spec:
           protocol: TCP
         - port: 4443
           protocol: TCP
+{{- if .Values.governance.ingress.enabled }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -94,3 +96,4 @@ spec:
           protocol: TCP
         - port: 4443
           protocol: TCP
+{{- end }}

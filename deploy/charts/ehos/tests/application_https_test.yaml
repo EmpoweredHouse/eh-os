@@ -45,11 +45,14 @@ tests:
           path: spec.validations[7].expression
           pattern: 'annotations.orValue\(\{\}\) == \{"kubernetes.io/ingress.class":"traefik","traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-ingress-ehos-application-hsts@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\}'
 
-  - it: sends HSTS for a year, as the console does
+  # D-117 (#846): in ehos-ingress, which Traefik reads; and, until step 5, where an address made
+  # before 0.17.0 still names it, so it is not dropped while the operator renames it.
+  - it: sends HSTS for a year, as the console does, from ehos-ingress and from where it was
     template: templates/application-https.yaml
     documentSelector:
       path: metadata.name
       value: ehos-application-hsts
+      matchMany: true
     asserts:
       - isKind:
           of: Middleware
@@ -58,6 +61,24 @@ tests:
           value:
             headers:
               stsSeconds: 31536000
+
+  - it: keeps the redirect and its route in ehos-ingress alone
+    template: templates/application-https.yaml
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+        documentSelector:
+          path: metadata.name
+          value: ehos-application-redirect
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+        documentSelector:
+          path: metadata.name
+          value: ehos-application-http
+      - hasDocuments:
+          count: 4
 
   # A person typing http:// arrives; any other route on port 80 for the name, an HTTP-01 solver's
   # among them, wins over this one.
@@ -142,7 +163,7 @@ tests:
     template: templates/application-https.yaml
     asserts:
       - hasDocuments:
-          count: 3
+          count: 4
 
   - it: refuses an httpsOnly that is not true or false
     set:

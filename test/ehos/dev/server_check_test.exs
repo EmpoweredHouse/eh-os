@@ -25,13 +25,13 @@ defmodule Ehos.Dev.ServerCheckTest do
   # them.
   @labels ~s({"app.kubernetes.io/instance":"ehos","app.kubernetes.io/component":"governance"})
   @selector "app.kubernetes.io/component=governance,app.kubernetes.io/instance=ehos"
+  # G-23's target, the ingress controller's pod, whichever namespace it runs in.
   @pod_address [
-    "-n",
-    "ehos-system",
     "get",
     "pod",
+    "--all-namespaces",
     "-l",
-    @selector,
+    "app.kubernetes.io/name=traefik",
     "-o",
     "jsonpath={.items[0].status.podIP}"
   ]
@@ -240,7 +240,7 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert Process.get(:not_routed) == 0
     end
 
-    test "fails G-23 when the environment's rules never refuse the governance pod", %{opts: opts} do
+    test "fails G-23 when the environment's rules never refuse the probe's target", %{opts: opts} do
       Process.put(:probe_log, "1 reached\n52 reached\n")
 
       assert {:error, steps} = ServerCheck.run(opts)
@@ -416,7 +416,7 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {:ok, _steps} = ServerCheck.run(opts)
 
       assert [manifest | _more] = Process.get(:probes)
-      assert manifest =~ "/dev/tcp/fe80::1/4000"
+      assert manifest =~ "/dev/tcp/fe80::1/8000"
       refute manifest =~ "$(id)"
     end
 
@@ -484,8 +484,6 @@ defmodule Ehos.Dev.ServerCheckTest do
       selector = "app=ehos,tier in (a,b),!canary,zone notin (x),role"
 
       assert ["-n", "ehos-system", "get", "pod", "-l", selector, "-o", "name"] in calls
-      address = ["-n", "ehos-system", "get", "pod", "-l", selector, "-o"]
-      assert (address ++ ["jsonpath={.items[0].status.podIP}"]) in calls
       assert Enum.count(calls, &match?(["get", "-o", "jsonpath={.spec.selector}" | _], &1)) == 1
     end
 
@@ -552,7 +550,9 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert Enum.all?(not_run, &(&1.outcome == :not_run))
     end
 
-    test "refuses a governance pod address that is not one, before any probe", %{opts: opts} do
+    test "refuses an ingress controller pod address that is not one, before any probe", %{
+      opts: opts
+    } do
       Process.put(:kubectl_answers, [
         {@pod_address, {"10.0.0.1'; rm -rf /", 0}}
       ])
@@ -990,7 +990,7 @@ defmodule Ehos.Dev.ServerCheckTest do
     {"scaled", 0}
   end
 
-  defp answer(["-n", "ehos-system", "get", "pod", "-l", _pods, "-o", "jsonpath={.items[0]" <> _]),
+  defp answer(["get", "pod", "--all-namespaces", "-l", _pods, "-o", "jsonpath={.items[0]" <> _]),
     do: {"10.42.0.9", 0}
 
   defp answer(["-n", "ehos-system", "get", "deployment", "ehos-operator" | _rest]),

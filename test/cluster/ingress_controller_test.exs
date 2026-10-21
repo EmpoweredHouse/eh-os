@@ -58,6 +58,19 @@ defmodule Ehos.Cluster.IngressControllerTest do
       end
     end
 
+    # The cases above are refused on the other side too; these by Traefik's own rule alone. CoreDNS
+    # has no rule of its own, and Traefik reaches it on DNS's port only.
+    test "nor what only its own rule closes: another port of a pod it reaches, the internet",
+         %{tmp_dir: dir} do
+      dns = pod_ip("kube-system", "k8s-app=kube-dns")
+      assert probe(@controller, dns, 9153, dir) =~ "reached"
+
+      output = probe(@controller, dns, 9153, dir, @traefik)
+      assert output =~ "dns-ok"
+      assert output =~ "blocked"
+      assert probe(@controller, "1.1.1.1", 443, dir, @traefik) =~ "blocked"
+    end
+
     test "nor the governance plane's health port", %{tmp_dir: dir} do
       assert probe(@controller, governance(), 4001, dir, @traefik) =~ "blocked"
     end

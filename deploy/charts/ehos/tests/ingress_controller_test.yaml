@@ -113,3 +113,14 @@ tests:
           path: spec.ingress[0].from[0].namespaceSelector.matchLabels
           value:
             kubernetes.io/metadata.name: ehos-ingress
+
+  # The console is reached some other way, which the chart cannot name.
+  - it: makes no rule for the governance plane's listeners when the console has no route
+    set:
+      governance.ingress.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: ehos-ingress-controller-egress

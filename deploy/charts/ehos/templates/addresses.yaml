@@ -134,8 +134,7 @@ spec:
          ((request.resource.group == 'cert-manager.io' &&
            request.resource.resource in ['certificates', 'certificaterequests']) ||
           (request.resource.group == '' && request.resource.resource == 'secrets'))) ||
-        (request.resource.resource != 'namespaces' &&
-         variables.user == {{ printf "system:serviceaccount:%s:traefik" $controller | squote }} &&
+        (variables.user == {{ printf "system:serviceaccount:%s:traefik" $controller | squote }} &&
          request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses' &&
          request.?subResource.orValue('') == 'status')
       message: >-
