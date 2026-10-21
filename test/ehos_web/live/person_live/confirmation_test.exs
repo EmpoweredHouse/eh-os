@@ -144,7 +144,9 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       conn = follow_trigger_action(form, conn)
 
       assert Phoenix.Flash.get(conn.assigns.flash, :info) ==
-               "Logged in as #{other.email}. #{signed_in.email} was signed out."
+               "Welcome back! #{signed_in.email} was signed out."
+
+      assert redirected_to(conn) == ~p"/"
 
       assert {person, _at} =
                Accounts.get_person_by_session_token(get_session(conn, :person_token))

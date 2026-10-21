@@ -146,12 +146,9 @@ defmodule EhosWeb.PersonSessionController do
 
   # #832: a log-in as someone else than the browser was signed in as has signed them out; it says so.
   defp switched(conn, person, info) do
-    case conn.assigns.current_scope do
-      %Scope{person: %Person{id: id, email: email}} when id != person.id ->
-        "Logged in as #{person.email}. #{email} was signed out."
-
-      _same_or_nobody ->
-        info
+    case PersonAuth.replaced_person(conn.assigns.current_scope, person) do
+      nil -> info
+      replaced -> "#{info} #{replaced.email} was signed out."
     end
   end
 

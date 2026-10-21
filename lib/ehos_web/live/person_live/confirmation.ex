@@ -97,7 +97,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
          person: person,
          form: form,
          trigger_submit: false,
-         signed_in_as: someone_else(socket.assigns.current_scope, person)
+         signed_in_as: signed_in_as(socket.assigns.current_scope, person)
        ), temporary_assigns: [form: nil]}
     else
       # A refused link redirects from the first mount, so it is recorded once.
@@ -109,8 +109,10 @@ defmodule EhosWeb.PersonLive.Confirmation do
   end
 
   # The address of whoever is signed in, when the link is another person's.
-  defp someone_else(%{person: %{id: id, email: email}}, %{id: other}) when id != other, do: email
-  defp someone_else(_scope, _person), do: nil
+  defp signed_in_as(scope, person) do
+    replaced = EhosWeb.PersonAuth.replaced_person(scope, person)
+    replaced && replaced.email
+  end
 
   @impl true
   def handle_event("submit", %{"person" => params}, socket) do

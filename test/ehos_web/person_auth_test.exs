@@ -131,6 +131,33 @@ defmodule EhosWeb.PersonAuthTest do
       assert redirected_to(conn) == ~p"/people/settings"
     end
 
+    # #832: whoever logs in over another person's session is not sent to that person's settings.
+    test "goes home when someone else was logged in", %{conn: conn, person: person} do
+      conn =
+        conn
+        |> assign(:current_scope, Scope.for_person(person_fixture()))
+        |> PersonAuth.log_in_person(person)
+
+      assert redirected_to(conn) == ~p"/"
+    end
+
+    # #832: "stay logged in" was the previous person's choice.
+    test "keeps no remember_me of someone else's session", %{conn: conn, person: person} do
+      previous = person_fixture()
+      previous_token = Accounts.generate_person_session_token(previous)
+
+      conn =
+        conn
+        |> put_session(:person_token, previous_token)
+        |> put_session(:person_remember_me, true)
+        |> assign(:current_scope, Scope.for_person(previous))
+        |> fetch_cookies()
+        |> PersonAuth.log_in_person(person)
+
+      refute get_session(conn, :person_remember_me)
+      refute conn.resp_cookies[@remember_me_cookie][:value]
+    end
+
     test "writes a cookie if remember_me was set in previous session", %{
       conn: conn,
       person: person

@@ -49,8 +49,29 @@ defmodule EhosWeb.PersonAuth do
     |> delete_session(:sign_in)
     # Left by a sign-in begun before `:sign_in` replaced it.
     |> delete_session(:sign_in_why)
-    |> redirect(to: person_return_to || signed_in_path(conn))
+    |> redirect(to: person_return_to || after_log_in_path(conn, person))
   end
+
+  # #832: someone logging in over another person's session starts on the home page, not on the
+  # settings the other person's re-authentication returns to.
+  defp after_log_in_path(conn, person) do
+    if replaced_person(conn.assigns[:current_scope], person),
+      do: ~p"/",
+      else: signed_in_path(conn)
+  end
+
+  @doc """
+  The person signed in under `scope` when `person` is someone else: whom a log-in as `person` signs
+  out (#832). `nil` when nobody is signed in, or it is `person` themselves.
+  """
+  @spec replaced_person(Scope.t() | nil, Accounts.Person.t()) :: Accounts.Person.t() | nil
+  def replaced_person(%Scope{person: %Accounts.Person{id: id} = signed_in}, %Accounts.Person{
+        id: other
+      })
+      when id != other,
+      do: signed_in
+
+  def replaced_person(_scope, _person), do: nil
 
   defp pending_sign_in(conn),
     do:
@@ -217,7 +238,10 @@ defmodule EhosWeb.PersonAuth do
       end
 
     token = Accounts.generate_person_session_token(person, sign_in_sid)
-    remember_me = get_session(conn, :person_remember_me)
+    # #832: "stay logged in" is the previous person's choice, not the next one's.
+    remember_me =
+      if !replaced_person(conn.assigns[:current_scope], person),
+        do: get_session(conn, :person_remember_me)
 
     conn
     |> renew_session(person)
