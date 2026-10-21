@@ -750,13 +750,17 @@ defmodule Ehos.Promotions do
   once it has committed: for a caller that withdrew them inside a transaction of its own.
   """
   @spec decided(Ecto.UUID.t()) :: :ok
-  def decided(application_id) when is_binary(application_id),
-    do:
+  def decided(application_id) when is_binary(application_id) do
+    # What was decided stands whether or not anyone hears of it, as a deployment's move does.
+    _sent =
       Phoenix.PubSub.broadcast(
         Ehos.PubSub,
         topic(application_id),
         {__MODULE__, :decided, application_id}
       )
+
+    :ok
+  end
 
   defp topic(application_id), do: "promotions:application:#{application_id}"
 
