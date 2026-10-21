@@ -122,8 +122,14 @@ defmodule Ehos.DeploymentLockTest do
              )
 
       refute Repo.exists?(from d in Deployment, where: d.application_id == ^application_id)
-      # The trust is a principal too, and goes with it.
-      refute Repo.exists?(from p in "principals", where: p.id == type(^trust_id, :binary_id))
+      # The trust is a principal too, and goes with it, with the rows that name it.
+      trust = Ecto.UUID.dump!(trust_id)
+      refute Repo.exists?(from p in "principals", where: p.id == ^trust)
+      refute Repo.exists?(from b in "role_bindings", where: b.principal_id == ^trust)
+
+      refute Repo.exists?(
+               from e in "audit_events", where: e.actor_id == ^trust or e.subject_id == ^trust
+             )
     end)
   end
 

@@ -176,7 +176,7 @@ defmodule Ehos.Unboxed do
     transacted(fn ->
       case rows_removed(table, where, params, [table]) do
         [] -> :ok
-        ids -> rows_removed("principals", "id = ANY($1)", [ids], ["principals"])
+        ids -> principals_removed(ids)
       end
     end)
   end
@@ -202,8 +202,8 @@ defmodule Ehos.Unboxed do
       for [child, column, key] <- refusing_keys(table),
           reduce: principal_ids(table, where, params) do
         ids ->
-          where = "#{column} IN (SELECT #{key} FROM #{table} WHERE #{where})"
-          ids ++ child_removed(child, where, params, path)
+          child_where = "#{column} IN (SELECT #{key} FROM #{table} WHERE #{where})"
+          ids ++ child_removed(child, child_where, params, path)
       end
 
     statement = "DELETE FROM #{table} WHERE #{where}"
@@ -214,6 +214,14 @@ defmodule Ehos.Unboxed do
         else: Repo.query!(statement, params)
 
     principals
+  end
+
+  # A principal the second walk removed a row of would be left: none is, today.
+  defp principals_removed(ids) do
+    case rows_removed("principals", "id = ANY($1)", [ids], ["principals"]) do
+      [] -> :ok
+      more -> flunk("removing principals removed #{length(more)} rows that are principals too")
+    end
   end
 
   # The rows of a table whose id is a principal's (a person, an agent, a workload, a trust).
