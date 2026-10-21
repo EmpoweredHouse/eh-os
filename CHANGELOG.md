@@ -12,8 +12,7 @@ GitHub (`docs/releases.md`).
 ### Changed
 
 - An application's promotions page follows its deployments while it is open: the way to production
-  marks a version in production once its deployment there is active, without a reload
-  ([#805](https://github.com/EmpoweredHouse/eh-os/issues/805))
+  marks a version in production once its deployment there is active, without a reload (#805).
 
 ## [0.14.0] - 2026-10-21
 
