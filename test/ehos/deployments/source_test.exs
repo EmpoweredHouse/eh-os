@@ -37,12 +37,13 @@ defmodule Ehos.Deployments.SourceTest do
     %{exchanged: exchanged, deploying: deploying, jti: Ecto.UUID.generate()}
   end
 
-  # The record Ehos.DeploymentIdentities.Exchange makes of an allowed exchange.
-  defp exchange!(identity, jti) do
+  # The record Ehos.DeploymentIdentities.Exchange makes of an exchange, allowed unless said.
+  defp exchange!(identity, jti, outcome \\ :allowed) do
     Repo.insert!(%Event{
       via: :api,
       action: "deployment_identity.exchange",
-      outcome: :allowed,
+      outcome: outcome,
+      reason: if(outcome == :refused, do: "repository_not_trusted"),
       subject_id: identity.id,
       details: %{
         "credential_jti" => jti,
@@ -69,5 +70,11 @@ defmodule Ehos.Deployments.SourceTest do
     exchange!(c.exchanged, c.jti)
 
     assert source(c.deploying, c.jti) == nil
+  end
+
+  test "a refused exchange naming the jti gives no source", c do
+    exchange!(c.exchanged, c.jti, :refused)
+
+    assert source(c.exchanged, c.jti) == nil
   end
 end
