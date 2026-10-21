@@ -19,12 +19,14 @@ defmodule Ehos.SignIn.PersonExchange do
   a minute at most and never past the subject token, and is admitted by EHOS's API only on the
   routes that grant a role under a rule (`EhosWeb.Plugs.APIAuth`).
 
-  An exchange is counted once its client is authenticated, before anything else is checked
-  (#777): one whose subject token verifies as in the first condition against the person it names,
-  `token:exchange:<client_id>:<person>`, apart from every other person's and from the client's own
-  requests; any other against the client, `token:<client_id>`, as its client credentials grant is.
-  Only a workload holding the client's key can send a subject token that does not verify, so it
-  spends only its own client's allowance.
+  An exchange is counted once its client has authenticated and may exchange, before the request
+  is checked further (#777). Its subject token is verified first, once, and decides what it is
+  counted against: one that verifies as in the first condition, against the person it names,
+  apart from every other person's and from the client's own requests, and against a ceiling of
+  all its persons' together (`Ehos.SignIn.Token`); any other, expired or another client's
+  included, against the client, as its client credentials grant is. Only a workload holding the
+  client's key can send a subject token that does not verify, so it spends only its own client's
+  allowance.
 
   Every exchange whose subject token has been checked is a `credential.exchange` row in the
   application's and environment's scope: the person's, naming the workload, once the token names
@@ -56,17 +58,21 @@ defmodule Ehos.SignIn.PersonExchange do
   @doc """
   Serves a person's exchange for the authenticated `client`, its form's parameters as `params`, as
   `Ehos.SignIn.Token` answers: the body, or the status and OAuth error. `within_rate` counts the
-  request in the bucket it is given, or answers `slow_down`.
+  request against `{:person, id}` or `:client`, or answers `slow_down`.
 
   A client that may not exchange at all, the terminal or one with no application of its own, is
   told so before it is counted, never `slow_down`.
   """
-  @spec exchange(Client.t(), map(), (String.t() -> :ok | Ehos.SignIn.Token.response())) ::
+  @spec exchange(
+          Client.t(),
+          map(),
+          ({:person, String.t()} | :client -> :ok | Ehos.SignIn.Token.response())
+        ) ::
           Ehos.SignIn.Token.response()
   def exchange(%Client{} = client, params, within_rate) do
     with :ok <- eligible(client),
          verified = verified(params["subject_token"], client),
-         :ok <- within_rate.(bucket(client, verified)),
+         :ok <- within_rate.(counted_against(client, verified)),
          :ok <- request(params),
          {:ok, target} <- target(client.own) do
       decided(client, target, verified)
@@ -88,11 +94,14 @@ defmodule Ehos.SignIn.PersonExchange do
 
   # #777: the person a credential this client's sign-in got names, or, naming none EHOS can trust,
   # the client.
-  defp bucket(%Client{client_id: client_id}, {:ok, %{"client_id" => client_id, "sub" => sub}})
+  defp counted_against(
+         %Client{client_id: client_id},
+         {:ok, %{"client_id" => client_id, "sub" => sub}}
+       )
        when is_binary(sub),
-       do: "token:exchange:#{client_id}:#{sub}"
+       do: {:person, sub}
 
-  defp bucket(%Client{client_id: client_id}, _unverified), do: "token:#{client_id}"
+  defp counted_against(_client, _unverified), do: :client
 
   ## The request
 

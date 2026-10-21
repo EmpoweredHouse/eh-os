@@ -101,7 +101,7 @@ defmodule Ehos.SignIn.Token do
           params["subject_token_type"] == PersonExchange.subject_token_type() ->
         with :ok <- served(),
              {:ok, client} <- authenticate(params) do
-          PersonExchange.exchange(client, params, &within_rate/1)
+          PersonExchange.exchange(client, params, &exchange_within_rate(client, &1))
         end
 
       # D-110: GitHub's token is the proof; no client authenticates.
@@ -118,15 +118,29 @@ defmodule Ehos.SignIn.Token do
 
   # D-81: at most this many client credentials requests a minute from one client, counted once it
   # has proved its key, so nobody else can spend a client's allowance by naming it. The sign-in
-  # grants, which every person signed in renews, are not counted. A person's exchange is counted
-  # in a bucket `PersonExchange` names (#777). The application's environment,
+  # grants, which every person signed in renews, are not counted. The application's environment,
   # `:ehos, :rate_limits, :token`, may set another, as for the people API.
   @token_limit 60
   @token_window_ms 60_000
+  # #777: a person's exchanges, all of them through one client together, at most this many times
+  # one person's, so the people a workload holds credentials for do not multiply its work without
+  # end.
+  @exchange_ceiling_factor 10
 
-  defp within_rate(%Client{client_id: client_id}), do: within_rate("token:#{client_id}")
+  defp within_rate(%Client{client_id: client_id}), do: within_rate("token:#{client_id}", 1)
 
-  defp within_rate(bucket) when is_binary(bucket) do
+  # D-112 (#777): an exchange naming a person `PersonExchange` trusts is counted against that
+  # person through this client, apart from every other person's and from the client's own
+  # requests, then against the ceiling of all its persons' together; one past its own allowance
+  # does not spend the ceiling. Any other is the client's own request.
+  defp exchange_within_rate(%Client{client_id: client_id}, {:person, person}) do
+    with :ok <- within_rate("token:exchange:#{client_id}:#{person}", 1),
+         do: within_rate("token:exchange:#{client_id}", @exchange_ceiling_factor)
+  end
+
+  defp exchange_within_rate(client, :client), do: within_rate(client)
+
+  defp within_rate(bucket, factor) do
     %{limit: limit, window_ms: window_ms} =
       Map.merge(
         %{limit: @token_limit, window_ms: @token_window_ms},
@@ -137,7 +151,7 @@ defmodule Ehos.SignIn.Token do
         |> Map.new()
       )
 
-    case Ehos.RateLimit.hit(bucket, window_ms, limit) do
+    case Ehos.RateLimit.hit(bucket, window_ms, limit * factor) do
       {:allow, _count} -> :ok
       {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
     end

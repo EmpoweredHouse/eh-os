@@ -49,15 +49,20 @@ token or the person answers 400 `invalid_grant` with no detail. A request that i
 exchange answers `invalid_client`, `unauthorized_client`, `invalid_request`, `invalid_scope` or
 `invalid_target`.
 
-**What is counted.** An exchange is counted once its client has authenticated, before anything
-else is checked, and past the limit answers 429 `slow_down` and is not recorded:
+**What is counted.** An exchange is counted once its client has authenticated and may exchange,
+before the request is checked further; past the limit it answers 429 `slow_down` and is not
+recorded. Its subject token is verified first, and decides what it is counted against:
 
-- one whose subject token verifies as in the second check, against the person it names: at most 60
-  a minute for each person through each client, apart from every other person's and from the
-  client's own requests, so one person asking again and again spends only their own allowance;
-- any other, against the client: at most 60 requests a minute, shared with its client credentials
-  grant. Only the workload holding the client's key can send a subject token that does not verify,
-  so it spends only its own client's allowance.
+- one that verifies as in the second check, against the person it names: at most 60 a minute for
+  each person through each client, apart from every other person's and from the client's own
+  requests, so one person asking again and again spends only their own allowance. All the persons
+  of one client together are taken at most 600 a minute, so the people a workload holds
+  credentials for do not multiply its work without end; a request past its person's own limit
+  does not count there;
+- any other, an expired credential or another client's included, against the client: at most 60
+  requests a minute, shared with its client credentials grant. Only the workload holding the
+  client's key can send a subject token that does not verify, so it spends only its own client's
+  allowance.
 
 The same person's credential may be exchanged again while it lives, each exchange recorded: the
 workload asks once for each grant the person makes.

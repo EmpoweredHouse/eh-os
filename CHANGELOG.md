@@ -18,8 +18,9 @@ GitHub (`docs/releases.md`).
 - A person's credential exchange for a grant (D-112) is counted against that person, 60 a minute,
   and no longer against their application's client: one person asking to grant again and again
   no longer stops every other person of the application from granting, nor the application from
-  reading the people, for a minute. An exchange whose subject token names no person EHOS can
-  verify is still counted against the client (#777).
+  reading the people, for a minute. All of one client's persons' exchanges together are taken at
+  most 600 a minute. An exchange whose subject token does not verify as the client's own sign-in
+  got it is still counted against the client (#777).
 
 ## [0.14.0] - 2026-10-21
 
