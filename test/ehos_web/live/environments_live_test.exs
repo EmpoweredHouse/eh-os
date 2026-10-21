@@ -476,6 +476,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       refute has_element?(view, "#deployed-ledger")
       assert has_element?(view, "#deployed_empty:only-child #nothing-deployed")
+      assert has_element?(view, "#environment-deployments-explained", "deployment in force")
     end
 
     # D-65: a deployment there moved, by the poller, while the page was open.

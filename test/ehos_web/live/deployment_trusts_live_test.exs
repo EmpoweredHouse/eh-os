@@ -39,6 +39,7 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), path(c.application))
 
     assert has_element?(view, "#no-trusts")
+    assert has_element?(view, "#trusts-explained", "may deploy")
 
     # The list opens the form in its place, and shows again once it trusts.
     view |> element("#new-trust-button") |> render_click()

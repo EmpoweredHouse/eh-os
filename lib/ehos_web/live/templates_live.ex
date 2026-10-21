@@ -81,8 +81,12 @@ defmodule EhosWeb.TemplatesLive do
         </:subtitle>
       </.header>
 
-      <section class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Quota and limits</h2>
+      <.section id="template-limits" title="Quota and limits">
+        <:description>
+          How much an ephemeral environment made from it from now on may request, at most the
+          installation's ceiling, and the limits its containers get; what is left empty is the
+          installation's.
+        </:description>
         <.form for={@resources_form} id="template-resources-form" phx-submit="resources">
           <input type="hidden" name="resources[template]" value={@template.name} />
           <.quota_inputs
@@ -101,14 +105,13 @@ defmodule EhosWeb.TemplatesLive do
           />
           <.button variant="primary" id="template-resources-button">Save</.button>
         </.form>
-      </section>
+      </.section>
 
-      <section class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Resources</h2>
-        <p class="text-[13px] text-fg-tertiary">
+      <.section id="template-resources" title="Resources">
+        <:description>
           The resource an environment made from it gets for each kind of need. Only resources
           serving non-production are offered.
-        </p>
+        </:description>
         <.table id="template-bindings" rows={@template.bindings} align="middle">
           <:col :let={binding} label="Kind">{binding.kind}</:col>
           <:col :let={binding} label="Resource">
@@ -151,7 +154,7 @@ defmodule EhosWeb.TemplatesLive do
           </div>
           <.button id="template-bind-button">Name it</.button>
         </.form>
-      </section>
+      </.section>
     </Layouts.app>
     """
   end

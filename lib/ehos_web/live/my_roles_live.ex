@@ -93,20 +93,24 @@ defmodule EhosWeb.MyRolesLive do
         My GitHub accounts
       </.link>
 
-      <div :if={not @creating_agent?} class="flex items-center justify-between gap-6">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">My agents</h2>
-        <.button id="new-agent" class="btn btn-secondary btn-sm" patch={~p"/me?new"}>
-          New agent
-        </.button>
-      </div>
-      <.table :if={not @creating_agent?} id="my-agents" rows={@streams.agents}>
-        <:col :let={{_id, agent}} label="Name">{agent.name}</:col>
-        <:empty>
-          <span id="no-agents">
-            You have no agents yet. An agent acts in your name, with the roles bound to it.
-          </span>
-        </:empty>
-      </.table>
+      <.section :if={not @creating_agent?} id="agents" title="My agents">
+        <:actions>
+          <.button id="new-agent" class="btn btn-secondary btn-sm" patch={~p"/me?new"}>
+            New agent
+          </.button>
+        </:actions>
+        <:description>
+          The agents you created to act in your name, each with only the roles bound to it above.
+        </:description>
+        <.table id="my-agents" rows={@streams.agents}>
+          <:col :let={{_id, agent}} label="Name">{agent.name}</:col>
+          <:empty>
+            <span id="no-agents">
+              You have no agents yet. An agent acts in your name, with the roles bound to it.
+            </span>
+          </:empty>
+        </.table>
+      </.section>
     </Layouts.app>
     """
   end

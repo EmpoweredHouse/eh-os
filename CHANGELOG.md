@@ -14,6 +14,10 @@ GitHub (`docs/releases.md`).
 - The candidates and the promotions on an application's promotions page each say in a sentence
   what they list, as the sections of an application's page do, and an environment's tab says what
   "In force" shows when nothing is (#760).
+- Every other section of the console says in a sentence what it shows: what is deployed in an
+  environment, the installation's nodes and applications, your GitHub accounts and agents, an
+  application's trusted repositories, a template's quota and limits, and an issued credential
+  (#817).
 
 ### Fixed
 
