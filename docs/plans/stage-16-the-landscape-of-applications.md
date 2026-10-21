@@ -18,7 +18,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 4 · The documents arrive with a deployment | ☑ merged on 20 October 2026 (`df367d12`) | [#785](https://github.com/EmpoweredHouse/eh-os/issues/785); PR #788; EmpoweredHouse/ehos-tools#361 for step 7; follow-ups #786, #787 |
 | 5 · Reading a landscape | ☑ merged on 21 October 2026 (`f7407fa1`) | [#791](https://github.com/EmpoweredHouse/eh-os/issues/791); PR #795; follow-ups #793, #794 |
 | 6 · The console's landscape | ☑ merged on 21 October 2026 (`bb552f48`) | [#799](https://github.com/EmpoweredHouse/eh-os/issues/799); PR #801 |
-| 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ☐ | |
+| 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ◐ | EmpoweredHouse/ehos-tools#361 |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
@@ -29,9 +29,8 @@ only by the pages that draw. No pipeline sends documents yet, so every landscape
 
 **Next:**
 
-1. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361): the template's pipeline writes each
-   domain's document and `ehosctl deploy` sends them, and `ehosctl landscape` reads one; then
-   `ehosctl` and `ehos_app` are released.
+1. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361), started on 21 October 2026: `ehosctl`
+   first, released, then the template.
 2. Step 8, the closing test on the local cluster, once step 7 is released.
 3. The user's: #779 and #793, whether kept documents and what one read joins need bounds, under
    D-123.
@@ -209,11 +208,17 @@ with #674 under it. Ends with it on `main`.
 
 ### 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools)
 
-- The template's workflow writes each domain's document (`mix eh_os_contract.graph --domain <name>`)
-  from the commit it builds, and `ehosctl deploy` sends them with the deployment, in step 4's shape.
-- `ehosctl landscape --env E`: the landscape as the API returns it, printed as the applications, the
-  names on the wire with their publishers and subscribers, and what is said beside the picture.
-- Depends on steps 4 and 5. Ends with `ehosctl` and `ehos_app` released with them.
+- `ehosctl deploy --graph <file>`, given once for each domain's document, sends them with the
+  manifest in step 4's shape, `multipart/form-data` with the manifest first; without `--graph` it
+  sends the manifest alone, as before. `ehosctl landscape --env E`: the landscape as step 5's route
+  answers it, printed as the applications drawn, each name on the wire with who publishes and who
+  subscribes, and what is said beside the picture; `--json` as the API answers it. Released as
+  `ehosctl`'s next version.
+- Then the template's workflow writes its domain's document beside the manifest
+  (`mix eh_os_contract.graph --output`) and the preview's deployment sends it with that `ehosctl`;
+  released as `ehos_app`'s next version.
+- The issue is EmpoweredHouse/ehos-tools#361; the decisions go on it.
+- Depends on steps 4 and 5. Ends with both released.
 
 ### 8 · The closing test
 
