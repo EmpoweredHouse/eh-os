@@ -24,7 +24,9 @@ defmodule EhosWeb.BindingComponents do
   @doc """
   The binding's role, marked when the version in force no longer has it: the binding stays and
   grants nothing (D-32). An agent's binding is also marked when it grants something its owner does
-  not hold there, which the agent then does not hold either (D-47).
+  not hold there, which the agent then does not hold either (D-47). One a person made through their
+  application under their role's rule says so, who made it, through which application and under
+  which rule (D-112).
   """
   attr :listed, :map, required: true
 
@@ -47,6 +49,14 @@ defmodule EhosWeb.BindingComponents do
     >
       beyond its owner
     </EhosWeb.CoreComponents.badge>
+    <span
+      :if={@listed.grant}
+      class="granted block text-[12.5px] text-fg-tertiary"
+      data-rule={@listed.grant.rule}
+    >
+      {"granted by #{@listed.granted_by} through #{@listed.grant.through}, under the rule of"}
+      <span class="font-mono">{@listed.grant.rule}</span>
+    </span>
     """
   end
 end

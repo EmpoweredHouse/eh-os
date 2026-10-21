@@ -57,14 +57,18 @@ defmodule Ehos.RoleBindings do
   @typedoc """
   A binding as the console lists it: `gone?` when the version in force no longer has its role, and
   `beyond_owner?` when it is an agent's and grants something its owner does not hold there, which
-  the agent then does not hold either (D-47).
+  the agent then does not hold either (D-47). `granted_by` labels who made it, nil when the release
+  command did; `grant` is set for one a person made through their application (D-112): the role of
+  theirs whose rule named it, and the application.
   """
   @type listed :: %{
           binding: RoleBinding.t(),
           principal: String.t(),
           kind: :person | :agent | :workload | :deployment_identity,
           gone?: boolean(),
-          beyond_owner?: boolean()
+          beyond_owner?: boolean(),
+          granted_by: String.t() | nil,
+          grant: %{rule: String.t(), through: String.t()} | nil
         }
 
   ## Binding
@@ -769,7 +773,12 @@ defmodule Ehos.RoleBindings do
         from b in query, order_by: [b.role, b.inserted_at], preload: [:application, :environment]
       )
 
-    labels = bindings |> Enum.map(& &1.principal_id) |> Accounts.principal_labels()
+    labels =
+      bindings
+      |> Enum.flat_map(&[&1.principal_id, &1.granted_by_id])
+      |> Enum.reject(&is_nil/1)
+      |> Accounts.principal_labels()
+
     in_force = in_force_for(bindings)
 
     owners =
@@ -790,10 +799,18 @@ defmodule Ehos.RoleBindings do
         principal: label,
         kind: kind,
         gone?: gone?(binding, in_force),
-        beyond_owner?: beyond_owner?(binding, owners[binding.principal_id], in_force, held)
+        beyond_owner?: beyond_owner?(binding, owners[binding.principal_id], in_force, held),
+        granted_by: get_in(labels, [binding.granted_by_id, :label]),
+        grant: grant(binding)
       }
     end
   end
+
+  # D-112: the workload is the binding's own application's, so it is named by that application.
+  defp grant(%RoleBinding{granted_under: nil}), do: nil
+
+  defp grant(%RoleBinding{granted_under: rule} = binding),
+    do: %{rule: rule, through: binding.application.name}
 
   # The roles in force for each application × environment the bindings are in, in two queries for
   # all of them (#329); none in force is no roles, as `in_force/2` says it.
