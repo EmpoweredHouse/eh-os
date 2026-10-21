@@ -110,13 +110,20 @@ defmodule Ehos.Operator.DeploymentController do
       with {:ok, axn} <- hold(axn),
            {:ok, settings} <- settings(),
            {:ok, workload} <- Workload.from_deployment(axn.resource),
-           :ok <- environment(axn.conn, workload.environment, settings),
+           {:ok, namespace_uid} <- environment(axn.conn, workload.environment, settings),
            :ok <- seeded_where_ephemeral(axn.conn, workload),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
            {:ok, applied, source} <- source_workload(axn, workload, source),
-           {:ok, client_key} <- applied_workload(axn, applied, settings, source) do
-        {:ok, axn |> observed(applied, source) |> client_key(client_key)}
+           {:ok, client_key, move} <-
+             applied_workload(axn, applied, settings, source, namespace_uid) do
+        axn = axn |> observed(applied, source) |> client_key(client_key)
+
+        # D-117, #828: after the rollout is observed, so a move that waits holds nothing back.
+        case move.() do
+          :ok -> {:ok, axn}
+          {:error, reason, message} -> {:error, axn, reason, message}
+        end
       else
         # Before the data was looked at: neither is ready, for the same reason.
         {:error, reason, message} ->
@@ -275,8 +282,8 @@ defmodule Ehos.Operator.DeploymentController do
 
   # The data is in place by now, and its condition and grants Job stay in the status whatever the
   # workload's step answers: a pass that loses them would run the grants again.
-  defp applied_workload(axn, workload, settings, source) do
-    case workload(axn.conn, axn.resource, workload, settings, source) do
+  defp applied_workload(axn, workload, settings, source, namespace_uid) do
+    case workload(axn.conn, axn.resource, workload, settings, source, namespace_uid) do
       {:error, reason, message} -> {:error, axn, reason, message}
       applied -> applied
     end
@@ -284,14 +291,23 @@ defmodule Ehos.Operator.DeploymentController do
 
   # D-55, D-56: what the workload runs with first, then its addresses, then the workload itself.
   # Names the spec no longer carries go, so a removed entry takes its Service and route with it.
-  defp workload(conn, resource, workload, settings, source) do
+  # D-117: the addresses are in ehos-addresses; one an earlier version made in the environment's
+  # namespace goes once its successor has its certificate: the move it returns, which the caller
+  # runs once the rollout is observed (`moved/4`, #828).
+  defp workload(conn, resource, workload, settings, source, namespace_uid) do
     services = Workload.services(workload)
-    ingresses = Workload.ingresses(workload, settings)
+    addresses = Workload.addresses(workload, settings, namespace_uid)
+
+    address_names =
+      for {_host_label, service, _ingress} <- addresses, do: service["metadata"]["name"]
+
+    host_labels = for {host_label, _service, _ingress} <- addresses, do: host_label
 
     # Stale names go first, so another application waiting for one is not held up by the rest of
     # this pass failing.
     with {:ok, found_services} <- managed(conn, workload, "v1", "Service"),
          {:ok, found_ingresses} <- managed(conn, workload, "networking.k8s.io/v1", "Ingress"),
+         {:ok, found_addresses} <- addressed(conn, workload),
          :ok <-
            stale(
              conn,
@@ -299,16 +315,17 @@ defmodule Ehos.Operator.DeploymentController do
              "networking.k8s.io/v1",
              "Ingress",
              found_ingresses,
-             object_names(ingresses)
+             host_labels
            ),
          :ok <- stale(conn, workload, "v1", "Service", found_services, object_names(services)),
+         :ok <- stale_addresses(conn, workload, found_addresses, address_names),
+         # An address's name is its host's, which its Service's is: the check covers both.
          :ok <- names_free(workload, "Service", found_services, object_names(services)),
-         :ok <- names_free(workload, "Ingress", found_ingresses, object_names(ingresses)),
          :ok <- secret_key_base(conn, workload),
          :ok <- secrets_written(conn, workload),
          {:ok, client_key} <- sign_in_key(conn, workload),
          :ok <- each(services, &applied(conn, &1, "ServiceNotApplied")),
-         :ok <- each(ingresses, &applied(conn, &1, "IngressNotApplied")),
+         :ok <- each(addresses, &address_applied(conn, &1)),
          :ok <- ingress_rule(conn, workload, settings),
          :ok <-
            applied(
@@ -320,8 +337,89 @@ defmodule Ehos.Operator.DeploymentController do
              "DeploymentNotApplied"
            ),
          :ok <- secrets_pruned(conn, resource, workload),
-         do: {:ok, client_key}
+         do: {:ok, client_key, fn -> moved(conn, workload, found_ingresses, addresses) end}
   end
+
+  # The Service first, so the route never names one that is not there.
+  defp address_applied(conn, {_host_label, service, ingress}) do
+    with :ok <- applied(conn, service, "AddressNotApplied"),
+         do: applied(conn, ingress, "AddressNotApplied")
+  end
+
+  # D-117 (#828): the address an earlier version made for an entry in the environment's namespace,
+  # and its certificate, go once the entry's address in ehos-addresses has its own certificate, so
+  # the entry is served throughout. Until then both are, and the deployment says why it waits: on
+  # an installation whose CA does not yet issue in ehos-addresses, for as long as that lasts.
+  defp moved(conn, workload, found_ingresses, addresses) do
+    namespace = Workload.namespace(workload)
+
+    found_ingresses
+    |> Enum.filter(&ours?(&1, workload))
+    |> each(fn %{"metadata" => %{"name" => name}} ->
+      case List.keyfind(addresses, name, 0) do
+        nil -> :ok
+        {_host_label, _service, ingress} -> earlier_removed(conn, namespace, name, ingress)
+      end
+    end)
+  end
+
+  defp earlier_removed(conn, namespace, name, ingress) do
+    with :ok <- certified(conn, ingress),
+         :ok <- certificate_removed(conn, "Ingress", namespace, name, "AddressNotMoved"),
+         do: deleted(conn, "networking.k8s.io/v1", "Ingress", namespace, name, "AddressNotMoved")
+  end
+
+  # An address with no certificate cert-manager issues, because the installation asks for none or
+  # names no issuer of cert-manager's, has nothing to wait for.
+  defp certified(conn, %{"metadata" => metadata, "spec" => spec}) do
+    issuer? =
+      Map.keys(metadata["annotations"] || %{})
+      |> Enum.any?(&(&1 in ["cert-manager.io/cluster-issuer", "cert-manager.io/issuer"]))
+
+    case spec do
+      %{"tls" => [%{"secretName" => secret} | _]} when issuer? ->
+        case Kube.impl().get(
+               conn,
+               "cert-manager.io/v1",
+               "Certificate",
+               Workload.addresses_namespace(),
+               secret
+             ) do
+          {:ok, certificate} ->
+            ready(certificate, spec)
+
+          {:error, :not_found} ->
+            {:error, "AddressNotMoved",
+             not_moved(spec, "cert-manager has not made its certificate yet")}
+
+          {:error, reason} ->
+            {:error, "AddressNotMoved", not_moved(spec, describe(reason))}
+        end
+
+      _uncertified ->
+        :ok
+    end
+  end
+
+  defp ready(certificate, spec) do
+    conditions = get_in(certificate, ["status", "conditions"]) || []
+
+    case Enum.find(conditions, &(&1["type"] == "Ready")) do
+      %{"status" => "True"} ->
+        :ok
+
+      %{"message" => message} when is_binary(message) ->
+        {:error, "AddressNotMoved", not_moved(spec, "its certificate is not issued: " <> message)}
+
+      _none ->
+        {:error, "AddressNotMoved", not_moved(spec, "its certificate is not issued yet")}
+    end
+  end
+
+  defp not_moved(%{"rules" => [%{"host" => host} | _]}, why),
+    do:
+      "#{host} is served from its environment's namespace until its address in " <>
+        "#{Workload.addresses_namespace()} is: #{why}."
 
   # D-99: the secrets the deployment resolved, read from OpenBao with the operator's own role and
   # written once, immutable, under a name their versions make; a pass that finds it reads nothing.
@@ -404,6 +502,45 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp object_names(manifests), do: Enum.map(manifests, & &1["metadata"]["name"])
+
+  # D-117: every application's addresses in the environment, from ehos-addresses, one entry per
+  # address: its Service, and whether its Ingress is there too, by which a stale one goes whole.
+  defp addressed(conn, workload) do
+    labels = Workload.environment_labels(workload)
+    namespace = Workload.addresses_namespace()
+
+    with {:ok, services} <- listed(conn, "v1", "Service", namespace, labels, "AddressNotApplied"),
+         {:ok, ingresses} <-
+           listed(conn, "networking.k8s.io/v1", "Ingress", namespace, labels, "AddressNotApplied") do
+      by_name = Map.new(services ++ ingresses, &{&1["metadata"]["name"], &1})
+      {:ok, Map.values(by_name)}
+    end
+  end
+
+  defp listed(conn, api_version, kind, namespace, labels, reason) do
+    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+      {:ok, objects} -> {:ok, objects}
+      {:error, error} -> {:error, reason, "Listing #{kind} in #{namespace}: #{describe(error)}"}
+    end
+  end
+
+  # This application's addresses its spec no longer names, or that an environment of the same name
+  # made before this one left: the Ingress first, which takes its certificate with it (cert-manager
+  # owns the certificate's Secret, the Ingress the certificate), then the Service.
+  defp stale_addresses(conn, workload, found, keep) do
+    found
+    |> Enum.filter(&ours?(&1, workload))
+    |> Enum.map(& &1["metadata"]["name"])
+    |> Enum.reject(&(&1 in keep))
+    |> each(&address_removed(conn, &1, "AddressNotApplied"))
+  end
+
+  defp address_removed(conn, name, reason) do
+    namespace = Workload.addresses_namespace()
+
+    with :ok <- deleted(conn, "networking.k8s.io/v1", "Ingress", namespace, name, reason),
+         do: deleted(conn, "v1", "Service", namespace, name, reason)
+  end
 
   # What the operator made of a kind in the environment, for every application there.
   defp managed(conn, workload, api_version, kind) do
@@ -715,7 +852,8 @@ defmodule Ehos.Operator.DeploymentController do
 
   # The environment's namespace is the operator's, and not being deleted, and it holds the
   # operator's copy of the pull credential when the installation has one: a pod made before the
-  # copy cannot pull, and a workload's first rollout would stall on it (#224).
+  # copy cannot pull, and a workload's first rollout would stall on it (#224). Its uid names the
+  # environment's addresses (D-117, #828).
   defp environment(conn, environment, settings) do
     namespace = Environment.namespace_name(environment)
 
@@ -730,7 +868,7 @@ defmodule Ehos.Operator.DeploymentController do
             {:error, "EnvironmentNotReady", "The namespace #{namespace} is being deleted."}
 
           true ->
-            pull_copy(conn, environment, namespace, settings)
+            pulled(conn, environment, existing, settings)
         end
 
       {:error, :not_found} ->
@@ -764,6 +902,11 @@ defmodule Ehos.Operator.DeploymentController do
       {:error, reason} ->
         {:error, "EnvironmentNotReady", "EhosEnvironment #{environment}: #{describe(reason)}"}
     end
+  end
+
+  defp pulled(conn, environment, %{"metadata" => metadata}, settings) do
+    with :ok <- pull_copy(conn, environment, metadata["name"], settings),
+         do: {:ok, metadata["uid"]}
   end
 
   defp pull_copy(_conn, _environment, _namespace, %Environment{pull_credential: nil}), do: :ok
@@ -1595,11 +1738,27 @@ defmodule Ehos.Operator.DeploymentController do
     namespace = Workload.namespace(workload)
     labels = Workload.labels(workload)
 
-    with :ok <- each(@made, fn {api, kind} -> removed_all(conn, api, kind, namespace, labels) end) do
+    with :ok <- each(@made, fn {api, kind} -> removed_all(conn, api, kind, namespace, labels) end),
+         :ok <- addresses_removed(conn, labels) do
       each(named, fn
         {:entry, name} -> entry_removed(conn, workload, namespace, name)
         {api, kind, name} -> deleted(conn, api, kind, namespace, name, "NotRemoved")
       end)
+    end
+  end
+
+  # D-117: the application's addresses in the environment, whichever environment of that name made
+  # them, found by its labels in ehos-addresses.
+  defp addresses_removed(conn, labels) do
+    namespace = Workload.addresses_namespace()
+
+    with {:ok, services} <- listed(conn, "v1", "Service", namespace, labels, "NotRemoved"),
+         {:ok, ingresses} <-
+           listed(conn, "networking.k8s.io/v1", "Ingress", namespace, labels, "NotRemoved") do
+      (services ++ ingresses)
+      |> Enum.map(& &1["metadata"]["name"])
+      |> Enum.uniq()
+      |> each(&address_removed(conn, &1, "NotRemoved"))
     end
   end
 
@@ -1620,15 +1779,20 @@ defmodule Ehos.Operator.DeploymentController do
   # An entry's Service, route and certificate, named as another application's may be: they go
   # unless that one's labels are on the Service or the route. Only what it found goes: a name found
   # free may be another application's by the time it is deleted. The certificate goes with the
-  # Ingress, before it.
+  # Ingress, before it, and goes too where an earlier version's route was removed without it.
   defp entry_removed(conn, workload, namespace, name) do
     kinds = [{"networking.k8s.io/v1", "Ingress"}, {"v1", "Service"}]
 
     with {:ok, found} <- found(conn, kinds, namespace, name) do
       if Enum.all?(found, &unowned_or_ours?(&1, workload)),
-        do: each(found, &entry_object_removed(conn, namespace, name, &1)),
+        do: entry_objects_removed(conn, namespace, name, found),
         else: :ok
     end
+  end
+
+  defp entry_objects_removed(conn, namespace, name, found) do
+    with :ok <- each(found, &entry_object_removed(conn, namespace, name, &1)),
+         do: certificate_removed(conn, "Ingress", namespace, name, "NotRemoved")
   end
 
   defp unowned_or_ours?({_api, _kind, object}, workload),

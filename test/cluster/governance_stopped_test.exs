@@ -108,10 +108,24 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
       |> last_line() == "1"
     end)
 
-    kubectl!(["-n", env_namespace(), "delete", "ingress", "ledger"])
+    # D-117: ledger's route is in ehos-addresses, under a name the operator gives it (#828).
+    route =
+      kubectl!([
+        "-n",
+        "ehos-addresses",
+        "get",
+        "ingress",
+        "-l",
+        "ehos.empowered.house/environment=#{environment()},ehos.empowered.house/host=ledger",
+        "-o",
+        "jsonpath={.items[0].metadata.name}"
+      ])
+      |> last_line()
+
+    kubectl!(["-n", "ehos-addresses", "delete", "ingress", route])
 
     await("ledger's Ingress was not made again", @undone_within, fn ->
-      match?({_output, 0}, kubectl(["-n", env_namespace(), "get", "ingress", "ledger"]))
+      match?({_output, 0}, kubectl(["-n", "ehos-addresses", "get", "ingress", route]))
     end)
 
     assert {200, _recorded} = record_entry(clerk["token"])

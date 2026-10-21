@@ -9,6 +9,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
   @moduletag evidence: "D-55"
 
   @writes "ehos-operator-writes"
+  @addresses "ehos-addresses"
   @images "ehos-environment-images"
 
   setup_all do
@@ -194,20 +195,24 @@ defmodule Ehos.Cluster.OperatorAccessTest do
     assert output =~ "is attempting to grant RBAC permissions not currently held"
   end
 
-  test "an Ingress names only <its name>.<its environment>.<the installation's host>", %{
-    operator: operator,
-    managed: managed,
-    name: name,
-    tmp_dir: dir
-  } do
-    assert create_as(operator, managed, ingress("ledger", "ehos.localhost"), dir) ==
-             {:denied, @writes}
+  # D-117, #828: an address is written only in ehos-addresses, its host from its labels.
+  test "an Ingress is written only in ehos-addresses, naming <its host label>.<its environment>.<the installation's host>",
+       %{operator: operator, managed: managed, name: name, tmp_dir: dir} do
+    assert create_as(operator, @addresses, ingress("ledger", name), dir) == :allowed
+    assert create_as(operator, managed, ingress("ledger", name), dir) == {:denied, @writes}
 
-    assert create_as(operator, managed, ingress("ledger", "other.#{name}.ehos.localhost"), dir) ==
-             {:denied, @writes}
-
-    assert create_as(operator, managed, ingress("ledger", "ledger.#{name}.ehos.localhost"), dir) ==
-             :allowed
+    for {change, why} <- [
+          {&put_host(&1, "ehos.localhost"), "the console's host"},
+          {&put_host(&1, "other.#{name}.ehos.localhost"), "another host label's"},
+          {&put_host(&1, "ledger.staging.ehos.localhost"), "another environment's"},
+          {&put_label(&1, "ehos.empowered.house/host", "ledger.x"), "a host label with a dot"},
+          {&put_label(&1, "ehos.empowered.house/environment", "staging.ehos"),
+           "an environment label with a dot"}
+        ] do
+      assert create_as(operator, @addresses, change.(ingress("ledger", name)), dir) ==
+               {:denied, @writes},
+             why
+    end
   end
 
   # Two passes that both found ledger-api free cannot hand ledger-api's Service to ledger.
@@ -252,16 +257,20 @@ defmodule Ehos.Cluster.OperatorAccessTest do
   end
 
   # D-62, #64: `mix ehos.cluster deploy` gives every application's Ingress the local CA's issuer,
-  # and the chart Traefik's TLS entrypoint alone and HSTS (#578).
+  # and the chart Traefik's TLS entrypoint alone and HSTS (#578); D-117: its class as Traefik's
+  # annotation.
   test "an Ingress carries the installation's class and annotations, and sends to its own Service",
-       %{operator: operator, managed: managed, name: name, tmp_dir: dir} do
-    ingress = ingress("ledger", "ledger.#{name}.ehos.localhost")
+       %{operator: operator, name: name, tmp_dir: dir} do
+    ingress = ingress("ledger", name)
 
     # So each change below is refused for itself, not for an Ingress the policy refuses anyway.
-    assert create_as(operator, managed, ingress, dir) == :allowed
+    assert create_as(operator, @addresses, ingress, dir) == :allowed
 
     for {change, why} <- [
-          {&put_in(&1, ["spec", "ingressClassName"], "nginx"), "another class"},
+          {&put_in(&1, ["spec", "ingressClassName"], "traefik"), "a class in its spec"},
+          {&update_in(&1, ["metadata", "annotations"], fn annotations ->
+             Map.delete(annotations, "kubernetes.io/ingress.class")
+           end), "no class"},
           {&put_in(&1, ["metadata", "annotations"], %{}), "no annotation"},
           {&put_in(
              &1,
@@ -285,10 +294,63 @@ defmodule Ehos.Cluster.OperatorAccessTest do
            ), "another issuer"},
           {&update_in(&1, ["spec", "rules"], fn [rule] ->
              [put_in(rule, ["http", "paths"], [backend("ehos-governance")])]
-           end), "another Service"}
+           end), "another Service"},
+          {&update_in(&1, ["spec", "tls"], fn [tls] ->
+             [Map.put(tls, "secretName", "ehos-tls-another")]
+           end), "another certificate"}
         ] do
-      assert create_as(operator, managed, change.(ingress), dir) == {:denied, @writes}, why
+      assert create_as(operator, @addresses, change.(ingress), dir) == {:denied, @writes}, why
     end
+  end
+
+  # D-117: an external name for the entry's own Service, which Traefik follows; anything else it
+  # named, the governance plane or the cloud's metadata address, Traefik would send the internet to.
+  test "an address's Service names only the entry's own Service in its environment", %{
+    operator: operator,
+    managed: managed,
+    name: name,
+    tmp_dir: dir
+  } do
+    assert create_as(operator, @addresses, address_service("ledger", name), dir) == :allowed
+
+    for {target, why} <- [
+          {"ehos-governance.ehos-system.svc.cluster.local", "the governance plane"},
+          {"169.254.169.254", "the cloud's metadata address"},
+          {"ledger.ehos-env-staging.svc.cluster.local", "another environment's Service"},
+          {"other.ehos-env-#{name}.svc.cluster.local", "another entry's Service"}
+        ] do
+      service = put_in(address_service("ledger", name), ["spec", "externalName"], target)
+      assert create_as(operator, @addresses, service, dir) == {:denied, @writes}, why
+    end
+
+    assert create_as(operator, @addresses, service(%{}), dir) == {:denied, @writes}
+    assert {:denied, _policy} = create_as(operator, managed, address_service("ledger", name), dir)
+  end
+
+  test "an address keeps the labels it was made with", %{
+    operator: operator,
+    name: name,
+    tmp_dir: dir
+  } do
+    service = put_in(address_service("ledger", name), ["metadata", "name"], "cluster-test-kept")
+    kubectl!(["--as", operator, "-n", @addresses, "create", "-f", write!(service, dir)])
+
+    on_exit(fn ->
+      kubectl(["-n", @addresses, "delete", "service", "cluster-test-kept", "--wait=false"])
+    end)
+
+    moved = put_label(service, "ehos.empowered.house/namespace-uid", "another")
+    path = write!(moved, dir)
+    apply = ["apply", "--server-side", "--force-conflicts", "--dry-run=server", "-f", path]
+
+    assert as(operator, ["-n", @addresses | apply]) == {:denied, @writes}
+  end
+
+  test "in ehos-addresses it writes nothing but addresses", %{operator: operator, tmp_dir: dir} do
+    assert {:forbidden, _} = create_as(operator, @addresses, config_map(), dir)
+    assert {:forbidden, _} = create_as(operator, @addresses, secret(), dir)
+    assert create_as(operator, @addresses, role_binding(), dir) == {:denied, @writes}
+    refute can_i?(operator, "get", "secrets", @addresses)
   end
 
   test "a Service it makes is reachable inside the installation only", %{
@@ -453,14 +515,32 @@ defmodule Ehos.Cluster.OperatorAccessTest do
     }
   end
 
-  defp ingress(name, host) do
+  # An address as the operator writes it in ehos-addresses (D-117, #828), named as no address of
+  # the cluster is.
+  @address "cluster-test-address"
+
+  defp address_labels(host_label, environment) do
+    %{
+      "app.kubernetes.io/managed-by" => "ehos-operator",
+      "ehos.empowered.house/environment" => environment,
+      "ehos.empowered.house/application" => "ledger",
+      "ehos.empowered.house/host" => host_label,
+      "ehos.empowered.house/namespace-uid" => "6c1f0e3a-0000-4000-8000-000000000000"
+    }
+  end
+
+  defp ingress(host_label, environment) do
+    host = "#{host_label}.#{environment}.ehos.localhost"
+
     %{
       "apiVersion" => "networking.k8s.io/v1",
       "kind" => "Ingress",
       "metadata" => %{
-        "name" => name,
-        # The installer's, and the chart's for addresses on HTTPS alone (#578).
+        "name" => @address,
+        "labels" => address_labels(host_label, environment),
+        # The installer's, and the chart's for addresses on HTTPS alone (#578), and the class.
         "annotations" => %{
+          "kubernetes.io/ingress.class" => "traefik",
           "cert-manager.io/cluster-issuer" => "ehos-local-ca",
           "traefik.ingress.kubernetes.io/router.entrypoints" => "websecure",
           "traefik.ingress.kubernetes.io/router.middlewares" =>
@@ -468,13 +548,36 @@ defmodule Ehos.Cluster.OperatorAccessTest do
           "traefik.ingress.kubernetes.io/router.tls" => "true"
         }
       },
-      # As the operator names it: the installation's Traefik is no cluster's default class (D-117).
       "spec" => %{
-        "ingressClassName" => "traefik",
-        "rules" => [%{"host" => host, "http" => %{"paths" => [backend(name)]}}]
+        "rules" => [%{"host" => host, "http" => %{"paths" => [backend(@address)]}}],
+        "tls" => [%{"hosts" => [host], "secretName" => "ehos-tls-" <> @address}]
       }
     }
   end
+
+  defp put_host(ingress, host) do
+    ingress
+    |> update_in(["spec", "rules"], fn [rule] -> [Map.put(rule, "host", host)] end)
+    |> update_in(["spec", "tls"], fn [tls] -> [Map.put(tls, "hosts", [host])] end)
+  end
+
+  defp put_label(object, label, value), do: put_in(object, ["metadata", "labels", label], value)
+
+  defp address_service(host_label, environment) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Service",
+      "metadata" => %{"name" => @address, "labels" => address_labels(host_label, environment)},
+      "spec" => %{
+        "type" => "ExternalName",
+        "externalName" => "#{host_label}.ehos-env-#{environment}.svc.cluster.local",
+        "ports" => [%{"name" => "web", "port" => 4000}]
+      }
+    }
+  end
+
+  defp secret,
+    do: %{"apiVersion" => "v1", "kind" => "Secret", "metadata" => %{"name" => "probe"}}
 
   defp backend(service) do
     %{

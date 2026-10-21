@@ -10,8 +10,8 @@ defmodule Ehos.Operator.OwnedController do
 
   The objects carry no owner reference, which cannot cross namespaces, so the owner is found by
   their labels: the `EhosDeployment` `<application>-<environment>` in EHOS's namespace, for an
-  object in that environment's namespace. Anything else, an object without both labels or in
-  another namespace, is left alone.
+  object in that environment's namespace or, an address, in `ehos-addresses` (D-117, #828).
+  Anything else, an object without both labels or in another namespace, is left alone.
 
   The periodic list of these objects is not acted on: each owner's own periodic pass covers it.
   """
@@ -21,7 +21,7 @@ defmodule Ehos.Operator.OwnedController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Binding, Environment, Kube}
+  alias Ehos.Operator.{Binding, Environment, Kube, Workload}
 
   step(:handle_event)
 
@@ -46,7 +46,8 @@ defmodule Ehos.Operator.OwnedController do
 
   @doc """
   The name of the `EhosDeployment` that `object`, something the operator made in an environment's
-  namespace, belongs to: `{:ok, name}`, or `:none` when its labels or its namespace name none.
+  namespace or an address in `ehos-addresses`, belongs to: `{:ok, name}`, or `:none` when its
+  labels or its namespace name none.
   """
   @spec owner(map()) :: {:ok, String.t()} | :none
   def owner(%{"metadata" => metadata}) do
@@ -56,7 +57,11 @@ defmodule Ehos.Operator.OwnedController do
     with ^operator <- labels[managed_by],
          application when is_binary(application) <- labels[Binding.application_label()],
          environment when is_binary(environment) <- labels[Environment.environment_label()],
-         true <- metadata["namespace"] == Environment.namespace_name(environment) do
+         true <-
+           metadata["namespace"] in [
+             Environment.namespace_name(environment),
+             Workload.addresses_namespace()
+           ] do
       {:ok, application <> "-" <> environment}
     else
       _other -> :none

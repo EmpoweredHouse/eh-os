@@ -1,7 +1,8 @@
 defmodule Ehos.Cluster.LocalCaTest do
   # D-62: the local cluster's CA is behind one ClusterIssuer, which an admission policy confines:
   # ehos-system may be certified for the console's name, an environment's namespace for its own
-  # environment's names, and nothing else for anything. Each request is made with
+  # environment's names, ehos-addresses for the names of the environment a certificate's label
+  # names (D-117, #828), and nothing else for anything. Each request is made with
   # --dry-run=server, as the cluster's administrator, so only the policy refuses it.
   use Ehos.ClusterCase, async: true
 
@@ -124,6 +125,40 @@ defmodule Ehos.Cluster.LocalCaTest do
            "client authentication"}
         ] do
       assert admitted(managed, manifest, dir) == {:denied, @policy}, why
+    end
+  end
+
+  # D-117: cert-manager copies an address's Ingress's labels to its certificate.
+  defp labelled(certificate, environment),
+    do:
+      put_in(certificate, ["metadata", "labels"], %{
+        "ehos.empowered.house/environment" => environment
+      })
+
+  test "ehos-addresses is certified for the names of the environment a certificate's label names",
+       %{name: name, tmp_dir: dir} do
+    assert admitted(
+             "ehos-addresses",
+             labelled(certificate(["ledger.#{name}.ehos.localhost"]), name),
+             dir
+           ) == :allowed
+  end
+
+  test "ehos-addresses is refused another environment's names, the console's, and any without its label",
+       %{name: name, tmp_dir: dir} do
+    for {manifest, why} <- [
+          {labelled(certificate(["ledger.staging.ehos.localhost"]), name),
+           "another environment's"},
+          {labelled(certificate(["ehos.localhost"]), name), "the console's name"},
+          {labelled(certificate(["a.ledger.#{name}.ehos.localhost"]), name),
+           "a name deeper than one label"},
+          {certificate(["ledger.#{name}.ehos.localhost"]), "no environment's label"},
+          {labelled(certificate(["ledger.#{name}.ehos.localhost"]), "#{name}.ehos"),
+           "a label that is not a DNS label"},
+          {labelled(certificate(["ledger.#{name}.ehos.localhost"], %{"isCA" => true}), name),
+           "a CA"}
+        ] do
+      assert admitted("ehos-addresses", manifest, dir) == {:denied, @policy}, why
     end
   end
 

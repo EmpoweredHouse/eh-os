@@ -9,7 +9,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   import Mox
 
-  alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock, Rollout}
+  alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock, Rollout, Workload}
 
   @moduletag evidence: "D-54"
   @moduletag :capture_log
@@ -22,6 +22,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   }
 
   @app_secret "ehos-role-ehos-ledger-production-app"
+  # The uid of the environment's namespace, which names its addresses (D-117, #828).
+  @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
   # A password as the operator makes them, 43 URL-safe characters, written before a pass stopped.
   @stopped String.duplicate("s", 43)
 
@@ -81,9 +83,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       :ok
     end)
 
-    put(cluster, Environment.namespace("production"))
+    put(cluster, put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid))
     %{cluster: cluster}
   end
+
+  defp address(host_label), do: Workload.address_name(@namespace_uid, host_label)
 
   defp key(%{"kind" => kind, "metadata" => metadata}),
     do: {kind, metadata["namespace"], metadata["name"]}
@@ -649,8 +653,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert fetch(cluster, "Secret", "ehos-env-production", "ehos-secret-key-base-ledger")
       assert fetch(cluster, "Service", "ehos-env-production", "ledger")
-      assert fetch(cluster, "Ingress", "ehos-env-production", "ledger")
       assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-ingress-ledger")
+
+      # D-117: its address is in ehos-addresses, an external name and a route of one name.
+      assert fetch(cluster, "Service", "ehos-addresses", address("ledger"))
+      assert fetch(cluster, "Ingress", "ehos-addresses", address("ledger"))
+      refute fetch(cluster, "Ingress", "ehos-env-production", "ledger")
 
       deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
       assert hd(deployment["spec"]["template"]["spec"]["containers"])["image"] =~ "@sha256:"
@@ -835,18 +843,20 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       ]
 
       run(:add, put_in(deployment(data: false), ["spec", "serves"], two))
-      assert fetch(cluster, "Ingress", "ehos-env-production", "ledger-admin")
+      assert fetch(cluster, "Ingress", "ehos-addresses", address("ledger-admin"))
 
       run(:modify, deployment(data: false))
 
       refute fetch(cluster, "Service", "ehos-env-production", "ledger-admin")
-      refute fetch(cluster, "Ingress", "ehos-env-production", "ledger-admin")
-      assert fetch(cluster, "Ingress", "ehos-env-production", "ledger")
+      refute fetch(cluster, "Ingress", "ehos-addresses", address("ledger-admin"))
+      refute fetch(cluster, "Service", "ehos-addresses", address("ledger-admin"))
+      assert fetch(cluster, "Ingress", "ehos-addresses", address("ledger"))
 
       private = [%{"name" => "web", "port" => 4000, "public" => false}]
       run(:modify, put_in(deployment(data: false), ["spec", "serves"], private))
 
-      refute fetch(cluster, "Ingress", "ehos-env-production", "ledger")
+      refute fetch(cluster, "Ingress", "ehos-addresses", address("ledger"))
+      refute fetch(cluster, "Service", "ehos-addresses", address("ledger"))
       refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-ingress-ledger")
       assert fetch(cluster, "Service", "ehos-env-production", "ledger")
     end
@@ -904,31 +914,81 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "Service", "ehos-env-production", "ledger-api")
     end
 
-    test "loses a dropped route's certificate with it, and every certificate when it goes", %{
+    # D-117, #828: an earlier version's route in the environment's namespace, and its certificate.
+    defp earlier_route(cluster, name) do
+      put(cluster, %{
+        "apiVersion" => "networking.k8s.io/v1",
+        "kind" => "Ingress",
+        "metadata" => %{
+          "name" => name,
+          "namespace" => "ehos-env-production",
+          "labels" => Binding.labels(%{application: "ledger", environment: "production"})
+        }
+      })
+
+      put(cluster, %{
+        "kind" => "Secret",
+        "metadata" => %{"name" => "ehos-tls-#{name}", "namespace" => "ehos-env-production"}
+      })
+    end
+
+    test "moves a route an earlier version made in the environment, with its certificate, and drops one for an entry gone",
+         %{cluster: cluster} do
+      earlier_route(cluster, "ledger")
+      earlier_route(cluster, "ledger-admin")
+
+      run(:add, deployment(data: false))
+
+      assert fetch(cluster, "Ingress", "ehos-addresses", address("ledger"))
+
+      for name <- ["ledger", "ledger-admin"] do
+        refute fetch(cluster, "Ingress", "ehos-env-production", name)
+        refute fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-#{name}")
+      end
+    end
+
+    test "loses its addresses when it goes, and none of another application's", %{
       cluster: cluster
     } do
-      two = [
-        %{"name" => "web", "port" => 4000, "public" => true},
-        %{"name" => "admin", "port" => 4002, "public" => true}
-      ]
+      run(:add, deployment(data: false))
 
-      certificate = fn name ->
-        put(cluster, %{
-          "kind" => "Secret",
-          "metadata" => %{"name" => "ehos-tls-#{name}", "namespace" => "ehos-env-production"}
-        })
-      end
+      theirs = %{
+        "apiVersion" => "v1",
+        "kind" => "Service",
+        "metadata" => %{
+          "name" => address("journal"),
+          "namespace" => "ehos-addresses",
+          "labels" => Binding.labels(%{application: "journal", environment: "production"})
+        }
+      }
 
-      run(:add, put_in(deployment(data: false), ["spec", "serves"], two))
-      certificate.("ledger")
-      certificate.("ledger-admin")
-
-      run(:modify, deployment(data: false))
-      refute fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-ledger-admin")
-      assert fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-ledger")
+      put(cluster, theirs)
 
       run(:modify, deployment(data: false, deleting: true))
-      refute fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-ledger")
+      refute fetch(cluster, "Ingress", "ehos-addresses", address("ledger"))
+      refute fetch(cluster, "Service", "ehos-addresses", address("ledger"))
+      assert fetch(cluster, "Service", "ehos-addresses", address("journal"))
+    end
+
+    test "loses an address an environment of the same name made before this one", %{
+      cluster: cluster
+    } do
+      predecessor = Workload.address_name("9d2e1f4b-0000-4000-8000-000000000000", "ledger")
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Service",
+        "metadata" => %{
+          "name" => predecessor,
+          "namespace" => "ehos-addresses",
+          "labels" => Binding.labels(%{application: "ledger", environment: "production"})
+        }
+      })
+
+      run(:add, deployment(data: false))
+
+      refute fetch(cluster, "Service", "ehos-addresses", predecessor)
+      assert fetch(cluster, "Service", "ehos-addresses", address("ledger"))
     end
 
     test "loses a dropped entry even when a later step of the pass fails", %{cluster: cluster} do
@@ -944,7 +1004,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end)
 
       assert %{"reason" => "DeploymentNotApplied"} = ready(run(:modify, deployment(data: false)))
-      refute fetch(cluster, "Ingress", "ehos-env-production", "ledger-admin")
+      refute fetch(cluster, "Ingress", "ehos-addresses", address("ledger-admin"))
       refute fetch(cluster, "Service", "ehos-env-production", "ledger-admin")
     end
 
@@ -2166,21 +2226,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
          } do
       run(:add, deployment(data: false))
 
-      put(cluster, %{
-        "kind" => "Ingress",
-        "metadata" => %{
-          "name" => "ledger-old",
-          "namespace" => "ehos-env-production",
-          "labels" => Binding.labels(%{application: "ledger", environment: "production"})
-        }
-      })
-
-      for name <- ["ledger", "ledger-old"] do
-        put(cluster, %{
-          "kind" => "Secret",
-          "metadata" => %{"name" => "ehos-tls-#{name}", "namespace" => "ehos-env-production"}
-        })
-      end
+      # Routes an earlier version made in the environment, with their certificates (D-117).
+      for name <- ["ledger", "ledger-old"], do: earlier_route(cluster, name)
 
       run(
         :modify,
@@ -2191,6 +2238,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Ingress", "ehos-env-production", "ledger-old")
       refute fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-ledger-old")
       refute fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-ledger")
+      refute fetch(cluster, "Ingress", "ehos-addresses", address("ledger"))
     end
 
     test "of a deployment written before health was required still removes its binding's objects",
@@ -2225,10 +2273,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         {"NetworkPolicy", "ehos-data-ledger"},
         {"Deployment", "ledger"},
         {"Service", "ledger"},
-        {"Ingress", "ledger"},
         {"NetworkPolicy", "ehos-ingress-ledger"},
         {"Secret", "ehos-secret-key-base-ledger"}
       ]
+
+      # An address's labels are its own and never change (the chart's policies), so it is found by
+      # them; an earlier version's route in the environment is found by its name.
+      earlier_route(cluster, "ledger")
+      named = named ++ [{"Ingress", "ledger"}, {"Secret", "ehos-tls-ledger"}]
 
       for {kind, name} <- named do
         update(cluster, kind, "ehos-env-production", name, fn object ->

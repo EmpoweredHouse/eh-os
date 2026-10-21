@@ -85,6 +85,8 @@ defmodule Ehos.Cluster.TeardownTest do
         "environment" => c.environment,
         "image" => "ghcr.io/empoweredhouse/#{c.app}@sha256:" <> String.duplicate("a", 64),
         "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
+        # An address, in ehos-addresses, which goes with the deployment (D-117, #828).
+        "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
         "data" => %{"resource" => @instance, "schema" => c.schema, "reclaim" => "delete"}
       }
     }
@@ -226,6 +228,7 @@ defmodule Ehos.Cluster.TeardownTest do
 
     assert held(c) == "1,2"
     full(c, dir)
+    await("#{c.app} has no address in ehos-addresses", 60, fn -> addresses(c) != [] end)
 
     delete_as_governance!("ehosdeployment", c.deployment)
     delete_as_governance!("ehosenvironment", c.environment)
@@ -241,6 +244,24 @@ defmodule Ehos.Cluster.TeardownTest do
     await("ehos-env-#{c.environment} did not go after its deployment", 180, fn ->
       gone?(["get", "namespace", "ehos-env-#{c.environment}"])
     end)
+
+    assert addresses(c) == []
+  end
+
+  # What ehos-addresses holds for the environment: the Services and Ingresses of its addresses.
+  defp addresses(c) do
+    kubectl!([
+      "-n",
+      "ehos-addresses",
+      "get",
+      "ingress,service",
+      "-l",
+      "ehos.empowered.house/environment=#{c.environment}",
+      "-o",
+      "name"
+    ])
+    |> String.split("\n", trim: true)
+    |> Enum.filter(&String.contains?(&1, "/"))
   end
 
   test "a production environment's deployment keeps its data, whatever its spec asks",
@@ -256,5 +277,6 @@ defmodule Ehos.Cluster.TeardownTest do
     assert held(c) == "1,2"
     assert passwords(c) == ["owner", "app"]
     assert in_database?(c)
+    assert addresses(c) == []
   end
 end

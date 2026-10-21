@@ -25,6 +25,14 @@ defmodule Ehos.Operator.OwnedControllerTest do
     assert OwnedController.owner(object(@labels)) == {:ok, "ledger-production"}
   end
 
+  test "an address in ehos-addresses belongs to the deployment its labels name (D-117, #828)" do
+    assert OwnedController.owner(object(@labels, "ehos-addresses")) == {:ok, "ledger-production"}
+
+    assert OwnedController.owner(
+             object(Map.delete(@labels, "ehos.empowered.house/environment"), "ehos-addresses")
+           ) == :none
+  end
+
   test "an object the operator did not make, or outside its environment's namespace, has none" do
     assert OwnedController.owner(object(Map.delete(@labels, "ehos.empowered.house/application"))) ==
              :none
