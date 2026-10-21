@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-8.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md), [D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)
+**Records:** [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md), [D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md), [D-129](../../adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)
 
 **Known gaps:** [G-16](../../ADR.md#g-16), [G-17](../../ADR.md#g-17)
 
@@ -21,6 +21,12 @@ to production is refused.
 A candidate is a deployment that is running in an ephemeral environment that belongs to its
 application. Its data is on a resource that serves non-production, the chart's `trial` instance by
 default ([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)), so trying it touches nothing of production's.
+
+A candidate is named, beside its digest, by where it came from: the GitHub run whose token its
+pipeline exchanged, as that token names it, or the commit and ref the person who deployed it
+stated, shown as theirs ([D-129](../../adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)). A candidate with neither is shown by its
+digest alone. The name is read by whoever approves, and decides nothing: what is approved is the
+digest.
 
 ## A promotion
 
@@ -101,6 +107,8 @@ D-105 names how what runs departs from the target, which is D-16's build stage (
 
 ## Where what runs falls short
 
+- **`ehosctl deploy` does not state a person's commit and ref yet**; EHOS's API takes them
+  ([EmpoweredHouse/ehos-tools#362](https://github.com/EmpoweredHouse/ehos-tools/issues/362)).
 - **`ehosctl` cannot request or approve a promotion yet**; the console and EHOS's API do
   ([EmpoweredHouse/ehos-tools#246](https://github.com/EmpoweredHouse/ehos-tools/issues/246)).
 - **The process owner role can be bound in a non-production environment**, where it approves nothing

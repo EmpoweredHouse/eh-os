@@ -84,15 +84,22 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
   "https://ehos.example.com/api/v1/deployments?environment=production&image=ghcr.io/example/ledger@sha256:$DIGEST"
 ```
 
+A person may say where the image came from with `commit`, 40 or 64 lowercase hexadecimal
+characters, and `ref`, a ref name in printable ASCII of at most 255 bytes; EHOS checks their form,
+never their truth, and shows them beside the digest as stated by that person. A pipeline's
+deployment is named by the GitHub run its credential was exchanged for instead, and what it sends
+here is not taken ([D-129](adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)). Nothing is decided on either: what is approved and
+pinned is the digest.
+
 | Status | Body | When |
 | --- | --- | --- |
-| 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"` | The deployment was decided, and its objects written |
+| 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"`, `source` | The deployment was decided, and its objects written |
 | 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | As for a submission |
 | 403 | `forbidden` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force |
 | 404 | `not_found` | No environment has that name, or it was removed meanwhile |
 | 409 | `unbound`, `database_kept`, `name_taken`, `name_too_long`, `host_too_long`, `object_taken`, `schema_taken`, `binding_moved`, `not_its_environment`, `conflict` | The environment cannot take it: a need it cannot bind, a database the application used there that the manifest drops, a name another application's there, an entry's name past 63 characters or an address past 253, the deployment's object or a schema another's, a binding that moved meanwhile, an ephemeral environment of another application (D-98), or the deployment could not be recorded |
 | 413 | `too_large` | The body is larger than 1 MiB |
-| 422 | `invalid`, with `reasons` for a manifest; `invalid_image` | A parameter is missing, or the manifest is refused, or is an `ehos.manifest/v1`; the image is not named by digest |
+| 422 | `invalid`, with `reasons` for a manifest; `invalid_image` | A parameter is missing, a stated `commit` or `ref` is outside its form, or the manifest is refused, or is an `ehos.manifest/v1`; the image is not named by digest |
 | 409 | `superseded`, with the deployment, `state: "superseded"` | A later deployment of the application there was decided before this one's objects were written, so they are not |
 | 502 | `cluster_refused`, with the deployment, `state: "failed"` and `failure` | The deployment was decided, and the cluster did not take its objects |
 

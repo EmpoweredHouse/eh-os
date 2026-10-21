@@ -79,9 +79,12 @@ defmodule EhosWeb.DeploymentController do
     conn = fetch_query_params(conn)
 
     with {:ok, name, image} <- parameters(conn.query_params),
-         {:ok, environment} <- environment(conn, name) do
+         {:ok, environment} <- environment(conn, name),
+         {:ok, stated} <- stated(conn.assigns.current_scope, conn.query_params) do
       conn.assigns.current_scope
       |> Deployments.deploy(environment, image, conn.private.ehos_raw_body,
+        credential_jti: conn.assigns[:credential_jti],
+        stated: stated,
         documents: Map.get(conn.private, :ehos_graph_documents, [])
       )
       |> respond(conn, environment)
@@ -175,6 +178,7 @@ defmodule EhosWeb.DeploymentController do
       state: deployment.state,
       image: deployment.image,
       manifest_digest: deployment.manifest_digest,
+      source: deployment.source,
       failure: deployment.failure,
       by: by,
       at: at
@@ -244,6 +248,20 @@ defmodule EhosWeb.DeploymentController do
     do:
       {:error, :unprocessable_entity, :invalid,
        "A deployment needs the parameters environment and image."}
+
+  # D-129: the commit and ref a person states, in their form; a pipeline's are its token's, and
+  # what it states is not taken.
+  defp stated(%{deployment_identity: %{}}, _params), do: {:ok, %{}}
+
+  defp stated(_scope, params) do
+    case Deployments.stated_source(params["commit"], params["ref"]) do
+      {:ok, stated} ->
+        {:ok, stated}
+
+      {:error, field, rule} ->
+        {:error, :unprocessable_entity, :invalid, "The #{field} given is refused: #{rule}."}
+    end
+  end
 
   # D-110: a pipeline names only its application's ephemeral environments; any other is none to it.
   defp environment(conn, name) do
@@ -319,6 +337,7 @@ defmodule EhosWeb.DeploymentController do
       digest: deployment.manifest_digest,
       authority_digest: deployment.authority_digest,
       state: deployment.state,
+      source: deployment.source,
       failure: deployment.failure
     }
   end

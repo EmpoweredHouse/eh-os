@@ -69,6 +69,64 @@ defmodule EhosWeb.DeploymentControllerTest do
              Repo.all(from e in Event, where: e.action == "deployment.deploy")
   end
 
+  # D-129: a person states where it came from, in a form the server checks; it is kept as theirs.
+  @tag evidence: "D-129"
+  test "keeps a commit and ref a person states, and none when they state neither", c do
+    cluster_takes_it()
+    commit = String.duplicate("3f9c2a1b", 5)
+
+    conn =
+      deploy(c.conn, c.administrator, %{
+        environment: c.target.name,
+        image: @image,
+        commit: commit,
+        ref: "refs/heads/main"
+      })
+
+    assert %{
+             "source" => %{
+               "kind" => "stated",
+               "commit" => ^commit,
+               "ref" => "refs/heads/main",
+               "stated_by" => stated_by
+             }
+           } = json_response(conn, 201)
+
+    assert stated_by == c.administrator.email
+
+    conn = deploy(build_conn(), c.administrator, %{environment: c.target.name, image: @image})
+    assert %{"source" => nil} = json_response(conn, 201)
+  end
+
+  @tag evidence: "D-129"
+  test "is 422 for a stated commit or ref outside its form, and decides nothing", c do
+    for {key, value} <- [
+          commit: "3f9c2a1",
+          commit: String.upcase(String.duplicate("a", 40)),
+          ref: "refs/heads/ma in",
+          # A no-break space, which would read as a space beside GitHub's own label.
+          ref: "pull request\u00a0#42",
+          # A right-to-left override.
+          ref: "refs/heads/\u202emain",
+          ref: "refs/heads/../main",
+          ref: "refs/heads/main.lock",
+          ref: "refs/heads/main.lock/x",
+          ref: String.duplicate("a", 256)
+        ] do
+      conn =
+        deploy(build_conn(), c.administrator, %{
+          :environment => c.target.name,
+          :image => @image,
+          key => value
+        })
+
+      assert %{"error" => "invalid", "message" => message} = json_response(conn, 422)
+      assert message =~ "The #{key} given is refused"
+    end
+
+    assert Repo.aggregate(Ehos.Deployments.Deployment, :count) == 0
+  end
+
   @tag evidence: "D-105"
   test "is 409 promotion_required for a production environment, and records it", c do
     production = environment_fixture(%{type: "production"})

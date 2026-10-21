@@ -33,6 +33,7 @@ defmodule EhosWeb.PromotionsLive do
     scope: :within_application
 
   import EhosWeb.CapabilityComponents
+  import EhosWeb.SourceComponents
 
   alias Ehos.Authority
   alias Ehos.Promotions
@@ -91,6 +92,11 @@ defmodule EhosWeb.PromotionsLive do
             <:col :let={candidate} label="Environment">{candidate.environment.name}</:col>
             <:col :let={candidate} label="Image">
               <span class="font-mono text-xs">{short(candidate.deployment.image_digest)}</span>
+              <.source
+                id={"candidate-source-#{candidate.deployment.id}"}
+                source={candidate.deployment.source}
+                by={candidate.by}
+              />
             </:col>
             <:col :let={candidate} label="Deployed by">{candidate.by}</:col>
             <:col :let={candidate} label="Try it">
@@ -402,6 +408,11 @@ defmodule EhosWeb.PromotionsLive do
           <span id="review-manifest" class="font-mono text-xs break-all">
             {@review.promotion.manifest_digest}
           </span>
+        </:item>
+        <%!-- D-129: where the candidate came from, read by whoever approves; what is approved is
+        the image and manifest above. --%>
+        <:item :if={@review.promotion.candidate.source} title="Came from">
+          <.source id="review-source" source={@review.promotion.candidate.source} />
         </:item>
       </.list>
 
