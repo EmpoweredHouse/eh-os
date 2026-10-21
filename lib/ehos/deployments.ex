@@ -473,10 +473,11 @@ defmodule Ehos.Deployments do
   def deploy(scope, %Environment{} = environment, image, document, opts \\ [])
       when is_binary(image) and is_binary(document) and is_list(opts) do
     about = %{"environment" => environment.name}
-    # #780: only the options documented here. `approver:` and `carried_from:` are a promotion's
-    # (`decide_promoted/7`), never a caller's: an approver would be asked for
-    # ehos.application.register in the deployer's place.
-    opts = Keyword.take(opts, [:in_force, :credential_jti, :stated, :documents])
+    # #780: only the options documented here, and any other raises. `approver:` and
+    # `carried_from:` are a promotion's (`decide_promoted/7`), never a caller's: an approver would
+    # be asked for ehos.application.register in the deployer's place. A misspelt `in_force:` would
+    # skip the check that what is deployed is what the person confirmed.
+    opts = Keyword.validate!(opts, [:in_force, :credential_jti, :stated, :documents])
     # D-129: where it came from, read before the decision, outside its locks.
     opts = Keyword.put(opts, :source, Source.of(scope, opts))
 

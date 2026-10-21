@@ -52,6 +52,14 @@ defmodule Ehos.DeploymentDecisionsTest do
 
   defp v2, do: @v2 |> File.read!() |> Jason.decode!()
 
+  # v2 with a role that grows, which puts another authority in force (D-52).
+  defp grown, do: update_in(v2(), ["offers", "roles"], &Enum.map(&1, fn role -> grown(role) end))
+
+  defp grown(%{"name" => "ledger.clerk"} = role),
+    do: %{role | "capabilities" => role["capabilities"] ++ ["ledger.flag_entry"]}
+
+  defp grown(role), do: role
+
   defp deploy(scope, environment, document, image \\ @image),
     do: Deployments.deploy(scope, environment, image, Jason.encode!(document))
 
@@ -288,16 +296,7 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     test "for a deployer who may not register, when the manifest puts another authority in force",
          c do
-      grown =
-        update_in(v2(), ["offers", "roles"], fn roles ->
-          for role <- roles do
-            if role["name"] == "ledger.clerk",
-              do: %{role | "capabilities" => role["capabilities"] ++ ["ledger.flag_entry"]},
-              else: role
-          end
-        end)
-
-      assert deploy(c.operator, c.target, grown) == {:error, :forbidden}
+      assert deploy(c.operator, c.target, grown()) == {:error, :forbidden}
 
       assert [event] = events(:refused)
       assert event.details["needs"] == "ehos.application.register"
@@ -305,24 +304,16 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     # #780: `approver:` is a promotion's; from a caller of deploy/5 it changed whose right to
-    # register was asked.
+    # register was asked. No option deploy/5 does not document is taken.
     @tag evidence: "#780"
-    test "for a deployer who may not register, whoever a caller names as approver", c do
-      grown =
-        update_in(v2(), ["offers", "roles"], fn roles ->
-          for role <- roles do
-            if role["name"] == "ledger.clerk",
-              do: %{role | "capabilities" => role["capabilities"] ++ ["ledger.flag_entry"]},
-              else: role
-          end
-        end)
+    test "for a caller naming an approver, or any option deploy/5 does not take", c do
+      for option <- [approver: c.admin, carried_from: nil, inforce: nil] do
+        assert_raise ArgumentError, ~r/unknown keys/, fn ->
+          Deployments.deploy(c.operator, c.target, @image, Jason.encode!(grown()), [option])
+        end
+      end
 
-      assert Deployments.deploy(c.operator, c.target, @image, Jason.encode!(grown),
-               approver: c.admin
-             ) == {:error, :forbidden}
-
-      assert [event] = events(:refused)
-      assert event.details["needs"] == "ehos.application.register"
+      assert events(:refused) == []
       assert deployments() == []
     end
 

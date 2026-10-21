@@ -97,18 +97,19 @@ defmodule Ehos.Landscape.KeepingTest do
       refute Enum.any?(queries, &String.starts_with?(&1, ~s(INSERT INTO "graph_documents")))
     end
 
-    # #774's review: `carried_from:` is a promotion's, never a caller's of deploy/5.
-    test "keeps what it brought, whatever a caller says it is carried from", c do
+    # #774's review: `carried_from:` is a promotion's, never a caller's of deploy/5, which since
+    # #780 refuses any option it does not document.
+    test "takes nothing a caller says it is carried from", c do
       {:ok, skipping} = deploy(c, [ledger_graph_of_version(2)])
 
-      assert {:ok, deployment} =
-               Deployments.deploy(c.admin, c.target, @image, File.read!(@v2),
-                 documents: [ledger_graph()],
-                 carried_from: skipping
-               )
+      assert_raise ArgumentError, ~r/unknown keys \[:carried_from\]/, fn ->
+        Deployments.deploy(c.admin, c.target, @image, File.read!(@v2),
+          documents: [ledger_graph()],
+          carried_from: skipping
+        )
+      end
 
-      assert [%GraphDocument{domain: "ledger"}] = Landscape.documents(deployment)
-      assert Repo.reload!(deployment).graph_skipped_versions == []
+      assert [_skipping] = Repo.all(Ehos.Deployments.Deployment)
     end
 
     test "that brings none keeps none, and skipped none", c do
