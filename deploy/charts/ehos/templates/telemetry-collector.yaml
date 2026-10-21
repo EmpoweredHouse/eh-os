@@ -21,7 +21,7 @@ and writes nothing to the cluster.
 {{- end -}}
 {{- if $toService -}}
 {{- $target := index (splitList "." $hostOnly) 1 -}}
-{{- if or (has $target (list "ehos-system" "ehos-data" "kube-system")) (hasPrefix "ehos-env-" $target) -}}
+{{- if or (has $target (list "ehos-system" "ehos-data" "kube-system" "ehos-ingress" "cert-manager" "cnpg-system")) (hasPrefix "ehos-env-" $target) -}}
 {{- fail (printf "telemetry.destination.endpoint must not be a Service in %s: the collector would be let into every port of that namespace" $target) -}}
 {{- end -}}
 {{- end -}}

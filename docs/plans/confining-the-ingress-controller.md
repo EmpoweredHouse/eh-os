@@ -13,13 +13,15 @@ with the security follow-ups it belongs to.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 1 · The governance plane ends the console's TLS itself | ☑ merged 2026-10-20 | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [#724](https://github.com/EmpoweredHouse/eh-os/pull/724); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325, EmpoweredHouse/ehos-tools#333, EmpoweredHouse/ehos-tools#336, EmpoweredHouse/ehos-tools#340 (`ehos_platform` 0.5.3) |
-| 2 · EHOS installs its own Traefik, in `ehos-ingress` | ◐ in review; waits for CI's Cluster job | [#762](https://github.com/EmpoweredHouse/eh-os/issues/762); [#783](https://github.com/EmpoweredHouse/eh-os/pull/783); EmpoweredHouse/ehos-tools#358, EmpoweredHouse/ehos-tools#359 (`ehos_platform` 0.6.0) |
+| 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☑ merged 2026-10-21 | [#762](https://github.com/EmpoweredHouse/eh-os/issues/762); [#783](https://github.com/EmpoweredHouse/eh-os/pull/783); EmpoweredHouse/ehos-tools#358, EmpoweredHouse/ehos-tools#359 (`ehos_platform` 0.6.0) |
+| 2b · Servers made and switched without k3s's Traefik | ◐ eh-os part released in 0.15.0; the switch in review | [#823](https://github.com/EmpoweredHouse/eh-os/issues/823); [#825](https://github.com/EmpoweredHouse/eh-os/pull/825) (EHOS 0.15.0) |
 | 3 · Applications' addresses in `ehos-addresses` | ☐ | — |
 | 4 · Traefik reads only its two namespaces | ☐ | — |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
-**Current:** step 2 is under way (#762): EHOS's own Traefik in `ehos-ingress`, mostly in
-ehos-tools. From its merge until step 5, `ehosctl` is not released.
+**Current:** step 2 is merged. `ehosctl` 0.19.0 was released with it, so step 2b brings forward
+from step 5 what servers need: eh-os's cloud-init without k3s's Traefik, and `ehosctl` switching a
+server that runs it.
 
 ## Context
 
@@ -87,6 +89,26 @@ in step 5, and until then no `ehosctl` carrying this step is released (#762).
 - Done when CI's Cluster job serves the console and an application through the new Traefik and
   every test passes, and `kubectl get clusterrolebindings` on that cluster has no `helm-traefik`.
 
+### 2b · Servers made and switched without k3s's Traefik
+
+`ehosctl` 0.19.0 carried step 2 before step 5 had landed (#762), and refuses every server: one made
+before, and a new one, whose cloud-init still installs k3s's Traefik. So this step brings forward
+from step 5 what a server needs.
+
+- eh-os: `disable: [traefik]` in `deploy/tofu/cloud-init/k3s.yaml.tftpl`, released, so
+  `ehosctl server up` makes a server the installer accepts. Its notes say it needs `ehosctl`
+  0.19.0 or later, since an older one installs no Traefik.
+- ehos-tools: on a server where k3s's Traefik runs, `ehosctl install` and `upgrade` switch it,
+  in this order: `disable: [traefik]` added to `/etc/rancher/k3s/config.yaml` over SSH, k3s
+  restarted, the bundled Traefik, its CRDs and its `helm-traefik` bindings waited for until gone,
+  then EHOS's Traefik installed and the chart upgraded, which makes the console's route again. The
+  addresses are down for minutes, as D-117 says. A k3d cluster is still refused.
+- Done when a server made on Oracle with `ehosctl` 0.18.0, k3s's Traefik on it, is switched by the
+  new `ehosctl` and serves the console and an application through EHOS's Traefik, with no
+  `helm-traefik` binding left; and `ehosctl server up` with the released modules makes a server
+  `ehosctl install` accepts. The pilot installation's server is switched after, in a window the user
+  picks.
+
 ### 3 · Applications' addresses in `ehos-addresses`
 
 eh-os, with ehos-tools' local authority policy.
@@ -118,19 +140,13 @@ ehos-tools and eh-os.
 
 ### 5 · Upgrade an installation made the old way, and the pages
 
-- The installer switches a server that runs k3s's bundled Traefik: it edits
-  `/etc/rancher/k3s/config.yaml` over SSH and restarts k3s, which removes the bundled Traefik, its
-  CRDs and its `helm-traefik` bindings, then installs EHOS's Traefik (step 2).
-- A server is made without it: `disable: [traefik]` in `deploy/tofu/cloud-init/k3s.yaml.tftpl`; and
-  the chart's `environments.ingressController.namespace` defaults to `ehos-ingress`. Both wait for
-  this step, so an `ehosctl` from before step 2 still makes and upgrades a server with an eh-os
-  released meanwhile (#762).
-- Then `ehosctl` is released again.
+- The chart's `environments.ingressController.namespace` defaults to `ehos-ingress` (#762); the
+  switch of a server and its cloud-init moved to step 2b.
 - `upgrade_test.exs` upgrades an installation made before step 1 to the release that carries step
   4; the addresses are down for minutes, as D-117 says, and come back with their certificates.
 - The architecture's pages (`certificates.md`, `reachability.md`, the trust boundary, the seams,
   what breaks), INSTALLING.md and DEVELOPMENT.md say what is built; the record's badge follows.
-- taxvision's server is upgraded in a window the user picks.
+- The pilot installation's server is upgraded in a window the user picks.
 
 ## Not in this plan
 

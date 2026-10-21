@@ -468,7 +468,9 @@ defmodule Ehos.Cluster.OperatorAccessTest do
           "traefik.ingress.kubernetes.io/router.tls" => "true"
         }
       },
+      # As the operator names it: the installation's Traefik is no cluster's default class (D-117).
       "spec" => %{
+        "ingressClassName" => "traefik",
         "rules" => [%{"host" => host, "http" => %{"paths" => [backend(name)]}}]
       }
     }
