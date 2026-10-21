@@ -16,11 +16,11 @@ page and its promotions and finding most of what they show unexplained.
 | 2 · A promotion is reviewed on a page of its own | ☑ | [#764](https://github.com/EmpoweredHouse/eh-os/issues/764); [#766](https://github.com/EmpoweredHouse/eh-os/pull/766); follow-up [#765](https://github.com/EmpoweredHouse/eh-os/issues/765) |
 | 3 · An application's roles are told apart from its deployments | ☑ | [#767](https://github.com/EmpoweredHouse/eh-os/issues/767); [#770](https://github.com/EmpoweredHouse/eh-os/pull/770); follow-ups [#768](https://github.com/EmpoweredHouse/eh-os/issues/768), [#769](https://github.com/EmpoweredHouse/eh-os/issues/769) |
 | 4 · A version is named by where it came from | ☑ | [#772](https://github.com/EmpoweredHouse/eh-os/issues/772); D-129 in [#775](https://github.com/EmpoweredHouse/eh-os/pull/775); [#790](https://github.com/EmpoweredHouse/eh-os/pull/790), EmpoweredHouse/ehos-tools#365 (EmpoweredHouse/ehos-tools#362); follow-ups [#789](https://github.com/EmpoweredHouse/eh-os/issues/789), EmpoweredHouse/ehos-tools#364 |
-| 5 · The way to production is shown, and an environment's history leads somewhere | ◐ | [#802](https://github.com/EmpoweredHouse/eh-os/issues/802); EmpoweredHouse/ehos-tools#366; follow-up [#805](https://github.com/EmpoweredHouse/eh-os/issues/805) |
+| 5 · The way to production is shown, and an environment's history leads somewhere | ☑ | [#802](https://github.com/EmpoweredHouse/eh-os/issues/802); [#809](https://github.com/EmpoweredHouse/eh-os/pull/809); its `ehosctl` part EmpoweredHouse/ehos-tools#366; follow-up [#805](https://github.com/EmpoweredHouse/eh-os/issues/805) |
 
-**Current:** steps 1 to 4 are done; step 5 is in progress, its pull request to be opened from
-`console-clarity/05-way-to-production`, and whether "Before" offers to deploy an earlier image
-again waits for the user's answer on its issue.
+**Current:** all five steps are done. Left open: step 5's `ehosctl` part
+(EmpoweredHouse/ehos-tools#366), the follow-ups under the milestone, and the user's answer on step
+5's issue to whether "Before" offers to deploy an earlier image again.
 
 ## Context
 
