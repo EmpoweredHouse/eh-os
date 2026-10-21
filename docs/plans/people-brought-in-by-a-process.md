@@ -20,9 +20,9 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 | 4 · A person grants and revokes a role through their application | ☑ | [#744](https://github.com/EmpoweredHouse/eh-os/issues/744); [#754](https://github.com/EmpoweredHouse/eh-os/pull/754) |
 | 5 · The application's side of a grant, in `eh_os_contract_auth` | ☑ | [#773](https://github.com/EmpoweredHouse/eh-os/issues/773); EmpoweredHouse/eh-os-contract#397, EmpoweredHouse/ehos-ledger#11, [#792](https://github.com/EmpoweredHouse/eh-os/pull/792), [#797](https://github.com/EmpoweredHouse/eh-os/pull/797); follow-ups [#777](https://github.com/EmpoweredHouse/eh-os/issues/777), [#796](https://github.com/EmpoweredHouse/eh-os/issues/796) |
 | 6 · The console and `ehosctl` show the rules and the grants | ☑ | [#798](https://github.com/EmpoweredHouse/eh-os/issues/798); [#800](https://github.com/EmpoweredHouse/eh-os/pull/800), EmpoweredHouse/ehos-tools#363 |
-| 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
+| 7 · The architecture, the releases, and TaxVision taking it up | ◐ | [#810](https://github.com/EmpoweredHouse/eh-os/issues/810) |
 
-**Current:** step 6 is done; step 7, the architecture, the releases and TaxVision taking it up, is next, and its issue opens when it starts.
+**Current:** step 7 is in progress ([#810](https://github.com/EmpoweredHouse/eh-os/issues/810)): the architecture's pages first; the releases wait for the user.
 
 ## Context
 
@@ -163,8 +163,13 @@ eh-os and ehos-tools.
 
 ### 7 · The architecture, the releases, and TaxVision taking it up
 
-- The architecture's pages say what is built and D-112's badge follows (`ehos-dev:architecture`);
-  the changes are under `## [Unreleased]` and EHOS is released (`docs/releases.md`).
+- The architecture's pages say what is built (`ehos-dev:architecture`): who may invite a person and
+  how a workload principal comes to exist, where a grant is refused, and that the manifest's rule
+  is written by hand until eh-os-contract is released. The concepts that cite D-112 are already
+  Built.
+- The releases, each the user's decision (`docs/releases.md`): EHOS, whose changes are under
+  `## [Unreleased]`; `eh_os_contract` and `eh_os_contract_auth`, after which ehos-ledger moves off
+  its pin to eh-os-contract's `main`; and `ehosctl`.
 - TaxVision's page names a representative and invites them in the accountant's request (TAX-5),
   on an installation upgraded to the release; that is TaxVision's work, which this step waits for
   and links.
