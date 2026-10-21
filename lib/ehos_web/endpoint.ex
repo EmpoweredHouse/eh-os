@@ -2,7 +2,7 @@ defmodule EhosWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :ehos
 
   # #794: after `use Phoenix.Endpoint`, so it wraps every answer, the errors Phoenix renders included.
-  @before_compile EhosWeb.Plugs.Nosniff
+  @before_compile EhosWeb.Endpoint.Nosniff
 
   # The session will be stored in the cookie and signed,
   # this means its contents can be read but not tampered with.

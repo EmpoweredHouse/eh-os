@@ -74,9 +74,13 @@ defmodule EhosWeb.EndpointTest do
             {"/people/log-in", 200},
             {"/live/longpoll", 200}
           ] do
-        conn = get(build_conn(), path)
+        # A POST with no token, so the long-poll answers without starting a session.
+        conn =
+          if path == "/live/longpoll",
+            do: post(build_conn(), path),
+            else: get(build_conn(), path)
 
-        assert {path, conn.status} == {path, status}
+        assert conn.status == status, path
         assert get_resp_header(conn, "x-content-type-options") == ["nosniff"], path
       end
     end

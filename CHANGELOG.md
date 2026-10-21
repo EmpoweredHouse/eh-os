@@ -21,7 +21,8 @@ GitHub (`docs/releases.md`).
 - Every answer of the console and the API says `X-Content-Type-Options: nosniff`, so a browser
   never reads one as another type than it names. The console's pages said it before; the API's
   answers, among them the landscape with the labels applications wrote, the public keys, the static
-  files, the LiveView long-poll, the redirect from plain HTTP and every error now say it too (#794).
+  files, the LiveView long-poll, the redirect from plain HTTP and every error EHOS renders now say
+  it too (#794).
 
 ## [0.16.0] - 2026-10-21
 
