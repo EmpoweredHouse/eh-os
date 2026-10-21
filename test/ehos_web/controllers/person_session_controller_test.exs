@@ -127,40 +127,40 @@ defmodule EhosWeb.PersonSessionControllerTest do
   end
 
   describe "DELETE /people/log-out" do
-    # #830: "Sign in as someone else" on a refused sign-in returns to the application's own address.
-    test "back to an application, at the address its client has", %{conn: conn, person: person} do
-      client = %Ehos.SignIn.Client{
-        client_id: "ledger/production",
-        redirect_uri: "https://ledger.production.ehos.test/auth/ehos/callback",
-        post_logout_redirect_uri: "https://ledger.production.ehos.test/",
-        jwks: %{"keys" => []},
-        own: "ledger/production",
-        resources: %{}
-      }
-
-      Mox.stub(Ehos.SignIn.ClientsMock, :fetch, fn
-        "ledger/production" -> {:ok, client}
-        _other -> :error
-      end)
+    # #830: "Sign in as someone else" on a refused sign-in begins its request again for whoever
+    # signs in next, on EHOS's own log-in page.
+    test "begins a refused request again for whoever signs in next", %{conn: conn, person: person} do
+      request = URI.encode_query(%{"client_id" => "ledger/production", "state" => "s"})
 
       out =
         conn
         |> log_in_person(person)
-        |> delete(
-          ~p"/people/log-out?#{%{continue: "application", client_id: "ledger/production"}}"
-        )
+        |> delete(~p"/people/log-out?#{%{continue: "sign-in", request: request}}")
 
-      assert redirected_to(out) == "https://ledger.production.ehos.test/"
+      assert redirected_to(out) == ~p"/people/log-in"
       refute get_session(out, :person_token)
+      assert get_session(out, :person_return_to) == "/oauth/authorize/continue?" <> request
 
-      unknown =
-        conn
-        |> log_in_person(person)
-        |> delete(
-          ~p"/people/log-out?#{%{continue: "application", client_id: "https://evil.test"}}"
-        )
+      assert %{"client_id" => "ledger/production", "why" => "required", "at" => _} =
+               get_session(out, :sign_in)
+    end
 
-      assert redirected_to(unknown) == ~p"/"
+    test "logs out as always for a request naming no client, or too long to keep", %{
+      conn: conn,
+      person: person
+    } do
+      for request <- [
+            "state=s",
+            URI.encode_query(%{"client_id" => "a/b", "state" => String.duplicate("s", 2_000)})
+          ] do
+        out =
+          conn
+          |> log_in_person(person)
+          |> delete(~p"/people/log-out?#{%{continue: "sign-in", request: request}}")
+
+        assert redirected_to(out) == ~p"/"
+        refute get_session(out, :person_return_to)
+      end
     end
 
     test "logs the person out", %{conn: conn, person: person} do

@@ -12,6 +12,7 @@ defmodule EhosWeb.SignInController do
   use EhosWeb, :controller
 
   alias Ehos.SignIn
+  alias Ehos.SignIn.Client
   alias Plug.Conn.Utils
 
   # A request a browser carries, and EHOS keeps in the session cookie while the person signs in,
@@ -92,10 +93,10 @@ defmodule EhosWeb.SignInController do
     |> put_status(if(refusal == :no_role, do: :forbidden, else: :bad_request))
     |> render(:refused,
       refusal: refusal,
-      client_id: client_id,
-      application: application && named(client_id),
+      application: application && Client.named(client_id),
       address: application && application.address,
       granted_by: application && application.granted_by,
+      again: URI.encode_query(again(pairs(conn))),
       person: person(conn)
     )
   end
@@ -110,16 +111,24 @@ defmodule EhosWeb.SignInController do
   end
 
   @doc """
-  An application's client named as a person reads it: `<application> in <environment>`, or the
-  terminal's own name.
-
-      iex> EhosWeb.SignInController.named("taxvision/production")
-      "taxvision in production"
-      iex> EhosWeb.SignInController.named("ehosctl")
-      "ehosctl"
+  Where a sign-in at EHOS returns for the authorization request `query`, and its client, as
+  `authorize/2` keeps them in the session: `:error` for a request too long to keep there, or one
+  naming no client. The request is decided again, as any other, once someone has signed in.
   """
-  @spec named(String.t()) :: String.t()
-  def named(client_id), do: String.replace(client_id, "/", " in ", global: false)
+  @spec sign_in_return(term()) :: {:ok, String.t(), String.t()} | :error
+  def sign_in_return(query) when is_binary(query) do
+    return_to = "/oauth/authorize/continue?" <> query
+
+    case returning_client(return_to) do
+      client_id when is_binary(client_id) and byte_size(return_to) <= @max_request_bytes ->
+        {:ok, return_to, client_id}
+
+      _none_or_too_long ->
+        :error
+    end
+  end
+
+  def sign_in_return(_query), do: :error
 
   @doc """
   The client a sign-in at EHOS returns to, read from where it returns (`:person_return_to`), or
@@ -254,7 +263,7 @@ defmodule EhosWeb.SignInController do
 
         render(conn, :confirm_sign_out,
           request: request,
-          application: application && named(client_id),
+          application: application && Client.named(client_id),
           address: application && application.address,
           person: person(conn)
         )

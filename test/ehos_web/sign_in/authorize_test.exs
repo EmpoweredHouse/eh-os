@@ -20,7 +20,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
   @moduletag evidence: "D-64"
 
-  doctest EhosWeb.SignInController, only: [returning_client: 1, named: 1]
+  doctest EhosWeb.SignInController, only: [returning_client: 1]
 
   # RFC 7636 §4.1: 43 to 128 unreserved characters.
   @verifier String.duplicate("v", 43)
@@ -397,10 +397,11 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert [href] =
                page |> LazyHTML.query("#sign-in-as-someone-else") |> LazyHTML.attribute("href")
 
-      assert URI.decode_query(URI.parse(href).query) == %{
-               "continue" => "application",
-               "client_id" => context.client.client_id
-             }
+      assert %{"continue" => "sign-in", "request" => again} =
+               URI.decode_query(URI.parse(href).query)
+
+      assert URI.decode_query(again)["client_id"] == context.client.client_id
+      assert page |> LazyHTML.query("a#lockup") |> Enum.empty?()
     end
 
     # #830, D-112: someone whose role an application's person gave and took back is told whom to ask.
@@ -436,6 +437,33 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       end
 
       assert refused.() =~ "#{last.email} gave you access"
+
+      # Neither a grant refused, nor one in another environment, names anyone.
+      other_environment =
+        environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
+
+      for {outcome, environment_id} <- [
+            {:refused, context.production.id},
+            {:allowed, other_environment.id}
+          ] do
+        Repo.insert!(%Event{
+          occurred_at: ~U[2026-10-03 10:00:00.000000Z],
+          actor_id: person_fixture().id,
+          via: :api,
+          action: "role_binding.grant",
+          outcome: outcome,
+          reason: if(outcome == :refused, do: "beyond_rule"),
+          application_id: context.own_application,
+          environment_id: environment_id,
+          subject_id: person.id
+        })
+      end
+
+      assert refused.() =~ "#{last.email} gave you access"
+
+      # A granter with a name is named by it, and by their address.
+      last |> Ehos.Accounts.Person.name_changeset(%{"name" => "Lena Last"}) |> Repo.update!()
+      assert refused.() =~ "Lena Last (#{last.email}) gave you access"
 
       administrator = person_fixture()
       bind_role(administrator, "ehos.administrator")

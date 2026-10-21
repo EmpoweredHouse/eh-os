@@ -138,6 +138,15 @@ defmodule Ehos.Accounts.Person do
   end
 
   @doc """
+  The person as another person reads them: their name and address, or the address alone.
+  """
+  @spec display_name(t()) :: String.t()
+  def display_name(%__MODULE__{name: name, email: email}) when is_binary(name) and name != "",
+    do: "#{name} (#{email})"
+
+  def display_name(%__MODULE__{email: email}), do: email
+
+  @doc """
   A person changeset for their name (D-80): trimmed, empty as none, and a label by D-75's rule.
   """
   @spec name_changeset(t(), map()) :: Ecto.Changeset.t()

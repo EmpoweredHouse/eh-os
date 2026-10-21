@@ -12,7 +12,7 @@ application, not the console. --%>
           You are signed in as {@person.email}.
           <%= if @granted_by do %>
             <span id="sign-in-refused-granter">
-              {who(@granted_by)} gave you access to it before: ask them, or whoever manages
+              {Ehos.Accounts.Person.display_name(@granted_by)} gave you access to it before: ask them, or whoever manages
               access to it, to give it to you again.
             </span>
           <% else %>
@@ -26,7 +26,7 @@ application, not the console. --%>
           </.link>
           <.link
             id="sign-in-as-someone-else"
-            href={~p"/people/log-out?#{%{continue: "application", client_id: @client_id}}"}
+            href={~p"/people/log-out?#{%{continue: "sign-in", request: @again}}"}
             method="delete"
             class="underline"
           >

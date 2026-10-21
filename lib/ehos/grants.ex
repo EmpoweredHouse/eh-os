@@ -139,8 +139,8 @@ defmodule Ehos.Grants do
 
   @doc """
   Who last granted `person` a role in the application and environment named through an application
-  (D-112), as recorded when it was granted, or `nil` when nobody did or they are disabled. The
-  binding itself may be gone: whoever took it back did so through the same rule, so the person who
+  (D-112), as recorded when it was granted, leaving out granters disabled since: the latest of the
+  others, or `nil` when there is none. The binding itself may be gone: whoever took it back did so through the same rule, so the person who
   granted it is still whom to ask (#830).
   """
   @spec last_granted_by(Person.t(), Ecto.UUID.t(), Ecto.UUID.t()) :: Person.t() | nil

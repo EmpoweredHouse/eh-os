@@ -200,8 +200,11 @@ defmodule EhosWeb.SignIn.EndSessionTest do
 
       assert redirected_to(browser, 302) == ~p"/oauth/end_session/done"
 
-      assert browser |> get(~p"/oauth/end_session/done") |> html_response(200) =~
-               ~s(id="signed-out")
+      done = browser |> get(~p"/oauth/end_session/done") |> html_response(200)
+      assert done =~ ~s(id="signed-out")
+      # #830: the page an application's person ends on leads nowhere else.
+      refute done =~ ~s(id="sidebar")
+      refute done =~ ~s(id="log-in")
 
       refute alive?(ledger)
     end
@@ -352,7 +355,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       [name, environment] = String.split(client.client_id, "/")
 
       assert page |> LazyHTML.query("#sign-out-confirm") |> LazyHTML.text() =~
-               "#{name} in #{environment} asked to sign you out"
+               "A request to sign you out names #{name} in #{environment}."
 
       assert page |> LazyHTML.query("#sidebar") |> Enum.empty?()
 

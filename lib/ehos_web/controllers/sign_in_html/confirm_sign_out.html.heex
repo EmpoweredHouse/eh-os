@@ -2,8 +2,13 @@
 <Layouts.app flash={@flash} log_in={false}>
   <section id="sign-out-confirm" class="mx-auto flex max-w-sm flex-col gap-3">
     <.header>
-      Sign out?
-      <:subtitle>{@application || "An application"} asked to sign you out.</:subtitle>
+      Sign out? <%!-- The request is not shown to be the application's: it only names it. --%>
+      <:subtitle>
+        {if(@application,
+          do: "A request to sign you out names #{@application}.",
+          else: "A page asked to sign you out."
+        )}
+      </:subtitle>
     </.header>
     <p class="text-[15px] leading-relaxed text-fg-secondary">
       You are signed in as {@person.email}. Signing out signs you out of every application you
@@ -15,7 +20,7 @@
       <.button id="sign-out-confirm-button">Sign out</.button>
     </.form>
     <.link :if={@address} id="sign-out-back" href={@address} class="text-sm underline">
-      Stay signed in and go back to {@application}
+      Stay signed in and go to {@application}
     </.link>
   </section>
 </Layouts.app>

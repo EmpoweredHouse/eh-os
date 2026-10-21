@@ -246,7 +246,7 @@ defmodule EhosWeb.PersonLive.Login do
   # The application a sign-in is in progress for, from its client. It is not looked up again: the
   # authorization endpoint found it, and decides the request again once the person has signed in,
   # where one EHOS no longer serves is refused on its own page.
-  defp application(client_id), do: SignInController.named(client_id)
+  defp application(client_id), do: Ehos.SignIn.Client.named(client_id)
 
   @impl true
   def handle_event("submit_password", _params, socket) do

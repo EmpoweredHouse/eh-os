@@ -93,7 +93,8 @@ defmodule EhosWeb.Layouts do
 
       <div class="flex min-w-0 flex-1 flex-col">
         <header class="flex items-center justify-between gap-6 px-5 pt-4.5 pb-4 sm:px-7">
-          <.lockup :if={!@person} />
+          <%!-- #830: a page of sign-in leads nowhere else, the console included. --%>
+          <.lockup :if={!@person} link={@log_in} />
           <div class="ml-auto flex items-center gap-3">
             <.link
               :if={!@person and @log_in}
@@ -127,15 +128,26 @@ defmodule EhosWeb.Layouts do
     |> Enum.map(fn [first | _] = group -> {first.section, group} end)
   end
 
+  attr :link, :boolean, default: true
+
   # The console's name as text: whether the marks may be in this repository is open (D-42).
   defp lockup(assigns) do
     ~H"""
-    <.link navigate={~p"/"} class="flex items-baseline gap-2.5 px-2.5">
-      <span class="text-[17px] font-medium tracking-[-0.012em] text-fg">EHOS</span>
-      <span class="font-mono text-[9.5px] uppercase tracking-[0.08em] text-fg-tertiary">
-        Console
-      </span>
+    <.link :if={@link} id="lockup" navigate={~p"/"} class="flex items-baseline gap-2.5 px-2.5">
+      <.lockup_text />
     </.link>
+    <span :if={!@link} id="lockup" class="flex items-baseline gap-2.5 px-2.5">
+      <.lockup_text />
+    </span>
+    """
+  end
+
+  defp lockup_text(assigns) do
+    ~H"""
+    <span class="text-[17px] font-medium tracking-[-0.012em] text-fg">EHOS</span>
+    <span class="font-mono text-[9.5px] uppercase tracking-[0.08em] text-fg-tertiary">
+      Console
+    </span>
     """
   end
 

@@ -54,6 +54,18 @@ defmodule Ehos.SignIn.Client do
           kind: :workload | :terminal
         }
 
+  @doc """
+  A client named as a person reads it: `<application> in <environment>`, or the terminal's own
+  name.
+
+      iex> Ehos.SignIn.Client.named("taxvision/production")
+      "taxvision in production"
+      iex> Ehos.SignIn.Client.named("ehosctl")
+      "ehosctl"
+  """
+  @spec named(String.t()) :: String.t()
+  def named(client_id), do: String.replace(client_id, "/", " in ", global: false)
+
   @doc "The `client_id` of the terminal's client (D-89)."
   @spec terminal_id() :: String.t()
   def terminal_id, do: @terminal

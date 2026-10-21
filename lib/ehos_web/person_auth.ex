@@ -134,25 +134,43 @@ defmodule EhosWeb.PersonAuth do
   @doc """
   Logs the person out and keeps the sign-in to an application in progress, for someone else to
   sign in and go on to it (#179): back to the login page with it, from now, so that whoever signs
-  in next has the whole while. `:none` when nobody is logged in or no sign-in is in progress: the
-  caller logs out as always, and a session without a person cannot keep a sign-in alive.
+  in next has the whole while. `request`, the authorization request a refusal named (#830), is
+  begun again so instead, the sign-in it was having ended when it was refused. `:none` when nobody
+  is logged in or there is no sign-in to keep: the caller logs out as always, and a session
+  without a person cannot keep a sign-in alive.
   """
-  @spec log_out_person_for_sign_in(Plug.Conn.t()) :: {:ok, Plug.Conn.t()} | :none
-  def log_out_person_for_sign_in(conn) do
+  @spec log_out_person_for_sign_in(Plug.Conn.t(), term()) :: {:ok, Plug.Conn.t()} | :none
+  def log_out_person_for_sign_in(conn, request \\ nil) do
+    # Someone signed in, not a token alone: one revoked stays in the session but signs in no one.
+    signed_in = conn.assigns[:current_scope] && conn.assigns.current_scope.person
+
+    case signed_in && sign_in_to_keep(conn, request) do
+      {return_to, sign_in} ->
+        {:ok,
+         conn
+         |> sign_out_person()
+         |> put_session(:person_return_to, return_to)
+         |> put_session(:sign_in, Map.put(sign_in, "at", System.os_time(:second)))
+         |> redirect(to: ~p"/people/log-in")}
+
+      _none ->
+        :none
+    end
+  end
+
+  defp sign_in_to_keep(conn, nil) do
     return_to = get_session(conn, :person_return_to)
     sign_in = get_session(conn, :sign_in)
+    if EhosWeb.SignInController.pending_sign_in(return_to, sign_in), do: {return_to, sign_in}
+  end
 
-    # Someone signed in, not a token alone: one revoked stays in the session but signs in no one.
-    if conn.assigns[:current_scope] && conn.assigns.current_scope.person &&
-         EhosWeb.SignInController.pending_sign_in(return_to, sign_in) do
-      {:ok,
-       conn
-       |> sign_out_person()
-       |> put_session(:person_return_to, return_to)
-       |> put_session(:sign_in, Map.put(sign_in, "at", System.os_time(:second)))
-       |> redirect(to: ~p"/people/log-in")}
-    else
-      :none
+  defp sign_in_to_keep(_conn, request) do
+    case EhosWeb.SignInController.sign_in_return(request) do
+      {:ok, return_to, client_id} ->
+        {return_to, %{"client_id" => client_id, "why" => "required"}}
+
+      :error ->
+        nil
     end
   end
 
