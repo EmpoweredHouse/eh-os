@@ -327,8 +327,13 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       # against the ceiling.
       clara = subject_token(context, context.clara)
 
-      for _request <- 1..(@limit + 1),
-          do: context |> exchange_params(clara) |> token()
+      for _request <- 1..@limit do
+        assert %{"error" => "invalid_grant"} =
+                 context |> exchange_params(clara) |> token() |> json_response(400)
+      end
+
+      assert %{"error" => "slow_down"} =
+               context |> exchange_params(clara) |> token() |> json_response(429)
 
       people =
         for _person <- 1..(div(ceiling, @limit) - 1) do
@@ -353,6 +358,13 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
 
       assert %{"error" => "slow_down"} =
                context |> exchange_params(grace) |> token() |> json_response(429)
+
+      # Refused before anything is checked: no row, and the client's own allowance is untouched.
+      assert length(rows(:refused)) == ceiling
+      assert rows(:allowed) == []
+
+      assert %{"error" => "invalid_grant"} =
+               context |> exchange_params("not-a-credential") |> token() |> json_response(400)
     end
   end
 
