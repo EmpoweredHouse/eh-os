@@ -9,8 +9,8 @@ and evidence go on the step's issue, and those that span the plan on
 [#719](https://github.com/EmpoweredHouse/eh-os/issues/719), the issue D-112 is built under
 (`CONTRIBUTING.md`, "Where the work is recorded"). Everything this plan opens goes under the
 [People brought in by a process milestone](https://github.com/EmpoweredHouse/eh-os/milestone/15).
-It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVision needs it now
-(Linear TAX-5).
+It runs beside Stage 8, as the user decided on 20 October 2026, because a pilot application needs
+it now.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 | 4 · A person grants and revokes a role through their application | ☑ | [#744](https://github.com/EmpoweredHouse/eh-os/issues/744); [#754](https://github.com/EmpoweredHouse/eh-os/pull/754) |
 | 5 · The application's side of a grant, in `eh_os_contract_auth` | ☑ | [#773](https://github.com/EmpoweredHouse/eh-os/issues/773); EmpoweredHouse/eh-os-contract#397, EmpoweredHouse/ehos-ledger#11, [#792](https://github.com/EmpoweredHouse/eh-os/pull/792), [#797](https://github.com/EmpoweredHouse/eh-os/pull/797); follow-ups [#777](https://github.com/EmpoweredHouse/eh-os/issues/777), [#796](https://github.com/EmpoweredHouse/eh-os/issues/796) |
 | 6 · The console and `ehosctl` show the rules and the grants | ☑ | [#798](https://github.com/EmpoweredHouse/eh-os/issues/798); [#800](https://github.com/EmpoweredHouse/eh-os/pull/800), EmpoweredHouse/ehos-tools#363 |
-| 7 · The architecture, the releases, and TaxVision taking it up | ◐ | [#810](https://github.com/EmpoweredHouse/eh-os/issues/810) |
+| 7 · The architecture, the releases, and the pilot application taking it up | ◐ | [#810](https://github.com/EmpoweredHouse/eh-os/issues/810) |
 
 **Current:** step 7 is in progress ([#810](https://github.com/EmpoweredHouse/eh-os/issues/810)): the architecture's pages first; the releases wait for the user.
 
@@ -28,8 +28,8 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 
 [D-112](../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md),
 accepted on 16 October 2026, lets a person bring someone into an application from the
-application's own page: an accountant who names a client's representative in TaxVision has also
-invited them, with `taxvision.client` and nothing else. A rule in the contract,
+application's own page: an accountant who names a client's representative in an accounting office's
+application has also invited them, with `office.client` and nothing else. A rule in the contract,
 `may_grant: [:client]` on the granting actor, says which roles of the same application an actor
 may grant. The application presents the signed-in person's credential, exchanged for one addressed
 to EHOS (RFC 8693); EHOS checks the rule against a role the person holds there, invites and binds
@@ -161,7 +161,7 @@ eh-os and ehos-tools.
 - Done when the console's and `ehosctl`'s tests cover what they show, and `docs/ehosctl.md` and
   its tests agree with the router.
 
-### 7 · The architecture, the releases, and TaxVision taking it up
+### 7 · The architecture, the releases, and the pilot application taking it up
 
 - The architecture's pages say what is built (`ehos-dev:architecture`): who may invite a person and
   how a workload principal comes to exist, where a grant is refused, and that the manifest's rule
@@ -170,9 +170,9 @@ eh-os and ehos-tools.
 - The releases, each the user's decision (`docs/releases.md`): EHOS, whose changes are under
   `## [Unreleased]`; `eh_os_contract` and `eh_os_contract_auth`, after which ehos-ledger moves off
   its pin to eh-os-contract's `main`; and `ehosctl`.
-- TaxVision's page names a representative and invites them in the accountant's request (TAX-5),
-  on an installation upgraded to the release; that is TaxVision's work, which this step waits for
-  and links.
+- The pilot application's page names a representative and invites them in the accountant's
+  request, on an installation upgraded to the release; that is the application's own work, which
+  this step waits for and links.
 
 ## Not in this plan
 
