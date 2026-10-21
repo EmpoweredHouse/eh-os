@@ -500,7 +500,7 @@ defmodule Ehos.Dev.ServerCheck do
 
       case {checked, restored} do
         {{:ok, detail}, :ok} ->
-          {:ok, detail, Map.put(ctx, :governance_selector, selector)}
+          {:ok, detail, ctx}
 
         {{:ok, _detail}, {:error, back}} ->
           {:error, "EHOS did not come back: " <> back}
@@ -614,6 +614,7 @@ defmodule Ehos.Dev.ServerCheck do
              "get",
              "pod",
              "--all-namespaces",
+             "--field-selector=status.phase=Running",
              "-l",
              @probe_selector,
              "-o",

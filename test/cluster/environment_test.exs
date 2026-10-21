@@ -244,7 +244,8 @@ defmodule Ehos.Cluster.EnvironmentTest do
         "get",
         "pods",
         "-l",
-        "app.kubernetes.io/name=traefik",
+        # The release's own pods: probes elsewhere carry Traefik's name label.
+        "app.kubernetes.io/instance=traefik-ehos-ingress",
         "-o",
         "jsonpath={.items[0].status.podIP}"
       ])

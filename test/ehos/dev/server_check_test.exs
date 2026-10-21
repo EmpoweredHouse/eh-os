@@ -30,6 +30,7 @@ defmodule Ehos.Dev.ServerCheckTest do
     "get",
     "pod",
     "--all-namespaces",
+    "--field-selector=status.phase=Running",
     "-l",
     "app.kubernetes.io/name=traefik",
     "-o",
@@ -990,7 +991,7 @@ defmodule Ehos.Dev.ServerCheckTest do
     {"scaled", 0}
   end
 
-  defp answer(["get", "pod", "--all-namespaces", "-l", _pods, "-o", "jsonpath={.items[0]" <> _]),
+  defp answer(["get", "pod", "--all-namespaces", _running, "-l", _pods, "-o", "jsonpath=" <> _]),
     do: {"10.42.0.9", 0}
 
   defp answer(["-n", "ehos-system", "get", "deployment", "ehos-operator" | _rest]),

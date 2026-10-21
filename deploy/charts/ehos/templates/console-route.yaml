@@ -2,7 +2,7 @@
 How the console's address reaches the governance plane, in the ingress controller's own namespace,
 ehos-ingress, the one beside ehos-addresses that Traefik reads (D-117, #846). An ExternalName Service
 there names the governance plane's Service in ehos-system, which Traefik follows from its routes
-(ehosctl 0.22.0 and later); it reads nothing in ehos-system itself. The installer's policy admits an
+(ehosctl 0.22.0 and later); it reads none of the console's objects in ehos-system. The installer's policy admits an
 ExternalName Service only in ehos-addresses and ehos-ingress, and addresses.yaml's lets no service
 account but Kubernetes' own write here, beside Traefik's Ingresses' status: these objects are the
 installation's, through Helm.

@@ -62,6 +62,22 @@ tests:
             headers:
               stsSeconds: 31536000
 
+  - it: keeps one copy of the HSTS middleware in each namespace
+    template: templates/application-https.yaml
+    asserts:
+      - containsDocument:
+          kind: Middleware
+          apiVersion: traefik.io/v1alpha1
+          name: ehos-application-hsts
+          namespace: ehos-ingress
+          any: true
+      - containsDocument:
+          kind: Middleware
+          apiVersion: traefik.io/v1alpha1
+          name: ehos-application-hsts
+          namespace: ehos-system
+          any: true
+
   - it: keeps the redirect and its route in ehos-ingress alone
     template: templates/application-https.yaml
     asserts:

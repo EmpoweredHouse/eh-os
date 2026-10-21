@@ -118,9 +118,22 @@ tests:
   - it: makes no rule for the governance plane's listeners when the console has no route
     set:
       governance.ingress.enabled: false
+      governance.ingress.tls.secretName: ""
     asserts:
       - hasDocuments:
           count: 1
       - equal:
           path: metadata.name
           value: ehos-ingress-controller-egress
+
+  # The TLS listener believes the PROXY header whoever connects, route or none.
+  - it: keeps the rule for a TLS listener the console has no route to
+    set:
+      governance.ingress.enabled: false
+      governance.ingress.tls.secretName: ehos-governance-tls
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-ingress
+    asserts:
+      - isKind:
+          of: NetworkPolicy
