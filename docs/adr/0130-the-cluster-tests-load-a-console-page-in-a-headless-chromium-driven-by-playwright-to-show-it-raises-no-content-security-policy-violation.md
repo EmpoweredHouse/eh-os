@@ -1,11 +1,17 @@
 ---
-status: accepted
+status: rejected
 date: 2026-10-21
 decision-makers: [Emil]
 consulted: []
 ---
 
 # D-130 · The cluster tests load a console page in a headless Chromium driven by Playwright, to show it raises no content security policy violation
+
+Rejected by the user on 21 October 2026, after it was built and ran on the cluster (#820, #839):
+the browser, Playwright and the tooling that installs them are more than the check is worth. What
+the closing test must show is that EHOS takes, reads, keeps and joins the documents, which the API
+and `ehosctl` show; the console's page and its policy are checked by hand in a browser. The record
+stays, as rejected, with the options and what was learned building it.
 
 ## Context and problem statement
 
@@ -131,4 +137,5 @@ test.
 - How the console loads the graph's chunk: [D-123](0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)
   and [#799](https://github.com/EmpoweredHouse/eh-os/issues/799).
 
-Revisit when `playwright_ex` stops being maintained, or when the console starts a Web Worker.
+Revisit if a console page's script comes to matter enough that checking it by hand at each stage
+is not enough.

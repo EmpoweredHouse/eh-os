@@ -244,15 +244,13 @@ Its sign-ins are kept in `_build/cluster-tests` while it runs, in files rather t
 and removed when it ends.
 
 Stage 16's closing test (`test/cluster/landscape_test.exs`) deploys two copies of `ehos-ledger`
-under names of their own into one environment, each with a domain's graph document, by the same
-released `ehosctl` and with the same needs, and compares the landscape it is shown through the
-console, the API and `ehosctl landscape`, for a reader who sees both and one who sees one. The
-console's part is read in a headless Chromium driven by Playwright, which runs the page's scripts
-and records every violation of its content security policy
-([D-130](adr/0130-the-cluster-tests-load-a-console-page-in-a-headless-chromium-driven-by-playwright-to-show-it-raises-no-content-security-policy-violation.md)).
-The first run installs the Playwright `tools/playwright` pins, and its Chromium's headless shell,
-into `_build` with Node.js at the version in `.tool-versions`, which needs the network once. One of
-its deployments waits out its progress deadline, so it takes several minutes more than the others.
+under names of their own, `orders` and `dispatch`, into the environment `landscape`, each with a
+domain's graph document, by the same released `ehosctl` and with the same needs, and compares the
+landscape EHOS's API and `ehosctl landscape` show a reader who sees both and one who sees one. The
+environment and the two applications are kept and deployed again by the next run. One of its
+deployments waits out its progress deadline, so it takes several minutes. The console's page of
+the landscape, and that it raises no violation of the content security policy, are checked by hand
+in a browser.
 
 CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
 `main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).

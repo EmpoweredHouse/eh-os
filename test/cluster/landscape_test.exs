@@ -2,8 +2,8 @@ defmodule Ehos.Cluster.LandscapeTest do
   # Stage 16's closing test (TESTING.md, "What closes each stage"; docs/plans/
   # stage-16-the-landscape-of-applications.md, step 8; #820): two applications deployed into one
   # environment with their domains' graph documents, by the released `ehosctl`, as a team's
-  # pipeline deploys, are drawn as one landscape, the same in the console, through the API and with
-  # `ehosctl landscape` (D-123, P-4):
+  # pipeline deploys, are taken, kept and joined into one landscape, the same through the API and
+  # with `ehosctl landscape` (D-123, P-4):
   #
   # 1. one publishes a name the other subscribes to, and the landscape draws both boxes and the
   #    arrow between them;
@@ -14,9 +14,10 @@ defmodule Ehos.Cluster.LandscapeTest do
   # 4. a deployment carrying a document of a later version of the format is kept, and its
   #    application is named beside the picture with that version;
   # 5. while a later deployment of the subscriber rolls out, and after it fails, the landscape
-  #    draws the earlier one's documents;
-  # 6. the landscape page raises no violation of the console's content security policy, in a real
-  #    browser that runs its scripts and the graph's code it imports (D-130).
+  #    draws the earlier one's documents.
+  #
+  # The console's page, which draws the same landscape once its socket connects, and its content
+  # security policy are checked by hand in a browser (TESTING.md; D-130, rejected).
   #
   # Both applications are copies of ehos-ledger's image under names of their own, as
   # rollout_test.exs runs it: the image reads only what it is given (D-56). Their documents are
@@ -30,15 +31,13 @@ defmodule Ehos.Cluster.LandscapeTest do
   #
   # What it needs, as test/cluster/ehosctl_test.exs does (Ehos.Ehosctl): EHOSCTL_RELEASE_TOKEN or
   # EHOSCTL_TEST_BINARY, ehos.localhost resolving to 127.0.0.1, and the pull credential
-  # ehos-ledger's image needs. The browser and Playwright are installed into _build on the first
-  # run (Ehos.HeadlessBrowser), which needs Node.js and the network once.
+  # ehos-ledger's image needs.
   #
   # Not async: three deployments roll out, and one waits out its progress deadline. Nothing it
   # prints holds a credential or a password: a failure message reaches CI's log.
   use Ehos.ClusterCase, async: false
 
   import Ehos.Ehosctl
-  import Ehos.HeadlessBrowser
 
   alias Ehos.AuthorityFixtures
   alias Ehos.Dev.Cluster
@@ -152,13 +151,6 @@ defmodule Ehos.Cluster.LandscapeTest do
       reader: credential!(people["reader"])
     }
 
-    browser = start!()
-
-    pages = %{
-      deployer: sign_in!(browser, people["deployer"]),
-      reader: sign_in!(browser, people["reader"])
-    }
-
     shown = fn ->
       for who <- [:deployer, :reader], into: %{} do
         {who,
@@ -169,8 +161,7 @@ defmodule Ehos.Cluster.LandscapeTest do
                "landscape",
                "--env",
                environment
-             ]),
-           console: console_landscape!(pages[who], environment)
+             ])
          }}
       end
     end
@@ -236,7 +227,6 @@ defmodule Ehos.Cluster.LandscapeTest do
       subscriber: subscriber,
       wire: wire,
       environment: environment,
-      pages: pages,
       both: both,
       refusal: %{
         api: api_refusal,
@@ -265,29 +255,14 @@ defmodule Ehos.Cluster.LandscapeTest do
 
     assert shown.api["beside"]["no_documents"] == []
     assert shown.api["beside"]["no_active_deployment"] == []
-
-    # The console draws the same.
-    assert Enum.sort(shown.console.drawn) == Enum.sort([publisher, subscriber])
-    assert "publication:#{wire}" in shown.console.publications
-    assert {"publication:#{wire}", :subscribed_by} in shown.console.relations
-    assert {"publication:#{wire}", :publishes} in shown.console.relations
   end
 
   @tag evidence: "P-4"
-  test "the console, the API and ehosctl show each reader the same landscape",
+  test "the API and ehosctl show each reader the same landscape",
        %{both: both} do
     for {who, shown} <- both do
       assert shown.ehosctl == shown.api,
              "ehosctl landscape --json differs from the API for the #{who}"
-
-      picture = picture(shown.api["landscape"])
-
-      assert Enum.sort(shown.console.drawn) == Enum.sort(picture.applications),
-             "the console draws other applications than the API names for the #{who}"
-
-      assert Enum.sort(shown.console.publications) ==
-               picture.wires |> Map.keys() |> Enum.map(&"publication:#{&1}") |> Enum.sort(),
-             "the console draws other names than the API's for the #{who}"
     end
   end
 
@@ -306,10 +281,6 @@ defmodule Ehos.Cluster.LandscapeTest do
           shown.api["landscape"]["nodes"]["domain"] ++ shown.api["landscape"]["nodes"]["contract"] do
       refute Jason.encode!(node) =~ publisher, "the reader is shown #{publisher} in #{node["id"]}"
     end
-
-    assert shown.console.drawn == [subscriber]
-    assert "publication:#{wire}" in shown.console.publications
-    refute shown.console.beside =~ publisher
   end
 
   @tag evidence: "FM-21"
@@ -378,20 +349,6 @@ defmodule Ehos.Cluster.LandscapeTest do
              }
 
       refute Map.keys(picture.wires) |> Enum.any?(&String.starts_with?(&1, "nobody."))
-    end
-  end
-
-  @tag evidence: "D-130"
-  test "the landscape page raises no violation of the console's content security policy",
-       %{pages: pages, both: both} do
-    for {who, page} <- pages do
-      assert both[who].console.violations == [],
-             "the #{who}'s landscape raised #{inspect(both[who].console.violations)}"
-
-      # The recorder runs on that page: an inline script, which the policy refuses, is recorded,
-      # and does not run.
-      assert {[%{"directive" => "script-src-elem", "blocked" => "inline"}], false} =
-               refused_inline!(page)
     end
   end
 
@@ -499,41 +456,6 @@ defmodule Ehos.Cluster.LandscapeTest do
       {:error, error} ->
         flunk("the landscape's route did not answer: #{Exception.message(error)}")
     end
-  end
-
-  # What the console's page draws once its socket is connected and the graph's code has drawn.
-  defp console_landscape!(page, environment) do
-    path = "/environments/#{environment}/landscape"
-    assert visit!(page, path) == path
-    await!(page, "#landscape-canvas .ehg-card", "the landscape's canvas")
-
-    # Both ends of each relation in one read, so a redraw between two reads cannot pair them wrong.
-    pairs =
-      evaluate!(page, """
-      Array.from(document.querySelectorAll("#landscape-canvas .ehg-relation"),
-        (e) => [e.getAttribute("data-from"), e.getAttribute("data-to")])
-      """)
-
-    relations =
-      for [from, to] <- pairs do
-        if String.starts_with?(from, "publication:"),
-          do: {from, :subscribed_by},
-          else: {to, :publishes}
-      end
-
-    %{
-      drawn:
-        page
-        |> attributes!("#landscape-drawn a[id^='landscape-application-']", "id")
-        |> Enum.map(&String.replace_prefix(&1, "landscape-application-", "")),
-      publications:
-        page
-        |> attributes!("#landscape-canvas .ehg-card[data-kind='publication']", "data-ehg-node")
-        |> Enum.uniq(),
-      relations: relations,
-      beside: page |> texts!("#landscape-beside") |> Enum.join("\n"),
-      violations: violations!(page)
-    }
   end
 
   defp deploy_over_api!(token, environment, manifest, documents) do

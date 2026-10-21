@@ -83,7 +83,6 @@ defmodule Ehos.MixProject do
         Ehos.ExitingHTTPProvider,
         Ehos.FakeKubernetes,
         Ehos.FirstDeployment,
-        Ehos.HeadlessBrowser,
         Ehos.Unboxed,
         EhosWeb.ConnCase
       ]
@@ -130,8 +129,6 @@ defmodule Ehos.MixProject do
       {:phoenix_live_view, "~> 1.1.0"},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:mox, "~> 1.2", only: :test},
-      # D-130: the cluster tests drive a headless Chromium through Playwright.
-      {:playwright_ex, "~> 0.15.0", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false},

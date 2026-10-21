@@ -23,10 +23,10 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 9 · Close the stage | ☐ | |
 
 **Current:** step 8 (#820) is under way. Its closing test (`test/cluster/landscape_test.exs`)
-passed all seven of its cases on a fresh local cluster on 21 October 2026, the console's part in a
-headless Chromium driven by Playwright
-([D-130](../adr/0130-the-cluster-tests-load-a-console-page-in-a-headless-chromium-driven-by-playwright-to-show-it-raises-no-content-security-policy-violation.md)).
-Its pull request waits for the Cluster job.
+passed on a fresh local cluster on 21 October 2026, through the API and `ehosctl`; the console's
+page and its content security policy are checked by hand, the browser test of
+[D-130](../adr/0130-the-cluster-tests-load-a-console-page-in-a-headless-chromium-driven-by-playwright-to-show-it-raises-no-content-security-policy-violation.md)
+having been rejected. Its pull request waits for the Cluster job.
 
 **Next:**
 
