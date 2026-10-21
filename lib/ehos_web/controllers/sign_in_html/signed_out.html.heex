@@ -1,4 +1,5 @@
-<Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+<%!-- #830: a page of sign-in, bare whoever is signed in. --%>
+<Layouts.app flash={@flash} log_in={false}>
   <%!-- Leaves by itself after the confirmation's form: see SignInController.sign_out_from_form/2. --%>
   <meta :if={@return_to} http-equiv="refresh" content={"0;url=" <> @return_to} />
   <section id="signed-out" class="flex max-w-[64ch] flex-col gap-3">

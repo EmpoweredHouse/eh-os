@@ -127,6 +127,81 @@ defmodule EhosWeb.PersonSessionControllerTest do
   end
 
   describe "DELETE /people/log-out" do
+    # #830: "Sign in as someone else" on a refused sign-in begins its request again for whoever
+    # signs in next, on EHOS's own log-in page, as the authorization endpoint would keep it.
+    test "begins a refused request again for whoever signs in next", %{conn: conn, person: person} do
+      serve_ledger()
+      request = "client_id=ledger%2Fproduction&prompt=login&max_age=0&state=s"
+
+      out =
+        conn
+        |> log_in_person(person)
+        |> delete(~p"/people/log-out?#{%{continue: "sign-in", request: request}}")
+
+      assert redirected_to(out) == ~p"/people/log-in"
+      refute get_session(out, :person_token)
+
+      assert get_session(out, :person_return_to) ==
+               "/oauth/authorize/continue?client_id=ledger%2Fproduction&state=s"
+
+      assert %{"client_id" => "ledger/production", "why" => "required", "at" => _} =
+               get_session(out, :sign_in)
+    end
+
+    test "begins a refused request again when the session ended meanwhile", %{conn: conn} do
+      serve_ledger()
+      request = "client_id=ledger%2Fproduction&state=s"
+
+      out =
+        conn
+        |> init_test_session(%{})
+        |> delete(~p"/people/log-out?#{%{continue: "sign-in", request: request}}")
+
+      assert redirected_to(out) == ~p"/people/log-in"
+      assert get_session(out, :person_return_to) == "/oauth/authorize/continue?" <> request
+    end
+
+    test "logs out as always for a request it would not keep", %{conn: conn, person: person} do
+      serve_ledger()
+
+      for request <- [
+            "state=s",
+            "client_id=someone%27s+words",
+            "client_id=ledger%2Fproduction&state=a&state=b",
+            "client_id=ledger%2Fproduction&state=" <> String.duplicate("s", 2_000),
+            "client_id=ledger%2Fproduction&state=%0D%0Aa"
+          ] do
+        out =
+          conn
+          |> log_in_person(person)
+          |> delete(~p"/people/log-out?#{%{continue: "sign-in", request: request}}")
+
+        if String.contains?(request, "%0D") do
+          # Kept, re-encoded: the line break never reaches a header.
+          assert get_session(out, :person_return_to) =~ "state=%0D%0Aa"
+        else
+          assert redirected_to(out) == ~p"/"
+          refute get_session(out, :person_return_to)
+        end
+      end
+    end
+
+    defp serve_ledger do
+      client = %Ehos.SignIn.Client{
+        client_id: "ledger/production",
+        redirect_uri: "https://ledger.production.ehos.test/auth/ehos/callback",
+        post_logout_redirect_uri: "https://ledger.production.ehos.test/",
+        jwks: %{"keys" => []},
+        own: "ledger/production",
+        resources: %{}
+      }
+
+      Mox.stub(Ehos.SignIn.ClientsMock, :fetch, fn
+        "ledger/production" -> {:ok, client}
+        _other -> :error
+      end)
+    end
+
     test "logs the person out", %{conn: conn, person: person} do
       conn = conn |> log_in_person(person) |> delete(~p"/people/log-out")
       assert redirected_to(conn) == ~p"/"

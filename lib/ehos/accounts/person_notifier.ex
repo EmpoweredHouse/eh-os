@@ -71,8 +71,11 @@ defmodule Ehos.Accounts.PersonNotifier do
 
     invited =
       case inviter do
-        %Person{} -> "#{who(inviter)} invited you to #{installation}, an installation of EHOS."
-        nil -> "You are invited to #{installation}, an installation of EHOS."
+        %Person{} ->
+          "#{Person.display_name(inviter)} invited you to #{installation}, an installation of EHOS."
+
+        nil ->
+          "You are invited to #{installation}, an installation of EHOS."
       end
 
     Map.merge(base, %{
@@ -155,9 +158,4 @@ defmodule Ehos.Accounts.PersonNotifier do
     "This link works once, within #{minutes} minutes. Do not forward it: " <>
       "whoever opens it signs in as you."
   end
-
-  defp who(%Person{name: name, email: email}) when is_binary(name) and name != "",
-    do: "#{name} (#{email})"
-
-  defp who(%Person{email: email}), do: email
 end

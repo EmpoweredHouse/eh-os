@@ -1,14 +1,37 @@
-<Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+<%!-- #830: a page of sign-in, bare whoever is signed in: whoever is refused came to use an
+application, not the console. --%>
+<Layouts.app flash={@flash} log_in={false}>
   <section id="sign-in-refused" data-refusal={@refusal} class="flex max-w-[64ch] flex-col gap-3">
     <%= case @refusal do %>
       <% :no_role -> %>
         <.header>
-          You cannot sign in to this application
+          You have no access to {@application || "this application"}
           <:subtitle>Nothing was sent back to it.</:subtitle>
         </.header>
         <p class="text-[15px] leading-relaxed text-fg-secondary">
-          No role bound to you there grants anything. An administrator can bind you one on
-          the bindings page; then sign in to the application again.
+          You are signed in as {@person.email}.
+          <%= if @granted_by do %>
+            <span id="sign-in-refused-granter">
+              {Ehos.Accounts.Person.display_name(@granted_by)} gave you access to it before:
+              ask them, or whoever manages access to it, to give it to you again.
+            </span>
+          <% else %>
+            Ask whoever manages access to it to give it to you.
+          <% end %>
+          Then sign in to it again.
+        </p>
+        <p class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          <.link :if={@address} id="back-to-application" href={@address} class="underline">
+            Back to {@application}
+          </.link>
+          <.link
+            id="sign-in-as-someone-else"
+            href={~p"/people/log-out?#{%{continue: "sign-in", request: @again}}"}
+            method="delete"
+            class="underline"
+          >
+            Sign in as someone else
+          </.link>
         </p>
       <% :unknown_client -> %>
         <.header>

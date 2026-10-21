@@ -200,8 +200,11 @@ defmodule EhosWeb.SignIn.EndSessionTest do
 
       assert redirected_to(browser, 302) == ~p"/oauth/end_session/done"
 
-      assert browser |> get(~p"/oauth/end_session/done") |> html_response(200) =~
-               ~s(id="signed-out")
+      done = browser |> get(~p"/oauth/end_session/done") |> html_response(200)
+      assert done =~ ~s(id="signed-out")
+      # #830: the page an application's person ends on leads nowhere else.
+      refute done =~ ~s(id="sidebar")
+      refute done =~ ~s(id="log-in")
 
       refute alive?(ledger)
     end
@@ -335,6 +338,29 @@ defmodule EhosWeb.SignIn.EndSessionTest do
 
       assert html_response(page, 200) =~ ~s(id="sign-out-confirm-form")
       assert alive?(ledger)
+    end
+
+    # #830: an application's person may meet the confirmation: it is bare, and leads back.
+    test "asks on a bare page naming the application, with a way back to it", context do
+      {client, _key} = context.ledger
+      {browser, _ledger, _pages} = both(context)
+      {_elsewhere, theirs, _} = both(context)
+
+      page =
+        browser
+        |> end_session(%{"id_token_hint" => theirs["id_token"]})
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      [name, environment] = String.split(client.client_id, "/")
+
+      assert page |> LazyHTML.query("#sign-out-confirm") |> LazyHTML.text() =~
+               "A request to sign you out names #{name} in #{environment}."
+
+      assert page |> LazyHTML.query("#sidebar") |> Enum.empty?()
+
+      assert page |> LazyHTML.query("#sign-out-back") |> LazyHTML.attribute("href") ==
+               [client.post_logout_redirect_uri]
     end
 
     test "with an ID token of the same person from another browser's session, asks too",
