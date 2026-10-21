@@ -112,6 +112,20 @@ defmodule Ehos.Cluster.AddressesAccessTest do
     assert create_as(@cert_manager, @addresses, certificate("production"), dir) == :allowed
   end
 
+  # A namespaceSelector skips no cluster-scoped object but a namespace: matched, cainjector's
+  # write of an authority into a webhook's configuration would be refused, and with it every
+  # webhook cert-manager and CloudNativePG serve, once their certificates renew.
+  test "a service account's write to a cluster-scoped object is not the policy's" do
+    assert as("system:serviceaccount:cert-manager:cert-manager-cainjector", [
+             "label",
+             "validatingwebhookconfiguration",
+             "cert-manager-webhook",
+             "cluster-test=probe",
+             "--overwrite",
+             "--dry-run=server"
+           ]) == :allowed
+  end
+
   # The operator may delete namespaces, the ones it made.
   test "the operator deletes neither namespace" do
     for namespace <- [@addresses, @ingress] do

@@ -75,6 +75,7 @@ tests:
       - equal:
           path: spec.matchConstraints.namespaceSelector.matchExpressions[0].values
           value: ["ehos-addresses", "ehos-ingress"]
+      # A namespaceSelector skips no cluster-scoped object but a namespace: those are out by scope.
       - equal:
           path: spec.matchConstraints.resourceRules
           value:
@@ -82,6 +83,12 @@ tests:
               apiVersions: ["*"]
               resources: ["*/*"]
               operations: ["CREATE", "UPDATE", "DELETE"]
+              scope: Namespaced
+            - apiGroups: [""]
+              apiVersions: ["v1"]
+              resources: ["namespaces", "namespaces/*"]
+              operations: ["CREATE", "UPDATE", "DELETE"]
+              scope: Cluster
       - matchRegex:
           path: spec.matchConditions[0].expression
           pattern: "!request.userInfo.username.startsWith\\('system:serviceaccount:kube-system:'\\)"

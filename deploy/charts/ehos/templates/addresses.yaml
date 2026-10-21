@@ -76,7 +76,8 @@ subjects:
 # controller their certificates and the certificates' Secrets; the ingress controller its Ingresses'
 # status; Kubernetes' own controllers, which run in kube-system, what they keep; and anyone its
 # events. People, the installation's administrator among them, through the installer and Helm, are
-# not bound here. The namespaces themselves are matched too, so none of those accounts relabels or
+# not bound here. An ACME issuer, whose orders, challenges and solvers cert-manager would make here,
+# is not supported: the installation issues from its own authority (D-117). The namespaces themselves are matched too, so none of those accounts relabels or
 # deletes one.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -93,12 +94,21 @@ spec:
         - key: kubernetes.io/metadata.name
           operator: In
           values: [{{ $addresses | quote }}, {{ $controller | quote }}]
+    # Every resource and subresource in the two namespaces, and the two namespaces themselves. A
+    # namespaceSelector skips no other cluster-scoped object, so those are left out by scope: matched,
+    # every service account's write to one, cainjector's to a webhook's configuration among them,
+    # would be refused.
     resourceRules:
       - apiGroups: ["*"]
         apiVersions: ["*"]
-        # Every resource and every subresource.
         resources: ["*/*"]
         operations: ["CREATE", "UPDATE", "DELETE"]
+        scope: Namespaced
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["namespaces", "namespaces/*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        scope: Cluster
   matchConditions:
     - name: a-service-account-outside-kube-system
       expression: >-
@@ -116,7 +126,7 @@ spec:
          request.resource.group in ['', 'events.k8s.io']) ||
         (variables.addresses &&
          variables.user == {{ printf "system:serviceaccount:%s:%s" $namespace $operator | squote }} &&
-         request.subResource == '' &&
+         request.?subResource.orValue('') == '' &&
          ((request.resource.group == '' && request.resource.resource == 'services') ||
           (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses'))) ||
         (variables.addresses &&
@@ -127,7 +137,7 @@ spec:
         (variables.addresses &&
          variables.user == {{ printf "system:serviceaccount:%s:traefik" $controller | squote }} &&
          request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses' &&
-         request.subResource == 'status')
+         request.?subResource.orValue('') == 'status')
       message: >-
         In {{ $addresses }} and {{ $controller }}, a service account writes only as listed: EHOS's
         operator the addresses' Services and Ingresses, cert-manager their certificates and the

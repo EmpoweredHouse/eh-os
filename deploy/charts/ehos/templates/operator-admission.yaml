@@ -140,7 +140,7 @@ spec:
     - expression: >-
         request.resource.resource != 'services' ||
         request.operation == 'DELETE' ||
-        request.subResource != '' ||
+        request.?subResource.orValue('') != '' ||
         (request.namespace != {{ $addresses | squote }} &&
          object.spec.?type.orValue('ClusterIP') == 'ClusterIP' &&
          object.spec.?externalIPs.orValue([]).size() == 0) ||
@@ -163,7 +163,7 @@ spec:
     - expression: >-
         request.resource.resource != 'ingresses' ||
         request.operation == 'DELETE' ||
-        request.subResource != '' ||
+        request.?subResource.orValue('') != '' ||
         (request.namespace == {{ $addresses | squote }} &&
          variables.hostLabel != '' && variables.environment != '' &&
          !has(object.spec.defaultBackend) &&
@@ -186,7 +186,7 @@ spec:
     - expression: >-
         request.resource.resource != 'ingresses' ||
         request.operation == 'DELETE' ||
-        request.subResource != '' ||
+        request.?subResource.orValue('') != '' ||
         (!has(object.spec.ingressClassName) &&
          object.metadata.?annotations.orValue({}) == {{ $addressAnnotations | toJson }})
       message: >-
