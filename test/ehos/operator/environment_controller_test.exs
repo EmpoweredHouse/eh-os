@@ -562,6 +562,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       KubeMock
       |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
+      |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
       |> expect(:list, fn _conn, _api, "Ingress", "ehos-addresses", ^left ->
         {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
       end)
@@ -601,6 +602,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       |> expect(:list, 2, fn _conn, _api, _kind, "ehos-addresses", _labels -> {:ok, []} end)
       |> expect(:delete, fn _conn, _api, _kind, _ns, _name -> {:error, {:forbidden, "no"}} end)
       |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
+      |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
       |> expect(:list, 2, fn _conn, _api, _kind, "ehos-addresses", _labels -> {:ok, []} end)
       |> expect(:put_finalizers, fn _conn, _object, [] -> {:error, :conflict} end)
 

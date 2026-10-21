@@ -110,6 +110,13 @@ defmodule Ehos.Cluster.AddressesAccessTest do
     end
   end
 
+  # CloudNativePG may run commands in any pod (pods/exec); in Traefik's, it would hold Traefik's
+  # token and could stop what every request goes through.
+  test "CloudNativePG's service account runs no command in Traefik's pod" do
+    assert as(@cloudnative_pg, ["-n", @ingress, "exec", "deploy/traefik", "--", "true"]) ==
+             {:denied, @writers}
+  end
+
   test "cert-manager issues an address's certificate there, for the environment its label names",
        %{
          tmp_dir: dir

@@ -82,7 +82,7 @@ tests:
             - apiGroups: ["*"]
               apiVersions: ["*"]
               resources: ["*/*"]
-              operations: ["CREATE", "UPDATE", "DELETE"]
+              operations: ["CREATE", "UPDATE", "DELETE", "CONNECT"]
               scope: Namespaced
             - apiGroups: [""]
               apiVersions: ["v1"]

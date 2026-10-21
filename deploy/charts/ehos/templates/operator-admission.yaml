@@ -93,7 +93,7 @@ spec:
     - expression: >-
         request.namespace != {{ $namespace | squote }} ||
         request.resource.group != 'ehos.empowered.house' ||
-        request.subResource == 'status' ||
+        request.?subResource.orValue('') == 'status' ||
         (request.operation == 'UPDATE' &&
          object.?spec.orValue({}) == oldObject.?spec.orValue({}) &&
          variables.newLabels == variables.oldLabels &&

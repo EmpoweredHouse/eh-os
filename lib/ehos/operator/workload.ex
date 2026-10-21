@@ -1010,7 +1010,8 @@ defmodule Ehos.Operator.Workload do
   @doc """
   The name of an address in `ehos-addresses`: from the uid of its environment's namespace and its
   host's first label, so an environment made again under an old name names its addresses afresh,
-  and two entries with the same host share one, as `names_free` in the controller refuses.
+  and two entries with the same host share one: the controller refuses the second by its Service,
+  whose name is that host label, and the chart's policy by the address's labels, which never change.
 
       iex> Ehos.Operator.Workload.address_name("6c1f0e3a-0000-4000-8000-000000000000", "ledger")
       "ehos-address-6ae0b18ec02f42393f07"

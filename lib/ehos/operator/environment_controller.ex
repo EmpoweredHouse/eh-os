@@ -264,10 +264,11 @@ defmodule Ehos.Operator.EnvironmentController do
     namespace = Environment.namespace_name(name)
 
     case Kube.impl().get(conn, "v1", "Namespace", nil, namespace) do
-      # Deleted without it, its addresses are still found by its name: none of another environment
-      # of that name can be there yet, while this one is being let go.
+      # Deleted without it, its addresses are still found by its name, once no deployment of it is
+      # left to write one: none of another environment of that name can be there yet, while this
+      # one is being let go.
       {:error, :not_found} ->
-        with :ok <- addresses_removed(axn, name, nil), do: release(axn)
+        gone(axn, name)
 
       {:ok, existing} ->
         cond do
@@ -317,6 +318,12 @@ defmodule Ehos.Operator.EnvironmentController do
         Logger.warning("Environment #{name}: cannot list its deployments: #{describe(reason)}")
         true
     end
+  end
+
+  defp gone(axn, name) do
+    if deployments_left?(axn.conn, name),
+      do: axn,
+      else: with(:ok <- addresses_removed(axn, name, nil), do: release(axn))
   end
 
   defp torn_down(axn, name, existing) do

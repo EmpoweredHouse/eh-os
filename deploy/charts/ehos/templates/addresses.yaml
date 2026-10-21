@@ -102,7 +102,8 @@ spec:
       - apiGroups: ["*"]
         apiVersions: ["*"]
         resources: ["*/*"]
-        operations: ["CREATE", "UPDATE", "DELETE"]
+        # CONNECT too: an exec, an attach or a port forward into Traefik's pod is a write as well.
+        operations: ["CREATE", "UPDATE", "DELETE", "CONNECT"]
         scope: Namespaced
       - apiGroups: [""]
         apiVersions: ["v1"]
