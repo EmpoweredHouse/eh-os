@@ -15,13 +15,13 @@ with the security follow-ups it belongs to.
 | 1 · The governance plane ends the console's TLS itself | ☑ merged 2026-10-20 | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [#724](https://github.com/EmpoweredHouse/eh-os/pull/724); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325, EmpoweredHouse/ehos-tools#333, EmpoweredHouse/ehos-tools#336, EmpoweredHouse/ehos-tools#340 (`ehos_platform` 0.5.3) |
 | 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☑ merged 2026-10-21 | [#762](https://github.com/EmpoweredHouse/eh-os/issues/762); [#783](https://github.com/EmpoweredHouse/eh-os/pull/783); EmpoweredHouse/ehos-tools#358, EmpoweredHouse/ehos-tools#359 (`ehos_platform` 0.6.0) |
 | 2b · Servers made and switched without k3s's Traefik | ☑ merged 2026-10-21 | [#823](https://github.com/EmpoweredHouse/eh-os/issues/823); [#825](https://github.com/EmpoweredHouse/eh-os/pull/825) (EHOS 0.15.0); EmpoweredHouse/ehos-tools#378, EmpoweredHouse/ehos-tools#379, EmpoweredHouse/ehos-tools#380 (`ehosctl` 0.20.0, `ehos_platform` 0.7.0) |
-| 3 · Applications' addresses in `ehos-addresses` | ☐ | — |
+| 3 · Applications' addresses in `ehos-addresses` | ☐ issue opened, not started | [#828](https://github.com/EmpoweredHouse/eh-os/issues/828) |
 | 4 · Traefik reads only its two namespaces | ☐ | — |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
 **Current:** step 2b is merged and released: EHOS 0.15.0 makes servers without k3s's Traefik,
 and `ehosctl` 0.20.0 switches one made before with `--switch-traefik`; the pilot installation is
-switched. Next is step 3, which is tightened here and gets its issue before it starts.
+switched. Next is step 3, tightened below, with its issue [#828](https://github.com/EmpoweredHouse/eh-os/issues/828).
 
 ## Context
 
@@ -111,19 +111,57 @@ from step 5 what a server needs.
 
 ### 3 · Applications' addresses in `ehos-addresses`
 
-eh-os, with ehos-tools' local authority policy.
+eh-os mostly; ehos-tools first, for Traefik's values and the authority's policy. Today the operator
+writes each public entry's Ingress, and cert-manager its certificate, in the environment's
+namespace `ehos-env-<environment>`; the console is the `IngressRouteTCP` in `ehos-system`, which
+this step leaves where it is (step 4 moves it). Traefik still reads every namespace, so both places
+are served while an address moves.
 
-- The operator writes each public address in `ehos-addresses`: an Ingress classed by Traefik's
-  annotation, and an `ExternalName` Service naming the address's own Service in its environment;
-  named and labelled after the rows they stand for, never reused; removed when the environment is
-  taken down (D-100).
-- cert-manager issues the address's certificate there. The admission policies that tie a host and
-  a certificate to an environment do it by the objects' labels, checked as a DNS label, and the
-  operator's `ExternalName` to the address's own Service; who may write `ehos-addresses` and
-  `ehos-ingress` is held by policy.
-- Traefik's Ingress provider admits `ExternalName` Services.
-- Done when `ingress_test.exs`, `workload_test.exs` and `teardown_test.exs` pass with the
-  addresses moved, and the policies' refusals are tested.
+- **ehos-tools, released first** as `ehos_platform` 0.8.0 and `ehosctl` 0.21.0:
+  `allowExternalNameServices` on Traefik's Ingress provider; and the authority's policy
+  (`priv/manifests/local-ca.yaml`) admits a certificate in `ehos-addresses` whose names are each
+  `<label>.<environment>.<domain>`, the environment read from the Certificate's
+  `ehos.empowered.house/environment` label (cert-manager copies an Ingress's labels to the
+  Certificate it makes for it) and checked as a DNS label. It still admits an environment's own
+  namespace, so a release from before this step keeps its certificates; step 4 drops that.
+- **The chart** makes `ehos-addresses`, labelled restricted and with no environment label, and gives
+  the operator a Role there: Ingresses and Services written, Certificates read.
+- **The operator** writes, for each public entry, an `ExternalName` Service naming
+  `<entry's Service>.ehos-env-<environment>.svc.cluster.local` and an Ingress to it, of one name,
+  in `ehos-addresses`. The name comes from the `EhosEnvironment`'s uid and the entry, so it never
+  comes back for an environment made again under an old name. Both carry the managed-by,
+  environment, application and environment-uid labels and the host's first label, set when made
+  and never changed. The Ingress is classed by Traefik's `kubernetes.io/ingress.class` annotation,
+  not `spec.ingressClassName`, which step 4's namespaced Traefik would ignore; it keeps the
+  installation's other annotations (issuer, `websecure`, HSTS).
+- **Moving an address**: the operator removes the entry's old Ingress and its certificate's Secret
+  from the environment's namespace only once the new Certificate is Ready. So an upgrade serves
+  every address throughout, and on a server whose `ehosctl` predates the policy, the new
+  certificate is refused, the old address stays, and the deployment's status says why.
+- **Removal**: a deployment's removal and an entry dropped from its spec remove the address from
+  `ehos-addresses`; taking an environment down (D-100) removes every address carrying its uid
+  before its namespace goes. The certificate's Secret goes with it: by cert-manager's
+  `enableCertificateOwnerRef`, or a delete-only right of the operator's; which one is decided on
+  the issue.
+- **The policies** (`operator-admission.yaml`): an Ingress in `ehos-addresses` names one host,
+  `<host label>.<environment label>.<domain>`, both labels DNS labels, and a backend Service of its
+  own name; an `ExternalName` Service names `<host label>.ehos-env-<environment label>.svc.cluster.local`,
+  and none is admitted anywhere else; neither changes its labels. A service account writes in
+  `ehos-addresses` and `ehos-ingress` only as listed: the operator its Ingresses and Services in
+  `ehos-addresses`; cert-manager its Certificates, CertificateRequests and their Secrets there;
+  Traefik its Ingresses' status; Kubernetes' own controllers. People, through the installer and
+  `helm`, are not limited.
+- The architecture's pages that say where an address is (`reachability.md`, `certificates.md`,
+  `operator-and-cluster-objects.md`) and a changelog line naming the `ehosctl` it needs follow in the
+  same pull request; step 5 keeps the rest of the pages.
+- Done when CI's Cluster job passes `ingress_test.exs`, `workload_test.exs` and `teardown_test.exs`
+  with every address in `ehos-addresses` and none left in an environment's namespace; a cluster
+  test has the policies refuse each case above, cert-manager's and CloudNativePG's service
+  accounts among the writers; and `upgrade_test.exs` moves an address from the newest release with
+  its certificate. On a real server: a throwaway one made with EHOS 0.15.0 and an application
+  deployed, upgraded by the new `ehosctl` to the release that carries this step, its address
+  served from `ehos-addresses` with no failed probe; the pilot installation after, in a window the
+  user picks.
 
 ### 4 · Traefik reads only its two namespaces
 
@@ -132,6 +170,8 @@ ehos-tools and eh-os.
 - Traefik's chart with `rbac.namespaced`, its Ingress provider watching `ehos-ingress` and
   `ehos-addresses`, its CRD provider `ehos-ingress` alone; the console's route, the HSTS and
   redirect middlewares move to `ehos-ingress`.
+- The authority's policy stops admitting a certificate in an environment's namespace, where step 3
+  left none.
 - A network rule lets Traefik reach only DNS, the API server, the environments' exposed ports and
   the governance plane's TLS port.
 - Done when `controller_access_test.exs`, as D-117's Confirmation describes, asks the API server as
