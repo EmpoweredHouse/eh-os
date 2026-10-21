@@ -12,15 +12,16 @@ page and its promotions and finding most of what they show unexplained.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · Every section says what it shows and what its actions do | ☑ | [#758](https://github.com/EmpoweredHouse/eh-os/issues/758); [#761](https://github.com/EmpoweredHouse/eh-os/pull/761); follow-up [#760](https://github.com/EmpoweredHouse/eh-os/issues/760) |
-| 2 · A promotion is reviewed on a page of its own | ☑ | [#764](https://github.com/EmpoweredHouse/eh-os/issues/764); [#766](https://github.com/EmpoweredHouse/eh-os/pull/766); follow-up [#765](https://github.com/EmpoweredHouse/eh-os/issues/765) |
-| 3 · An application's roles are told apart from its deployments | ☑ | [#767](https://github.com/EmpoweredHouse/eh-os/issues/767); [#770](https://github.com/EmpoweredHouse/eh-os/pull/770); follow-ups [#768](https://github.com/EmpoweredHouse/eh-os/issues/768), [#769](https://github.com/EmpoweredHouse/eh-os/issues/769) |
-| 4 · A version is named by where it came from | ☑ | [#772](https://github.com/EmpoweredHouse/eh-os/issues/772); D-129 in [#775](https://github.com/EmpoweredHouse/eh-os/pull/775); [#790](https://github.com/EmpoweredHouse/eh-os/pull/790), EmpoweredHouse/ehos-tools#365 (EmpoweredHouse/ehos-tools#362); follow-ups [#789](https://github.com/EmpoweredHouse/eh-os/issues/789), EmpoweredHouse/ehos-tools#364 |
-| 5 · The way to production is shown, and an environment's history leads somewhere | ☑ | [#802](https://github.com/EmpoweredHouse/eh-os/issues/802); [#809](https://github.com/EmpoweredHouse/eh-os/pull/809); its `ehosctl` part EmpoweredHouse/ehos-tools#366; follow-up [#805](https://github.com/EmpoweredHouse/eh-os/issues/805) |
+| 1 · Every section says what it shows and what its actions do | ☑ | [#758](https://github.com/EmpoweredHouse/eh-os/issues/758); [#761](https://github.com/EmpoweredHouse/eh-os/pull/761); follow-ups [#760](https://github.com/EmpoweredHouse/eh-os/issues/760) and [#817](https://github.com/EmpoweredHouse/eh-os/issues/817) in [#819](https://github.com/EmpoweredHouse/eh-os/pull/819) |
+| 2 · A promotion is reviewed on a page of its own | ☑ | [#764](https://github.com/EmpoweredHouse/eh-os/issues/764); [#766](https://github.com/EmpoweredHouse/eh-os/pull/766); follow-up [#765](https://github.com/EmpoweredHouse/eh-os/issues/765) in [#790](https://github.com/EmpoweredHouse/eh-os/pull/790) and [#815](https://github.com/EmpoweredHouse/eh-os/pull/815) |
+| 3 · An application's roles are told apart from its deployments | ☑ | [#767](https://github.com/EmpoweredHouse/eh-os/issues/767); [#770](https://github.com/EmpoweredHouse/eh-os/pull/770); follow-ups [#768](https://github.com/EmpoweredHouse/eh-os/issues/768) in [#814](https://github.com/EmpoweredHouse/eh-os/pull/814), [#769](https://github.com/EmpoweredHouse/eh-os/issues/769) in [#816](https://github.com/EmpoweredHouse/eh-os/pull/816) |
+| 4 · A version is named by where it came from | ☑ | [#772](https://github.com/EmpoweredHouse/eh-os/issues/772); D-129 in [#775](https://github.com/EmpoweredHouse/eh-os/pull/775); [#790](https://github.com/EmpoweredHouse/eh-os/pull/790), EmpoweredHouse/ehos-tools#365 (EmpoweredHouse/ehos-tools#362); follow-ups [#789](https://github.com/EmpoweredHouse/eh-os/issues/789) in [#816](https://github.com/EmpoweredHouse/eh-os/pull/816), EmpoweredHouse/ehos-tools#364 in EmpoweredHouse/ehos-tools#370 |
+| 5 · The way to production is shown, and an environment's history leads somewhere | ☑ | [#802](https://github.com/EmpoweredHouse/eh-os/issues/802); [#809](https://github.com/EmpoweredHouse/eh-os/pull/809); its `ehosctl` part EmpoweredHouse/ehos-tools#366; follow-up [#805](https://github.com/EmpoweredHouse/eh-os/issues/805) in [#815](https://github.com/EmpoweredHouse/eh-os/pull/815) |
 
-**Current:** all five steps are done. Left open: step 5's `ehosctl` part
-(EmpoweredHouse/ehos-tools#366), the follow-ups under the milestone, and the user's answer on step
-5's issue to whether "Before" offers to deploy an earlier image again.
+**Current:** the plan is done. All five steps and every follow-up under the milestone are closed,
+and the milestone with them (21 October 2026). The user's answer to step 5's question, whether
+"Before" offers to deploy an earlier image again, is yes but not now: it is kept as
+[#818](https://github.com/EmpoweredHouse/eh-os/issues/818), outside this plan.
 
 ## Context
 
