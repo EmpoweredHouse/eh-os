@@ -427,6 +427,18 @@ defmodule EhosWeb.ApplicationLive do
         <:item title="State">
           <.state id="in-force-state" state={@history.in_force.deployment.state} />
         </:item>
+        <%!-- D-105, #802: the promotion that brought it to production. --%>
+        <:item :if={@history.in_force.deployment.promotion} title="Promotion">
+          <.link
+            id="in-force-promotion"
+            navigate={
+              ~p"/applications/#{@application.name}/promotions/#{@history.in_force.deployment.promotion.id}"
+            }
+            class="text-accent-ink"
+          >
+            The promotion that brought it
+          </.link>
+        </:item>
         <:item title="Address">
           <span id="in-force-addresses">
             <span :if={@history.addresses == []} id="no-address">
@@ -458,7 +470,10 @@ defmodule EhosWeb.ApplicationLive do
       <p id="before-explained" class="text-sm">
         The other deployments of {@application.name} to {@environment.name}, and those refused
         before they ran, newest first, the latest {Deployments.history_limit()} of each, with how
-        each ended or where it stands: superseded by a later one, failed, or refused.
+        each ended or where it stands: superseded by a later one, failed, or refused. Each says
+        which deployment came next and what that one changed: the image, the manifest, or only
+        the versions of secrets, as setting a secret's value rolls them; and in production, the
+        promotion that brought it.
       </p>
 
       <.table id="past-deployments" rows={@streams.past}>
@@ -483,6 +498,24 @@ defmodule EhosWeb.ApplicationLive do
             <span :if={past.deployment.failure} id={"#{id}-failure"} class="mt-1 block break-words">
               {past.deployment.failure}
             </span>
+            <%!-- #802: what came next, and what it changed. --%>
+            <span :if={past.next} id={"#{id}-next"} class="mt-1 block">
+              {followed(past)}
+              <a
+                href={"#" <> next_anchor(past.next, @history.in_force)}
+                class="text-accent-ink"
+              >{next_name(past.next, @history.in_force)}</a>{next_rest(past.next)}
+            </span>
+            <.link
+              :if={past.deployment.promotion}
+              id={"#{id}-promotion"}
+              navigate={
+                ~p"/applications/#{@application.name}/promotions/#{past.deployment.promotion.id}"
+              }
+              class="mt-1 block text-accent-ink"
+            >
+              The promotion that brought it
+            </.link>
           <% end %>
         </:col>
         <:col :let={{_id, past}} label="By">{past.by}</:col>
@@ -1222,6 +1255,31 @@ defmodule EhosWeb.ApplicationLive do
 
   defp secret_refusal(:secrets_unavailable, _name, _application, _environment),
     do: "The secret store did not answer, so nothing was set. Try again."
+
+  # #802: a deployment another took the place of was replaced by it; one that failed, or was
+  # withdrawn, was only followed.
+  defp followed(%{deployment: %{state: :superseded}}), do: "Replaced by"
+  defp followed(_past), do: "Followed by"
+
+  defp next_anchor(%{id: id}, %{deployment: %{id: id}}), do: "deployments"
+  defp next_anchor(%{id: id}, _in_force), do: "deployment-#{id}"
+
+  defp next_name(%{id: id}, %{deployment: %{id: id}}), do: "the deployment in force"
+  defp next_name(%{id: id}, _in_force), do: "deployment #{String.slice(id, 0, 8)}"
+
+  defp next_rest(next), do: ", on #{at(next.at)}, with #{changed(next.changes)}."
+
+  defp changed([]), do: "the same image, manifest and secrets"
+
+  defp changed(changes) do
+    Enum.map_join(changes, ", ", fn
+      :image -> "a new image"
+      :manifest -> "a new manifest"
+      {:secrets, []} -> "new versions of secrets"
+      {:secrets, [name]} -> "a new version of the secret #{name}"
+      {:secrets, names} -> "new versions of the secrets #{Enum.join(names, ", ")}"
+    end)
+  end
 
   defp image(%{kind: :deployment, deployment: deployment}), do: deployment.image
   defp image(%{kind: :refused, image: image}), do: image

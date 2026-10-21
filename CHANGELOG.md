@@ -11,6 +11,13 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- An application's promotions page shows the way to production in five steps, deployed to an
+  ephemeral environment, a candidate, asked for, approved and in production, for each production
+  environment, with the step its newest version is at and who moves it on. Each row of an
+  environment's "Before" names the deployment that came next and what it changed (the image, the
+  manifest, or only the versions of secrets), and a production deployment links the promotion
+  that brought it. `GET …/deployments` gives the same as `next` and `promotion`, and
+  `GET /api/v1/applications/:name/promotions` the step as `way` (#802).
 - The console draws an environment's landscape, `/environments/<name>/landscape`, linked from the
   environment's page and from each environment of an application's page: its applications as one
   system, with what the picture leaves out beside it and each application named leading to its

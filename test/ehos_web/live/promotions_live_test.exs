@@ -123,6 +123,241 @@ defmodule EhosWeb.PromotionsLiveTest do
     view
   end
 
+  # #802: the way to production, and where the application is on it, at each step.
+  describe "the way to production" do
+    defp way(c) do
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+      view
+    end
+
+    defp at?(view, c, step),
+      do: has_element?(view, "#way-#{c.production.name}-#{step}[data-current=true]")
+
+    defp reached?(view, c, step),
+      do: has_element?(view, "#way-#{c.production.name}-#{step}[data-reached=true]")
+
+    defp state(deployment, state),
+      do:
+        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: state])
+
+    test "marks a deployment not yet active, and nothing on the way before one", c do
+      state(c.candidate, :activating)
+      view = way(c)
+      assert at?(view, c, "deployed")
+      refute reached?(view, c, "candidate")
+      assert has_element?(view, "#way-explained", "five steps")
+
+      state(c.candidate, :superseded)
+      view = way(c)
+      assert has_element?(view, "#way-#{c.production.name}-none")
+      refute reached?(view, c, "deployed")
+    end
+
+    test "marks a candidate, its promotion asked for, approved, and in production", c do
+      view = way(c)
+      assert at?(view, c, "candidate")
+      # Four eyes holds here: who approves is said to be someone else.
+      assert has_element?(view, "#way-#{c.production.name}-approved", "someone other than")
+
+      promotion = promoted(c, build_conn())
+      view = way(c)
+      assert at?(view, c, "requested")
+      assert reached?(view, c, "candidate")
+      refute reached?(view, c, "approved")
+
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      assert at?(way(c), c, "approved")
+
+      state(approved.deployment, :active)
+      view = way(c)
+      assert at?(view, c, "in_production")
+      assert has_element?(view, "#way-#{c.production.name}-in_production", c.production.name)
+
+      # A newer candidate is the next attempt, while production runs the promoted version.
+      {:ok, later} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+      state(later, :active)
+      view = way(c)
+      assert at?(view, c, "candidate")
+      assert reached?(view, c, "in_production")
+      refute reached?(view, c, "requested")
+
+      # The production tab names the promotion that brought what runs there.
+      {:ok, tab, _html} =
+        build_conn()
+        |> log_in_person(c.developer)
+        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+
+      assert has_element?(
+               tab,
+               "#in-force-promotion[href='/applications/ledger/promotions/#{promotion.id}']"
+             )
+    end
+
+    # As setting a secret rolls production (D-99): the same image and manifest, a deployment no
+    # promotion names.
+    defp rotated(deployment, state) do
+      deployment
+      |> Ecto.put_meta(state: :built)
+      |> Map.merge(%{id: nil, state: state, inserted_at: nil, promotion: nil})
+      |> Repo.insert!()
+    end
+
+    test "stays in production while a rotation starts there, and names its promotion after", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :active)
+
+      rotation = rotated(approved.deployment, :pending)
+      assert at?(way(c), c, "in_production")
+
+      state(rotation, :active)
+      state(approved.deployment, :superseded)
+      assert at?(way(c), c, "in_production")
+
+      {:ok, tab, _html} =
+        build_conn()
+        |> log_in_person(c.developer)
+        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+
+      assert has_element?(
+               tab,
+               "#in-force-promotion[href='/applications/ledger/promotions/#{promotion.id}']"
+             )
+    end
+
+    test "names after a rotation the promotion whose deployment ran, not a later one that failed",
+         c do
+      approved = approved_active(c)
+      rotation = rotated(approved.deployment, :active)
+      state(approved.deployment, :superseded)
+
+      # The same candidate promoted again, its deployment failed.
+      {:ok, again} =
+        Promotions.request(
+          Scope.for_person(c.developer),
+          "ledger",
+          c.candidate.id,
+          c.production.name
+        )
+
+      {:ok, failed} = Promotions.approve(Scope.for_person(c.owner), again.id)
+      state(failed.deployment, :failed)
+      state(rotation, :active)
+
+      {:ok, tab, _html} =
+        build_conn()
+        |> log_in_person(c.developer)
+        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+
+      assert has_element?(
+               tab,
+               "#in-force-promotion[href='/applications/ledger/promotions/#{approved.id}']"
+             )
+    end
+
+    test "goes back to the candidate when production did not start the approved one", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :failed)
+
+      view = way(c)
+      assert at?(view, c, "candidate")
+      refute reached?(view, c, "in_production")
+    end
+
+    defp approved_active(c) do
+      promotion =
+        Promotions.request(
+          Scope.for_person(c.developer),
+          "ledger",
+          c.candidate.id,
+          c.production.name
+        )
+        |> elem(1)
+
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :active)
+      approved
+    end
+
+    defp later_candidate(c) do
+      {:ok, later} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+      state(later, :active)
+      later
+    end
+
+    test "takes a candidate decided before the promoted one for no new attempt", c do
+      older = later_candidate(c)
+      before = DateTime.add(c.candidate.inserted_at, -60, :second)
+      Repo.update_all(from(d in Deployment, where: d.id == ^older.id), set: [inserted_at: before])
+      state(c.candidate, :active)
+      approved_active(c)
+
+      assert at?(way(c), c, "in_production")
+    end
+
+    test "takes a candidate decided while a promotion waited for the next attempt", c do
+      later_candidate(c)
+      state(c.candidate, :active)
+      approved_active(c)
+
+      assert at?(way(c), c, "candidate")
+      assert reached?(way(c), c, "in_production")
+    end
+
+    test "keeps a newer candidate the next attempt after a rotation in production", c do
+      approved = approved_active(c)
+      later_candidate(c)
+      rotation = rotated(approved.deployment, :active)
+      state(approved.deployment, :superseded)
+      assert rotation.image_digest == approved.deployment.image_digest
+
+      assert at?(way(c), c, "candidate")
+    end
+
+    test "tells production's side only to someone who acts there", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :active)
+
+      tester = person_fixture()
+
+      bind_role(
+        tester,
+        "ehos.application_administrator",
+        {:application, c.candidate.application_id, c.ephemeral.id}
+      )
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
+
+      assert at?(view, c, "approved")
+      refute reached?(view, c, "in_production")
+      assert has_element?(view, "#way-#{c.production.name}-unknown")
+      refute has_element?(way(c), "#way-#{c.production.name}-unknown")
+
+      # A candidate decided after the approved one's is the next attempt, to them too.
+      later_candidate(c)
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
+
+      assert at?(view, c, "candidate")
+    end
+
+    test "goes back to the candidate when its promotion is refused", c do
+      promotion = promoted(c, build_conn())
+      {:ok, _refused} = Promotions.refuse(Scope.for_person(c.owner), promotion.id, "Not yet.")
+      assert at?(way(c), c, "candidate")
+    end
+  end
+
   test "what changes in grants is told while it waits and once approved, in tense", c do
     promotion = regranted(c)
 

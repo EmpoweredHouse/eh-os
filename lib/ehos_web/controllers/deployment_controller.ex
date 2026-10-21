@@ -171,7 +171,7 @@ defmodule EhosWeb.DeploymentController do
   end
 
   # A deployment or a refusal as the application page lists it (`t:Ehos.Deployments.past/0`).
-  defp past(%{kind: :deployment, deployment: deployment, by: by, at: at}) do
+  defp past(%{kind: :deployment, deployment: deployment, by: by, at: at} = past) do
     %{
       kind: :deployment,
       id: deployment.id,
@@ -180,6 +180,9 @@ defmodule EhosWeb.DeploymentController do
       manifest_digest: deployment.manifest_digest,
       source: deployment.source,
       failure: deployment.failure,
+      # #802: the promotion that brought it to production, and the deployment decided next.
+      promotion: deployment.promotion && deployment.promotion.id,
+      next: next(past[:next]),
       by: by,
       at: at
     }
@@ -187,6 +190,26 @@ defmodule EhosWeb.DeploymentController do
 
   defp past(%{kind: :refused} = refused),
     do: Map.take(refused, [:kind, :id, :image, :digest, :by, :why, :at])
+
+  defp next(nil), do: nil
+
+  defp next(next) do
+    %{
+      id: next.id,
+      state: next.state,
+      at: next.at,
+      changed:
+        Enum.map(next.changes, fn
+          {:secrets, _names} -> :secrets
+          change -> change
+        end),
+      secrets:
+        Enum.find_value(next.changes, [], fn
+          {:secrets, names} -> names
+          _ -> nil
+        end)
+    }
+  end
 
   # Nothing was decided, so not "The deployment was refused": the manifest is, before it is.
   defp refuse_manifest(conn, reasons),
