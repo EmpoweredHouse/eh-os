@@ -36,6 +36,7 @@ defmodule EhosWeb.PromotionsLive do
   import EhosWeb.SourceComponents
 
   alias Ehos.Authority
+  alias Ehos.Deployments
   alias Ehos.Promotions
 
   @no_such "No such promotion of this application."
@@ -625,6 +626,13 @@ defmodule EhosWeb.PromotionsLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    # #805: every move of the application's deployments, its candidates' and production's, as the
+    # application's page follows its open tab (D-65).
+    :ok =
+      if connected?(socket),
+        do: Deployments.subscribe({:application, socket.assigns.application.id}),
+        else: :ok
+
     {:ok,
      socket
      |> assign(:review, nil)
@@ -853,6 +861,14 @@ defmodule EhosWeb.PromotionsLive do
 
   # Anything else a client sends names nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  @impl true
+  # #805: a deployment of the application moved, by the poller or a decision: the list is read
+  # again, its way to production with it. A promotion's page shows no deployment's state.
+  def handle_info({Deployments, :moved, _deployment}, %{assigns: %{live_action: :index}} = socket),
+    do: {:noreply, load(socket)}
+
+  def handle_info({Deployments, :moved, _deployment}, socket), do: {:noreply, socket}
 
   # What was written, kept to be shortened: text only, and not past a few times what a reason may
   # be, which only a crafted request sends.
