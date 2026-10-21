@@ -20,9 +20,9 @@ removed. A principal's kind never changes, and no principal another row refers t
 
 | Kind | Who it is | How it comes to exist | What it may do |
 | --- | --- | --- | --- |
-| **Person** | A human known by an email address | Invited by someone who manages people, or by the installation administrator from the server | What their role bindings grant, while they are not disabled |
+| **Person** | A human known by an email address | Invited by someone who manages people, by the installation administrator from the server, or through an application by a person whose role's rule lets them give a role there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | What their role bindings grant, while they are not disabled |
 | **Agent** | A principal a person owns | Made by its owner, any person signed in | What its own role bindings grant, never beyond what its owner holds at that moment |
-| **Workload principal** | One application in one environment, acting as itself | Made by EHOS with the first deployment in that environment that asks to read the people directory | Read the people directory, while a people agreement stands; it can be bound no role |
+| **Workload principal** | One application in one environment, acting as itself | Made by EHOS with the first deployment in that environment that asks to read the people directory, or at the first exchange of a signed-in person's credential there ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)) | Read the people directory, while a people agreement stands; carry a person's grant, which is theirs and never its own; it can be bound no role |
 | **Deployment identity** | An application's pipeline in one GitHub repository; an application may trust several | Made with a trust in that repository | Deploy that application to its ephemeral environments, for the person who started the run; it can be bound no role |
 
 A person signs in, to the console, to `ehosctl` and to applications, through EHOS
