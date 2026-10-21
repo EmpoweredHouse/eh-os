@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-21
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -207,8 +207,8 @@ To be written with the code, as tests:
 Decided under #831, after #830 and #832 made the pages of an application's sign-in bare. The
 discussion is on the issue.
 
-Once this record is accepted, the rows of D-47, D-82 and D-89 in [the index](README.md) say
-"amended by D-131". The architecture's pages on roles and capabilities and on the people
+The rows of D-47, D-82 and D-89 in [the index](README.md) say "amended by D-131". The
+architecture's pages on roles and capabilities and on the people
 directory (`docs/architecture/authority/`) change with the code.
 
 D-130 is taken by a record proposed in another pull request (EmpoweredHouse/eh-os#839), which is
