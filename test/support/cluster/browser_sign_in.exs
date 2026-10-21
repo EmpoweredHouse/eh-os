@@ -10,8 +10,10 @@
 #
 # - `"deploy"`, with `environment`, `images` and `manifests` (each by application, ledger's
 #   manifest a v5): deploys each application's image with its manifest there, in an environment
-#   served by `shared` (environment.exs). Prints each deployment, the applications' ids and the
-#   environment's.
+#   served by `shared` (environment.exs). Each candidate is deployed in `<application>-signin`,
+#   removed once it is promoted: ledger's image here is newer than the one the other tests deploy
+#   in `ledger-candidate`, and its migrations would move that database past it (#803). Prints each
+#   deployment, the applications' ids and the environment's.
 # - `"person"`, with `email`, `roles` (role names), `environment_id` and `application_ids` (by
 #   application): invites a person as the console does when it sends no mail, binds them each
 #   role in its application there, and invites them again, since binding a role ends the links of
@@ -33,6 +35,7 @@ alias Ehos.Accounts.Scope
 alias Ehos.Applications.Application, as: App
 alias Ehos.Audit.Event
 alias Ehos.Deployments
+alias Ehos.Environments
 alias Ehos.Environments.Environment
 alias Ehos.Repo
 alias Ehos.RoleBindings
@@ -64,8 +67,19 @@ given = Map.new(binding())
 
           deployments =
             Map.new(given.manifests, fn {name, manifest} ->
-              case promoted.(admin, environment, Map.fetch!(given.images, name), manifest) do
+              image = Map.fetch!(given.images, name)
+
+              case promoted_through.(admin, environment, image, manifest, "signin") do
                 {:ok, deployment} ->
+                  # Taken down whole, its candidate withdrawn and its data dropped (D-100):
+                  # production runs on, and the installation keeps room for six (D-98).
+                  candidates = Environments.get_environment_by_name("#{name}-signin")
+
+                  case Environments.remove(admin, candidates, candidates.name) do
+                    {:ok, _removed} -> :ok
+                    {:error, reason} -> raise "#{name}-signin was not removed: #{inspect(reason)}"
+                  end
+
                   {name,
                    %{
                      deployment: Map.take(deployment, [:id, :state, :object]),
