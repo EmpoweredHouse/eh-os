@@ -1,0 +1,8 @@
+{
+  "name": "ehos-playwright",
+  "private": true,
+  "description": "The Playwright the cluster tests drive Chromium with, through playwright_ex (D-130, #820).",
+  "dependencies": {
+    "playwright": "1.64.1"
+  }
+}
