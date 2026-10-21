@@ -229,6 +229,36 @@ defmodule EhosWeb.PromotionsLiveTest do
              )
     end
 
+    test "names after a rotation the promotion whose deployment ran, not a later one that failed",
+         c do
+      approved = approved_active(c)
+      rotation = rotated(approved.deployment, :active)
+      state(approved.deployment, :superseded)
+
+      # The same candidate promoted again, its deployment failed.
+      {:ok, again} =
+        Promotions.request(
+          Scope.for_person(c.developer),
+          "ledger",
+          c.candidate.id,
+          c.production.name
+        )
+
+      {:ok, failed} = Promotions.approve(Scope.for_person(c.owner), again.id)
+      state(failed.deployment, :failed)
+      state(rotation, :active)
+
+      {:ok, tab, _html} =
+        build_conn()
+        |> log_in_person(c.developer)
+        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+
+      assert has_element?(
+               tab,
+               "#in-force-promotion[href='/applications/ledger/promotions/#{approved.id}']"
+             )
+    end
+
     test "goes back to the candidate when production did not start the approved one", c do
       promotion = promoted(c, build_conn())
       {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)

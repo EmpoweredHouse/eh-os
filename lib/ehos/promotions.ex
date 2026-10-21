@@ -1255,15 +1255,17 @@ defmodule Ehos.Promotions do
   end
 
   # The approved promotion there that brought what runs: of its image and manifest, which a
-  # rotation keeps, with its candidate.
+  # rotation keeps, whose own deployment ran, with its candidate.
   defp promotion_of(running) do
     Repo.one(
       from p in Promotion,
+        join: brought in assoc(p, :deployment),
         where:
           p.application_id == ^running.application_id and
             p.environment_id == ^running.environment_id and p.state == :approved and
             p.image_digest == ^running.image_digest and
-            p.manifest_digest == ^running.manifest_digest,
+            p.manifest_digest == ^running.manifest_digest and
+            brought.state not in [:failed, :withdrawn],
         order_by: [desc: p.inserted_at, desc: p.id],
         limit: 1,
         preload: :candidate

@@ -1957,16 +1957,19 @@ defmodule Ehos.Deployments do
   defp next_of(_older, later), do: List.first(later)
 
   # D-105, #802: a rotation of production's secrets keeps the promoted image and manifest, and no
-  # promotion names the deployment it made: the approved promotion of that version brought it.
+  # promotion names the deployment it made: the approved promotion of that version whose own
+  # deployment ran brought it, not one approved again whose deployment failed.
   defp promoted(%Deployment{promotion: nil} = deployment, %Environment{type: :production}) do
     promotion =
       Repo.one(
         from p in Ehos.Promotions.Promotion,
+          join: brought in assoc(p, :deployment),
           where:
             p.application_id == ^deployment.application_id and
               p.environment_id == ^deployment.environment_id and p.state == :approved and
               p.image_digest == ^deployment.image_digest and
-              p.manifest_digest == ^deployment.manifest_digest,
+              p.manifest_digest == ^deployment.manifest_digest and
+              brought.state not in [:failed, :withdrawn],
           order_by: [desc: p.inserted_at, desc: p.id],
           limit: 1
       )
