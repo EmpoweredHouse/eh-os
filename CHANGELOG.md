@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-10-21
+
 ### Added
 
 - An application's promotions page shows the way to production in five steps, deployed to an
