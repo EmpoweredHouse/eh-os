@@ -9,6 +9,7 @@ defmodule EhosWeb.GrantAPITest do
   import Ehos.AuthorityFixtures
   import EhosWeb.SignInFlow
   import Mox
+  import Phoenix.LiveViewTest
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
@@ -134,6 +135,109 @@ defmodule EhosWeb.GrantAPITest do
 
   defp workload(context), do: Workloads.ensure!(context.application.id, context.production.id)
 
+  # #798: what a binding made by a grant keeps is shown wherever bindings are listed.
+  describe "a granted binding, listed" do
+    setup context do
+      email = "representative-#{System.unique_integer([:positive])}@client.example"
+
+      %{"person" => %{"id" => id}, "role_binding" => %{"id" => binding_id}} =
+        context
+        |> exchanged(context.grace)
+        |> grant(%{"email" => email, "role" => "taxvision.client"})
+        |> json_response(201)
+
+      # A binding made in the console, of the same role, keeps no grant.
+      other = person_fixture()
+
+      {:ok, console} =
+        Ehos.RoleBindings.bind(context.admin, other.id, "taxvision.client", context.scope)
+
+      %{granted: binding_id, representative: id, console: console.id}
+    end
+
+    test "the API answers who granted it, under which rule and through which application",
+         context do
+      administrator = context.admin.person
+
+      listed =
+        context.admin
+        |> Credentials.issue(:ehos)
+        |> then(fn {:ok, %{token: token}} -> as(token) end)
+        |> get(~p"/api/v1/role-bindings")
+        |> json_response(200)
+        |> Map.fetch!("role_bindings")
+        |> Map.new(&{&1["id"], &1})
+
+      assert %{
+               "granted_by" => grace_email,
+               "rule" => "taxvision.accountant",
+               "through" => through
+             } = listed[context.granted]
+
+      assert grace_email == context.grace.email
+      assert through == context.application.name
+
+      assert %{"granted_by" => admin_email, "rule" => nil, "through" => nil} =
+               listed[context.console]
+
+      assert admin_email == administrator.email
+    end
+
+    test "the bindings page and the person's own roles mark it, and not a console binding",
+         context do
+      administrator = context.admin.person
+      representative = Repo.get!(Person, context.representative)
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(administrator) |> live(~p"/bindings/#{representative.id}")
+
+      assert has_element?(
+               view,
+               "#bindings-#{context.granted} .granted[data-rule='taxvision.accountant']"
+             )
+
+      assert has_element?(view, "#bindings-#{context.granted} .granted", context.grace.email)
+
+      # One sentence, as it reads.
+      assert has_element?(
+               view,
+               "#bindings-#{context.granted} .granted",
+               "granted by #{context.grace.email} through #{context.application.name}, under the rule of"
+             )
+
+      {:ok, mine, _html} = build_conn() |> log_in_person(representative) |> live(~p"/me")
+      assert has_element?(mine, "#my-bindings-#{context.granted} .granted")
+
+      {:ok, other, _html} =
+        build_conn()
+        |> log_in_person(administrator)
+        |> live(~p"/bindings/#{Repo.get!(RoleBinding, context.console).principal_id}")
+
+      refute has_element?(other, "#bindings-#{context.console} .granted")
+    end
+
+    test "the person's own roles through the API say who gave them, and nothing of a console one",
+         context do
+      representative = Repo.get!(Person, context.representative)
+      {:ok, %{token: token}} = Credentials.issue(Scope.for_person(representative), :ehos)
+
+      assert %{"roles" => [role]} =
+               token |> as() |> get(~p"/api/v1/me/roles") |> json_response(200)
+
+      assert role["grant"] == %{
+               "by" => context.grace.email,
+               "rule" => "taxvision.accountant",
+               "through" => context.application.name
+             }
+
+      other = Repo.get!(RoleBinding, context.console).principal_id |> then(&Repo.get!(Person, &1))
+      {:ok, %{token: token}} = Credentials.issue(Scope.for_person(other), :ehos)
+
+      assert %{"roles" => [%{"grant" => nil}]} =
+               token |> as() |> get(~p"/api/v1/me/roles") |> json_response(200)
+    end
+  end
+
   describe "granting" do
     test "a person whose role may grant client invites a new person, who is mailed a link and bound client there",
          context do
@@ -160,6 +264,8 @@ defmodule EhosWeb.GrantAPITest do
 
       binding = Repo.get!(RoleBinding, body["role_binding"]["id"])
       assert binding.granted_by_id == context.grace.id
+      assert binding.granted_under == "taxvision.accountant"
+      assert binding.granted_through_id == workload(context).id
 
       assert_received {:email, %Swoosh.Email{to: [{"", ^email}]} = sent}
       assert sent.text_body =~ "/people/log-in/"

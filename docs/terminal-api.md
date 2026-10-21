@@ -50,9 +50,10 @@ The roles bound to the caller and to their agents, as My roles lists them:
 ```json
 {"roles": [
   {"role": "ledger.clerk", "held_by": {"kind": "person", "name": "ada@example.com"},
-   "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false},
+   "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false,
+   "grant": {"by": "grace@example.com", "rule": "ledger.manager", "through": "ledger"}},
   {"role": "ehos.people_reader", "held_by": {"kind": "person", "name": "ada@example.com"},
-   "application": null, "environment": null, "gone": false, "beyond_owner": false}
+   "application": null, "environment": null, "gone": false, "beyond_owner": false, "grant": null}
 ]}
 ```
 
@@ -64,6 +65,10 @@ The roles bound to the caller and to their agents, as My roles lists them:
 - `gone`: the version in force no longer has the role, so the binding grants nothing.
 - `beyond_owner`: an agent's role grants something its owner does not hold there, which the agent
   then does not hold either.
+- `grant`: for a role someone gave the caller through their application, under their own role's
+  rule ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)),
+  who gave it, the role of theirs whose rule named it, and the application; null for a role bound
+  in the console or with `ehosctl`, whose binder is not named here.
 
 ## `GET /api/v1/me/applications`
 

@@ -130,9 +130,17 @@ defmodule EhosWeb.MeController do
       application: binding.application && binding.application.name,
       environment: binding.environment && binding.environment.name,
       gone: listed.gone?,
-      beyond_owner: listed.beyond_owner?
+      beyond_owner: listed.beyond_owner?,
+      grant: granted(listed)
     }
   end
+
+  # D-112 (#798): who gave the person a role through an application, as My roles says; a binding
+  # made in the console or by `ehosctl` names no one here.
+  defp granted(%{grant: %{rule: rule, through: through}, granted_by: by}),
+    do: %{by: by, rule: rule, through: through}
+
+  defp granted(_listed), do: nil
 
   defp application(bound) do
     %{
