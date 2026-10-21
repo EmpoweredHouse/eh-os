@@ -212,6 +212,7 @@ defmodule Ehos.Landscape do
   """
   @type landscape :: %{
           landscape: map(),
+          drawn: [String.t()],
           no_active_deployment: [String.t()],
           no_documents: [String.t()],
           unread_versions: [%{application: String.t(), versions: [pos_integer()]}],
@@ -289,8 +290,11 @@ defmodule Ehos.Landscape do
 
     with_active = MapSet.new(active, & &1.application_id)
 
+    {boxed, quiet} = boxes(landscape)
+
     %{
       landscape: landscape,
+      drawn: boxed,
       no_active_deployment:
         for(id <- visible, not MapSet.member?(with_active, id), do: deployed[id]) |> Enum.sort(),
       no_documents: for(%{documents: [], skipped: []} = d <- drawn, do: d.application),
@@ -299,7 +303,7 @@ defmodule Ehos.Landscape do
           %{skipped: [_ | _]} = d <- drawn,
           do: %{application: d.application, versions: d.skipped}
         ),
-      quiet_domains: quiet(landscape)
+      quiet_domains: quiet
     }
   end
 
@@ -318,13 +322,14 @@ defmodule Ehos.Landscape do
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
 
-  # A domain whose box holds no contract publishes and subscribes to nothing: the canvas draws no
-  # box for it, so it is named beside the picture.
-  defp quiet(%{"nodes" => %{"domain" => domains, "contract" => contracts}}) do
-    boxes = MapSet.new(contracts, & &1["in"])
+  # The applications with a box, each once in the order of their boxes, and the domains without
+  # one: a domain whose box holds no contract publishes and subscribes to nothing, so the canvas
+  # draws no box for it, and it is named beside the picture.
+  defp boxes(%{"nodes" => %{"domain" => domains, "contract" => contracts}}) do
+    held = MapSet.new(contracts, & &1["in"])
+    {boxed, quiet} = Enum.split_with(domains, &MapSet.member?(held, &1["id"]))
 
-    for %{"id" => id} = domain <- domains, not MapSet.member?(boxes, id) do
-      %{application: domain["application"], domain: domain["name"]}
-    end
+    {boxed |> Enum.map(& &1["application"]) |> Enum.uniq(),
+     for(domain <- quiet, do: %{application: domain["application"], domain: domain["name"]})}
   end
 end

@@ -7,9 +7,11 @@ defmodule EhosWeb.LandscapeLive do
 
   Open to whoever may read the landscape there, as `GET /api/v1/environments/:name/landscape` is
   (`Ehos.Deployments.landscape_environment/2`): someone who holds `ehos.application.deploy` or
-  `ehos.application.register` for an application there, by D-98's rule. Anyone else is sent to the
-  home page, and the refusal is recorded as `deployment.read`, as the API's is. The landscape is
-  joined when the page mounts, and kept nowhere.
+  `ehos.application.register` for an application there, by D-98's rule. Someone who holds neither
+  anywhere is refused by `EhosWeb.Authorize` first, as on any console page; someone who holds one
+  elsewhere is sent to the home page, and the refusal is recorded as `deployment.read`, as the
+  API's is. The landscape is joined once the page is connected, not for the first render, and is
+  held by the page's process while it is open, never stored (#793).
   """
 
   use EhosWeb, :live_view
@@ -36,26 +38,29 @@ defmodule EhosWeb.LandscapeLive do
         </:subtitle>
       </.header>
 
-      <%= if @drawn == [] do %>
-        <p id="landscape-empty" class="text-sm text-fg-secondary">
-          Nothing here is drawn: no application you may see has an active deployment that
-          declares a fact it publishes or subscribes to.
-        </p>
-      <% else %>
-        <section id="landscape" class="space-y-2">
-          <.live_component
-            module={EhOsContract.GraphRenderer.Canvas}
-            id="landscape-canvas"
-            document={@landscape.landscape}
-            view={:landscape}
-          />
-          <p id="landscape-drawn" class="text-sm text-fg-secondary">
-            Drawn: <.application_links names={@drawn} />
+      <%= cond do %>
+        <% is_nil(@landscape) -> %>
+          <p id="landscape-loading" class="text-sm text-fg-secondary">Joining the landscape…</p>
+        <% @landscape.drawn == [] -> %>
+          <p id="landscape-empty" class="text-sm text-fg-secondary">
+            Nothing here is drawn: no application you may see has an active deployment that
+            declares a fact it publishes or subscribes to.
           </p>
-        </section>
+        <% true -> %>
+          <section id="landscape" class="space-y-2">
+            <.live_component
+              module={EhOsContract.GraphRenderer.Canvas}
+              id="landscape-canvas"
+              document={@landscape.landscape}
+              view={:landscape}
+            />
+            <p id="landscape-drawn" class="text-sm text-fg-secondary">
+              Drawn: <.application_links names={@landscape.drawn} />
+            </p>
+          </section>
       <% end %>
 
-      <section id="landscape-beside" class="mt-8 space-y-3 text-sm">
+      <section :if={@landscape} id="landscape-beside" class="mt-8 space-y-3 text-sm">
         <p :if={@landscape.no_active_deployment != []} id="landscape-no-active">
           No active deployment here, so not drawn:
           <.application_links names={@landscape.no_active_deployment} />
@@ -100,14 +105,15 @@ defmodule EhosWeb.LandscapeLive do
   def mount(%{"name" => name}, _session, socket) do
     case Deployments.landscape_environment(socket.assigns.current_scope, name) do
       {:ok, environment, held} ->
-        landscape = Landscape.of_environment({:held, held}, environment)
+        # The first render only says the page is there: the join is done once, when it connects.
+        landscape =
+          if connected?(socket), do: Landscape.of_environment({:held, held}, environment)
 
         {:ok,
          socket
          |> assign(:page_title, "Landscape of #{environment.name}")
          |> assign(:environment, environment)
-         |> assign(:landscape, landscape)
-         |> assign(:drawn, drawn(landscape))}
+         |> assign(:landscape, landscape)}
 
       {:error, :not_found} ->
         {:ok,
@@ -123,11 +129,5 @@ defmodule EhosWeb.LandscapeLive do
          )
          |> redirect(to: ~p"/")}
     end
-  end
-
-  # The applications with a box, each once, in the order of their boxes.
-  defp drawn(%{landscape: %{"nodes" => %{"domain" => domains, "contract" => contracts}}}) do
-    boxes = MapSet.new(contracts, & &1["in"])
-    for(%{"id" => id} = domain <- domains, id in boxes, do: domain["application"]) |> Enum.uniq()
   end
 end

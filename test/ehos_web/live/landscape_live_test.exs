@@ -152,4 +152,33 @@ defmodule EhosWeb.LandscapeLiveTest do
 
     assert has_element?(application, "#environment-landscape")
   end
+
+  # #799's review: the static render and the connected mount both joined it.
+  test "joins the landscape once the page is connected, not for the first render", c do
+    html =
+      c.conn
+      |> log_in_person(c.administrator)
+      |> get(~p"/environments/#{c.target.name}/landscape")
+      |> html_response(200)
+
+    document = LazyHTML.from_document(html)
+
+    assert document |> LazyHTML.query("#landscape-loading") |> Enum.count() == 1
+    assert document |> LazyHTML.query("#landscape-canvas") |> Enum.count() == 0
+  end
+
+  # #799's review: only the case where the link shows was tested.
+  test "is not offered on the environment's page to someone it would not open for", c do
+    elsewhere = environment_fixture()
+    operator = person_fixture()
+
+    bind_role(
+      operator,
+      "ehos.application_administrator",
+      {:application, c.ledger.application_id, elsewhere.id}
+    )
+
+    {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/environments/#{c.target.name}")
+    refute has_element?(view, "#environment-landscape")
+  end
 end

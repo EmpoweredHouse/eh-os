@@ -30,10 +30,16 @@ import topbar from "../vendor/topbar"
 // D-123, #799: the graph canvas's hook, from eh_os_contract_graph: its layout, pan, zoom and
 // panels. Its code is imported on the first mount of a canvas, into a chunk of its own, so a page
 // that draws nothing never fetches it. Each of LiveView's callbacks runs the hook's once that code
-// is there, and the hook's other functions, which its callbacks call on `this`, are put on it then.
+// is there, and the hook's other functions, which its callbacks call on `this`, are put on it then,
+// never over what LiveView gives a hook. A chunk that cannot be fetched, as when a deployment
+// replaced it meanwhile, is said in the browser's console, and the canvas stays as the server drew it.
 const graphHook = () =>
   import("../../deps/eh_os_contract_graph/packages/eh_os_contract_graph/priv/static/eh_os_contract_graph.esm.js")
     .then(module => module.EhOsContractGraph)
+    .catch(error => {
+      console.error("The graph canvas's code could not be loaded; reload the page.", error)
+      return {}
+    })
 
 const callbacks = ["mounted", "beforeUpdate", "updated", "destroyed", "disconnected", "reconnected"]
 
@@ -41,7 +47,9 @@ const EhOsContractGraph = Object.fromEntries(callbacks.map(name => [name, functi
   if (name === "mounted") {
     this._ehosGraph = graphHook().then(hook => {
       for (const [key, value] of Object.entries(hook)) {
-        if (!callbacks.includes(key)) this[key] = value
+        if (callbacks.includes(key)) continue
+        if (key in this) console.error(`The graph canvas's hook would replace ${key}; it is left out.`)
+        else this[key] = value
       }
       return hook
     })
