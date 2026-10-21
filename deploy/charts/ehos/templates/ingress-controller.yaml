@@ -8,8 +8,13 @@ through, the environments' pods, whose own rules admit it only to their public e
 
 The other side, #778: the governance plane believes the PROXY protocol header that opens each
 connection to its TLS port, by which it holds each client to its share, so only the ingress
-controller may connect to it there, and to the plain listener that redirects. Its health port is
-the kubelet's, whose probes come from the node, which NetworkPolicy does not filter on k3s.
+controller may connect to it there, and to the plain listener that redirects. The rule names
+EHOS's Traefik in ehos-ingress, never environments.ingressController.namespace, which may still
+be kube-system: there it would admit any pod carrying Traefik's labels, k3s's own among them,
+while EHOS's Traefik, the only one that serves the console's route, was refused. Its health port
+is the kubelet's, whose probes come from the node, which NetworkPolicy does not filter on k3s; so
+the node itself, and a pod on its network, also reach the TLS port, as only an administrator may
+make one.
 
 kube-router evaluates after a Service's translation, so both rules name pods and their own ports,
 never a Service's.
@@ -80,7 +85,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ $ingressController.namespace }}
+              kubernetes.io/metadata.name: {{ $controller }}
           podSelector:
             matchLabels:
               {{- toYaml $ingressController.podLabels | nindent 14 }}

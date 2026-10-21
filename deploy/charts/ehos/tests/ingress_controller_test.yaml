@@ -100,8 +100,9 @@ tests:
                   - port: 4443
                     protocol: TCP
 
-  # Until step 5 of D-117 the chart's default is k3s's Traefik in kube-system.
-  - it: follows the ingress controller the installation names
+  # Until step 5 of D-117 the chart's default is k3s's Traefik in kube-system, whose pods carry
+  # the same labels; the console's route is served by EHOS's alone.
+  - it: admits EHOS's Traefik alone, whatever namespace the installation's values still name
     set:
       environments.ingressController.namespace: kube-system
     documentSelector:
@@ -111,4 +112,4 @@ tests:
       - equal:
           path: spec.ingress[0].from[0].namespaceSelector.matchLabels
           value:
-            kubernetes.io/metadata.name: kube-system
+            kubernetes.io/metadata.name: ehos-ingress
