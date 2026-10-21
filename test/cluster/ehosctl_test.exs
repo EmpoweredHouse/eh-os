@@ -188,10 +188,11 @@ defmodule Ehos.Cluster.EhosctlTest do
     assert {"ehos.application_administrator", nil, nil} in roles
     assert {"ledger.clerk", "ledger", @environment} in roles
 
+    # D-131: and ehos.member, which their invitation bound, letting them use the terminal.
     assert for(
              role <- json!(terminals.colleague, ["roles"])["roles"],
              do: {role["role"], role["application"], role["environment"]}
-           ) == [{"ledger.auditor", "ledger", @environment}]
+           ) == [{"ehos.member", nil, nil}, {"ledger.auditor", "ledger", @environment}]
   end
 
   @tag evidence: "D-52"
