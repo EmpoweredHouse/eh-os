@@ -704,7 +704,7 @@ defmodule Ehos.SignIn.Token do
     cond do
       # A person disabled is refused as such under the lock, whatever they named, and recorded so.
       resource in [nil, issuer] or person.disabled_at ->
-        {:ok, Credentials.ehos_audience()}
+        ehos_audience(person, client)
 
       audience = is_binary(resource) && bound_at(person, resource) ->
         {:ok, audience}
@@ -715,6 +715,28 @@ defmodule Ehos.SignIn.Token do
       true ->
         refuse_target(person, client, resource)
     end
+  end
+
+  # A person disabled is refused later, under the lock, as such.
+  defp ehos_audience(%{disabled_at: %DateTime{}}, _client), do: {:ok, Credentials.ehos_audience()}
+
+  defp ehos_audience(person, client) do
+    if Authority.console?(person),
+      do: {:ok, Credentials.ehos_audience()},
+      else: refuse_without_console(person, client)
+  end
+
+  # D-131: a terminal is renewed only for someone who may open the console, as it was signed in;
+  # one whose `ehos.member` was removed since is refused, and recorded as the console records it.
+  defp refuse_without_console(person, client) do
+    _ =
+      Audit.refused(Scope.api(person), "credential.issue", :missing_capability,
+        capability: "ehos.console.use",
+        subject_id: person.id,
+        details: %{"client_id" => client.client_id}
+      )
+
+    {:error, :invalid_target}
   end
 
   # P-4 (#376): an application × environment the person holds no role in is refused as the console

@@ -9,6 +9,16 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** opening the console, and signing in with `ehosctl login`, needs
+  `ehos.console.use` (D-131). It is held by a new role, `ehos.member`, and implied by every other
+  EHOS capability. An invitation into the installation binds `ehos.member`; a grant through an
+  application never does. On upgrade, a migration binds it to everyone already on the
+  installation except the people a grant brought in. Someone without it gets a bare page listing
+  the applications they can open and their settings, and is refused credentials and a terminal's
+  renewal. Remove the binding on the bindings page to close the console to someone (#831).
+
 ### Fixed
 
 - The pages a person meets signing in to and out of an application no longer show the console's

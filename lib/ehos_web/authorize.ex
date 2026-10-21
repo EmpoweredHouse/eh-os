@@ -97,6 +97,23 @@ defmodule EhosWeb.Authorize do
   def permits?(person, {capability, :anywhere}), do: Authority.scopes(person, capability) != []
 
   @doc false
+  # D-131: the console itself, for whoever holds `ehos.console.use`. Anyone else is sent to the
+  # home page, which says the account has no console, in no console's words; the refusal is
+  # recorded as any page's is.
+  def on_mount(:console, _params, _session, socket) do
+    if Authority.console?(person(socket)) do
+      {:cont, socket}
+    else
+      _ =
+        Audit.refused(Map.get(socket.assigns, :current_scope), "page.open", :missing_capability,
+          capability: "ehos.console.use",
+          details: %{"page" => inspect(socket.view)}
+        )
+
+      {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/")}
+    end
+  end
+
   def on_mount({capability, :platform}, _params, _session, socket) do
     if Authority.allowed?(person(socket), capability, :platform),
       do: {:cont, socket},

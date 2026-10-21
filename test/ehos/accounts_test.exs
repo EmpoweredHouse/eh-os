@@ -610,6 +610,40 @@ defmodule Ehos.AccountsTest do
     end
   end
 
+  describe "invite_person/4 and the console" do
+    @describetag evidence: "D-131"
+
+    test "binds ehos.member to the person invited, once, and records it" do
+      manager = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
+      scope = Scope.for_person(manager)
+      email = unique_person_email()
+
+      {:ok, person, _} = Accounts.invite_person(scope, email, &tokened/1)
+      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1)
+
+      assert Ehos.Authority.console?(person)
+
+      assert [row] =
+               Repo.all(
+                 from e in Ehos.Audit.Event,
+                   where: e.action == "role_binding.bind" and e.subject_id == ^person.id
+               )
+
+      assert row.actor_id == manager.id
+      assert row.details == %{"role" => "ehos.member", "invitation" => true}
+    end
+
+    # D-47 as D-131 amends it: an invitation binds ehos.member anyway, so it asks nothing of whoever
+    # hands its link over.
+    test "ehos.member asks nothing of whoever re-invites without mail" do
+      invited = person_fixture()
+      :bound = Ehos.Authority.bind_member(invited)
+
+      assert Ehos.RoleBindings.covers?(person_fixture(), invited)
+    end
+  end
+
   describe "invite_person/4 again" do
     @describetag evidence: "D-35"
 

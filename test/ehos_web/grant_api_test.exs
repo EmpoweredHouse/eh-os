@@ -261,6 +261,8 @@ defmodule EhosWeb.GrantAPITest do
       person = Accounts.get_person_by_email(email)
       assert person.name == "Rita Representative"
       assert bound?(person.id, "office.client", context)
+      # D-131: a process brought them in; nobody let them into the console.
+      refute Ehos.Authority.console?(person)
 
       binding = Repo.get!(RoleBinding, body["role_binding"]["id"])
       assert binding.granted_by_id == context.grace.id
@@ -296,6 +298,7 @@ defmodule EhosWeb.GrantAPITest do
 
       assert body["delivery"] == "none"
       assert body["person"]["id"] == joined.id
+      refute Ehos.Authority.console?(joined)
       assert Repo.get!(Person, joined.id).name == joined.name
       assert bound?(joined.id, "office.client", context)
       refute_received {:email, _}

@@ -67,6 +67,9 @@ defmodule EhosWeb.ConnCase do
   It returns an updated `conn`.
   """
   def log_in_person(conn, person, opts \\ []) do
+    # D-131: someone who uses the console was let in, and holds `ehos.member`; `member: false` for
+    # one a process brought in through an application.
+    if Keyword.get(opts, :member, true), do: Ehos.Authority.bind_member(person)
     token = Ehos.Accounts.generate_person_session_token(person)
 
     maybe_set_token_authenticated_at(token, opts[:token_authenticated_at])

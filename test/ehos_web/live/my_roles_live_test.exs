@@ -51,10 +51,11 @@ defmodule EhosWeb.MyRolesLiveTest do
     assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/office3']")
   end
 
-  test "someone with no roles is told so", %{conn: conn} do
+  # D-131: what an invitation binds, and nothing else.
+  test "someone invited and bound nothing more sees ehos.member alone", %{conn: conn} do
     {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
 
-    assert has_element?(view, "#my-bindings_empty:only-child #no-bindings")
+    assert view |> element("#my-bindings") |> render() =~ "ehos.member"
     assert has_element?(view, "#my-agents_empty:only-child #no-agents")
     assert has_element?(view, "#agents-explained", "only the roles bound to it")
   end

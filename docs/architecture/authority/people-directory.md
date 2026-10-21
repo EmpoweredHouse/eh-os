@@ -66,7 +66,11 @@ Since nothing is copied, a page that lists people needs EHOS to be up.
 
 ## Who sees the platform
 
-What a person sees in the console follows from what they hold ([D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)). Every person sees
+Opening the console at all needs `ehos.console.use` ([D-131](../../adr/0131-opening-the-console-is-a-capability-bound-to-everyone-invited-into-the-installation-and-to-no-one-a-process-brought-in-through-an-application.md)). An invitation into
+the installation binds `ehos.member`, which holds it, and every other EHOS capability implies it. A
+person a process brought in through an application (D-112) holds neither: they get a bare page with
+the applications they can open and their own settings, and neither credentials nor `ehosctl login`.
+What a person sees in the console follows from what they hold ([D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)). Everyone who may open it sees
 their own roles, credentials, activity and settings. The installation's environments and resources
 are shown only to those who hold a platform capability that registers or deploys an application,
 approves a promotion or runs the platform, at any scope; holding one at one application shows the

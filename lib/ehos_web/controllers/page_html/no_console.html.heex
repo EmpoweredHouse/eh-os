@@ -1,0 +1,28 @@
+<%!-- D-131: someone who may not open the console, in #830's bare style: their applications and
+their account, in no console's words. --%>
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <section id="no-console" class="mx-auto flex max-w-md flex-col gap-4">
+    <.header>
+      Your applications
+      <:subtitle>You are signed in as {@current_scope.person.email}.</:subtitle>
+    </.header>
+
+    <ul :if={@applications != []} id="applications" class="flex flex-col gap-2">
+      <li :for={application <- @applications}>
+        <a href={application.address} class="underline">{application.name}</a>
+      </li>
+    </ul>
+    <p :if={@applications == []} id="no-applications" class="text-fg-secondary">
+      There is no application you can open yet. The person who invited you can give you access.
+    </p>
+
+    <p class="text-sm text-fg-secondary">
+      Your email, password and sign-in are in <.link
+        id="account-settings"
+        navigate={~p"/people/settings"}
+        class="underline"
+      >
+        your account's settings</.link>.
+    </p>
+  </section>
+</Layouts.app>

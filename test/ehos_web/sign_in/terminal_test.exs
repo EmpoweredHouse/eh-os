@@ -421,6 +421,29 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert %{"error" => "login_required"} = query(url)
     end
 
+    @tag evidence: "D-131"
+    test "someone who may not open the console is refused, and recorded" do
+      person = person_fixture()
+
+      refused =
+        build_conn() |> log_in_person(person, member: false) |> mark(request()) |> authorize()
+
+      assert html_response(refused, 403) =~ ~s(data-refusal="no_role")
+      assert [_] = refusals("sign_in.authorize", "no_role")
+    end
+
+    @tag evidence: "D-131"
+    test "a terminal whose person lost ehos.member is not renewed, and that is recorded" do
+      person = person_fixture()
+      signed = signed_in(person)
+      Repo.delete_all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^person.id)
+
+      assert %{"error" => "invalid_target"} =
+               signed["refresh_token"] |> refresh() |> json_response(400)
+
+      assert [_] = refusals("credential.issue", "missing_capability")
+    end
+
     test "a person with no role bound signs in, to EHOS's API" do
       nobody = person_fixture()
       assert %{"access_token" => token} = signed_in(nobody)

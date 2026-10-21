@@ -154,6 +154,8 @@ defmodule Ehos.Release do
         with {:ok, person, token} <- Accounts.invite_person(email),
              {:ok, administrator} <- Authority.bind_first_administrator(person) do
           :ok = record_first_administrator(scope, person, administrator)
+          # D-131: an invitation into the installation opens the console.
+          :ok = Accounts.bind_member(scope, person)
 
           {:ok, {person, token, administrator},
            subject_id: person.id, details: %{"email" => person.email}}

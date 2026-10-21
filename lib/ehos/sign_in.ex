@@ -785,7 +785,9 @@ defmodule Ehos.SignIn do
   # renewal. A workload's pages need a role in its own application or one the request names
   # (D-64): a role only in an application D-88 added to the granted set could give the client
   # nothing of its own.
-  defp may_sign_in?(_person, %Client{kind: :terminal}, _requested, _own), do: true
+  # D-131: anyone who may open the console, which a person a process brought in may not.
+  defp may_sign_in?(person, %Client{kind: :terminal}, _requested, _own),
+    do: Authority.console?(person)
 
   # Each audience is resolved only when `Enum.any?/2` reaches it; the client's own as it was
   # resolved for the record (#121).
