@@ -121,6 +121,16 @@ defmodule EhosWeb.ApplicationLive do
         <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
       </.link>
 
+      <%!-- D-123 (#799): an environment whose tab shows is one whose landscape its reader may read. --%>
+      <.link
+        :if={is_binary(@tab) and is_nil(@setting)}
+        id="environment-landscape"
+        navigate={~p"/environments/#{@environment.name}/landscape"}
+        class="ml-4 inline-flex items-center gap-1 text-sm underline"
+      >
+        <.icon name="hero-share" class="size-4" /> {@environment.name}'s landscape
+      </.link>
+
       <p :if={not @register? and @tabs == [] and @tab != :defaults} id="no-tabs" class="text-sm">
         You may deploy this application, but in no environment there is yet.
       </p>

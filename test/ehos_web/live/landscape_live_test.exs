@@ -1,0 +1,155 @@
+defmodule EhosWeb.LandscapeLiveTest do
+  # D-123, #799: an environment's landscape page draws Ehos.Landscape.of_environment/2 with the
+  # graph canvas for whoever may read it there, says beside it what it leaves out, and sends anyone
+  # else away, recorded, as the API does.
+  # #768: it makes ledger and taxvision, which other async tests make too; run alone, it adds to
+  # nobody's deadlock.
+  use EhosWeb.ConnCase, async: false
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+  import Phoenix.LiveViewTest
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-123"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+    # The environment's page reads what the operator reports of it.
+    stub(Ehos.Environments.ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+    c = %{administrator: administrator, admin: admin, target: target}
+    ledger = deploy(c, "ledger", [ledger_graph()], :active)
+    deploy(c, "taxvision", [graph_fixture("taxvision")], :active)
+    deploy(c, "failing", [], :failed)
+
+    Map.merge(c, %{ledger: ledger})
+  end
+
+  defp deploy(c, name, documents, state) do
+    manifest = @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2(name)
+
+    {:ok, deployment} =
+      Deployments.deploy(c.admin, c.target, @image, Jason.encode!(manifest), documents: documents)
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: state])
+    deployment
+  end
+
+  defp open(conn, person, environment),
+    do: live(log_in_person(conn, person), ~p"/environments/#{environment.name}/landscape")
+
+  test "draws every application its reader sees, and links each to its page", c do
+    {:ok, view, _html} = open(c.conn, c.administrator, c.target)
+
+    assert has_element?(view, "#landscape-canvas")
+
+    assert has_element?(
+             view,
+             "#landscape-drawn #landscape-application-ledger[href='/applications/ledger']"
+           )
+
+    assert has_element?(view, "#landscape-drawn #landscape-application-taxvision")
+    assert has_element?(view, "#landscape-no-active #landscape-application-failing")
+    refute has_element?(view, "#landscape-empty")
+  end
+
+  test "draws for a reader bound on one application its box, and of another only a name it hears",
+       c do
+    reader = person_fixture()
+    bind_role(reader, "ehos.application_administrator", {:application, c.ledger.application_id})
+
+    {:ok, view, _html} = open(c.conn, reader, c.target)
+
+    assert has_element?(view, "#landscape-application-ledger")
+    refute has_element?(view, "#landscape-application-taxvision")
+    refute has_element?(view, "#landscape-no-active")
+
+    said = view |> render() |> String.replace("taxvision.accounting_month.opened.v1", "")
+    refute said =~ "taxvision"
+    refute said =~ "failing"
+  end
+
+  test "sends away, recorded, a reader who may see nothing there", c do
+    # Bound on ledger in another environment alone: nothing of this one is theirs to see.
+    elsewhere = environment_fixture()
+    stranger = person_fixture()
+
+    bind_role(
+      stranger,
+      "ehos.application_administrator",
+      {:application, c.ledger.application_id, elsewhere.id}
+    )
+
+    assert {:error, {:redirect, %{to: "/", flash: %{"error" => message}}}} =
+             open(c.conn, stranger, c.target)
+
+    assert message =~ "landscape needs"
+
+    assert [%Event{details: %{"environment" => name}}] =
+             Repo.all(
+               from e in Event, where: e.action == "deployment.read" and e.outcome == :refused
+             )
+
+    assert name == c.target.name
+  end
+
+  test "says so when nothing is drawn", c do
+    empty = environment_fixture()
+    {:ok, view, _html} = open(c.conn, c.administrator, empty)
+
+    assert has_element?(view, "#landscape-empty")
+    refute has_element?(view, "#landscape-canvas")
+  end
+
+  # The console serves its pages under `default-src 'self'` (step 1, #691).
+  test "draws nothing the content security policy forbids", c do
+    {:ok, view, _html} = open(c.conn, c.administrator, c.target)
+    document = view |> element("#landscape") |> render() |> LazyHTML.from_fragment()
+
+    assert document |> LazyHTML.query("[style]") |> Enum.to_list() == []
+    assert document |> LazyHTML.query("script, style") |> Enum.to_list() == []
+    assert document |> LazyHTML.query("[phx-hook=EhOsContractGraph]") |> Enum.count() == 1
+  end
+
+  test "is offered on the environment's page and on the application's tab there", c do
+    {:ok, environment, _html} =
+      live(log_in_person(c.conn, c.administrator), ~p"/environments/#{c.target.name}")
+
+    assert has_element?(
+             environment,
+             "#environment-landscape[href='/environments/#{c.target.name}/landscape']"
+           )
+
+    {:ok, application, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/ledger?environment=#{c.target.name}"
+      )
+
+    assert has_element?(application, "#environment-landscape")
+  end
+end
