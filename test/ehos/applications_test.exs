@@ -536,7 +536,8 @@ defmodule Ehos.ApplicationsTest do
           role.("ledger.clerk", ["ledger.post"], ["ledger.auditor"]),
           role.("ledger.manager", ["ledger.post"], ["ledger.auditor", "ledger.reader"]),
           role.("ledger.auditor", ["ledger.read"], []),
-          role.("ledger.reader", ["ledger.read"], []),
+          # Names the auditor before only.
+          role.("ledger.reader", ["ledger.read"], ["ledger.auditor"]),
           role.("ledger.owner", ["ledger.read"], [])
         ]
       }
@@ -548,8 +549,12 @@ defmodule Ehos.ApplicationsTest do
           role.("ledger.manager", ["ledger.post"], ["ledger.auditor", "ledger.reader"]),
           role.("ledger.auditor", ["ledger.read", "ledger.close_month"], ["ledger.reader"]),
           role.("ledger.reader", ["ledger.read"], []),
-          # Grows and gains a rule, but no rule names it: grants_widened says the rule.
-          role.("ledger.owner", ["ledger.read", "ledger.close_month"], ["ledger.reader"])
+          # Grows and gains a rule, naming the auditor after only, but no rule names it:
+          # grants_widened says the rule.
+          role.("ledger.owner", ["ledger.read", "ledger.close_month"], [
+            "ledger.reader",
+            "ledger.auditor"
+          ])
         ]
       }
 
@@ -566,7 +571,7 @@ defmodule Ehos.ApplicationsTest do
 
       assert Applications.diff(from, to).grants_widened == [
                {"ledger.auditor", ["ledger.reader"]},
-               {"ledger.owner", ["ledger.reader"]}
+               {"ledger.owner", ["ledger.auditor", "ledger.reader"]}
              ]
 
       # Nothing in force: nothing was granted before.

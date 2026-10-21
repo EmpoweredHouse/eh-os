@@ -85,7 +85,8 @@ A review is what the console shows before it activates:
   named the auditor in force and still does, and the auditor gains `ledger.close_month`. `gains`
   are the capabilities it gains and `may_grant` the roles its rule adds. A rule that starts naming
   a role is in `grants_widened` instead, and only the rules that name the role itself are said, one
-  step: whoever may grant those is found under their own entry. A capability whose kind or
+  step: a role whose rule names one of `granted_by` is not, though whoever holds it may also give
+  more, through them. A capability whose kind or
   principals change is in `grants_changed`, for every role that holds it (#722).
 
 An activation names in `replacing` the digest of the version it expects in force there, as its
