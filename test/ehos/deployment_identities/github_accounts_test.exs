@@ -2,7 +2,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
   # D-110 (#530): a GitHub account linked to a person by two people. The person claims it from a
   # run of theirs EHOS refused, whose id and login GitHub signed, and a people manager who is not
   # them confirms it; then that account's runs deploy on the person's behalf.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

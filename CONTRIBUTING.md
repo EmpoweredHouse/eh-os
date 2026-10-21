@@ -200,11 +200,17 @@ written.
 - Tests run against a real PostgreSQL through the Ecto SQL sandbox, and are `async: true` unless
   they cannot be.
 - A test names what it inserts uniquely (`System.unique_integer([:positive])`); a fixed name only
-  when the name is what it tests. Async modules run at once, each test in a sandbox whose rows
-  stay uncommitted until it ends, so tests of two modules that insert the same two names under a
-  unique index, in opposite orders, wait on each other and deadlock (#768). Where two fixed names
-  that other modules take too stay in one test, they are taken in the order those modules take
-  them: the application of `Ehos.AuthorityFixtures.manifest_fixture/0` before `ledger`, for one.
+  when the name is what it tests, or is a shared fixture's. Async modules run at once, each test in
+  a sandbox whose rows stay uncommitted until it ends, so a test that inserts a name another
+  module's test holds waits for that test to end: two in opposite orders deadlock (#768), and many
+  on one name queue until their statements are cancelled (#771). So a module that inserts a shared
+  fixture's application, through a fixture or not, joins that fixture's group, and modules of one
+  group never run at the same time: `group: :office_application` for
+  `Ehos.AuthorityFixtures.manifest_fixture/0`'s `office`, `group: :ledger_application` for the
+  `ledger` manifests in `test/support/fixtures/manifests/`; `Ehos.ApplicationGroups` fails an async
+  test that inserts either outside it, from its own process or one it started. A module of one group
+  that needs the other's application too names it uniquely, with `rename_manifest/2` or
+  `rename_manifest_v2/2`.
 - Mocks exist only at boundaries we own a behaviour for, using `Mox`. We do not mock what we do not
   own; we wrap it in a behaviour first.
 - LiveView screens are tested with `Phoenix.LiveViewTest`.

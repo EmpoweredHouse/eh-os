@@ -1,5 +1,5 @@
 defmodule EhosWeb.ManifestControllerTest do
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -49,7 +49,7 @@ defmodule EhosWeb.ManifestControllerTest do
 
       conn = submit(conn, credential(person), document)
 
-      assert %{"application" => "taxvision", "digest" => "sha256:" <> _, "outcome" => "created"} =
+      assert %{"application" => "office", "digest" => "sha256:" <> _, "outcome" => "created"} =
                json_response(conn, 201)
 
       again = submit(build_conn(), credential(person), document)
@@ -180,7 +180,7 @@ defmodule EhosWeb.ManifestControllerTest do
       staging = environment_fixture()
       {:ok, _} = Ehos.Applications.activate(Scope.for_person(administrator), version, staging)
       grace = person_fixture()
-      bind_role(grace, "taxvision.accountant", {:application, version.application_id, staging.id})
+      bind_role(grace, "office.accountant", {:application, version.application_id, staging.id})
 
       token = credential(grace, {:application, version.application_id, staging.id})
       conn = submit(conn, token, Jason.encode!(manifest_fixture()))

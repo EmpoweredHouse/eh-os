@@ -1,7 +1,7 @@
 defmodule EhosWeb.GitHubAccountControllerTest do
   # D-110 (#530): GitHub accounts through EHOS's API, by the functions the console calls: claimed
   # by a person from a run of theirs, confirmed by a people manager, and the refusals.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

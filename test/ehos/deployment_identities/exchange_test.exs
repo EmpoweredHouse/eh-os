@@ -2,7 +2,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
   # D-110 (#530): a GitHub Actions token exchanged at the token endpoint for a deployment
   # identity's credential, in the record's order, each exchange whose repository is trusted
   # recorded with what the token said.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -182,7 +182,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
     end
 
     test "names its application with resource when two trust the repository", c do
-      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "other"))
+      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "other3"))
       other = Repo.get!(Application, other.application_id)
 
       {:ok, other_trust} =

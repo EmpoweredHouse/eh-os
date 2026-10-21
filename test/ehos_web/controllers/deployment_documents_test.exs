@@ -2,7 +2,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
   # D-123, #785: POST /api/v1/deployments takes the application's graph documents with its
   # manifest, as multipart/form-data, each part under its own limit; a body of application/json
   # stays the manifest alone. What a deployment keeps of them is Ehos.Landscape.KeepingTest's.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures

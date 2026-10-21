@@ -3,7 +3,7 @@ defmodule EhosWeb.PromotionsLiveTest do
   # Ehos.Promotions as the API goes (P-4): a developer promotes a candidate, the process owner, who
   # holds nothing else, finds it waiting, reviews what its approval binds to, and approves or
   # refuses it; four eyes keeps the developer from approving their own.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Mox

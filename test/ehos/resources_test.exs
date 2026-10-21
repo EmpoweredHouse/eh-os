@@ -1,7 +1,7 @@
 defmodule Ehos.ResourcesTest do
   # D-54 and D-57: the register of resources, their class, and the bindings that choose one per
   # environment and per application there, each a decision recorded allowed or refused.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

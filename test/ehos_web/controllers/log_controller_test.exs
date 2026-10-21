@@ -1,7 +1,7 @@
 defmodule EhosWeb.LogControllerTest do
   # #464: the logs EHOS keeps, through its API, read by the function the console's Logs view calls
   # (D-93, P-4): who may read whose, the answer's shape and its refusals (FM-16, FM-20, FM-21).
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures

@@ -3,7 +3,7 @@ defmodule Ehos.DeploymentStatusTest do
   # status, as the operator writes it, and moves them: activating to active or failed, the earlier
   # ones superseded, a pending one whose writer died written, and an object a late write overwrote
   # put right. Each move is a conditional update, so two nodes move a deployment once.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

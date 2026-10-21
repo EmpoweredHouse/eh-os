@@ -4,7 +4,7 @@ defmodule Ehos.Landscape.KeepingTest do
   # refusing the deployment, recorded, with nothing kept. How one document is read is
   # `Ehos.Landscape.DocumentTest`'s; a promotion's copy and a teardown are in `Ehos.PromotionsTest`,
   # a rotation's copy in `Ehos.DeploymentSecretsTest`.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

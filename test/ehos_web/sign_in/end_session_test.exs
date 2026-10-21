@@ -1,7 +1,7 @@
 defmodule EhosWeb.SignIn.EndSessionTest do
   # D-64, *Signing out*: RP-Initiated Logout, and signing out of the console, end every client's
   # sign-in of that browser's session. Clients come from Ehos.SignIn.ClientsMock.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -59,7 +59,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
 
     bind_role(
       grace,
-      "taxvision.accountant",
+      "office.accountant",
       {:application, version.application_id, production.id}
     )
 

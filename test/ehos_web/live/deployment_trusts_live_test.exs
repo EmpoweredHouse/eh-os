@@ -2,7 +2,7 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
   # D-110 (#530): an application's trusts of GitHub repositories in the console, through
   # Ehos.DeploymentIdentities as the API goes (P-4): its administrator trusts a repository, is
   # warned when the trust accepts pull requests or tags, and removes it; a deployer only sees them.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Phoenix.LiveViewTest

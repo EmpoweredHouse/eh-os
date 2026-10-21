@@ -2,7 +2,7 @@ defmodule Ehos.SignIn.AgreementsTest do
   # D-64, D-70: application B's side agrees that the pages of another application's workload may
   # get credentials for B. Declaring is asking: nothing is agreed until someone who could deploy B
   # there agrees, only to a request in force, and each agreement and withdrawal is recorded.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

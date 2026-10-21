@@ -12,17 +12,17 @@ defmodule Ehos.Mailer.MessageTest do
   defp message(overrides \\ %{}) do
     Map.merge(
       %{
-        installation: "taxvision",
-        subject: "Your sign-in link for taxvision",
+        installation: "office",
+        subject: "Your sign-in link for office",
         preview: "It works once, within 15 minutes.",
         label: "Sign-in link",
-        heading: "Sign in to taxvision",
+        heading: "Sign in to office",
         paragraphs: ["Someone asked to sign in.", "If it was you, use the button below."],
         action: "Sign in",
         url: @url,
         link_hint: "If the button does not work, open this link:",
         notice: ["This link works once, within 15 minutes. Do not forward it."],
-        footer: ["Sent by EHOS for taxvision, https://console.example.test."]
+        footer: ["Sent by EHOS for office, https://console.example.test."]
       },
       overrides
     )

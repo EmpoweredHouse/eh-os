@@ -211,9 +211,6 @@ The rows of D-47, D-82 and D-89 in [the index](README.md) say "amended by D-131"
 architecture's pages on roles and capabilities and on the people
 directory (`docs/architecture/authority/`) change with the code.
 
-D-130 is taken by a record proposed in another pull request (EmpoweredHouse/eh-os#839), which is
-not merged yet; numbers are never reused, so this record is D-131.
-
 Revisit if people a process brings in come to need EHOS itself: for example, to see what was done
 in their name across applications. My activity could then become a bare page of its own, rather
 than a reason to open the console.

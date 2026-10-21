@@ -9,7 +9,7 @@ defmodule Ehos.AuthorityFixtures do
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments
 
-  @manifest "test/support/fixtures/manifests/taxvision.json"
+  @manifest "test/support/fixtures/manifests/office.json"
 
   def bind_role(principal, role, scope \\ :platform) do
     {application_id, environment_id} =
@@ -51,7 +51,10 @@ defmodule Ehos.AuthorityFixtures do
     environment
   end
 
-  @doc "The `taxvision` manifest of `ehos-contract`'s sandbox, decoded, to vary in a test."
+  @doc """
+  The manifest of `office`, an accounting office's application invented for the tests, decoded, to
+  vary in a test. A module that submits it as it is runs in `group: :office_application` (#771).
+  """
   def manifest_fixture, do: @manifest |> File.read!() |> Jason.decode!()
 
   @doc "Submits `document` as `person`, who must hold `ehos.application.register`."
@@ -73,9 +76,9 @@ defmodule Ehos.AuthorityFixtures do
       Enum.map(roles, fn role ->
         %{
           role
-          | "name" => String.replace(role["name"], "taxvision.", "#{name}."),
+          | "name" => String.replace(role["name"], ~r/\Aoffice\./, "#{name}."),
             "capabilities" =>
-              Enum.map(role["capabilities"], &String.replace(&1, "taxvision.", "#{name}."))
+              Enum.map(role["capabilities"], &String.replace(&1, ~r/\Aoffice\./, "#{name}."))
         }
       end)
     end)

@@ -2,7 +2,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
   # D-64, D-68, D-69: a release's clients of sign-in are its deployments that sign people in. The
   # poller keeps the key the operator reports in the deployment's row, and a client exists while
   # the application's active deployment there has signIn and a key, and no longer.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

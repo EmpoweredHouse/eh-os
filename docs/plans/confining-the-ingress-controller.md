@@ -15,16 +15,14 @@ with the security follow-ups it belongs to.
 | 1 · The governance plane ends the console's TLS itself | ☑ merged 2026-10-20 | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [#724](https://github.com/EmpoweredHouse/eh-os/pull/724); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325, EmpoweredHouse/ehos-tools#333, EmpoweredHouse/ehos-tools#336, EmpoweredHouse/ehos-tools#340 (`ehos_platform` 0.5.3) |
 | 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☑ merged 2026-10-21 | [#762](https://github.com/EmpoweredHouse/eh-os/issues/762); [#783](https://github.com/EmpoweredHouse/eh-os/pull/783); EmpoweredHouse/ehos-tools#358, EmpoweredHouse/ehos-tools#359 (`ehos_platform` 0.6.0) |
 | 2b · Servers made and switched without k3s's Traefik | ☑ merged 2026-10-21 | [#823](https://github.com/EmpoweredHouse/eh-os/issues/823); [#825](https://github.com/EmpoweredHouse/eh-os/pull/825) (EHOS 0.15.0); EmpoweredHouse/ehos-tools#378, EmpoweredHouse/ehos-tools#379, EmpoweredHouse/ehos-tools#380 (`ehosctl` 0.20.0, `ehos_platform` 0.7.0) |
-| 3 · Applications' addresses in `ehos-addresses` | ◐ eh-os part in review | [#828](https://github.com/EmpoweredHouse/eh-os/issues/828); [#829](https://github.com/EmpoweredHouse/eh-os/pull/829); EmpoweredHouse/ehos-tools#382, EmpoweredHouse/ehos-tools#383 (`ehos_platform` 0.8.0) |
-| 4 · Traefik reads only its two namespaces | ☐ | — |
+| 3 · Applications' addresses in `ehos-addresses` | ☑ merged 2026-10-21 | [#828](https://github.com/EmpoweredHouse/eh-os/issues/828); [#829](https://github.com/EmpoweredHouse/eh-os/pull/829), [#833](https://github.com/EmpoweredHouse/eh-os/pull/833) (EHOS 0.16.0); EmpoweredHouse/ehos-tools#382, EmpoweredHouse/ehos-tools#383, EmpoweredHouse/ehos-tools#385 (`ehos_platform` 0.8.0, `ehosctl` 0.21.0) |
+| 4 · Traefik reads only its two namespaces | ◐ | [#846](https://github.com/EmpoweredHouse/eh-os/issues/846) |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
-**Current:** step 2b is merged and released: EHOS 0.15.0 makes servers without k3s's Traefik,
-and `ehosctl` 0.20.0 switches one made before with `--switch-traefik`; the pilot installation is
-switched. Step 3 ([#828](https://github.com/EmpoweredHouse/eh-os/issues/828)) is in review: its ehos-tools
-part is merged and released (`ehos_platform` 0.8.0), its eh-os part is
-[#829](https://github.com/EmpoweredHouse/eh-os/pull/829). Then `ehosctl` 0.21.0 is released, before
-the EHOS release that carries the step, and the move is shown on a throwaway server.
+**Current:** step 3 is merged and released: EHOS 0.16.0 keeps applications' addresses in
+`ehos-addresses`, and `ehosctl` 0.21.0 lets an installation issue and route them there; the pilot
+installation's addresses are moved. Step 4 is tightened, and its issue is [#846](https://github.com/EmpoweredHouse/eh-os/issues/846); it starts with its
+ehos-tools part, 4a.
 
 ## Context
 
@@ -170,18 +168,57 @@ are served while an address moves.
 
 ### 4 · Traefik reads only its two namespaces
 
-ehos-tools and eh-os.
+ehos-tools and eh-os, in four pull requests. Today the console's routes (`IngressRouteTCP`, its
+`ServersTransportTCP`, the plain-HTTP `IngressRoute`, and the `Ingress` made when TLS ends in front)
+and the applications' HSTS middleware and redirect route (`application-https.yaml`) are in
+`ehos-system`, and every address's Ingress names the middleware as
+`ehos-system-ehos-application-hsts@kubernetescrd`. A namespaced Traefik would serve none of them.
+So they move first, while Traefik still reads every namespace, and Traefik is narrowed after; a
+release of either repository never relies on what the other has not yet shipped.
 
-- Traefik's chart with `rbac.namespaced`, its Ingress provider watching `ehos-ingress` and
-  `ehos-addresses`, its CRD provider `ehos-ingress` alone; the console's route, the HSTS and
-  redirect middlewares move to `ehos-ingress`.
-- The authority's policy stops admitting a certificate in an environment's namespace, where step 3
-  left none.
-- A network rule lets Traefik reach only DNS, the API server, the environments' exposed ports and
-  the governance plane's TLS port.
-- Done when `controller_access_test.exs`, as D-117's Confirmation describes, asks the API server as
-  each service account and finds Traefik refused Secrets in `ehos-system`, an environment's
-  namespace and `kube-system`.
+- **4a · ehos-tools, released** as `ehos_platform` 0.9.0 and `ehosctl` 0.22.0:
+  `allowExternalNameServices` on Traefik's CRD provider too
+  (`EhosPlatform.Install.prerequisite_releases/0`), so a TCP route in `ehos-ingress` can name the
+  governance plane's Service through an `ExternalName` Service. The installer's `ExternalName`
+  policy (`priv/manifests/external-names.yaml`) already admits `ehos-ingress`.
+- **4b · eh-os**, pinning `ehos_platform` 0.9.0, released as EHOS 0.17.0, whose changelog names
+  `ehosctl` 0.22.0:
+  - The console's routes, the HSTS and redirect middlewares and the redirect route move to
+    `ehos-ingress`. The console's routes name `ExternalName` Services there, naming the governance
+    plane's Service in `ehos-system`; its `Ingress` is classed by `kubernetes.io/ingress.class`, as
+    the addresses are, since a namespaced Traefik reads no IngressClass (#829).
+  - The middleware's new name, `ehos-ingress-…@kubernetescrd`, in the chart's
+    `ehos.applicationIngress` helper and the operator policy's exact-annotations rule; the operator
+    rewrites each address's annotation on its next pass, as it applies the address whole.
+  - A network rule for Traefik's pods in `ehos-ingress`: egress to DNS, the API server
+    (`ehos.apiServerEgress`), environments' pods, and the governance plane's TLS and plain ports
+    alone, so not its database, OpenBao or the log store. Environments' own rules already admit
+    Traefik only to their exposed ports.
+  - The other side, #778: an ingress rule on the governance pods admitting their TLS and plain
+    ports from Traefik's pods alone (the `environments.ingressController` selector), so no other
+    pod can forge the PROXY header that names a client. This closes #778.
+- **4c · ehos-tools, released** as `ehos_platform` 0.10.0 and `ehosctl` 0.23.0:
+  - Traefik's chart with `rbac.namespaced`, its Ingress provider watching `ehos-ingress` and
+    `ehos-addresses`, its CRD provider `ehos-ingress` alone, and no IngressClass, since the chart
+    then sets `disableClusterScopeResources`.
+  - The authority's policy (`priv/manifests/local-ca.yaml`) stops admitting a certificate in an
+    environment's namespace, where step 3 left none.
+  - `ehosctl install` and `upgrade` refuse an EHOS older than 0.17.0, whose console a namespaced
+    Traefik would not serve.
+  - Released only once every installation runs EHOS 0.17.0.
+- **4d · eh-os**, pinning `ehos_platform` 0.10.0: `test/cluster/controller_access_test.exs`, which
+  asks the API server as each service account, as `operator_access_test.exs` does, the rest of
+  D-117's Confirmation with it.
+- Each policy and network rule is tried on a throwaway k3d cluster before its review is recorded
+  (`.claude/review.md`).
+- Done when CI's Cluster job passes on 4d with `controller_access_test.exs` finding Traefik refused
+  Secrets in `ehos-system`, an environment's namespace and `kube-system`, and every other service
+  account but those D-117 lists refused listing Secrets, creating pods and running commands in
+  `ehos-system`, with no binding to `cluster-admin` naming a `helm-` account; a cluster test finds
+  Traefik refused the governance database, OpenBao and the log store, and a pod in another
+  namespace refused the governance plane's TLS port; `tls_test.exs`, `ingress_test.exs` and
+  `upgrade_test.exs` pass. On the pilot installation, after each release: the console and every
+  address answer with their certificates.
 
 ### 5 · Upgrade an installation made the old way, and the pages
 

@@ -3,7 +3,7 @@ defmodule Ehos.PromotionsTest do
   # promoted to a production environment: a promotion of its own, requested by someone who may
   # deploy there and approved by someone else who holds ehos.release.approve there, whose approval
   # decides production's deployment from the same image and manifest, against production.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

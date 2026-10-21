@@ -1,7 +1,7 @@
 defmodule Ehos.EnvironmentDecisionsTest do
   # D-55 and D-58: creating and removing an environment are decisions, recorded allowed or refused,
   # and the EhosEnvironment object is written inside them.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

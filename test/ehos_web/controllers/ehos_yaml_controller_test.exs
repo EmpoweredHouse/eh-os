@@ -78,10 +78,10 @@ defmodule EhosWeb.EhosYamlControllerTest do
     assert %{
              "valid" => true,
              "version" => "ehos.manifest/v1",
-             "application" => "taxvision",
+             "application" => "office",
              "digest" => "sha256:" <> _,
              "authority_digest" => "sha256:" <> _,
-             "roles" => [%{"name" => "taxvision.accountant", "capabilities" => [_ | _]}],
+             "roles" => [%{"name" => "office.accountant", "capabilities" => [_ | _]}],
              "runtime" => nil
            } = conn |> check(token, body, "application/json") |> json_response(200)
   end

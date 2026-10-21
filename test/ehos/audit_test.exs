@@ -1,5 +1,5 @@
 defmodule Ehos.AuditTest do
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import ExUnit.CaptureIO
   import Ehos.AccountsFixtures
@@ -157,7 +157,7 @@ defmodule Ehos.AuditTest do
         RoleBindings.bind(
           c.admin,
           agent.id,
-          "taxvision.accountant",
+          "office.accountant",
           {:application, c.app, c.staging.id}
         )
 
@@ -246,7 +246,7 @@ defmodule Ehos.AuditTest do
     test "an activation keeps its diff, a role's growth included", c do
       narrow =
         put_in(manifest_fixture(), ["roles", Access.at(0), "capabilities"], [
-          "taxvision.open_month"
+          "office.open_month"
         ])
 
       staging = environment_fixture()
@@ -262,7 +262,7 @@ defmodule Ehos.AuditTest do
       assert event.details["digest"] == wide.digest
 
       assert event.details["diff"]["roles_grown"] == %{
-               "taxvision.accountant" => ["taxvision.retrigger_verification"]
+               "office.accountant" => ["office.retrigger_verification"]
              }
     end
 
@@ -293,7 +293,7 @@ defmodule Ehos.AuditTest do
       # Of each change, only what changed: the kind stayed a command, so it is not kept.
       assert event.details["redescribed"] == [
                %{
-                 "name" => "taxvision.open_month",
+                 "name" => "office.open_month",
                  "from" => %{"label" => "Otwarcie miesiąca księgowego", "principals" => ["human"]},
                  "to" => %{"label" => "Otwarcie", "principals" => ["agent", "human"]}
                }
@@ -310,7 +310,7 @@ defmodule Ehos.AuditTest do
 
       assert latest("manifest.activate").details["redescribed"] == [
                %{
-                 "name" => "taxvision.accountant",
+                 "name" => "office.accountant",
                  "from" => %{"label" => "Księgowa"},
                  "to" => %{"label" => "Główna księgowa"}
                }
@@ -381,7 +381,7 @@ defmodule Ehos.AuditTest do
         assert String.valid?(kept)
       end
 
-      assert Audit.given("taxvision.accountant") == "taxvision.accountant"
+      assert Audit.given("office.accountant") == "office.accountant"
     end
 
     test "as a role is cut until it is found to be a role, then kept whole", c do
@@ -401,7 +401,7 @@ defmodule Ehos.AuditTest do
 
       # A role the version in force has is kept whole, longer than what is cut: the longest D-48
       # allows.
-      role = "taxvision." <> String.duplicate("a", 63)
+      role = "office." <> String.duplicate("a", 63)
       version = submit_manifest!(c.administrator, with_role(manifest_fixture(), role))
       {:ok, _} = Applications.activate(c.admin, version, c.staging)
 
@@ -460,7 +460,7 @@ defmodule Ehos.AuditTest do
       raw = Ecto.UUID.dump!(grace.id)
 
       assert {:error, :unknown_principal} =
-               RoleBindings.bind(c.admin, raw, "taxvision.accountant", c.scope)
+               RoleBindings.bind(c.admin, raw, "office.accountant", c.scope)
 
       assert %Event{reason: "unknown_principal", subject_id: nil} = latest("role_binding.bind")
     end
@@ -555,7 +555,7 @@ defmodule Ehos.AuditTest do
         "forged_nul" => forged_nul,
         "resembling" => resembling,
         "bytes" => <<0xFF, ?x>>,
-        "diff" => %{roles_grown: %{"taxvision.accountant" => ["taxvision.close"]}},
+        "diff" => %{roles_grown: %{"office.accountant" => ["office.close"]}},
         "count" => 3
       }
 
@@ -584,7 +584,7 @@ defmodule Ehos.AuditTest do
         "forged_nul" => stood_in.(forged_nul, forged_nul),
         "resembling" => resembling,
         "bytes" => stood_in.(<<0xFF, ?x>>, inspect(<<0xFF, ?x>>)),
-        "diff" => %{"roles_grown" => %{"taxvision.accountant" => ["taxvision.close"]}},
+        "diff" => %{"roles_grown" => %{"office.accountant" => ["office.close"]}},
         "count" => 3
       }
 

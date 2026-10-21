@@ -1,7 +1,7 @@
 defmodule EhosWeb.DeploymentControllerTest do
   # D-52, D-53: POST /api/v1/deployments deploys an image by digest with its manifest, as the console
   # does, for a caller with an ehos credential, and answers each refusal with its own status.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures

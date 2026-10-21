@@ -2,7 +2,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   # D-110 (#530): GitHub accounts in the console, through Ehos.DeploymentIdentities.GitHubAccounts
   # as the API goes (P-4): a person claims theirs from a refused run, and a people manager who is
   # not them confirms it.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures

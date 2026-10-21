@@ -460,7 +460,7 @@ defmodule EhosWeb.BindingsLive do
     |> Enum.sort_by(&String.downcase(&1.label))
   end
 
-  # "the whole platform, rehmed, ledger (2 environments), crm (application, 1 environment)": an
+  # "the whole platform, office, ledger (2 environments), crm (application, 1 environment)": an
   # application named alone is held at the application only; its environments are counted.
   defp where(bindings) do
     platform = if Enum.any?(bindings, &is_nil(&1.application_id)), do: ["the whole platform"]

@@ -1,5 +1,5 @@
 defmodule Ehos.AuthorityScopesTest do
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

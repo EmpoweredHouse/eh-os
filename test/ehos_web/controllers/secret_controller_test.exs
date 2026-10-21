@@ -2,7 +2,7 @@ defmodule EhosWeb.SecretControllerTest do
   # #503: an application's secrets through EHOS's API (D-99, D-103), by the functions the console
   # calls: set, list and delete, never a value back (FM-24), a value only in the body, and the
   # refusals.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -225,7 +225,7 @@ defmodule EhosWeb.SecretControllerTest do
   test "an ephemeral environment of another application is 404 not_found",
        %{conn: conn} = c do
     openbao()
-    other = Repo.insert!(%Ehos.Applications.Application{name: "other"})
+    other = Repo.insert!(%Ehos.Applications.Application{name: "other8"})
     template = Templates.get_template_by_name("sandbox")
 
     Repo.insert!(%Ehos.Environments.Environment{

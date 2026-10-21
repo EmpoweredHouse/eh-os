@@ -2,7 +2,7 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
   # D-81 in the console: the people page lists the applications asking to read the people, where a
   # people manager agrees and withdraws; the application's tab of an environment shows the request
   # and its state, and offers no action.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Phoenix.LiveViewTest

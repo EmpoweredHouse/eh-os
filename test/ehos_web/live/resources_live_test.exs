@@ -1,7 +1,7 @@
 defmodule EhosWeb.ResourcesLiveTest do
   # D-54 and D-57 in the console: the register of resources, setting a resource's class once, and
   # the bindings on an environment's page.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures

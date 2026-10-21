@@ -1,7 +1,7 @@
 defmodule EhosWeb.RoleBindingControllerTest do
   # Stage 7, step 9 (#340): role bindings through EHOS's API, with the Bindings page's checks,
   # records and sentences.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -27,7 +27,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
 
     %{
       administrator: administrator,
-      application: Applications.get_application_by_name("taxvision"),
+      application: Applications.get_application_by_name("office"),
       staging: staging,
       ada: person_fixture(),
       nobody: person_fixture()
@@ -55,7 +55,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
   describe "reading" do
     test "lists the bindings, each with its id and its holder's, to a binder", c do
       binding =
-        bind_role(c.ada, "taxvision.accountant", {:application, c.application.id, c.staging.id})
+        bind_role(c.ada, "office.accountant", {:application, c.application.id, c.staging.id})
 
       assert %{"role_bindings" => listed} =
                c.conn
@@ -65,9 +65,9 @@ defmodule EhosWeb.RoleBindingControllerTest do
 
       assert %{
                "id" => binding.id,
-               "role" => "taxvision.accountant",
+               "role" => "office.accountant",
                "held_by" => %{"id" => c.ada.id, "kind" => "person", "name" => c.ada.email},
-               "application" => "taxvision",
+               "application" => "office",
                "environment" => c.staging.name,
                "gone" => false,
                "beyond_owner" => false,
@@ -138,15 +138,15 @@ defmodule EhosWeb.RoleBindingControllerTest do
     test "binds an application's role by the names of its application and environment", c do
       body = %{
         principal: c.ada.id,
-        role: "taxvision.accountant",
-        application: "taxvision",
+        role: "office.accountant",
+        application: "office",
         environment: c.staging.name
       }
 
       assert %{"role_binding" => made} =
                c.conn |> bind(c.administrator, body) |> json_response(201)
 
-      assert %{"role" => "taxvision.accountant", "principal" => principal, "id" => id} = made
+      assert %{"role" => "office.accountant", "principal" => principal, "id" => id} = made
       assert principal == c.ada.id
       assert %RoleBinding{environment_id: environment_id} = Repo.get!(RoleBinding, id)
       assert environment_id == c.staging.id
@@ -184,7 +184,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
         {:application, c.application.id}
       )
 
-      body = %{principal: c.ada.id, role: "ehos.administrator", application: "taxvision"}
+      body = %{principal: c.ada.id, role: "ehos.administrator", application: "office"}
 
       assert %{"error" => "escalation", "message" => message} =
                c.conn |> bind(application_administrator, body) |> json_response(403)
@@ -192,13 +192,13 @@ defmodule EhosWeb.RoleBindingControllerTest do
       assert message == EhosWeb.BindingsLive.refusal(:escalation, "ehos.administrator")
 
       for {body, status, code} <- [
-            {%{principal: c.ada.id, role: "taxvision.accountant"}, 422, "needs_environment"},
-            {%{principal: c.ada.id, role: "ehos.people_reader", application: "taxvision"}, 422,
+            {%{principal: c.ada.id, role: "office.accountant"}, 422, "needs_environment"},
+            {%{principal: c.ada.id, role: "ehos.people_reader", application: "office"}, 422,
              "platform_only"},
             {%{
                principal: c.ada.id,
                role: "ehos.process_owner",
-               application: "taxvision",
+               application: "office",
                environment: c.staging.name
              }, 422, "production_only"},
             {%{principal: c.ada.id, role: "ehos.nonsense"}, 422, "unknown_role"}
@@ -211,8 +211,8 @@ defmodule EhosWeb.RoleBindingControllerTest do
 
       body = %{
         principal: c.ada.id,
-        role: "taxvision.accountant",
-        application: "taxvision",
+        role: "office.accountant",
+        application: "office",
         environment: elsewhere.name
       }
 
@@ -223,20 +223,20 @@ defmodule EhosWeb.RoleBindingControllerTest do
     end
 
     test "asks someone who manages no binding before any name, and records what they gave", c do
-      for application <- ["taxvision", "no-such-application"] do
-        body = %{principal: c.ada.id, role: "taxvision.accountant", application: application}
+      for application <- ["office", "no-such-application"] do
+        body = %{principal: c.ada.id, role: "office.accountant", application: application}
 
         assert %{"error" => "forbidden"} = c.conn |> bind(c.nobody, body) |> json_response(403)
       end
 
       assert [first, second] = rows("role_binding.bind", :refused)
-      assert first.details["application"] == "taxvision"
+      assert first.details["application"] == "office"
       assert second.details["application"] == "no-such-application"
       assert first.reason == "forbidden" and second.reason == "forbidden"
     end
 
     test "tells an unknown application only to someone who manages bindings everywhere", c do
-      body = %{principal: c.ada.id, role: "taxvision.accountant", application: "nothing-here"}
+      body = %{principal: c.ada.id, role: "office.accountant", application: "nothing-here"}
 
       assert %{"error" => "unknown_scope"} =
                c.conn |> bind(c.administrator, body) |> json_response(404)
@@ -272,7 +272,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
             %{role: "ehos.people_reader"},
             %{principal: c.ada.id},
             %{principal: c.ada.id, role: 7},
-            %{principal: c.ada.id, role: "taxvision.accountant", environment: "staging"}
+            %{principal: c.ada.id, role: "office.accountant", environment: "staging"}
           ] do
         assert %{"error" => "invalid"} =
                  c.conn |> bind(c.administrator, body) |> json_response(422)

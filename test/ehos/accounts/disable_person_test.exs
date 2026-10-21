@@ -1,5 +1,5 @@
 defmodule Ehos.Accounts.DisablePersonTest do
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import ExUnit.CaptureIO
   import Swoosh.TestAssertions

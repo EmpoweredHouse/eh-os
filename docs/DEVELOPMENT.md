@@ -243,6 +243,15 @@ the API leaves, and refused the installation's reading, compared with the consol
 Its sign-ins are kept in `_build/cluster-tests` while it runs, in files rather than your keychain,
 and removed when it ends.
 
+Stage 16's closing test (`test/cluster/landscape_test.exs`) deploys two copies of `ehos-ledger`
+under names of their own, `orders` and `dispatch`, into the environment `landscape`, each with a
+domain's graph document, by the same released `ehosctl` and with the same needs, and compares the
+landscape EHOS's API and `ehosctl landscape` show a reader who sees both and one who sees one. The
+environment and the two applications are kept and deployed again by the next run. One of its
+deployments waits out its progress deadline, so it takes several minutes. The console's page of
+the landscape, and that it raises no violation of the content security policy, are checked by hand
+in a browser.
+
 CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
 `main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
 It runs `mix ehos.cluster up --from-release newest`, then `mix test --only cluster`, then

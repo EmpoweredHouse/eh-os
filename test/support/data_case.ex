@@ -42,6 +42,7 @@ defmodule Ehos.DataCase do
   def setup_sandbox(tags) do
     pid = Sandbox.start_owner!(Ehos.Repo, shared: not tags[:async])
     on_exit(fn -> Sandbox.stop_owner(pid) end)
+    Ehos.ApplicationGroups.watch(tags)
     deployments_cluster_stub()
   end
 

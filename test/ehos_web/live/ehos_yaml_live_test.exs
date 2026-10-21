@@ -109,10 +109,10 @@ defmodule EhosWeb.EhosYamlLiveTest do
     view = conn |> open() |> paste(Jason.encode!(manifest_fixture()))
 
     assert has_element?(view, "#check-manifest")
-    assert text(view, "#check-application") =~ "taxvision"
+    assert text(view, "#check-application") =~ "office"
     assert text(view, "#check-digest") =~ "sha256:"
     assert text(view, "#check-authority-digest") =~ "sha256:"
-    assert has_element?(view, "#check-role-taxvision\\.accountant")
+    assert has_element?(view, "#check-role-office\\.accountant")
     refute has_element?(view, "#check-health")
   end
 

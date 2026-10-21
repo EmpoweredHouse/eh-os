@@ -1,7 +1,7 @@
 defmodule EhosWeb.SignIn.TokenTest do
   # D-64, D-66: the token endpoint and userinfo. Clients come from Ehos.SignIn.ClientsMock,
   # stubbed in this test's process, which the endpoint runs in.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -78,7 +78,7 @@ defmodule EhosWeb.SignIn.TokenTest do
 
     bind_role(
       grace,
-      "taxvision.accountant",
+      "office.accountant",
       {:application, own_version.application_id, production.id}
     )
 
@@ -1000,7 +1000,7 @@ defmodule EhosWeb.SignIn.TokenTest do
       # Kept: bound again, the same token renews.
       bind_role(
         context.grace,
-        "taxvision.accountant",
+        "office.accountant",
         {:application, context.own_application, context.production.id}
       )
 

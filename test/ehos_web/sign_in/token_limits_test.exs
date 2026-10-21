@@ -65,7 +65,7 @@ defmodule EhosWeb.SignIn.TokenLimitsTest do
 
     bind_role(
       grace,
-      "taxvision.accountant",
+      "office.accountant",
       {:application, version.application_id, production.id}
     )
 

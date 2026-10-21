@@ -43,7 +43,7 @@ config :ehos, EhosWeb.Endpoint,
 config :ehos, Ehos.SignIn,
   clients: Ehos.Conformance.Clients,
   conformance: true,
-  pkce_optional: ["taxvision/conformance", "taxvision/conformance-second"]
+  pkce_optional: ["office/conformance", "office/conformance-second"]
 
 config :ehos, Ehos.Conformance, dir: dir, clients_file: Path.join(dir, "clients.json")
 
