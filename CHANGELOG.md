@@ -18,6 +18,11 @@ GitHub (`docs/releases.md`).
   through an application, when someone did. They get a way back to the application and a way to
   sign in as someone else. The sign-out confirmation says which application the request names, and
   offers to stay signed in and go to it (#830).
+- Every answer of the console and the API says `X-Content-Type-Options: nosniff`, so a browser
+  never reads one as another type than it names. The console's pages said it before; the API's
+  answers, among them the landscape with the labels applications wrote, the public keys, the static
+  files, the LiveView long-poll, the redirect from plain HTTP and every error EHOS renders now say
+  it too (#794).
 
 ## [0.16.0] - 2026-10-21
 
