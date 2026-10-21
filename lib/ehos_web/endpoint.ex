@@ -1,6 +1,9 @@
 defmodule EhosWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :ehos
 
+  # #794: after `use Phoenix.Endpoint`, so it wraps every answer, the errors Phoenix renders included.
+  @before_compile EhosWeb.Plugs.Nosniff
+
   # The session will be stored in the cookie and signed,
   # this means its contents can be read but not tampered with.
   # Set :encryption_salt if you would also like to encrypt it.
@@ -26,11 +29,6 @@ defmodule EhosWeb.Endpoint do
   # Before anything is served: over plain HTTP a request is only redirected, when the governance
   # plane ends the console's TLS itself (D-117).
   plug EhosWeb.Plugs.ForceSSL
-
-  # #794: no answer is sniffed as another type than the one it names. The console's pages had this
-  # from the browser pipeline; the API's answers, some of which carry text other applications wrote,
-  # and the public keys, the static files and the errors have it here, for every route at once.
-  plug :put_nosniff
 
   # Serve at "/" the static files from "priv/static" directory.
   #
@@ -123,9 +121,6 @@ defmodule EhosWeb.Endpoint do
   @doc "The session cookie's options, `Secure` when `https?` is true."
   @spec session_options(boolean()) :: keyword()
   def session_options(https?), do: Keyword.put(@session_options, :secure, https?)
-
-  defp put_nosniff(conn, _opts),
-    do: Plug.Conn.put_resp_header(conn, "x-content-type-options", "nosniff")
 
   # The options are fixed once the endpoint runs, so they are initialised on the first request only.
   defp session(conn, _opts) do

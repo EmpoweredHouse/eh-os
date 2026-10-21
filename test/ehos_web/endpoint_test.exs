@@ -59,23 +59,38 @@ defmodule EhosWeb.EndpointTest do
 
       assert conn.status == 301
       assert get_resp_header(conn, "location") == ["https://#{Endpoint.host()}/people/log-in"]
+      assert get_resp_header(conn, "x-content-type-options") == ["nosniff"]
     end
 
     @tag evidence: "#794"
-    test "tells the browser not to sniff any answer: an API's, an error's, a static file's" do
-      for path <- [
-            "/api/v1/environments/staging/landscape",
-            "/api/v1/no-such-route",
-            "/api/v1",
-            "/api/environments/staging",
-            "/.well-known/jwks.json",
-            "/robots.txt",
-            "/people/log-in"
+    test "tells the browser not to sniff an answer: an API's, a page's, a static file's, a socket's" do
+      for {path, status} <- [
+            {"/api/v1/environments/staging/landscape", 401},
+            {"/api/v1/no-such-route", 404},
+            {"/api/v1", 401},
+            {"/api/environments/staging", 401},
+            {"/.well-known/jwks.json", 200},
+            {"/robots.txt", 200},
+            {"/people/log-in", 200},
+            {"/live/longpoll", 200}
           ] do
         conn = get(build_conn(), path)
 
+        assert {path, conn.status} == {path, status}
         assert get_resp_header(conn, "x-content-type-options") == ["nosniff"], path
       end
+    end
+
+    @tag evidence: "#794"
+    test "tells it the same on an error raised before the router, which Phoenix renders itself" do
+      {400, headers, _body} =
+        assert_error_sent(400, fn ->
+          build_conn()
+          |> Plug.Conn.put_req_header("content-type", "application/json")
+          |> post("/api/v1/environments", "{not json")
+        end)
+
+      assert {"x-content-type-options", "nosniff"} in headers
     end
 
     test "serves the session cookie with the options session_options/0 gives" do
