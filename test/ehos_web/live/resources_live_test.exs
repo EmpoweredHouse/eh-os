@@ -102,10 +102,12 @@ defmodule EhosWeb.ResourcesLiveTest do
       {:ok, view, _html} = live(conn, ~p"/environments/production")
 
       assert has_element?(view, "#default-resource", "None")
+      assert has_element?(view, "#environment-resources-explained", "PostgreSQL database")
 
       # The page opens the form in its place, and shows again once it binds.
       view |> element("#new-default-resource") |> render_click()
       refute has_element?(view, "#environment-resources")
+      assert has_element?(view, "#resource-setting-explained", "Only resources")
       assert has_element?(view, "#default-resource-form option[value='#{production.id}']")
       refute has_element?(view, "#default-resource-form option[value='#{other.id}']")
 

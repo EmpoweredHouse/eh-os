@@ -93,7 +93,10 @@ defmodule EhosWeb.RoleBindingController do
       application: binding.application && binding.application.name,
       environment: binding.environment && binding.environment.name,
       gone: listed.gone?,
-      beyond_owner: listed.beyond_owner?
+      beyond_owner: listed.beyond_owner?,
+      granted_by: listed.granted_by,
+      rule: listed.grant && listed.grant.rule,
+      through: listed.grant && listed.grant.through
     }
   end
 

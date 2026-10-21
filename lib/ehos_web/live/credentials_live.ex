@@ -35,20 +35,20 @@ defmodule EhosWeb.CredentialsLive do
         <.button id="issue-credential" phx-disable-with="Issuing...">Issue a credential</.button>
       </.form>
 
-      <section :if={@issued} id="issued-credential" class="space-y-2">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
-          For <span id="issued-audience">{@issued.audience}</span>, until
-          <time id="issued-expires-at" datetime={DateTime.to_iso8601(@issued.expires_at)}>
-            {Calendar.strftime(@issued.expires_at, "%H:%M:%S UTC")}
-          </time>
-        </h2>
+      <.section :if={@issued} id="issued-credential" title="Your credential">
+        <:description>
+          For <span id="issued-audience">{@issued.audience}</span>, until <time
+            id="issued-expires-at"
+            datetime={DateTime.to_iso8601(@issued.expires_at)}
+          >{Calendar.strftime(@issued.expires_at, "%H:%M:%S UTC")}</time>, with what your roles
+          there grant. Copy it now: it is not shown again.
+        </:description>
         <div :if={@issued.capabilities != []} id="issued-capabilities" class="text-sm">
           It carries:
           <.capability_list names={@issued.capabilities} capabilities={@issued.described} />
         </div>
-        <p class="text-sm">Copy it now: it is not shown again.</p>
         <textarea id="issued-token" readonly rows="6" class="textarea w-full font-mono text-xs">{@issued.token}</textarea>
-      </section>
+      </.section>
     </Layouts.app>
     """
   end

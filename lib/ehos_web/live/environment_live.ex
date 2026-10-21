@@ -44,6 +44,17 @@ defmodule EhosWeb.EnvironmentLive do
           there, and the resources its applications keep their data on.
           <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
         </:subtitle>
+        <:actions>
+          <%!-- D-123 (#799): offered to whom it opens for. --%>
+          <.link
+            :if={@landscape?}
+            id="environment-landscape"
+            navigate={~p"/environments/#{@environment.name}/landscape"}
+            class="inline-flex items-center gap-1 text-sm underline"
+          >
+            <.icon name="hero-share" class="size-4" /> Landscape
+          </.link>
+        </:actions>
       </.header>
 
       <.resource_form
@@ -105,8 +116,12 @@ defmodule EhosWeb.EnvironmentLive do
           <.button id="extend-button" class="btn btn-secondary">Extend</.button>
         </.form>
 
-        <section id="environment-deployments" class="space-y-3">
-          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Deployed here</h2>
+        <.section id="environment-deployments" title="Deployed here">
+          <:description>
+            Each application's deployment in force in {@environment.name}, running or being started
+            as its state says, for the applications whose deployments here you may see, ordered by
+            the application's name.
+          </:description>
 
           <.table id="deployed" rows={@streams.deployed}>
             <:col :let={{_id, row}} label="Application">
@@ -131,18 +146,15 @@ defmodule EhosWeb.EnvironmentLive do
               <span id="nothing-deployed">Nothing you may see is deployed here.</span>
             </:empty>
           </.table>
-        </section>
+        </.section>
 
-        <section id="environment-resources" class="space-y-4">
-          <div>
-            <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Resources</h2>
-            <p class="mt-1 text-sm text-fg-tertiary">
-              Where an application deployed here keeps its PostgreSQL database: a schema of its own,
-              with an owner role and a runtime role, on one resource. An application keeps the
-              resource it was given, or the default it was first deployed on, so its data does not
-              move when the default changes.
-            </p>
-          </div>
+        <.section id="environment-resources" title="Resources">
+          <:description>
+            Where an application deployed here keeps its PostgreSQL database: a schema of its own,
+            with an owner role and a runtime role, on one resource. An application keeps the
+            resource it was given, or the default it was first deployed on, so its data does not
+            move when the default changes.
+          </:description>
 
           <.resource_panel
             title="Default resource"
@@ -240,17 +252,16 @@ defmodule EhosWeb.EnvironmentLive do
               </.button>
             </:form>
           </.resource_panel>
-        </section>
-        <section :if={@remove?} id="environment-removal" class="space-y-3">
-          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Remove this environment</h2>
-          <p class="text-sm text-fg-tertiary">
+        </.section>
+        <.section :if={@remove?} id="environment-removal" title="Remove this environment">
+          <:description>
             The operator deletes its namespace and everything running in it. Type its name, <span class="font-mono">{@environment.name}</span>, to remove it.
-          </p>
+          </:description>
           <.form for={@remove_form} id="remove-environment" phx-submit="remove">
             <.input field={@remove_form[:confirm]} type="text" label="Its name" autocomplete="off" />
             <.button id="remove-button" variant="danger">Remove</.button>
           </.form>
-        </section>
+        </.section>
       <% end %>
     </Layouts.app>
     """
@@ -268,14 +279,16 @@ defmodule EhosWeb.EnvironmentLive do
   # The environment's default resource, or an application's own, on a form of its own (D-54).
   defp resource_form(assigns) do
     ~H"""
-    <section id="resource-setting" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
-        {if(@setting == :default,
+    <.section
+      id="resource-setting"
+      title={
+        if(@setting == :default,
           do: "#{@environment.name}'s default resource",
           else: "An application's resource in #{@environment.name}"
-        )}
-      </h2>
-      <p class="text-sm">
+        )
+      }
+    >
+      <:description>
         Only resources that serve {EhosWeb.ResourcesLive.serves(@serves)} are offered.
         <.link
           id="back-to-environment"
@@ -284,7 +297,7 @@ defmodule EhosWeb.EnvironmentLive do
         >
           Back to {@environment.name}
         </.link>
-      </p>
+      </:description>
 
       <.form
         :if={@setting == :default}
@@ -327,7 +340,7 @@ defmodule EhosWeb.EnvironmentLive do
           Bind
         </.button>
       </.form>
-    </section>
+    </.section>
     """
   end
 
@@ -376,6 +389,10 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
          |> assign(:remove?, Environments.remove?(socket.assigns.current_scope, environment))
          |> assign(:extend?, Environments.extend?(socket.assigns.current_scope, environment))
+         |> assign(
+           :landscape?,
+           Deployments.reads_landscape?(socket.assigns.current_scope, environment)
+         )
          |> assign(:max_hours, Ephemeral.settings().max_hours)
          |> assign(:extend_form, to_form(%{"hours" => nil}, as: :extend))
          |> assign(:remove_form, to_form(%{"confirm" => ""}, as: :remove))

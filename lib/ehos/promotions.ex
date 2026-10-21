@@ -317,7 +317,7 @@ defmodule Ehos.Promotions do
          replace
        ) do
     case Deployments.refusals(environment, application, parsed) do
-      [] -> decide_request(scope, entry, it, replace)
+      [] -> scope |> decide_request(entry, it, replace) |> told()
       refusals -> would_be_refused(scope, entry, refusals)
     end
   end
@@ -530,7 +530,7 @@ defmodule Ehos.Promotions do
       case decided do
         {:ok, {approved, deployment}} ->
           {_result, deployment} = moved(Deployments.realise_promoted(deployment))
-          {:ok, %{approved | deployment: deployment}}
+          told({:ok, %{approved | deployment: deployment}})
 
         # Nobody decided it: the candidate went, so the governance plane withdraws it.
         {:error, :candidate_gone} ->
@@ -546,6 +546,7 @@ defmodule Ehos.Promotions do
     {:ok, _withdrawn} =
       Repo.transact(fn -> {:ok, withdraw_with_candidates([promotion.candidate_id])} end)
 
+    :ok = decided(promotion.application_id)
     {:error, :candidate_gone}
   end
 
@@ -570,7 +571,8 @@ defmodule Ehos.Promotions do
              promotion.environment,
              promotion.image,
              parsed,
-             promotion.in_force_digest
+             promotion.in_force_digest,
+             candidate
            ),
          {:ok, approved} <-
            decided(promotion, :approved,
@@ -641,6 +643,7 @@ defmodule Ehos.Promotions do
       Audit.decide(scope, "promotion.refuse", entry(promotion, @approve), fn ->
         refused(scope, promotion, reason)
       end)
+      |> told()
     end
   end
 
@@ -665,6 +668,7 @@ defmodule Ehos.Promotions do
       Audit.decide(scope, "promotion.withdraw", entry(promotion, @deploy), fn ->
         withdrawn(scope, promotion)
       end)
+      |> told()
     end
   end
 
@@ -730,6 +734,44 @@ defmodule Ehos.Promotions do
     withdrawn
   end
 
+  @doc """
+  Subscribes the caller to the decisions on the promotions of the application `application_id`.
+  Each arrives once it has committed as `{Ehos.Promotions, :decided, application_id}` (#805): a
+  request, approval, refusal or withdrawal a person makes, a withdrawal because the candidate an
+  approval found was gone, and those an ephemeral environment's teardown makes. One because its
+  candidate was superseded comes as that candidate's move (`Ehos.Deployments.subscribe/1`).
+  """
+  @spec subscribe(Ecto.UUID.t()) :: :ok | {:error, term()}
+  def subscribe(application_id) when is_binary(application_id),
+    do: Phoenix.PubSub.subscribe(Ehos.PubSub, topic(application_id))
+
+  @doc """
+  Tells whoever follows the promotions of `application_id` that something was decided on them,
+  once it has committed: for a caller that withdrew them inside a transaction of its own.
+  """
+  @spec decided(Ecto.UUID.t()) :: :ok
+  def decided(application_id) when is_binary(application_id) do
+    # What was decided stands whether or not anyone hears of it, as a deployment's move does.
+    _sent =
+      Phoenix.PubSub.broadcast(
+        Ehos.PubSub,
+        topic(application_id),
+        {__MODULE__, :decided, application_id}
+      )
+
+    :ok
+  end
+
+  defp topic(application_id), do: "promotions:application:#{application_id}"
+
+  # A decision that committed is told to whoever follows the application's promotions.
+  defp told({:ok, %Promotion{application_id: application_id}} = result) do
+    :ok = decided(application_id)
+    result
+  end
+
+  defp told(refused), do: refused
+
   # A move made only from `requested`, so of two decisions one moves it, and the other is refused.
   defp decided(promotion, state, set) do
     now = DateTime.utc_now()
@@ -763,7 +805,31 @@ defmodule Ehos.Promotions do
           production: [Environment.t()],
           promotions: [map()],
           waiting: [map()],
+          way: %{Ecto.UUID.t() => way()},
           four_eyes: boolean()
+        }
+
+  @typedoc """
+  Where the application is on its way to one production environment (#802): the step its newest
+  attempt is at, and whether production runs a version a promotion brought.
+
+  The steps are `:deployed`, a deployment to one of its ephemeral environments not yet active;
+  `:candidate`, one active there; `:requested`, a promotion asked for; `:approved`, approved, its
+  production deployment still starting; and `:in_production`, production running a promoted
+  image and manifest, active, as a rotation of its secrets keeps them. `:none` is no step.
+
+  An attempt is newer than what production runs: a deployment decided after the candidate that
+  version was promoted from, of another image or manifest. A promotion asked for, or approved and
+  starting, is the newest attempt; one refused, withdrawn, or whose production deployment did not
+  start, is over. Whether production runs a version, and whether an approved one is starting
+  there, is told only to someone who acts in that environment, as a promotion's review tells
+  production's version (D-105); to anyone else `known` is false, and an approved promotion is
+  shown approved until a candidate decided after its own is the next attempt.
+  """
+  @type way :: %{
+          at: :none | :deployed | :candidate | :requested | :approved | :in_production,
+          in_production: boolean(),
+          known: boolean()
         }
 
   @history_limit 50
@@ -784,7 +850,7 @@ defmodule Ehos.Promotions do
 
     with {:ok, application} <- application(name) do
       if reads?(scope, application) do
-        {:ok, read_overview(application, limit)}
+        {:ok, read_overview(scope, application, limit)}
       else
         _ =
           Audit.refused(scope, "promotion.read", :forbidden,
@@ -1067,7 +1133,7 @@ defmodule Ehos.Promotions do
   defp within?({:application, id, _environment_id}, %Application{id: id}), do: true
   defp within?(_scope, _application), do: false
 
-  defp read_overview(application, limit) do
+  defp read_overview(scope, application, limit) do
     candidates =
       Repo.all(
         from d in Deployment,
@@ -1096,6 +1162,13 @@ defmodule Ehos.Promotions do
           preload: [:environment]
       )
 
+    production =
+      Repo.all(
+        from e in Environment,
+          where: e.type == :production and is_nil(e.removed_at),
+          order_by: e.name
+      )
+
     labels =
       candidates
       |> Enum.map(& &1.deployed_by_id)
@@ -1114,12 +1187,7 @@ defmodule Ehos.Promotions do
             addresses: Deployments.addresses_of(candidate, application, candidate.environment)
           }
         end,
-      production:
-        Repo.all(
-          from e in Environment,
-            where: e.type == :production and is_nil(e.removed_at),
-            order_by: e.name
-        ),
+      production: production,
       promotions:
         for promotion <- promotions do
           %{
@@ -1129,9 +1197,148 @@ defmodule Ehos.Promotions do
           }
         end,
       waiting: Enum.map(waiting, &waiting_one(application, &1, labels)),
+      way: way(scope, application, production, candidates),
       four_eyes: four_eyes?()
     }
   end
+
+  # #802: one step of the way per production environment, from the candidates the page reads,
+  # and for each environment its newest promotion, the deployment active there and the promotion
+  # that brought its version, read for someone who acts there.
+  defp way(scope, application, production, candidates) do
+    person = scope && scope.person
+    latest = latest_promotions(application, production)
+    starting = starting(application)
+
+    Map.new(production, fn environment ->
+      at = {:application, application.id, environment.id}
+      known? = Enum.any?([@approve, @deploy, @register], &Authority.allowed?(person, &1, at))
+      running = if known?, do: running(application, environment)
+      brought = running && promotion_of(running)
+
+      # What an attempt is newer than: the candidate behind the version production runs, which a
+      # rotation there keeps, else that version; to someone who may not see it, the candidate of
+      # the newest promotion, approved.
+      since =
+        cond do
+          brought ->
+            brought.candidate
+
+          running ->
+            running
+
+          not known? and match?(%Promotion{state: :approved}, latest[environment.id]) ->
+            latest[environment.id].candidate
+
+          true ->
+            nil
+        end
+
+      step =
+        way_at(
+          {latest[environment.id], known?},
+          Enum.filter(candidates, &newer?(&1, since)),
+          Enum.filter(starting, &newer?(&1, since)),
+          brought != nil
+        )
+
+      {environment.id, %{at: step, in_production: brought != nil, known: known?}}
+    end)
+  end
+
+  defp way_at({%Promotion{state: :requested}, _known?}, _candidates, _starting, _promoted?),
+    do: :requested
+
+  # Approved, to someone who may not see production's side, until a newer candidate is the next
+  # attempt.
+  defp way_at({%Promotion{state: :approved}, false}, [_ | _], _starting, _promoted?),
+    do: :candidate
+
+  defp way_at({%Promotion{state: :approved}, false}, [], _starting, _promoted?), do: :approved
+
+  # Approved and starting there.
+  defp way_at({%Promotion{state: :approved} = latest, true}, candidates, starting, promoted?) do
+    if latest.deployment && latest.deployment.state in [:pending, :activating],
+      do: :approved,
+      else: way_at({nil, true}, candidates, starting, promoted?)
+  end
+
+  defp way_at(_over, [_ | _], _starting, _promoted?), do: :candidate
+  defp way_at(_over, [], [_ | _], _promoted?), do: :deployed
+  defp way_at(_over, [], [], true), do: :in_production
+  defp way_at(_over, [], [], false), do: :none
+
+  # Each production environment's newest promotion, with the deployment its approval made.
+  defp latest_promotions(application, production) do
+    ids = Enum.map(production, & &1.id)
+
+    Repo.all(
+      from p in Promotion,
+        where: p.application_id == ^application.id and p.environment_id in ^ids,
+        order_by: [asc: p.environment_id, desc: p.inserted_at, desc: p.id],
+        distinct: p.environment_id,
+        preload: [:deployment, :candidate]
+    )
+    |> Map.new(&{&1.environment_id, &1})
+  end
+
+  # What production runs: its newest deployment that is active. A rotation still starting has not
+  # replaced it yet.
+  defp running(application, environment) do
+    Repo.one(
+      from d in Deployment,
+        where:
+          d.application_id == ^application.id and d.environment_id == ^environment.id and
+            d.state == :active,
+        order_by: [desc: d.inserted_at, desc: d.id],
+        limit: 1
+    )
+  end
+
+  # The approved promotion there that brought what runs: of its image and manifest, which a
+  # rotation keeps, whose own deployment ran, with its candidate.
+  defp promotion_of(running) do
+    Repo.one(
+      from p in Promotion,
+        join: brought in assoc(p, :deployment),
+        where:
+          p.application_id == ^running.application_id and
+            p.environment_id == ^running.environment_id and p.state == :approved and
+            p.image_digest == ^running.image_digest and
+            p.manifest_digest == ^running.manifest_digest and
+            brought.state not in [:failed, :withdrawn],
+        order_by: [desc: p.inserted_at, desc: p.id],
+        limit: 1,
+        preload: :candidate
+    )
+  end
+
+  # Deployments the application's live ephemeral environments are starting.
+  defp starting(application) do
+    environments =
+      from e in Environment,
+        where:
+          e.type == :ephemeral and e.application_id == ^application.id and is_nil(e.removed_at),
+        select: e.id
+
+    Repo.all(
+      from d in Deployment,
+        where:
+          d.environment_id in subquery(environments) and
+            d.application_id == ^application.id and d.state in [:pending, :activating]
+    )
+  end
+
+  # Decided after `since`, in EHOS's order (the moment, then the id), and of another image or
+  # manifest.
+  defp newer?(_deployment, nil), do: true
+
+  defp newer?(deployment, since),
+    do:
+      {DateTime.to_unix(deployment.inserted_at, :microsecond), deployment.id} >
+        {DateTime.to_unix(since.inserted_at, :microsecond), since.id} and
+        (deployment.image_digest != since.image_digest or
+           deployment.manifest_digest != since.manifest_digest)
 
   # #649: a waiting request, and whether the version in force has moved past it since.
   defp waiting_one(application, promotion, labels) do

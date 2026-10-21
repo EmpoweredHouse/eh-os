@@ -9,27 +9,27 @@ and evidence go on the step's issue, and those that span the plan on
 [#719](https://github.com/EmpoweredHouse/eh-os/issues/719), the issue D-112 is built under
 (`CONTRIBUTING.md`, "Where the work is recorded"). Everything this plan opens goes under the
 [People brought in by a process milestone](https://github.com/EmpoweredHouse/eh-os/milestone/15).
-It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVision needs it now
-(Linear TAX-5).
+It runs beside Stage 8, as the user decided on 20 October 2026, because a pilot application needs
+it now.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 1 · EHOS reads a grant rule in the manifest | ☑ | [#721](https://github.com/EmpoweredHouse/eh-os/issues/721); [#723](https://github.com/EmpoweredHouse/eh-os/pull/723), EmpoweredHouse/ehos-tools#329; follow-up [#722](https://github.com/EmpoweredHouse/eh-os/issues/722) |
 | 2 · The contract says which roles an actor may grant | ☑ | [#729](https://github.com/EmpoweredHouse/eh-os/issues/729); EmpoweredHouse/eh-os-contract#392 |
 | 3 · EHOS exchanges a person's credential presented by their application | ☑ | [#736](https://github.com/EmpoweredHouse/eh-os/issues/736); [#737](https://github.com/EmpoweredHouse/eh-os/pull/737) |
-| 4 · A person grants and revokes a role through their application | ☐ | — |
-| 5 · The application's side of a grant, in `eh_os_contract_auth` | ☐ | — |
-| 6 · The console and `ehosctl` show the rules and the grants | ☐ | — |
-| 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
+| 4 · A person grants and revokes a role through their application | ☑ | [#744](https://github.com/EmpoweredHouse/eh-os/issues/744); [#754](https://github.com/EmpoweredHouse/eh-os/pull/754) |
+| 5 · The application's side of a grant, in `eh_os_contract_auth` | ☑ | [#773](https://github.com/EmpoweredHouse/eh-os/issues/773); EmpoweredHouse/eh-os-contract#397, EmpoweredHouse/ehos-ledger#11, [#792](https://github.com/EmpoweredHouse/eh-os/pull/792), [#797](https://github.com/EmpoweredHouse/eh-os/pull/797); follow-ups [#777](https://github.com/EmpoweredHouse/eh-os/issues/777), [#796](https://github.com/EmpoweredHouse/eh-os/issues/796) |
+| 6 · The console and `ehosctl` show the rules and the grants | ☑ | [#798](https://github.com/EmpoweredHouse/eh-os/issues/798); [#800](https://github.com/EmpoweredHouse/eh-os/pull/800), EmpoweredHouse/ehos-tools#363 |
+| 7 · The architecture, the releases, and the pilot application taking it up | ◐ | [#810](https://github.com/EmpoweredHouse/eh-os/issues/810); [#811](https://github.com/EmpoweredHouse/eh-os/pull/811); releases [#812](https://github.com/EmpoweredHouse/eh-os/pull/812) (EHOS 0.14.0), EmpoweredHouse/eh-os-contract#398 (v0.8.0), EmpoweredHouse/ehos-tools#368 (ehosctl 0.19.0); EmpoweredHouse/ehos-ledger#12 |
 
-**Current:** step 3 is done; step 4, the routes that grant and revoke a role under a rule, is next, and its issue opens when it starts.
+**Current:** step 7 waits only for the pilot application to take it up on an installation upgraded to EHOS 0.14.0 ([#810](https://github.com/EmpoweredHouse/eh-os/issues/810)); the architecture is merged and every release is made.
 
 ## Context
 
 [D-112](../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md),
 accepted on 16 October 2026, lets a person bring someone into an application from the
-application's own page: an accountant who names a client's representative in TaxVision has also
-invited them, with `taxvision.client` and nothing else. A rule in the contract,
+application's own page: an accountant who names a client's representative in an accounting office's
+application has also invited them, with `office.client` and nothing else. A rule in the contract,
 `may_grant: [:client]` on the granting actor, says which roles of the same application an actor
 may grant. The application presents the signed-in person's credential, exchanged for one addressed
 to EHOS (RFC 8693); EHOS checks the rule against a role the person holds there, invites and binds
@@ -110,8 +110,8 @@ eh-os.
 
 eh-os.
 
-- `POST /api/v1/role-bindings/grants` with the email, the name and the role, and a revocation
-  route under the same rule. Under D-47's lock EHOS checks that the person holds, in that
+- `POST /api/v1/role-bindings/grants` with the email, the name and the role, and
+  `DELETE /api/v1/role-bindings/grants/:person/:role`, naming the person by id, under the same rule. Under D-47's lock EHOS checks that the person holds, in that
   application and environment, a role whose rule names the role asked for; creates the person
   if they are new and mails them the sign-in link, or binds the role to the person who exists,
   without a second person; refuses as `mail_required` when the installation sends no mail.
@@ -138,9 +138,10 @@ eh-os-contract, then eh-os.
 - It keeps no credential beyond the call and retries nothing on its own; the sign-in's client is
   all it needs, with no configuration of its own.
 - Done when its tests in eh-os-contract run against a stand-in for EHOS built from
-  `grants-api.md`, each answer and refusal covered; and, once step 4 is merged, when ledger, the
-  application eh-os's Cluster tests sign a person in to, grants and revokes a role under a rule
-  through it against EHOS itself (`test/cluster/browser_sign_in_test.exs`). eh-os-contract's
+  `grants-api.md`, each answer and refusal covered; and when ehos-ledger's pages, which eh-os's
+  Cluster tests sign a person in to, grant and revoke through it against EHOS itself
+  (`test/cluster/browser_sign_in_test.exs`): a grant refused as `mail_required`, since that
+  EHOS sends no mail, one beyond the rule refused, and a revocation made. eh-os-contract's
   sandbox has no EHOS to call. Releasing `eh_os_contract_auth` is the user's decision, and step
   7's.
 
@@ -148,20 +149,30 @@ eh-os-contract, then eh-os.
 
 eh-os and ehos-tools.
 
-- Wherever the console shows role bindings and an application's roles, a binding made under a rule
-  says so and names who made it; `ehosctl` shows the same.
+- A binding made by a grant keeps what it was made under: the rule, the role of the granting
+  person whose rule names it, and the workload it came through, beside `granted_by`, which it
+  already keeps. Today only the audit record holds them.
+- Wherever the console shows role bindings (the bindings page, a person's roles, an environment's
+  people), such a binding says so and names who made it and through which application; the
+  application's page already lists each role's rule (step 1). `GET /api/v1/role-bindings` answers
+  the same, and `ehosctl role-bindings list` shows it.
 - Whether a person may also grant under a rule from `ehosctl`, without the application, is settled
   on this step's issue before it is built.
 - Done when the console's and `ehosctl`'s tests cover what they show, and `docs/ehosctl.md` and
   its tests agree with the router.
 
-### 7 · The architecture, the releases, and TaxVision taking it up
+### 7 · The architecture, the releases, and the pilot application taking it up
 
-- The architecture's pages say what is built and D-112's badge follows (`ehos-dev:architecture`);
-  the changes are under `## [Unreleased]` and EHOS is released (`docs/releases.md`).
-- TaxVision's page names a representative and invites them in the accountant's request (TAX-5),
-  on an installation upgraded to the release; that is TaxVision's work, which this step waits for
-  and links.
+- The architecture's pages say what is built (`ehos-dev:architecture`): who may invite a person and
+  how a workload principal comes to exist, where a grant is refused, and that the manifest's rule
+  is written by hand until eh-os-contract is released. The concepts that cite D-112 are already
+  Built.
+- The releases, each the user's decision (`docs/releases.md`): EHOS, whose changes are under
+  `## [Unreleased]`; `eh_os_contract` and `eh_os_contract_auth`, after which ehos-ledger moves off
+  its pin to eh-os-contract's `main`; and `ehosctl`.
+- The pilot application's page names a representative and invites them in the accountant's
+  request, on an installation upgraded to the release; that is the application's own work, which
+  this step waits for and links.
 
 ## Not in this plan
 

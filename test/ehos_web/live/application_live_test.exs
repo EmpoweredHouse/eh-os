@@ -501,6 +501,24 @@ defmodule EhosWeb.ApplicationLiveTest do
       refute has_element?(view, "#review-#{production.id}")
     end
 
+    # #769: a refused review's address opened directly, rather than from the Roles tab, is
+    # refused once: the first render's patch to the page's address is a redirect, so the connected
+    # render does not read the refused address again and record it twice (FM-21).
+    @tag evidence: "FM-21"
+    test "is refused once a review opened at its address in another environment", %{
+      staging_admin: staging_admin,
+      version: version,
+      production: production
+    } do
+      address = ~p"/applications/taxvision?#{[activate: version.id, activate_in: production.id]}"
+      conn = build_conn() |> log_in_person(staging_admin)
+
+      assert {:error, {:live_redirect, %{to: "/applications/taxvision"}}} = live(conn, address)
+
+      assert [%Event{outcome: :refused, reason: "forbidden"}] =
+               Repo.all(from e in Event, where: e.action == "manifest.review")
+    end
+
     test "is refused a review of another environment", %{
       staging_admin: staging_admin,
       version: version,

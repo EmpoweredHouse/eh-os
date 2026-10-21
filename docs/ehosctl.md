@@ -26,7 +26,7 @@ words, starting with "None:".
 | POST | /api/v1/promotions/:id/approve | EmpoweredHouse/ehos-tools#246, `ehosctl approve` |
 | POST | /api/v1/promotions/:id/refuse | EmpoweredHouse/ehos-tools#246, `ehosctl refuse` |
 | POST | /api/v1/promotions/:id/withdraw | EmpoweredHouse/ehos-tools#246, `ehosctl promote --withdraw` |
-| GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment |
+| GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment; `ehosctl apps history` (EmpoweredHouse/ehos-tools#366) |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
 | GET | /api/v1/me/github-accounts | `ehosctl github list`; `ehosctl github claim` to show the run it claims from |
@@ -53,7 +53,7 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review`; `ehosctl apps activate`, for the version it replaces |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
-| POST | /api/v1/deployments | `ehosctl deploy` |
+| POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, EmpoweredHouse/ehos-tools#361 |
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
@@ -61,6 +61,7 @@ words, starting with "None:".
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
 | GET | /api/v1/environments/:name | `ehosctl env show` |
+| GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
 | GET | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
 | POST | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
 | GET | /api/v1/environment-templates/:name | EmpoweredHouse/ehos-tools#224 |
@@ -94,6 +95,8 @@ words, starting with "None:".
 | POST | /api/v1/role-bindings | `ehosctl role-bindings bind` |
 | DELETE | /api/v1/role-bindings/:id | `ehosctl role-bindings unbind` |
 | GET | /api/v1/role-bindings/principals | `ehosctl role-bindings bind`, to find whom a name means |
+| POST | /api/v1/role-bindings/grants | None: an application's workload calls it with a person's credential it exchanged, never `ehosctl` ([grants-api.md](grants-api.md), D-112) |
+| DELETE | /api/v1/role-bindings/grants/:person/:role | None: as the grant ([grants-api.md](grants-api.md), D-112) |
 
 The routes at `/api/…` answer as these through 0.5 and are not listed: they are the same routes
 ([releases.md](releases.md)).
@@ -113,11 +116,11 @@ when an action has no row, a row names no action, or a route named here is not t
 | agent.create | `POST /api/v1/me/agents` |
 | api.call | None: the record of a call to the API itself |
 | audit.read | `GET /api/v1/audit` |
-| credential.exchange | None: an application's workload exchanges a signed-in person's credential at `POST /oauth/token` to grant a role through the application, which `ehosctl` does not do ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), #736); what a person sees of the grants is step 6 of [its plan](plans/people-brought-in-by-a-process.md) |
+| credential.exchange | None: an application's workload exchanges a signed-in person's credential at `POST /oauth/token` to grant a role through the application, which `ehosctl` does not do ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), #736); `ehosctl role-bindings list` shows the bindings granted, as #798 decided |
 | credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
 | deployment.deploy | `POST /api/v1/deployments` |
 | deployment.preview | `POST /api/v1/deployments/preview` |
-| deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, the only one that records it: the console never refuses it, since an application's page offers only the environments where the person may read its deployments (`Deployments.visible_environments/2`) |
+| deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, and `GET /api/v1/environments/:name/landscape` and the console's `/environments/:name/landscape` for a caller who may see no application there (#791, #799); the console's application page never refuses a read of deployments, since it offers only the environments where the person may read them (`Deployments.visible_environments/2`) |
 | deployment.rotate | None: the consequence of `secret.set` for each deployment given the secret unpinned ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
 | deployment_identity.exchange | `POST /oauth/token` with RFC 8693's token exchange: GitHub Actions' token for a deployment identity's credential, which `ehosctl` asks in a GitHub Actions job at the installation `EHOSCTL_URL` names ([T-18](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0018-in-a-github-actions-job-ehosctl-talks-to-the-installation-ehosctl-url-names-and-exchanges-the-job-s-token-for-each-credential-keeping-nothing.md), [D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)) |
 | deployment_identity.exchange_refused | None: exchanges refused before their repository is known to be trusted, counted once a minute per reason, which no person takes ([D-110](adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)) |
@@ -165,6 +168,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | resource.register | None: the release task registers what the chart lists, not a person |
 | resource.unbind | `DELETE /api/v1/environments/:name/bindings/:id` |
 | role_binding.bind | `POST /api/v1/role-bindings` |
+| role_binding.grant | `POST /api/v1/role-bindings/grants`, a workload's with a person's credential it exchanged; a person grants only through their application, never from `ehosctl` (#798); `ehosctl role-bindings list` shows who granted a binding, the rule and the application (D-112) |
+| role_binding.revoke | `DELETE /api/v1/role-bindings/grants/:person/:role`, as the grant (D-112) |
 | role_binding.read | `GET /api/v1/role-bindings`, `GET /api/v1/role-bindings/principals` |
 | role_binding.unbind | `DELETE /api/v1/role-bindings/:id` |
 | secret.delete | `DELETE /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |

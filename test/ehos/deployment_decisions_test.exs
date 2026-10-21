@@ -422,29 +422,41 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert [%Event{reason: "name_too_long"}] = events(:refused)
     end
 
-    # With a database, their schema, a_b_c, is refused first; without one, only the object's name is.
+    # a<n>-b in c<n> and a<n> in b-c<n> are both a<n>-b-c<n>: named for the test alone, so no
+    # other module takes the same names (#768).
+    defp colliding do
+      n = System.unique_integer([:positive])
+
+      %{
+        a: "a#{n}",
+        a_b: "a#{n}-b",
+        b_c: environment_fixture(%{name: "b-c#{n}"}),
+        c: environment_fixture(%{name: "c#{n}"})
+      }
+    end
+
+    # With a database, their schema, a<n>_b_c<n>, is refused first; without one, only the object's
+    # name is.
     test "when another application in another environment has its object's name", c do
       cluster_takes_it()
-      # a-b in c and a in b-c are both a-b-c.
-      c_env = environment_fixture(%{name: "c"})
-      b_c = environment_fixture(%{name: "b-c"})
+      %{a: a, a_b: a_b, b_c: b_c, c: c_env} = colliding()
 
       for environment <- [c_env, b_c],
           do: default_binding_fixture(environment, resource_fixture(serves: :non_production))
 
-      {:ok, _} = deploy(c.admin, c_env, v2() |> rename_manifest_v2("a-b") |> Map.delete("needs"))
+      {:ok, _} = deploy(c.admin, c_env, v2() |> rename_manifest_v2(a_b) |> Map.delete("needs"))
 
-      assert deploy(c.admin, b_c, v2() |> rename_manifest_v2("a") |> Map.delete("needs")) ==
+      assert deploy(c.admin, b_c, v2() |> rename_manifest_v2(a) |> Map.delete("needs")) ==
                {:error, :object_taken}
 
       assert [event] = events(:refused)
-      assert event.details["object"] == "a-b-c"
+      assert event.details["object"] == a <> "-" <> b_c.name
 
       assert Map.take(event.details, ~w(application environment held_by held_in)) == %{
-               "application" => "a",
-               "environment" => "b-c",
-               "held_by" => "a-b",
-               "held_in" => "c"
+               "application" => a,
+               "environment" => b_c.name,
+               "held_by" => a_b,
+               "held_in" => c_env.name
              }
     end
 
@@ -469,17 +481,16 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     test "but not by a pair whose only deployment failed", c do
-      c_env = environment_fixture(%{name: "c"})
-      b_c = environment_fixture(%{name: "b-c"})
+      %{a: a, a_b: a_b, b_c: b_c, c: c_env} = colliding()
 
       ClusterMock
       |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
 
       assert {:error, {:cluster_refused, _}} =
-               deploy(c.admin, c_env, v2() |> rename_manifest_v2("a-b") |> Map.delete("needs"))
+               deploy(c.admin, c_env, v2() |> rename_manifest_v2(a_b) |> Map.delete("needs"))
 
       assert {:error, {:cluster_refused, _}} =
-               deploy(c.admin, b_c, v2() |> rename_manifest_v2("a") |> Map.delete("needs"))
+               deploy(c.admin, b_c, v2() |> rename_manifest_v2(a) |> Map.delete("needs"))
     end
 
     test "when a manifest drops the database the application used there", c do
@@ -564,7 +575,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     # D-105: production's deployment is decided only from an approved promotion, by the decision
-    # Ehos.Promotions makes through decide_promoted/6.
+    # Ehos.Promotions makes through decide_promoted/7.
     test "is never seeded in production, whatever its manifest says", c do
       target = environment_fixture(%{type: "production"})
       default_binding_fixture(target, resource_fixture(serves: :production))
@@ -572,7 +583,19 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       assert {:ok, {:ok, deployment, _entry}} =
                Repo.transact(fn ->
-                 {:ok, Deployments.decide_promoted(c.admin, c.admin, target, @image, parsed, nil)}
+                 # A candidate that carried no graph document.
+                 candidate = %Ehos.Deployments.Deployment{id: Ecto.UUID.generate()}
+
+                 {:ok,
+                  Deployments.decide_promoted(
+                    c.admin,
+                    c.admin,
+                    target,
+                    @image,
+                    parsed,
+                    nil,
+                    candidate
+                  )}
                end)
 
       assert deployment.spec["migrate"] == ["/app/bin/migrate"]

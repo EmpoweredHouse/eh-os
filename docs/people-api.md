@@ -38,7 +38,9 @@ grant_type=client_credentials
 - The answer is `{"access_token", "token_type": "Bearer", "expires_in": 600}`: no refresh token and
   no ID token. Keep it for its ten minutes and take another with a new assertion.
 - A client whose deployment does not ask for the people is `unauthorized_client`; at most 60
-  `client_credentials` requests a minute from one client, then 429 `slow_down`.
+  `client_credentials` requests a minute from one client, then 429 `slow_down`. A person's exchange
+  for a grant is counted apart, against that person; only one whose subject token does not verify
+  as the client's own sign-in got it is counted here ([the grants API](grants-api.md)).
 
 The credential reads `GET /api/v1/people` and `GET /api/v1/people/:id`, as a holder of `ehos.people.read`
 does, and nothing else: it is never listed the disabled, though it reads one by id as a reader

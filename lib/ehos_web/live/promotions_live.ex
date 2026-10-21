@@ -33,8 +33,10 @@ defmodule EhosWeb.PromotionsLive do
     scope: :within_application
 
   import EhosWeb.CapabilityComponents
+  import EhosWeb.SourceComponents
 
   alias Ehos.Authority
+  alias Ehos.Deployments
   alias Ehos.Promotions
 
   @no_such "No such promotion of this application."
@@ -76,8 +78,64 @@ defmodule EhosWeb.PromotionsLive do
 
       <%!-- #764: the list only lists; a promotion is reviewed and decided on its own page. --%>
       <div :if={@live_action == :index} class="space-y-6">
-        <section id="candidates" class="space-y-3">
-          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Candidates</h2>
+        <%!-- #802: the way to production, and where the application is on it. --%>
+        <.section :if={@overview.production != []} id="way" title="The way to production">
+          <:description>
+            Each version of {@application.name} goes these five steps to a production environment.
+            The step marked is where its newest one is; those before it are done.
+          </:description>
+          <div
+            :for={environment <- @overview.production}
+            id={"way-#{environment.name}"}
+            class="space-y-2"
+          >
+            <h3 :if={length(@overview.production) > 1} class="text-sm font-medium text-fg">
+              To {environment.name}
+            </h3>
+            <ol class="grid gap-2 sm:grid-cols-5">
+              <%= for {step, index} <- Enum.with_index(steps()),
+                    way <- [@overview.way[environment.id]] do %>
+                <li
+                  id={"way-#{environment.name}-#{step}"}
+                  data-reached={to_string(reached?(way, step))}
+                  data-current={to_string(way.at == step)}
+                  class={[
+                    "rounded-md border p-3 text-sm",
+                    if(way.at == step,
+                      do: "border-accent-border bg-accent-soft",
+                      else: "border-line-soft"
+                    ),
+                    not reached?(way, step) && "text-fg-tertiary"
+                  ]}
+                >
+                  <span class="block font-medium">{index + 1}. {step_name(step)}</span>
+                  <span class="mt-1 block">{step_move(step, environment, @four_eyes)}</span>
+                </li>
+              <% end %>
+            </ol>
+            <p
+              :if={not @overview.way[environment.id].known}
+              id={"way-#{environment.name}-unknown"}
+              class="text-sm text-fg-tertiary"
+            >
+              Whether {environment.name} runs a promoted version, and whether an approved one is
+              starting there, is shown to someone who may deploy, register or approve there.
+            </p>
+            <p
+              :if={@overview.way[environment.id].at == :none}
+              id={"way-#{environment.name}-none"}
+              class="text-sm text-fg-tertiary"
+            >
+              No version of {@application.name} is on its way to {environment.name}.
+            </p>
+          </div>
+        </.section>
+
+        <.section id="candidates" title="Candidates">
+          <:description>
+            The deployments of {@application.name} active in its ephemeral environments, each a
+            version that may be promoted: tried at its address, then asked for in production.
+          </:description>
           <p :if={@overview.candidates == []} id="no-candidates" class="text-sm text-fg-tertiary">
             No candidate: nothing of {@application.name}'s runs in an ephemeral environment.
           </p>
@@ -91,6 +149,11 @@ defmodule EhosWeb.PromotionsLive do
             <:col :let={candidate} label="Environment">{candidate.environment.name}</:col>
             <:col :let={candidate} label="Image">
               <span class="font-mono text-xs">{short(candidate.deployment.image_digest)}</span>
+              <.source
+                id={"candidate-source-#{candidate.deployment.id}"}
+                source={candidate.deployment.source}
+                by={candidate.by}
+              />
             </:col>
             <:col :let={candidate} label="Deployed by">{candidate.by}</:col>
             <:col :let={candidate} label="Try it">
@@ -134,10 +197,14 @@ defmodule EhosWeb.PromotionsLive do
             application={@application}
             replacing={@replacing}
           />
-        </section>
+        </.section>
 
-        <section id="promotions" class="space-y-3">
-          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Promotions</h2>
+        <.section id="promotions" title="Promotions">
+          <:description>
+            The latest {Promotions.history_limit()} promotions of {@application.name} to production
+            asked for, newest first: who asked, who decided and how. Each one's review shows what
+            approving it puts in force.
+          </:description>
           <p :if={@overview.promotions == []} id="no-promotions" class="text-sm text-fg-tertiary">
             None asked for yet.
           </p>
@@ -185,7 +252,7 @@ defmodule EhosWeb.PromotionsLive do
               </.link>
             </:col>
           </.table>
-        </section>
+        </.section>
       </div>
 
       <%!-- The request it would replace is reviewed with the notice still offering to replace it. --%>
@@ -403,6 +470,11 @@ defmodule EhosWeb.PromotionsLive do
             {@review.promotion.manifest_digest}
           </span>
         </:item>
+        <%!-- D-129: where the candidate came from, read by whoever approves; what is approved is
+        the image and manifest above. --%>
+        <:item :if={@review.promotion.candidate.source} title="Came from">
+          <.source id="review-source" source={@review.promotion.candidate.source} />
+        </:item>
       </.list>
 
       <.list :if={@review.there?}>
@@ -560,6 +632,17 @@ defmodule EhosWeb.PromotionsLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    # #805: every move of the application's deployments, its candidates' and production's, as the
+    # application's page follows its open tab (D-65), and every decision on its promotions.
+    :ok =
+      if connected?(socket) do
+        id = socket.assigns.application.id
+        :ok = Deployments.subscribe({:application, id})
+        Promotions.subscribe(id)
+      else
+        :ok
+      end
+
     {:ok,
      socket
      |> assign(:review, nil)
@@ -789,6 +872,45 @@ defmodule EhosWeb.PromotionsLive do
   # Anything else a client sends names nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
+  @impl true
+  # #805: a deployment of the application moved, by the poller or a decision, or something was
+  # decided on its promotions. The list, its way to production with it, or the review open, is read
+  # again: a candidate superseded withdraws its promotion by its move alone.
+  def handle_info({module, _what, _it}, %{assigns: %{live_action: :index}} = socket)
+      when module in [Deployments, Promotions],
+      do: {:noreply, load(socket)}
+
+  def handle_info({module, _what, _it}, %{assigns: %{review: %{} = open}} = socket)
+      when module in [Deployments, Promotions] do
+    %{current_scope: scope, application: application} = socket.assigns
+    id = open.promotion.id
+
+    case Promotions.review(scope, id, application.id) do
+      # A refusal's form open on a promotion that no longer waits closes with its address (#711).
+      {:ok, review} ->
+        refusing? = socket.assigns.refusing? and refusable?(review)
+
+        {:noreply,
+         socket
+         |> left_refusal(id, refusing?)
+         |> assign(review: review, four_eyes: review.four_eyes, refusing?: refusing?)}
+
+      # Someone who may no longer read the promotions is sent away, as from the list.
+      {:error, :forbidden} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "You may no longer read its promotions.")
+         |> push_navigate(to: ~p"/")}
+
+      # A promotion gone says so on the next decision, or reading of its address.
+      {:error, _not_found} ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_info({module, _what, _it}, socket) when module in [Deployments, Promotions],
+    do: {:noreply, socket}
+
   # What was written, kept to be shortened: text only, and not past a few times what a reason may
   # be, which only a crafted request sends.
   defp written(reason) when is_binary(reason) and byte_size(reason) <= 16_384, do: reason
@@ -863,6 +985,49 @@ defmodule EhosWeb.PromotionsLive do
     do: put_flash(socket, :info, "The request waiting there was decided meanwhile; ask again.")
 
   defp dropped(socket, _shown), do: socket
+
+  # #802: the way to production, in order (`Ehos.Promotions.way/0`).
+  @steps [:deployed, :candidate, :requested, :approved, :in_production]
+
+  defp steps, do: @steps
+
+  # A step before the one marked is done; production is reached while it runs a promoted version,
+  # whatever newer one is on its way.
+  defp reached?(%{in_production: true}, :in_production), do: true
+  defp reached?(%{at: :none}, _step), do: false
+
+  defp reached?(%{at: at}, step),
+    do: Enum.find_index(@steps, &(&1 == step)) <= Enum.find_index(@steps, &(&1 == at))
+
+  defp step_name(:deployed), do: "Deployed to an ephemeral environment"
+  defp step_name(:candidate), do: "A candidate"
+  defp step_name(:requested), do: "Asked for"
+  defp step_name(:approved), do: "Approved"
+  defp step_name(:in_production), do: "In production"
+
+  # What moves a version to the step, and who may.
+  defp step_move(:deployed, _environment, _four_eyes?),
+    do:
+      "Someone who may deploy the application, or its CI, deploys an image to one of its " <>
+        "ephemeral environments."
+
+  defp step_move(:candidate, _environment, _four_eyes?),
+    do: "Once that deployment is active it is a candidate, to try at its address below."
+
+  defp step_move(:requested, environment, _four_eyes?),
+    do: "Someone who may deploy to #{environment.name} asks to promote a candidate there."
+
+  defp step_move(:approved, _environment, true),
+    do:
+      "The application's process owner approves it, someone other than who asked or deployed it."
+
+  defp step_move(:approved, _environment, false),
+    do: "The application's process owner approves it."
+
+  defp step_move(:in_production, environment, _four_eyes?),
+    do:
+      "#{environment.name} runs the candidate's own image and manifest once its deployment " <>
+        "there is active."
 
   # The promotion of the candidate waiting there, which its row links instead of a new request.
   defp waiting_for(overview, candidate_id, environment_id) do

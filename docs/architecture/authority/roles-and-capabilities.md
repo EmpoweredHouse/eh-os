@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-10](../../ADR.md#d-10), [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)
+**Records:** [D-10](../../ADR.md#d-10), [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)
 
 <!-- /generated -->
 
@@ -89,6 +89,20 @@ Two limits hold whoever binds:
 
 Removing a role binding needs only `ehos.role_binding.manage` over its scope. The one role binding
 that cannot be removed is the last one that makes a person administrator of the whole platform.
+
+A person may also bind a role without managing role bindings, through their application, when a
+rule in its contract lets a role they hold there grant it
+([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): an accountant gives a client's
+representative the client role from the application's page. The rule is approved with the manifest
+it is in, as any change of authority is. EHOS checks each grant on the person's own credential,
+presented by the application's workload ([credentials](credentials-and-keys.md)), so the person
+decides and the application alone grants nothing; only roles the rule names, of that application,
+in that environment, and the same rule takes them away again. The person granted is invited by
+mail only, since a sign-in link must never pass through the application, and an installation that
+sends no mail refuses the grant. A binding made this way keeps the rule and the application it
+came through, and is shown so wherever bindings are listed; it is never made from the terminal,
+which only shows it ([#798](https://github.com/EmpoweredHouse/eh-os/issues/798)). Scope values on
+such a grant wait for D-40.
 
 Approving a promotion is separate from deploying it: by default the person who deployed the
 candidate, or who asked for the promotion, cannot approve it, and an agent never does

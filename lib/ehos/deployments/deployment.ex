@@ -50,6 +50,11 @@ defmodule Ehos.Deployments.Deployment do
     field :spec, :map
     # D-68: the public JWK the operator last reported for the application's workload there.
     field :client_key, :map
+    # D-123: the versions of the graph format its documents were of that EHOS did not read, each
+    # once; the documents it carried are in `Ehos.Landscape`.
+    field :graph_skipped_versions, {:array, :integer}, default: []
+    # D-129: where it came from, `Ehos.Deployments.Source`; never what is approved or compared.
+    field :source, :map
     belongs_to :deployed_by, Principal
     # D-110: the deployment identity a pipeline decided it through, for deployed_by; nil by hand.
     # A rotation keeps both of the deployment it replaces (#559).

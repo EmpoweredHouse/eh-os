@@ -104,8 +104,8 @@ The application's workload, proving itself with its key, exchanges the credentia
 for the person for one for EHOS's API that names the person and, as the one acting, the workload.
 EHOS issues it only for a person who is not disabled and whose role there carries such a rule, and
 for a minute at most, so the person decides and the workload alone holds nothing. EHOS's API
-refuses it on every route but those that grant a role under a rule, which are not built yet
-([the plan](../../plans/people-brought-in-by-a-process.md)).
+refuses it on every route but the two that grant and revoke a role under a rule
+([who may bind](roles-and-capabilities.md#who-may-bind)).
 
 ## Where the detail is
 

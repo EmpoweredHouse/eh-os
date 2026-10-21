@@ -37,11 +37,18 @@ gave.
 {"application": "ledger", "environment": "production",
  "in_force": {"kind": "deployment", "id": "…", "state": "active",
               "image": "ghcr.io/example/ledger@sha256:…", "manifest_digest": "sha256:…",
-              "failure": null, "by": "ada@example.com", "at": "2026-10-12T09:14:03.120000Z"},
+              "source": {"kind": "github_run", "repository": "example/ledger",
+                         "ref": "refs/pull/42/merge", "commit": "…", "event": "pull_request",
+                         "run_id": 18512345678, "run_attempt": 1},
+              "failure": null, "promotion": "…", "next": null,
+              "by": "ada@example.com", "at": "2026-10-12T09:14:03.120000Z"},
  "addresses": ["https://ledger.production.ehos.example.com"],
  "before": [
-   {"kind": "deployment", "id": "…", "state": "failed", "image": "…", "manifest_digest": "sha256:…",
-    "failure": "…", "by": "ada@example.com", "at": "…"},
+   {"kind": "deployment", "id": "…", "state": "superseded", "image": "…",
+    "manifest_digest": "sha256:…", "failure": null, "promotion": "…",
+    "next": {"id": "…", "state": "active", "at": "…", "changed": ["secrets"],
+             "secrets": ["ledger-api-key"]},
+    "by": "ada@example.com", "at": "…"},
    {"kind": "refused", "id": "…", "image": "…", "digest": "sha256:…", "by": "ada@example.com",
     "why": "ledger used a database in production, which stays bound", "at": "…"}]}
 ```
@@ -57,6 +64,23 @@ gave.
   `withdrawn`, when its ephemeral environment was taken down ([D-100](adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)),
   and `failure`, null otherwise, says why one failed; `ehosctl deploy` waits for one of the last
   four.
+- A deployment's `source` says where it came from, or is null
+  ([D-129](adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)). Its `kind`, which only EHOS sets, says who vouches for it:
+  `github_run`, the run whose exchange issued the pipeline's credential, with the repository, ref,
+  commit, event, run and attempt GitHub's token named (for a pull request, its merge ref and
+  test-merge commit); or `stated`, the `commit` and `ref` the person who deployed it gave, in their
+  form, never checked, with `stated_by`, that person, kept when a promotion carries it to
+  production. It says which run deployed the image, not what it was built from, and nothing
+  is decided on it.
+- A deployment's `promotion` is the promotion that brought it to production
+  ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)), or null; in production, `in_force` made by a rotation of its secrets
+  names the promotion of its image and manifest. A deployment in `before` names in `next` the deployment
+  decided next in the environment, or for a `superseded` one the deployment that took its place,
+  the first after it that neither failed nor was withdrawn; null for the newest listed. It gives
+  its `id`, `state` and `at`, and what it `changed` against this one, `image`, `manifest` and
+  `secrets`, with the `secrets` whose version changed, named only to a caller who may list the
+  environment's secrets and empty for anyone else, as setting a secret's value rolls them ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)). An empty
+  `changed` is the same image, manifest and secrets deployed again. `in_force`'s is null.
 - A refusal's `id` is its row in the audit record, `digest` the manifest's, and `why` the sentence
   the page says.
 - `by` is whoever decided the deployment or asked for it, as the page names them, or null when EHOS

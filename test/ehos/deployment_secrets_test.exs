@@ -7,6 +7,7 @@ defmodule Ehos.DeploymentSecretsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
   import Mox
 
@@ -18,6 +19,7 @@ defmodule Ehos.DeploymentSecretsTest do
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Environments
   alias Ehos.Environments.Templates
+  alias Ehos.Landscape
   alias Ehos.Secrets
 
   @moduletag evidence: "D-99"
@@ -317,6 +319,35 @@ defmodule Ehos.DeploymentSecretsTest do
       assert event.details["replaces"] == first.id
     end
 
+    test "names the graph documents and skipped versions of the deployment it replaces (D-123)",
+         c do
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+
+      {:ok, first} =
+        Deployments.deploy(
+          c.admin,
+          c.target,
+          @image,
+          Jason.encode!(declaring([%{"name" => "smtp_password"}])),
+          documents: [ledger_graph(), ledger_graph_of_version(2)]
+        )
+
+      assert_received {:deployment, _first}
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.target.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert [%{domain: "ledger"}] = carried = Landscape.documents(rotated)
+      assert carried == Landscape.documents(first)
+      assert rotated.graph_skipped_versions == [2]
+    end
+
     test "leaves a deployment given the secret pinned in the version it pinned, recording nothing",
          c do
       :ok = set(c, {:environment, c.target.name}, "smtp_password")
@@ -420,8 +451,15 @@ defmodule Ehos.DeploymentSecretsTest do
       acted_for = person_fixture()
       through = person_fixture()
 
+      # D-129: and where its image came from, which a rotation does not change either.
+      source = %{"kind" => "github_run", "repository" => "EmpoweredHouse/ledger", "run_id" => 1}
+
       first
-      |> Ecto.Changeset.change(deployed_by_id: acted_for.id, deployed_through_id: through.id)
+      |> Ecto.Changeset.change(
+        deployed_by_id: acted_for.id,
+        deployed_through_id: through.id,
+        source: source
+      )
       |> Repo.update!()
 
       assert {:ok, %{rotated: [rotated]}} =
@@ -435,6 +473,7 @@ defmodule Ehos.DeploymentSecretsTest do
 
       assert rotated.deployed_by_id == acted_for.id
       assert rotated.deployed_through_id == through.id
+      assert rotated.source == source
       assert [%Event{actor_id: actor}] = rotations(:allowed)
       assert actor == c.admin.person.id
       written_by_rotation(rotated)

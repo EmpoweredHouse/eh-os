@@ -46,6 +46,9 @@ defmodule Ehos.Repo.RuntimeRoleTest do
 
     expected = fn
       "audit_events" -> @append_only
+      # D-123: a graph document, and what a deployment carried, are never changed (#774).
+      "graph_documents" -> @append_only
+      "deployment_graph_documents" -> @append_only
       "schema_migrations" -> @read_only
       "installed_versions" -> @read_only
       _table -> @writable

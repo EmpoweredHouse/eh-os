@@ -123,6 +123,284 @@ defmodule EhosWeb.PromotionsLiveTest do
     view
   end
 
+  # #802: the way to production, and where the application is on it, at each step.
+  describe "the way to production" do
+    defp way(c) do
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+      view
+    end
+
+    defp at?(view, c, step),
+      do: has_element?(view, "#way-#{c.production.name}-#{step}[data-current=true]")
+
+    defp reached?(view, c, step),
+      do: has_element?(view, "#way-#{c.production.name}-#{step}[data-reached=true]")
+
+    defp state(deployment, state),
+      do:
+        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: state])
+
+    test "marks a deployment not yet active, and nothing on the way before one", c do
+      state(c.candidate, :activating)
+      view = way(c)
+      assert at?(view, c, "deployed")
+      refute reached?(view, c, "candidate")
+      assert has_element?(view, "#way-explained", "five steps")
+
+      state(c.candidate, :superseded)
+      view = way(c)
+      assert has_element?(view, "#way-#{c.production.name}-none")
+      refute reached?(view, c, "deployed")
+    end
+
+    test "marks a candidate, its promotion asked for, approved, and in production", c do
+      view = way(c)
+      assert at?(view, c, "candidate")
+      # Four eyes holds here: who approves is said to be someone else.
+      assert has_element?(view, "#way-#{c.production.name}-approved", "someone other than")
+
+      promotion = promoted(c, build_conn())
+      view = way(c)
+      assert at?(view, c, "requested")
+      assert reached?(view, c, "candidate")
+      refute reached?(view, c, "approved")
+
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      assert at?(way(c), c, "approved")
+
+      state(approved.deployment, :active)
+      view = way(c)
+      assert at?(view, c, "in_production")
+      assert has_element?(view, "#way-#{c.production.name}-in_production", c.production.name)
+
+      # A newer candidate is the next attempt, while production runs the promoted version.
+      {:ok, later} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+      state(later, :active)
+      view = way(c)
+      assert at?(view, c, "candidate")
+      assert reached?(view, c, "in_production")
+      refute reached?(view, c, "requested")
+
+      # The production tab names the promotion that brought what runs there.
+      {:ok, tab, _html} =
+        build_conn()
+        |> log_in_person(c.developer)
+        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+
+      assert has_element?(
+               tab,
+               "#in-force-promotion[href='/applications/ledger/promotions/#{promotion.id}']"
+             )
+    end
+
+    # As setting a secret rolls production (D-99): the same image and manifest, a deployment no
+    # promotion names.
+    defp rotated(deployment, state) do
+      deployment
+      |> Ecto.put_meta(state: :built)
+      |> Map.merge(%{id: nil, state: state, inserted_at: nil, promotion: nil})
+      |> Repo.insert!()
+    end
+
+    test "stays in production while a rotation starts there, and names its promotion after", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :active)
+
+      rotation = rotated(approved.deployment, :pending)
+      assert at?(way(c), c, "in_production")
+
+      state(rotation, :active)
+      state(approved.deployment, :superseded)
+      assert at?(way(c), c, "in_production")
+
+      {:ok, tab, _html} =
+        build_conn()
+        |> log_in_person(c.developer)
+        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+
+      assert has_element?(
+               tab,
+               "#in-force-promotion[href='/applications/ledger/promotions/#{promotion.id}']"
+             )
+    end
+
+    test "names after a rotation the promotion whose deployment ran, not a later one that failed",
+         c do
+      approved = approved_active(c)
+      rotation = rotated(approved.deployment, :active)
+      state(approved.deployment, :superseded)
+
+      # The same candidate promoted again, its deployment failed.
+      {:ok, again} =
+        Promotions.request(
+          Scope.for_person(c.developer),
+          "ledger",
+          c.candidate.id,
+          c.production.name
+        )
+
+      {:ok, failed} = Promotions.approve(Scope.for_person(c.owner), again.id)
+      state(failed.deployment, :failed)
+      state(rotation, :active)
+
+      {:ok, tab, _html} =
+        build_conn()
+        |> log_in_person(c.developer)
+        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+
+      assert has_element?(
+               tab,
+               "#in-force-promotion[href='/applications/ledger/promotions/#{approved.id}']"
+             )
+    end
+
+    test "goes back to the candidate when production did not start the approved one", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :failed)
+
+      view = way(c)
+      assert at?(view, c, "candidate")
+      refute reached?(view, c, "in_production")
+    end
+
+    defp approved_active(c) do
+      promotion =
+        Promotions.request(
+          Scope.for_person(c.developer),
+          "ledger",
+          c.candidate.id,
+          c.production.name
+        )
+        |> elem(1)
+
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :active)
+      approved
+    end
+
+    defp later_candidate(c) do
+      {:ok, later} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+      state(later, :active)
+      later
+    end
+
+    test "takes a candidate decided before the promoted one for no new attempt", c do
+      older = later_candidate(c)
+      before = DateTime.add(c.candidate.inserted_at, -60, :second)
+      Repo.update_all(from(d in Deployment, where: d.id == ^older.id), set: [inserted_at: before])
+      state(c.candidate, :active)
+      approved_active(c)
+
+      assert at?(way(c), c, "in_production")
+    end
+
+    test "takes a candidate decided while a promotion waited for the next attempt", c do
+      later_candidate(c)
+      state(c.candidate, :active)
+      approved_active(c)
+
+      assert at?(way(c), c, "candidate")
+      assert reached?(way(c), c, "in_production")
+    end
+
+    test "keeps a newer candidate the next attempt after a rotation in production", c do
+      approved = approved_active(c)
+      later_candidate(c)
+      rotation = rotated(approved.deployment, :active)
+      state(approved.deployment, :superseded)
+      assert rotation.image_digest == approved.deployment.image_digest
+
+      assert at?(way(c), c, "candidate")
+    end
+
+    test "tells production's side only to someone who acts there", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :active)
+
+      tester = person_fixture()
+
+      bind_role(
+        tester,
+        "ehos.application_administrator",
+        {:application, c.candidate.application_id, c.ephemeral.id}
+      )
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
+
+      assert at?(view, c, "approved")
+      refute reached?(view, c, "in_production")
+      assert has_element?(view, "#way-#{c.production.name}-unknown")
+      refute has_element?(way(c), "#way-#{c.production.name}-unknown")
+
+      # A candidate decided after the approved one's is the next attempt, to them too.
+      later_candidate(c)
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
+
+      assert at?(view, c, "candidate")
+    end
+
+    test "goes back to the candidate when its promotion is refused", c do
+      promotion = promoted(c, build_conn())
+      {:ok, _refused} = Promotions.refuse(Scope.for_person(c.owner), promotion.id, "Not yet.")
+      assert at?(way(c), c, "candidate")
+    end
+
+    # #805: the list follows the application's deployments while it is open, as the poller moves
+    # them.
+    test "marks production once its deployment is active, without a reload", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      view = way(c)
+      assert at?(view, c, "approved")
+
+      activated(approved.deployment)
+
+      assert at?(view, c, "in_production")
+    end
+  end
+
+  # The cluster reports `deployment` available on its own image, and the poller compares it.
+  defp activated(deployment) do
+    deployment = Repo.reload!(deployment)
+
+    _moved =
+      Deployments.reconcile(
+        %{
+          deployment.object => %{
+            "metadata" => %{"name" => deployment.object, "generation" => 1},
+            "spec" => deployment.spec,
+            "status" => %{
+              "deployment" => deployment.id,
+              "image" => deployment.image_digest,
+              "conditions" => [
+                %{"type" => "Available", "status" => "True", "reason" => "Available"},
+                %{
+                  "type" => "Progressing",
+                  "status" => "True",
+                  "reason" => "NewReplicaSetAvailable"
+                }
+              ]
+            }
+          }
+        },
+        pending_after: 30_000
+      )
+
+    %Deployment{state: :active} = Repo.reload!(deployment)
+  end
+
   test "what changes in grants is told while it waits and once approved, in tense", c do
     promotion = regranted(c)
 
@@ -271,6 +549,76 @@ defmodule EhosWeb.PromotionsLiveTest do
     render_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
     assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
     assert has_element?(view, "#promotion-review")
+  end
+
+  # D-129: a candidate shows where it came from, under a label from its kind, never from its text,
+  # and its promotion's production deployment keeps it.
+  @tag evidence: "D-129"
+  test "a candidate shows where it came from, and production keeps it once approved", c do
+    run = %{
+      "kind" => "github_run",
+      "repository" => "EmpoweredHouse/ledger",
+      "ref" => "refs/pull/42/merge",
+      "commit" => String.duplicate("a", 40),
+      "event" => "pull_request",
+      "run_id" => 40_001,
+      "run_attempt" => 2
+    }
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id), set: [source: run])
+
+    {:ok, view, _html} =
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+
+    candidate = "#candidate-source-#{c.candidate.id}[data-kind=github_run]"
+    assert has_element?(view, candidate, "From GitHub's token")
+    assert has_element?(view, candidate, "pull request #42")
+    assert has_element?(view, candidate, "test-merge commit")
+
+    assert has_element?(
+             view,
+             candidate <>
+               " a[href='https://github.com/EmpoweredHouse/ledger/actions/runs/40001/attempts/2']"
+           )
+
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#review-source[data-kind=github_run]", "pull request #42")
+
+    # A format character in a branch's name GitHub signed is shown, never applied.
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id),
+      set: [source: %{run | "ref" => "refs/heads/\u202emain"}]
+    )
+
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#review-source", "branch <U+202E>main")
+    refute render(view) =~ "\u202e"
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id), set: [source: run])
+    view = reviewed(c, promotion)
+
+    view |> element("#approve") |> render_click()
+    %Promotion{deployment_id: production} = Repo.reload!(promotion)
+    assert Repo.get!(Deployment, production).source == run
+
+    # A stated one says whose statement it is, its stater's whoever decides the next deployment,
+    # and links nothing.
+    stated = %{
+      "kind" => "stated",
+      "commit" => String.duplicate("b", 40),
+      "ref" => "refs/heads/main",
+      "stated_by" => "ada@example.com"
+    }
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id), set: [source: stated])
+
+    {:ok, view, _html} =
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+
+    candidate = "#candidate-source-#{c.candidate.id}[data-kind=stated]"
+    assert has_element?(view, candidate, "Stated by ada@example.com")
+    refute has_element?(view, candidate <> " a")
+    refute has_element?(view, candidate, "From GitHub's token")
   end
 
   # #764: the address a review had below the list, in mail and bookmarks, leads to its page.
@@ -430,11 +778,14 @@ defmodule EhosWeb.PromotionsLiveTest do
     promotion = promoted(c, c.conn)
     view = reviewed(c, promotion, refuse: true)
 
-    # Another application's now: the owner may neither decide it nor read it here.
+    # Another application's now: the owner may neither decide it nor read it here. Named for this
+    # test alone, so no other test waits on it or it on another (#768).
     admin = person_fixture()
     bind_role(admin, "ehos.administrator")
-    taxvision = File.read!("test/support/fixtures/manifests/taxvision.json")
-    {:ok, version, :created} = Applications.submit_manifest(Scope.for_person(admin), taxvision)
+    other = rename_manifest(manifest_fixture(), "other#{System.unique_integer([:positive])}")
+
+    {:ok, version, :created} =
+      Applications.submit_manifest(Scope.for_person(admin), Jason.encode!(other))
 
     Repo.update_all(from(p in Promotion, where: p.id == ^promotion.id),
       set: [application_id: version.application_id]
@@ -582,7 +933,10 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     {:ok, _} = Ehos.Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
 
-    assert view |> element("#approve") |> render_click() =~ "already decided"
+    # The page drops Approve once it hears of the withdrawal (#805); a click sent before it did
+    # is refused all the same.
+    refute has_element?(view, "#approve")
+    assert render_click(view, "approve", %{"id" => promotion.id}) =~ "already decided"
     refute has_element?(view, "#withdraw")
   end
 
@@ -619,6 +973,9 @@ defmodule EhosWeb.PromotionsLiveTest do
       c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
 
     assert has_element?(view, "#no-candidates")
+    # #760: each section says what it lists, whether or not it lists anything.
+    assert has_element?(view, "#candidates-explained", "active in its ephemeral environments")
+    assert has_element?(view, "#promotions-explained", "newest first")
   end
 
   # #758: what refusing and withdrawing leave says whether the candidate still runs.
@@ -744,6 +1101,113 @@ defmodule EhosWeb.PromotionsLiveTest do
            )
 
     assert has_element?(view, "#promotion-review", "Why it was withdrawn")
+  end
+
+  # #805: decisions made elsewhere reach an open list and an open promotion's page.
+  test "the list shows a promotion someone else asks for while it is open", c do
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#no-promotions")
+
+    {:ok, promotion} =
+      Promotions.request(
+        Scope.for_person(c.developer),
+        "ledger",
+        c.candidate.id,
+        c.production.name
+      )
+
+    assert has_element?(view, "#promotion-#{promotion.id}")
+    assert at?(view, c, "requested")
+  end
+
+  test "a promotion's page shows its withdrawal by someone else, and closes the refusal's form",
+       c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion, refuse: true)
+    assert has_element?(view, "#refuse-form")
+    # Four eyes holds in this suite, so its notice is not shown (#765).
+    refute has_element?(view, "#four-eyes-off")
+
+    {:ok, _withdrawn} = Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
+
+    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    refute has_element?(view, "#refuse-form")
+    assert has_element?(view, "#review-reason[data-state=withdrawn]")
+  end
+
+  test "the list shows a promotion withdrawn by its candidate's teardown", c do
+    promotion = promoted(c, c.conn)
+    stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#promotion-#{promotion.id}", "requested")
+
+    {:ok, _removed} =
+      Environments.remove(Scope.for_person(c.developer), c.ephemeral, c.ephemeral.name)
+
+    assert has_element?(view, "#promotion-#{promotion.id}", "withdrawn")
+  end
+
+  test "a promotion's page shows its withdrawal when a newer candidate supersedes its own", c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#approve")
+
+    {:ok, later} =
+      Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+    activated(later)
+
+    refute has_element?(view, "#approve")
+    assert has_element?(view, "#review-reason[data-state=withdrawn]")
+  end
+
+  test "a promotion's page sends away someone who may no longer read it, on a decision", c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion)
+
+    Repo.delete_all(
+      from b in Ehos.Authority.RoleBinding,
+        where: b.principal_id == ^c.owner.id and b.role == "ehos.process_owner"
+    )
+
+    {:ok, _withdrawn} = Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
+
+    assert_redirect(view, ~p"/")
+  end
+
+  # #765: asked from a promotion's page, a request refused as already asked is shown on the list,
+  # with the notice naming who asked; on the page of the request it would replace, the notice
+  # offers no link to the page it is on.
+  test "a request refused as already asked from a promotion's page leads to the list's notice",
+       c do
+    theirs = promoted(c, c.conn)
+    colleague = person_fixture()
+    bind_role(colleague, "ehos.application_administrator", {:application, theirs.application_id})
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(colleague)
+      |> live(~p"/applications/ledger/promotions/#{theirs.id}")
+
+    render_click(view, "request", %{
+      "candidate" => c.candidate.id,
+      "environment" => c.production.name
+    })
+
+    assert_patch(view, ~p"/applications/ledger/promotions")
+    assert has_element?(view, "#replace-request")
+    assert has_element?(view, "#replacing-review-#{theirs.id}", c.developer.email)
+
+    view |> element("#replacing-review-#{theirs.id}") |> render_click()
+    assert has_element?(view, "#promotion-review")
+    assert has_element?(view, "#replace-request")
+    refute has_element?(view, "#replacing-review-#{theirs.id}")
+    assert Repo.reload!(theirs).state == :requested
   end
 
   test "a waiting request production has moved past is linked beside Promote", c do

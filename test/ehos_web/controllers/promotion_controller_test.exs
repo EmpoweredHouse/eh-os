@@ -95,6 +95,14 @@ defmodule EhosWeb.PromotionControllerTest do
     assert [%{"id" => id, "environment" => environment}] = body["candidates"]
     assert id == c.candidate.id and environment == c.ephemeral.name
     assert c.production.name in body["production"]
+
+    # #802: the step of the way, which the owner, who approves there, is told whole.
+    assert body["way"][c.production.name] == %{
+             "at" => "candidate",
+             "in_production" => false,
+             "known" => true
+           }
+
     assert body["four_eyes"] == true
 
     assert %{"promotion" => %{"id" => promotion, "state" => "requested"}} =

@@ -70,7 +70,11 @@ defmodule EhosWeb.RoleBindingControllerTest do
                "application" => "taxvision",
                "environment" => c.staging.name,
                "gone" => false,
-               "beyond_owner" => false
+               "beyond_owner" => false,
+               # A fixture's binding, made by no one; one a grant made is GrantAPITest's (#798).
+               "granted_by" => nil,
+               "rule" => nil,
+               "through" => nil
              } in listed
     end
 

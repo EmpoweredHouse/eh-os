@@ -4,6 +4,7 @@ defmodule Ehos.DeploymentLockTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
 
   import Ehos.Unboxed,
     only: [
@@ -20,6 +21,8 @@ defmodule Ehos.DeploymentLockTest do
   alias Ehos.Applications
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
+  alias Ehos.Landscape
+  alias Ehos.Landscape.{Document, GraphDocument}
 
   @moduletag evidence: "D-52"
 
@@ -36,8 +39,8 @@ defmodule Ehos.DeploymentLockTest do
     suffix = binary_part(Ecto.UUID.generate(), 0, 8)
     name = "locked#{suffix}"
     environment_name = "locked-#{suffix}"
-    # Without a database, so that nothing but the application, its versions and its deployments
-    # is made.
+    # Without a database, so that nothing but the application, its versions and its deployments,
+    # with the graph documents one test keeps, is made.
     first = manifest(name, ["#{name}.flag_entry"])
     grown = manifest(name, ["#{name}.flag_entry", "#{name}.record_entry"])
 
@@ -65,7 +68,28 @@ defmodule Ehos.DeploymentLockTest do
     |> stub(:apply_application, fn _name -> :ok end)
     |> stub(:apply_deployment, fn _deployment -> :ok end)
 
-    %{admin: admin, environment: environment, first: first, grown: grown_version}
+    %{admin: admin, environment: environment, first: first, grown: grown_version, name: name}
+  end
+
+  # #782's review: the cleanup deleted the deployments while rows still named them.
+  test "the cleanup removes the graph documents an application's deployments carried", c do
+    {:ok, kept} = Document.read("ledger", ledger_graph())
+
+    deployment =
+      Ehos.Unboxed.run(fn ->
+        {:ok, deployment} = Deployments.deploy(c.admin, c.environment, @image, c.first)
+        :ok = Landscape.keep(deployment, %{documents: [kept], skipped: []})
+        assert [%GraphDocument{}] = Landscape.documents(deployment)
+        deployment
+      end)
+
+    assert :ok = remove_application(c.name)
+
+    Ehos.Unboxed.run(fn ->
+      refute Repo.exists?(
+               from g in GraphDocument, where: g.application_id == ^deployment.application_id
+             )
+    end)
   end
 
   test "a deployment confirmed from a preview waits for an activation, and is then refused as changed",

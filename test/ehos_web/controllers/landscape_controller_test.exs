@@ -1,0 +1,154 @@
+defmodule EhosWeb.LandscapeControllerTest do
+  # D-123, #791: GET /api/v1/environments/:name/landscape answers an environment's landscape for
+  # what the caller may see there, as Ehos.Landscape.of_environment/2 reads it.
+  # #768: it makes many applications, ledger and taxvision among them, which other async tests
+  # make too, and making one name at once deadlocks now and then; run alone, it adds to nobody's.
+  use EhosWeb.ConnCase, async: false
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.GraphDocumentFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-123"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+    {:ok, deployment} =
+      Deployments.deploy(
+        Scope.for_person(administrator),
+        target,
+        @image,
+        File.read!(@v2),
+        documents: [ledger_graph(), ledger_graph_of_version(2)]
+      )
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: :active])
+    %{administrator: administrator, target: target}
+  end
+
+  defp landscape(conn, person, name) do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+
+    conn
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> get("/api/v1/environments/#{name}/landscape")
+  end
+
+  test "answers the landscape and what is said beside it", c do
+    conn = landscape(c.conn, c.administrator, c.target.name)
+
+    assert %{
+             "environment" => environment,
+             "landscape" => %{"kind" => "landscape", "nodes" => %{"domain" => [domain]}},
+             "beside" => %{
+               "no_active_deployment" => [],
+               "no_documents" => [],
+               "unread_versions" => [%{"application" => "ledger", "versions" => [2]}],
+               "quiet_domains" => []
+             }
+           } = json_response(conn, 200)
+
+    assert environment == c.target.name
+    assert domain["application"] == "ledger"
+  end
+
+  test "answers an empty picture where the caller may see applications, none deployed", c do
+    empty = environment_fixture()
+    conn = landscape(c.conn, c.administrator, empty.name)
+
+    assert %{"landscape" => %{"nodes" => %{"domain" => []}}, "beside" => beside} =
+             json_response(conn, 200)
+
+    assert Enum.all?(Map.values(beside), &(&1 == []))
+  end
+
+  # #791's review: an empty picture and a 404 told anyone which names were environments.
+  test "is 403, recorded, to someone who may see no application there, named or not", c do
+    stranger = person_fixture()
+
+    for name <- [c.target.name, "no-such-environment"] do
+      assert %{"error" => "forbidden"} = json_response(landscape(c.conn, stranger, name), 403)
+    end
+
+    refused =
+      Repo.all(
+        from e in Event,
+          where: e.action == "deployment.read" and e.outcome == :refused,
+          select: e.details["environment"]
+      )
+
+    assert Enum.sort(refused) == Enum.sort([c.target.name, "no-such-environment"])
+  end
+
+  # #791's review: a reader bound on one application tells another's ephemeral environment from a
+  # name that is none no better than a stranger does.
+  test "is 403 alike, to a reader bound on one application, for another's ephemeral one", c do
+    ledger = Repo.one!(from a in Application, where: a.name == "ledger")
+
+    {:ok, template} =
+      Templates.create(Scope.for_person(c.administrator), %{
+        "name" => "sandbox-#{System.unique_integer([:positive])}"
+      })
+
+    theirs = environment_fixture()
+
+    Repo.update_all(from(e in Environment, where: e.id == ^theirs.id),
+      set: [
+        application_id: ledger.id,
+        template_id: template.id,
+        expires_at: DateTime.add(DateTime.utc_now(), 3600)
+      ]
+    )
+
+    {:ok, other, :created} =
+      Applications.submit_manifest(
+        Scope.for_person(c.administrator),
+        @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2("other") |> Jason.encode!()
+      )
+
+    reader = person_fixture()
+    bind_role(reader, "ehos.application_administrator", {:application, other.application_id})
+
+    answers =
+      for name <- [theirs.name, "no-such-environment"],
+          do: json_response(landscape(c.conn, reader, name), 403)
+
+    assert [%{"error" => "forbidden"}, %{"error" => "forbidden"}] = answers
+  end
+
+  test "is 404 for a name no environment has, to someone who may read at the whole platform", c do
+    conn = landscape(c.conn, c.administrator, "no-such-environment")
+    assert %{"error" => "not_found"} = json_response(conn, 404)
+  end
+
+  test "is 401 without a credential", c do
+    conn = get(c.conn, "/api/v1/environments/#{c.target.name}/landscape")
+    assert %{"error" => "missing"} = json_response(conn, 401)
+  end
+end

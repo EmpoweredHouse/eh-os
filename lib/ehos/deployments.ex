@@ -22,9 +22,10 @@ defmodule Ehos.Deployments do
   alias Ehos.Audit.Event
   alias Ehos.Authority
   alias Ehos.Credentials
-  alias Ehos.Deployments.{Cluster, Deployment}
+  alias Ehos.Deployments.{Cluster, Deployment, Source}
   alias Ehos.Environments
   alias Ehos.Environments.Environment
+  alias Ehos.Landscape
   alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.Secrets
@@ -413,6 +414,14 @@ defmodule Ehos.Deployments do
   def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
 
   @doc """
+  What a person states of where a deployment came from, its `commit` and `ref`, each optional, in
+  the form `Ehos.Deployments.Source.stated/2` checks (D-129), for `deploy/5`'s `stated:`.
+  """
+  @spec stated_source(term(), term()) ::
+          {:ok, Source.stated()} | {:error, String.t(), String.t()}
+  defdelegate stated_source(commit, ref), to: Source, as: :stated
+
+  @doc """
   Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2` or later, to
   `environment`, as a decision of `scope` (D-52, D-53).
 
@@ -447,6 +456,15 @@ defmodule Ehos.Deployments do
   With `in_force:`, the digest of the version in force there that a preview showed, or nil for
   none, the decision is refused as `:changed`, and recorded, when another is in force by then: what
   is deployed is what the person confirmed, as an activation's `replacing:` makes it.
+
+  With `credential_jti:`, the credential a pipeline called with, whose exchange names the run the
+  deployment came from; with `stated:`, what a person states of it (`stated_source/2`). The
+  deployment keeps either as its `source` (D-129), and nothing is decided on it.
+
+  With `documents:`, the bytes of each graph document of the application's domains (D-123), read
+  as `Ehos.Landscape.read/2` reads them once the manifest names the application, before the
+  decision: one refused refuses the deployment with its reasons, recorded as a refused manifest
+  is, and the deployment keeps those it read and names the versions it skipped.
   """
   @spec deploy(Scope.t() | nil, Environment.t(), String.t(), binary(), keyword()) ::
           {:ok, Deployment.t()}
@@ -455,11 +473,14 @@ defmodule Ehos.Deployments do
   def deploy(scope, %Environment{} = environment, image, document, opts \\ [])
       when is_binary(image) and is_binary(document) and is_list(opts) do
     about = %{"environment" => environment.name}
+    # D-129: where it came from, read before the decision, outside its locks.
+    opts = Keyword.put(opts, :source, Source.of(scope, opts))
 
     with :ok <- deploys_there(scope, environment, "deployment.deploy"),
          :ok <- not_production(scope, environment, about, "deployment.deploy"),
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
+         {:ok, graph} <- graph(scope, parsed, Keyword.get(opts, :documents, []), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
         Map.merge(about, %{
@@ -470,7 +491,14 @@ defmodule Ehos.Deployments do
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
-          decided(scope, environment, image, parsed, opts)
+          # A deployment keeps what it brought: `carried_from:` is a promotion's (#774).
+          decided(
+            scope,
+            environment,
+            image,
+            parsed,
+            opts |> Keyword.delete(:carried_from) |> Keyword.put(:graph, graph)
+          )
         end)
 
       with {:ok, deployment} <- decided, do: realised(deployment)
@@ -478,7 +506,7 @@ defmodule Ehos.Deployments do
   end
 
   # D-105: production is reached only by promoting a candidate, the first time included. The
-  # decision `decide_promoted/6` makes from an approved promotion is the only one made there.
+  # decision `decide_promoted/7` makes from an approved promotion is the only one made there.
   defp not_production(scope, %Environment{type: :production}, about, action) do
     _ =
       Audit.refused(scope, action, :promotion_required,
@@ -541,6 +569,25 @@ defmodule Ehos.Deployments do
     end
   end
 
+  # D-123: read before the decision's transaction opens, as the manifest is, and refused as it is.
+  defp graph(scope, parsed, documents, about) do
+    case Landscape.read(parsed.manifest.application, documents) do
+      {:ok, graph} ->
+        {:ok, graph}
+
+      {:error, reasons} ->
+        details = Map.put(about, "application", parsed.manifest.application)
+
+        _ =
+          Audit.refused(scope, "deployment.deploy", reasons,
+            capability: @deploy,
+            details: details
+          )
+
+        {:error, reasons}
+    end
+  end
+
   defp decided(scope, environment, image, parsed, opts) do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
@@ -577,7 +624,13 @@ defmodule Ehos.Deployments do
         }
 
         deployment =
-          recorded(scope, application, environment, version, entry_names(name, runtime), objects)
+          recorded(
+            scope,
+            {application, environment, version},
+            entry_names(name, runtime),
+            objects,
+            opts
+          )
 
         {:ok, deployment,
          scope: {:application, application.id, environment.id},
@@ -597,7 +650,8 @@ defmodule Ehos.Deployments do
   its deployer. `approver` is the one who must also hold `ehos.application.register` there when
   the manifest's authority is not the one in force (D-52). `in_force` is the digest of the version
   in force when the promotion was requested, or nil: another in force by now refuses it as
-  `:changed`.
+  `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
+  its own, and names the candidate's and the versions it skipped (D-123).
 
   Returns what `Ehos.Audit.decide/4`'s function returns; the caller records it, and once its
   transaction has committed, writes the deployment's objects with `realise_promoted/1`.
@@ -608,13 +662,27 @@ defmodule Ehos.Deployments do
           Environment.t(),
           String.t(),
           Manifest.parsed(),
-          String.t() | nil
+          String.t() | nil,
+          Deployment.t()
         ) :: {:ok, Deployment.t(), keyword()} | {:error, term()} | {:error, term(), keyword()}
-  def decide_promoted(requester, approver, %Environment{} = environment, image, parsed, in_force),
-    do: decided(requester, environment, image, parsed, in_force: in_force, approver: approver)
+  def decide_promoted(
+        requester,
+        approver,
+        %Environment{} = environment,
+        image,
+        parsed,
+        in_force,
+        %Deployment{} = candidate
+      ),
+      do:
+        decided(requester, environment, image, parsed,
+          in_force: in_force,
+          approver: approver,
+          carried_from: candidate
+        )
 
   @doc """
-  Writes the objects of a deployment `decide_promoted/6` decided, once its transaction has
+  Writes the objects of a deployment `decide_promoted/7` decided, once its transaction has
   committed, as `deploy/5` does after its own decision.
   """
   @spec realise_promoted(Deployment.t()) ::
@@ -797,25 +865,33 @@ defmodule Ehos.Deployments do
   defp rotation(latest, spec) do
     id = Ecto.UUID.generate()
 
-    Repo.insert!(%Deployment{
-      id: id,
-      application_id: latest.application_id,
-      environment_id: latest.environment_id,
-      manifest_version_id: latest.manifest_version_id,
-      image: latest.image,
-      image_digest: latest.image_digest,
-      manifest_digest: latest.manifest_digest,
-      authority_digest: latest.authority_digest,
-      names: latest.names,
-      object: latest.object,
-      state: :pending,
-      spec: Map.put(spec, "deployment", id),
-      # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
-      # deployer it replaces, whom four eyes compares an approver with, and the identity a
-      # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
-      deployed_by_id: latest.deployed_by_id,
-      deployed_through_id: latest.deployed_through_id
-    })
+    deployment =
+      Repo.insert!(%Deployment{
+        id: id,
+        application_id: latest.application_id,
+        environment_id: latest.environment_id,
+        manifest_version_id: latest.manifest_version_id,
+        image: latest.image,
+        image_digest: latest.image_digest,
+        manifest_digest: latest.manifest_digest,
+        authority_digest: latest.authority_digest,
+        names: latest.names,
+        object: latest.object,
+        state: :pending,
+        spec: Map.put(spec, "deployment", id),
+        # D-123: the graph documents of the deployment it replaces, and the versions that one skipped.
+        graph_skipped_versions: latest.graph_skipped_versions,
+        # D-129: and where its image came from, which a rotation does not change.
+        source: latest.source,
+        # D-105, #559: the image is still the one its deployer put there, so a rotation keeps the
+        # deployer it replaces, whom four eyes compares an approver with, and the identity a
+        # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
+        deployed_by_id: latest.deployed_by_id,
+        deployed_through_id: latest.deployed_through_id
+      })
+
+    :ok = Landscape.carry(latest, deployment)
+    deployment
   end
 
   # D-99: each secret the workload declares, resolved where it is deployed, or the deployment is
@@ -1031,30 +1107,42 @@ defmodule Ehos.Deployments do
   #
   # D-81: the first deployment there that asks to read the people makes its workload a principal,
   # which the record of a people manager's agreement for it names.
-  defp recorded(scope, application, environment, version, names, objects) do
+  #
+  # D-123: a deployment keeps the graph documents it brought, or a promotion's those of the
+  # candidate it is made from, and names the versions either skipped.
+  defp recorded(scope, {application, environment, version}, names, objects, opts) do
     id = Ecto.UUID.generate()
     image = objects.image
     [_repository, digest] = String.split(image, "@", parts: 2)
     spec = Cluster.spec(objects, id)
 
     _workload = if spec["people"] == "read", do: Workloads.ensure!(application.id, environment.id)
+    graph = Keyword.get(opts, :graph, Landscape.none())
+    from = Keyword.get(opts, :carried_from)
 
-    Repo.insert!(%Deployment{
-      id: id,
-      application_id: application.id,
-      environment_id: environment.id,
-      manifest_version_id: version.id,
-      image: image,
-      image_digest: digest,
-      manifest_digest: version.digest,
-      authority_digest: version.authority_digest,
-      names: names,
-      object: Cluster.name(application.name, environment.name),
-      state: :pending,
-      spec: spec,
-      deployed_by_id: Scope.acting_person(scope).id,
-      deployed_through_id: scope.deployment_identity && scope.deployment_identity.id
-    })
+    deployment =
+      Repo.insert!(%Deployment{
+        id: id,
+        application_id: application.id,
+        environment_id: environment.id,
+        manifest_version_id: version.id,
+        image: image,
+        image_digest: digest,
+        manifest_digest: version.digest,
+        authority_digest: version.authority_digest,
+        names: names,
+        object: Cluster.name(application.name, environment.name),
+        state: :pending,
+        spec: spec,
+        graph_skipped_versions: if(from, do: from.graph_skipped_versions, else: graph.skipped),
+        # D-129: a promotion's deployment keeps its candidate's source, as it keeps its image.
+        source: if(from, do: from.source, else: Keyword.get(opts, :source)),
+        deployed_by_id: Scope.acting_person(scope).id,
+        deployed_through_id: scope.deployment_identity && scope.deployment_identity.id
+      })
+
+    :ok = if from, do: Landscape.carry(from, deployment), else: Landscape.keep(deployment, graph)
+    deployment
   end
 
   # After the decision: the objects, then the state they leave the deployment in, under the
@@ -1560,10 +1648,75 @@ defmodule Ehos.Deployments do
     held = held(scope)
 
     for environment <- Environments.list_environments(),
-        Environments.of_application?(environment, id),
-        Enum.any?(held, &Authority.contains?(&1, {:application, id, environment.id})),
+        visible?(held, environment, id),
         do: environment
   end
+
+  @doc """
+  Which of `application_ids` `scope` may see in `environment`, by the rule `visible_environments/2`
+  applies to one application (D-98, #647), with the scopes it holds read once: for the landscape
+  of an environment (D-123).
+  """
+  @spec visible_applications(Scope.t() | nil | {:held, [Authority.scope()]}, Environment.t(), [
+          Ecto.UUID.t()
+        ]) :: [Ecto.UUID.t()]
+  def visible_applications({:held, held}, %Environment{} = environment, application_ids),
+    do: Enum.filter(application_ids, &visible?(held, environment, &1))
+
+  def visible_applications(scope, environment, application_ids),
+    do: visible_applications({:held, held(scope)}, environment, application_ids)
+
+  @doc """
+  The environment named `name`, for reading its landscape (D-123, #791): `{:ok, environment, held}`
+  when `scope` may see some application there by D-98's rule, whether or not one is deployed, with
+  `held`, the scopes it read, for `Ehos.Landscape.of_environment/3`. Otherwise as reading an
+  application's deployments there answers a name it cannot read: `:not_found` to someone who holds
+  `ehos.application.deploy` or `ehos.application.register` at the whole platform; `:forbidden` to
+  anyone else, recorded as `deployment.read` with the name given, so that a name is not learned by
+  asking. The scopes are read once either way, so neither answer takes longer for a name that is
+  an environment's.
+  """
+  @spec landscape_environment(Scope.t() | nil, String.t()) ::
+          {:ok, Environment.t(), [Authority.scope()]} | {:error, :not_found | :forbidden}
+  def landscape_environment(scope, name) when is_binary(name) do
+    given = %{"environment" => Audit.given(name)}
+    held = held(scope)
+
+    with %Environment{} = environment <- Environments.visible_named(scope, name),
+         true <- Enum.any?(held, &reads_in?(&1, environment)) do
+      {:ok, environment, held}
+    else
+      _none -> unknown(scope, held, nil, given)
+    end
+  end
+
+  @doc """
+  Whether `scope` may read the landscape of `environment`, as `landscape_environment/2` would let
+  it, without recording anything: for a page that offers the landscape only to whom it opens.
+  """
+  @spec reads_landscape?(Scope.t() | nil, Environment.t()) :: boolean()
+  def reads_landscape?(scope, %Environment{} = environment),
+    do: Enum.any?(held(scope), &reads_in?(&1, environment))
+
+  # Whether a scope holds some application there: the whole platform, an application whose
+  # environment it may be, or one there.
+  defp reads_in?(:platform, _environment), do: true
+
+  defp reads_in?({:application, id}, environment),
+    do: Environments.of_application?(environment, id)
+
+  defp reads_in?(
+         {:application, id, environment_id},
+         %Environment{id: environment_id} = environment
+       ),
+       do: Environments.of_application?(environment, id)
+
+  defp reads_in?(_scope, _environment), do: false
+
+  defp visible?(held, environment, id),
+    do:
+      Environments.of_application?(environment, id) and
+        Enum.any?(held, &Authority.contains?(&1, {:application, id, environment.id}))
 
   defp held(scope),
     do: Enum.flat_map([@deploy, @register], &Authority.scopes(principal(scope), &1))
@@ -1573,7 +1726,13 @@ defmodule Ehos.Deployments do
   from the audit record (FM-21), with who asked for it and why it was refused.
   """
   @type past ::
-          %{kind: :deployment, at: DateTime.t(), deployment: Deployment.t(), by: String.t() | nil}
+          %{
+            kind: :deployment,
+            at: DateTime.t(),
+            deployment: Deployment.t(),
+            by: String.t() | nil,
+            next: next() | nil
+          }
           | %{
               kind: :refused,
               at: DateTime.t(),
@@ -1585,8 +1744,24 @@ defmodule Ehos.Deployments do
             }
 
   @typedoc """
+  The deployment decided next in the same environment, and what it changed against the one before
+  it (#802): its image, its manifest, or the versions of its secrets (D-99), a rotation's only
+  change, by name to someone who may list them and with none to anyone else. Empty when it changed
+  none of them, as a deployment of the same again. A deployment superseded names the one that took
+  its place: the first after it that neither failed nor was withdrawn.
+  """
+  @type next :: %{
+          id: Ecto.UUID.t(),
+          at: DateTime.t(),
+          state: atom(),
+          changes: [:image | :manifest | {:secrets, [String.t()]}]
+        }
+
+  @typedoc """
   An application's deployments in an environment: the one in force, the addresses of its public
-  entries, and the deployments and refusals before it, newest first.
+  entries, and the deployments and refusals before it, newest first. Each deployment listed before
+  it names the next one decided there, when it was read too (`next/0`); its `deployment` holds its
+  `promotion`, the one that brought it to production (D-105), or nil.
   """
   @type history :: %{in_force: past() | nil, addresses: [String.t()], before: [past()]}
 
@@ -1605,7 +1780,9 @@ defmodule Ehos.Deployments do
     limit = Keyword.get(opts, :limit, @history_limit)
 
     if reads_history?(scope, at) do
-      {:ok, read_history(application, environment, limit)}
+      # #802: the names of the secrets a deployment changed, to someone who may list them.
+      names? = Secrets.listable?(scope, application, environment)
+      {:ok, read_history(application, environment, limit, names?)}
     else
       {:error, :forbidden}
     end
@@ -1658,15 +1835,18 @@ defmodule Ehos.Deployments do
   # A name that is none: told to someone who could read whatever it named, and otherwise refused,
   # for the application when it is one, or with the names alone.
   # D-110: to a pipeline, any environment not its own is none.
-  defp unknown(%Scope{deployment_identity: %{}}, _application, _given), do: {:error, :not_found}
+  defp unknown(scope, application, given), do: unknown(scope, held(scope), application, given)
 
-  defp unknown(scope, application, given) do
+  defp unknown(%Scope{deployment_identity: %{}}, _held, _application, _given),
+    do: {:error, :not_found}
+
+  defp unknown(scope, held, application, given) do
     {at, entry} =
       if application,
         do: {{:application, application.id}, [scope: {:application, application.id}]},
         else: {:platform, []}
 
-    if Enum.any?(held(scope), &Authority.contains?(&1, at)) do
+    if Enum.any?(held, &Authority.contains?(&1, at)) do
       {:error, :not_found}
     else
       _ = refuse_read(scope, given, entry)
@@ -1684,7 +1864,7 @@ defmodule Ehos.Deployments do
         Keyword.merge([capability: @deploy, details: given], entry)
       )
 
-  defp read_history(application, environment, limit) do
+  defp read_history(application, environment, limit, names?) do
     ours = from d in Deployment, where: d.application_id == ^application.id
 
     ours =
@@ -1697,15 +1877,19 @@ defmodule Ehos.Deployments do
         from d in ours,
           where: d.state in @in_force,
           limit: 1,
-          preload: :manifest_version
+          preload: [:manifest_version, :promotion]
       )
 
     deployments =
       Repo.all(
         from d in ours,
           where: d.id != ^((in_force && in_force.id) || Ecto.UUID.generate()),
-          limit: ^limit
+          limit: ^limit,
+          preload: :promotion
       )
+
+    nexts = nexts([in_force | deployments], names?)
+    in_force = in_force && promoted(in_force, environment)
 
     refused = refused(application, environment, limit)
 
@@ -1719,7 +1903,7 @@ defmodule Ehos.Deployments do
     about = %{"application" => application.name, "environment" => environment.name}
 
     before =
-      Enum.map(deployments, &listed(&1, labels)) ++
+      Enum.map(deployments, &Map.put(listed(&1, labels), :next, nexts[&1.id])) ++
         Enum.map(refused, &listed_refusal(&1, labels, about))
 
     %{
@@ -1732,6 +1916,104 @@ defmodule Ehos.Deployments do
 
   defp listed_id(%{deployment: %Deployment{id: id}}), do: id
   defp listed_id(%{id: id}), do: id
+
+  # #802: each deployment read, by id, to the one after it among those read, in EHOS's order: by
+  # the moment each was decided, then by id. One superseded names the first after it that did not
+  # fail and was not withdrawn, which took its place; any other, the one decided next. The newest
+  # read has none.
+  defp nexts(deployments, names?) do
+    sorted =
+      deployments
+      |> Enum.reject(&is_nil/1)
+      |> Enum.sort_by(&{DateTime.to_unix(&1.inserted_at, :microsecond), &1.id})
+
+    sorted
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {older, index} ->
+      later = Enum.drop(sorted, index + 1)
+
+      case next_of(older, later) do
+        nil ->
+          []
+
+        newer ->
+          [
+            {older.id,
+             %{
+               id: newer.id,
+               at: newer.inserted_at,
+               state: newer.state,
+               changes: changes(older, newer, names?)
+             }}
+          ]
+      end
+    end)
+    |> Map.new()
+  end
+
+  defp next_of(%Deployment{state: :superseded}, later),
+    do: Enum.find(later, &(&1.state not in [:failed, :withdrawn])) || List.first(later)
+
+  defp next_of(_older, later), do: List.first(later)
+
+  # D-105, #802: a rotation of production's secrets keeps the promoted image and manifest, and no
+  # promotion names the deployment it made: the approved promotion of that version whose own
+  # deployment ran brought it, not one approved again whose deployment failed.
+  defp promoted(%Deployment{promotion: nil} = deployment, %Environment{type: :production}) do
+    promotion =
+      Repo.one(
+        from p in Ehos.Promotions.Promotion,
+          join: brought in assoc(p, :deployment),
+          where:
+            p.application_id == ^deployment.application_id and
+              p.environment_id == ^deployment.environment_id and p.state == :approved and
+              p.image_digest == ^deployment.image_digest and
+              p.manifest_digest == ^deployment.manifest_digest and
+              brought.state not in [:failed, :withdrawn],
+          order_by: [desc: p.inserted_at, desc: p.id],
+          limit: 1
+      )
+
+    %{deployment | promotion: promotion}
+  end
+
+  defp promoted(deployment, _environment), do: deployment
+
+  # The secrets by name to someone who may list them (`Secrets.listable?/3`); to anyone else, that
+  # secrets changed and not which.
+  defp changes(older, newer, names?) do
+    secrets =
+      case changed_secrets(older.spec, newer.spec) do
+        [] -> false
+        names when names? -> {:secrets, names}
+        _names -> {:secrets, []}
+      end
+
+    Enum.reject(
+      [
+        older.image_digest != newer.image_digest && :image,
+        older.manifest_digest != newer.manifest_digest && :manifest,
+        secrets
+      ],
+      &(&1 == false)
+    )
+  end
+
+  # D-99: a secret's version, or where it is read from, as the deployment was given it; one given
+  # to only one of the two changed too.
+  defp changed_secrets(older, newer) do
+    {before, now} = {given_secrets(older), given_secrets(newer)}
+
+    (Map.keys(before) ++ Map.keys(now))
+    |> Enum.uniq()
+    |> Enum.filter(&(before[&1] != now[&1]))
+    |> Enum.sort()
+  end
+
+  defp given_secrets(%{"secrets" => secrets}) when is_list(secrets),
+    do: Map.new(secrets, &{&1["name"], Map.take(&1, ~w(path version versionId))})
+
+  defp given_secrets(_spec), do: %{}
 
   # D-39: what the decision refused once it knew the application. An environment of the same name
   # removed before this one was created is not this one.

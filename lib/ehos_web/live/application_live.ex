@@ -33,6 +33,7 @@ defmodule EhosWeb.ApplicationLive do
     scope: :within_application
 
   import EhosWeb.CapabilityComponents
+  import EhosWeb.SourceComponents
 
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
@@ -112,14 +113,25 @@ defmodule EhosWeb.ApplicationLive do
         </.tab>
       </nav>
 
-      <.link
-        :if={@logs?}
-        id="environment-logs"
-        navigate={~p"/applications/#{@application.name}/logs?#{[environment: @environment.name]}"}
-        class="inline-flex items-center gap-1 text-sm underline"
-      >
-        <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
-      </.link>
+      <div :if={is_binary(@tab)} class="flex flex-wrap items-center gap-4">
+        <.link
+          :if={@logs?}
+          id="environment-logs"
+          navigate={~p"/applications/#{@application.name}/logs?#{[environment: @environment.name]}"}
+          class="inline-flex items-center gap-1 text-sm underline"
+        >
+          <.icon name="hero-queue-list" class="size-4" /> {@environment.name}'s logs
+        </.link>
+
+        <%!-- D-123 (#799): an environment whose tab shows is one whose landscape its reader may read. --%>
+        <.link
+          id="environment-landscape"
+          navigate={~p"/environments/#{@environment.name}/landscape"}
+          class="inline-flex items-center gap-1 text-sm underline"
+        >
+          <.icon name="hero-share" class="size-4" /> {@environment.name}'s landscape
+        </.link>
+      </div>
 
       <p :if={not @register? and @tabs == [] and @tab != :defaults} id="no-tabs" class="text-sm">
         You may deploy this application, but in no environment there is yet.
@@ -361,108 +373,154 @@ defmodule EhosWeb.ApplicationLive do
 
   defp deployments(assigns) do
     ~H"""
-    <section id="deployments" class="space-y-6">
-      <div class="flex items-center justify-between gap-6">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
-          In force in {@environment.name}
-        </h2>
-        <.button
-          :if={@deploy? and @environment.type != :production}
-          id="deploy"
-          variant="primary"
-          navigate={~p"/deploy?#{[environment: @environment.name]}"}
-        >
-          Deploy
-        </.button>
-      </div>
-
-      <p
-        :if={@history.in_force || @environment.type == :production}
-        id="in-force-explained"
-        class="text-sm"
+    <div id="deployments" class="space-y-6">
+      <.section
+        id="in-force"
+        title={"In force in #{@environment.name}"}
+        explained="in-force-explained"
       >
-        <span :if={@history.in_force}>
-          The deployment of {@application.name} in force in {@environment.name}: what runs there,
-          or is being started, as its state says.
-        </span>
-        <%= if @environment.type == :production do %>
-          <%!-- D-105: production is reached only by promoting a candidate. --%>
-          A new image reaches it only by promotion: deployed to an ephemeral environment first,
-          then approved on the candidates and promotions page, linked above. Which version of its roles applies there can also be changed on the Roles tab,
-          without deploying.
-        <% end %>
-      </p>
-
-      <.list :if={@history.in_force}>
-        <:item title="Image">
-          <span id="in-force-image" class="font-mono text-xs break-all">
-            {@history.in_force.deployment.image}
-          </span>
-        </:item>
-        <:item title="Manifest">
-          <span id="in-force-manifest" class="font-mono text-xs break-all">
-            {@history.in_force.deployment.manifest_digest}
-          </span>
-        </:item>
-        <:item title="State">
-          <.state id="in-force-state" state={@history.in_force.deployment.state} />
-        </:item>
-        <:item title="Address">
-          <span id="in-force-addresses">
-            <span :if={@history.addresses == []} id="no-address">
-              None: it serves nothing public
-            </span>
-            <a
-              :for={{address, index} <- Enum.with_index(@history.addresses)}
-              id={"in-force-address-#{index}"}
-              href={address}
-              class="block font-mono text-xs text-accent-ink break-all"
-            >
-              {address}
-            </a>
-          </span>
-        </:item>
-        <:item title="Deployed">
-          <span class="flex flex-wrap gap-x-2">
-            <span class="eh-record">{at(@history.in_force.at)}</span>
-            <span :if={@history.in_force.by} class="text-fg-tertiary">by {@history.in_force.by}</span>
-          </span>
-        </:item>
-      </.list>
-
-      <p :if={is_nil(@history.in_force)} id="no-deployment" class="text-sm">
-        Nothing of {@application.name} is deployed in {@environment.name}.
-      </p>
-
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Before</h2>
-      <p id="before-explained" class="text-sm">
-        The other deployments of {@application.name} to {@environment.name}, and those refused
-        before they ran, newest first, the latest {Deployments.history_limit()} of each, with how
-        each ended or where it stands: superseded by a later one, failed, or refused.
-      </p>
-
-      <.table id="past-deployments" rows={@streams.past}>
-        <:col :let={{_id, past}} label="When">
-          <span class="eh-record whitespace-nowrap">{at(past.at)}</span>
-        </:col>
-        <:col :let={{_id, past}} label="Image">
-          <span class="font-mono text-xs" title={image(past)}>{short_image(image(past))}</span>
-        </:col>
-        <:col :let={{id, past}} label="Outcome">
-          <%= if past.kind == :refused do %>
-            <.badge kind={:error}>refused</.badge>
-            <span id={"#{id}-why"} class="mt-1 block">{past.why}</span>
-          <% else %>
-            <.state id={"#{id}-state"} state={past.deployment.state} />
-            <span :if={past.deployment.failure} id={"#{id}-failure"} class="mt-1 block break-words">
-              {past.deployment.failure}
-            </span>
+        <:description>
+          The deployment of {@application.name} in force in {@environment.name}, if any: what runs
+          there, or is being started, and its state.
+          <%= if @environment.type == :production do %>
+            <%!-- D-105: production is reached only by promoting a candidate. --%>
+            A new image reaches it only by promotion: deployed to an ephemeral environment first,
+            then approved on the candidates and promotions page, linked above. Which version of its roles applies there can also be changed on the Roles tab,
+            without deploying.
           <% end %>
-        </:col>
-        <:col :let={{_id, past}} label="By">{past.by}</:col>
-        <:empty><span id="no-past-deployments">Nothing before it.</span></:empty>
-      </.table>
-    </section>
+        </:description>
+        <:actions>
+          <.button
+            :if={@deploy? and @environment.type != :production}
+            id="deploy"
+            variant="primary"
+            navigate={~p"/deploy?#{[environment: @environment.name]}"}
+          >
+            Deploy
+          </.button>
+        </:actions>
+
+        <.list :if={@history.in_force}>
+          <:item title="Image">
+            <span id="in-force-image" class="font-mono text-xs break-all">
+              {@history.in_force.deployment.image}
+            </span>
+          </:item>
+          <:item title="Manifest">
+            <span id="in-force-manifest" class="font-mono text-xs break-all">
+              {@history.in_force.deployment.manifest_digest}
+            </span>
+          </:item>
+          <%!-- D-129: where it came from, beside the digest; nothing is decided on it. --%>
+          <:item :if={@history.in_force.deployment.source} title="Came from">
+            <.source
+              id="in-force-source"
+              source={@history.in_force.deployment.source}
+              by={@history.in_force.by}
+            />
+          </:item>
+          <:item title="State">
+            <.state id="in-force-state" state={@history.in_force.deployment.state} />
+          </:item>
+          <%!-- D-105, #802: the promotion that brought it to production. --%>
+          <:item :if={@history.in_force.deployment.promotion} title="Promotion">
+            <.link
+              id="in-force-promotion"
+              navigate={
+                ~p"/applications/#{@application.name}/promotions/#{@history.in_force.deployment.promotion.id}"
+              }
+              class="text-accent-ink"
+            >
+              The promotion that brought it
+            </.link>
+          </:item>
+          <:item title="Address">
+            <span id="in-force-addresses">
+              <span :if={@history.addresses == []} id="no-address">
+                None: it serves nothing public
+              </span>
+              <a
+                :for={{address, index} <- Enum.with_index(@history.addresses)}
+                id={"in-force-address-#{index}"}
+                href={address}
+                class="block font-mono text-xs text-accent-ink break-all"
+              >
+                {address}
+              </a>
+            </span>
+          </:item>
+          <:item title="Deployed">
+            <span class="flex flex-wrap gap-x-2">
+              <span class="eh-record">{at(@history.in_force.at)}</span>
+              <span :if={@history.in_force.by} class="text-fg-tertiary">
+                by {@history.in_force.by}
+              </span>
+            </span>
+          </:item>
+        </.list>
+
+        <p :if={is_nil(@history.in_force)} id="no-deployment" class="text-sm">
+          Nothing of {@application.name} is deployed in {@environment.name}.
+        </p>
+      </.section>
+
+      <.section id="before" title="Before">
+        <:description>
+          The other deployments of {@application.name} to {@environment.name}, and those refused
+          before they ran, newest first, the latest {Deployments.history_limit()} of each, with how
+          each ended or where it stands: superseded by a later one, failed, or refused. Each says
+          which deployment came next and what that one changed: the image, the manifest, or only
+          the versions of secrets, as setting a secret's value rolls them; and in production, the
+          promotion that brought it.
+        </:description>
+
+        <.table id="past-deployments" rows={@streams.past}>
+          <:col :let={{_id, past}} label="When">
+            <span class="eh-record whitespace-nowrap">{at(past.at)}</span>
+          </:col>
+          <:col :let={{id, past}} label="Image">
+            <span class="font-mono text-xs" title={image(past)}>{short_image(image(past))}</span>
+            <.source
+              :if={past.kind != :refused}
+              id={"#{id}-source"}
+              source={past.deployment.source}
+              by={past.by}
+            />
+          </:col>
+          <:col :let={{id, past}} label="Outcome">
+            <%= if past.kind == :refused do %>
+              <.badge kind={:error}>refused</.badge>
+              <span id={"#{id}-why"} class="mt-1 block">{past.why}</span>
+            <% else %>
+              <.state id={"#{id}-state"} state={past.deployment.state} />
+              <span :if={past.deployment.failure} id={"#{id}-failure"} class="mt-1 block break-words">
+                {past.deployment.failure}
+              </span>
+              <%!-- #802: what came next, and what it changed. --%>
+              <span :if={past.next} id={"#{id}-next"} class="mt-1 block">
+                {followed(past)}
+                <a
+                  href={"#" <> next_anchor(past.next, @history.in_force)}
+                  class="text-accent-ink"
+                >{next_name(past.next, @history.in_force)}</a>{next_rest(past.next)}
+              </span>
+              <.link
+                :if={past.deployment.promotion}
+                id={"#{id}-promotion"}
+                navigate={
+                  ~p"/applications/#{@application.name}/promotions/#{past.deployment.promotion.id}"
+                }
+                class="mt-1 block text-accent-ink"
+              >
+                The promotion that brought it
+              </.link>
+            <% end %>
+          </:col>
+          <:col :let={{_id, past}} label="By">{past.by}</:col>
+          <:empty><span id="no-past-deployments">Nothing before it.</span></:empty>
+        </.table>
+      </.section>
+    </div>
     """
   end
 
@@ -474,11 +532,10 @@ defmodule EhosWeb.ApplicationLive do
   # D-70: an agreement is given only to a workload that asks, and listed until it is withdrawn.
   defp sign_in_requests(assigns) do
     ~H"""
-    <section id="sign-in-requests" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Sign-in</h2>
-      <p class="text-sm">
+    <.section id="sign-in-requests" title="Sign-in">
+      <:description>
         The pages of these applications ask for credentials for {@application.name} in {@environment.name}. Their pages get one only once someone who may deploy {@application.name} here agrees, and act there with the roles of whoever signs in.
-      </p>
+      </:description>
 
       <.table id="sign-in-clients" rows={@requests} row_id={&"sign-in-client-#{&1.client}"}>
         <:col :let={request} label="Pages of">
@@ -516,7 +573,7 @@ defmodule EhosWeb.ApplicationLive do
           </.button>
         </:col>
       </.table>
-    </section>
+    </.section>
     """
   end
 
@@ -528,9 +585,16 @@ defmodule EhosWeb.ApplicationLive do
   # D-99, D-103: what is set, and by whom, never a value; a value is set on a form of its own.
   defp secrets(assigns) do
     ~H"""
-    <section id="secrets" class="space-y-3">
-      <div class="flex items-center justify-between gap-6">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Secrets</h2>
+    <.section id="secrets" title="Secrets">
+      <:description>
+        The credentials {@application.name} gets in {@environment.name}. Nobody reads a value back here, or anywhere: you see that it is set, its version, and who set it when.
+        Setting a new value restarts the deployments in force there that use it without a pinned
+        version{if(@environment.type == :production,
+          do: ", without a promotion, since the image stays the same",
+          else: ""
+        )}. A secret a deployment in force uses cannot be deleted.
+      </:description>
+      <:actions>
         <.button
           :if={@manage?}
           id="new-secret"
@@ -541,15 +605,7 @@ defmodule EhosWeb.ApplicationLive do
         >
           Set a secret
         </.button>
-      </div>
-      <p id="secrets-explained" class="text-sm">
-        The credentials {@application.name} gets in {@environment.name}. Nobody reads a value back here, or anywhere: you see that it is set, its version, and who set it when.
-        Setting a new value restarts the deployments in force there that use it without a pinned
-        version{if(@environment.type == :production,
-          do: ", without a promotion, since the image stays the same",
-          else: ""
-        )}. A secret a deployment in force uses cannot be deleted.
-      </p>
+      </:actions>
 
       <p :if={@secrets == []} id="no-secrets" class="text-sm text-fg-tertiary">
         No secret is set for {@application.name} in {@environment.name}.
@@ -573,7 +629,7 @@ defmodule EhosWeb.ApplicationLive do
           </.button>
         </:col>
       </.table>
-    </section>
+    </.section>
     """
   end
 
@@ -584,11 +640,8 @@ defmodule EhosWeb.ApplicationLive do
   # D-99: the form sends a value once, and is emptied whatever happens.
   defp secret_form(assigns) do
     ~H"""
-    <section id="secret-setting" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
-        Set a secret in {@environment.name}
-      </h2>
-      <p class="text-sm">
+    <.section id="secret-setting" title={"Set a secret in #{@environment.name}"}>
+      <:description>
         A new value is a new version; deployments given the secret unpinned roll to it. Nobody reads it back.
         <.link
           id="back-to-secrets"
@@ -597,13 +650,13 @@ defmodule EhosWeb.ApplicationLive do
         >
           Back to {@environment.name}
         </.link>
-      </p>
+      </:description>
       <.form for={@form} id="secret-form" phx-submit="set_secret">
         <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
         <.button variant="primary" id="set-secret" type="submit">Set</.button>
       </.form>
-    </section>
+    </.section>
     """
   end
 
@@ -614,9 +667,14 @@ defmodule EhosWeb.ApplicationLive do
   # has no value of its own; for whoever manages the application's secrets, never a value.
   defp template_defaults(assigns) do
     ~H"""
-    <section id="template-defaults" class="space-y-3">
-      <div class="flex items-center justify-between gap-6">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Template defaults</h2>
+    <.section id="template-defaults" title="Template defaults">
+      <:description>
+        The secrets {@application.name} gets in an ephemeral environment made from a template, when the environment has no value of its own. Production never gets them.
+        Each template lists the defaults set for it. Setting a new value restarts the deployments in
+        force in those environments that use it without a pinned version; a default a deployment in
+        force uses cannot be deleted.
+      </:description>
+      <:actions>
         <.button
           :if={@defaults != []}
           id="new-default"
@@ -625,13 +683,7 @@ defmodule EhosWeb.ApplicationLive do
         >
           Set a default
         </.button>
-      </div>
-      <p id="template-defaults-explained" class="text-sm">
-        The secrets {@application.name} gets in an ephemeral environment made from a template, when the environment has no value of its own. Production never gets them.
-        Each template lists the defaults set for it. Setting a new value restarts the deployments in
-        force in those environments that use it without a pinned version; a default a deployment in
-        force uses cannot be deleted.
-      </p>
+      </:actions>
 
       <p :if={@defaults == []} id="no-template-defaults" class="text-sm text-fg-tertiary">
         There is no template yet.
@@ -665,7 +717,7 @@ defmodule EhosWeb.ApplicationLive do
           </:col>
         </.table>
       </div>
-    </section>
+    </.section>
     """
   end
 
@@ -676,9 +728,8 @@ defmodule EhosWeb.ApplicationLive do
   # D-98, D-99: as an environment's secret is set, the value sent once and the form emptied.
   defp default_form(assigns) do
     ~H"""
-    <section id="default-setting" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Set a template default</h2>
-      <p class="text-sm">
+    <.section id="default-setting" title="Set a template default">
+      <:description>
         What {@application.name} gets in an ephemeral environment made from the template, when the environment has no value of its own.
         <.link
           id="back-to-defaults"
@@ -687,7 +738,7 @@ defmodule EhosWeb.ApplicationLive do
         >
           Back to the template defaults
         </.link>
-      </p>
+      </:description>
       <.form for={@form} id="default-form" phx-submit="set_default">
         <.input
           field={@form[:template]}
@@ -699,7 +750,7 @@ defmodule EhosWeb.ApplicationLive do
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
         <.button variant="primary" id="set-default" type="submit">Set</.button>
       </.form>
-    </section>
+    </.section>
     """
   end
 
@@ -710,15 +761,14 @@ defmodule EhosWeb.ApplicationLive do
   # D-81: the request and its state; a people manager agrees on the people page, not here.
   defp people_reading(assigns) do
     ~H"""
-    <section id="people-reading" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">People</h2>
-      <p id="people-reading-why" class="text-sm">
+    <.section id="people-reading" title="People" explained="people-reading-why">
+      <:description>
         <%= if @request.asks do %>
           {@application.name} asks to read the company's people in {@environment.name}. It reads them only once a people manager agrees, on the people page, and only while its deployment here still asks.
         <% else %>
           {@application.name} no longer asks to read the company's people in {@environment.name}, so it reads none. The agreement holds for a later deployment that asks again, until a people manager withdraws it on the people page.
         <% end %>
-      </p>
+      </:description>
       <p id="people-reading-state" class="text-sm">
         <%= cond do %>
           <% @request.agreement && @request.asks -> %>
@@ -732,7 +782,7 @@ defmodule EhosWeb.ApplicationLive do
           {at(@request.agreement.inserted_at)}{if @request.by, do: " by #{@request.by}"}
         </span>
       </p>
-    </section>
+    </.section>
     """
   end
 
@@ -1196,6 +1246,31 @@ defmodule EhosWeb.ApplicationLive do
 
   defp secret_refusal(:secrets_unavailable, _name, _application, _environment),
     do: "The secret store did not answer, so nothing was set. Try again."
+
+  # #802: a deployment another took the place of was replaced by it; one that failed, or was
+  # withdrawn, was only followed.
+  defp followed(%{deployment: %{state: :superseded}}), do: "Replaced by"
+  defp followed(_past), do: "Followed by"
+
+  defp next_anchor(%{id: id}, %{deployment: %{id: id}}), do: "deployments"
+  defp next_anchor(%{id: id}, _in_force), do: "deployment-#{id}"
+
+  defp next_name(%{id: id}, %{deployment: %{id: id}}), do: "the deployment in force"
+  defp next_name(%{id: id}, _in_force), do: "deployment #{String.slice(id, 0, 8)}"
+
+  defp next_rest(next), do: ", on #{at(next.at)}, with #{changed(next.changes)}."
+
+  defp changed([]), do: "the same image, manifest and secrets"
+
+  defp changed(changes) do
+    Enum.map_join(changes, ", ", fn
+      :image -> "a new image"
+      :manifest -> "a new manifest"
+      {:secrets, []} -> "new versions of secrets"
+      {:secrets, [name]} -> "a new version of the secret #{name}"
+      {:secrets, names} -> "new versions of the secrets #{Enum.join(names, ", ")}"
+    end)
+  end
 
   defp image(%{kind: :deployment, deployment: deployment}), do: deployment.image
   defp image(%{kind: :refused, image: image}), do: image

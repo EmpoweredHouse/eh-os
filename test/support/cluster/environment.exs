@@ -8,9 +8,9 @@
 #   already; an instance classified otherwise stops the script, since a class is set once. What a
 #   cluster has already, from an earlier run, is used again.
 # The ephemeral environments these make count against the installation's six (D-98): `unbound`
-# and `staging` (deployments.exs, ledger_credentials.exs), `moves` (served_by_trial), and one
-# candidate environment per application (ledger, journal), leaving room for isolation's or
-# promotion_test.exs's, which never run at once.
+# and `staging` (deployments.exs, ledger_credentials.exs), `moves` (served_by_trial), and ledger's
+# candidate environment, leaving room for isolation's or promotion_test.exs's, which never run at
+# once, and for browser_sign_in.exs's, which it removes once its candidate is promoted.
 #
 # - `served_by_trial.(admin, name)` is the environment `name`, ephemeral and of no application, as
 #   only the release command makes one (D-98), with `trial` as its default database: where the
@@ -21,11 +21,17 @@
 #   serve non-production environments unless it is already (D-108), and seen active. The
 #   application is registered first. An environment and a candidate an earlier run left are used
 #   again while the candidate runs the same image and manifest.
+# - `candidate_in.(admin, manifest, image, suffix)` is the same in `<application>-<suffix>`: for a
+#   test whose image must not reach `<application>-candidate`'s database. An image's migrations
+#   move that database on, and an earlier image may not start on it again (#803).
 # - `candidate_environment.(admin, manifest)` is that environment and the manifest's version, made
-#   as `candidate` makes them, for a candidate deployed by other means (ehosctl_test.exs); and
+#   as `candidate` makes them, for a candidate deployed by other means (ehosctl_test.exs);
+#   `candidate_environment_in.(admin, manifest, suffix)` the same in `<application>-<suffix>`; and
 #   `active.(deployment)` that deployment once it is active.
 # - `approved.(admin, candidate, production)` is a promotion of `candidate`, as `promoted` asks for
 #   and approves it.
+# - `promoted_through.(admin, production, image, manifest, suffix)` is `promoted`, its candidate in
+#   `<application>-<suffix>`.
 # - `promoted.(admin, production, image, manifest)` is a deployment to production by the only path
 #   D-105 leaves: a candidate, a
 #   promotion `admin` asks for, and its approval by a process owner, `process-owner@ehos.test`,
@@ -136,7 +142,7 @@ served_by_trial = fn admin, name ->
   environment
 end
 
-candidate_environment = fn admin, manifest ->
+candidate_environment_in = fn admin, manifest, suffix ->
   alias Ehos.Applications
   alias Ehos.Environments
   alias Ehos.Environments.Templates
@@ -155,7 +161,7 @@ candidate_environment = fn admin, manifest ->
 
   {:ok, version, _created_or_known} = Applications.submit_manifest(admin, manifest)
   application = Repo.get!(Applications.Application, version.application_id)
-  name = "#{application.name}-candidate"
+  name = "#{application.name}-#{suffix}"
 
   environment =
     case Environments.get_environment_by_name(name) do
@@ -163,17 +169,34 @@ candidate_environment = fn admin, manifest ->
         existing
 
       nil ->
-        case Environments.create_ephemeral(admin, %{
-               "name" => name,
-               "application" => application.name,
-               "template" => template.name
-             }) do
-          {:ok, created} -> created
-          {:error, reason} -> raise "#{name} was refused: #{inspect(reason)}"
-        end
+        attributes = %{
+          "name" => name,
+          "application" => application.name,
+          "template" => template.name
+        }
+
+        # One removed by a run just before, as browser_sign_in.exs removes its own, is refused
+        # until the operator has deleted its namespace: waited for, up to two minutes.
+        Enum.reduce_while(1..60, nil, fn _try, _ ->
+          case Environments.create_ephemeral(admin, attributes) do
+            {:ok, created} ->
+              {:halt, created}
+
+            {:error, :being_removed} ->
+              Process.sleep(2_000)
+              {:cont, nil}
+
+            {:error, reason} ->
+              raise "#{name} was refused: #{inspect(reason)}"
+          end
+        end) || raise "#{name} was still being removed after two minutes"
     end
 
   {environment, version}
+end
+
+candidate_environment = fn admin, manifest ->
+  candidate_environment_in.(admin, manifest, "candidate")
 end
 
 active = fn deployment ->
@@ -195,13 +218,13 @@ active = fn deployment ->
   end) || raise "the candidate #{deployment.id} was not active after five minutes"
 end
 
-candidate = fn admin, manifest, image ->
+candidate_in = fn admin, manifest, image, suffix ->
   import Ecto.Query, only: [from: 2]
 
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
 
-  {environment, version} = candidate_environment.(admin, manifest)
+  {environment, version} = candidate_environment_in.(admin, manifest, suffix)
   [_repository, digest] = String.split(image, "@", parts: 2)
 
   running =
@@ -219,6 +242,8 @@ candidate = fn admin, manifest, image ->
       {:error, reason} -> raise "the candidate was refused: #{inspect(reason)}"
     end
 end
+
+candidate = fn admin, manifest, image -> candidate_in.(admin, manifest, image, "candidate") end
 
 approved = fn admin, candidate, production ->
   alias Ehos.Accounts
@@ -255,6 +280,10 @@ approved = fn admin, candidate, production ->
   end
 end
 
+promoted_through = fn admin, production, image, manifest, suffix ->
+  approved.(admin, candidate_in.(admin, manifest, image, suffix), production)
+end
+
 promoted = fn admin, production, image, manifest ->
-  approved.(admin, candidate.(admin, manifest, image), production)
+  promoted_through.(admin, production, image, manifest, "candidate")
 end

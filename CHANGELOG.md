@@ -9,8 +9,81 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- The candidates and the promotions on an application's promotions page each say in a sentence
+  what they list, as the sections of an application's page do, and an environment's tab says what
+  "In force" shows when nothing is (#760).
+- The sections of the other pages say in a sentence what they show too: what is deployed in an
+  environment, the installation's nodes, environments and applications, your GitHub accounts,
+  agents and signed-in terminals, an application's trusted repositories, a template's quota and
+  limits, and an issued credential. The reviews that open on what they would change, and the
+  bindings page's scopes, keep their headings alone (#817).
+
+### Fixed
+
+- An application's promotions page follows its deployments and the decisions on its promotions
+  while it is open: the way to production marks a version in production once its deployment there
+  is active, and a promotion someone else asks for, approves, refuses or withdraws shows on the
+  list and on its own page, without a reload (#805).
+- A person's credential exchange for a grant (D-112) is counted against that person, 60 a minute,
+  and no longer against their application's client: one person asking to grant again and again
+  no longer stops every other person of the application from granting, nor the application from
+  reading the people, for a minute. All of one client's persons' exchanges together are taken at
+  most 600 a minute. An exchange whose subject token does not verify as the client's own sign-in
+  got it is still counted against the client (#777).
+
+## [0.14.0] - 2026-10-21
+
 ### Added
 
+- An application's promotions page shows the way to production in five steps, deployed to an
+  ephemeral environment, a candidate, asked for, approved and in production, for each production
+  environment, with the step its newest version is at and who moves it on. Each row of an
+  environment's "Before" names the deployment that came next and what it changed (the image, the
+  manifest, or only the versions of secrets), and a production deployment links the promotion
+  that brought it. `GET …/deployments` gives the same as `next` and `promotion`, and
+  `GET /api/v1/applications/:name/promotions` the step as `way` (#802).
+- The console draws an environment's landscape, `/environments/<name>/landscape`, linked from the
+  environment's page and from each environment of an application's page: its applications as one
+  system, with what the picture leaves out beside it and each application named leading to its
+  page, for whoever may see one of them there (D-123, #799). The code that draws it is fetched
+  only by the pages that draw, so every other page's script is about 37 KB smaller, gzipped.
+- A deployment shows where it came from beside its digest (D-129), in the console (candidates, a
+  promotion's review, "In force", "Before") and as `source` in the API: for a pipeline's, the GitHub
+  run its credential was exchanged for, with the repository, the pull request or branch, the commit
+  and the run, as GitHub's token named them; for a person's, the `commit` and `ref` they give
+  `POST /api/v1/deployments`, shown as stated by them. A promotion's production deployment keeps
+  its candidate's. Nothing is decided on it. `GET /api/v1/promotions/:id` also gives the
+  candidate's `addresses` (#772).
+- `GET /api/v1/environments/:name/landscape` answers an environment's landscape: its applications
+  as one system, joined from the graph documents each one's latest `active` deployment there
+  carried, and beside it the applications with no `active` deployment, those that sent no
+  documents, the versions of the format EHOS did not read and the domains with nothing on the wire
+  (D-123, #791). A caller sees only the applications whose deployments they may read there, and of
+  another only the name of a fact one of those subscribes to. Nothing joined is kept.
+- A deployment through the API brings the application's graph documents with its manifest (D-123,
+  #785): `POST /api/v1/deployments` takes `multipart/form-data`, first a part `manifest`, then a
+  part `graph` for each domain's document, each up to 1 MiB, at most 16. EHOS keeps each document once
+  for the application, and a promotion or a rotation of secrets keeps those of the deployment it is
+  made from. A document that is broken, of another application's facts or one too many refuses
+  the deployment, recorded with its reasons; one of a newer version of the format is skipped, and
+  its number kept. A body of `application/json` is the manifest alone, as before.
+- A person whose role may grant another, by a rule in their application's contract, grants it
+  through their application: `POST /api/v1/role-bindings/grants` invites a person by email, or
+  binds an existing person to the role, and `DELETE /api/v1/role-bindings/grants/:person/:role`
+  removes that role binding (D-112, [grants-api.md](docs/grants-api.md)). Both accept only the
+  credential EHOS issued for the granting person when their application exchanged the one they
+  signed in with. They refuse a role beyond the rule (`beyond_rule`), an installation without mail
+  (`mail_required`) and a disabled person, and record `role_binding.grant` and
+  `role_binding.revoke` with the person, the workload and the rule. The sign-in link goes only by
+  mail, naming the person who granted (#744).
+- A role binding made by a grant keeps the rule it was made under and the workload it came
+  through, and says so where bindings are listed (D-112, #798): the bindings page and a person's
+  own roles show "granted by <person> through <application>, under the rule of <role>", and
+  `GET /api/v1/role-bindings` answers `granted_by` for every binding and `rule` and `through` for
+  one a grant made; `GET /api/v1/me/roles` answers a role's `grant`, who gave it, the rule and
+  the application, and null for one bound in the console.
 - A promotion to production is reviewed and decided on a page of its own,
   `/applications/<name>/promotions/<id>`; the application's promotions page only lists, and asking
   for a promotion opens its page. The address a review had before, `?promotion=<id>`, leads there
@@ -30,7 +103,7 @@ GitHub (`docs/releases.md`).
   person signed in through it who is not disabled and whose role there carries a grant rule
   (`may_grant`); it names the person as `sub` and the workload as `act`, lives a minute at most,
   and every exchange is recorded as `credential.exchange`. EHOS's API refuses it as `presented`
-  (403) on every route until the routes that grant a role under a rule come (#736).
+  (403) on every route but the two that grant and revoke a role under a rule (#736).
 - A release's OpenTofu modules make a server in OVHcloud's Public Cloud too, `deploy/tofu/ovh`
   (D-127, #742): a `d2-8` instance in `GRA11` unless given another, on a network and router of the
   installation's own, behind a floating IP that outlives it, with the credentials of a

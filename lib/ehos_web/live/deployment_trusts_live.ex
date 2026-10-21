@@ -72,8 +72,12 @@ defmodule EhosWeb.DeploymentTrustsLive do
         ehos.application.deploy on the whole application.
       </p>
 
-      <section :if={not @trusting? and @listable?} id="trusts" class="space-y-3">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Trusted repositories</h2>
+      <.section :if={not @trusting? and @listable?} id="trusts" title="Trusted repositories">
+        <:description>
+          The repositories whose GitHub Actions runs may deploy {@application.name}'s candidates,
+          each with the refs, GitHub environments and workflow it accepts a run from, and when it
+          was set.
+        </:description>
         <p :if={@trusts_count == 0} id="no-trusts" class="text-sm text-fg-tertiary">
           No repository is trusted: {@application.name} is deployed only by people.
         </p>
@@ -112,7 +116,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
             </.button>
           </:col>
         </.table>
-      </section>
+      </.section>
 
       <section :if={@trusting?} id="new-trust" class="space-y-3">
         <p class="text-sm">
