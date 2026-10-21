@@ -102,14 +102,15 @@ defmodule Ehos.Landscape.KeepingTest do
     test "takes nothing a caller says it is carried from", c do
       {:ok, skipping} = deploy(c, [ledger_graph_of_version(2)])
 
-      assert_raise ArgumentError, ~r/unknown keys \[:carried_from\]/, fn ->
+      assert_raise ArgumentError, "deploy/5 takes no [:carried_from]", fn ->
         Deployments.deploy(c.admin, c.target, @image, File.read!(@v2),
           documents: [ledger_graph()],
           carried_from: skipping
         )
       end
 
-      assert [_skipping] = Repo.all(Ehos.Deployments.Deployment)
+      assert [_skipping] = Repo.all(Deployment)
+      refute Repo.exists?(GraphDocument)
     end
 
     test "that brings none keeps none, and skipped none", c do

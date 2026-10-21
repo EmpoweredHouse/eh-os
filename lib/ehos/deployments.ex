@@ -465,6 +465,9 @@ defmodule Ehos.Deployments do
   as `Ehos.Landscape.read/2` reads them once the manifest names the application, before the
   decision: one refused refuses the deployment with its reasons, recorded as a refused manifest
   is, and the deployment keeps those it read and names the versions it skipped.
+
+  Any other option raises an `ArgumentError` naming it (#780): `approver:` and `carried_from:` are
+  a promotion's alone.
   """
   @spec deploy(Scope.t() | nil, Environment.t(), String.t(), binary(), keyword()) ::
           {:ok, Deployment.t()}
@@ -477,7 +480,7 @@ defmodule Ehos.Deployments do
     # `carried_from:` are a promotion's (`decide_promoted/7`), never a caller's: an approver would
     # be asked for ehos.application.register in the deployer's place. A misspelt `in_force:` would
     # skip the check that what is deployed is what the person confirmed.
-    opts = Keyword.validate!(opts, [:in_force, :credential_jti, :stated, :documents])
+    opts = deploy_options!(opts)
     # D-129: where it came from, read before the decision, outside its locks.
     opts = Keyword.put(opts, :source, Source.of(scope, opts))
 
@@ -500,6 +503,15 @@ defmodule Ehos.Deployments do
         end)
 
       with {:ok, deployment} <- decided, do: realised(deployment)
+    end
+  end
+
+  # Named by its keys alone: the values hold a credential's id and documents' bytes, which an
+  # error's message would carry into the log, as Keyword.validate!/2's does.
+  defp deploy_options!(opts) do
+    case Keyword.split(opts, [:in_force, :credential_jti, :stated, :documents]) do
+      {taken, []} -> taken
+      {_taken, rest} -> raise ArgumentError, "deploy/5 takes no #{inspect(Keyword.keys(rest))}"
     end
   end
 

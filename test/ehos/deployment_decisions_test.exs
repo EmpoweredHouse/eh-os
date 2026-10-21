@@ -304,13 +304,20 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
 
     # #780: `approver:` is a promotion's; from a caller of deploy/5 it changed whose right to
-    # register was asked. No option deploy/5 does not document is taken.
+    # register was asked. No option deploy/5 does not document is taken, and the refusal names the
+    # option, never its value, which may be a credential's.
     @tag evidence: "#780"
     test "for a caller naming an approver, or any option deploy/5 does not take", c do
-      for option <- [approver: c.admin, carried_from: nil, inforce: nil] do
-        assert_raise ArgumentError, ~r/unknown keys/, fn ->
-          Deployments.deploy(c.operator, c.target, @image, Jason.encode!(grown()), [option])
-        end
+      for {key, value} <- [approver: c.admin, carried_from: nil, inforce: "secret-value"] do
+        error =
+          assert_raise ArgumentError, fn ->
+            Deployments.deploy(c.operator, c.target, @image, Jason.encode!(v2()), [
+              {:credential_jti, "secret-jti"},
+              {key, value}
+            ])
+          end
+
+        assert error.message == "deploy/5 takes no [#{inspect(key)}]"
       end
 
       assert events(:refused) == []
