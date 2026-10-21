@@ -15,16 +15,14 @@ with the security follow-ups it belongs to.
 | 1 · The governance plane ends the console's TLS itself | ☑ merged 2026-10-20 | [#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [#724](https://github.com/EmpoweredHouse/eh-os/pull/724); EmpoweredHouse/ehos-tools#324, EmpoweredHouse/ehos-tools#325, EmpoweredHouse/ehos-tools#333, EmpoweredHouse/ehos-tools#336, EmpoweredHouse/ehos-tools#340 (`ehos_platform` 0.5.3) |
 | 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☑ merged 2026-10-21 | [#762](https://github.com/EmpoweredHouse/eh-os/issues/762); [#783](https://github.com/EmpoweredHouse/eh-os/pull/783); EmpoweredHouse/ehos-tools#358, EmpoweredHouse/ehos-tools#359 (`ehos_platform` 0.6.0) |
 | 2b · Servers made and switched without k3s's Traefik | ☑ merged 2026-10-21 | [#823](https://github.com/EmpoweredHouse/eh-os/issues/823); [#825](https://github.com/EmpoweredHouse/eh-os/pull/825) (EHOS 0.15.0); EmpoweredHouse/ehos-tools#378, EmpoweredHouse/ehos-tools#379, EmpoweredHouse/ehos-tools#380 (`ehosctl` 0.20.0, `ehos_platform` 0.7.0) |
-| 3 · Applications' addresses in `ehos-addresses` | ◐ eh-os part in review | [#828](https://github.com/EmpoweredHouse/eh-os/issues/828); [#829](https://github.com/EmpoweredHouse/eh-os/pull/829); EmpoweredHouse/ehos-tools#382, EmpoweredHouse/ehos-tools#383 (`ehos_platform` 0.8.0) |
+| 3 · Applications' addresses in `ehos-addresses` | ☑ merged 2026-10-21 | [#828](https://github.com/EmpoweredHouse/eh-os/issues/828); [#829](https://github.com/EmpoweredHouse/eh-os/pull/829), [#833](https://github.com/EmpoweredHouse/eh-os/pull/833) (EHOS 0.16.0); EmpoweredHouse/ehos-tools#382, EmpoweredHouse/ehos-tools#383, EmpoweredHouse/ehos-tools#385 (`ehos_platform` 0.8.0, `ehosctl` 0.21.0) |
 | 4 · Traefik reads only its two namespaces | ☐ | — |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
-**Current:** step 2b is merged and released: EHOS 0.15.0 makes servers without k3s's Traefik,
-and `ehosctl` 0.20.0 switches one made before with `--switch-traefik`; the pilot installation is
-switched. Step 3 ([#828](https://github.com/EmpoweredHouse/eh-os/issues/828)) is in review: its ehos-tools
-part is merged and released (`ehos_platform` 0.8.0), its eh-os part is
-[#829](https://github.com/EmpoweredHouse/eh-os/pull/829). Then `ehosctl` 0.21.0 is released, before
-the EHOS release that carries the step, and the move is shown on a throwaway server.
+**Current:** step 3 is merged and released: EHOS 0.16.0 keeps applications' addresses in
+`ehos-addresses`, and `ehosctl` 0.21.0 lets an installation issue and route them there; the pilot
+installation's addresses are moved. Next is step 4, which is tightened here and gets its issue
+before it starts.
 
 ## Context
 
