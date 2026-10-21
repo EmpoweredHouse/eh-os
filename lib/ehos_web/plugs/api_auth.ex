@@ -229,17 +229,27 @@ defmodule EhosWeb.Plugs.APIAuth do
   # D-131: EHOS's API as oneself is the console's, which a person a process brought in may not
   # open; a credential issued before their `ehos.member` went is refused at the call.
   defp console(conn, claims, person) do
-    if Authority.console?(person) do
-      {:ok, person}
-    else
-      _ =
-        Audit.refused(Scope.api(person), "api.call", :missing_capability,
-          capability: "ehos.console.use",
-          subject_id: person.id,
-          details: request(conn, claims)
-        )
+    cond do
+      Authority.console?(person) ->
+        {:ok, person}
 
-      {:error, :no_console}
+      # At most 60 rows a minute of one credential, as a pipeline's refusals; past them the call is
+      # refused all the same, unrecorded, so a credential looping cannot fill the record.
+      match?(
+        {:allow, _count},
+        Ehos.RateLimit.hit("api_refused:credential:#{claims["jti"]}", 60_000, 60)
+      ) ->
+        _ =
+          Audit.refused(Scope.api(person), "api.call", :missing_capability,
+            capability: "ehos.console.use",
+            subject_id: person.id,
+            details: request(conn, claims)
+          )
+
+        {:error, :no_console}
+
+      true ->
+        {:error, :no_console}
     end
   end
 

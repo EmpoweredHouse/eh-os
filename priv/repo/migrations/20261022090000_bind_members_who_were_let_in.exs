@@ -13,7 +13,8 @@ defmodule Ehos.Repo.Migrations.BindMembersWhoWereLetIn do
   # change to bindings is (D-47, `Ehos.Authority.lock_bindings/1`: "EHOS" in ASCII), the grants,
   # through their index (20261021150000), and the bindings, in one statement, so what is recorded
   # is exactly what was bound. Someone a grant names after the invitations were read is left out
-  # unless an invitation read then names them: a binding puts that right.
+  # unless an invitation read then names them, and so is someone a grant brought in whom an older
+  # EHOS still running invites meanwhile, or after: a binding puts either right.
   def up do
     execute("DROP TABLE IF EXISTS pg_temp.d131_invited")
 

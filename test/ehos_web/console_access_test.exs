@@ -73,6 +73,43 @@ defmodule EhosWeb.ConsoleAccessTest do
              )
   end
 
+  test "a Credentials page left open since issues nothing once the console is closed",
+       %{conn: conn} do
+    person = person_fixture()
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/credentials")
+
+    Repo.delete_all(
+      from b in Ehos.Authority.RoleBinding,
+        where: b.principal_id == ^person.id and b.role == "ehos.member"
+    )
+
+    html = view |> form("#credential-form", credential: %{audience: "ehos"}) |> render_submit()
+
+    assert html =~ "no longer has access to EHOS itself"
+    refute has_element?(view, "#issued-token")
+  end
+
+  test "a credential of theirs refused again and again is recorded at most 60 times a minute",
+       %{conn: conn} do
+    person = person_fixture()
+    {:bound, binding} = Authority.bind_member(person)
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    Repo.delete!(binding)
+
+    for _call <- 1..61 do
+      assert conn
+             |> put_req_header("authorization", "Bearer #{token}")
+             |> get(~p"/api/v1/me/roles")
+             |> json_response(403)
+    end
+
+    assert 60 ==
+             Repo.aggregate(
+               from(e in Event, where: e.action == "api.call" and e.subject_id == ^person.id),
+               :count
+             )
+  end
+
   test "the console issues no credential for EHOS's API to them" do
     person = person_fixture()
 

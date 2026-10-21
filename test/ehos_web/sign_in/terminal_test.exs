@@ -430,7 +430,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
       # The terminal is told at its own address, so `ehosctl login` ends rather than waits.
       assert %{"error" => "access_denied"} = refused |> redirected_to(302) |> query()
-      assert [_] = refusals("sign_in.authorize", "no_console")
+      assert [refusal] = refusals("sign_in.authorize", "missing_capability")
+      assert refusal.capability == "ehos.console.use"
     end
 
     @tag evidence: "D-131"
@@ -443,12 +444,15 @@ defmodule EhosWeb.SignIn.TerminalTest do
           where: b.principal_id == ^grace.id and b.role == "ehos.member"
       )
 
-      for resource <- [nil, address] do
-        extra = if resource, do: %{"resource" => resource}, else: %{}
+      # Refused under the bindings' lock, as a refusal of what was named: the sign-in itself for
+      # EHOS's API, the target for an application.
+      assert %{"error" => "invalid_grant"} =
+               signed["refresh_token"] |> refresh() |> json_response(400)
 
-        assert %{"error" => "invalid_target"} =
-                 signed["refresh_token"] |> refresh(extra) |> json_response(400)
-      end
+      assert %{"error" => "invalid_target"} =
+               signed["refresh_token"]
+               |> refresh(%{"resource" => address})
+               |> json_response(400)
 
       assert [_, _] = refusals("credential.issue", "missing_capability")
     end
@@ -571,6 +575,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
     @tag evidence: "P-4"
     test "an application where no role is bound is recorded as the console records it",
          %{grace: grace, other_address: address, other_target: target} do
+      _ = Ehos.Authority.bind_member(grace)
       assert {:error, :no_capability} = Credentials.issue(Scope.for_person(grace), target)
       [console] = refusals("credential.issue", "no_capability")
 

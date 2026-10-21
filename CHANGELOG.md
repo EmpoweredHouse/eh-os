@@ -16,8 +16,10 @@ GitHub (`docs/releases.md`).
   EHOS capability. An invitation into the installation binds `ehos.member`; a grant through an
   application never does. On upgrade, a migration binds it to everyone already on the
   installation except the people a grant brought in. Someone without it gets a bare page listing
-  the applications they can open and their settings, and is refused credentials and a terminal's
-  renewal. Remove the binding on the bindings page to close the console to someone (#831).
+  the applications they can open and their settings. The console's Credentials page issues them
+  nothing, a terminal is neither signed in nor renewed for them, and EHOS's API refuses a
+  credential of theirs issued before as `no_console` (403). Remove the binding on the bindings page
+  to close the console to someone (#831).
 
 ### Fixed
 

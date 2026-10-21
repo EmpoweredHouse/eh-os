@@ -195,6 +195,7 @@ defmodule EhosWeb.MeControllerTest do
 
     test "a credential for another audience is not accepted", c do
       person = person_fixture()
+      _ = Ehos.Authority.bind_member(person)
       bind_role(person, @accountant, {:application, c.app, c.staging.id})
 
       {:ok, %{token: token}} =

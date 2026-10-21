@@ -25,7 +25,9 @@ defmodule Ehos.CredentialsTest do
     {:ok, _} = Applications.activate(admin, version, staging)
     {:ok, _} = Applications.activate(admin, version, production)
 
+    # D-131: the console's Credentials page is for someone let in, as an invitation lets them in.
     grace = person_fixture()
+    {:bound, _} = Ehos.Authority.bind_member(grace)
     bind_role(grace, @accountant, {:application, version.application_id, staging.id})
 
     %{
@@ -123,6 +125,7 @@ defmodule Ehos.CredentialsTest do
     @tag evidence: "FM-16"
     test "is refused and recorded where no role is bound to the caller", c do
       linus = person_fixture()
+      {:bound, _} = Ehos.Authority.bind_member(linus)
 
       assert {:error, :no_capability} =
                Credentials.issue(Scope.for_person(linus), {:application, c.app, c.staging.id})
