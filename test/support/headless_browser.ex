@@ -29,6 +29,7 @@ defmodule Ehos.HeadlessBrowser do
 
   alias Ehos.ClusterBrowser
   alias Ehos.Dev.Cluster
+  alias Ehos.Dev.Playwright
   alias PlaywrightEx.{Browser, BrowserContext, Frame}
 
   # The first launch unpacks the browser; a page of the console's draws in a few seconds.
@@ -58,14 +59,14 @@ defmodule Ehos.HeadlessBrowser do
   @spec start!() :: String.t()
   def start! do
     installed =
-      case Ehos.Dev.Playwright.install() do
+      case Playwright.install() do
         {:ok, installed} -> installed
         {:error, message} -> flunk("Playwright could not be installed: #{message}")
       end
 
     ExUnit.Callbacks.start_supervised!(
       {PlaywrightEx.Supervisor,
-       timeout: @launch_ms, executable: installed.cli, env: Ehos.Dev.Playwright.env(installed)}
+       timeout: @launch_ms, executable: installed.cli, env: Playwright.env(installed)}
     )
 
     args = ["--ignore-certificate-errors-spki-list=#{served_key!()}"]

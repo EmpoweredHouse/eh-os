@@ -61,6 +61,13 @@ defmodule Ehos.Dev.PlaywrightTest do
     assert message =~ "download failed"
   end
 
+  test "downloads no browser when Playwright itself cannot be installed", %{opts: opts} do
+    expect(CommandRunnerMock, :run, fn "npm", _args -> {"ERR! integrity", 1} end)
+
+    assert {:error, message} = Playwright.install(opts)
+    assert message =~ "`npm ci` exited with 1"
+  end
+
   test "names Node.js when it is not installed", %{opts: opts} do
     expect(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
     expect(CommandRunnerMock, :run_env, fn "node", _args, _env -> {:error, :not_found} end)
