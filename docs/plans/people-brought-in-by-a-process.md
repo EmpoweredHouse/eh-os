@@ -19,10 +19,10 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 | 3 · EHOS exchanges a person's credential presented by their application | ☑ | [#736](https://github.com/EmpoweredHouse/eh-os/issues/736); [#737](https://github.com/EmpoweredHouse/eh-os/pull/737) |
 | 4 · A person grants and revokes a role through their application | ☑ | [#744](https://github.com/EmpoweredHouse/eh-os/issues/744); [#754](https://github.com/EmpoweredHouse/eh-os/pull/754) |
 | 5 · The application's side of a grant, in `eh_os_contract_auth` | ☑ | [#773](https://github.com/EmpoweredHouse/eh-os/issues/773); EmpoweredHouse/eh-os-contract#397, EmpoweredHouse/ehos-ledger#11, [#792](https://github.com/EmpoweredHouse/eh-os/pull/792), [#797](https://github.com/EmpoweredHouse/eh-os/pull/797); follow-ups [#777](https://github.com/EmpoweredHouse/eh-os/issues/777), [#796](https://github.com/EmpoweredHouse/eh-os/issues/796) |
-| 6 · The console and `ehosctl` show the rules and the grants | ◐ | [#798](https://github.com/EmpoweredHouse/eh-os/issues/798) |
+| 6 · The console and `ehosctl` show the rules and the grants | ☑ | [#798](https://github.com/EmpoweredHouse/eh-os/issues/798); [#800](https://github.com/EmpoweredHouse/eh-os/pull/800), EmpoweredHouse/ehos-tools#363 |
 | 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
 
-**Current:** step 6 is in progress ([#798](https://github.com/EmpoweredHouse/eh-os/issues/798)): whether a person may grant from `ehosctl` is settled there first.
+**Current:** step 6 is done; step 7, the architecture, the releases and TaxVision taking it up, is next, and its issue opens when it starts.
 
 ## Context
 
