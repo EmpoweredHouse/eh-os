@@ -1,7 +1,7 @@
 defmodule EhosWeb.RoleBindingControllerTest do
   # Stage 7, step 9 (#340): role bindings through EHOS's API, with the Bindings page's checks,
   # records and sentences.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures

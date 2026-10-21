@@ -1,5 +1,5 @@
 defmodule Ehos.DeploymentsTest do
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -275,7 +275,7 @@ defmodule Ehos.DeploymentsTest do
         environment_id: environment_fixture().id,
         kind: "postgres",
         resource_id: resource_fixture(serves: :non_production).id,
-        application_id: Repo.insert!(%Ehos.Applications.Application{name: "other"}).id,
+        application_id: Repo.insert!(%Ehos.Applications.Application{name: "other5"}).id,
         schema: schema
       })
 

@@ -1,7 +1,7 @@
 defmodule EhosWeb.VersionControllerTest do
   # Stage 7, step 9 (#340): an application's versions, a review and an activation through EHOS's
   # API, with the application page's checks, records and sentences.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures

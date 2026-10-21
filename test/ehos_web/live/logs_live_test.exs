@@ -2,7 +2,7 @@ defmodule EhosWeb.LogsLiveTest do
   # #464: the console's pages of logs, an application's in an environment and EHOS's own, read
   # through Ehos.Telemetry as the API reads (D-93, P-4): who may open them, the filters in the
   # address, older pages, and following.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Phoenix.LiveViewTest

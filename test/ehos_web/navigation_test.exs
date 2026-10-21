@@ -1,5 +1,5 @@
 defmodule EhosWeb.NavigationTest do
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures

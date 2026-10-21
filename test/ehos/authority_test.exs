@@ -1,5 +1,5 @@
 defmodule Ehos.AuthorityTest do
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -148,7 +148,7 @@ defmodule Ehos.AuthorityTest do
     test "a binding at one application holds there and in its environments, and nowhere else" do
       person = person_fixture()
       office = application_row("office")
-      payroll = application_row("payroll")
+      payroll = application_row("payroll2")
       environment = environment_fixture()
       bind_role(person, "ehos.application_administrator", {:application, office.id})
 

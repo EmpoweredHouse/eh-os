@@ -2,7 +2,7 @@ defmodule Ehos.DeploymentDecisionsTest do
   # D-52, D-53, D-54, D-55: deploying an image by digest with its manifest is one decision, which
   # keeps the manifest, puts it in force, binds each need and writes the cluster's objects, or
   # refuses, records why, and writes nothing (FM-28).
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -152,11 +152,11 @@ defmodule Ehos.DeploymentDecisionsTest do
     test "of an application EHOS does not know yet creates it, for someone who may at the whole platform",
          c do
       cluster_takes_it()
-      other = rename_manifest_v2(v2(), "payroll")
+      other = rename_manifest_v2(v2(), "payroll5")
 
-      assert {:ok, %Deployment{names: ["payroll"]}} = deploy(c.admin, c.target, other)
-      assert Applications.get_application_by_name("payroll")
-      assert_received {:application, "payroll"}
+      assert {:ok, %Deployment{names: ["payroll5"]}} = deploy(c.admin, c.target, other)
+      assert Applications.get_application_by_name("payroll5")
+      assert_received {:application, "payroll5"}
     end
 
     test "a second time keeps the binding the first made, and records a new deployment", c do
@@ -217,7 +217,7 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     @tag evidence: "D-98"
     test "to an ephemeral environment of another application, before anything is bound", c do
-      other = Repo.insert!(%Ehos.Applications.Application{name: "other"})
+      other = Repo.insert!(%Ehos.Applications.Application{name: "other1"})
       template = Repo.insert!(%Ehos.Environments.Template{name: "plain"})
 
       theirs =
@@ -556,7 +556,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       template = Templates.get_template_by_name("demo")
 
       {:ok, _} =
-        Templates.update(c.admin, template, %{"seed_profile" => "other"})
+        Templates.update(c.admin, template, %{"seed_profile" => "other1"})
 
       assert {:ok, deployment} = deploy(c.admin, environment, seeding())
       assert_received {:deployment, written, _states}

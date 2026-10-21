@@ -42,7 +42,7 @@ defmodule Ehos.ReleaseEnvironmentTest do
 
   # D-63: 57 less `ehos_`, 40 characters and `_` leaves 11.
   test "an environment too long beside an application with a database says how long it may be" do
-    application = Repo.insert!(%Ehos.Applications.Application{name: String.duplicate("a", 40)})
+    application = Repo.insert!(%Ehos.Applications.Application{name: String.duplicate("c", 40)})
 
     Repo.insert!(%Ehos.Resources.Binding{
       environment_id:

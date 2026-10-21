@@ -1,7 +1,7 @@
 defmodule EhosWeb.EnvironmentsLiveTest do
   # D-55, D-57 and D-58 in the console: the environments with what the operator reported, the form
   # that creates one, and removing one.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
@@ -207,7 +207,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       statuses({:ok, %{}})
 
       application =
-        Ehos.Repo.insert!(%Ehos.Applications.Application{name: String.duplicate("a", 40)})
+        Ehos.Repo.insert!(%Ehos.Applications.Application{name: String.duplicate("b", 40)})
 
       Ehos.Repo.insert!(%Ehos.Resources.Binding{
         environment_id: environment_fixture(%{type: "production", name: "p"}).id,
@@ -459,14 +459,17 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           environment,
           image,
           File.read!("test/support/fixtures/manifests/ledger.v2.json")
+          |> Jason.decode!()
+          |> rename_manifest_v2("ledger8")
+          |> Jason.encode!()
         )
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
-      assert has_element?(view, "#deployed-ledger", image)
+      assert has_element?(view, "#deployed-ledger8", image)
 
       assert has_element?(
                view,
-               "#deployed-ledger a[href='/applications/ledger?environment=#{environment.name}']"
+               "#deployed-ledger8 a[href='/applications/ledger8?environment=#{environment.name}']"
              )
 
       {:ok, view, _html} =
@@ -475,7 +478,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           ~p"/environments/#{environment.name}"
         )
 
-      refute has_element?(view, "#deployed-ledger")
+      refute has_element?(view, "#deployed-ledger8")
       assert has_element?(view, "#deployed_empty:only-child #nothing-deployed")
       assert has_element?(view, "#environment-deployments-explained", "being started")
     end
@@ -498,10 +501,13 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           environment,
           image,
           File.read!("test/support/fixtures/manifests/ledger.v2.json")
+          |> Jason.decode!()
+          |> rename_manifest_v2("ledger8")
+          |> Jason.encode!()
         )
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
-      assert has_element?(view, "#deployed-ledger-state", "activating")
+      assert has_element?(view, "#deployed-ledger8-state", "activating")
 
       status = %{
         "deployment" => deployment.id,
@@ -515,7 +521,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
                  pending_after: 30_000
                )
 
-      assert has_element?(view, "#deployed-ledger-state", "active")
+      assert has_element?(view, "#deployed-ledger8-state", "active")
     end
 
     test "sends an unknown or removed environment back to the list", %{conn: conn} do

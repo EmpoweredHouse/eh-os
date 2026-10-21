@@ -1,5 +1,5 @@
 defmodule Ehos.AuditTest do
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import ExUnit.CaptureIO
   import Ehos.AccountsFixtures

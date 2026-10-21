@@ -1,7 +1,7 @@
 defmodule Ehos.TelemetryTest do
   # Reading the logs EHOS keeps (D-93, D-94, #464): who may read whose, what the store is asked,
   # and what the audit record keeps (FM-16, FM-20, FM-21).
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

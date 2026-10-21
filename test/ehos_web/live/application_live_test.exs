@@ -1,5 +1,5 @@
 defmodule EhosWeb.ApplicationLiveTest do
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Phoenix.LiveViewTest
@@ -451,14 +451,14 @@ defmodule EhosWeb.ApplicationLiveTest do
   @tag evidence: "D-31"
   test "an administrator of another application is sent away", %{application: application} do
     other = person_fixture()
-    payroll = Ehos.Repo.insert!(%Applications.Application{name: "payroll"})
+    payroll = Ehos.Repo.insert!(%Applications.Application{name: "payroll4"})
     bind_role(other, "ehos.application_administrator", {:application, payroll.id})
 
     assert {:error, {:redirect, %{to: "/"}}} =
              build_conn() |> log_in_person(other) |> live(~p"/applications/#{application.name}")
 
     assert {:ok, _view, _html} =
-             build_conn() |> log_in_person(other) |> live(~p"/applications/payroll")
+             build_conn() |> log_in_person(other) |> live(~p"/applications/payroll4")
   end
 
   test "an application that does not exist is named only to someone who could see it", %{
@@ -655,10 +655,10 @@ defmodule EhosWeb.ApplicationLiveTest do
 
     test "is refused another application's page", %{staging_admin: staging_admin, conn: conn} do
       _payroll =
-        submit_manifest!(administrator_of(conn), rename_manifest(manifest_fixture(), "payroll"))
+        submit_manifest!(administrator_of(conn), rename_manifest(manifest_fixture(), "payroll4"))
 
       assert {:error, {:redirect, %{to: "/"}}} =
-               build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/payroll")
+               build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/payroll4")
     end
   end
 

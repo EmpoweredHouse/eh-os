@@ -1,5 +1,5 @@
 defmodule EhosWeb.ManifestControllerTest do
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures

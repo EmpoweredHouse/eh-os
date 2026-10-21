@@ -1,5 +1,5 @@
 defmodule Ehos.ApplicationsTest do
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -290,7 +290,7 @@ defmodule Ehos.ApplicationsTest do
       submit_manifest!(scope.person, other_application())
 
       assert {:ok, applications} = Applications.list_applications(scope)
-      assert Enum.map(applications, & &1.name) == ["office", "payroll"]
+      assert Enum.map(applications, & &1.name) == ["office", "payroll1"]
 
       assert {:error, :forbidden} =
                Applications.list_applications(Scope.for_person(person_fixture()))
@@ -695,5 +695,5 @@ defmodule Ehos.ApplicationsTest do
     Jason.decode!(parsed.canonical)
   end
 
-  defp other_application, do: rename_manifest(manifest_fixture(), "payroll")
+  defp other_application, do: rename_manifest(manifest_fixture(), "payroll1")
 end

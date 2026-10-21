@@ -1,5 +1,5 @@
 defmodule EhosWeb.MyRolesLiveTest do
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Phoenix.LiveViewTest
@@ -16,16 +16,16 @@ defmodule EhosWeb.MyRolesLiveTest do
   test "shows a person the roles bound to them, where they hold", %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    version = submit_manifest!(administrator)
+    version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), "office3"))
     staging = environment_fixture(%{name: "staging"})
     grace = person_fixture()
 
     binding =
-      bind_role(grace, "office.accountant", {:application, version.application_id, staging.id})
+      bind_role(grace, "office3.accountant", {:application, version.application_id, staging.id})
 
     {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
 
-    assert has_element?(view, "#my-bindings-#{binding.id}", "office in staging")
+    assert has_element?(view, "#my-bindings-#{binding.id}", "office3 in staging")
     # An application's role does not open the application's page, so it is not linked.
     refute has_element?(view, "#my-bindings-#{binding.id} a")
     # The empty row is shown only as its table's only row, which is what CSS asks.
@@ -35,7 +35,7 @@ defmodule EhosWeb.MyRolesLiveTest do
   test "links a binding to its application when the viewer may open its page", %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    version = submit_manifest!(administrator)
+    version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), "office3"))
     staging = environment_fixture(%{name: "staging"})
     linus = person_fixture()
 
@@ -48,7 +48,7 @@ defmodule EhosWeb.MyRolesLiveTest do
 
     {:ok, view, _html} = conn |> log_in_person(linus) |> live(~p"/me")
 
-    assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/office']")
+    assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/office3']")
   end
 
   test "someone with no roles is told so", %{conn: conn} do

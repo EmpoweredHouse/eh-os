@@ -1,6 +1,6 @@
 defmodule EhosWeb.DeployLiveTest do
   # D-52 and D-53 in the console: an image by digest and its manifest, previewed, then deployed.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Phoenix.LiveViewTest

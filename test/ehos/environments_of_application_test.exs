@@ -3,7 +3,7 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
   # application, or the platform, reaches every environment, so whatever lists environments in an
   # application's name leaves out another application's previews: its overview, the tabs of its
   # page, where its logs are read, the role-binding scopes offered for it, and a review there.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -27,9 +27,9 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
     scope = Scope.for_person(administrator)
 
     submit_manifest!(administrator)
-    version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), "ledger"))
+    version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), "ledger7"))
     office = Applications.get_application_by_name("office")
-    ledger = Applications.get_application_by_name("ledger")
+    ledger = Applications.get_application_by_name("ledger7")
 
     {:ok, template} =
       Templates.create(scope, %{"name" => "sandbox-#{System.unique_integer([:positive])}"})
@@ -109,7 +109,7 @@ defmodule Ehos.EnvironmentsOfApplicationTest do
              Applications.review(c.scope, c.ledger, c.ledger_version.id, c.own.id)
 
     assert {:error, :not_its_environment} =
-             Applications.review_named(c.scope, "ledger", c.ledger_version.digest, c.own.name)
+             Applications.review_named(c.scope, "ledger7", c.ledger_version.digest, c.own.name)
 
     assert [%{reason: "not_its_environment"} | _] =
              Repo.all(

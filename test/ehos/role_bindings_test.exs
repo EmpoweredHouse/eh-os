@@ -1,5 +1,5 @@
 defmodule Ehos.RoleBindingsTest do
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -249,7 +249,7 @@ defmodule Ehos.RoleBindingsTest do
       grace = person_fixture()
 
       other =
-        submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "payroll"))
+        submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "payroll3"))
 
       assert RoleBindings.bind(c.admin, grace.id, @accountant, {:application, c.app}) ==
                {:error, :needs_environment}

@@ -1,7 +1,7 @@
 defmodule EhosWeb.EnvironmentControllerTest do
   # Stage 7, step 8 (#337): the environments and resources through EHOS's API, with the console's
   # checks, records and sentences.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures

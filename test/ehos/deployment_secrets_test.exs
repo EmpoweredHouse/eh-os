@@ -3,7 +3,7 @@ defmodule Ehos.DeploymentSecretsTest do
   # environment's value, then its template's default, and carries each as a path and a version,
   # never a value; it is refused, and the refusal recorded, while one resolves to nothing (as
   # FM-28 refuses a need that cannot be bound), or while OpenBao does not answer (FM-29).
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

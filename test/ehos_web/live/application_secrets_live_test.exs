@@ -2,7 +2,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
   # #503: an application's secrets on its page, in each environment's tab (D-99, D-103): set and
   # deleted by whoever manages them, listed for a deployer too, and never a value on the page
   # (FM-24).
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures

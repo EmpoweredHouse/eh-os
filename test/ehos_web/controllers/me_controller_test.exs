@@ -1,7 +1,7 @@
 defmodule EhosWeb.MeControllerTest do
   # Stage 7, step 5 (#328): what a person's terminal reads of itself, through EHOS's API, as the
   # console shows it.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures

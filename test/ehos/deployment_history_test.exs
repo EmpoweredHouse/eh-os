@@ -2,7 +2,7 @@ defmodule Ehos.DeploymentHistoryTest do
   # What the console shows of an application's deployments: the one in force, its addresses, and
   # the deployments and refusals before it, each with why (D-53, FM-21); and the decision refusing
   # a deployment whose preview no longer holds.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -331,7 +331,7 @@ defmodule Ehos.DeploymentHistoryTest do
       {:ok, ledger_deployment} = deploy(c.admin, c.target, v2())
 
       {:ok, _} =
-        deploy(c.admin, c.target, v2() |> Map.delete("needs") |> rename_manifest_v2("other"))
+        deploy(c.admin, c.target, v2() |> Map.delete("needs") |> rename_manifest_v2("other2"))
 
       ClusterMock |> stub(:apply_deployment, fn _ -> {:error, {:invalid, "no"}} end)
       {:error, {:cluster_refused, _}} = deploy(c.admin, c.target, v2(), @other_image)
@@ -349,7 +349,7 @@ defmodule Ehos.DeploymentHistoryTest do
 
       # The deployment that failed left the one before it in force.
       assert id == ledger_deployment.id
-      assert other.name == "other"
+      assert other.name == "other2"
 
       assert [%{application: %{name: "ledger"}}] =
                Deployments.deployed(Scope.for_person(only_ledger), c.target)
