@@ -1,7 +1,9 @@
 defmodule Ehos.Repo.MigrationVersionsTest do
-  # Two migrations of one version stop every database from migrating: Ecto refuses them all,
-  # a fresh one included. It happened twice on 16 October 2026 (#544, #547) and again on
-  # 21 October, when two tracks each merged a migration as 20261021090000.
+  # Two migrations of one version stop a database with any migration pending from migrating, a
+  # fresh one included: Ecto refuses them all. A database with none pending, as a developer's or a
+  # session's test database often is, migrates on and silently never runs one of the two; this
+  # says so there too. Two pull requests that each pass alone still meet only on main: it happened
+  # twice on 16 October 2026 (#544, #547) and again on 21 October, 20261021090000.
   use ExUnit.Case, async: true
 
   @migrations Path.expand("../../../priv/repo/migrations", __DIR__)
