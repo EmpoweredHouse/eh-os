@@ -284,6 +284,7 @@ defmodule EhosWeb.PersonLive.LoginTest do
       assert lv |> element("#signed-in-as") |> render() =~ person.email
       assert has_element?(lv, "#login_form_magic_email:not([readonly]):not([value])")
       assert has_element?(lv, ~s(#log-out[href="/people/log-out"][data-method="delete"]))
+      refute has_element?(lv, "#log-in")
     end
 
     test "after a refused link is told so, and not asked to re-authenticate", %{conn: conn} do

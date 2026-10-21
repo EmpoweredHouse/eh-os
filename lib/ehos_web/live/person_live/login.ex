@@ -16,6 +16,7 @@ defmodule EhosWeb.PersonLive.Login do
       flash={@flash}
       current_scope={if(@reauthenticate, do: @current_scope)}
       navigation={if(@reauthenticate, do: @navigation, else: [])}
+      log_in={false}
     >
       <div class="mx-auto max-w-sm space-y-4">
         <div class="text-center">

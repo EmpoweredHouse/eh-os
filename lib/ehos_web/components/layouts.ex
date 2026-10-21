@@ -36,6 +36,10 @@ defmodule EhosWeb.Layouts do
     default: [],
     doc: "the links the signed-in person may follow, from `EhosWeb.Navigation`"
 
+  attr :log_in, :boolean,
+    default: true,
+    doc: "whether someone signed out is offered to log in: not on the pages that log in (#832)"
+
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -92,7 +96,7 @@ defmodule EhosWeb.Layouts do
           <.lockup :if={!@person} />
           <div class="ml-auto flex items-center gap-3">
             <.link
-              :if={!@person}
+              :if={!@person and @log_in}
               id="log-in"
               href={~p"/people/log-in"}
               class="btn btn-secondary btn-sm"

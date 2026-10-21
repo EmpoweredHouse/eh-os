@@ -8,7 +8,7 @@ defmodule EhosWeb.PersonLive.Confirmation do
     ~H"""
     <%!-- #832: the page a visitor gets, as the log-in page is: the link may be someone else's than
     whoever the browser is signed in as. --%>
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} log_in={false}>
       <div class="mx-auto max-w-sm">
         <div class="text-center">
           <.header>Welcome {@person.email}</.header>

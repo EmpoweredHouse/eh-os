@@ -125,6 +125,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
 
       refute has_element?(lv, "#sidebar")
+      refute has_element?(lv, "#log-in")
       assert lv |> element("#signs-out") |> render() =~ signed_in.email
       assert has_element?(lv, ~s(#login_form button[name="person[remember_me]"]))
       assert Accounts.get_person_by_magic_link_token(token).id == other.id
