@@ -55,9 +55,12 @@ How it is set up:
 - **`playwright_ex`** is a dependency in `:test` alone, pinned by `mix.lock`. A test uses it
   directly, not through `phoenix_test_playwright`, whose model is an endpoint in the test's own
   process; the cluster's console is a server elsewhere.
-- **The cluster's CA is pinned, not trusted everywhere:** Chromium starts with
-  `--ignore-certificate-errors-spki-list` naming the SHA-256 of the cluster CA's public key, and
-  the browser context keeps `bypass_csp` off.
+- **The certificate check is narrowed, not turned off:** the test first connects to the console
+  itself and verifies the certificate it serves against the cluster's CA and its name, then starts
+  Chromium with `--ignore-certificate-errors-spki-list` naming that certificate's public key
+  alone. The CA's own key cannot be named there: Chromium matches the list against a chain it has
+  built, and with the cluster's CA in no store it builds none past the certificate served (found
+  on 21 October 2026, #820). The browser context keeps `bypass_csp` off.
 - **A test signs in as a person does,** through EHOS's log-in page, and the browser gets the
   session's cookie.
 - **The assertion is the listener's list:** empty once the canvases are drawn.
@@ -76,8 +79,9 @@ How it is set up:
 - Bad, because a violation raised inside a Web Worker fires on the worker, not on the document, and
   the listener does not see it. The console starts no worker today; the support module's
   documentation says so.
-- Neutral: the key pin trusts the cluster's CA for whatever name it signs, which is the cluster's
-  own, not the public's.
+- Neutral: the pinned key is accepted by Chromium whatever the certificate around it says. It is
+  the key of a certificate the test verified a moment before against the cluster's CA and name,
+  and the browser lives only as long as the test.
 
 ### Confirmation
 

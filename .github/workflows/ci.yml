@@ -970,9 +970,25 @@ jobs:
           repositories: ehos-tools
           permission-contents: read
 
+      # D-130: Stage 16's closing test loads the console in a headless Chromium, through the
+      # Playwright tools/playwright pins, which the test installs into _build with this Node.js
+      # (Ehos.Dev.Playwright). Its browser is cached by that lock file, so a run downloads it only
+      # when Playwright moves.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .tool-versions
+          cache: npm
+          cache-dependency-path: tools/playwright/package-lock.json
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _build/playwright-browsers
+          key: playwright-browsers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/playwright/package-lock.json') }}
+
       # D-26's role checks, the rest of Stage 3's cluster checks, Stage 4's closing test, which
       # builds and deploys the ledger application itself, step 6c's, which deploys ehos-ledger's
-      # image by digest, and Stage 7's, which runs the released ehosctl (test/cluster).
+      # image by digest, Stage 7's, which runs the released ehosctl, and Stage 16's, which drives a
+      # browser too (test/cluster).
       - name: Cluster tests
         env:
           EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
