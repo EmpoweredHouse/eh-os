@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-10-21
+
 ### Changed
 
 - **Breaking:** a server `ehosctl server up` makes from this release's modules runs no k3s Traefik,
