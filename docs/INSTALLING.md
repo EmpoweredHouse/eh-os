@@ -18,6 +18,12 @@ Everything from "Install EHOS" on is the same on any provider
 > real cloud shows, and keep an eye on the provider's console for resources left behind. `--provider ovh`
 > needs `ehosctl` 0.19.0 or later.
 
+**A server is made with `ehosctl` 0.19.0 or later.** It installs EHOS's own Traefik, and the
+server the modules make runs no k3s Traefik
+([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).
+A server made before runs k3s's, which `ehosctl` 0.19.0 refuses until it can switch it
+([#823](https://github.com/EmpoweredHouse/eh-os/issues/823)).
+
 **Not for a client's data yet.** An installation made this way answers at a trial address, keeps
 its databases only on the server's disk, and sends no mail until it is given an SMTP server (step 3);
 see [What it does not do yet](#what-it-does-not-do-yet).

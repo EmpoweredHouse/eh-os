@@ -11,6 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** a server `ehosctl server up` makes from this release's modules runs no k3s Traefik,
+  and no `helm-traefik` binding to `cluster-admin`: `ehosctl` 0.19.0 and later install EHOS's own in
+  `ehos-ingress` (D-117, #823). Make and install a server with `ehosctl` 0.19.0 or later; an older
+  one installs no Traefik, and the server would answer on no address.
 - The candidates and the promotions on an application's promotions page each say in a sentence
   what they list, as the sections of an application's page do, and an environment's tab says what
   "In force" shows when nothing is (#760).
