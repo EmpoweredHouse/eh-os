@@ -9,8 +9,9 @@ defmodule Ehos.ApplicationGroups do
 
   `attach/0` watches every insert into `applications`; `watch/1`, from the case templates' setup,
   marks the test's process, and fails the test once it ends if an async one inserted a shared
-  fixture's application outside that application's group, by whatever path, a LiveView's process
-  included.
+  fixture's application outside that application's group, from its own process or one it started
+  (`$callers`: a LiveView's, a task's). A process given the sandbox with `Sandbox.allow/3` alone is
+  not seen.
   """
 
   import ExUnit.Callbacks, only: [on_exit: 1]
@@ -38,15 +39,19 @@ defmodule Ehos.ApplicationGroups do
 
     on_exit(fn ->
       case :ets.take(@table, test) do
-        [] ->
-          :ok
-
-        [{_test, name, group} | _] ->
-          raise "an async test inserted the application #{name} outside " <>
-                  "group: #{inspect(@groups[name])}, in #{inspect(group)}: run its module in " <>
-                  "that group, or rename the manifest (CONTRIBUTING.md, #771)"
+        [] -> :ok
+        inserted -> raise refusal(inserted)
       end
     end)
+  end
+
+  defp refusal([{_test, _name, group} | _] = inserted) do
+    names = inserted |> Enum.map(fn {_test, name, _group} -> name end) |> Enum.uniq()
+
+    "an async test inserted #{Enum.join(names, " and ")} in " <>
+      if(group, do: "group: #{inspect(group)}", else: "no group") <>
+      ", where only #{Enum.map_join(names, " or ", &"group: #{inspect(@groups[&1])}")} may: " <>
+      "run its module in that group, or rename the manifest (CONTRIBUTING.md, #771)"
   end
 
   @doc false
