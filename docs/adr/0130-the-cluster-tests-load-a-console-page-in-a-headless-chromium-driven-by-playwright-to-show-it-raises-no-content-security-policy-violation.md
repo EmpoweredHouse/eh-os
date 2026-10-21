@@ -47,6 +47,8 @@ loaded chunk does after the page has loaded.
 
 ## Decision outcome
 
+*As proposed and built before the record was rejected; nothing of it is in the repository.*
+
 Chosen option: **"Playwright's Chromium, driven from ExUnit with `playwright_ex`"**, because it is
 the only one that registers a `securitypolicyviolation` listener before the page's own scripts run
 (`BrowserContext.add_init_script`), so a violation is caught wherever it comes from, the chunk
@@ -73,6 +75,8 @@ How it is set up:
 
 ### Consequences
 
+*As they were expected; with the record rejected, none of them holds.*
+
 - Good, because the closing test proves what `docs/TESTING.md` asks, in the browser engine most
   people use, against the page as the cluster serves it.
 - Good, because the same browser can later check other pages that run scripts, at no new cost.
@@ -90,6 +94,9 @@ How it is set up:
   and the browser lives only as long as the test.
 
 ### Confirmation
+
+*As it was to be shown; with the record rejected, the console's page and its policy are checked by
+hand in a browser (`docs/TESTING.md`, Stage 16's row), and no test confirms them.*
 
 Stage 16's closing test (#820): the landscape page raises no violation of the console's content
 security policy (`docs/TESTING.md`, Stage 16's row). The listener is shown to work in the same

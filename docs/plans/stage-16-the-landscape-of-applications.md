@@ -23,7 +23,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 9 · Close the stage | ☐ | |
 
 **Current:** step 8 (#820) is under way. Its closing test (`test/cluster/landscape_test.exs`)
-passed on a fresh local cluster on 21 October 2026, through the API and `ehosctl`; the console's
+checks the landscape through the API and `ehosctl` on the local cluster; the console's
 page and its content security policy are checked by hand, the browser test of
 [D-130](../adr/0130-the-cluster-tests-load-a-console-page-in-a-headless-chromium-driven-by-playwright-to-show-it-raises-no-content-security-policy-violation.md)
 having been rejected. Its pull request waits for the Cluster job.
@@ -228,14 +228,16 @@ On the local cluster, in `test/cluster/`, with the released `ehosctl`:
 1. two applications are deployed to one environment with their domain documents, one publishing a
    name the other subscribes to, and the landscape draws both boxes and the arrow between them;
 2. a reader bound on one of them sees its box, and the other's name only as the beginning of the
-   name it subscribes to, in the console, through the API and with `ehosctl landscape` (P-4);
+   name it subscribes to, through the API and with `ehosctl landscape` (P-4), and in the console,
+   checked by hand in a browser;
 3. a deployment carrying a document published under another application's name is refused and
    recorded, and keeps nothing;
 4. a deployment carrying a document of a later version is kept, and its application is named beside
    the picture with that version;
 5. while a later deployment of one application rolls out and after it fails, the landscape draws
    the earlier one's documents;
-6. the landscape page raises no violation of the content security policy.
+6. the landscape page raises no violation of the content security policy, checked by hand in a
+   browser (the user, 21 October 2026, rejecting the browser test of D-130).
 
 **It ends** when the Cluster job passes and the stage's row in `docs/TESTING.md` holds.
 

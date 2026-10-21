@@ -226,7 +226,6 @@ defmodule Ehos.Cluster.LandscapeTest do
       publisher: publisher,
       subscriber: subscriber,
       wire: wire,
-      environment: environment,
       both: both,
       refusal: %{
         api: api_refusal,
