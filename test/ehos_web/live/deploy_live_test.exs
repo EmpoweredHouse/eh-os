@@ -143,6 +143,45 @@ defmodule EhosWeb.DeployLiveTest do
            )
   end
 
+  # #722: clerk's rule, unchanged, names auditor, which grows: whoever is a clerk gives more.
+  @tag evidence: "D-112"
+  test "says who may grant a role that grows under a rule that does not change", c do
+    cluster_takes_it()
+
+    ruled = fn auditor_capabilities ->
+      v2()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v5", "ehos_yaml" => "ehos.yaml/v1"})
+      |> update_in(["offers", "roles"], fn roles ->
+        Enum.map(roles, fn
+          %{"name" => "ledger.clerk"} = clerk ->
+            Map.put(clerk, "may_grant", ["ledger.auditor"])
+
+          %{"name" => "ledger.auditor"} = auditor ->
+            %{auditor | "capabilities" => auditor_capabilities}
+        end)
+      end)
+      |> Jason.encode!()
+    end
+
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, ruled.(["ledger.flag_entry"]))
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    preview(view, c.target, %{
+      image: @image,
+      manifest: ruled.(["ledger.flag_entry", "ledger.record_entry"])
+    })
+
+    refute has_element?(view, "#deploy-grants-widened")
+
+    assert has_element?(
+             view,
+             ~s(#deploy-grantable-grown .grantable-change[data-role="ledger.auditor"]),
+             ~r/ledger\.clerk\s+may grant\s+ledger\.auditor,\s+which\s+gains\s+ledger\.record_entry/
+           )
+  end
+
   # #185: another kind of principal may use a capability under the same name.
   test "says a capability whose principals change, as a warning", c do
     cluster_takes_it()

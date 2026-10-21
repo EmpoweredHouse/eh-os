@@ -434,6 +434,55 @@ defmodule EhosWeb.PromotionsLiveTest do
            )
   end
 
+  # #722: production's clerk may grant auditor, and the candidate grows auditor under that rule.
+  @tag evidence: "D-112"
+  test "a review says who may grant a role that grows under a rule that does not change", c do
+    ruled = fn auditor_capabilities ->
+      File.read!(@v2)
+      |> Jason.decode!()
+      |> Map.put("schema", "ehos.manifest/v5")
+      |> update_in(["offers", "roles"], fn roles ->
+        Enum.map(roles, fn
+          %{"name" => "ledger.clerk"} = clerk ->
+            Map.put(clerk, "may_grant", ["ledger.auditor"])
+
+          %{"name" => "ledger.auditor"} = auditor ->
+            %{auditor | "capabilities" => auditor_capabilities}
+        end)
+      end)
+      |> Jason.encode!()
+    end
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    {:ok, in_force, :created} = Applications.submit_manifest(admin, ruled.(["ledger.flag_entry"]))
+    {:ok, _} = Applications.activate(admin, in_force, c.production)
+
+    {:ok, candidate} =
+      Deployments.deploy(
+        Scope.for_person(c.developer),
+        c.ephemeral,
+        @later,
+        ruled.(["ledger.flag_entry", "ledger.record_entry"])
+      )
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+    {:ok, promotion} =
+      Promotions.request(Scope.for_person(c.developer), "ledger", candidate.id, c.production.name)
+
+    view = reviewed(c, promotion)
+
+    assert has_element?(view, "#promotion-grants-widened", "none")
+
+    assert has_element?(
+             view,
+             ~s(#promotion-grantable-grown .grantable-change[data-role="ledger.auditor"]),
+             ~r/ledger\.clerk\s+may grant\s+ledger\.auditor,\s+which\s+gains\s+ledger\.record_entry/
+           )
+  end
+
   test "what would have changed in grants is not told as a change once refused", c do
     promotion = regranted(c)
 
@@ -973,6 +1022,9 @@ defmodule EhosWeb.PromotionsLiveTest do
       c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
 
     assert has_element?(view, "#no-candidates")
+    # #760: each section says what it lists, whether or not it lists anything.
+    assert has_element?(view, "#candidates-explained", "active in its ephemeral environments")
+    assert has_element?(view, "#promotions-explained", "newest first")
   end
 
   # #758: what refusing and withdrawing leave says whether the candidate still runs.

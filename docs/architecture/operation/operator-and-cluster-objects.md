@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
+**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-20](../../ADR.md#g-20), [G-23](../../ADR.md#g-23)
 
@@ -47,13 +47,19 @@ open part ([G-20](../../ADR.md#g-20)).
   workload needs, through a Kubernetes role it grants itself there only. In the data's namespace it makes
   database roles and schemas, and writes their passwords, which it cannot read there; it keeps a
   copy of each, with the connection, in the environment's namespace for the workload, where it
-  can.
+  can. In the namespace that holds every environment's addresses it writes their routes and the
+  names they send to, and reads their certificates, nothing else
+  ([D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).
 
 **Admission policies** in the cluster hold the operator to the namespaces and the kinds of object it
 writes, whatever its code does: it writes only in the environments' namespaces it made, and in
-EHOS's and the data's namespaces only the kinds it needs there; a namespace it makes has exactly
-EHOS's labels; a public address is one name under its environment, sent to the internal address of
-the same name; no database role it makes can be a superuser. Inside an environment's namespace,
+EHOS's, the data's and the addresses' namespaces only the kinds it needs there; a namespace it makes
+has exactly EHOS's labels; a public address is one name under its environment, sent to its entry's
+internal address, both from labels it never changes; no database role it makes can be a superuser.
+In the addresses' namespace and the ingress controller's, no other service account writes but
+cert-manager the addresses' certificates, the ingress controller its routes' status, and
+Kubernetes' own controllers ([`addresses.yaml`](../../../deploy/charts/ehos/templates/addresses.yaml),
+`test/cluster/addresses_access_test.exs`). Inside an environment's namespace,
 admission checks its addresses and its own permission there, not the other objects it writes. For everyone, not only the operator: a pod in
 an environment runs only an image pinned by digest from a registry the installation allows, and only
 the operator and Kubernetes' own controllers set the labels that say which application and

@@ -139,6 +139,40 @@ defmodule EhosWeb.CapabilityComponents do
   end
 
   @doc """
+  Roles others may grant that give more, as `Ehos.Applications.described_diff/2` gives them in
+  `grantable_grown`: who may grant each, and what it gains, capabilities and roles its rule adds
+  (D-112, #722). Without any, "none".
+  """
+  attr :changes, :list, required: true, doc: "`grantable_grown` of a described diff"
+
+  def grantable_changes(assigns) do
+    ~H"""
+    <%= if @changes == [] do %>
+      none
+    <% else %>
+      <span
+        :for={change <- @changes}
+        class="grantable-change mt-1.5 block first:mt-0"
+        data-role={change.role}
+      >
+        <span class="font-mono text-[12.5px] text-fg">{Enum.join(change.granted_by, ", ")}</span>
+        may grant <span class="font-mono text-[12.5px] text-fg">{change.role}</span>, which
+        <%= if change.gains != [] do %>
+          gains <span class="font-mono text-[12.5px] text-fg">{Enum.join(change.gains, ", ")}</span>
+        <% end %>
+        <%= if change.gains != [] and change.may_grant != [] do %>
+          and
+        <% end %>
+        <%= if change.may_grant != [] do %>
+          may now grant
+          <span class="font-mono text-[12.5px] text-fg">{Enum.join(change.may_grant, ", ")}</span>
+        <% end %>
+      </span>
+    <% end %>
+    """
+  end
+
+  @doc """
   A role: its label, its name small, and each capability it grants, one to a line; folded, the
   capabilities are counted and open from the role's line (#710). Beneath them, the roles a person
   who holds it may grant (D-112).

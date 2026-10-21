@@ -149,8 +149,12 @@ defmodule Ehos.Dev.TofuTest do
     assert [%{"permissions" => "0600", "content" => k3s_config}] =
              Enum.filter(files, &(&1["path"] == "/etc/rancher/k3s/config.yaml"))
 
-    assert %{"secrets-encryption" => true, "write-kubeconfig-mode" => "0600"} =
-             YamlElixir.read_from_string!(k3s_config)
+    # D-117 (#823): k3s's Traefik is not installed; the installer installs EHOS's own.
+    assert %{
+             "secrets-encryption" => true,
+             "write-kubeconfig-mode" => "0600",
+             "disable" => ["traefik"]
+           } = YamlElixir.read_from_string!(k3s_config)
 
     scripts = Enum.flat_map(commands, &shell_script/1)
     shell = posix_shell()

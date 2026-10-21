@@ -9,12 +9,70 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** applications' addresses move to `ehos-addresses`, a namespace of their own apart
+  from the applications' secrets: each public entry's route, an `ExternalName` Service naming the
+  entry's own Service, and its certificate (D-117, #828). On upgrade the operator moves each
+  address, and removes its old route from the environment only once the new one has its
+  certificate, so every address is served throughout. Upgrade with `ehosctl` 0.21.0 or later, whose
+  CA issues there and whose Traefik follows `ExternalName` Services: with an older one, every
+  address stays where it was and each deployment is not ready, saying why, until it is. Where
+  cert-manager issues no certificate for the addresses, nothing holds them back, so an older
+  `ehosctl` leaves them unanswered.
+  An Ingress the operator writes carries its class as `kubernetes.io/ingress.class` rather than
+  `spec.ingressClassName`. An installation that brings its own ingress controller must let it
+  follow `ExternalName` Services and read that annotation, or its addresses go unanswered once
+  moved. Certificates for the addresses come from the installation's own authority: an ACME issuer
+  is not supported there.
+
+### Added
+
+- The review before a version is put in force says who may give more when a role others may grant
+  grows, or its own grant rule widens, under a rule that does not change: "ledger.clerk may grant
+  ledger.auditor, which gains ledger.close_month", in the console's reviews before an activation,
+  a deployment and a promotion, and as `described.grantable_grown` in the API (#722).
+
+## [0.15.0] - 2026-10-21
+
+### Changed
+
+- **Breaking:** a server `ehosctl server up` makes from this release's modules runs no k3s Traefik,
+  and no `helm-traefik` binding to `cluster-admin`: `ehosctl` 0.19.0 and later install EHOS's own in
+  `ehos-ingress` (D-117, #823). Make and install a server with `ehosctl` 0.19.0 or later; an older
+  one installs no Traefik, and the server would answer on no address.
+- The candidates and the promotions on an application's promotions page each say in a sentence
+  what they list, as the sections of an application's page do, and an environment's tab says what
+  "In force" shows when nothing is (#760).
+- The sections of the other pages say in a sentence what they show too: what is deployed in an
+  environment, the installation's nodes, environments and applications, your GitHub accounts,
+  agents and signed-in terminals, an application's trusted repositories, a template's quota and
+  limits, and an issued credential. The reviews that open on what they would change, and the
+  bindings page's scopes, keep their headings alone (#817).
+
+### Security
+
+- **Breaking:** `telemetry.destination.endpoint` is refused as a Service in `ehos-ingress`,
+  `cert-manager` or `cnpg-system`, as it is in `kube-system`: the collector would be let into every
+  port of the namespace, where the ingress controller, cert-manager and CloudNativePG's operator run
+  (#762). An installation that sends there names a destination elsewhere before it upgrades.
+- 0.14.0's notes said the ingress controller holds no key of the console's since the governance
+  plane ends its TLS (D-117, #579). Traefik is given none and routes the console's traffic unopened,
+  but until the later steps of D-117 it can still read every Secret, the console's key among them
+  (#762).
+
 ### Fixed
 
 - An application's promotions page follows its deployments and the decisions on its promotions
   while it is open: the way to production marks a version in production once its deployment there
   is active, and a promotion someone else asks for, approves, refuses or withdraws shows on the
   list and on its own page, without a reload (#805).
+- A person's credential exchange for a grant (D-112) is counted against that person, 60 a minute,
+  and no longer against their application's client: one person asking to grant again and again
+  no longer stops every other person of the application from granting, nor the application from
+  reading the people, for a minute. All of one client's persons' exchanges together are taken at
+  most 600 a minute. An exchange whose subject token does not verify as the client's own sign-in
+  got it is still counted against the client (#777).
 
 ## [0.14.0] - 2026-10-21
 

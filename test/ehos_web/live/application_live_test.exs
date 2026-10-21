@@ -197,6 +197,50 @@ defmodule EhosWeb.ApplicationLiveTest do
            )
   end
 
+  # #722: a rule unchanged lets its holders give more when the role it names grows.
+  @tag evidence: "D-112"
+  test "a version that grows a role others may grant says who may grant it", %{
+    conn: conn,
+    scope: scope,
+    environment: environment
+  } do
+    ruled = fn client_capabilities ->
+      manifest_fixture()
+      |> update_in(["roles"], fn roles ->
+        roles ++
+          [
+            %{
+              "name" => "taxvision.client",
+              "label" => "Klient",
+              "capabilities" => client_capabilities
+            }
+          ]
+      end)
+      |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.client"])
+      |> as_v5()
+    end
+
+    in_force = submit_manifest!(scope.person, ruled.(["taxvision.open_month"]))
+    {:ok, _} = Applications.activate(scope, in_force, environment)
+
+    grown =
+      submit_manifest!(
+        scope.person,
+        ruled.(["taxvision.open_month", "taxvision.retrigger_verification"])
+      )
+
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    review(view, grown, environment)
+
+    refute has_element?(view, "#grants-widened")
+
+    assert has_element?(
+             view,
+             ~s(#grantable-grown .grantable-change[data-role="taxvision.client"]),
+             ~r/taxvision\.accountant\s+may grant\s+taxvision\.client,\s+which\s+gains\s+taxvision\.retrigger_verification/
+           )
+  end
+
   test "a version that grows a role says who gains what before it is activated", %{
     conn: conn,
     scope: scope,

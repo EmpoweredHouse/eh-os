@@ -11,9 +11,10 @@ defmodule Ehos.Operator.EnvironmentController do
 
   An environment carries the operator's finalizer, since what it made lives in another namespace
   and an owner reference cannot cross one. When the object is deleted, the operator deletes the
-  namespace, which takes everything in it, and lets the object go once the namespace is gone. It
-  never deletes a namespace it did not make: one that lacks its labels is left, and the object let
-  go.
+  namespace, which takes everything in it, and lets the object go once the namespace is gone. Its
+  addresses, which are in `ehos-addresses` (D-117, #828), go first: those its namespace's uid
+  labels, so none of an environment made again under its name. It never deletes a namespace it did
+  not make: one that lacks its labels is left, and the object let go.
   """
 
   use Bonny.ControllerV2
@@ -21,7 +22,7 @@ defmodule Ehos.Operator.EnvironmentController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Condition, Environment, Kube}
+  alias Ehos.Operator.{Condition, Environment, Kube, Workload}
 
   @finalizer "ehos.empowered.house/environment"
 
@@ -263,15 +264,25 @@ defmodule Ehos.Operator.EnvironmentController do
     namespace = Environment.namespace_name(name)
 
     case Kube.impl().get(conn, "v1", "Namespace", nil, namespace) do
+      # Deleted without it, its addresses are still found by its name, once no deployment of it is
+      # left to write one: none of another environment of that name can be there yet, while this
+      # one is being let go.
       {:error, :not_found} ->
-        release(axn)
+        gone(axn, name)
 
       {:ok, existing} ->
         cond do
-          not Environment.ours?(existing, name) -> release(axn)
-          is_map_key(existing["metadata"], "deletionTimestamp") -> axn
-          deployments_left?(conn, name) -> axn
-          true -> delete_namespace(axn, namespace)
+          not Environment.ours?(existing, name) ->
+            release(axn)
+
+          is_map_key(existing["metadata"], "deletionTimestamp") ->
+            axn
+
+          deployments_left?(conn, name) ->
+            axn
+
+          true ->
+            torn_down(axn, name, existing)
         end
 
       {:error, reason} ->
@@ -306,6 +317,78 @@ defmodule Ehos.Operator.EnvironmentController do
       {:error, reason} ->
         Logger.warning("Environment #{name}: cannot list its deployments: #{describe(reason)}")
         true
+    end
+  end
+
+  defp gone(axn, name) do
+    if deployments_left?(axn.conn, name),
+      do: axn,
+      else: with(:ok <- addresses_removed(axn, name, nil), do: release(axn))
+  end
+
+  defp torn_down(axn, name, existing) do
+    with :ok <- addresses_removed(axn, name, existing),
+         do: delete_namespace(axn, existing["metadata"]["name"])
+  end
+
+  # D-117: its deployments' removal took their addresses already; these are what any of them left.
+  # Ingresses first, each taking its certificate with it, then Services. One that cannot be listed or
+  # removed holds the namespace until the next reconciliation.
+  defp addresses_removed(axn, name, namespace) do
+    {managed_by, operator} = Environment.managed_by()
+
+    labels =
+      case namespace do
+        nil ->
+          %{managed_by => operator, Environment.environment_label() => name}
+
+        _ ->
+          %{
+            managed_by => operator,
+            Environment.environment_label() => name,
+            Workload.namespace_uid_label() => namespace["metadata"]["uid"]
+          }
+      end
+
+    [{"networking.k8s.io/v1", "Ingress"}, {"v1", "Service"}]
+    |> Enum.reduce_while(:ok, fn {api_version, kind}, :ok ->
+      case removed_all(axn.conn, api_version, kind, labels) do
+        :ok ->
+          {:cont, :ok}
+
+        {:error, reason} ->
+          Logger.warning(
+            "Environment #{name}: cannot remove its #{kind} addresses: #{describe(reason)}"
+          )
+
+          {:halt, axn}
+      end
+    end)
+  end
+
+  defp removed_all(conn, api_version, kind, labels) do
+    namespace = Workload.addresses_namespace()
+
+    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+      {:ok, objects} -> each_removed(conn, api_version, kind, namespace, objects)
+      {:error, :not_found} -> :ok
+      error -> error
+    end
+  end
+
+  defp each_removed(conn, api_version, kind, namespace, objects) do
+    Enum.reduce_while(objects, :ok, fn %{"metadata" => %{"name" => object}}, :ok ->
+      case removed(conn, api_version, kind, namespace, object) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp removed(conn, api_version, kind, namespace, name) do
+    case Kube.impl().delete(conn, api_version, kind, namespace, name) do
+      result when result in [:ok, {:error, :not_found}] -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 

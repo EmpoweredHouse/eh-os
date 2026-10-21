@@ -2,7 +2,8 @@ defmodule Ehos.Cluster.WorkloadTest do
   # D-55, D-56, D-62: from an EhosDeployment the governance plane writes, the operator makes the
   # workload pinned to its digest, a Service per entry, and a route per public one, whose address
   # gets a certificate of its own from the local CA and resolves to the ingress controller inside
-  # the cluster; deleting the deployment takes them away.
+  # the cluster; deleting the deployment takes them away. D-117: each address is in
+  # ehos-addresses, an external name for the entry's Service and a route to it (#828).
   #
   # The image is EHOS's own, by digest, which the cluster already holds: what runs is not the
   # subject here, what the operator makes is. The first client application is deployed and called
@@ -99,7 +100,13 @@ defmodule Ehos.Cluster.WorkloadTest do
   defp json!(args), do: args |> kubectl!() |> Jason.decode!()
 
   test "the workload runs the spec's image by digest, a Service per entry, a route per public one",
-       %{env_namespace: ns, application: application, image: image, host: host} do
+       %{
+         env_namespace: ns,
+         environment: environment,
+         application: application,
+         image: image,
+         host: host
+       } do
     deployment = json!(["-n", ns, "get", "deployment", application, "-o", "json"])
     [container] = deployment["spec"]["template"]["spec"]["containers"]
 
@@ -122,21 +129,33 @@ defmodule Ehos.Cluster.WorkloadTest do
     assert services["items"] |> Enum.map(& &1["metadata"]["name"]) |> Enum.sort() ==
              ["probe", "probe-admin"]
 
-    ingresses =
-      json!([
-        "-n",
-        ns,
-        "get",
-        "ingress",
-        "-l",
-        "ehos.empowered.house/application=#{application}",
-        "-o",
-        "json"
-      ])
+    # None in the environment's namespace: every address is in ehos-addresses.
+    assert json!(["-n", ns, "get", "ingress", "-o", "json"])["items"] == []
 
-    assert [ingress] = ingresses["items"]
+    assert [ingress] = addresses("ingress", environment, application)["items"]
+    name = ingress["metadata"]["name"]
     assert [%{"host" => ^host}] = ingress["spec"]["rules"]
-    assert ingress["spec"]["tls"] == [%{"hosts" => [host], "secretName" => "ehos-tls-probe"}]
+    assert ingress["spec"]["tls"] == [%{"hosts" => [host], "secretName" => "ehos-tls-" <> name}]
+    assert ingress["metadata"]["labels"]["ehos.empowered.house/host"] == "probe"
+
+    assert [%{"metadata" => %{"name" => ^name}, "spec" => spec}] =
+             addresses("service", environment, application)["items"]
+
+    assert spec["type"] == "ExternalName"
+    assert spec["externalName"] == "probe.#{ns}.svc.cluster.local"
+  end
+
+  defp addresses(kind, environment, application) do
+    json!([
+      "-n",
+      "ehos-addresses",
+      "get",
+      kind,
+      "-l",
+      "ehos.empowered.house/environment=#{environment},ehos.empowered.house/application=#{application}",
+      "-o",
+      "json"
+    ])
   end
 
   # D-64, D-68, D-69: its spec has signIn, so it is a client of sign-in. The status
@@ -190,25 +209,25 @@ defmodule Ehos.Cluster.WorkloadTest do
 
   @tag evidence: "D-62"
   test "the route's address has a certificate of its own from the local CA, which verifies", %{
-    env_namespace: ns,
+    environment: environment,
     host: host
   } do
     # Any answer at all means the handshake verified the host's certificate against the CA: the
     # workload itself never becomes ready, so Traefik has no endpoint to send it to.
-    assert {:ok, %Req.Response{}} = over_https(ns, host)
+    assert {:ok, %Req.Response{}} = over_https(environment, host)
   end
 
   # #578: Traefik serves an Ingress on every entrypoint unless it names one. The route names the
   # TLS one alone, so plain HTTP to the address reaches only EHOS's redirect, and over HTTPS the
   # answer carries HSTS, Traefik's own 503 included, whatever the application sends.
   test "the route's address answers plain HTTP only with a redirect to HTTPS, and sends HSTS", %{
-    env_namespace: ns,
+    environment: environment,
     host: host,
     dir: dir
   } do
     # Traefik has loaded the route first: until then the redirect answers for any name, and would
     # for a route still served on port 80 too.
-    assert {:ok, %Req.Response{} = answer} = over_https(ns, host)
+    assert {:ok, %Req.Response{} = answer} = over_https(environment, host)
     assert Req.Response.get_header(answer, "strict-transport-security") == ["max-age=31536000"]
 
     request = "GET /form?next=1 HTTP/1.1\\r\\nHost: #{host}\\r\\nConnection: close\\r\\n\\r\\n"
@@ -236,7 +255,7 @@ defmodule Ehos.Cluster.WorkloadTest do
     traefik =
       kubectl!([
         "-n",
-        "kube-system",
+        "ehos-ingress",
         "get",
         "service",
         "traefik",
@@ -310,25 +329,27 @@ defmodule Ehos.Cluster.WorkloadTest do
             "name"
           ])
 
-        last_line(output) == ""
+        last_line(output) == "" and addresses(kind, environment, other)["items"] == []
       end)
     end)
   end
 
-  # A GET of the route's address over HTTPS from this machine, once its certificate is issued.
-  # Traefik serves its own certificate for a moment after the Secret appears, until it reads it.
-  defp over_https(ns, host) do
+  # A GET of the route's address over HTTPS from this machine, once its certificate is issued in
+  # ehos-addresses, with the route's labels. Traefik serves its own certificate for a moment after
+  # the Secret appears, until it reads it.
+  defp over_https(environment, host) do
     await("the certificate for #{host} was not issued", 90, fn ->
       match?(
         {"True" <> _, 0},
         kubectl([
           "-n",
-          ns,
+          "ehos-addresses",
           "get",
           "certificate",
-          "ehos-tls-probe",
+          "-l",
+          "ehos.empowered.house/environment=#{environment},ehos.empowered.house/host=probe",
           "-o",
-          ~s|jsonpath={.status.conditions[?(@.type=="Ready")].status}|
+          ~s|jsonpath={.items[0].status.conditions[?(@.type=="Ready")].status}|
         ])
       )
     end)

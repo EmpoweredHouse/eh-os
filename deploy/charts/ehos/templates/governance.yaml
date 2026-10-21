@@ -318,8 +318,9 @@ and sees none of its traffic: the keys applications fetch, sign-ins and administ
 reach EHOS encrypted end to end. Traefik opens each connection with a PROXY protocol v2 header
 naming the client, by which the governance plane holds each client to its share of connections
 and bounds its handshake (EhosWeb.TLSTransport); the client's own address only where nothing in
-front of Traefik hides it, as the installer has k3s's Traefik keep it. Plain HTTP to the console's host reaches the
-governance plane's plain listener, which only redirects (EhosWeb.Plugs.ForceSSL).
+front of Traefik hides it, as the installer has Traefik's Service keep it. Plain HTTP to the
+console's host reaches the governance plane's plain listener, which only redirects
+(EhosWeb.Plugs.ForceSSL).
 */}}
 {{- $tls := $.Values.governance.ingress.tls }}
 {{- $annotations := $.Values.governance.ingress.annotations | default dict }}

@@ -72,6 +72,7 @@ defmodule EhosWeb.CredentialsLiveTest do
     view |> form("#credential-form", credential: %{audience: "ehos"}) |> render_submit()
 
     assert has_element?(view, "#issued-audience", "ehos")
+    assert has_element?(view, "#issued-credential-explained", "not shown again")
     refute has_element?(view, "#issued-capabilities")
     assert {:ok, _claims} = Credentials.verify(token(view), "ehos")
   end

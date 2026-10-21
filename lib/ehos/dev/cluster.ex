@@ -209,6 +209,7 @@ defmodule Ehos.Dev.Cluster do
          {:ok, release} <- from_release(opts, token),
          :ok <- create(cluster, runner, progress, port_free?),
          :ok <- new_for_release(release, target),
+         :ok <- own_traefik(cluster, target),
          :ok <- Install.prerequisites(target),
          :ok <- Install.certificate_authority(target),
          :ok <- Install.name_in_cluster(target),
@@ -396,7 +397,8 @@ defmodule Ehos.Dev.Cluster do
   end
 
   @doc """
-  `:ok` when the cluster exists and serves `https://ehos.localhost` (D-45), or what to do instead.
+  `:ok` when the cluster exists, serves `https://ehos.localhost` (D-45) and runs no k3s Traefik
+  (D-117), or what to do instead; what kubectl answers when it cannot ask the cluster.
   Same options as `up/1`.
   """
   @spec require_cluster(keyword()) :: :ok | {:error, String.t()}
@@ -700,8 +702,30 @@ defmodule Ehos.Dev.Cluster do
   # Checked before building, which takes minutes, rather than discovered when the push fails.
   defp require_cluster(cluster, runner) do
     if exists?(cluster, runner),
-      do: require_https(cluster, runner),
+      do:
+        with(
+          :ok <- require_https(cluster, runner),
+          do: own_traefik(cluster, target(cluster, runner, &Install.quiet/1))
+        ),
       else: {:error, "There is no cluster #{cluster.name}. Run `mix ehos.cluster up`"}
+  end
+
+  # D-117 (#762): a cluster created before EHOS installed its own Traefik runs k3s's, which k3d
+  # cannot take out of a cluster that exists; deployed to, its applications would admit a Traefik
+  # in `ehos-ingress` that is not there. Refused, with what to do.
+  defp own_traefik(cluster, target) do
+    case Install.no_bundled_traefik(target) do
+      :ok ->
+        :ok
+
+      {:error, "k3s's bundled Traefik" <> _} ->
+        {:error,
+         "The cluster #{cluster.name} runs k3s's Traefik: it was created before EHOS installed " <>
+           "its own (D-117). Run `mix ehos.cluster down`, then `mix ehos.cluster up`"}
+
+      error ->
+        error
+    end
   end
 
   # A cluster created before D-45 publishes 8080 and not 443, and k3d cannot add a port to a

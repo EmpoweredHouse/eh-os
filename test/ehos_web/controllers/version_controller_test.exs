@@ -141,6 +141,45 @@ defmodule EhosWeb.VersionControllerTest do
       assert diff["grants_widened"] == %{} and diff["grants_narrowed"] == %{}
     end
 
+    # #722: the accountant's rule, unchanged, names a client role that grows.
+    @tag evidence: "D-112"
+    test "says who may grant a role that grows under a rule that does not change", c do
+      ruled = fn client_capabilities ->
+        manifest_fixture()
+        |> update_in(["roles"], fn roles ->
+          roles ++
+            [
+              %{
+                "name" => "taxvision.client",
+                "label" => "Klient",
+                "capabilities" => client_capabilities
+              }
+            ]
+        end)
+        |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.client"])
+        |> as_v5()
+        |> then(&submit_manifest!(c.administrator, &1))
+      end
+
+      in_force = ruled.(["taxvision.open_month"])
+      {:ok, _} = Applications.activate(Scope.for_person(c.administrator), in_force, c.staging)
+      grown = ruled.(["taxvision.open_month", "taxvision.retrigger_verification"])
+
+      assert %{"review" => %{"diff" => diff, "described" => described}} =
+               c.conn |> review(c.administrator, grown, c.staging.name) |> json_response(200)
+
+      assert diff["grants_widened"] == %{}
+
+      assert described["grantable_grown"] == [
+               %{
+                 "role" => "taxvision.client",
+                 "granted_by" => ["taxvision.accountant"],
+                 "gains" => ["taxvision.retrigger_verification"],
+                 "may_grant" => []
+               }
+             ]
+    end
+
     test "refuses someone who may not activate there, recorded, whatever the names", c do
       unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
 

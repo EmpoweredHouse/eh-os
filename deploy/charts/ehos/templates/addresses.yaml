@@ -1,0 +1,158 @@
+{{- /*
+D-117: every environment's public addresses, in one namespace apart from what applications hold, so
+the ingress controller reads their routes and certificates without reading an environment (#828).
+The operator writes each address there, an ExternalName Service naming the entry's own Service and
+an Ingress to it; cert-manager issues its certificate there. What either may write is its policy in
+operator-admission.yaml; who else may write here, and in ehos-ingress, the ingress controller's own
+namespace, is the policy below.
+
+The namespace carries Helm's managed-by label, never the operator's: it is not an environment. It
+is kept on `helm uninstall`, as ehos-data is: its addresses are the operator's, and go with their
+deployments.
+*/ -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $addresses := include "ehos.addressesNamespace" . -}}
+{{- $operator := include "ehos.name" (dict "context" . "component" "operator") -}}
+{{- /* The namespace the installer installs Traefik in, named, never a value: the chart's
+environments.ingressController.namespace may still be kube-system, which this policy must not
+match. */ -}}
+{{- $controller := "ehos-ingress" -}}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $addresses }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: addresses
+    # Nothing runs here.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# The operator's rights here: the addresses, and reading their certificates, by which it knows when
+# one an earlier version made in an environment's namespace may go. No Secret: each certificate's
+# key is cert-manager's, and goes with its Certificate.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $operator }}
+  namespace: {{ $addresses }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+rules:
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $operator }}
+  namespace: {{ $addresses }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $operator }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $operator }}
+    namespace: {{ $namespace }}
+---
+# D-117: who writes in ehos-addresses and in the ingress controller's namespace is held here, not by
+# RBAC alone, since cert-manager and CloudNativePG's operator may write Services and Ingresses
+# anywhere. A service account writes here only as listed: the operator its addresses; cert-manager's
+# controller their certificates and the certificates' Secrets; the ingress controller its Ingresses'
+# status; Kubernetes' own controllers, which run in kube-system, what they keep; and anyone its
+# events. People, the installation's administrator among them, through the installer and Helm, are
+# not bound here. An ACME issuer, whose orders, challenges and solvers cert-manager would make here,
+# is not supported: the installation issues from its own authority (D-117). The namespaces themselves are matched too, so none of those accounts relabels or
+# deletes one.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "addresses-writers") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: addresses
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [{{ $addresses | quote }}, {{ $controller | quote }}]
+    # Every resource and subresource in the two namespaces, and the two namespaces themselves. A
+    # namespaceSelector skips no other cluster-scoped object, so those are left out by scope: matched,
+    # every service account's write to one, cainjector's to a webhook's configuration among them,
+    # would be refused.
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        resources: ["*/*"]
+        # CONNECT too: an exec, an attach or a port forward into Traefik's pod is a write as well.
+        operations: ["CREATE", "UPDATE", "DELETE", "CONNECT"]
+        scope: Namespaced
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["namespaces", "namespaces/*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        scope: Cluster
+  matchConditions:
+    - name: a-service-account-outside-kube-system
+      expression: >-
+        request.userInfo.username.startsWith('system:serviceaccount:') &&
+        !request.userInfo.username.startsWith('system:serviceaccount:kube-system:')
+  variables:
+    - name: user
+      expression: request.userInfo.username
+    - name: addresses
+      expression: >-
+        request.namespace == {{ $addresses | squote }} && request.resource.resource != 'namespaces'
+  validations:
+    - expression: >-
+        (request.resource.resource == 'events' &&
+         request.resource.group in ['', 'events.k8s.io']) ||
+        (variables.addresses &&
+         variables.user == {{ printf "system:serviceaccount:%s:%s" $namespace $operator | squote }} &&
+         request.?subResource.orValue('') == '' &&
+         ((request.resource.group == '' && request.resource.resource == 'services') ||
+          (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses'))) ||
+        (variables.addresses &&
+         variables.user == 'system:serviceaccount:cert-manager:cert-manager' &&
+         ((request.resource.group == 'cert-manager.io' &&
+           request.resource.resource in ['certificates', 'certificaterequests']) ||
+          (request.resource.group == '' && request.resource.resource == 'secrets'))) ||
+        (variables.addresses &&
+         variables.user == {{ printf "system:serviceaccount:%s:traefik" $controller | squote }} &&
+         request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses' &&
+         request.?subResource.orValue('') == 'status')
+      message: >-
+        In {{ $addresses }} and {{ $controller }}, a service account writes only as listed: EHOS's
+        operator the addresses' Services and Ingresses, cert-manager their certificates and the
+        certificates' Secrets, the ingress controller its Ingresses' status, and Kubernetes' own
+        controllers what they keep.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "addresses-writers") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: addresses
+spec:
+  policyName: {{ include "ehos.name" (dict "context" . "component" "addresses-writers") }}
+  validationActions: ["Deny"]

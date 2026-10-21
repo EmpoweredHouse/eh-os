@@ -66,20 +66,48 @@ tests:
     asserts:
       - matchRegex:
           path: spec.validations[7].expression
-          pattern: "ingressClassName.orValue\\(''\\) == 'traefik'"
+          pattern: "!has\\(object.spec.ingressClassName\\)"
       - matchRegex:
           path: spec.validations[7].expression
-          pattern: 'annotations.orValue\(\{\}\) == \{"cert-manager.io/cluster-issuer":"ehos-local-ca"\}'
+          pattern: 'annotations.orValue\(\{\}\) == \{"cert-manager.io/cluster-issuer":"ehos-local-ca","kubernetes.io/ingress.class":"traefik"\}'
 
-  - it: holds an Ingress to Traefik's class and no annotation by default
+  # D-117: as Traefik's annotation, which a Traefik that reads no IngressClass still reads.
+  - it: holds an Ingress to Traefik's class, as its annotation, and no other annotation by default
     documentIndex: 0
     asserts:
       - matchRegex:
           path: spec.validations[7].expression
-          pattern: "ingressClassName.orValue\\(''\\) == 'traefik' &&"
+          pattern: 'annotations.orValue\(\{\}\) == \{"kubernetes.io/ingress.class":"traefik"\}'
+
+  - it: holds an Ingress to no class annotation when environments.ingress names no class
+    documentIndex: 0
+    set:
+      environments.ingress.className: ""
+    asserts:
       - matchRegex:
           path: spec.validations[7].expression
           pattern: 'annotations.orValue\(\{\}\) == \{\}'
+
+  # D-117, #828: an address is written only in ehos-addresses, and its Service names only the
+  # entry's own Service, both from its labels, read as DNS labels.
+  - it: writes addresses only in ehos-addresses, as an ExternalName to the entry's own Service
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.namespace == 'ehos-addresses'"
+      - matchRegex:
+          path: spec.validations[5].expression
+          pattern: "variables.hostLabel \\+ '.ehos-env-' \\+ variables.environment \\+ '.svc.cluster.local'"
+      - matchRegex:
+          path: spec.validations[6].expression
+          pattern: "\\(request.namespace == 'ehos-addresses' &&"
+      - matchRegex:
+          path: spec.validations[6].expression
+          pattern: "'ehos-tls-' \\+ object.metadata.name"
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: "matches\\('\\^\\[a-z0-9\\]\\(\\[-a-z0-9\\]\\{0,61\\}\\[a-z0-9\\]\\)\\?\\$'\\)"
 
   - it: admits in an environment only images by digest from the allowed registries, whoever creates the pod
     documentIndex: 2

@@ -43,7 +43,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.validations[7].expression
-          pattern: 'annotations.orValue\(\{\}\) == \{"traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-system-ehos-application-hsts@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\}'
+          pattern: 'annotations.orValue\(\{\}\) == \{"kubernetes.io/ingress.class":"traefik","traefik.ingress.kubernetes.io/router.entrypoints":"websecure","traefik.ingress.kubernetes.io/router.middlewares":"ehos-system-ehos-application-hsts@kubernetescrd","traefik.ingress.kubernetes.io/router.tls":"true"\}'
 
   - it: sends HSTS for a year, as the console does
     template: templates/application-https.yaml

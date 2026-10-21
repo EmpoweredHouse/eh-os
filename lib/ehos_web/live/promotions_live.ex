@@ -79,12 +79,11 @@ defmodule EhosWeb.PromotionsLive do
       <%!-- #764: the list only lists; a promotion is reviewed and decided on its own page. --%>
       <div :if={@live_action == :index} class="space-y-6">
         <%!-- #802: the way to production, and where the application is on it. --%>
-        <section :if={@overview.production != []} id="way" class="space-y-3">
-          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">The way to production</h2>
-          <p id="way-explained" class="text-sm">
+        <.section :if={@overview.production != []} id="way" title="The way to production">
+          <:description>
             Each version of {@application.name} goes these five steps to a production environment.
             The step marked is where its newest one is; those before it are done.
-          </p>
+          </:description>
           <div
             :for={environment <- @overview.production}
             id={"way-#{environment.name}"}
@@ -130,10 +129,13 @@ defmodule EhosWeb.PromotionsLive do
               No version of {@application.name} is on its way to {environment.name}.
             </p>
           </div>
-        </section>
+        </.section>
 
-        <section id="candidates" class="space-y-3">
-          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Candidates</h2>
+        <.section id="candidates" title="Candidates">
+          <:description>
+            The deployments of {@application.name} active in its ephemeral environments, each a
+            version that may be promoted: tried at its address, then asked for in production.
+          </:description>
           <p :if={@overview.candidates == []} id="no-candidates" class="text-sm text-fg-tertiary">
             No candidate: nothing of {@application.name}'s runs in an ephemeral environment.
           </p>
@@ -195,10 +197,14 @@ defmodule EhosWeb.PromotionsLive do
             application={@application}
             replacing={@replacing}
           />
-        </section>
+        </.section>
 
-        <section id="promotions" class="space-y-3">
-          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Promotions</h2>
+        <.section id="promotions" title="Promotions">
+          <:description>
+            The latest {Promotions.history_limit()} promotions of {@application.name} to production
+            asked for, newest first: who asked, who decided and how. Each one's review shows what
+            approving it puts in force.
+          </:description>
           <p :if={@overview.promotions == []} id="no-promotions" class="text-sm text-fg-tertiary">
             None asked for yet.
           </p>
@@ -246,7 +252,7 @@ defmodule EhosWeb.PromotionsLive do
               </.link>
             </:col>
           </.table>
-        </section>
+        </.section>
       </div>
 
       <%!-- The request it would replace is reviewed with the notice still offering to replace it. --%>
@@ -522,6 +528,11 @@ defmodule EhosWeb.PromotionsLive do
         <:item title="Grant rules that widen">
           <span id="promotion-grants-widened">
             <.grant_changes changes={@review.diff.grants_widened} verb="may grant" />
+          </span>
+        </:item>
+        <:item title="Roles others may grant that give more">
+          <span id="promotion-grantable-grown">
+            <.grantable_changes changes={@review.described.grantable_grown} />
           </span>
         </:item>
         <:item title="Grant rules that narrow">

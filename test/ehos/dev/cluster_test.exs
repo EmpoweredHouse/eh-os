@@ -32,6 +32,7 @@ defmodule Ehos.Dev.ClusterTest do
   @cert_manager "oci://quay.io/jetstack/charts/cert-manager@sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610"
   @trust_manager "oci://quay.io/jetstack/charts/trust-manager@sha256:ef4540d4c3b7eb8cd498e3420aa5171ccc7434b7fa5e3168f1218d22906dbecb"
   @cnpg "oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg@sha256:3245fa051bb21d0dd9246272f57a2760b4234817a164a3167d2a1e7fb9f63fd9"
+  @traefik "oci://ghcr.io/traefik/helm/traefik@sha256:779f04f7aa930daddba2aacf0f4a75c8d83cac477c00996372680b61fdf423aa"
 
   describe "deploy/k3d/ehos.yaml" do
     test "reads the name, the ingress port and the registry the cluster is created with" do
@@ -96,7 +97,7 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "up/1 on a machine without the cluster" do
-    test "creates it, installs CloudNativePG, cert-manager and trust-manager, then builds, pushes and installs EHOS",
+    test "creates it, installs CloudNativePG, cert-manager, trust-manager and Traefik, then builds, pushes and installs EHOS",
          %{tmp_dir: dir} do
       calls = record_calls(exists: false)
       ca_file = Path.join(dir, "k3d/ca.crt")
@@ -110,6 +111,15 @@ defmodule Ehos.Dev.ClusterTest do
       assert [
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "create", "--config", "deploy/k3d/ehos.yaml"]},
+               # D-117: refused where k3s's bundled Traefik is installed, said for the local
+               # cluster, then by the prerequisites themselves.
+               {"kubectl",
+                ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
+               {"kubectl",
+                ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
+               # D-117, #828: an ExternalName Service only where EHOS makes one, before Traefik.
+               {"kubectl", ["--context", "k3d-ehos", "apply", "-f", external_names]},
+               {"kubectl", ["--context", "k3d-ehos", "get", "services", "--all-namespaces" | _]},
                {"helm", ["list", "--namespace", "cnpg-system" | _]},
                {"helm", ["upgrade", "--install", "cnpg", @cnpg | cnpg]},
                {"helm", ["list", "--namespace", "cert-manager" | _]},
@@ -117,10 +127,18 @@ defmodule Ehos.Dev.ClusterTest do
                {"helm", ["list", "--namespace", "cert-manager" | _]},
                {"helm",
                 ["upgrade", "--install", "trust-manager", @trust_manager | trust_manager]},
-               # D-117: k3s's Traefik keeps clients' addresses, where it is k3s's.
+               {"helm", ["list", "--namespace", "ehos-ingress" | _]},
+               # D-117: Traefik, from its chart by digest, its own CRDs applied first.
+               {"helm", ["pull", @traefik, "--untar" | _]},
                {"kubectl",
-                ["--context", "k3d-ehos", "get", "crd", "helmchartconfigs.helm.cattle.io" | _]},
-               {"kubectl", ["--context", "k3d-ehos", "get", "helmchartconfig", "traefik" | _]},
+                [
+                  "--context",
+                  "k3d-ehos",
+                  "apply",
+                  "--server-side",
+                  "--field-manager=ehos-installer" | _
+                ]},
+               {"helm", ["upgrade", "--install", "traefik" | _]},
                {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _before]},
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", local_ca]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_ca]},
@@ -133,6 +151,8 @@ defmodule Ehos.Dev.ClusterTest do
                {"kubectl", ["--context", "k3d-ehos", "rollout", "status" | _coredns]},
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
+               {"kubectl",
+                ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
                {"git", ["rev-parse", "HEAD"]},
                {"git", ["status", "--porcelain", "--untracked-files=all"]},
                {"docker",
@@ -217,6 +237,7 @@ defmodule Ehos.Dev.ClusterTest do
                wait_tls
 
       # D-79: rendered for ehos.localhost, as a server's are for its host.
+      assert Path.basename(external_names) == "external-names.yaml"
       assert Path.basename(local_ca) == "local-ca.yaml"
       assert Path.basename(coredns_custom) == "coredns-custom.yaml"
       refute local_ca == "deploy/k3d/local-ca.yaml"
@@ -313,7 +334,10 @@ defmodule Ehos.Dev.ClusterTest do
       assert Enum.any?(calls, &match?({"kubectl", [_, _, "apply", "--server-side" | _]}, &1))
 
       assert [{"helm", ["pull", @release_chart, "--destination", _dir, "--registry-config", _]}] =
-               for({"helm", ["pull" | _]} = call <- calls, do: call)
+               for(
+                 {"helm", ["pull", "oci://ghcr.io/empoweredhouse/" <> _ | _]} = call <- calls,
+                 do: call
+               )
 
       assert "image.repository=ghcr.io/empoweredhouse/ehos" in release_install
       assert ("image.digest=sha256:" <> String.duplicate("6", 64)) in release_install
@@ -439,6 +463,39 @@ defmodule Ehos.Dev.ClusterTest do
                )
 
       refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1))
+    end
+
+    test "refuses one created before EHOS installed its own Traefik, and says how to make it again",
+         %{tmp_dir: dir} do
+      calls = record_calls(exists: true, bundled_traefik: true)
+
+      assert {:error, message} = up(ca_file: Path.join(dir, "ca.crt"))
+      assert message =~ "runs k3s's Traefik"
+      assert message =~ "`mix ehos.cluster down`, then `mix ehos.cluster up`"
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+  end
+
+  describe "deploy/1 to a cluster created before EHOS installed its own Traefik" do
+    # D-117 (#762): deployed to, its applications would admit a Traefik in ehos-ingress that is
+    # not there, while k3s's in kube-system went on serving the console.
+    test "is refused before the build, with what to do", %{tmp_dir: dir} do
+      calls = record_calls(exists: true, bundled_traefik: true)
+
+      assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+      assert message =~ "`mix ehos.cluster down`, then `mix ehos.cluster up`"
+      refute Enum.any?(calls.(), &match?({"docker", _}, &1))
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+
+    test "stops when the cluster cannot be asked, rather than taking it for one without", %{
+      tmp_dir: dir
+    } do
+      calls = record_calls(exists: true, fail: {"kubectl", "--context"})
+
+      assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+      assert message =~ "`kubectl` failed"
+      refute Enum.any?(calls.(), &match?({"docker", _}, &1))
     end
   end
 
@@ -669,6 +726,7 @@ defmodule Ehos.Dev.ClusterTest do
       stub(CommandRunnerMock, :run, fn
         "k3d", ["cluster", "get", _name, "--output", "json"] -> {k3d_description([443]), 0}
         "k3d", _args -> {"", 0}
+        "kubectl", _args -> {"", 0}
         _program, _args -> {:error, :not_found}
       end)
 
@@ -822,6 +880,8 @@ defmodule Ehos.Dev.ClusterTest do
     pull? = Keyword.get(opts, :pull_credential, false)
     published = Keyword.get(opts, :published, [443])
     build = Keyword.get(opts, :build, {"", 0})
+    # D-117: a cluster created before EHOS installed its own Traefik runs k3s's.
+    Process.put({__MODULE__, :bundled_traefik}, Keyword.get(opts, :bundled_traefik, false))
 
     # Commands answered the same whatever came before.
     fixed = %{
@@ -927,6 +987,28 @@ defmodule Ehos.Dev.ClusterTest do
 
   defp answer("helm", ["package" | _], _exists?, _push, _installed?),
     do: {"Successfully packaged chart and saved it to: /tmp/x/ehos-0.1.0.tgz\n", 0}
+
+  defp answer("kubectl", [_, _, "get", "crd", "helmcharts.helm.cattle.io" | _], _, _, _) do
+    if Process.get({__MODULE__, :bundled_traefik}),
+      do: {"customresourcedefinition.apiextensions.k8s.io/helmcharts.helm.cattle.io\n", 0},
+      else: {"", 0}
+  end
+
+  defp answer("kubectl", [_, _, "get", "helmchart" | _], _, _, _),
+    do: {"traefik traefik-crd", 0}
+
+  # Traefik's chart, unpacked with one of its CRDs.
+  defp answer("helm", ["pull", _reference, "--untar", "--untardir", dir | _], _, _, _) do
+    crds = Path.join(dir, "traefik/crds")
+    File.mkdir_p!(crds)
+
+    File.write!(
+      Path.join(crds, "traefik.io_ingressroutetcps.yaml"),
+      "kind: CustomResourceDefinition\n"
+    )
+
+    {"Pulled: ghcr.io/traefik/helm/traefik\n", 0}
+  end
 
   defp answer(_program, _args, _exists?, _push, _installed?), do: {"", 0}
 

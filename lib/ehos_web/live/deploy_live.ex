@@ -158,8 +158,17 @@ defmodule EhosWeb.DeployLive do
         id="deploy-grants-widened"
         class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
       >
-        These roles' grant rules widen in {@pending.preview.environment.name}. EHOS grants nothing under a rule yet; once it does, everyone bound to them may let more people in, through the application:
+        These roles' grant rules widen in {@pending.preview.environment.name}: everyone bound to them may let more people in, through the application:
         <.grant_changes changes={@pending.preview.diff.grants_widened} verb="may grant" />
+      </p>
+
+      <p
+        :if={@pending.preview.described.grantable_grown != []}
+        id="deploy-grantable-grown"
+        class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
+      >
+        These roles give more in {@pending.preview.environment.name}, and rules that do not change name them: everyone bound to a role that may grant them may give more than before, through the application:
+        <.grantable_changes changes={@pending.preview.described.grantable_grown} />
       </p>
 
       <p

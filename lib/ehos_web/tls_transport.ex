@@ -17,8 +17,8 @@ defmodule EhosWeb.TLSTransport do
   - `Plug.Conn`'s `remote_ip` is the client's, as the header says (`peername/1`).
 
   It holds only as far as the client's own address reaches the ingress controller: the installer
-  keeps it there (k3s's Traefik with `externalTrafficPolicy: Local`), and where something in front
-  hides it, every client counts as one.
+  keeps it there (Traefik's Service with `externalTrafficPolicy: Local`), and where something in
+  front hides it, every client counts as one.
 
   A connection without a valid header is closed: only the ingress controller is meant to reach
   this port. The header is believed as it comes, so a pod in the cluster that reaches the port

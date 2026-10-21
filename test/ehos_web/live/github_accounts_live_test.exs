@@ -52,6 +52,8 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
 
     assert has_element?(view, "#no-accounts")
     refute has_element?(view, "#waiting")
+    assert has_element?(view, "#my-github-accounts-explained", "deploy on your behalf")
+    assert has_element?(view, "#claimable-explained", "Claim the one that is yours")
     [button] = view |> element("#claimable-runs button") |> render() |> List.wrap()
     assert button =~ "It is mine"
 
@@ -63,6 +65,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
       live(log_in_person(build_conn(), c.administrator), ~p"/github-accounts")
 
     assert has_element?(manager, "#confirm-#{id}")
+    assert has_element?(manager, "#waiting-explained", "nobody confirms their own")
     manager |> element("#confirm-#{id}") |> render_click()
     assert Repo.get!(GitHubAccount, id).confirmed_by_id == c.administrator.id
     assert has_element?(manager, "#no-waiting")

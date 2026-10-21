@@ -15,6 +15,12 @@ bounded by the roles in operator.yaml.
 {{- $ingress := include "ehos.applicationIngress" . | fromJson -}}
 {{- $lease := include "ehos.operatorLease" . -}}
 {{- $data := include "ehos.dataNamespace" . -}}
+{{- $addresses := include "ehos.addressesNamespace" . -}}
+{{- /* D-117: an address's Ingress carries the installation's class as Traefik's annotation. */ -}}
+{{- $addressAnnotations := deepCopy $ingress.annotations -}}
+{{- if $ingress.className }}
+{{- $_ := set $addressAnnotations "kubernetes.io/ingress.class" $ingress.className -}}
+{{- end }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -44,6 +50,16 @@ spec:
       expression: object.metadata.?labels.orValue({})
     - name: oldLabels
       expression: oldObject.metadata.?labels.orValue({})
+    # D-117: an address's host's first label and its environment, from its labels, each read only
+    # once it is a DNS label, so neither can reach into another name (#828).
+    - name: hostLabel
+      expression: >-
+        variables.newLabels[?'ehos.empowered.house/host'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')
+          ? variables.newLabels['ehos.empowered.house/host'] : ''
+    - name: environment
+      expression: >-
+        variables.newLabels[?'ehos.empowered.house/environment'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')
+          ? variables.newLabels['ehos.empowered.house/environment'] : ''
   validations:
     # In its own namespace, only what its Role there is for: EHOS objects, its lease and its events.
     # Its ClusterRole lets it create RoleBindings anywhere, so without this it could bind itself
@@ -56,11 +72,14 @@ spec:
         (request.namespace == {{ $data | squote }} && request.?subResource.orValue('') == '' &&
          ((request.resource.group == 'postgresql.cnpg.io' &&
            request.resource.resource in ['databaseroles', 'databases']) ||
-          (request.resource.group == '' && request.resource.resource == 'secrets')))
+          (request.resource.group == '' && request.resource.resource == 'secrets'))) ||
+        (request.namespace == {{ $addresses | squote }} && request.?subResource.orValue('') == '' &&
+         ((request.resource.group == '' && request.resource.resource == 'services') ||
+          (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses')))
       message: >-
         The operator writes only in the namespaces it made; in its own only EHOS objects, its
-        lease and its events; and in {{ $data }} only database roles, databases and their
-        passwords' Secrets.
+        lease and its events; in {{ $data }} only database roles, databases and their
+        passwords' Secrets; and in {{ $addresses }} only Services and Ingresses.
       reason: Forbidden
     # Its lease, and no other: CloudNativePG's lease in the same namespace elects the database's
     # primary.
@@ -74,7 +93,7 @@ spec:
     - expression: >-
         request.namespace != {{ $namespace | squote }} ||
         request.resource.group != 'ehos.empowered.house' ||
-        request.subResource == 'status' ||
+        request.?subResource.orValue('') == 'status' ||
         (request.operation == 'UPDATE' &&
          object.?spec.orValue({}) == oldObject.?spec.orValue({}) &&
          variables.newLabels == variables.oldLabels &&
@@ -116,51 +135,76 @@ spec:
       reason: Forbidden
     # A Service is reachable inside the installation only: no node port, no load balancer, no
     # external name, and no external IP, which would let it take traffic meant for that address.
+    # D-117: in ehos-addresses, it is an address's, an external name for the entry's own Service in
+    # its environment, which its labels name (#828).
     - expression: >-
         request.resource.resource != 'services' ||
         request.operation == 'DELETE' ||
-        request.subResource != '' ||
-        (object.spec.?type.orValue('ClusterIP') == 'ClusterIP' &&
-         object.spec.?externalIPs.orValue([]).size() == 0)
-      message: A Service the operator makes is of type ClusterIP, with no external IP.
+        request.?subResource.orValue('') != '' ||
+        (request.namespace != {{ $addresses | squote }} &&
+         object.spec.?type.orValue('ClusterIP') == 'ClusterIP' &&
+         object.spec.?externalIPs.orValue([]).size() == 0) ||
+        (request.namespace == {{ $addresses | squote }} &&
+         variables.hostLabel != '' && variables.environment != '' &&
+         object.spec.?type.orValue('') == 'ExternalName' &&
+         object.spec.?externalName.orValue('') ==
+           variables.hostLabel + '.ehos-env-' + variables.environment + '.svc.cluster.local' &&
+         object.spec.?externalIPs.orValue([]).size() == 0 &&
+         !has(object.spec.selector))
+      message: >-
+        A Service the operator makes is of type ClusterIP, with no external IP; in {{ $addresses }},
+        an ExternalName for <its host label>.ehos-env-<its environment>.svc.cluster.local, both
+        from its labels.
       reason: Forbidden
-    # An Ingress claims one host, named after the Ingress under its environment, so no route claims
-    # the console's host or another application's, and it sends it to its own Service only.
+    # An Ingress claims one host, <host label>.<environment>, from its labels, so no route claims
+    # the console's host or another application's, and it sends it to its own Service only, the
+    # address's external name beside it, with the certificate named after it. D-117: it is written
+    # only in ehos-addresses; one an earlier version made in an environment is only deleted (#828).
     - expression: >-
         request.resource.resource != 'ingresses' ||
         request.operation == 'DELETE' ||
-        (variables.managed &&
+        request.?subResource.orValue('') != '' ||
+        (request.namespace == {{ $addresses | squote }} &&
+         variables.hostLabel != '' && variables.environment != '' &&
          !has(object.spec.defaultBackend) &&
          object.spec.?rules.orValue([]).size() == 1 &&
          object.spec.rules[0].?host.orValue('') ==
-           object.metadata.name + '.' +
-           namespaceObject.metadata.labels[?'ehos.empowered.house/environment'].orValue('') +
-           '.' + {{ $host | squote }} &&
+           variables.hostLabel + '.' + variables.environment + '.' + {{ $host | squote }} &&
          object.spec.rules[0].?http.?paths.orValue([]).all(path,
-           path.?backend.?service.?name.orValue('') == object.metadata.name) &&
+           path.?backend.?service.?name.orValue('') == object.metadata.name &&
+           !has(path.backend.resource)) &&
          object.spec.?tls.orValue([]).all(tls,
-           tls.?hosts.orValue([]).all(host, host == object.spec.rules[0].host)))
+           tls.?hosts.orValue([]).all(host, host == object.spec.rules[0].host) &&
+           tls.?secretName.orValue('') == 'ehos-tls-' + object.metadata.name))
       message: >-
-        An Ingress names one host, <its name>.<its environment>.{{ $host }}, and its own Service.
+        An Ingress is written only in {{ $addresses }}, and names one host, <its host label>.<its
+        environment>.{{ $host }}, both from its labels, its own Service, and ehos-tls-<its name>.
       reason: Forbidden
     # D-62, #64: an Ingress carries the installation's class and annotations and nothing else, so no
-    # route picks another controller, another issuer, or a controller's option that widens it.
+    # route picks another controller, another issuer, or a controller's option that widens it. D-117:
+    # its class is Traefik's annotation, which a Traefik that reads no IngressClass still reads.
     - expression: >-
         request.resource.resource != 'ingresses' ||
         request.operation == 'DELETE' ||
-        (object.spec.?ingressClassName.orValue('') == {{ $ingress.className | squote }} &&
-         object.metadata.?annotations.orValue({}) == {{ $ingress.annotations | toJson }})
+        request.?subResource.orValue('') != '' ||
+        (!has(object.spec.ingressClassName) &&
+         object.metadata.?annotations.orValue({}) == {{ $addressAnnotations | toJson }})
       message: >-
-        An Ingress has the class and the annotations of environments.ingress, and no others.
+        An Ingress has the class, as kubernetes.io/ingress.class, and the annotations of
+        environments.ingress, and no others.
       reason: Forbidden
     # D-55: an entry's Service or route stays the application's it was made for, so two passes
-    # that both found a name free cannot hand one application's route to the other's pods.
+    # that both found a name free cannot hand one application's route to the other's pods. D-117:
+    # an address keeps every label it was made with, so its host and environment never change.
     - expression: >-
         !(request.resource.resource in ['services', 'ingresses']) ||
         request.operation != 'UPDATE' ||
-        oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/application'].orValue('') ==
-          object.metadata.?labels.orValue({})[?'ehos.empowered.house/application'].orValue('')
-      message: A Service or an Ingress stays the application's it was made for.
+        (oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/application'].orValue('') ==
+           object.metadata.?labels.orValue({})[?'ehos.empowered.house/application'].orValue('') &&
+         (request.namespace != {{ $addresses | squote }} || variables.newLabels == variables.oldLabels))
+      message: >-
+        A Service or an Ingress stays the application's it was made for, and an address keeps its
+        labels.
       reason: Forbidden
     # D-54, D-55: a database role is an application's owner or runtime role, able to log in and
     # nothing more: named ehos_… (D-63), so never PostgreSQL's, CloudNativePG's, apps_owner or a
