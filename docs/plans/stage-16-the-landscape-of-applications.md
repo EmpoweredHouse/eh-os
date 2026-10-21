@@ -16,22 +16,25 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 2 · Reading a graph document | ☑ merged on 19 October 2026 (`0ce1d0fa`) | [#702](https://github.com/EmpoweredHouse/eh-os/issues/702); PR #707 |
 | 3 · Keeping the documents with a deployment | ☑ merged on 20 October 2026 (`1377dcc6`) | [#774](https://github.com/EmpoweredHouse/eh-os/issues/774); PR #782; follow-ups #779, #780, #784 |
 | 4 · The documents arrive with a deployment | ☑ merged on 20 October 2026 (`df367d12`) | [#785](https://github.com/EmpoweredHouse/eh-os/issues/785); PR #788; EmpoweredHouse/ehos-tools#361 for step 7; follow-ups #786, #787 |
-| 5 · Reading a landscape | ◐ | [#791](https://github.com/EmpoweredHouse/eh-os/issues/791) |
+| 5 · Reading a landscape | ☑ merged on 21 October 2026 (`f7407fa1`) | [#791](https://github.com/EmpoweredHouse/eh-os/issues/791); PR #795; follow-ups #793, #794 |
 | 6 · The console's landscape | ☐ | |
 | 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 4 (#785) is done: `POST /api/v1/deployments` takes a deployment's graph
-documents beside its manifest, as `multipart/form-data` read part by part once the caller is
-authenticated, and `deploy/5` keeps or refuses them (step 3). No pipeline sends them yet.
+**Current:** step 5 (#791) is done: `Ehos.Landscape.of_environment/2` joins an environment's
+landscape from each visible application's latest `active` deployment, with what the picture leaves
+out beside it, and `GET /api/v1/environments/:name/landscape` answers it, refusing, recorded, a
+caller who may see no application there. No pipeline sends documents yet, and the console draws
+nothing.
 
 **Next:**
 
-1. Step 5 (#791), reading a landscape, started on 21 October 2026.
-2. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361), the pipeline and `ehosctl deploy` sending
-   the documents, which step 4 unblocks.
-3. #779, whether kept documents need a bound or a retention rule, is the user's under D-123.
+1. Step 6, the console's landscape page, which loads the canvas's script only where it draws.
+2. Step 7 in ehos-tools (EmpoweredHouse/ehos-tools#361): the pipeline and `ehosctl deploy` send the
+   documents, and `ehosctl landscape` reads them; steps 4 and 5 unblock it.
+3. The user's: #779 and #793, whether kept documents and what one read joins need bounds, under
+   D-123.
 
 ## Context
 
@@ -172,14 +175,14 @@ with #674 under it. Ends with it on `main`.
 
 ### 5 · Reading a landscape
 
-- `Ehos.Landscape.read/2`, behind the console and `/api/v1`: the applications that have a
+- `Ehos.Landscape.of_environment/2`, behind the console and `/api/v1`: the applications that have a
   deployment in the environment and that the reader may see there, by D-98's rule as
   `Deployments.visible_environments/2` applies it, from the scopes read once; each one's latest
   `active` deployment's documents, read in one query; `EhOsContract.GraphRenderer.Landscape.join/1`;
   and what is said beside the picture: the applications with no `active` deployment there, those
   whose `active` one carried no documents, the versions of the format each did not read, and the
   domains with nothing published or subscribed. Nothing joined is kept, and a read is not recorded.
-- `GET /api/v1/environments/:environment/landscape`, answering the landscape document and the
+- `GET /api/v1/environments/:name/landscape`, answering the landscape document and the
   lists beside it, 404 for an environment the caller cannot name; its row in `docs/ehosctl.md`
   (EmpoweredHouse/ehos-tools#361).
 - Tests: a reader bound on one application sees its boxes and none of another's, beside the picture
