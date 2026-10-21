@@ -188,10 +188,10 @@ change under `docs/architecture/` is reviewed like code ([.claude/review.md](.cl
   shell scripts ([D-27](docs/adr/0027-local-toolchain-and-cluster.md)).
 - Security checks (`sobelow`, `mix deps.audit`, `mix hex.audit`) run in CI.
 - A migration's version is the time its author made it, to the second, as `mix ecto.gen.migration`
-  writes it, never a round number such as `…090000` that another pull request may pick too. Two
-  pull requests that each pass alone can still merge migrations of one version, after which no
-  database with one pending migrates; `Ehos.Repo.MigrationVersionsTest` fails on the next run of
-  `main` and of any branch that merges it (#808).
+  writes it, never a round number such as `…090000` that another pull request may pick too; its
+  name says what it does, which another's will not. Two pull requests that each pass alone can
+  still merge migrations of one version: `main` then migrates no fresh database, and a reused one
+  never runs one of the two, which `Ehos.Repo.MigrationVersionsTest` names (#808).
 
 ## Tests
 
