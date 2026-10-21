@@ -1,7 +1,7 @@
 defmodule EhosWeb.ApplicationDeploymentsLiveTest do
   # D-53 in the console: an environment's tab on an application's page, with the deployment in
   # force and those before it, each with why it failed or was refused (FM-21).
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures

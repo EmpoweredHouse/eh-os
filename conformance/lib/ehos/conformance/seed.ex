@@ -3,9 +3,9 @@ defmodule Ehos.Conformance.Seed do
   What the OpenID Foundation's suite signs in with, in the conformance build (D-66), seeded into a
   fresh database:
 
-  - a person with a password and a role in `taxvision` in the environment `conformance`, where a
+  - a person with a password and a role in `office` in the environment `conformance`, where a
     version of `conformance/manifest.json` is in force, so a sign-in there is granted;
-  - the suite's two clients, `taxvision/conformance` and `taxvision/conformance-second`, each
+  - the suite's two clients, `office/conformance` and `office/conformance-second`, each
     with an Ed25519 key, whose public halves `Ehos.Conformance.Clients` reads from `clients.json`;
   - the suite's configuration, `suite.json`: its clients' private keys, EHOS's discovery address,
     and the `browser` tasks that sign the person in through the console's own password form, as a
@@ -22,7 +22,7 @@ defmodule Ehos.Conformance.Seed do
   alias Ehos.RoleBindings
 
   @email "conformance@example.com"
-  @own "taxvision/conformance"
+  @own "office/conformance"
   @alias "ehos"
   # The suite's own address, as its containers serve it.
   @suite "https://localhost.emobix.co.uk:8443"
@@ -75,7 +75,7 @@ defmodule Ehos.Conformance.Seed do
       RoleBindings.bind(
         admin,
         person.id,
-        "taxvision.accountant",
+        "office.accountant",
         {:application, version.application_id, environment.id}
       )
 
@@ -102,7 +102,7 @@ defmodule Ehos.Conformance.Seed do
         "post_logout_redirect_uri" => "#{@suite}/test/a/#{@alias}/post_logout_redirect",
         "jwks" => %{"keys" => [public]},
         "own" => @own,
-        "resources" => %{"https://taxvision.conformance.test" => @own}
+        "resources" => %{"https://office.conformance.test" => @own}
       }
     end
   end

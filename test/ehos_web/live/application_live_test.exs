@@ -1,5 +1,5 @@
 defmodule EhosWeb.ApplicationLiveTest do
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Phoenix.LiveViewTest
@@ -24,7 +24,7 @@ defmodule EhosWeb.ApplicationLiveTest do
       scope: Scope.for_person(administrator),
       version: version,
       environment: environment,
-      application: Applications.get_application_by_name("taxvision")
+      application: Applications.get_application_by_name("office")
     }
   end
 
@@ -39,7 +39,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     version: version,
     environment: environment
   } do
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
 
     assert has_element?(view, "#environments-#{environment.id}", "none")
     assert has_element?(view, "#versions-#{version.id} [title='#{version.digest}']")
@@ -53,14 +53,14 @@ defmodule EhosWeb.ApplicationLiveTest do
              "which one is in force in each environment"
            )
 
-    assert has_element?(view, "#versions-#{version.id}", "taxvision.accountant")
+    assert has_element?(view, "#versions-#{version.id}", "office.accountant")
 
     # #177: each role's capabilities by the label the manifest gives whoever binds it, folded
     # under the role's line, which counts them (#710).
-    role = ~s(#versions-#{version.id} details.role[data-role="taxvision.accountant"])
+    role = ~s(#versions-#{version.id} details.role[data-role="office.accountant"])
     assert has_element?(view, role <> " > summary", "2 capabilities")
     refute has_element?(view, role <> "[open]")
-    capability = role <> ~s( [data-capability="taxvision.retrigger_verification"])
+    capability = role <> ~s( [data-capability="office.retrigger_verification"])
 
     assert has_element?(view, capability, "Ponowienie weryfikacji rejestrowej")
     assert has_element?(view, capability <> ~s( .capability-kind[data-kind="command"]))
@@ -73,7 +73,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     environment: environment
   } do
     {:ok, view, _html} =
-      live(conn, ~p"/applications/taxvision?#{[environment: environment.name]}")
+      live(conn, ~p"/applications/office?#{[environment: environment.name]}")
 
     refute has_element?(view, "#versions-#{version.id}")
 
@@ -89,16 +89,16 @@ defmodule EhosWeb.ApplicationLiveTest do
     environment: environment,
     application: application
   } do
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
 
     review(view, version, environment)
-    assert has_element?(view, "#activation-review", "taxvision.accountant")
+    assert has_element?(view, "#activation-review", "office.accountant")
     assert Applications.version_in_force(application, environment) == nil
 
     view |> element("#confirm-activation") |> render_click()
 
     assert Applications.version_in_force(application, environment).id == version.id
-    assert_patch(view, ~p"/applications/taxvision")
+    assert_patch(view, ~p"/applications/office")
     refute has_element?(view, "#activation-review")
 
     assert has_element?(
@@ -115,28 +115,28 @@ defmodule EhosWeb.ApplicationLiveTest do
     version: version,
     environment: environment
   } do
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     assert has_element?(view, "#tab-versions", "Roles")
 
     review(view, version, environment)
 
     assert_patch(
       view,
-      ~p"/applications/taxvision?#{[activate: version.id, activate_in: environment.id]}"
+      ~p"/applications/office?#{[activate: version.id, activate_in: environment.id]}"
     )
 
     assert has_element?(view, "#activation-review")
     refute has_element?(view, "#versions-tab")
 
     view |> element("#cancel-activation") |> render_click()
-    assert_patch(view, ~p"/applications/taxvision")
+    assert_patch(view, ~p"/applications/office")
     refute has_element?(view, "#activation-review")
     assert has_element?(view, "#versions-#{version.id}")
     assert has_element?(view, "#environments-#{environment.id}")
 
     # Back from the review's address shows the tab, its lists read again.
     review(view, version, environment)
-    render_patch(view, ~p"/applications/taxvision")
+    render_patch(view, ~p"/applications/office")
     refute has_element?(view, "#activation-review")
     assert has_element?(view, "#versions-#{version.id}")
 
@@ -144,7 +144,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     {:ok, view, _html} =
       live(
         conn,
-        ~p"/applications/taxvision?#{[activate: version.id, activate_in: environment.id]}"
+        ~p"/applications/office?#{[activate: version.id, activate_in: environment.id]}"
       )
 
     assert has_element?(view, "#activation-review")
@@ -164,36 +164,36 @@ defmodule EhosWeb.ApplicationLiveTest do
         roles ++
           [
             %{
-              "name" => "taxvision.client",
+              "name" => "office.client",
               "label" => "Klient",
-              "capabilities" => ["taxvision.open_month"]
+              "capabilities" => ["office.open_month"]
             }
           ]
       end)
-      |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.client"])
+      |> put_in(["roles", Access.at(0), "may_grant"], ["office.client"])
       |> as_v5()
 
     version = submit_manifest!(scope.person, ruled)
 
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
 
     assert has_element?(
              view,
-             ~s(#versions-#{version.id} .role[data-role="taxvision.accountant"] .may-grant),
-             "taxvision.client"
+             ~s(#versions-#{version.id} .role[data-role="office.accountant"] .may-grant),
+             "office.client"
            )
 
     refute has_element?(
              view,
-             ~s(#versions-#{version.id} .role[data-role="taxvision.client"] .may-grant)
+             ~s(#versions-#{version.id} .role[data-role="office.client"] .may-grant)
            )
 
     review(view, version, environment)
 
     assert has_element?(
              view,
-             ~s(#grants-widened .grant-change[data-role="taxvision.accountant"]),
-             "taxvision.client"
+             ~s(#grants-widened .grant-change[data-role="office.accountant"]),
+             "office.client"
            )
   end
 
@@ -210,34 +210,34 @@ defmodule EhosWeb.ApplicationLiveTest do
         roles ++
           [
             %{
-              "name" => "taxvision.client",
+              "name" => "office.client",
               "label" => "Klient",
               "capabilities" => client_capabilities
             }
           ]
       end)
-      |> put_in(["roles", Access.at(0), "may_grant"], ["taxvision.client"])
+      |> put_in(["roles", Access.at(0), "may_grant"], ["office.client"])
       |> as_v5()
     end
 
-    in_force = submit_manifest!(scope.person, ruled.(["taxvision.open_month"]))
+    in_force = submit_manifest!(scope.person, ruled.(["office.open_month"]))
     {:ok, _} = Applications.activate(scope, in_force, environment)
 
     grown =
       submit_manifest!(
         scope.person,
-        ruled.(["taxvision.open_month", "taxvision.retrigger_verification"])
+        ruled.(["office.open_month", "office.retrigger_verification"])
       )
 
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     review(view, grown, environment)
 
     refute has_element?(view, "#grants-widened")
 
     assert has_element?(
              view,
-             ~s(#grantable-grown .grantable-change[data-role="taxvision.client"]),
-             ~r/taxvision\.accountant\s+may grant\s+taxvision\.client,\s+which\s+gains\s+taxvision\.retrigger_verification/
+             ~s(#grantable-grown .grantable-change[data-role="office.client"]),
+             ~r/office\.accountant\s+may grant\s+office\.client,\s+which\s+gains\s+office\.retrigger_verification/
            )
   end
 
@@ -252,27 +252,27 @@ defmodule EhosWeb.ApplicationLiveTest do
         roles ++
           [
             %{
-              "name" => "taxvision.opener",
+              "name" => "office.opener",
               "label" => "Otwierająca",
-              "capabilities" => ["taxvision.open_month"]
+              "capabilities" => ["office.open_month"]
             }
           ]
       end)
 
     smaller =
-      put_in(manifest_fixture(), ["roles", Access.at(0), "capabilities"], ["taxvision.open_month"])
+      put_in(manifest_fixture(), ["roles", Access.at(0), "capabilities"], ["office.open_month"])
 
     narrow = submit_manifest!(scope.person, smaller)
     {:ok, _} = Applications.activate(scope, narrow, environment)
     wide = submit_manifest!(scope.person, grown)
 
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     review(view, wide, environment)
 
     # #177: what the role gains is shown as its label and its kind, with the name beside it.
     gained =
-      ~s(#roles-grown .role-change[data-role="taxvision.accountant"] ) <>
-        ~s([data-capability="taxvision.retrigger_verification"])
+      ~s(#roles-grown .role-change[data-role="office.accountant"] ) <>
+        ~s([data-capability="office.retrigger_verification"])
 
     assert has_element?(view, gained, "Ponowienie weryfikacji rejestrowej")
     assert has_element?(view, gained <> ~s( .capability-kind[data-kind="command"]))
@@ -295,23 +295,23 @@ defmodule EhosWeb.ApplicationLiveTest do
       manifest_fixture()
       |> put_in(["capabilities", Access.at(0), "label"], "Otwarcie")
       |> update_in(["capabilities"], &Enum.take(&1, 1))
-      |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.open_month"])
+      |> put_in(["roles", Access.at(0), "capabilities"], ["office.open_month"])
 
     narrow = submit_manifest!(scope.person, smaller)
 
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     review(view, narrow, environment)
 
-    removed = ~s(#activation-review [data-capability="taxvision.retrigger_verification"])
+    removed = ~s(#activation-review [data-capability="office.retrigger_verification"])
     assert has_element?(view, removed, "Ponowienie weryfikacji rejestrowej")
 
     assert has_element?(
              view,
-             ~s(#activation-review .role-change[data-role="taxvision.accountant"]) <>
-               ~s( [data-capability="taxvision.retrigger_verification"])
+             ~s(#activation-review .role-change[data-role="office.accountant"]) <>
+               ~s( [data-capability="office.retrigger_verification"])
            )
 
-    relabelled = ~s(#activation-review .redescribed[data-name="taxvision.open_month"])
+    relabelled = ~s(#activation-review .redescribed[data-name="office.open_month"])
     assert has_element?(view, relabelled <> " .was", "Otwarcie miesiąca księgowego")
     assert has_element?(view, relabelled <> " .now", ~r/^\s*Otwarcie\s*$/)
     refute has_element?(view, "#grants-changed")
@@ -333,10 +333,10 @@ defmodule EhosWeb.ApplicationLiveTest do
 
     wide = submit_manifest!(scope.person, widened)
 
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     review(view, wide, environment)
 
-    changed = ~s(#grants-changed .redescribed[data-name="taxvision.open_month"])
+    changed = ~s(#grants-changed .redescribed[data-name="office.open_month"])
     assert has_element?(view, changed <> " .was-principals", ~r/^\s*human\s*$/)
     assert has_element?(view, changed <> " .now-principals", ~r/^\s*agent, human\s*$/)
     refute has_element?(view, changed <> " .was")
@@ -356,13 +356,13 @@ defmodule EhosWeb.ApplicationLiveTest do
 
     same = submit_manifest!(scope.person, generated)
 
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     review(view, same, environment)
     assert has_element?(view, "#authority-unchanged", "changes no one's authority in staging")
     refute has_element?(view, "#roles-grown")
 
     other = environment_fixture()
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     review(view, same, other)
     refute has_element?(view, "#authority-unchanged")
   end
@@ -374,7 +374,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     environment: environment,
     application: application
   } do
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     review(view, version, environment)
 
     relabelled = put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
@@ -396,7 +396,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     environment: environment,
     application: application
   } do
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     review(view, version, environment)
 
     Mox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
@@ -410,7 +410,7 @@ defmodule EhosWeb.ApplicationLiveTest do
   end
 
   test "a review without a version is refused", %{conn: conn, environment: environment} do
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
 
     render_submit(view, "review", %{"environment_id" => environment.id})
 
@@ -421,7 +421,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     conn: conn,
     environment: environment
   } do
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
 
     view
     |> form("#review-#{environment.id}")
@@ -437,7 +437,7 @@ defmodule EhosWeb.ApplicationLiveTest do
          conn: conn,
          version: version
        } do
-    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
 
     render_submit(view, "review", %{
       "version_id" => version.id,
@@ -451,14 +451,14 @@ defmodule EhosWeb.ApplicationLiveTest do
   @tag evidence: "D-31"
   test "an administrator of another application is sent away", %{application: application} do
     other = person_fixture()
-    payroll = Ehos.Repo.insert!(%Applications.Application{name: "payroll"})
+    payroll = Ehos.Repo.insert!(%Applications.Application{name: "payroll4"})
     bind_role(other, "ehos.application_administrator", {:application, payroll.id})
 
     assert {:error, {:redirect, %{to: "/"}}} =
              build_conn() |> log_in_person(other) |> live(~p"/applications/#{application.name}")
 
     assert {:ok, _view, _html} =
-             build_conn() |> log_in_person(other) |> live(~p"/applications/payroll")
+             build_conn() |> log_in_person(other) |> live(~p"/applications/payroll4")
   end
 
   test "an application that does not exist is named only to someone who could see it", %{
@@ -480,14 +480,14 @@ defmodule EhosWeb.ApplicationLiveTest do
   # #152: a name no application can have is not found, and not looked up. One holding a NUL is
   # refused before that, as any text PostgreSQL cannot hold (D-49).
   test "a name no application can have is not found", %{conn: conn} do
-    for name <- ["TaxVision", "tax_vision", String.duplicate("a", 64)] do
+    for name <- ["OfficeApp", "the_office", String.duplicate("a", 64)] do
       assert {:error, {:redirect, %{to: "/applications", flash: flash}}} =
                live(conn, ~p"/applications/#{name}")
 
       assert flash["error"] == "No application is named #{name}."
     end
 
-    assert_raise Plug.BadRequestError, fn -> live(conn, ~p"/applications/#{"tax\0vision"}") end
+    assert_raise Plug.BadRequestError, fn -> live(conn, ~p"/applications/#{"off\0ice"}") end
   end
 
   # #767, FM-21: a review asked for by someone who may only deploy is refused and recorded, though
@@ -501,7 +501,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     bind_role(deployer, "ehos.platform_operator")
 
     {:ok, view, _html} =
-      build_conn() |> log_in_person(deployer) |> live(~p"/applications/taxvision")
+      build_conn() |> log_in_person(deployer) |> live(~p"/applications/office")
 
     refute has_element?(view, "#tab-versions")
 
@@ -539,7 +539,7 @@ defmodule EhosWeb.ApplicationLiveTest do
       production: production
     } do
       {:ok, view, _html} =
-        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/taxvision")
+        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/office")
 
       assert has_element?(view, "#review-#{staging.id}")
       refute has_element?(view, "#review-#{production.id}")
@@ -554,10 +554,10 @@ defmodule EhosWeb.ApplicationLiveTest do
       version: version,
       production: production
     } do
-      address = ~p"/applications/taxvision?#{[activate: version.id, activate_in: production.id]}"
+      address = ~p"/applications/office?#{[activate: version.id, activate_in: production.id]}"
       conn = build_conn() |> log_in_person(staging_admin)
 
-      assert {:error, {:live_redirect, %{to: "/applications/taxvision"}}} = live(conn, address)
+      assert {:error, {:live_redirect, %{to: "/applications/office"}}} = live(conn, address)
 
       assert [%Event{outcome: :refused, reason: "forbidden"}] =
                Repo.all(from e in Event, where: e.action == "manifest.review")
@@ -570,7 +570,7 @@ defmodule EhosWeb.ApplicationLiveTest do
       production: production
     } do
       {:ok, view, _html} =
-        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/taxvision")
+        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/office")
 
       html =
         render_submit(view, "review", %{
@@ -591,7 +591,7 @@ defmodule EhosWeb.ApplicationLiveTest do
       production: production
     } do
       {:ok, view, _html} =
-        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/taxvision")
+        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/office")
 
       render_submit(view, "review", %{
         "version_id" => version.id,
@@ -614,7 +614,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     test "is refused, and recorded, a review naming a version or environment that does not exist",
          %{staging_admin: staging_admin, production: production, version: version} do
       {:ok, view, _html} =
-        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/taxvision")
+        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/office")
 
       unknown = Ecto.UUID.generate()
 
@@ -655,10 +655,10 @@ defmodule EhosWeb.ApplicationLiveTest do
 
     test "is refused another application's page", %{staging_admin: staging_admin, conn: conn} do
       _payroll =
-        submit_manifest!(administrator_of(conn), rename_manifest(manifest_fixture(), "payroll"))
+        submit_manifest!(administrator_of(conn), rename_manifest(manifest_fixture(), "payroll4"))
 
       assert {:error, {:redirect, %{to: "/"}}} =
-               build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/payroll")
+               build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/payroll4")
     end
   end
 

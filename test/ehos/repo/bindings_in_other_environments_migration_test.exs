@@ -28,7 +28,7 @@ defmodule Ehos.Repo.BindingsInOtherEnvironmentsMigrationTest do
     bind_role(administrator, "ehos.administrator")
     submit_manifest!(administrator)
     submit_manifest!(administrator, rename_manifest(manifest_fixture(), "ledger"))
-    taxvision = Applications.get_application_by_name("taxvision")
+    office = Applications.get_application_by_name("office")
     ledger = Applications.get_application_by_name("ledger")
     grace = person_fixture()
 
@@ -58,8 +58,8 @@ defmodule Ehos.Repo.BindingsInOtherEnvironmentsMigrationTest do
       })
     end
 
-    outside = bound.(taxvision, previews)
-    kept = [bound.(ledger, previews), bound.(taxvision, unowned)]
+    outside = bound.(office, previews)
+    kept = [bound.(ledger, previews), bound.(office, unowned)]
 
     # This migration alone, whatever came after it.
     [{migration, _bytecode}] = Code.require_file(@migration)
@@ -74,7 +74,7 @@ defmodule Ehos.Repo.BindingsInOtherEnvironmentsMigrationTest do
 
     assert %{via: :governance, outcome: :allowed, actor_id: nil, capability: nil} = event
     assert event.subject_id == grace.id
-    assert event.application_id == taxvision.id
+    assert event.application_id == office.id
     assert event.environment_id == previews.id
 
     assert %{"binding_id" => id, "role" => "ehos.log_reader", "because" => "not_its_environment"} =

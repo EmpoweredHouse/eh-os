@@ -2,7 +2,7 @@ defmodule EhosWeb.AgreementControllerTest do
   # P-4 (#374): the console's two agreements, an application's pages getting credentials for another
   # (D-70) and an application reading the people (D-81), through EHOS's API, decided and recorded
   # as the console decides and records them.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -290,9 +290,10 @@ defmodule EhosWeb.AgreementControllerTest do
   # D-98, #654: another application's preview holds nothing of this one, so it is answered as an
   # environment that is none, as the console never offers it.
   test "another application's preview is none of this one's, for its sign-in and its people", c do
-    # taxvision before ledger, the order every other async test registers them in: two
-    # transactions taking the two names in opposite orders deadlock on their unique index.
-    taxvision = submit_manifest!(c.administrator).application_id
+    # #771: an application of this module's own beside ledger, whose module group this is.
+    office =
+      submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "office2")).application_id
+
     submit_manifest!(c.administrator, v2("ledger"))
 
     {:ok, template} = Templates.create(c.admin, %{"name" => "sandbox"})
@@ -300,7 +301,7 @@ defmodule EhosWeb.AgreementControllerTest do
     expires = DateTime.utc_now() |> DateTime.add(3600) |> DateTime.truncate(:second)
 
     Repo.update_all(from(e in Environment, where: e.id == ^preview.id),
-      set: [application_id: taxvision, expires_at: expires, template_id: template.id]
+      set: [application_id: office, expires_at: expires, template_id: template.id]
     )
 
     base = "/api/v1/applications/ledger/environments/#{preview.name}"

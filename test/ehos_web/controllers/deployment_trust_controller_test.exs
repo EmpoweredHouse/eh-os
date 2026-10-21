@@ -1,7 +1,7 @@
 defmodule EhosWeb.DeploymentTrustControllerTest do
   # #530: an application's trusts of GitHub repositories through EHOS's API (D-110), by the
   # functions the console calls: set, list and remove, and the refusals.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

@@ -1,6 +1,6 @@
 defmodule Ehos.Applications.AuthorityDigestTest do
   # D-52's confirmation: a version's authority digest, and what activating one changes.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

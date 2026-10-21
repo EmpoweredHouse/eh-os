@@ -77,7 +77,7 @@ defmodule Ehos.Environments.TeardownTest do
         application_id: c.application.id,
         environment_id: environment.id,
         manifest_version_id: c.version.id,
-        image: "ghcr.io/empoweredhouse/taxvision@" <> @digest,
+        image: "ghcr.io/empoweredhouse/office@" <> @digest,
         image_digest: @digest,
         manifest_digest: c.version.digest,
         authority_digest: @digest,
@@ -557,7 +557,7 @@ defmodule Ehos.Environments.TeardownTest do
   describe "a name" do
     test "comes back only once every deployment object that named it is gone", c do
       expect(Ehos.Deployments.ClusterMock, :deployment_objects, fn ->
-        {:ok, %{"taxvision-pr-7" => %{"spec" => %{"environment" => "pr-7"}}}}
+        {:ok, %{"office-pr-7" => %{"spec" => %{"environment" => "pr-7"}}}}
       end)
 
       assert {:error, :being_removed} =

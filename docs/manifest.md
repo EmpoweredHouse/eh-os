@@ -242,8 +242,8 @@ authority form for the same reason: it names what the workload runs with, and gr
 `ehos.manifest/v4` with one difference: a role may carry `may_grant`, the other roles of the same
 application that a person who holds it may grant through the application
 ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)).
-In TaxVision, `taxvision.office_employee` with `"may_grant": ["taxvision.client"]` lets an
-accountant bring a client's representative in with `taxvision.client`, and with nothing else.
+In an accounting office's application, `office.accountant` with `"may_grant": ["office.client"]`
+lets an accountant bring a client's representative in with `office.client`, and with nothing else.
 
 | Field of a role | Required | What it holds |
 | --- | --- | --- |
@@ -299,24 +299,24 @@ form by another; a deployment keeps the authority digest it recorded.
 
 ## Examples
 
-The v1 manifest of `taxvision`, the application in `ehos-contract`'s sandbox, written by hand. Its
+The v1 manifest of `office`, an accounting office's application, written by hand. Its
 labels are the commands' own, in the language of the process owner. EHOS's tests read this block
 and validate it.
 
 ```json
 {
   "schema": "ehos.manifest/v1",
-  "application": "taxvision",
+  "application": "office",
   "capabilities": [
     {
-      "name": "taxvision.open_month",
+      "name": "office.open_month",
       "command": "open_month",
       "label": "Otwarcie miesiąca księgowego",
       "process": "accounting_month",
       "principals": ["human"]
     },
     {
-      "name": "taxvision.retrigger_verification",
+      "name": "office.retrigger_verification",
       "command": "retrigger_verification",
       "label": "Ponowienie weryfikacji rejestrowej",
       "process": "accounting_month",
@@ -325,15 +325,15 @@ and validate it.
   ],
   "roles": [
     {
-      "name": "taxvision.accountant",
+      "name": "office.accountant",
       "label": "Księgowa",
-      "capabilities": ["taxvision.open_month", "taxvision.retrigger_verification"]
+      "capabilities": ["office.open_month", "office.retrigger_verification"]
     }
   ]
 }
 ```
 
-Its digest is `sha256:44724a0ab510fd27cfea9a20386ab729e9fb0c0733feb53bacdd93c66460af38`.
+Its digest is `sha256:a8ce33a9d0a6ff5cb6689822ab233a75de16b53c1f9ec0ec714b00481ffec7c1`.
 
 The v2 manifest of `ledger`, the first client application, written by hand. Its offers are those of the v1 manifest, `test/support/fixtures/manifests/ledger.json`, and the rest is its `ehos.yaml`. EHOS's
 tests read this block too, and it is `test/support/fixtures/manifests/ledger.v2.json`.

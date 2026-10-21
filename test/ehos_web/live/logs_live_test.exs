@@ -2,7 +2,7 @@ defmodule EhosWeb.LogsLiveTest do
   # #464: the console's pages of logs, an application's in an environment and EHOS's own, read
   # through Ehos.Telemetry as the API reads (D-93, P-4): who may open them, the filters in the
   # address, older pages, and following.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Phoenix.LiveViewTest
@@ -197,7 +197,7 @@ defmodule EhosWeb.LogsLiveTest do
   end
 
   test "offers the environment's deployments, and says what is wrong with a filter", c do
-    image = "ghcr.io/empoweredhouse/taxvision@sha256:" <> String.duplicate("ab", 32)
+    image = "ghcr.io/empoweredhouse/office@sha256:" <> String.duplicate("ab", 32)
 
     deployment =
       Repo.insert!(%Ehos.Deployments.Deployment{
@@ -209,7 +209,7 @@ defmodule EhosWeb.LogsLiveTest do
         manifest_digest: "sha256:" <> String.duplicate("0", 64),
         authority_digest: "sha256:" <> String.duplicate("0", 64),
         names: [],
-        object: "taxvision-#{c.staging.name}",
+        object: "office-#{c.staging.name}",
         state: :active,
         deployed_by_id: c.administrator.id
       })

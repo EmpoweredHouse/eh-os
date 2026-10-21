@@ -1,5 +1,5 @@
 defmodule Ehos.CredentialsTest do
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -12,7 +12,7 @@ defmodule Ehos.CredentialsTest do
 
   @moduletag evidence: "D-33"
 
-  @accountant "taxvision.accountant"
+  @accountant "office.accountant"
 
   setup do
     administrator = person_fixture()
@@ -87,7 +87,7 @@ defmodule Ehos.CredentialsTest do
       assert header["kid"] == Keys.get().current.kid
       assert claims["iss"] == Credentials.issuer()
       assert claims["sub"] == c.grace.id
-      assert claims["aud"] == "taxvision/#{c.staging.name}"
+      assert claims["aud"] == "office/#{c.staging.name}"
       assert claims["exp"] - claims["iat"] == 600
       assert is_binary(claims["jti"])
 
@@ -99,7 +99,7 @@ defmodule Ehos.CredentialsTest do
       # #184: described from the same read of the version in force, and nothing more.
       assert Map.keys(issued.described) == issued.capabilities
 
-      assert issued.described["taxvision.retrigger_verification"].label ==
+      assert issued.described["office.retrigger_verification"].label ==
                "Ponowienie weryfikacji rejestrowej"
     end
 
@@ -138,9 +138,9 @@ defmodule Ehos.CredentialsTest do
     @tag evidence: "FM-16"
     test "is refused when the only role bound is one the version in force no longer has", c do
       viewer = %{
-        "name" => "taxvision.viewer",
+        "name" => "office.viewer",
         "label" => "Viewer",
-        "capabilities" => ["taxvision.open_month"]
+        "capabilities" => ["office.open_month"]
       }
 
       without =
@@ -179,7 +179,7 @@ defmodule Ehos.CredentialsTest do
             {:application, "not-a-uuid", c.staging.id},
             {:application, c.app, Ecto.UUID.generate()},
             {:application, Ecto.UUID.generate(), c.staging.id},
-            "taxvision/staging"
+            "office/staging"
           ] do
         assert {:error, :unknown_audience} = Credentials.issue(scope, audience)
         assert %Event{outcome: :refused, reason: "unknown_audience"} = latest("credential.issue")
@@ -216,7 +216,7 @@ defmodule Ehos.CredentialsTest do
          c do
       assert Credentials.audiences(Scope.for_person(c.grace)) == [
                {"EHOS's API", :ehos},
-               {"taxvision in #{c.staging.name}", {:application, c.app, c.staging.id}}
+               {"office in #{c.staging.name}", {:application, c.app, c.staging.id}}
              ]
 
       assert Credentials.audiences(c.admin) == [{"EHOS's API", :ehos}]

@@ -1,7 +1,7 @@
 defmodule EhosWeb.PromotionControllerTest do
   # D-105 (#515): a candidate's promotion to production through EHOS's API, by the functions the
   # console calls: listed, requested, approved, refused and withdrawn, each refusal with its code.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures

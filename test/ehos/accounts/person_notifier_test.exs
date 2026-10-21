@@ -16,7 +16,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
 
     setup do
       installation = Application.get_env(:ehos, Ehos.Installation, [])
-      Application.put_env(:ehos, Ehos.Installation, description: %{name: "taxvision"})
+      Application.put_env(:ehos, Ehos.Installation, description: %{name: "office"})
       on_exit(fn -> Application.put_env(:ehos, Ehos.Installation, installation) end)
 
       %{person: %Person{email: unique_person_email(), confirmed_at: DateTime.utc_now()}}
@@ -28,7 +28,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       assert email.text_body =~ "\n#{@url}\n"
 
       for part <- [email.subject, email.html_body, email.text_body],
-          do: assert(part =~ "taxvision")
+          do: assert(part =~ "office")
 
       # The words read the same without the HTML, which alone has a button.
       refute email.text_body =~ "button"
@@ -42,11 +42,11 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       assert {:ok, email} =
                PersonNotifier.deliver_invitation(%{person | confirmed_at: nil}, @url, inviter)
 
-      assert email.subject == "Your invitation to taxvision"
+      assert email.subject == "Your invitation to office"
       assert email.to == [{"", person.email}]
 
       for part <- parts(email) do
-        assert part =~ "Anna Nowak (anna@example.com) invited you to taxvision"
+        assert part =~ "Anna Nowak (anna@example.com) invited you to office"
         assert part =~ "within #{PersonToken.magic_link_validity_in_minutes()} minutes"
         assert part =~ "Do not forward it"
         assert part =~ "#{Ehos.Credentials.issuer()}/people/log-in"
@@ -58,10 +58,10 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       assert {:ok, email} =
                PersonNotifier.deliver_login_instructions(%{person | confirmed_at: nil}, @url)
 
-      assert email.subject == "Your invitation to taxvision"
+      assert email.subject == "Your invitation to office"
 
       for part <- parts(email) do
-        assert part =~ "You are invited to taxvision"
+        assert part =~ "You are invited to office"
         refute part =~ "invited you"
       end
     end
@@ -69,7 +69,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
     test "a sign-in link says it works once, within 15 minutes, for this person only",
          %{person: person} do
       assert {:ok, email} = PersonNotifier.deliver_login_instructions(person, @url)
-      assert email.subject == "Your sign-in link for taxvision"
+      assert email.subject == "Your sign-in link for office"
 
       for part <- parts(email) do
         assert part =~
@@ -82,7 +82,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
     test "an address change is sent to the new address, with the link's own lifetime",
          %{person: person} do
       assert {:ok, email} = PersonNotifier.deliver_update_email_instructions(person, @url)
-      assert email.subject == "Confirm your new address for taxvision"
+      assert email.subject == "Confirm your new address for office"
       assert email.to == [{"", person.email}]
 
       for part <- parts(email) do
@@ -90,7 +90,7 @@ defmodule Ehos.Accounts.PersonNotifierTest do
                  "This link works once, within #{PersonToken.change_email_validity_in_days()} days"
 
         # It may reach a stranger when the address was mistyped: it does not say they asked.
-        assert part =~ "Someone who signs in to taxvision asked"
+        assert part =~ "Someone who signs in to office asked"
         refute part =~ "You asked"
       end
     end

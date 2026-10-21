@@ -1,7 +1,7 @@
 defmodule Ehos.DeploymentIdentitiesTest do
   # An application's trusts of GitHub repositories, each its deployment identity (D-110, #530):
   # who may set, see and remove them, what a trust accepts, and what the audit record keeps.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -293,7 +293,7 @@ defmodule Ehos.DeploymentIdentitiesTest do
 
     test "a trust is removed only through its own application", %{admin: admin, name: name} do
       {:ok, trust} = DeploymentIdentities.trust(admin, name, @trust)
-      other = submit_manifest!(admin.person, rename_manifest(manifest_fixture(), "other"))
+      other = submit_manifest!(admin.person, rename_manifest(manifest_fixture(), "other4"))
       other = Repo.get!(Application, other.application_id)
 
       assert {:error, :not_found} = DeploymentIdentities.untrust(admin, other.name, trust.id)

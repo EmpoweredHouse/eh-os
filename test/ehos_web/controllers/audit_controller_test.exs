@@ -1,7 +1,7 @@
 defmodule EhosWeb.AuditControllerTest do
   # Stage 7, step 10 (#343): the audit record, a person's activity and their agents through EHOS's
   # API, as the Audit, My activity and My roles pages show them.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -154,7 +154,7 @@ defmodule EhosWeb.AuditControllerTest do
                c.conn |> as(application_auditor) |> get(~p"/api/v1/audit") |> json_response(200)
 
       assert events != []
-      assert Enum.all?(events, &(&1["application"] == "taxvision"))
+      assert Enum.all?(events, &(&1["application"] == "office"))
     end
 
     test "refuses someone who reads it nowhere, recorded, as the page does", c do

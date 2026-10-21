@@ -1,7 +1,7 @@
 defmodule EhosWeb.SignIn.TerminalTest do
   # D-89: the terminal, `ehosctl`, as a public client of the provider. Its client is built in, so
   # no Ehos.SignIn.ClientsMock is stubbed for it; a workload's is, where a test needs one.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -49,7 +49,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
     bind_role(
       grace,
-      "taxvision.accountant",
+      "office.accountant",
       {:application, own_version.application_id, production.id}
     )
 

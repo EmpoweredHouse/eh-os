@@ -3,7 +3,7 @@ defmodule Ehos.People.AgreementsTest do
   # a principal that can hold no role, and reads only once someone who holds ehos.people.manage at
   # the platform agrees, while its active deployment still asks. Each agreement and withdrawal is
   # recorded.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :ledger_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

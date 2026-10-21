@@ -2,7 +2,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
   # D-64, D-70 in the console: the deploy preview says what a deployment adds to sign-in, and an
   # application's tab of an environment lists the pages asking for credentials for it, where its
   # deployers agree and withdraw.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Phoenix.LiveViewTest

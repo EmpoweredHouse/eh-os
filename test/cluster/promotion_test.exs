@@ -22,12 +22,12 @@ defmodule Ehos.Cluster.PromotionTest do
   # - what a removal leaves: teardown_test.exs (D-100).
   #
   # What the cluster cannot show, since no GitHub job runs here, is shown by the unit tests and on
-  # taxvision (#685): the deployment identity's exchange (D-110, D-121), its credential refused
-  # where a runtime one is admitted (FM-17), another application's previews answered as none
-  # (#654), a merged pull request's preview left to expire (#672), and the deployer of a candidate
-  # refused its approval (test/ehos/promotions_test.exs, D-119's registrar there too). Not shown
-  # anywhere: the collision check FM-27 asks for at promotion, which nothing does yet (#725); and
-  # FM-22, since EHOS has no stream an environment could publish to.
+  # a pilot application's server (#685): the deployment identity's exchange (D-110, D-121), its
+  # credential refused where a runtime one is admitted (FM-17), another application's previews
+  # answered as none (#654), a merged pull request's preview left to expire (#672), and the
+  # deployer of a candidate refused its approval (test/ehos/promotions_test.exs, D-119's registrar
+  # there too). Not shown anywhere: the collision check FM-27 asks for at promotion, which nothing
+  # does yet (#725); and FM-22, since EHOS has no stream an environment could publish to.
   #
   # Production here is `promotion`, an environment of its own, so that the other tests keep theirs,
   # and the image is `ehos-ledger`'s, by digest. The ephemeral environment that expires is ledger's,

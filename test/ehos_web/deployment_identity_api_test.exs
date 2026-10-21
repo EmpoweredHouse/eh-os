@@ -4,7 +4,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   # Ehos.Authority, checked on each call, and refused everywhere else with a row; a workload's
   # credential is refused where it is admitted (FM-17). A candidate it deploys is the person's, who
   # may then not approve its promotion.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
   import Ehos.AccountsFixtures
@@ -286,7 +286,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     end
 
     test "another application's ephemeral environment is refused it", c do
-      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "other"))
+      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "other7"))
       other = Repo.get!(Ehos.Applications.Application, other.application_id)
 
       conn =
@@ -388,7 +388,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
       {_conn, own} = ephemeral(c)
       document = File.read!(@v2)
 
-      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "other"))
+      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "other7"))
       other = Repo.get!(Ehos.Applications.Application, other.application_id)
 
       {:ok, others} =

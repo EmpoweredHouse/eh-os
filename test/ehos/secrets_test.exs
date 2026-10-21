@@ -2,7 +2,7 @@ defmodule Ehos.SecretsTest do
   # The secrets people supply for an application (D-99, D-103, #503): who may set, list and delete
   # them, what OpenBao is asked, and what EHOS and its audit record keep, which is never a value
   # (FM-24).
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -256,7 +256,7 @@ defmodule Ehos.SecretsTest do
     test "is refused in an ephemeral environment of another application, as for a name that is none",
          c do
       openbao()
-      other = Repo.insert!(%Ehos.Applications.Application{name: "other"})
+      other = Repo.insert!(%Ehos.Applications.Application{name: "other6"})
 
       theirs =
         Repo.insert!(%Ehos.Environments.Environment{

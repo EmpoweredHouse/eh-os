@@ -1,7 +1,7 @@
 defmodule Ehos.TelemetryTest do
   # Reading the logs EHOS keeps (D-93, D-94, #464): who may read whose, what the store is asked,
   # and what the audit record keeps (FM-16, FM-20, FM-21).
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -525,7 +525,7 @@ defmodule Ehos.TelemetryTest do
       application_id: c.application.id,
       environment_id: environment.id,
       manifest_version_id: c.version.id,
-      image: "ghcr.io/empoweredhouse/taxvision@" <> @digest,
+      image: "ghcr.io/empoweredhouse/office@" <> @digest,
       image_digest: @digest,
       manifest_digest: c.version.digest,
       authority_digest: "sha256:" <> String.duplicate("0", 64),
