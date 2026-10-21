@@ -9,9 +9,9 @@ defmodule EhosWeb.DeploymentController do
   With the application's graph documents (D-123, #785), the body is `multipart/form-data`: first a
   part named `manifest`, its bytes as they are, then a part named `graph` for each domain's
   document, each read under its own limit once the caller is authenticated
-  (`EhosWeb.Plugs.DeploymentParts`) and holds `ehos.application.deploy` somewhere that reaches the
-  environment: a caller who holds it nowhere there is refused, 403 and recorded, before any part
-  is read (#786). A document refused refuses the deployment, recorded, and is
+  (`EhosWeb.Plugs.DeploymentParts`), the parameters checked, the environment found, and the caller
+  known to hold `ehos.application.deploy` somewhere that reaches it: until then no part is read,
+  and a refusal closes the connection (#786). A document refused refuses the deployment, recorded, and is
   answered as a refused manifest is, with `reasons`; the deployment keeps those it read
   (`Ehos.Landscape`).
 
@@ -73,50 +73,42 @@ defmodule EhosWeb.DeploymentController do
     most: Ehos.Landscape.max_documents()
   ]
 
-  # #786: someone who may deploy nowhere that reaches the environment is refused, recorded, before
-  # the parts are read; the action asks again once they are.
-  plug :deploys_there when action in [:create, :preview]
+  # #786: the parameters, the environment, and whether the caller may deploy anywhere that reaches
+  # it, settled before the parts are read; the action deploys to the environment found here.
+  plug :target when action in [:create, :preview]
   plug EhosWeb.Plugs.DeploymentParts, @parts when action == :create
   plug EhosWeb.Plugs.DeploymentParts, [{:documents, false} | @parts] when action == :preview
 
   @doc false
   def create(conn, _params) do
-    conn = fetch_query_params(conn)
+    %{environment: environment, current_scope: scope} = conn.assigns
+    {:ok, _name, image} = parameters(conn.query_params)
 
-    with {:ok, name, image} <- parameters(conn.query_params),
-         {:ok, environment} <- environment(conn, name),
-         {:ok, stated} <- stated(conn.assigns.current_scope, conn.query_params) do
-      conn.assigns.current_scope
-      |> Deployments.deploy(environment, image, conn.private.ehos_raw_body,
-        credential_jti: conn.assigns[:credential_jti],
-        stated: stated,
-        documents: Map.get(conn.private, :ehos_graph_documents, [])
-      )
-      |> respond(conn, environment)
-    else
-      {:error, status, code, message} -> refuse(conn, status, code, message)
+    case stated(scope, conn.query_params) do
+      {:ok, stated} ->
+        scope
+        |> Deployments.deploy(environment, image, conn.private.ehos_raw_body,
+          credential_jti: conn.assigns[:credential_jti],
+          stated: stated,
+          documents: Map.get(conn.private, :ehos_graph_documents, [])
+        )
+        |> respond(conn, environment)
+
+      {:error, status, code, message} ->
+        refuse(conn, status, code, message)
     end
   end
 
   @doc false
   def preview(conn, _params) do
-    conn = fetch_query_params(conn)
+    %{environment: environment, current_scope: scope} = conn.assigns
 
-    with {:ok, name} <- preview_parameters(conn.query_params),
-         {:ok, environment} <- environment(conn, name) do
-      case Deployments.preview(
-             conn.assigns.current_scope,
-             environment,
-             conn.private.ehos_raw_body
-           ) do
-        {:ok, preview} -> json(conn, previewed(preview))
-        {:error, reasons} when is_list(reasons) -> refuse_manifest(conn, reasons)
-        {:error, :forbidden} -> respond({:error, :forbidden}, conn, environment)
-        # D-105: production is reached only by promotion, which its preview says first.
-        {:error, :promotion_required} -> respond({:error, :promotion_required}, conn, environment)
-      end
-    else
-      {:error, status, code, message} -> refuse(conn, status, code, message)
+    case Deployments.preview(scope, environment, conn.private.ehos_raw_body) do
+      {:ok, preview} -> json(conn, previewed(preview))
+      {:error, reasons} when is_list(reasons) -> refuse_manifest(conn, reasons)
+      {:error, :forbidden} -> respond({:error, :forbidden}, conn, environment)
+      # D-105: production is reached only by promotion, which its preview says first.
+      {:error, :promotion_required} -> respond({:error, :promotion_required}, conn, environment)
     end
   end
 
@@ -291,22 +283,45 @@ defmodule EhosWeb.DeploymentController do
     end
   end
 
-  # D-110: a pipeline names only its application's ephemeral environments; any other is none to it.
-  defp deploys_there(conn, _opts) do
+  # #786: answered, and halted, before a part is read: a missing parameter (422) or a name no
+  # environment has (404), not recorded, as before; a caller who holds ehos.application.deploy
+  # nowhere that reaches the environment (403), recorded as the action would record it. Who may
+  # deploy that application there is the action's, once the manifest names it.
+  defp target(conn, _opts) do
     conn = fetch_query_params(conn)
-    action = if action_name(conn) == :create, do: "deployment.deploy", else: "deployment.preview"
 
-    # A missing parameter or an unknown environment is answered by the action, as before.
-    with name when is_binary(name) <- conn.query_params["environment"],
+    with {:ok, name, action} <- target_parameters(action_name(conn), conn.query_params),
          {:ok, environment} <- environment(conn, name),
-         {:error, :forbidden} <-
-           Deployments.deploys_there(conn.assigns.current_scope, environment, action) do
-      {:error, :forbidden} |> respond(conn, environment) |> halt()
+         :ok <- deploys_there(conn, environment, action) do
+      assign(conn, :environment, environment)
     else
-      _allowed_or_answered_later -> conn
+      {:error, status, code, message} -> conn |> refuse(status, code, message) |> halt()
     end
   end
 
+  defp target_parameters(:create, params) do
+    with {:ok, name, _image} <- parameters(params), do: {:ok, name, "deployment.deploy"}
+  end
+
+  defp target_parameters(:preview, params) do
+    with {:ok, name} <- preview_parameters(params), do: {:ok, name, "deployment.preview"}
+  end
+
+  defp deploys_there(conn, environment, action) do
+    case Deployments.deploys_there(conn.assigns.current_scope, environment, action) do
+      :ok -> :ok
+      {:error, :forbidden} -> {:error, :forbidden, :forbidden, forbidden(environment)}
+    end
+  end
+
+  # The deploy page's sentence (EhosWeb.DeployLive) for a caller refused the right to deploy.
+  defp forbidden(environment) do
+    "Deploying this application to #{environment.name} needs ehos.application.deploy for it " <>
+      "there, and ehos.application.register as well for a manifest that puts another " <>
+      "authority in force."
+  end
+
+  # D-110: a pipeline names only its application's ephemeral environments; any other is none to it.
   defp environment(conn, name) do
     case Environments.visible_named(conn.assigns.current_scope, name) do
       nil -> {:error, :not_found, :not_found, "There is no environment of that name."}
@@ -321,14 +336,8 @@ defmodule EhosWeb.DeploymentController do
     do: refused(conn, :unprocessable_entity, :invalid, reasons, %{reasons: reasons})
 
   # The deploy page's sentences (EhosWeb.DeployLive), for the same reasons.
-  defp respond({:error, :forbidden}, conn, environment) do
-    message =
-      "Deploying this application to #{environment.name} needs ehos.application.deploy for it " <>
-        "there, and ehos.application.register as well for a manifest that puts another " <>
-        "authority in force."
-
-    refuse(conn, :forbidden, :forbidden, message)
-  end
+  defp respond({:error, :forbidden}, conn, environment),
+    do: refuse(conn, :forbidden, :forbidden, forbidden(environment))
 
   defp respond({:error, :not_found}, conn, environment),
     do: refuse(conn, :not_found, :not_found, "#{environment.name} was removed meanwhile.")

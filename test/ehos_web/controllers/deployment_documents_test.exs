@@ -267,4 +267,33 @@ defmodule EhosWeb.DeploymentDocumentsTest do
 
     refute Repo.exists?(Deployment)
   end
+
+  # #786's review: a missing parameter or an unknown environment, answered by the action, let any
+  # credential make EHOS read the parts first.
+  @tag evidence: "#786"
+  test "answers a missing parameter or an unknown environment before reading a part", c do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person_fixture()), :ehos)
+
+    body =
+      multipart([{"manifest", String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)}])
+
+    for {path, query, status} <- [
+          {"/api/v1/deployments", %{environment: "nowhere", image: @image}, 404},
+          {"/api/v1/deployments", %{environment: c.target.name}, 422},
+          {"/api/v1/deployments", %{image: @image}, 422},
+          {"/api/v1/deployments/preview", %{environment: "nowhere"}, 404},
+          {"/api/v1/deployments/preview", %{}, 422}
+        ] do
+      conn =
+        c.conn
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "multipart/form-data; boundary=#{@boundary}")
+        |> post(path <> "?" <> URI.encode_query(query), body)
+
+      assert json_response(conn, status), inspect({path, query})
+      assert get_resp_header(conn, "connection") == ["close"]
+    end
+
+    assert nothing_deployed?()
+  end
 end

@@ -18,10 +18,12 @@ GitHub (`docs/releases.md`).
   through an application, when someone did. They get a way back to the application and a way to
   sign in as someone else. The sign-out confirmation says which application the request names, and
   offers to stay signed in and go to it (#830).
-- A deployment's caller who holds `ehos.application.deploy` nowhere that reaches the environment is
-  refused, 403 and recorded, before EHOS reads the manifest and graph documents of the body, for
-  `POST /api/v1/deployments` and its preview. Before, a body past a part's limit was answered 413
-  first (#786).
+- `POST /api/v1/deployments` and its preview answer before reading the parts of a multipart body,
+  the manifest and the graph documents: a missing parameter (422), a name no environment has (404),
+  and a caller who holds `ehos.application.deploy` nowhere that reaches the environment (403,
+  recorded). Before, any of these was answered only after the parts were read, and a part past its
+  limit was answered 413 first. A caller without that right is now refused 403 for a deployment
+  with a missing image too, where it was 422 (#786).
 
 ## [0.16.0] - 2026-10-21
 
