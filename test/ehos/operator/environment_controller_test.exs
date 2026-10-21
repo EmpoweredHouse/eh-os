@@ -13,6 +13,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   @moduletag :capture_log
 
   @finalizer "ehos.empowered.house/environment"
+  @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
 
   setup :verify_on_exit!
 
@@ -48,7 +49,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   defp ready(result), do: Enum.find(status(result)["conditions"], &(&1["type"] == "Ready"))
 
   defp our_namespace(opts \\ []) do
-    namespace = Environment.namespace("production")
+    namespace = put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid)
 
     if opts[:deleting],
       do: put_in(namespace, ["metadata", "deletionTimestamp"], "2026-09-29T10:00:00Z"),
@@ -439,6 +440,16 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   describe "a deleted environment" do
     test "has its namespace deleted, and keeps its finalizer until the namespace is gone" do
+      test = self()
+
+      # D-117, #828: what its deployments left in ehos-addresses, found by its namespace's uid, so
+      # none of an environment made again under its name.
+      addresses = %{
+        "app.kubernetes.io/managed-by" => "ehos-operator",
+        "ehos.empowered.house/environment" => "production",
+        "ehos.empowered.house/namespace-uid" => @namespace_uid
+      }
+
       KubeMock
       |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
         {:ok, our_namespace()}
@@ -451,12 +462,47 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         # Another environment's deployment does not hold this one's namespace.
         {:ok, [%{"spec" => %{"environment" => "staging"}}]}
       end)
-      |> expect(:delete, fn _conn, "v1", "Namespace", nil, "ehos-env-production" -> :ok end)
+      |> expect(:list, fn _conn, _api, "Ingress", "ehos-addresses", ^addresses ->
+        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
+      end)
+      |> expect(:list, fn _conn, _api, "Service", "ehos-addresses", ^addresses ->
+        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
+      end)
+      |> expect(:delete, 3, fn _conn, _api, kind, namespace, name ->
+        send(test, {:deleted, kind, namespace, name})
+        :ok
+      end)
 
       result = run(:modify, environment(2, finalizers: [@finalizer], deleting: true))
 
       assert result.halted
       assert events(result) == []
+
+      assert_received {:deleted, "Ingress", "ehos-addresses", "ehos-address-left"}
+      assert_received {:deleted, "Service", "ehos-addresses", "ehos-address-left"}
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    test "keeps its namespace while its addresses cannot be listed or removed" do
+      KubeMock
+      |> expect(:get, 2, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
+        {:ok, our_namespace()}
+      end)
+      |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
+      |> expect(:list, fn _conn, _api, "Ingress", "ehos-addresses", _labels ->
+        {:error, :timeout}
+      end)
+      |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
+      |> expect(:list, fn _conn, _api, "Ingress", "ehos-addresses", _labels ->
+        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
+      end)
+      |> expect(:delete, fn _conn, _api, "Ingress", "ehos-addresses", _name ->
+        {:error, {:forbidden, "no"}}
+      end)
+
+      deleted = environment(2, finalizers: [@finalizer], deleting: true)
+
+      for _attempt <- 1..2, do: assert(run(:reconcile, deleted).halted)
     end
 
     @tag evidence: "D-100"
@@ -538,6 +584,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
       |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:ok, our_namespace()} end)
       |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
+      |> expect(:list, 2, fn _conn, _api, _kind, "ehos-addresses", _labels -> {:ok, []} end)
       |> expect(:delete, fn _conn, _api, _kind, _ns, _name -> {:error, {:forbidden, "no"}} end)
       |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
       |> expect(:put_finalizers, fn _conn, _object, [] -> {:error, :conflict} end)

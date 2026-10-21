@@ -456,6 +456,13 @@ repository, then a digest, never a tag (D-55, docs/architecture/operation/operat
 The namespace of the managed data resources (D-54), fixed as ehos-system is: the operator's
 admission policies name it.
 */}}
+{{- /*
+D-117: every environment's addresses, apart from what its applications hold (#828).
+*/ -}}
+{{- define "ehos.addressesNamespace" -}}
+ehos-addresses
+{{- end }}
+
 {{- define "ehos.dataNamespace" -}}
 ehos-data
 {{- end -}}

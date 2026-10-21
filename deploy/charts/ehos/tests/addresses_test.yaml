@@ -1,0 +1,118 @@
+suite: applications' addresses in ehos-addresses (D-117, #828)
+templates:
+  - templates/addresses.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.localhost
+tests:
+  - it: makes ehos-addresses, restricted, kept, and no environment's
+    documentSelector:
+      path: kind
+      value: Namespace
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-addresses
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: metadata.labels["pod-security.kubernetes.io/enforce"]
+          value: restricted
+      - notEqual:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: ehos-operator
+      - notExists:
+          path: metadata.labels["ehos.empowered.house/environment"]
+
+  - it: gives the operator the addresses there and reading their certificates, and no Secret
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-addresses
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: ["services"]
+              verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+            - apiGroups: ["networking.k8s.io"]
+              resources: ["ingresses"]
+              verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+            - apiGroups: ["cert-manager.io"]
+              resources: ["certificates"]
+              verbs: ["get", "list", "watch"]
+
+  - it: binds that Role to the operator alone
+    documentSelector:
+      path: kind
+      value: RoleBinding
+    asserts:
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: ehos-operator
+              namespace: ehos-system
+      - equal:
+          path: roleRef.name
+          value: ehos-operator
+
+  - it: holds every service account's write in ehos-addresses and ehos-ingress, but Kubernetes' own
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+      - equal:
+          path: spec.matchConstraints.namespaceSelector.matchExpressions[0].values
+          value: ["ehos-addresses", "ehos-ingress"]
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups: ["*"]
+              apiVersions: ["*"]
+              resources: ["*/*"]
+              operations: ["CREATE", "UPDATE", "DELETE"]
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "!request.userInfo.username.startsWith\\('system:serviceaccount:kube-system:'\\)"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "'system:serviceaccount:ehos-system:ehos-operator'"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "'system:serviceaccount:cert-manager:cert-manager'"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "'system:serviceaccount:ehos-ingress:traefik'"
+
+  # The chart's default for the ingress controller's namespace is still kube-system (D-117 step 5):
+  # matched, every service account's write there would be refused.
+  - it: never matches the namespace environments.ingressController names, whatever it is
+    set:
+      environments.ingressController.namespace: kube-system
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - equal:
+          path: spec.matchConstraints.namespaceSelector.matchExpressions[0].values
+          value: ["ehos-addresses", "ehos-ingress"]
+
+  - it: denies what it refuses
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicyBinding
+    asserts:
+      - equal:
+          path: spec.validationActions
+          value: ["Deny"]

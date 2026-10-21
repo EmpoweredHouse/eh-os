@@ -11,6 +11,9 @@ defmodule Ehos.Operator.WorkloadTest do
   doctest Workload
 
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  # The uids of an environment's namespace, and of one made again under its name (D-117).
+  @uid "6c1f0e3a-0000-4000-8000-000000000000"
+  @other_uid "9d2e1f4b-0000-4000-8000-000000000000"
 
   defp settings(changes \\ %{}) do
     :ehos
@@ -626,50 +629,72 @@ defmodule Ehos.Operator.WorkloadTest do
       end
     end
 
-    test "an Ingress per public entry only, with one host under the environment" do
-      assert [ingress] = Workload.ingresses(workload!(), settings())
+    test "an address per public entry only, in ehos-addresses, with one host under the environment (D-117)" do
+      assert [{"ledger", service, ingress}] = Workload.addresses(workload!(), settings(), @uid)
+      name = Workload.address_name(@uid, "ledger")
 
-      assert ingress["metadata"]["name"] == "ledger"
+      for object <- [service, ingress] do
+        assert object["metadata"]["name"] == name
+        assert object["metadata"]["namespace"] == "ehos-addresses"
+      end
 
       assert [%{"host" => "ledger.production.ehos.localhost", "http" => http}] =
                ingress["spec"]["rules"]
 
-      assert [%{"backend" => %{"service" => %{"name" => "ledger", "port" => %{"name" => "web"}}}}] =
+      assert [%{"backend" => %{"service" => %{"name" => ^name, "port" => %{"name" => "web"}}}}] =
                http["paths"]
     end
 
-    test "an Ingress carries the installation's class and annotations, and asks for a certificate when told to (D-62)" do
+    test "an address's Service names the entry's own Service in its environment, on its port" do
+      [{_host_label, service, _ingress}] = Workload.addresses(workload!(), settings(), @uid)
+
+      assert service["spec"] == %{
+               "type" => "ExternalName",
+               "externalName" => "ledger.ehos-env-production.svc.cluster.local",
+               "ports" => [%{"name" => "web", "port" => 4000, "protocol" => "TCP"}]
+             }
+    end
+
+    test "an address is named afresh for an environment made again, and per host" do
+      assert Workload.address_name(@uid, "ledger") != Workload.address_name(@other_uid, "ledger")
+      assert Workload.address_name(@uid, "ledger") != Workload.address_name(@uid, "ledger-api")
+      assert Workload.address_name(@uid, "ledger") =~ ~r/\Aehos-address-[0-9a-f]{20}\z/
+    end
+
+    test "an address carries the installation's class as Traefik's annotation and its annotations, and asks for a certificate when told to (D-62)" do
       plain =
-        hd(
-          Workload.ingresses(
-            workload!(),
-            settings(%{ingress: %{"className" => "", "annotations" => %{}, "tls" => false}})
-          )
+        Workload.addresses(
+          workload!(),
+          settings(%{ingress: %{"className" => "", "annotations" => %{}, "tls" => false}}),
+          @uid
         )
 
+      [{_host_label, _service, plain}] = plain
       refute Map.has_key?(plain["spec"], "ingressClassName")
       refute Map.has_key?(plain["spec"], "tls")
       refute Map.has_key?(plain["metadata"], "annotations")
 
       issuer = %{"cert-manager.io/cluster-issuer" => "ehos-local-ca"}
 
-      certified =
-        hd(
-          Workload.ingresses(
-            workload!(),
-            settings(%{
-              ingress: %{"className" => "traefik", "annotations" => issuer, "tls" => true}
-            })
-          )
+      [{_host_label, _service, certified}] =
+        Workload.addresses(
+          workload!(),
+          settings(%{
+            ingress: %{"className" => "traefik", "annotations" => issuer, "tls" => true}
+          }),
+          @uid
         )
 
-      assert certified["spec"]["ingressClassName"] == "traefik"
-      assert certified["metadata"]["annotations"] == issuer
+      # A Traefik that reads no IngressClass still reads the annotation (D-117).
+      refute Map.has_key?(certified["spec"], "ingressClassName")
+
+      assert certified["metadata"]["annotations"] ==
+               Map.put(issuer, "kubernetes.io/ingress.class", "traefik")
 
       assert certified["spec"]["tls"] == [
                %{
                  "hosts" => ["ledger.production.ehos.localhost"],
-                 "secretName" => "ehos-tls-ledger"
+                 "secretName" => "ehos-tls-" <> Workload.address_name(@uid, "ledger")
                }
              ]
     end
@@ -756,14 +781,27 @@ defmodule Ehos.Operator.WorkloadTest do
         [
           Workload.deployment(workload, settings()),
           Workload.network_policy(workload, settings())
-        ] ++
-          Workload.services(workload) ++ Workload.ingresses(workload, settings())
+        ] ++ Workload.services(workload)
 
       for object <- objects do
         assert object["metadata"]["labels"] == %{
                  "app.kubernetes.io/managed-by" => "ehos-operator",
                  "ehos.empowered.house/environment" => "production",
                  "ehos.empowered.house/application" => "ledger"
+               }
+      end
+    end
+
+    test "an address carries them too, with its host's first label and its namespace's uid" do
+      [{_host_label, service, ingress}] = Workload.addresses(workload!(), settings(), @uid)
+
+      for object <- [service, ingress] do
+        assert object["metadata"]["labels"] == %{
+                 "app.kubernetes.io/managed-by" => "ehos-operator",
+                 "ehos.empowered.house/environment" => "production",
+                 "ehos.empowered.house/application" => "ledger",
+                 "ehos.empowered.house/host" => "ledger",
+                 "ehos.empowered.house/namespace-uid" => @uid
                }
       end
     end

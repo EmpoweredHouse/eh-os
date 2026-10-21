@@ -13,9 +13,10 @@ defmodule Ehos.Operator.Workload do
       (`maxUnavailable: 0`) and reported stalled after three minutes, with an init container that
       runs `migrate` as the schema's owner;
     * a `Service` per entry: `ledger` for `web`, `ledger-api` for `api`;
-    * an `Ingress` per public entry, with one host: `ledger.production.<domain>` for `web`,
-      `ledger-<entry>.production.<domain>` for another, carrying the installation's class and
-      annotations and, when it asks for one, a certificate for that host (D-62);
+    * an address per public entry, in `ehos-addresses` (D-117, #828): an `ExternalName` Service
+      naming the entry's Service and an `Ingress` to it, with one host: `ledger.production.<domain>`
+      for `web`, `ledger-<entry>.production.<domain>` for another, carrying the installation's
+      class and annotations and, when it asks for one, a certificate for that host (D-62);
     * the rule that admits the ingress controller to the public entries' ports, and nothing else,
       since an environment denies all ingress otherwise;
     * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56);
@@ -44,6 +45,13 @@ defmodule Ehos.Operator.Workload do
 
   alias Ehos.Cluster.SecretStore
   alias Ehos.Operator.{Binding, Environment}
+
+  # D-117: every environment's addresses, apart from what its applications hold (#828).
+  @addresses "ehos-addresses"
+  # An address's host's first label, and the uid of the namespace of the environment it was made
+  # for, by which it is found again and no environment made again under its name is given it.
+  @host_label "ehos.empowered.house/host"
+  @namespace_uid "ehos.empowered.house/namespace-uid"
 
   @enforce_keys [:application, :environment, :image, :serves, :health, :migrate, :binding]
   defstruct @enforce_keys ++ [sign_in: nil, people: nil, seed: nil, secrets: []]
@@ -987,17 +995,74 @@ defmodule Ehos.Operator.Workload do
     end
   end
 
+  @doc "The namespace every environment's addresses are in (D-117)."
+  @spec addresses_namespace() :: String.t()
+  def addresses_namespace, do: @addresses
+
+  @doc "The label an address carries with its host's first label."
+  @spec host_label() :: String.t()
+  def host_label, do: @host_label
+
+  @doc "The label an address carries with the uid of its environment's namespace."
+  @spec namespace_uid_label() :: String.t()
+  def namespace_uid_label, do: @namespace_uid
+
   @doc """
-  An `Ingress` per public entry, with one host (D-55), the installation's class and annotations,
-  and, when the installation asks for one, a certificate for that host in `ehos-tls-<its name>` (D-62).
+  The name of an address in `ehos-addresses`: from the uid of its environment's namespace and its
+  host's first label, so an environment made again under an old name names its addresses afresh,
+  and two entries with the same host share one, as `names_free` in the controller refuses.
+
+      iex> Ehos.Operator.Workload.address_name("6c1f0e3a-0000-4000-8000-000000000000", "ledger")
+      "ehos-address-6ae0b18ec02f42393f07"
   """
-  @spec ingresses(t(), settings()) :: [map()]
-  def ingresses(%__MODULE__{} = workload, settings) do
+  @spec address_name(String.t(), String.t()) :: String.t()
+  def address_name(namespace_uid, host_label) do
+    digest = :crypto.hash(:sha256, namespace_uid <> "/" <> host_label)
+    "ehos-address-" <> binary_part(Base.encode16(digest, case: :lower), 0, 20)
+  end
+
+  @doc """
+  An address per public entry, in `ehos-addresses` (D-117, #828), as `{host label, Service,
+  Ingress}`: an `ExternalName` Service naming the entry's own Service,
+  `<entry's Service>.ehos-env-<environment>.svc.cluster.local`, and an `Ingress` to it of the same
+  name, with one host (D-55). The Ingress carries the installation's annotations, its class as
+  Traefik's `kubernetes.io/ingress.class` annotation, which a Traefik that reads no IngressClass
+  still reads, and, when the installation asks for one, a certificate for that host in
+  `ehos-tls-<its name>` (D-62), which cert-manager issues there with the Ingress's labels.
+  """
+  @spec addresses(t(), settings(), String.t()) :: [{String.t(), map(), map()}]
+  def addresses(%__MODULE__{} = workload, settings, namespace_uid) do
     %{"className" => class, "annotations" => annotations, "tls" => tls?} = settings.ingress
 
+    annotations =
+      if class == "",
+        do: annotations,
+        else: Map.put(annotations, "kubernetes.io/ingress.class", class)
+
     for serve <- workload.serves, serve.public do
-      name = name(workload.application, serve)
+      host_label = name(workload.application, serve)
+      name = address_name(namespace_uid, host_label)
       host = host(workload.application, workload.environment, serve, settings.domain)
+
+      metadata = %{
+        "name" => name,
+        "namespace" => @addresses,
+        "labels" =>
+          workload
+          |> labels()
+          |> Map.merge(%{@host_label => host_label, @namespace_uid => namespace_uid})
+      }
+
+      service = %{
+        "apiVersion" => "v1",
+        "kind" => "Service",
+        "metadata" => metadata,
+        "spec" => %{
+          "type" => "ExternalName",
+          "externalName" => "#{host_label}.#{namespace(workload)}.svc.cluster.local",
+          "ports" => [%{"name" => serve.name, "port" => serve.port, "protocol" => "TCP"}]
+        }
+      }
 
       spec =
         %{
@@ -1018,7 +1083,6 @@ defmodule Ehos.Operator.Workload do
             }
           ]
         }
-        |> then(&if(class == "", do: &1, else: Map.put(&1, "ingressClassName", class)))
         |> then(
           &if(tls?,
             do: Map.put(&1, "tls", [%{"hosts" => [host], "secretName" => tls_secret_name(name)}]),
@@ -1026,9 +1090,7 @@ defmodule Ehos.Operator.Workload do
           )
         )
 
-      metadata = metadata(name, workload)
-
-      %{
+      ingress = %{
         "apiVersion" => "networking.k8s.io/v1",
         "kind" => "Ingress",
         "metadata" =>
@@ -1038,6 +1100,8 @@ defmodule Ehos.Operator.Workload do
           ),
         "spec" => spec
       }
+
+      {host_label, service, ingress}
     end
   end
 
