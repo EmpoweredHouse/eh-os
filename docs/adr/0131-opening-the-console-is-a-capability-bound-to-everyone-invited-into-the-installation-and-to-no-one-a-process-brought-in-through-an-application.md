@@ -7,9 +7,13 @@ consulted: []
 
 # D-131 · Opening the console is a capability, bound to everyone invited into the installation and to no one a process brought in through an application
 
-Amends [D-82](0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md),
-whose "everyone else sees only their own access in the console" now holds for everyone who may
-open it.
+Amends three records:
+
+- [D-82](0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md): its "everyone else sees only their own access in the console" now holds for those who
+  may open the console and hold no platform capability; a platform capability still opens the
+  environments and resources;
+- [D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md): an invitation binds a role, and its rule for handing over a link leaves that role out;
+- [D-89](0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md): who may sign in to `ehosctl`.
 
 ## Context and problem statement
 
@@ -85,6 +89,11 @@ every request.
    - An invitation into the installation binds it, in the same decision as the invitation. This
      covers the console's and the API's `person.invite` (`ehos.people.manage`) and the release
      command that invites a person. Inviting someone already bound binds nothing again.
+   - D-47's rule for an invitation without mail hands the link over only if the inviter could have
+     bound each of the invitee's bindings. That rule leaves `ehos.member` out, since an invitation
+     binds it anyway. "A new person has no binding" becomes "a new person holds only
+     `ehos.member`". The invitation's own binding ends none of the sign-in links D-47 ends when a
+     role is bound to someone who has not joined: the link the invitation makes comes after it.
    - A grant through an application (D-112) never binds it, whether it registers the person or
      names someone who exists. A person who holds it already keeps it.
    - Anyone who may bind roles at the whole platform may bind or remove it on the bindings page and
@@ -103,7 +112,10 @@ every request.
    - Their settings (email, password, sign-in links, name) stay theirs, drawn on the same bare page.
    - A log-in at EHOS that returns nowhere lands on that page, not the console's home.
    - Credentials are not minted for them through the console or the API.
-   - `ehosctl login` (the terminal's sign-in, [D-89](0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)) is refused.
+   - `ehosctl login` (the terminal's sign-in, D-89) is refused at the authorization endpoint and
+     recorded, as a disabled person is. D-89's "any person EHOS knows and has not disabled, a role
+     bound or not" becomes "any such person who holds `ehos.console.use`". `ehosctl roles` still
+     works for someone who holds nothing else.
    - Signing in to an application ([D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md))
      is unchanged: it needs a role in the application, not the console.
 6. **With it**, D-82 holds unchanged: My roles, Credentials, My activity, the `ehos.yaml` check
@@ -121,8 +133,10 @@ every request.
 - Bad, because an invitation now binds a role, which D-47 kept apart: "an invitation already gives
   nothing". Mitigation: the role gives only what D-82 gave every account, nothing that changes the
   platform. The inviter holds `ehos.people.manage`, which implies `ehos.console.use`, so the
-  invitation hands nothing the inviter does not hold
-  ([D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)'s rule for a link).
+  invitation hands nothing the inviter does not hold, which is D-47's reason for its rule.
+- Bad, because a person brought in through an application can no longer sign in to `ehosctl`,
+  which D-89 allowed. They had no use for it: the terminal reaches EHOS's API and applications as
+  the console's Credentials page does, which they may not open either.
 - Bad, because the migration reads history to decide who is bound. An account made before the
   audit record existed, or by a path that recorded neither row, is bound, which is D-82's
   behaviour for them. A wrong guess is fixed by one binding, either way.
@@ -148,6 +162,10 @@ To be written with the code, as tests:
   `page.open` with `missing_capability`. They are refused credentials through the API and the
   terminal's sign-in, and still sign in to an application where they hold a role.
 - A person holding any EHOS role, and no `ehos.member`, opens the console.
+- Without mail, a people manager who may not bind roles can still invite again someone who holds
+  only `ehos.member` (D-47).
+- `ehosctl login` is refused, and recorded, for a person without `ehos.console.use`, and
+  `ehosctl roles` works for one who holds only `ehos.member` (D-89).
 - The migration binds `ehos.member` to everyone but those with an allowed `role_binding.grant` and
   no allowed `person.invite` naming them, and records each binding.
 - D-82's catalogue test still passes, with `ehos.console.use` among its explicit exclusions.
@@ -189,9 +207,12 @@ To be written with the code, as tests:
 Decided under #831, after #830 and #832 made the pages of an application's sign-in bare. The
 discussion is on the issue.
 
-D-82's row in [the index](README.md) says "amended by D-131" once this record is accepted, and
-the architecture's pages on roles and capabilities and on the people directory
-(`docs/architecture/authority/`) change with the code.
+Once this record is accepted, the rows of D-47, D-82 and D-89 in [the index](README.md) say
+"amended by D-131". The architecture's pages on roles and capabilities and on the people
+directory (`docs/architecture/authority/`) change with the code.
+
+D-130 is taken by a record proposed in another pull request (EmpoweredHouse/eh-os#839), which is
+not merged yet; numbers are never reused, so this record is D-131.
 
 Revisit if people a process brings in come to need EHOS itself: for example, to see what was done
 in their name across applications. My activity could then become a bare page of its own, rather
