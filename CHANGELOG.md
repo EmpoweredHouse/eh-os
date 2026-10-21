@@ -9,6 +9,20 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** applications' addresses move to `ehos-addresses`, a namespace of their own apart
+  from the applications' secrets: each public entry's route, an `ExternalName` Service naming the
+  entry's own Service, and its certificate (D-117, #828). On upgrade the operator moves each
+  address, and removes its old route from the environment only once the new one has its
+  certificate, so every address is served throughout. Upgrade with `ehosctl` 0.21.0 or later, whose
+  CA issues there and whose Traefik follows `ExternalName` Services: with an older one, every
+  address stays where it was and each deployment is not ready, saying why, until it is. Where
+  cert-manager issues no certificate for the addresses, nothing holds them back, so an older
+  `ehosctl` leaves them unanswered.
+  An Ingress the operator writes carries its class as `kubernetes.io/ingress.class` rather than
+  `spec.ingressClassName`.
+
 ### Added
 
 - The review before a version is put in force says who may give more when a role others may grant

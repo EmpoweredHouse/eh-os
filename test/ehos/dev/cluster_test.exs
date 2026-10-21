@@ -117,6 +117,9 @@ defmodule Ehos.Dev.ClusterTest do
                 ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "crd", "helmcharts.helm.cattle.io" | _]},
+               # D-117, #828: an ExternalName Service only where EHOS makes one, before Traefik.
+               {"kubectl", ["--context", "k3d-ehos", "apply", "-f", external_names]},
+               {"kubectl", ["--context", "k3d-ehos", "get", "services", "--all-namespaces" | _]},
                {"helm", ["list", "--namespace", "cnpg-system" | _]},
                {"helm", ["upgrade", "--install", "cnpg", @cnpg | cnpg]},
                {"helm", ["list", "--namespace", "cert-manager" | _]},
@@ -234,6 +237,7 @@ defmodule Ehos.Dev.ClusterTest do
                wait_tls
 
       # D-79: rendered for ehos.localhost, as a server's are for its host.
+      assert Path.basename(external_names) == "external-names.yaml"
       assert Path.basename(local_ca) == "local-ca.yaml"
       assert Path.basename(coredns_custom) == "coredns-custom.yaml"
       refute local_ca == "deploy/k3d/local-ca.yaml"

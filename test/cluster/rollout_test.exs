@@ -168,7 +168,7 @@ defmodule Ehos.Cluster.RolloutTest do
 
   @tag evidence: "D-55"
   test "a kubectl edit of the Deployment, a Service, the route or the network rule is undone",
-       %{apps: %{kept: spec}, env_namespace: ns} do
+       %{apps: %{kept: spec}, env_namespace: ns, environment: environment} do
     app = spec["application"]
 
     kubectl!(["-n", ns, "scale", "deployment", app, "--replicas=3"])
@@ -199,11 +199,29 @@ defmodule Ehos.Cluster.RolloutTest do
       ] == "workload"
     end)
 
-    for {kind, name} <- [{"ingress", app}, {"networkpolicy", "ehos-ingress-" <> app}] do
-      kubectl!(["-n", ns, "delete", kind, name])
+    # D-117: the route is in ehos-addresses, under a name the operator gives it (#828).
+    route =
+      kubectl!([
+        "-n",
+        "ehos-addresses",
+        "get",
+        "ingress",
+        "-l",
+        "ehos.empowered.house/environment=#{environment},ehos.empowered.house/application=#{app}",
+        "-o",
+        "jsonpath={.items[0].metadata.name}"
+      ])
+      |> String.split("\n", trim: true)
+      |> List.last()
+
+    for {namespace, kind, name} <- [
+          {"ehos-addresses", "ingress", route},
+          {ns, "networkpolicy", "ehos-ingress-" <> app}
+        ] do
+      kubectl!(["-n", namespace, "delete", kind, name])
 
       seconds_until("the #{kind} #{name} was not made again", @undone_within, fn ->
-        match?({_output, 0}, kubectl(["-n", ns, "get", kind, name]))
+        match?({_output, 0}, kubectl(["-n", namespace, "get", kind, name]))
       end)
     end
   end
