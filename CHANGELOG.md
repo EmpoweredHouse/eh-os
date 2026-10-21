@@ -17,8 +17,8 @@ GitHub (`docs/releases.md`).
 - The sections of the other pages say in a sentence what they show too: what is deployed in an
   environment, the installation's nodes, environments and applications, your GitHub accounts,
   agents and signed-in terminals, an application's trusted repositories, a template's quota and
-  limits, and an issued credential. A review that opens on what it would change, and the bindings
-  page's scopes, keep their headings alone (#817).
+  limits, and an issued credential. The reviews that open on what they would change, and the
+  bindings page's scopes, keep their headings alone (#817).
 
 ### Fixed
 
