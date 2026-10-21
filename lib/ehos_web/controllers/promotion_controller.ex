@@ -211,6 +211,12 @@ defmodule EhosWeb.PromotionController do
           }
         end,
       production: Enum.map(overview.production, & &1.name),
+      # #802: where the application is on its way to each production environment.
+      way:
+        Map.new(overview.production, fn environment ->
+          {environment.name,
+           Map.take(overview.way[environment.id], [:at, :in_production, :known])}
+        end),
       promotions:
         for listed <- overview.promotions do
           listed.promotion

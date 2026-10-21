@@ -1264,6 +1264,7 @@ defmodule EhosWeb.ApplicationLive do
     Enum.map_join(changes, ", ", fn
       :image -> "a new image"
       :manifest -> "a new manifest"
+      {:secrets, []} -> "new versions of secrets"
       {:secrets, [name]} -> "a new version of the secret #{name}"
       {:secrets, names} -> "new versions of the secrets #{Enum.join(names, ", ")}"
     end)

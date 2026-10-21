@@ -197,6 +197,94 @@ defmodule EhosWeb.PromotionsLiveTest do
              )
     end
 
+    # As setting a secret rolls production (D-99): the same image and manifest, a deployment no
+    # promotion names.
+    defp rotated(deployment, state) do
+      deployment
+      |> Ecto.put_meta(state: :built)
+      |> Map.merge(%{id: nil, state: state, inserted_at: nil, promotion: nil})
+      |> Repo.insert!()
+    end
+
+    test "stays in production while a rotation starts there, and names its promotion after", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :active)
+
+      rotation = rotated(approved.deployment, :pending)
+      assert at?(way(c), c, "in_production")
+
+      state(rotation, :active)
+      state(approved.deployment, :superseded)
+      assert at?(way(c), c, "in_production")
+
+      {:ok, tab, _html} =
+        build_conn()
+        |> log_in_person(c.developer)
+        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+
+      assert has_element?(
+               tab,
+               "#in-force-promotion[href='/applications/ledger/promotions/#{promotion.id}']"
+             )
+    end
+
+    test "goes back to the candidate when production did not start the approved one", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :failed)
+
+      view = way(c)
+      assert at?(view, c, "candidate")
+      refute reached?(view, c, "in_production")
+    end
+
+    test "takes a candidate older than what production runs for no new attempt", c do
+      {:ok, older} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+      state(older, :active)
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id),
+        set: [state: :active]
+      )
+
+      {:ok, promotion} =
+        Promotions.request(
+          Scope.for_person(c.developer),
+          "ledger",
+          c.candidate.id,
+          c.production.name
+        )
+
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :active)
+
+      assert at?(way(c), c, "in_production")
+    end
+
+    test "tells production's side only to someone who acts there", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      state(approved.deployment, :active)
+
+      tester = person_fixture()
+
+      bind_role(
+        tester,
+        "ehos.application_administrator",
+        {:application, c.candidate.application_id, c.ephemeral.id}
+      )
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
+
+      assert at?(view, c, "approved")
+      refute reached?(view, c, "in_production")
+      assert has_element?(view, "#way-#{c.production.name}-unknown")
+      refute has_element?(way(c), "#way-#{c.production.name}-unknown")
+    end
+
     test "goes back to the candidate when its promotion is refused", c do
       promotion = promoted(c, build_conn())
       {:ok, _refused} = Promotions.refuse(Scope.for_person(c.owner), promotion.id, "Not yet.")

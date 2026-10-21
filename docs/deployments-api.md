@@ -73,10 +73,13 @@ gave.
   production. It says which run deployed the image, not what it was built from, and nothing
   is decided on it.
 - A deployment's `promotion` is the promotion that brought it to production
-  ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)), or null. A deployment in `before` names in `next` the deployment
-  decided next in the environment, when it is among those listed, else null: its `id`, `state` and
-  `at`, and what it `changed` against this one, `image`, `manifest` and `secrets`, with the
-  `secrets` whose version changed, as setting a secret's value rolls them ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)). An empty
+  ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)), or null; in production, a rotation of its secrets names the
+  promotion of its image and manifest. A deployment in `before` names in `next` the deployment
+  decided next in the environment, or for a `superseded` one the deployment that took its place,
+  the first after it that neither failed nor was withdrawn; null for the newest listed. It gives
+  its `id`, `state` and `at`, and what it `changed` against this one, `image`, `manifest` and
+  `secrets`, with the `secrets` whose version changed, named only to a caller who may list the
+  environment's secrets and empty for anyone else, as setting a secret's value rolls them ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)). An empty
   `changed` is the same image, manifest and secrets deployed again. `in_force`'s is null.
 - A refusal's `id` is its row in the audit record, `digest` the manifest's, and `why` the sentence
   the page says.

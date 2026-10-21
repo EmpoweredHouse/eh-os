@@ -1737,8 +1737,10 @@ defmodule Ehos.Deployments do
 
   @typedoc """
   The deployment decided next in the same environment, and what it changed against the one before
-  it (#802): its image, its manifest, or the versions of its secrets, by name (D-99), a rotation's
-  only change. Empty when it changed none of them, as a deployment of the same again.
+  it (#802): its image, its manifest, or the versions of its secrets (D-99), a rotation's only
+  change, by name to someone who may list them and with none to anyone else. Empty when it changed
+  none of them, as a deployment of the same again. A deployment superseded names the one that took
+  its place: the first after it that neither failed nor was withdrawn.
   """
   @type next :: %{
           id: Ecto.UUID.t(),
@@ -1770,7 +1772,9 @@ defmodule Ehos.Deployments do
     limit = Keyword.get(opts, :limit, @history_limit)
 
     if reads_history?(scope, at) do
-      {:ok, read_history(application, environment, limit)}
+      # #802: the names of the secrets a deployment changed, to someone who may list them.
+      names? = Secrets.listable?(scope, application, environment)
+      {:ok, read_history(application, environment, limit, names?)}
     else
       {:error, :forbidden}
     end
@@ -1852,7 +1856,7 @@ defmodule Ehos.Deployments do
         Keyword.merge([capability: @deploy, details: given], entry)
       )
 
-  defp read_history(application, environment, limit) do
+  defp read_history(application, environment, limit, names?) do
     ours = from d in Deployment, where: d.application_id == ^application.id
 
     ours =
@@ -1876,7 +1880,8 @@ defmodule Ehos.Deployments do
           preload: :promotion
       )
 
-    nexts = nexts([in_force | deployments])
+    nexts = nexts([in_force | deployments], names?)
+    in_force = in_force && promoted(in_force, environment)
 
     refused = refused(application, environment, limit)
 
@@ -1904,27 +1909,80 @@ defmodule Ehos.Deployments do
   defp listed_id(%{deployment: %Deployment{id: id}}), do: id
   defp listed_id(%{id: id}), do: id
 
-  # #802: each deployment read, by id, to the one decided next among those read, in EHOS's order:
-  # by the moment each was decided, then by id. The newest read has none.
-  defp nexts(deployments) do
-    deployments
-    |> Enum.reject(&is_nil/1)
-    |> Enum.sort_by(&{DateTime.to_unix(&1.inserted_at, :microsecond), &1.id})
-    |> Enum.chunk_every(2, 1, :discard)
-    |> Map.new(fn [older, newer] ->
-      {older.id,
-       %{id: newer.id, at: newer.inserted_at, state: newer.state, changes: changes(older, newer)}}
+  # #802: each deployment read, by id, to the one after it among those read, in EHOS's order: by
+  # the moment each was decided, then by id. One superseded names the first after it that did not
+  # fail and was not withdrawn, which took its place; any other, the one decided next. The newest
+  # read has none.
+  defp nexts(deployments, names?) do
+    sorted =
+      deployments
+      |> Enum.reject(&is_nil/1)
+      |> Enum.sort_by(&{DateTime.to_unix(&1.inserted_at, :microsecond), &1.id})
+
+    sorted
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {older, index} ->
+      later = Enum.drop(sorted, index + 1)
+
+      case next_of(older, later) do
+        nil ->
+          []
+
+        newer ->
+          [
+            {older.id,
+             %{
+               id: newer.id,
+               at: newer.inserted_at,
+               state: newer.state,
+               changes: changes(older, newer, names?)
+             }}
+          ]
+      end
     end)
+    |> Map.new()
   end
 
-  defp changes(older, newer) do
-    secrets = changed_secrets(older.spec, newer.spec)
+  defp next_of(%Deployment{state: :superseded}, later),
+    do: Enum.find(later, &(&1.state not in [:failed, :withdrawn])) || List.first(later)
+
+  defp next_of(_older, later), do: List.first(later)
+
+  # D-105, #802: a rotation of production's secrets keeps the promoted image and manifest, and no
+  # promotion names the deployment it made: the approved promotion of that version brought it.
+  defp promoted(%Deployment{promotion: nil} = deployment, %Environment{type: :production}) do
+    promotion =
+      Repo.one(
+        from p in Ehos.Promotions.Promotion,
+          where:
+            p.application_id == ^deployment.application_id and
+              p.environment_id == ^deployment.environment_id and p.state == :approved and
+              p.image_digest == ^deployment.image_digest and
+              p.manifest_digest == ^deployment.manifest_digest,
+          order_by: [desc: p.inserted_at, desc: p.id],
+          limit: 1
+      )
+
+    %{deployment | promotion: promotion}
+  end
+
+  defp promoted(deployment, _environment), do: deployment
+
+  # The secrets by name to someone who may list them (`Secrets.listable?/3`); to anyone else, that
+  # secrets changed and not which.
+  defp changes(older, newer, names?) do
+    secrets =
+      case changed_secrets(older.spec, newer.spec) do
+        [] -> false
+        names when names? -> {:secrets, names}
+        _names -> {:secrets, []}
+      end
 
     Enum.reject(
       [
         older.image_digest != newer.image_digest && :image,
         older.manifest_digest != newer.manifest_digest && :manifest,
-        secrets != [] && {:secrets, secrets}
+        secrets
       ],
       &(&1 == false)
     )

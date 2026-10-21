@@ -16,7 +16,8 @@ GitHub (`docs/releases.md`).
   environment, with the step its newest version is at and who moves it on. Each row of an
   environment's "Before" names the deployment that came next and what it changed (the image, the
   manifest, or only the versions of secrets), and a production deployment links the promotion
-  that brought it; `GET …/deployments` gives the same as `next` and `promotion` (#802).
+  that brought it. `GET …/deployments` gives the same as `next` and `promotion`, and
+  `GET /api/v1/applications/:name/promotions` the step as `way` (#802).
 - A deployment shows where it came from beside its digest (D-129), in the console (candidates, a
   promotion's review, "In force", "Before") and as `source` in the API: for a pipeline's, the GitHub
   run its credential was exchanged for, with the repository, the pull request or branch, the commit

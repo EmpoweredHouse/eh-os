@@ -114,6 +114,14 @@ defmodule EhosWeb.PromotionsLive do
               <% end %>
             </ol>
             <p
+              :if={not @overview.way[environment.id].known}
+              id={"way-#{environment.name}-unknown"}
+              class="text-sm text-fg-tertiary"
+            >
+              Whether {environment.name} runs a promoted version, and whether an approved one is
+              starting there, is shown to someone who may deploy, register or approve there.
+            </p>
+            <p
               :if={@overview.way[environment.id].at == :none}
               id={"way-#{environment.name}-none"}
               class="text-sm text-fg-tertiary"
@@ -921,7 +929,6 @@ defmodule EhosWeb.PromotionsLive do
 
   defp dropped(socket, _shown), do: socket
 
-  # The promotion of the candidate waiting there, which its row links instead of a new request.
   # #802: the way to production, in order (`Ehos.Promotions.way/0`).
   @steps [:deployed, :candidate, :requested, :approved, :in_production]
 
@@ -929,8 +936,8 @@ defmodule EhosWeb.PromotionsLive do
 
   # A step before the one marked is done; production is reached while it runs a promoted version,
   # whatever newer one is on its way.
-  defp reached?(%{at: :none}, _step), do: false
   defp reached?(%{in_production: true}, :in_production), do: true
+  defp reached?(%{at: :none}, _step), do: false
 
   defp reached?(%{at: at}, step),
     do: Enum.find_index(@steps, &(&1 == step)) <= Enum.find_index(@steps, &(&1 == at))
@@ -965,6 +972,7 @@ defmodule EhosWeb.PromotionsLive do
       "#{environment.name} runs the candidate's own image and manifest once its deployment " <>
         "there is active."
 
+  # The promotion of the candidate waiting there, which its row links instead of a new request.
   defp waiting_for(overview, candidate_id, environment_id) do
     Enum.find(
       overview.waiting,

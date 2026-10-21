@@ -159,6 +159,46 @@ defmodule Ehos.DeploymentHistoryTest do
                Deployments.history(c.admin, ledger(), c.target, limit: 1)
     end
 
+    test "name for one superseded the deployment that took its place, past one that failed", c do
+      cluster_takes_it()
+      {:ok, first} = deploy(c.admin, c.target, v2())
+      ClusterMock |> stub(:apply_deployment, fn _ -> {:error, {:invalid, "spec.image: no"}} end)
+      {:error, {:cluster_refused, failed}} = deploy(c.admin, c.target, v2(), @other_image)
+      cluster_takes_it()
+      {:ok, last} = deploy(c.admin, c.target, v2(), @other_image)
+      Repo.update_all(from(d in Deployment, where: d.id == ^first.id), set: [state: :superseded])
+
+      assert {:ok, %{before: [to_last, to_failed]}} =
+               Deployments.history(c.admin, ledger(), c.target)
+
+      # The failed one was followed by the last; the first was replaced by the last, not by it.
+      assert {to_last.deployment.id, to_last.next.id} == {failed.id, last.id}
+      assert {to_failed.deployment.id, to_failed.next.id} == {first.id, last.id}
+      assert to_failed.next.changes == [:image]
+    end
+
+    @tag evidence: "D-99"
+    test "name the secrets a deployment changed only to someone who may list them", c do
+      cluster_takes_it()
+      {:ok, first} = deploy(c.admin, c.target, v2())
+      {:ok, second} = deploy(c.admin, c.target, v2())
+
+      for {deployment, version} <- [{first, 1}, {second, 2}] do
+        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id),
+          set: [spec: %{"secrets" => [%{"name" => "api-key", "version" => version}]}]
+        )
+      end
+
+      registrar = person_fixture()
+      bind_role(registrar, "ehos.registrar", {:application, ledger().id})
+
+      assert {:ok, %{before: [%{next: %{changes: [{:secrets, ["api-key"]}]}}]}} =
+               Deployments.history(c.admin, ledger(), c.target)
+
+      assert {:ok, %{before: [%{next: %{changes: [{:secrets, []}]}}]}} =
+               Deployments.history(Scope.for_person(registrar), ledger(), c.target)
+    end
+
     test "order a deployment and a refusal by the database's clock, which records both" do
       # The application's clock can run milliseconds apart from the database's. A refusal's time
       # is the database's (Ehos.Audit.Event), so a deployment's is too: the application never sets
