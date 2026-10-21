@@ -96,14 +96,12 @@ defmodule Ehos.SignIn.Token do
   def token(params) when is_map(params) do
     cond do
       # D-112: a person's credential, presented by their application's workload, which proves
-      # itself as at its sign-in, and is counted as its client credentials grant is.
+      # itself as at its sign-in; counted against the person it names, or the client (#777).
       params["grant_type"] == Exchange.grant_type() and
           params["subject_token_type"] == PersonExchange.subject_token_type() ->
         with :ok <- served(),
-             {:ok, client} <- authenticate(params),
-             :ok <- PersonExchange.eligible(client),
-             :ok <- within_rate(client) do
-          PersonExchange.exchange(client, params)
+             {:ok, client} <- authenticate(params) do
+          PersonExchange.exchange(client, params, &within_rate/1)
         end
 
       # D-110: GitHub's token is the proof; no client authenticates.
@@ -120,12 +118,15 @@ defmodule Ehos.SignIn.Token do
 
   # D-81: at most this many client credentials requests a minute from one client, counted once it
   # has proved its key, so nobody else can spend a client's allowance by naming it. The sign-in
-  # grants, which every person signed in renews, are not counted. The application's environment,
+  # grants, which every person signed in renews, are not counted. A person's exchange is counted
+  # in a bucket `PersonExchange` names (#777). The application's environment,
   # `:ehos, :rate_limits, :token`, may set another, as for the people API.
   @token_limit 60
   @token_window_ms 60_000
 
-  defp within_rate(client) do
+  defp within_rate(%Client{client_id: client_id}), do: within_rate("token:#{client_id}")
+
+  defp within_rate(bucket) when is_binary(bucket) do
     %{limit: limit, window_ms: window_ms} =
       Map.merge(
         %{limit: @token_limit, window_ms: @token_window_ms},
@@ -136,7 +137,7 @@ defmodule Ehos.SignIn.Token do
         |> Map.new()
       )
 
-    case Ehos.RateLimit.hit("token:#{client.client_id}", window_ms, limit) do
+    case Ehos.RateLimit.hit(bucket, window_ms, limit) do
       {:allow, _count} -> :ok
       {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
     end

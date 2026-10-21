@@ -115,6 +115,8 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
 
   defp workload(context), do: Workloads.ensure!(context.application.id, context.production.id)
 
+  defp workload_of(context), do: {context.application.id, context.production.id}
+
   describe "the exchange" do
     test "issues a credential for EHOS naming the person and the workload, for a minute at most",
          context do
@@ -245,6 +247,61 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       terminal = Map.put(unauthenticated, "client_id", Client.terminal_id())
       assert %{"error" => "unauthorized_client"} = terminal |> token() |> json_response(400)
       assert rows(:refused) == []
+    end
+  end
+
+  describe "the token endpoint's limit" do
+    # #777: the endpoint's allowance, 60 a minute unless the environment sets another.
+    @limit 60
+
+    test "one person's exchanges spend their own allowance, not their client's", context do
+      clara = subject_token(context, context.clara)
+
+      # Clara's roles carry no grant rule: every exchange of hers is refused, and counted.
+      for _request <- 1..@limit do
+        assert %{"error" => "invalid_grant"} =
+                 context |> exchange_params(clara) |> token() |> json_response(400)
+      end
+
+      assert %{"error" => "slow_down"} =
+               context |> exchange_params(clara) |> token() |> json_response(429)
+
+      # Refused by the limit before anything is checked: no row.
+      assert length(rows(:refused)) == @limit
+
+      # Another person through the same client still exchanges.
+      grace = subject_token(context, context.grace)
+      assert context |> exchange_params(grace) |> token() |> json_response(200)
+
+      # And the client still takes its own credential to read the people.
+      client = %{
+        context.client
+        | grant_types: ["client_credentials"],
+          workload: workload_of(context)
+      }
+
+      stub(ClientsMock, :fetch, fn id when id == context.own -> {:ok, client} end)
+
+      assert context
+             |> client_auth()
+             |> Map.put("grant_type", "client_credentials")
+             |> token()
+             |> json_response(200)
+    end
+
+    test "a subject token that names no person EHOS trusts is counted against the client",
+         context do
+      for _request <- 1..@limit do
+        assert %{"error" => "invalid_grant"} =
+                 context |> exchange_params("not-a-credential") |> token() |> json_response(400)
+      end
+
+      assert %{"error" => "slow_down"} =
+               context |> exchange_params("not-a-credential") |> token() |> json_response(429)
+
+      # A person's exchange is not counted there.
+      grace = subject_token(context, context.grace)
+      assert context |> exchange_params(grace) |> token() |> json_response(200)
     end
   end
 

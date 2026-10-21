@@ -19,6 +19,13 @@ defmodule Ehos.SignIn.PersonExchange do
   a minute at most and never past the subject token, and is admitted by EHOS's API only on the
   routes that grant a role under a rule (`EhosWeb.Plugs.APIAuth`).
 
+  An exchange is counted once its client is authenticated, before anything else is checked
+  (#777): one whose subject token verifies as in the first condition against the person it names,
+  `token:exchange:<client_id>:<person>`, apart from every other person's and from the client's own
+  requests; any other against the client, `token:<client_id>`, as its client credentials grant is.
+  Only a workload holding the client's key can send a subject token that does not verify, so it
+  spends only its own client's allowance.
+
   Every exchange whose subject token has been checked is a `credential.exchange` row in the
   application's and environment's scope: the person's, naming the workload, once the token names
   one; the workload's otherwise. A request malformed before that is answered and not recorded.
@@ -47,31 +54,45 @@ defmodule Ehos.SignIn.PersonExchange do
   def subject_token_type, do: @access_token
 
   @doc """
-  Whether `client` may ask for a person's exchange at all: a workload's client with an application
-  of its own. Asked before the client's requests are counted, so a client that may not exchange
-  is told so, never `slow_down`.
-  """
-  @spec eligible(Client.t()) :: :ok | Ehos.SignIn.Token.response()
-  def eligible(%Client{kind: :terminal}),
-    do: {:error, 400, "unauthorized_client", "the terminal exchanges no credential"}
-
-  def eligible(%Client{own: own}) when is_binary(own), do: :ok
-
-  def eligible(%Client{}),
-    do: {:error, 400, "unauthorized_client", "this client is no application's"}
-
-  @doc """
   Serves a person's exchange for the authenticated `client`, its form's parameters as `params`, as
-  `Ehos.SignIn.Token` answers: the body, or the status and OAuth error.
+  `Ehos.SignIn.Token` answers: the body, or the status and OAuth error. `within_rate` counts the
+  request in the bucket it is given, or answers `slow_down`.
+
+  A client that may not exchange at all, the terminal or one with no application of its own, is
+  told so before it is counted, never `slow_down`.
   """
-  @spec exchange(Client.t(), map()) :: Ehos.SignIn.Token.response()
-  def exchange(%Client{} = client, params) do
+  @spec exchange(Client.t(), map(), (String.t() -> :ok | Ehos.SignIn.Token.response())) ::
+          Ehos.SignIn.Token.response()
+  def exchange(%Client{} = client, params, within_rate) do
     with :ok <- eligible(client),
+         verified = verified(params["subject_token"], client),
+         :ok <- within_rate.(bucket(client, verified)),
          :ok <- request(params),
          {:ok, target} <- target(client.own) do
-      decided(client, target, params["subject_token"])
+      decided(client, target, verified)
     end
   end
+
+  defp eligible(%Client{kind: :terminal}),
+    do: {:error, 400, "unauthorized_client", "the terminal exchanges no credential"}
+
+  defp eligible(%Client{own: own}) when is_binary(own), do: :ok
+
+  defp eligible(%Client{}),
+    do: {:error, 400, "unauthorized_client", "this client is no application's"}
+
+  # The subject token, verified once for the client's own audience: what it is counted by, and what
+  # is checked after.
+  defp verified(token, client) when is_binary(token), do: Credentials.verify(token, client.own)
+  defp verified(_token, _client), do: {:error, :malformed}
+
+  # #777: the person a credential this client's sign-in got names, or, naming none EHOS can trust,
+  # the client.
+  defp bucket(%Client{client_id: client_id}, {:ok, %{"client_id" => client_id, "sub" => sub}})
+       when is_binary(sub),
+       do: "token:exchange:#{client_id}:#{sub}"
+
+  defp bucket(%Client{client_id: client_id}, _unverified), do: "token:#{client_id}"
 
   ## The request
 
@@ -113,7 +134,7 @@ defmodule Ehos.SignIn.PersonExchange do
 
   ## The decision
 
-  defp decided(client, {application, environment} = target, token) do
+  defp decided(client, {application, environment} = target, verified) do
     # Made by its deployment's decision; one deployed before D-81's step 6 is made here, once.
     {:ok, workload} =
       Repo.transact(fn -> {:ok, Workloads.ensure!(application.id, environment.id)} end)
@@ -123,7 +144,7 @@ defmodule Ehos.SignIn.PersonExchange do
       details: %{"client_id" => client.client_id}
     ]
 
-    with {:ok, claims} <- subject(token, client, workload, entry),
+    with {:ok, claims} <- subject(verified, client, workload, entry),
          {:ok, person} <- named_person(claims, workload, entry) do
       issue(person, workload, client, target, claims, entry)
     end
@@ -131,8 +152,8 @@ defmodule Ehos.SignIn.PersonExchange do
 
   # The credential its client's sign-in got for the person: EHOS's, for the client's own audience,
   # naming the client. Anything else is the workload's refusal, as it names no person EHOS checked.
-  defp subject(token, client, workload, entry) do
-    case Credentials.verify(token, client.own) do
+  defp subject(verified, client, workload, entry) do
+    case verified do
       {:ok, %{"client_id" => client_id} = claims} when client_id == client.client_id ->
         {:ok, claims}
 

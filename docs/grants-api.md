@@ -47,8 +47,17 @@ The third and fourth are decided under the lock role bindings change under
 ([D-47](adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). Every refusal of the
 token or the person answers 400 `invalid_grant` with no detail. A request that is not such an
 exchange answers `invalid_client`, `unauthorized_client`, `invalid_request`, `invalid_scope` or
-`invalid_target`, and at most 60 requests a minute from one client are taken, as for its client
-credentials grant, then 429 `slow_down`.
+`invalid_target`.
+
+**What is counted.** An exchange is counted once its client has authenticated, before anything
+else is checked, and past the limit answers 429 `slow_down` and is not recorded:
+
+- one whose subject token verifies as in the second check, against the person it names: at most 60
+  a minute for each person through each client, apart from every other person's and from the
+  client's own requests, so one person asking again and again spends only their own allowance;
+- any other, against the client: at most 60 requests a minute, shared with its client credentials
+  grant. Only the workload holding the client's key can send a subject token that does not verify,
+  so it spends only its own client's allowance.
 
 The same person's credential may be exchanged again while it lives, each exchange recorded: the
 workload asks once for each grant the person makes.
