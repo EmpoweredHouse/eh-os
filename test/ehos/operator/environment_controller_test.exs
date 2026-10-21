@@ -553,8 +553,22 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "is let go once its namespace is gone, keeping anyone else's finalizers" do
+      # D-117: what was left in ehos-addresses goes first, found by the environment's name alone,
+      # since its namespace, whose uid names them, is gone.
+      left = %{
+        "app.kubernetes.io/managed-by" => "ehos-operator",
+        "ehos.empowered.house/environment" => "production"
+      }
+
       KubeMock
       |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
+      |> expect(:list, fn _conn, _api, "Ingress", "ehos-addresses", ^left ->
+        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
+      end)
+      |> expect(:delete, fn _conn, _api, "Ingress", "ehos-addresses", "ehos-address-left" ->
+        :ok
+      end)
+      |> expect(:list, fn _conn, _api, "Service", "ehos-addresses", ^left -> {:ok, []} end)
       |> expect(:put_finalizers, fn _conn, _object, finalizers ->
         assert finalizers == ["example.com/other"]
         :ok
@@ -587,6 +601,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       |> expect(:list, 2, fn _conn, _api, _kind, "ehos-addresses", _labels -> {:ok, []} end)
       |> expect(:delete, fn _conn, _api, _kind, _ns, _name -> {:error, {:forbidden, "no"}} end)
       |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
+      |> expect(:list, 2, fn _conn, _api, _kind, "ehos-addresses", _labels -> {:ok, []} end)
       |> expect(:put_finalizers, fn _conn, _object, [] -> {:error, :conflict} end)
 
       deleted = environment(2, finalizers: [@finalizer], deleting: true)

@@ -100,9 +100,14 @@ defmodule Ehos.Cluster.AddressesAccessTest do
              "#{account} wrote a #{manifest["kind"]} in #{namespace}: #{inspect(result)}"
     end
 
-    # cert-manager may create Services and Ingresses anywhere, for ACME, so it is the policy here.
-    assert create_as(@cert_manager, @addresses, service(), dir) == {:denied, @writers}
-    assert create_as(@cert_manager, @addresses, ingress(), dir) == {:denied, @writers}
+    # Each may write these anywhere (cert-manager's ACME solvers, CloudNativePG's instances), so
+    # here it is the policy that refuses.
+    for namespace <- [@addresses, @ingress] do
+      assert create_as(@cert_manager, namespace, service(), dir) == {:denied, @writers}
+      assert create_as(@cert_manager, namespace, ingress(), dir) == {:denied, @writers}
+      assert create_as(@cloudnative_pg, namespace, service(), dir) == {:denied, @writers}
+      assert create_as(@cloudnative_pg, namespace, role_binding(), dir) == {:denied, @writers}
+    end
   end
 
   test "cert-manager issues an address's certificate there, for the environment its label names",

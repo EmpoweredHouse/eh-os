@@ -264,8 +264,10 @@ defmodule Ehos.Operator.EnvironmentController do
     namespace = Environment.namespace_name(name)
 
     case Kube.impl().get(conn, "v1", "Namespace", nil, namespace) do
+      # Deleted without it, its addresses are still found by its name: none of another environment
+      # of that name can be there yet, while this one is being let go.
       {:error, :not_found} ->
-        release(axn)
+        with :ok <- addresses_removed(axn, name, nil), do: release(axn)
 
       {:ok, existing} ->
         cond do
@@ -328,11 +330,18 @@ defmodule Ehos.Operator.EnvironmentController do
   defp addresses_removed(axn, name, namespace) do
     {managed_by, operator} = Environment.managed_by()
 
-    labels = %{
-      managed_by => operator,
-      Environment.environment_label() => name,
-      Workload.namespace_uid_label() => namespace["metadata"]["uid"]
-    }
+    labels =
+      case namespace do
+        nil ->
+          %{managed_by => operator, Environment.environment_label() => name}
+
+        _ ->
+          %{
+            managed_by => operator,
+            Environment.environment_label() => name,
+            Workload.namespace_uid_label() => namespace["metadata"]["uid"]
+          }
+      end
 
     [{"networking.k8s.io/v1", "Ingress"}, {"v1", "Service"}]
     |> Enum.reduce_while(:ok, fn {api_version, kind}, :ok ->
@@ -353,8 +362,11 @@ defmodule Ehos.Operator.EnvironmentController do
   defp removed_all(conn, api_version, kind, labels) do
     namespace = Workload.addresses_namespace()
 
-    with {:ok, objects} <- Kube.impl().list(conn, api_version, kind, namespace, labels),
-         do: each_removed(conn, api_version, kind, namespace, objects)
+    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+      {:ok, objects} -> each_removed(conn, api_version, kind, namespace, objects)
+      {:error, :not_found} -> :ok
+      error -> error
+    end
   end
 
   defp each_removed(conn, api_version, kind, namespace, objects) do

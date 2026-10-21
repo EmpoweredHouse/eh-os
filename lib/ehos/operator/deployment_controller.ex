@@ -115,8 +115,15 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
            {:ok, applied, source} <- source_workload(axn, workload, source),
-           {:ok, client_key} <- applied_workload(axn, applied, settings, source, namespace_uid) do
-        {:ok, axn |> observed(applied, source) |> client_key(client_key)}
+           {:ok, client_key, move} <-
+             applied_workload(axn, applied, settings, source, namespace_uid) do
+        axn = axn |> observed(applied, source) |> client_key(client_key)
+
+        # D-117, #828: after the rollout is observed, so a move that waits holds nothing back.
+        case move.() do
+          :ok -> {:ok, axn}
+          {:error, reason, message} -> {:error, axn, reason, message}
+        end
       else
         # Before the data was looked at: neither is ready, for the same reason.
         {:error, reason, message} ->
@@ -285,7 +292,8 @@ defmodule Ehos.Operator.DeploymentController do
   # D-55, D-56: what the workload runs with first, then its addresses, then the workload itself.
   # Names the spec no longer carries go, so a removed entry takes its Service and route with it.
   # D-117: the addresses are in ehos-addresses; one an earlier version made in the environment's
-  # namespace goes once its successor has its certificate (`moved/5`, #828).
+  # namespace goes once its successor has its certificate: the move it returns, which the caller
+  # runs once the rollout is observed (`moved/4`, #828).
   defp workload(conn, resource, workload, settings, source, namespace_uid) do
     services = Workload.services(workload)
     addresses = Workload.addresses(workload, settings, namespace_uid)
@@ -311,8 +319,8 @@ defmodule Ehos.Operator.DeploymentController do
            ),
          :ok <- stale(conn, workload, "v1", "Service", found_services, object_names(services)),
          :ok <- stale_addresses(conn, workload, found_addresses, address_names),
+         # An address's name is its host's, which its Service's is: the check covers both.
          :ok <- names_free(workload, "Service", found_services, object_names(services)),
-         :ok <- names_free(workload, "Address", found_addresses, address_names),
          :ok <- secret_key_base(conn, workload),
          :ok <- secrets_written(conn, workload),
          {:ok, client_key} <- sign_in_key(conn, workload),
@@ -329,8 +337,7 @@ defmodule Ehos.Operator.DeploymentController do
              "DeploymentNotApplied"
            ),
          :ok <- secrets_pruned(conn, resource, workload),
-         :ok <- moved(conn, workload, found_ingresses, addresses),
-         do: {:ok, client_key}
+         do: {:ok, client_key, fn -> moved(conn, workload, found_ingresses, addresses) end}
   end
 
   # The Service first, so the route never names one that is not there.

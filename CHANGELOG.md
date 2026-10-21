@@ -21,7 +21,10 @@ GitHub (`docs/releases.md`).
   cert-manager issues no certificate for the addresses, nothing holds them back, so an older
   `ehosctl` leaves them unanswered.
   An Ingress the operator writes carries its class as `kubernetes.io/ingress.class` rather than
-  `spec.ingressClassName`.
+  `spec.ingressClassName`. An installation that brings its own ingress controller must let it
+  follow `ExternalName` Services and read that annotation, or its addresses go unanswered once
+  moved. Certificates for the addresses come from the installation's own authority: an ACME issuer
+  is not supported there.
 
 ### Added
 

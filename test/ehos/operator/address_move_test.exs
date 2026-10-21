@@ -137,8 +137,10 @@ defmodule Ehos.Operator.AddressMoveTest do
   test "keeps the earlier route while its address has no certificate, and says why", %{
     cluster: cluster
   } do
+    result = run(:add)
+
     assert %{"status" => "False", "reason" => "AddressNotMoved", "message" => message} =
-             ready(run(:add))
+             ready(result)
 
     assert message ==
              "ledger.production.ehos.localhost is served from its environment's namespace " <>
@@ -149,8 +151,9 @@ defmodule Ehos.Operator.AddressMoveTest do
     assert fetch(cluster, "Ingress", "ehos-addresses", address)
     assert fetch(cluster, "Ingress", "ehos-env-production", "ledger")
     assert fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-ledger")
-    # Everything else is applied, the workload among it.
+    # Everything else is applied, the workload among it, and its rollout is observed (D-65).
     assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    assert Enum.find(status(result)["conditions"], &(&1["type"] == "Available"))
   end
 
   # On an installation whose installer's CA does not yet issue in ehos-addresses.
