@@ -105,7 +105,8 @@ defmodule Ehos.Grants do
              :ok <- mail_sent(),
              {:ok, person, how} <- person_for(email, workload),
              {:ok, person} <- named(person, how, params["name"]),
-             {:ok, binding, bound} <- bound(person, role, application, environment, granter),
+             {:ok, binding, bound} <-
+               bound(person, role, {application, environment}, {granter, rule, workload}),
              {:ok, person, token} <- link(person, workload) do
           {:ok, {person, binding, bound, token},
            subject_id: person.id,
@@ -265,7 +266,7 @@ defmodule Ehos.Grants do
 
   defp named(person, _how, _name), do: {:ok, person}
 
-  defp bound(person, role, application, environment, granter) do
+  defp bound(person, role, {application, environment}, {granter, rule, workload}) do
     case binding(person.id, role, application, environment) do
       %RoleBinding{} = binding ->
         {:ok, binding, :before}
@@ -276,7 +277,9 @@ defmodule Ehos.Grants do
           role: role,
           application_id: application.id,
           environment_id: environment.id,
-          granted_by_id: granter.id
+          granted_by_id: granter.id,
+          granted_under: rule,
+          granted_through_id: workload.id
         }
         |> Ecto.Changeset.change()
         # As `Ehos.RoleBindings` matches it: PostgreSQL cut the index's name to 63 characters.

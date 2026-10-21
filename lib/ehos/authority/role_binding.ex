@@ -6,7 +6,9 @@ defmodule Ehos.Authority.RoleBinding do
   in one environment; the database refuses anything else (P-6).
 
   `granted_by_id` is the principal who made the binding, or nil when the release command made it
-  (D-37).
+  (D-37). A binding a person made through their application (`Ehos.Grants`, D-112) also keeps
+  `granted_under`, the role of theirs whose rule named it, and `granted_through_id`, the
+  application's workload it came through, nil once that workload is removed.
 
   `sign_in_links_ended` is not stored: `Ehos.RoleBindings.bind/4` sets it on the binding it returns
   to the number of sign-in links the binding ended, of someone who had not joined (D-47).
@@ -17,6 +19,7 @@ defmodule Ehos.Authority.RoleBinding do
   alias Ehos.Accounts.Principal
   alias Ehos.Applications.Application
   alias Ehos.Environments.Environment
+  alias Ehos.Workloads.Workload
 
   @type t :: %__MODULE__{}
 
@@ -28,6 +31,8 @@ defmodule Ehos.Authority.RoleBinding do
     belongs_to :application, Application
     belongs_to :environment, Environment
     belongs_to :granted_by, Principal
+    field :granted_under, :string
+    belongs_to :granted_through, Workload
     field :sign_in_links_ended, :integer, virtual: true, default: 0
 
     timestamps(type: :utc_datetime, updated_at: false)
