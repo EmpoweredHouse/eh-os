@@ -19,8 +19,9 @@ GitHub (`docs/releases.md`).
   answer. The operator renames the middleware in every address on its next pass; until then the
   middleware is also kept where it was, so no address loses its route on the way.
 - Traefik reaches, in EHOS's namespace, only the console's two listeners, not EHOS's database,
-  OpenBao or the log store; and only Traefik reaches those listeners, so no other pod can name a
-  client of its choosing in the PROXY protocol header the governance plane believes (#846, #778).
+  OpenBao or the log store; and of the cluster's pods only Traefik reaches those listeners, so no
+  other pod can name a client of its choosing in the PROXY protocol header the governance plane
+  believes (#846, #778).
 
 ### Fixed
 
