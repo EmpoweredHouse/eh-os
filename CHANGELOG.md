@@ -33,6 +33,12 @@ GitHub (`docs/releases.md`).
   (`mail_required`) and a disabled person, and record `role_binding.grant` and
   `role_binding.revoke` with the person, the workload and the rule. The sign-in link goes only by
   mail, naming the person who granted (#744).
+- A role binding made by a grant keeps the rule it was made under and the workload it came
+  through, and says so where bindings are listed (D-112, #798): the bindings page and a person's
+  own roles show "granted by <person> through <application>, under the rule of <role>", and
+  `GET /api/v1/role-bindings` answers `granted_by` for every binding and `rule` and `through` for
+  one a grant made; `GET /api/v1/me/roles` answers a role's `grant`, who gave it, the rule and
+  the application, and null for one bound in the console.
 - A promotion to production is reviewed and decided on a page of its own,
   `/applications/<name>/promotions/<id>`; the application's promotions page only lists, and asking
   for a promotion opens its page. The address a review had before, `?promotion=<id>`, leads there

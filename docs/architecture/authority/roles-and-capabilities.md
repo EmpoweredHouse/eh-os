@@ -99,7 +99,10 @@ presented by the application's workload ([credentials](credentials-and-keys.md))
 decides and the application alone grants nothing; only roles the rule names, of that application,
 in that environment, and the same rule takes them away again. The person granted is invited by
 mail only, since a sign-in link must never pass through the application, and an installation that
-sends no mail refuses the grant. Scope values on such a grant wait for D-40.
+sends no mail refuses the grant. A binding made this way keeps the rule and the application it
+came through, and is shown so wherever bindings are listed; it is never made from the terminal,
+which only shows it ([#798](https://github.com/EmpoweredHouse/eh-os/issues/798)). Scope values on
+such a grant wait for D-40.
 
 Approving a promotion is separate from deploying it: by default the person who deployed the
 candidate, or who asked for the promotion, cannot approve it, and an agent never does

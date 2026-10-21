@@ -49,7 +49,8 @@ A listed binding is:
 ```json
 {"id": "…", "role": "ledger.clerk",
  "held_by": {"id": "…", "kind": "person", "name": "ada@example.com"},
- "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false}
+ "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false,
+ "granted_by": "grace@example.com", "rule": null, "through": null}
 ```
 
 - `held_by.kind` is `person` or `agent`; an agent's `name` says whose agent it is.
@@ -58,6 +59,12 @@ A listed binding is:
 - `gone`: the version in force no longer has the role, so the binding grants nothing.
 - `beyond_owner`: an agent's role grants something its owner does not hold there, which the agent
   then does not hold either.
+- `granted_by`: the email of the person who made the binding, an agent's name as `held_by` gives
+  one, or null for a binding EHOS's release command made.
+- `rule` and `through`: for a binding a person made through their application under their role's
+  rule ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md),
+  [grants-api.md](grants-api.md)), the role of theirs whose `may_grant` named it and that
+  application's name. Both are null for a binding made here or in the console.
 
 A principal is a person who is not disabled, `{"id", "kind": "person", "email"}`, or an agent
 whose owner is not disabled, `{"id", "kind": "agent", "name", "owner"}` with its owner's email:
