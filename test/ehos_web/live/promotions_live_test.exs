@@ -973,6 +973,9 @@ defmodule EhosWeb.PromotionsLiveTest do
       c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
 
     assert has_element?(view, "#no-candidates")
+    # #760: each section says what it lists, whether or not it lists anything.
+    assert has_element?(view, "#candidates-explained", "active in its ephemeral environments")
+    assert has_element?(view, "#promotions-explained", "newest first")
   end
 
   # #758: what refusing and withdrawing leave says whether the candidate still runs.

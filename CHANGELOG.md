@@ -9,6 +9,11 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- The candidates and the promotions on an application's promotions page each say in a sentence
+  what they list, as every other section of the console does (#760).
+
 ### Fixed
 
 - An application's promotions page follows its deployments and the decisions on its promotions

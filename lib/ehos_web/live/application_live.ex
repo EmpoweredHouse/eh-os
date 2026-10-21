@@ -533,11 +533,10 @@ defmodule EhosWeb.ApplicationLive do
   # D-70: an agreement is given only to a workload that asks, and listed until it is withdrawn.
   defp sign_in_requests(assigns) do
     ~H"""
-    <section id="sign-in-requests" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Sign-in</h2>
-      <p class="text-sm">
+    <.section id="sign-in-requests" title="Sign-in">
+      <:description>
         The pages of these applications ask for credentials for {@application.name} in {@environment.name}. Their pages get one only once someone who may deploy {@application.name} here agrees, and act there with the roles of whoever signs in.
-      </p>
+      </:description>
 
       <.table id="sign-in-clients" rows={@requests} row_id={&"sign-in-client-#{&1.client}"}>
         <:col :let={request} label="Pages of">
@@ -575,7 +574,7 @@ defmodule EhosWeb.ApplicationLive do
           </.button>
         </:col>
       </.table>
-    </section>
+    </.section>
     """
   end
 
@@ -587,9 +586,16 @@ defmodule EhosWeb.ApplicationLive do
   # D-99, D-103: what is set, and by whom, never a value; a value is set on a form of its own.
   defp secrets(assigns) do
     ~H"""
-    <section id="secrets" class="space-y-3">
-      <div class="flex items-center justify-between gap-6">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Secrets</h2>
+    <.section id="secrets" title="Secrets">
+      <:description>
+        The credentials {@application.name} gets in {@environment.name}. Nobody reads a value back here, or anywhere: you see that it is set, its version, and who set it when.
+        Setting a new value restarts the deployments in force there that use it without a pinned
+        version{if(@environment.type == :production,
+          do: ", without a promotion, since the image stays the same",
+          else: ""
+        )}. A secret a deployment in force uses cannot be deleted.
+      </:description>
+      <:actions>
         <.button
           :if={@manage?}
           id="new-secret"
@@ -600,15 +606,7 @@ defmodule EhosWeb.ApplicationLive do
         >
           Set a secret
         </.button>
-      </div>
-      <p id="secrets-explained" class="text-sm">
-        The credentials {@application.name} gets in {@environment.name}. Nobody reads a value back here, or anywhere: you see that it is set, its version, and who set it when.
-        Setting a new value restarts the deployments in force there that use it without a pinned
-        version{if(@environment.type == :production,
-          do: ", without a promotion, since the image stays the same",
-          else: ""
-        )}. A secret a deployment in force uses cannot be deleted.
-      </p>
+      </:actions>
 
       <p :if={@secrets == []} id="no-secrets" class="text-sm text-fg-tertiary">
         No secret is set for {@application.name} in {@environment.name}.
@@ -632,7 +630,7 @@ defmodule EhosWeb.ApplicationLive do
           </.button>
         </:col>
       </.table>
-    </section>
+    </.section>
     """
   end
 
@@ -643,11 +641,8 @@ defmodule EhosWeb.ApplicationLive do
   # D-99: the form sends a value once, and is emptied whatever happens.
   defp secret_form(assigns) do
     ~H"""
-    <section id="secret-setting" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
-        Set a secret in {@environment.name}
-      </h2>
-      <p class="text-sm">
+    <.section id="secret-setting" title={"Set a secret in #{@environment.name}"}>
+      <:description>
         A new value is a new version; deployments given the secret unpinned roll to it. Nobody reads it back.
         <.link
           id="back-to-secrets"
@@ -656,13 +651,13 @@ defmodule EhosWeb.ApplicationLive do
         >
           Back to {@environment.name}
         </.link>
-      </p>
+      </:description>
       <.form for={@form} id="secret-form" phx-submit="set_secret">
         <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
         <.button variant="primary" id="set-secret" type="submit">Set</.button>
       </.form>
-    </section>
+    </.section>
     """
   end
 
@@ -673,9 +668,14 @@ defmodule EhosWeb.ApplicationLive do
   # has no value of its own; for whoever manages the application's secrets, never a value.
   defp template_defaults(assigns) do
     ~H"""
-    <section id="template-defaults" class="space-y-3">
-      <div class="flex items-center justify-between gap-6">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Template defaults</h2>
+    <.section id="template-defaults" title="Template defaults">
+      <:description>
+        The secrets {@application.name} gets in an ephemeral environment made from a template, when the environment has no value of its own. Production never gets them.
+        Each template lists the defaults set for it. Setting a new value restarts the deployments in
+        force in those environments that use it without a pinned version; a default a deployment in
+        force uses cannot be deleted.
+      </:description>
+      <:actions>
         <.button
           :if={@defaults != []}
           id="new-default"
@@ -684,13 +684,7 @@ defmodule EhosWeb.ApplicationLive do
         >
           Set a default
         </.button>
-      </div>
-      <p id="template-defaults-explained" class="text-sm">
-        The secrets {@application.name} gets in an ephemeral environment made from a template, when the environment has no value of its own. Production never gets them.
-        Each template lists the defaults set for it. Setting a new value restarts the deployments in
-        force in those environments that use it without a pinned version; a default a deployment in
-        force uses cannot be deleted.
-      </p>
+      </:actions>
 
       <p :if={@defaults == []} id="no-template-defaults" class="text-sm text-fg-tertiary">
         There is no template yet.
@@ -724,7 +718,7 @@ defmodule EhosWeb.ApplicationLive do
           </:col>
         </.table>
       </div>
-    </section>
+    </.section>
     """
   end
 
@@ -735,9 +729,8 @@ defmodule EhosWeb.ApplicationLive do
   # D-98, D-99: as an environment's secret is set, the value sent once and the form emptied.
   defp default_form(assigns) do
     ~H"""
-    <section id="default-setting" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Set a template default</h2>
-      <p class="text-sm">
+    <.section id="default-setting" title="Set a template default">
+      <:description>
         What {@application.name} gets in an ephemeral environment made from the template, when the environment has no value of its own.
         <.link
           id="back-to-defaults"
@@ -746,7 +739,7 @@ defmodule EhosWeb.ApplicationLive do
         >
           Back to the template defaults
         </.link>
-      </p>
+      </:description>
       <.form for={@form} id="default-form" phx-submit="set_default">
         <.input
           field={@form[:template]}
@@ -758,7 +751,7 @@ defmodule EhosWeb.ApplicationLive do
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
         <.button variant="primary" id="set-default" type="submit">Set</.button>
       </.form>
-    </section>
+    </.section>
     """
   end
 
@@ -769,15 +762,14 @@ defmodule EhosWeb.ApplicationLive do
   # D-81: the request and its state; a people manager agrees on the people page, not here.
   defp people_reading(assigns) do
     ~H"""
-    <section id="people-reading" class="space-y-3">
-      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">People</h2>
-      <p id="people-reading-why" class="text-sm">
+    <.section id="people-reading" title="People" explained="people-reading-why">
+      <:description>
         <%= if @request.asks do %>
           {@application.name} asks to read the company's people in {@environment.name}. It reads them only once a people manager agrees, on the people page, and only while its deployment here still asks.
         <% else %>
           {@application.name} no longer asks to read the company's people in {@environment.name}, so it reads none. The agreement holds for a later deployment that asks again, until a people manager withdraws it on the people page.
         <% end %>
-      </p>
+      </:description>
       <p id="people-reading-state" class="text-sm">
         <%= cond do %>
           <% @request.agreement && @request.asks -> %>
@@ -791,7 +783,7 @@ defmodule EhosWeb.ApplicationLive do
           {at(@request.agreement.inserted_at)}{if @request.by, do: " by #{@request.by}"}
         </span>
       </p>
-    </section>
+    </.section>
     """
   end
 

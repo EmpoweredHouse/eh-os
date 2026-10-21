@@ -359,6 +359,42 @@ defmodule EhosWeb.CoreComponents do
   end
 
   @doc """
+  A section of a page: its heading, the sentence under it that says what the section shows, and
+  what it holds (`docs/DESIGN.md`, "A section says what it shows"). The sentence is required, so
+  no section is left without one (#760); its id is `<id>-explained` unless `explained` names
+  another. `:actions` sits beside the heading.
+
+  ## Examples
+
+      <.section id="secrets" title="Secrets">
+        <:description>The secrets ledger gets in staging, by name and version.</:description>
+        <:actions><.button id="new-secret">Set a secret</.button></:actions>
+        <.table id="secrets-list" rows={@secrets}>...</.table>
+      </.section>
+  """
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :explained, :string, default: nil, doc: "the sentence's id, `<id>-explained` by default"
+  attr :rest, :global
+
+  slot :description, required: true
+  slot :actions
+  slot :inner_block
+
+  def section(assigns) do
+    ~H"""
+    <section id={@id} class="space-y-3" {@rest}>
+      <div class={[@actions != [] && "flex items-center justify-between gap-6"]}>
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">{@title}</h2>
+        {render_slot(@actions)}
+      </div>
+      <p id={@explained || "#{@id}-explained"} class="text-sm">{render_slot(@description)}</p>
+      {render_slot(@inner_block)}
+    </section>
+    """
+  end
+
+  @doc """
   Renders a table with generic styling.
 
   `:empty` is what the table says when it has no rows, in place of a row. `loading` shows
