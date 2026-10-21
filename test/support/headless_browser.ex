@@ -27,6 +27,7 @@ defmodule Ehos.HeadlessBrowser do
 
   import ExUnit.Assertions, only: [flunk: 1]
 
+  alias Ehos.ClusterBrowser
   alias Ehos.Dev.Cluster
   alias PlaywrightEx.{Browser, BrowserContext, Frame}
 
@@ -76,43 +77,39 @@ defmodule Ehos.HeadlessBrowser do
   end
 
   @doc """
-  A new page, in a browser context of its own, signed in to the console as `person` through
-  EHOS's log-in page and their password, as a person signs in.
+  A new page, in a browser context of its own, signed in to the console as `person`: through
+  EHOS's log-in page and their password, as a person signs in, over HTTP (`Ehos.ClusterBrowser`),
+  and the browser is given the session's cookies. The page's own form is a LiveView's, whose
+  submission goes to the server and back before the browser posts it, and a headless browser
+  filling it raced that round trip now and then.
   """
   @spec sign_in!(String.t(), %{required(String.t()) => String.t()}) :: page()
   def sign_in!(browser, %{"email" => email, "password" => password}) do
+    host = Cluster.host()
+    {jar, log_in} = ClusterBrowser.navigate(%{}, "https://#{host}/people/log-in")
+
+    {jar, signed_in} =
+      ClusterBrowser.post_form(jar, host, "/people/log-in", [
+        {"_csrf_token", ClusterBrowser.csrf!(log_in, "EHOS's log-in page")},
+        {"person[email]", email},
+        {"person[password]", password}
+      ])
+
+    if signed_in.status != 302 or
+         URI.parse(ClusterBrowser.location(signed_in, host)).path == "/people/log-in",
+       do: flunk("EHOS's log-in page did not sign #{email} in: it answered #{signed_in.status}")
+
     page = page!(browser)
-    visit!(page, "/people/log-in")
-    form = "#login_form_password"
+
+    cookies =
+      for {name, value} <- Map.get(jar, host, %{}),
+          do: %{name: name, value: value, url: "https://#{host}"}
 
     ok!(
-      Frame.fill(page.frame,
-        selector: "#{form} input[name='person[email]']",
-        value: email,
-        timeout: @step_ms
-      ),
-      "the log-in form's email"
+      BrowserContext.add_cookies(page.context, cookies: cookies, timeout: @step_ms),
+      "the cookies"
     )
 
-    ok!(
-      Frame.fill(page.frame,
-        selector: "#{form} input[name='person[password]']",
-        value: password,
-        timeout: @step_ms
-      ),
-      "the log-in form's password"
-    )
-
-    ok!(
-      Frame.click(page.frame,
-        selector: "#{form} button:has-text('Log in only this time')",
-        timeout: @step_ms
-      ),
-      "logging in"
-    )
-
-    # Signed in, the console leaves the log-in page for one with the account's menu.
-    await!(page, "#account", "the console, signed in", :any)
     page
   end
 
@@ -150,12 +147,35 @@ defmodule Ehos.HeadlessBrowser do
   def await!(page, selector, what, state \\ :visible) do
     state = if state == :visible, do: "visible", else: "attached"
 
-    ok!(
-      Frame.wait_for_selector(page.frame, selector: selector, state: state, timeout: @step_ms),
-      what
-    )
+    case Frame.wait_for_selector(page.frame,
+           selector: selector,
+           state: state,
+           strict: false,
+           timeout: @step_ms
+         ) do
+      {:ok, _found} -> :ok
+      {:error, error} -> flunk("The browser failed at #{what}, #{where(page)}: #{message(error)}")
+    end
+  end
 
-    :ok
+  # Where the page is, and what it says, for a failure: its path, its title and its first
+  # heading and flash, never a form's values.
+  defp where(page) do
+    case Frame.evaluate(page.frame,
+           expression: """
+           [location.pathname, document.title,
+            (document.querySelector("h1") || {}).textContent,
+            (document.querySelector("#flash-group, [role=alert]") || {}).textContent]
+             .map((t) => (t || "").trim().replace(/\\s+/g, " ").slice(0, 160))
+           """,
+           timeout: 5_000
+         ) do
+      {:ok, [path, title, heading, flash]} ->
+        "on #{path} (#{inspect(title)}, heading #{inspect(heading)}, flash #{inspect(flash)})"
+
+      _other ->
+        "where the page could not say"
+    end
   end
 
   @doc "The value of the JavaScript `expression` in the page."

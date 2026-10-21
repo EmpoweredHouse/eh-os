@@ -23,7 +23,10 @@ defmodule Ehos.Cluster.LandscapeTest do
   # eh-os-contract's `ledger` fixture with its names replaced, so each is a whole domain as a
   # pipeline writes it. The setup does each step in order and keeps what each reader was shown,
   # since 3 to 5 change what the environment holds; each test then asserts what it names. New
-  # people, applications and environment every run.
+  # people every run; the environment `landscape` and the applications `orders` and `dispatch` are
+  # kept and deployed again, as deployment_status_test.exs keeps `moves`: an environment of no
+  # application cannot be removed once something is deployed there, and a new one each run would
+  # gather applications on the `trial` database until it runs out of memory.
   #
   # What it needs, as test/cluster/ehosctl_test.exs does (Ehos.Ehosctl): EHOSCTL_RELEASE_TOKEN or
   # EHOSCTL_TEST_BINARY, ehos.localhost resolving to 127.0.0.1, and the pull credential
@@ -73,9 +76,10 @@ defmodule Ehos.Cluster.LandscapeTest do
     suffix =
       (System.system_time(:second) - 1_790_000_000) |> Integer.to_string(36) |> String.downcase()
 
-    publisher = "orders-#{suffix}"
-    subscriber = "dispatch-#{suffix}"
-    environment = "landscape-#{suffix}"
+    # The same each run (see above): each run's deployments supersede the last run's.
+    publisher = "orders"
+    subscriber = "dispatch"
+    environment = "landscape"
     wire = "#{publisher}.month.booked.v1"
 
     files = fn name, bytes ->
@@ -94,7 +98,7 @@ defmodule Ehos.Cluster.LandscapeTest do
       subscriber: files.("subscriber.graph.json", subscribed(subscriber, publisher)),
       foreign: files.("foreign.graph.json", published(publisher)),
       later: files.("later.graph.json", later(published(publisher), 2)),
-      moved: files.("moved.graph.json", subscribed(subscriber, "nobody-#{suffix}"))
+      moved: files.("moved.graph.json", subscribed(subscriber, "nobody"))
     }
 
     people =
@@ -112,7 +116,7 @@ defmodule Ehos.Cluster.LandscapeTest do
     login!(deployer, url, people["deployer"])
     login!(reader, url, people["reader"])
 
-    deploy = fn application, manifest_file, graphs ->
+    deploy = fn application, manifest_file, graphs, flags ->
       args =
         [
           "deploy",
@@ -124,7 +128,7 @@ defmodule Ehos.Cluster.LandscapeTest do
           "--manifest",
           manifest_file
         ] ++
-          Enum.flat_map(graphs, &["--graph", &1])
+          Enum.flat_map(graphs, &["--graph", &1]) ++ flags
 
       json!(deployer, args)
     end
@@ -135,7 +139,7 @@ defmodule Ehos.Cluster.LandscapeTest do
             {publisher, documents.publisher},
             {subscriber, documents.subscriber}
           ] do
-        deployed = deploy.(application, manifest[application], [document])
+        deployed = deploy.(application, manifest[application], [document], [])
         {application, deployed}
       end
 
@@ -198,7 +202,7 @@ defmodule Ehos.Cluster.LandscapeTest do
     after_refusals = kept!(environment, people["deployer"])
 
     # 4. The publisher again, with its document and one of a later version of the format.
-    again = deploy.(publisher, manifest[publisher], [documents.publisher, documents.later])
+    again = deploy.(publisher, manifest[publisher], [documents.publisher, documents.later], [])
     await_deployment(%{"id" => again["deployment"]}, "active", 600)
     later_shown = api_landscape!(tokens.deployer, environment)
 
@@ -207,7 +211,8 @@ defmodule Ehos.Cluster.LandscapeTest do
     never_ready =
       files.("#{subscriber}.never-ready.json", never_ready(File.read!(manifest[subscriber])))
 
-    stalled = deploy.(subscriber, never_ready, [documents.moved])
+    # Not waited for: ehosctl would wait for the outcome, and exit 1 when it is a failure.
+    stalled = deploy.(subscriber, never_ready, [documents.moved], ["--no-wait"])
 
     rolling = %{
       state: deployment_state(stalled),
@@ -314,7 +319,7 @@ defmodule Ehos.Cluster.LandscapeTest do
 
     {status, output} = refusal.ehosctl
     assert status == @invalid, "ehosctl deploy exited #{status}:\n#{shown(output)}"
-    assert %{"error" => %{"kind" => "invalid", "message" => message}} = Jason.decode!(output)
+    assert %{"error" => %{"kind" => "invalid", "message" => message}} = json(output)
     assert ("  - " <> reason) in String.split(message, "\n")
 
     # Two more refusals recorded for the deployer, each with the reason, and nothing kept.
@@ -367,7 +372,7 @@ defmodule Ehos.Cluster.LandscapeTest do
                outside: false
              }
 
-      refute Map.keys(picture.wires) |> Enum.any?(&String.starts_with?(&1, "nobody-"))
+      refute Map.keys(picture.wires) |> Enum.any?(&String.starts_with?(&1, "nobody."))
     end
   end
 
