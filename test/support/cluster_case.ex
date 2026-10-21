@@ -162,10 +162,13 @@ defmodule Ehos.ClusterCase do
   does not depend on how this machine resolves `*.localhost`. With `ca: false` it verifies against
   the system's authorities only, which do not know the cluster's CA.
 
-  A gateway error (502, 503, 504) or a failed connection is retried, five times a second apart:
-  just after an install or an Ingress change, Traefik takes a few seconds to route to the pod. A
-  certificate that does not verify is not retried. With `retry: false` nothing is, for a test of
-  what the address answers while EHOS is unavailable.
+  A GET or HEAD that meets a gateway error (502, 503, 504) or a failed connection is retried, five
+  times a second apart: just after an install or an Ingress change, Traefik takes a few seconds to
+  route to the pod. Any other method is retried only when its connection was refused, so before
+  anything was sent: EHOS may have acted on a request whose answer was a gateway error or never
+  came, and a test would then see the effect twice (#836). A certificate that does not verify is
+  not retried. With `retry: false` nothing is, for a test of what the address answers while EHOS
+  is unavailable.
   """
   @spec request(String.t(), keyword()) :: {:ok, Req.Response.t()} | {:error, Exception.t()}
   def request(path, opts \\ []) do
@@ -214,10 +217,19 @@ defmodule Ehos.ClusterCase do
     end
   end
 
-  defp gateway_error?(_request, %Req.Response{status: status}), do: status in 502..504
-  defp gateway_error?(_request, %Req.TransportError{reason: {:tls_alert, _alert}}), do: false
-  defp gateway_error?(_request, %Req.TransportError{}), do: true
-  defp gateway_error?(_request, _exception), do: false
+  @doc false
+  # Whether `request/2` sends `request` again after `result` (#836). Public for its test only.
+  @spec gateway_error?(Req.Request.t(), Req.Response.t() | Exception.t()) :: boolean()
+  def gateway_error?(%Req.Request{method: method}, result) when method in [:get, :head],
+    do: gateway_error?(result)
+
+  def gateway_error?(_request, %Req.TransportError{reason: :econnrefused}), do: true
+  def gateway_error?(_request, _result), do: false
+
+  defp gateway_error?(%Req.Response{status: status}), do: status in 502..504
+  defp gateway_error?(%Req.TransportError{reason: {:tls_alert, _alert}}), do: false
+  defp gateway_error?(%Req.TransportError{}), do: true
+  defp gateway_error?(_exception), do: false
 
   defp authorization({_output, 0}, _user), do: :allowed
 
