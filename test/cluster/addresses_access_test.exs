@@ -58,6 +58,8 @@ defmodule Ehos.Cluster.AddressesAccessTest do
     }
   end
 
+  # A binding of a role the account holds itself, so RBAC's escalation check admits it and only
+  # the policy decides; cert-manager may create no RoleBinding at all.
   defp role_binding do
     %{
       "apiVersion" => "rbac.authorization.k8s.io/v1",
@@ -66,7 +68,7 @@ defmodule Ehos.Cluster.AddressesAccessTest do
       "roleRef" => %{
         "apiGroup" => "rbac.authorization.k8s.io",
         "kind" => "ClusterRole",
-        "name" => "view"
+        "name" => "cnpg-cloudnative-pg"
       },
       "subjects" => [%{"kind" => "ServiceAccount", "name" => "default", "namespace" => "default"}]
     }
