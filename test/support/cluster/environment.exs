@@ -169,14 +169,27 @@ candidate_environment_in = fn admin, manifest, suffix ->
         existing
 
       nil ->
-        case Environments.create_ephemeral(admin, %{
-               "name" => name,
-               "application" => application.name,
-               "template" => template.name
-             }) do
-          {:ok, created} -> created
-          {:error, reason} -> raise "#{name} was refused: #{inspect(reason)}"
-        end
+        attributes = %{
+          "name" => name,
+          "application" => application.name,
+          "template" => template.name
+        }
+
+        # One removed by a run just before, as browser_sign_in.exs removes its own, is refused
+        # until the operator has deleted its namespace: waited for, up to two minutes.
+        Enum.reduce_while(1..60, nil, fn _try, _ ->
+          case Environments.create_ephemeral(admin, attributes) do
+            {:ok, created} ->
+              {:halt, created}
+
+            {:error, :being_removed} ->
+              Process.sleep(2_000)
+              {:cont, nil}
+
+            {:error, reason} ->
+              raise "#{name} was refused: #{inspect(reason)}"
+          end
+        end) || raise "#{name} was still being removed after two minutes"
     end
 
   {environment, version}

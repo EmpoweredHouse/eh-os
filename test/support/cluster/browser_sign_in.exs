@@ -74,7 +74,11 @@ given = Map.new(binding())
                   # Taken down whole, its candidate withdrawn and its data dropped (D-100):
                   # production runs on, and the installation keeps room for six (D-98).
                   candidates = Environments.get_environment_by_name("#{name}-signin")
-                  {:ok, _removed} = Environments.remove(admin, candidates, candidates.name)
+
+                  case Environments.remove(admin, candidates, candidates.name) do
+                    {:ok, _removed} -> :ok
+                    {:error, reason} -> raise "#{name}-signin was not removed: #{inspect(reason)}"
+                  end
 
                   {name,
                    %{
