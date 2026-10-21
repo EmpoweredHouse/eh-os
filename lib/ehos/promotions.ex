@@ -317,7 +317,7 @@ defmodule Ehos.Promotions do
          replace
        ) do
     case Deployments.refusals(environment, application, parsed) do
-      [] -> decide_request(scope, entry, it, replace)
+      [] -> scope |> decide_request(entry, it, replace) |> told()
       refusals -> would_be_refused(scope, entry, refusals)
     end
   end
@@ -530,7 +530,7 @@ defmodule Ehos.Promotions do
       case decided do
         {:ok, {approved, deployment}} ->
           {_result, deployment} = moved(Deployments.realise_promoted(deployment))
-          {:ok, %{approved | deployment: deployment}}
+          told({:ok, %{approved | deployment: deployment}})
 
         # Nobody decided it: the candidate went, so the governance plane withdraws it.
         {:error, :candidate_gone} ->
@@ -546,6 +546,7 @@ defmodule Ehos.Promotions do
     {:ok, _withdrawn} =
       Repo.transact(fn -> {:ok, withdraw_with_candidates([promotion.candidate_id])} end)
 
+    :ok = decided(promotion.application_id)
     {:error, :candidate_gone}
   end
 
@@ -642,6 +643,7 @@ defmodule Ehos.Promotions do
       Audit.decide(scope, "promotion.refuse", entry(promotion, @approve), fn ->
         refused(scope, promotion, reason)
       end)
+      |> told()
     end
   end
 
@@ -666,6 +668,7 @@ defmodule Ehos.Promotions do
       Audit.decide(scope, "promotion.withdraw", entry(promotion, @deploy), fn ->
         withdrawn(scope, promotion)
       end)
+      |> told()
     end
   end
 
@@ -730,6 +733,44 @@ defmodule Ehos.Promotions do
 
     withdrawn
   end
+
+  @doc """
+  Subscribes the caller to the decisions on the promotions of the application `application_id`.
+  Each arrives once it has committed as `{Ehos.Promotions, :decided, application_id}` (#805): a
+  request, approval, refusal or withdrawal a person makes, a withdrawal because the candidate an
+  approval found was gone, and those an ephemeral environment's teardown makes. One because its
+  candidate was superseded comes as that candidate's move (`Ehos.Deployments.subscribe/1`).
+  """
+  @spec subscribe(Ecto.UUID.t()) :: :ok | {:error, term()}
+  def subscribe(application_id) when is_binary(application_id),
+    do: Phoenix.PubSub.subscribe(Ehos.PubSub, topic(application_id))
+
+  @doc """
+  Tells whoever follows the promotions of `application_id` that something was decided on them,
+  once it has committed: for a caller that withdrew them inside a transaction of its own.
+  """
+  @spec decided(Ecto.UUID.t()) :: :ok
+  def decided(application_id) when is_binary(application_id) do
+    # What was decided stands whether or not anyone hears of it, as a deployment's move does.
+    _sent =
+      Phoenix.PubSub.broadcast(
+        Ehos.PubSub,
+        topic(application_id),
+        {__MODULE__, :decided, application_id}
+      )
+
+    :ok
+  end
+
+  defp topic(application_id), do: "promotions:application:#{application_id}"
+
+  # A decision that committed is told to whoever follows the application's promotions.
+  defp told({:ok, %Promotion{application_id: application_id}} = result) do
+    :ok = decided(application_id)
+    result
+  end
+
+  defp told(refused), do: refused
 
   # A move made only from `requested`, so of two decisions one moves it, and the other is refused.
   defp decided(promotion, state, set) do

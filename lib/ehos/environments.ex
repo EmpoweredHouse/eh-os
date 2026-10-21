@@ -593,6 +593,10 @@ defmodule Ehos.Environments do
     :ok = deployment_objects_deleted(removed)
     # Its own paths: the rest of the queue is the poller's.
     _purged = Secrets.purge_environment(removed.name)
+    # #805: the promotions of its candidates, withdrawn with them, are told of.
+    :ok =
+      if removed.application_id, do: Ehos.Promotions.decided(removed.application_id), else: :ok
+
     result
   end
 

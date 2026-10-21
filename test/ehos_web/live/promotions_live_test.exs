@@ -356,6 +356,49 @@ defmodule EhosWeb.PromotionsLiveTest do
       {:ok, _refused} = Promotions.refuse(Scope.for_person(c.owner), promotion.id, "Not yet.")
       assert at?(way(c), c, "candidate")
     end
+
+    # #805: the list follows the application's deployments while it is open, as the poller moves
+    # them.
+    test "marks production once its deployment is active, without a reload", c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      view = way(c)
+      assert at?(view, c, "approved")
+
+      activated(approved.deployment)
+
+      assert at?(view, c, "in_production")
+    end
+  end
+
+  # The cluster reports `deployment` available on its own image, and the poller compares it.
+  defp activated(deployment) do
+    deployment = Repo.reload!(deployment)
+
+    _moved =
+      Deployments.reconcile(
+        %{
+          deployment.object => %{
+            "metadata" => %{"name" => deployment.object, "generation" => 1},
+            "spec" => deployment.spec,
+            "status" => %{
+              "deployment" => deployment.id,
+              "image" => deployment.image_digest,
+              "conditions" => [
+                %{"type" => "Available", "status" => "True", "reason" => "Available"},
+                %{
+                  "type" => "Progressing",
+                  "status" => "True",
+                  "reason" => "NewReplicaSetAvailable"
+                }
+              ]
+            }
+          }
+        },
+        pending_after: 30_000
+      )
+
+    %Deployment{state: :active} = Repo.reload!(deployment)
   end
 
   test "what changes in grants is told while it waits and once approved, in tense", c do
@@ -890,7 +933,10 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     {:ok, _} = Ehos.Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
 
-    assert view |> element("#approve") |> render_click() =~ "already decided"
+    # The page drops Approve once it hears of the withdrawal (#805); a click sent before it did
+    # is refused all the same.
+    refute has_element?(view, "#approve")
+    assert render_click(view, "approve", %{"id" => promotion.id}) =~ "already decided"
     refute has_element?(view, "#withdraw")
   end
 
@@ -1052,6 +1098,113 @@ defmodule EhosWeb.PromotionsLiveTest do
            )
 
     assert has_element?(view, "#promotion-review", "Why it was withdrawn")
+  end
+
+  # #805: decisions made elsewhere reach an open list and an open promotion's page.
+  test "the list shows a promotion someone else asks for while it is open", c do
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#no-promotions")
+
+    {:ok, promotion} =
+      Promotions.request(
+        Scope.for_person(c.developer),
+        "ledger",
+        c.candidate.id,
+        c.production.name
+      )
+
+    assert has_element?(view, "#promotion-#{promotion.id}")
+    assert at?(view, c, "requested")
+  end
+
+  test "a promotion's page shows its withdrawal by someone else, and closes the refusal's form",
+       c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion, refuse: true)
+    assert has_element?(view, "#refuse-form")
+    # Four eyes holds in this suite, so its notice is not shown (#765).
+    refute has_element?(view, "#four-eyes-off")
+
+    {:ok, _withdrawn} = Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
+
+    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    refute has_element?(view, "#refuse-form")
+    assert has_element?(view, "#review-reason[data-state=withdrawn]")
+  end
+
+  test "the list shows a promotion withdrawn by its candidate's teardown", c do
+    promotion = promoted(c, c.conn)
+    stub(Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+    assert has_element?(view, "#promotion-#{promotion.id}", "requested")
+
+    {:ok, _removed} =
+      Environments.remove(Scope.for_person(c.developer), c.ephemeral, c.ephemeral.name)
+
+    assert has_element?(view, "#promotion-#{promotion.id}", "withdrawn")
+  end
+
+  test "a promotion's page shows its withdrawal when a newer candidate supersedes its own", c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#approve")
+
+    {:ok, later} =
+      Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+    activated(later)
+
+    refute has_element?(view, "#approve")
+    assert has_element?(view, "#review-reason[data-state=withdrawn]")
+  end
+
+  test "a promotion's page sends away someone who may no longer read it, on a decision", c do
+    promotion = promoted(c, c.conn)
+    view = reviewed(c, promotion)
+
+    Repo.delete_all(
+      from b in Ehos.Authority.RoleBinding,
+        where: b.principal_id == ^c.owner.id and b.role == "ehos.process_owner"
+    )
+
+    {:ok, _withdrawn} = Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
+
+    assert_redirect(view, ~p"/")
+  end
+
+  # #765: asked from a promotion's page, a request refused as already asked is shown on the list,
+  # with the notice naming who asked; on the page of the request it would replace, the notice
+  # offers no link to the page it is on.
+  test "a request refused as already asked from a promotion's page leads to the list's notice",
+       c do
+    theirs = promoted(c, c.conn)
+    colleague = person_fixture()
+    bind_role(colleague, "ehos.application_administrator", {:application, theirs.application_id})
+
+    {:ok, view, _html} =
+      build_conn()
+      |> log_in_person(colleague)
+      |> live(~p"/applications/ledger/promotions/#{theirs.id}")
+
+    render_click(view, "request", %{
+      "candidate" => c.candidate.id,
+      "environment" => c.production.name
+    })
+
+    assert_patch(view, ~p"/applications/ledger/promotions")
+    assert has_element?(view, "#replace-request")
+    assert has_element?(view, "#replacing-review-#{theirs.id}", c.developer.email)
+
+    view |> element("#replacing-review-#{theirs.id}") |> render_click()
+    assert has_element?(view, "#promotion-review")
+    assert has_element?(view, "#replace-request")
+    refute has_element?(view, "#replacing-review-#{theirs.id}")
+    assert Repo.reload!(theirs).state == :requested
   end
 
   test "a waiting request production has moved past is linked beside Promote", c do
