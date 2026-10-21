@@ -19,10 +19,10 @@ It runs beside Stage 8, as the user decided on 20 October 2026, because TaxVisio
 | 3 · EHOS exchanges a person's credential presented by their application | ☑ | [#736](https://github.com/EmpoweredHouse/eh-os/issues/736); [#737](https://github.com/EmpoweredHouse/eh-os/pull/737) |
 | 4 · A person grants and revokes a role through their application | ☑ | [#744](https://github.com/EmpoweredHouse/eh-os/issues/744); [#754](https://github.com/EmpoweredHouse/eh-os/pull/754) |
 | 5 · The application's side of a grant, in `eh_os_contract_auth` | ☑ | [#773](https://github.com/EmpoweredHouse/eh-os/issues/773); EmpoweredHouse/eh-os-contract#397, EmpoweredHouse/ehos-ledger#11, [#792](https://github.com/EmpoweredHouse/eh-os/pull/792), [#797](https://github.com/EmpoweredHouse/eh-os/pull/797); follow-ups [#777](https://github.com/EmpoweredHouse/eh-os/issues/777), [#796](https://github.com/EmpoweredHouse/eh-os/issues/796) |
-| 6 · The console and `ehosctl` show the rules and the grants | ☐ | — |
+| 6 · The console and `ehosctl` show the rules and the grants | ◐ | [#798](https://github.com/EmpoweredHouse/eh-os/issues/798) |
 | 7 · The architecture, the releases, and TaxVision taking it up | ☐ | — |
 
-**Current:** step 5 is done; step 6, the console and `ehosctl` showing the rules and the grants, is next, and its issue opens when it starts.
+**Current:** step 6 is in progress ([#798](https://github.com/EmpoweredHouse/eh-os/issues/798)): whether a person may grant from `ehosctl` is settled there first.
 
 ## Context
 
@@ -149,8 +149,13 @@ eh-os-contract, then eh-os.
 
 eh-os and ehos-tools.
 
-- Wherever the console shows role bindings and an application's roles, a binding made under a rule
-  says so and names who made it; `ehosctl` shows the same.
+- A binding made by a grant keeps what it was made under: the rule, the role of the granting
+  person whose rule names it, and the workload it came through, beside `granted_by`, which it
+  already keeps. Today only the audit record holds them.
+- Wherever the console shows role bindings (the bindings page, a person's roles, an environment's
+  people), such a binding says so and names who made it and through which application; the
+  application's page already lists each role's rule (step 1). `GET /api/v1/role-bindings` answers
+  the same, and `ehosctl role-bindings list` shows it.
 - Whether a person may also grant under a rule from `ehosctl`, without the application, is settled
   on this step's issue before it is built.
 - Done when the console's and `ehosctl`'s tests cover what they show, and `docs/ehosctl.md` and
