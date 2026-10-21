@@ -59,8 +59,15 @@ defmodule Ehos.Dev.MarkdownTest do
     refute_received {:npm, _args}
   end
 
-  # The name an install of the tool's package files is made under.
-  defp digest(opts), do: Markdown.digest(opts[:tool])
+  # The name an install of the tool's package files is made under: their digest, each file's
+  # length before it.
+  defp digest(opts) do
+    ["package.json", "package-lock.json"]
+    |> Enum.map(&File.read!(Path.join(opts[:tool], &1)))
+    |> Enum.map(&[<<byte_size(&1)::64>>, &1])
+    |> then(&:crypto.hash(:sha256, &1))
+    |> Base.encode16(case: :lower)
+  end
 
   # #845: an install was renamed aside and the new one renamed in, a moment with none, and a
   # failed second rename lost the old one. Each install now has a name of its own.
@@ -93,7 +100,12 @@ defmodule Ehos.Dev.MarkdownTest do
     assert_received {:lint, _first_binary}
     assert_received {:lint, binary}
     assert String.starts_with?(binary, second <> "/")
-    # The first goes once the second is in place.
+    # The first stays an hour, for a check that started on it, and goes on a run after that.
+    assert Enum.sort(File.ls!(Path.join(tmp_dir, "markdownlint"))) ==
+             Enum.sort([Path.basename(first), digest(opts)])
+
+    File.touch!(Path.join(first, ".package-files-sha256"), System.os_time(:second) - 3_700)
+    assert {:ok, _} = Markdown.check(opts)
     assert File.ls!(Path.join(tmp_dir, "markdownlint")) == [digest(opts)]
   end
 
@@ -125,21 +137,38 @@ defmodule Ehos.Dev.MarkdownTest do
   test "keeps another run's directory while it is young, and removes it once it is left",
        %{opts: opts, tmp_dir: tmp_dir} do
     root = Path.join(tmp_dir, "markdownlint")
-    young = Path.join(root, ".#{String.duplicate("a", 64)}.4242.1")
-    left = Path.join(root, ".#{String.duplicate("b", 64)}.4243.2")
-    aside = Path.join(root, ".aside.4244.3")
+    now = System.os_time(:second)
+    an_hour_ago = now - 3_700
+    # Named by when they were made, which writing into them does not change.
+    young = Path.join(root, ".#{String.duplicate("a", 64)}.#{now}.4242.1")
+    left = Path.join(root, ".#{String.duplicate("b", 64)}.#{an_hour_ago}.4243.2")
+    aside = Path.join(root, ".aside.#{an_hour_ago}.4244.3")
     other = Path.join(root, "not-ours")
     for dir <- [young, left, aside, other], do: File.mkdir_p!(dir)
-    an_hour_ago = System.os_time(:second) - 3_700
-    for dir <- [left, aside], do: File.touch!(dir, an_hour_ago)
+
+    # Installs of other files, by when their stamp was written: an hour ago, and now.
+    for {name, time} <- [
+          {String.duplicate("c", 64), an_hour_ago},
+          {String.duplicate("d", 64), now}
+        ] do
+      stamp = Path.join([root, name, ".package-files-sha256"])
+      File.mkdir_p!(Path.dirname(stamp))
+      File.write!(stamp, name)
+      File.touch!(stamp, time)
+    end
 
     expect(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
     stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> {"", 0} end)
 
     assert {:ok, _} = Markdown.check(opts)
-    # Another run's making it now, and a name this module never makes, stay.
+    # Another run's making it now, another's placed now, and a name this module never makes, stay.
     assert Enum.sort(File.ls!(root)) ==
-             Enum.sort([digest(opts), Path.basename(young), "not-ours"])
+             Enum.sort([
+               digest(opts),
+               Path.basename(young),
+               "not-ours",
+               String.duplicate("d", 64)
+             ])
   end
 
   test "replaces an install left broken under its name, and what an older layout left",

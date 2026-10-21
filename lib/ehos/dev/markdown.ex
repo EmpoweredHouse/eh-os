@@ -68,8 +68,8 @@ defmodule Ehos.Dev.Markdown do
   # replaces. A new one is made in a directory of its own beside it and renamed into place whole,
   # which is atomic while the name is free, so a check running at the same time never sees one half
   # made, or none (#845); when another run renamed its own in first, for the same files, that one is
-  # used. The installs of other files are removed after: only a check that started before those
-  # files changed still reads one, and fails if it loses it.
+  # used. What is left of other runs is removed after an hour (`others_removed/2`), so a check that
+  # started on other package files keeps its install that long.
   # The paths are this repository's and its `_build`'s, or a test's temporary directory.
   # sobelow_skip ["Traversal.FileModule"]
   defp install(runner, tool, install) do
@@ -77,12 +77,11 @@ defmodule Ehos.Dev.Markdown do
     installed = Path.join(install, digest)
 
     if installed?(installed, digest) do
+      others_removed(install, digest)
       {:ok, installed}
     else
-      # The OS process too: an integer is unique only within one BEAM, and two `mix` runs start
-      # at once. A leading dot keeps it apart from the installs.
-      staging =
-        Path.join(install, ".#{digest}.#{System.pid()}.#{System.unique_integer([:positive])}")
+      # A leading dot keeps it apart from the installs; the time it was made, for others_removed/2.
+      staging = Path.join(install, ".#{digest}.#{own_name()}")
 
       File.mkdir_p!(staging)
       Enum.each(@files, &File.cp!(Path.join(tool, &1), Path.join(staging, &1)))
@@ -132,35 +131,62 @@ defmodule Ehos.Dev.Markdown do
         :ok
 
       File.exists?(installed) ->
-        with :ok <- discarded(installed), do: placed(staging, installed, digest)
+        with :ok <- broken_removed(installed, digest), do: placed(staging, installed, digest)
 
       true ->
         {:error, "#{installed} cannot be made: #{:file.format_error(reason)}"}
     end
   end
 
-  @doc false
+  # Set aside in one step, then looked at: another run may have put a good one in place since it
+  # was found broken, which goes back, or is left to the run that put it there.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp broken_removed(installed, digest) do
+    aside = Path.join(Path.dirname(installed), ".aside.#{own_name()}")
+
+    case File.rename(installed, aside) do
+      :ok ->
+        _back = if installed?(aside, digest), do: File.rename(aside, installed)
+        # Nothing, when it went back; when it did not, the name is another run's again.
+        _removed = File.rm_rf(aside)
+        :ok
+
+      # Another run set it aside first.
+      {:error, :enoent} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "#{installed} cannot be set aside: #{:file.format_error(reason)}"}
+    end
+  end
+
+  # The time it is made, the OS process, since an integer is unique only within one BEAM and two
+  # `mix` runs start at once, and that integer.
+  defp own_name,
+    do: "#{System.os_time(:second)}.#{System.pid()}.#{System.unique_integer([:positive])}"
+
   # The name of the install of the package files in `tool`: their digest, each file's length before
   # it, so that no two pairs of files share one. Both files: a package.json changed without its lock
   # file is what `npm ci` refuses, so it is installed again rather than passed over.
   # sobelow_skip ["Traversal.FileModule"]
-  @spec digest(Path.t()) :: String.t()
-  def digest(tool) do
+  defp digest(tool) do
     contents = Enum.map(@files, &File.read!(Path.join(tool, &1)))
 
     :crypto.hash(:sha256, Enum.map(contents, &[<<byte_size(&1)::64>>, &1]))
     |> Base.encode16(case: :lower)
   end
 
-  # The names this module makes, and nothing else under `install`: the installs of other package
-  # files, what an install before #845 left at the top, and what a run cut short left of a
-  # directory it was making or setting aside, an hour on. Another run's, younger, is its own.
+  # The names this module makes, and nothing else under `install`, an hour after they were made:
+  # the installs of other package files, by when they were placed, and what a run cut short left
+  # of a directory it was making or setting aside, by the time in its name, which writing into it
+  # does not change. Younger, they may be another run's, still in use. What an install before #845
+  # left at the top goes at once.
   @before_845 ["node_modules", "package.json", "package-lock.json", @stamp]
   @left_after 3_600
 
   # sobelow_skip ["Traversal.FileModule"]
   defp others_removed(install, digest) do
-    # Best done: what is left goes on a later run.
+    # Best done, on every run: what is left goes on a later one.
     for name <- File.ls!(install), name != digest, removable?(install, name) do
       _set_aside = discarded(Path.join(install, name))
     end
@@ -170,30 +196,37 @@ defmodule Ehos.Dev.Markdown do
 
   defp removable?(install, name) do
     cond do
-      name =~ ~r/\A[0-9a-f]{64}\z/ or name in @before_845 -> true
-      name =~ ~r/\A\.([0-9a-f]{64}|aside)\.\d+\.\d+\z/ -> left?(Path.join(install, name))
-      true -> false
+      name in @before_845 ->
+        true
+
+      name =~ ~r/\A[0-9a-f]{64}\z/ ->
+        placed_before?(Path.join(install, name))
+
+      made = Regex.run(~r/\A\.(?:[0-9a-f]{64}|aside)\.(\d+)\.\d+\.\d+\z/, name) ->
+        older?(String.to_integer(Enum.at(made, 1)))
+
+      true ->
+        false
     end
   end
 
+  # An install's stamp is written just before it is placed.
   # sobelow_skip ["Traversal.FileModule"]
-  defp left?(path) do
-    case File.stat(path, time: :posix) do
-      {:ok, %{mtime: mtime}} -> System.os_time(:second) - mtime > @left_after
-      {:error, _reason} -> false
+  defp placed_before?(path) do
+    case File.lstat(Path.join(path, @stamp), time: :posix) do
+      {:ok, %{mtime: mtime}} -> older?(mtime)
+      {:error, _reason} -> true
     end
   end
+
+  defp older?(time), do: System.os_time(:second) - time > @left_after
 
   # Renamed aside first, in one step, so nothing finds a half-removed install under its name,
   # then removed. What cannot be removed stays aside, and goes on a later run, an hour on: the
   # check has its install, and fails on nothing it did not need.
   # sobelow_skip ["Traversal.FileModule"]
   defp discarded(path) do
-    aside =
-      Path.join(
-        Path.dirname(path),
-        ".aside.#{System.pid()}.#{System.unique_integer([:positive])}"
-      )
+    aside = Path.join(Path.dirname(path), ".aside.#{own_name()}")
 
     case File.rename(path, aside) do
       :ok ->
