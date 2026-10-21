@@ -473,6 +473,10 @@ defmodule Ehos.Deployments do
   def deploy(scope, %Environment{} = environment, image, document, opts \\ [])
       when is_binary(image) and is_binary(document) and is_list(opts) do
     about = %{"environment" => environment.name}
+    # #780: only the options documented here. `approver:` and `carried_from:` are a promotion's
+    # (`decide_promoted/7`), never a caller's: an approver would be asked for
+    # ehos.application.register in the deployer's place.
+    opts = Keyword.take(opts, [:in_force, :credential_jti, :stated, :documents])
     # D-129: where it came from, read before the decision, outside its locks.
     opts = Keyword.put(opts, :source, Source.of(scope, opts))
 
@@ -491,14 +495,7 @@ defmodule Ehos.Deployments do
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
-          # A deployment keeps what it brought: `carried_from:` is a promotion's (#774).
-          decided(
-            scope,
-            environment,
-            image,
-            parsed,
-            opts |> Keyword.delete(:carried_from) |> Keyword.put(:graph, graph)
-          )
+          decided(scope, environment, image, parsed, Keyword.put(opts, :graph, graph))
         end)
 
       with {:ok, deployment} <- decided, do: realised(deployment)

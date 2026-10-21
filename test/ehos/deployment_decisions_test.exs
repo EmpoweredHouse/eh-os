@@ -304,6 +304,28 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert deployments() == []
     end
 
+    # #780: `approver:` is a promotion's; from a caller of deploy/5 it changed whose right to
+    # register was asked.
+    @tag evidence: "#780"
+    test "for a deployer who may not register, whoever a caller names as approver", c do
+      grown =
+        update_in(v2(), ["offers", "roles"], fn roles ->
+          for role <- roles do
+            if role["name"] == "ledger.clerk",
+              do: %{role | "capabilities" => role["capabilities"] ++ ["ledger.flag_entry"]},
+              else: role
+          end
+        end)
+
+      assert Deployments.deploy(c.operator, c.target, @image, Jason.encode!(grown),
+               approver: c.admin
+             ) == {:error, :forbidden}
+
+      assert [event] = events(:refused)
+      assert event.details["needs"] == "ehos.application.register"
+      assert deployments() == []
+    end
+
     @tag evidence: "FM-28"
     test "when a need cannot be bound, and nothing reaches the cluster", c do
       staging = environment_fixture()
