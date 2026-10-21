@@ -123,6 +123,84 @@ defmodule EhosWeb.PromotionsLiveTest do
     view
   end
 
+  # #802: the way to production, and where the application is on it, at each step.
+  describe "the way to production" do
+    defp way(c) do
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+
+      view
+    end
+
+    defp at?(view, c, step),
+      do: has_element?(view, "#way-#{c.production.name}-#{step}[data-current=true]")
+
+    defp reached?(view, c, step),
+      do: has_element?(view, "#way-#{c.production.name}-#{step}[data-reached=true]")
+
+    defp state(deployment, state),
+      do:
+        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: state])
+
+    test "marks a deployment not yet active, and nothing on the way before one", c do
+      state(c.candidate, :activating)
+      view = way(c)
+      assert at?(view, c, "deployed")
+      refute reached?(view, c, "candidate")
+      assert has_element?(view, "#way-explained", "five steps")
+
+      state(c.candidate, :superseded)
+      view = way(c)
+      assert has_element?(view, "#way-#{c.production.name}-none")
+      refute reached?(view, c, "deployed")
+    end
+
+    test "marks a candidate, its promotion asked for, approved, and in production", c do
+      assert at?(way(c), c, "candidate")
+
+      promotion = promoted(c, build_conn())
+      view = way(c)
+      assert at?(view, c, "requested")
+      assert reached?(view, c, "candidate")
+      refute reached?(view, c, "approved")
+
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      assert at?(way(c), c, "approved")
+
+      state(approved.deployment, :active)
+      view = way(c)
+      assert at?(view, c, "in_production")
+      assert has_element?(view, "#way-#{c.production.name}-in_production", c.production.name)
+
+      # A newer candidate is the next attempt, while production runs the promoted version.
+      {:ok, later} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+      state(later, :active)
+      view = way(c)
+      assert at?(view, c, "candidate")
+      assert reached?(view, c, "in_production")
+      refute reached?(view, c, "requested")
+
+      # The production tab names the promotion that brought what runs there.
+      {:ok, tab, _html} =
+        build_conn()
+        |> log_in_person(c.developer)
+        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+
+      assert has_element?(
+               tab,
+               "#in-force-promotion[href='/applications/ledger/promotions/#{promotion.id}']"
+             )
+    end
+
+    test "goes back to the candidate when its promotion is refused", c do
+      promotion = promoted(c, build_conn())
+      {:ok, _refused} = Promotions.refuse(Scope.for_person(c.owner), promotion.id, "Not yet.")
+      assert at?(way(c), c, "candidate")
+    end
+  end
+
   test "what changes in grants is told while it waits and once approved, in tense", c do
     promotion = regranted(c)
 

@@ -77,6 +77,52 @@ defmodule EhosWeb.PromotionsLive do
 
       <%!-- #764: the list only lists; a promotion is reviewed and decided on its own page. --%>
       <div :if={@live_action == :index} class="space-y-6">
+        <%!-- #802: the way to production, and where the application is on it. --%>
+        <section :if={@overview.production != []} id="way" class="space-y-3">
+          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">The way to production</h2>
+          <p id="way-explained" class="text-sm">
+            Each version of {@application.name} goes these five steps to a production environment.
+            The step marked is where its newest one is; those before it are done.
+          </p>
+          <div
+            :for={environment <- @overview.production}
+            id={"way-#{environment.name}"}
+            class="space-y-2"
+          >
+            <h3 :if={length(@overview.production) > 1} class="text-sm font-medium text-fg">
+              To {environment.name}
+            </h3>
+            <ol class="grid gap-2 sm:grid-cols-5">
+              <%= for {step, index} <- Enum.with_index(steps()),
+                    way <- [@overview.way[environment.id]] do %>
+                <li
+                  id={"way-#{environment.name}-#{step}"}
+                  data-reached={to_string(reached?(way, step))}
+                  data-current={to_string(way.at == step)}
+                  class={[
+                    "rounded-md border p-3 text-sm",
+                    if(way.at == step,
+                      do: "border-accent-border bg-accent-soft",
+                      else: "border-line-soft"
+                    ),
+                    not reached?(way, step) && "text-fg-tertiary"
+                  ]}
+                >
+                  <span class="block font-medium">{index + 1}. {step_name(step)}</span>
+                  <span class="mt-1 block">{step_move(step, environment)}</span>
+                </li>
+              <% end %>
+            </ol>
+            <p
+              :if={@overview.way[environment.id].at == :none}
+              id={"way-#{environment.name}-none"}
+              class="text-sm text-fg-tertiary"
+            >
+              No version of {@application.name} is on its way to {environment.name}.
+            </p>
+          </div>
+        </section>
+
         <section id="candidates" class="space-y-3">
           <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Candidates</h2>
           <p :if={@overview.candidates == []} id="no-candidates" class="text-sm text-fg-tertiary">
@@ -876,6 +922,47 @@ defmodule EhosWeb.PromotionsLive do
   defp dropped(socket, _shown), do: socket
 
   # The promotion of the candidate waiting there, which its row links instead of a new request.
+  # #802: the way to production, in order (`Ehos.Promotions.way/0`).
+  @steps [:deployed, :candidate, :requested, :approved, :in_production]
+
+  defp steps, do: @steps
+
+  # A step before the one marked is done; production is reached while it runs a promoted version,
+  # whatever newer one is on its way.
+  defp reached?(%{at: :none}, _step), do: false
+  defp reached?(%{in_production: true}, :in_production), do: true
+
+  defp reached?(%{at: at}, step),
+    do: Enum.find_index(@steps, &(&1 == step)) <= Enum.find_index(@steps, &(&1 == at))
+
+  defp step_name(:deployed), do: "Deployed to an ephemeral environment"
+  defp step_name(:candidate), do: "A candidate"
+  defp step_name(:requested), do: "Asked for"
+  defp step_name(:approved), do: "Approved"
+  defp step_name(:in_production), do: "In production"
+
+  # What moves a version to the step, and who may.
+  defp step_move(:deployed, _environment),
+    do:
+      "Someone who may deploy the application, or its CI, deploys an image to one of its " <>
+        "ephemeral environments."
+
+  defp step_move(:candidate, _environment),
+    do: "Once that deployment is active it is a candidate, to try at its address below."
+
+  defp step_move(:requested, environment),
+    do: "Someone who may deploy to #{environment.name} asks to promote a candidate there."
+
+  defp step_move(:approved, _environment),
+    do:
+      "The application's process owner approves it: with four eyes, someone other than who " <>
+        "asked or deployed it."
+
+  defp step_move(:in_production, environment),
+    do:
+      "#{environment.name} runs the candidate's own image and manifest once its deployment " <>
+        "there is active."
+
   defp waiting_for(overview, candidate_id, environment_id) do
     Enum.find(
       overview.waiting,

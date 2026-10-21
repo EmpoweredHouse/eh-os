@@ -40,11 +40,15 @@ gave.
               "source": {"kind": "github_run", "repository": "example/ledger",
                          "ref": "refs/pull/42/merge", "commit": "…", "event": "pull_request",
                          "run_id": 18512345678, "run_attempt": 1},
-              "failure": null, "by": "ada@example.com", "at": "2026-10-12T09:14:03.120000Z"},
+              "failure": null, "promotion": "…", "next": null,
+              "by": "ada@example.com", "at": "2026-10-12T09:14:03.120000Z"},
  "addresses": ["https://ledger.production.ehos.example.com"],
  "before": [
-   {"kind": "deployment", "id": "…", "state": "failed", "image": "…", "manifest_digest": "sha256:…",
-    "failure": "…", "by": "ada@example.com", "at": "…"},
+   {"kind": "deployment", "id": "…", "state": "superseded", "image": "…",
+    "manifest_digest": "sha256:…", "failure": null, "promotion": "…",
+    "next": {"id": "…", "state": "active", "at": "…", "changed": ["secrets"],
+             "secrets": ["ledger-api-key"]},
+    "by": "ada@example.com", "at": "…"},
    {"kind": "refused", "id": "…", "image": "…", "digest": "sha256:…", "by": "ada@example.com",
     "why": "ledger used a database in production, which stays bound", "at": "…"}]}
 ```
@@ -68,6 +72,12 @@ gave.
   form, never checked, with `stated_by`, that person, kept when a promotion carries it to
   production. It says which run deployed the image, not what it was built from, and nothing
   is decided on it.
+- A deployment's `promotion` is the promotion that brought it to production
+  ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)), or null. A deployment in `before` names in `next` the deployment
+  decided next in the environment, when it is among those listed, else null: its `id`, `state` and
+  `at`, and what it `changed` against this one, `image`, `manifest` and `secrets`, with the
+  `secrets` whose version changed, as setting a secret's value rolls them ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)). An empty
+  `changed` is the same image, manifest and secrets deployed again. `in_force`'s is null.
 - A refusal's `id` is its row in the audit record, `digest` the manifest's, and `why` the sentence
   the page says.
 - `by` is whoever decided the deployment or asked for it, as the page names them, or null when EHOS

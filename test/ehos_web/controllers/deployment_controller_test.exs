@@ -455,6 +455,8 @@ defmodule EhosWeb.DeploymentControllerTest do
                "image" => @image,
                "manifest_digest" => "sha256:" <> _,
                "failure" => nil,
+               "promotion" => nil,
+               "next" => nil,
                "by" => ^email,
                "at" => at
              } = in_force
@@ -480,6 +482,34 @@ defmodule EhosWeb.DeploymentControllerTest do
 
       # An allowed read is not recorded.
       assert read_refusals() == []
+    end
+
+    # #802: the deployment decided next, and what it changed.
+    test "names for each deployment before the one decided next, and what it changed", c do
+      {_first, failed} = deployed(c)
+      cluster_takes_it()
+      scope = Scope.for_person(c.administrator)
+      {:ok, last} = Ehos.Deployments.deploy(scope, c.target, @other_image, File.read!(@v2))
+
+      assert %{"in_force" => %{"id" => in_force, "next" => nil}, "before" => before} =
+               c.conn
+               |> history(c.administrator, "ledger", c.target.name)
+               |> json_response(200)
+
+      assert in_force == last.id
+      [to_last, to_failed] = for %{"kind" => "deployment", "next" => next} <- before, do: next
+
+      assert to_failed == %{
+               "id" => failed.id,
+               "state" => "failed",
+               "at" => DateTime.to_iso8601(failed.inserted_at),
+               "changed" => ["image"],
+               "secrets" => []
+             }
+
+      # The same image and manifest deployed again after the failed one: nothing changed.
+      assert %{"id" => id, "state" => "activating", "changed" => [], "secrets" => []} = to_last
+      assert id == last.id
     end
 
     test "is 403 for a caller who may read neither, and records it as a refused deployment.read",

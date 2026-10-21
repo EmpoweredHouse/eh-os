@@ -1718,7 +1718,13 @@ defmodule Ehos.Deployments do
   from the audit record (FM-21), with who asked for it and why it was refused.
   """
   @type past ::
-          %{kind: :deployment, at: DateTime.t(), deployment: Deployment.t(), by: String.t() | nil}
+          %{
+            kind: :deployment,
+            at: DateTime.t(),
+            deployment: Deployment.t(),
+            by: String.t() | nil,
+            next: next() | nil
+          }
           | %{
               kind: :refused,
               at: DateTime.t(),
@@ -1730,8 +1736,22 @@ defmodule Ehos.Deployments do
             }
 
   @typedoc """
+  The deployment decided next in the same environment, and what it changed against the one before
+  it (#802): its image, its manifest, or the versions of its secrets, by name (D-99), a rotation's
+  only change. Empty when it changed none of them, as a deployment of the same again.
+  """
+  @type next :: %{
+          id: Ecto.UUID.t(),
+          at: DateTime.t(),
+          state: atom(),
+          changes: [:image | :manifest | {:secrets, [String.t()]}]
+        }
+
+  @typedoc """
   An application's deployments in an environment: the one in force, the addresses of its public
-  entries, and the deployments and refusals before it, newest first.
+  entries, and the deployments and refusals before it, newest first. Each deployment listed before
+  it names the next one decided there, when it was read too (`next/0`); its `deployment` holds its
+  `promotion`, the one that brought it to production (D-105), or nil.
   """
   @type history :: %{in_force: past() | nil, addresses: [String.t()], before: [past()]}
 
@@ -1845,15 +1865,18 @@ defmodule Ehos.Deployments do
         from d in ours,
           where: d.state in @in_force,
           limit: 1,
-          preload: :manifest_version
+          preload: [:manifest_version, :promotion]
       )
 
     deployments =
       Repo.all(
         from d in ours,
           where: d.id != ^((in_force && in_force.id) || Ecto.UUID.generate()),
-          limit: ^limit
+          limit: ^limit,
+          preload: :promotion
       )
+
+    nexts = nexts([in_force | deployments])
 
     refused = refused(application, environment, limit)
 
@@ -1867,7 +1890,7 @@ defmodule Ehos.Deployments do
     about = %{"application" => application.name, "environment" => environment.name}
 
     before =
-      Enum.map(deployments, &listed(&1, labels)) ++
+      Enum.map(deployments, &Map.put(listed(&1, labels), :next, nexts[&1.id])) ++
         Enum.map(refused, &listed_refusal(&1, labels, about))
 
     %{
@@ -1880,6 +1903,48 @@ defmodule Ehos.Deployments do
 
   defp listed_id(%{deployment: %Deployment{id: id}}), do: id
   defp listed_id(%{id: id}), do: id
+
+  # #802: each deployment read, by id, to the one decided next among those read, in EHOS's order:
+  # by the moment each was decided, then by id. The newest read has none.
+  defp nexts(deployments) do
+    deployments
+    |> Enum.reject(&is_nil/1)
+    |> Enum.sort_by(&{DateTime.to_unix(&1.inserted_at, :microsecond), &1.id})
+    |> Enum.chunk_every(2, 1, :discard)
+    |> Map.new(fn [older, newer] ->
+      {older.id,
+       %{id: newer.id, at: newer.inserted_at, state: newer.state, changes: changes(older, newer)}}
+    end)
+  end
+
+  defp changes(older, newer) do
+    secrets = changed_secrets(older.spec, newer.spec)
+
+    Enum.reject(
+      [
+        older.image_digest != newer.image_digest && :image,
+        older.manifest_digest != newer.manifest_digest && :manifest,
+        secrets != [] && {:secrets, secrets}
+      ],
+      &(&1 == false)
+    )
+  end
+
+  # D-99: a secret's version, or where it is read from, as the deployment was given it; one given
+  # to only one of the two changed too.
+  defp changed_secrets(older, newer) do
+    {before, now} = {given_secrets(older), given_secrets(newer)}
+
+    (Map.keys(before) ++ Map.keys(now))
+    |> Enum.uniq()
+    |> Enum.filter(&(before[&1] != now[&1]))
+    |> Enum.sort()
+  end
+
+  defp given_secrets(%{"secrets" => secrets}) when is_list(secrets),
+    do: Map.new(secrets, &{&1["name"], Map.take(&1, ~w(path version versionId))})
+
+  defp given_secrets(_spec), do: %{}
 
   # D-39: what the decision refused once it knew the application. An environment of the same name
   # removed before this one was created is not this one.

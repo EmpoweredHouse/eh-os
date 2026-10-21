@@ -86,6 +86,28 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
            )
   end
 
+  # #802: a row of "Before" says which deployment came next, and what that one changed.
+  test "says for each deployment before which came next, and what it changed", c do
+    {:ok, last} = Deployments.deploy(c.admin, c.target, @image, v2())
+
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.target.name}")
+
+    assert has_element?(view, "#in-force-image", @image)
+    first = "#deployment-#{c.in_force.id}-next"
+    assert has_element?(view, first, "Followed by deployment #{String.slice(c.failed.id, 0, 8)}")
+    assert has_element?(view, "#{first} a[href='#deployment-#{c.failed.id}']")
+    assert has_element?(view, first, "a new image")
+
+    failed = "#deployment-#{c.failed.id}-next"
+    assert has_element?(view, failed, "Followed by the deployment in force")
+    assert has_element?(view, "#{failed} a[href='#deployments']")
+    assert has_element?(view, failed, "a new image")
+    refute has_element?(view, "#deployment-#{last.id}-next")
+    refute has_element?(view, "#in-force-promotion")
+    assert has_element?(view, "#before-explained", "which deployment came next")
+  end
+
   # D-105: production's tab offers a promotion, never a deployment.
   @tag evidence: "D-105"
   test "offers production's tab a promotion of a candidate, not Deploy", c do

@@ -113,6 +113,52 @@ defmodule Ehos.DeploymentHistoryTest do
       assert refused.digest =~ "sha256:"
     end
 
+    @tag evidence: "D-99"
+    test "name for each deployment the one decided next, and what it changed: the image, the " <>
+           "manifest, or only the versions of secrets",
+         c do
+      cluster_takes_it()
+      {:ok, first} = deploy(c.admin, c.target, v2())
+      {:ok, second} = deploy(c.admin, c.target, v2(), @other_image)
+      {:ok, third} = deploy(c.admin, c.target, v2(), @other_image)
+      {:ok, fourth} = deploy(c.admin, c.target, v2(), @other_image)
+
+      # As setting a secret's value rolls a deployment (D-99): the same image and manifest, the
+      # secret at its next version.
+      for {deployment, version} <- [{first, 1}, {second, 1}, {third, 2}, {fourth, 2}] do
+        secrets = [
+          %{"name" => "api-key", "path" => "environments/x/api-key", "version" => version}
+        ]
+
+        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id),
+          set: [spec: %{"secrets" => secrets}]
+        )
+      end
+
+      assert {:ok, history} = Deployments.history(c.admin, ledger(), c.target)
+      assert history.in_force.deployment.id == fourth.id
+      refute Map.has_key?(history.in_force, :next)
+
+      assert [
+               %{deployment: %{id: third_id}, next: to_fourth},
+               %{deployment: %{id: second_id}, next: to_third},
+               %{deployment: %{id: first_id}, next: to_second}
+             ] = history.before
+
+      assert {first_id, second_id, third_id} == {first.id, second.id, third.id}
+      assert %{id: id, changes: [:image]} = to_second
+      assert id == second.id
+      assert %{id: id, changes: [{:secrets, ["api-key"]}]} = to_third
+      assert id == third.id
+      # Deployed again as it was: nothing changed.
+      assert %{id: id, changes: []} = to_fourth
+      assert id == fourth.id
+
+      # Read with fewer before it, the newest of those still names the one in force, read too.
+      assert {:ok, %{before: [%{next: %{id: ^id}}]}} =
+               Deployments.history(c.admin, ledger(), c.target, limit: 1)
+    end
+
     test "order a deployment and a refusal by the database's clock, which records both" do
       # The application's clock can run milliseconds apart from the database's. A refusal's time
       # is the database's (Ehos.Audit.Event), so a deployment's is too: the application never sets
