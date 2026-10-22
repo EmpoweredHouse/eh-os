@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-10-22
+
 ### Changed
 
 - **Breaking:** the console's route, the redirect of applications' plain HTTP and their HSTS
