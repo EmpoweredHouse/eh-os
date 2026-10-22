@@ -79,7 +79,7 @@ environment a pod belongs to.
 
 ## The network
 
-![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and DNS directly, a workload is to reach out only through a proxy of its own, decided and not built, and the operator connects directly only to DNS, the cluster's API and OpenBao; numbered connectors for what crosses](../img/network.svg)
+![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and DNS directly, a workload reaches a host outside only through a proxy of its own, being built, and the operator connects directly only to DNS, the cluster's API and OpenBao; numbered connectors for what crosses](../img/network.svg)
 
 - **Denied by default.** In each environment a workload reaches its own namespace, DNS, the ingress
   controller, the log collector and the database instance it is bound to, which other applications
@@ -87,9 +87,9 @@ environment a pod belongs to.
   cluster's DNS, which answers by asking outside, and a new pod's first moment, below
   ([G-1](../../ADR.md#g-1)).
 - **A host outside, by name.** An application names in `ehos.yaml` the hosts outside the
-  installation it must reach, as authority, and is to reach them through a proxy of its own in
-  `ehos-egress`, which the chart makes and the operator fills
-  ([reaching a host outside the installation](hosts-outside.md)).
+  installation it must reach, as authority, and reaches them only through a proxy of its own in
+  `ehos-egress`, which the chart makes and the operator fills; only a deployment changes the hosts
+  it admits ([reaching a host outside the installation](hosts-outside.md)).
 - **Not by application.** Inside one environment every workload reaches every other.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
   every address the installation serves publicly.

@@ -36,7 +36,10 @@ whatever the operator asks. Beside them, network rules deny traffic in each envi
 though a new pod is open for a moment before they reach it ([G-23](../../ADR.md#g-23)); and they
 hold the console's listeners to EHOS's ingress controller alone, whose header naming each client
 is what the console's limit per client counts by
-([the network](../operation/operator-and-cluster-objects.md#the-network)).
+([the network](../operation/operator-and-cluster-objects.md#the-network)). A workload reaches a
+host outside only through a proxy of its own, below EHOS too, which admits the names the
+deployment in force carries and checks each in the TLS handshake; only a deployment changes them
+([reaching a host outside the installation](../operation/hosts-outside.md)).
 
 Which application's secrets a deployment receives is decided by EHOS, by the governance plane that
 writes the request and the operator that resolves it, not by the secret store, whose policies
@@ -101,11 +104,10 @@ Some refusals are recorded elsewhere, or not at all:
 - **A call from one application to another**: the network lets it through within an environment,
   and to any address the installation serves. It is governed only where it arrives, by the
   credential it carries.
-- **A call to a service outside the installation that an application needs**: the network refuses
-  every such call, once a pod's rules are in place, and nothing yet lets through one the
-  application declares ([G-1](../../ADR.md#g-1)). A host the application names in `ehos.yaml`, as
-  authority, is to be let through a proxy of its own that admits only those names
-  ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)): decided, not built.
+- **A name looked up outside**: the cluster's DNS answers every pod by asking outside
+  ([G-1](../../ADR.md#g-1)). A call to a host outside is refused once a pod's rules are in place,
+  but through the application's own proxy, which lets through only the hosts its deployment names
+  in `ehos.yaml`, as authority ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 - **A compromised governance plane**: it signs credentials and writes what the operator realises,
   so it can act in any application as any person, read every application's logs, and deploy a
   workload that is given any secret ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
