@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-22
 decision-makers: [Emil]
 consulted: [D-16, D-20, D-38, D-123, D-132, "#878", "#779", "#793", "#875"]
@@ -257,7 +257,8 @@ What must be written in the change that builds it, beside D-123's confirmation:
 
 Decided under [#878](https://github.com/EmpoweredHouse/eh-os/issues/878), asked for by the user on
 22 October 2026 while checking Stage 16's landscape by hand. Emil agreed to the options proposed
-there the same day, raising the bounds from 256 documents and 16 MiB to 512 and 32 MiB.
+there the same day, raising the bounds from 256 documents and 16 MiB to 512 and 32 MiB, and
+accepted the record on 22 October 2026.
 
 Related: [#779](https://github.com/EmpoweredHouse/eh-os/issues/779) (kept documents grow without
 bound), [#793](https://github.com/EmpoweredHouse/eh-os/issues/793) (a landscape read's total),
