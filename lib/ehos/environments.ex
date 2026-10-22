@@ -114,10 +114,14 @@ defmodule Ehos.Environments do
     entry = [
       capability: @manage,
       # A name and a type refused are only what was typed (D-46); ones accepted are shorter.
-      details: %{
-        "name" => Audit.given(attrs[:name] || attrs["name"]),
-        "type" => Audit.given(attrs[:type] || attrs["type"])
-      }
+      details:
+        given(%{"name" => attrs[:name] || attrs["name"], "type" => attrs[:type] || attrs["type"]})
+        |> Map.merge(
+          case attrs[:expires_in] || attrs["expires_in"] do
+            nil -> %{}
+            expires_in -> %{"expires_in" => Audit.given(expires_in)}
+          end
+        )
     ]
 
     Audit.decide(scope, "environment.create", entry, fn ->
@@ -338,7 +342,7 @@ defmodule Ehos.Environments do
           {:ok, Environment.t()} | {:error, refusal()}
   def extend(scope, %Environment{} = environment, expires_in) do
     entry = [
-      capability: if(environment.application_id, do: @deploy, else: @manage),
+      capability: extension_capability(environment),
       scope:
         if(environment.application_id,
           do: {:application, environment.application_id},
@@ -409,14 +413,16 @@ defmodule Ehos.Environments do
 
     now = DateTime.utc_now()
 
-    {_count, withdrawn} =
+    {_count, rows} =
       Repo.update_all(
         from(d in Deployment,
           where: d.environment_id == ^id and d.state in ^Deployment.in_force(),
-          select: d.id
+          select: {d.id, d.application_id}
         ),
         set: [state: :withdrawn, updated_at: now]
       )
+
+    withdrawn = Enum.map(rows, &elem(&1, 0))
 
     # D-105: a candidate taken down no longer is one, and its promotion is withdrawn with it.
     promotions = Ehos.Promotions.withdraw_with_candidates(withdrawn)
@@ -444,6 +450,8 @@ defmodule Ehos.Environments do
     {:ok,
      %{
        "withdrawn" => withdrawn,
+       # D-132: whose they were, several applications' in an environment of no application.
+       "applications" => rows |> Enum.map(&elem(&1, 1)) |> Enum.uniq() |> Enum.sort(),
        "promotions_withdrawn" => Enum.map(promotions, & &1.id),
        "deleted" => deleted_rows,
        "schemas" => schemas
@@ -701,6 +709,9 @@ defmodule Ehos.Environments do
     |> after_teardown()
   end
 
+  defp extension_capability(%Environment{type: :ephemeral, application_id: nil}), do: @manage
+  defp extension_capability(%Environment{}), do: @deploy
+
   defp removal_capability(%Environment{type: :production}), do: @remove_production
   defp removal_capability(%Environment{application_id: nil}), do: @manage
   defp removal_capability(%Environment{}), do: @deploy
@@ -805,7 +816,10 @@ defmodule Ehos.Environments do
   end
 
   # D-132: an ephemeral environment of no application expires as one of an application does;
-  # production never does (D-98).
+  # production never does (D-98). An invalid changeset is left for the insert to refuse with its
+  # own errors.
+  defp expiring(%Ecto.Changeset{valid?: false} = changeset, _expires_in), do: {:ok, changeset}
+
   defp expiring(changeset, expires_in) do
     case {Ecto.Changeset.get_field(changeset, :type), expires_in} do
       {:ephemeral, _} ->

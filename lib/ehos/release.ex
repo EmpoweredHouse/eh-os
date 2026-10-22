@@ -293,7 +293,7 @@ defmodule Ehos.Release do
     attrs = %{
       name: name,
       type: type,
-      expires_in: if(is_integer(hours), do: hours * 3600, else: hours)
+      expires_in: seconds(hours)
     }
 
     case Environments.create(Scope.release(), attrs) do
@@ -326,6 +326,10 @@ defmodule Ehos.Release do
         raise ArgumentError, "cannot create environment #{inspect(name)}: #{reason}"
     end
   end
+
+  defp seconds(nil), do: nil
+  defp seconds(hours) when is_integer(hours) and hours > 0, do: hours * 3600
+  defp seconds(_hours), do: :invalid
 
   # The console's public address, built as Phoenix builds the endpoint's own URL: `url` settings
   # first, then the HTTP listener's port when `url` names none (dev and test). The endpoint may not

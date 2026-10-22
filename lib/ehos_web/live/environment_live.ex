@@ -255,7 +255,9 @@ defmodule EhosWeb.EnvironmentLive do
         </.section>
         <.section :if={@remove?} id="environment-removal" title="Remove this environment">
           <:description>
-            The operator deletes its namespace and everything running in it. Type its name, <span class="font-mono">{@environment.name}</span>, to remove it.
+            The operator deletes its namespace and everything running in it<%= if @environment.type == :ephemeral and is_nil(@environment.application_id) do %>
+              : every application's deployment here is withdrawn and its data dropped, whoever deployed it
+            <% end %>. Type its name, <span class="font-mono">{@environment.name}</span>, to remove it.
           </:description>
           <.form for={@remove_form} id="remove-environment" phx-submit="remove">
             <.input field={@remove_form[:confirm]} type="text" label="Its name" autocomplete="off" />

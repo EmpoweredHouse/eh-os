@@ -16,7 +16,7 @@ which takes only such an environment down whole on removal.
 
 D-98 gave every ephemeral environment an application, a template, a maker and an expiry. It left
 two kinds without one: the ephemeral environments made before it, and those the release command
-still makes (`Ehos.Release.create_environment/2`, as `Scope.release/0`), which belong to no
+still makes (`Ehos.Release.create_environment/3`, as `Scope.release/0`), which belong to no
 application. Any application may be deployed there. The cluster tests rely on them
 (`test/support/cluster/environment.exs`), and an installer may make one before anyone can sign in.
 
@@ -98,8 +98,8 @@ new one, extended with `ehos.environment.manage`** (1). The ones that exist keep
 - Whoever holds `ehos.environment.manage` on the whole platform extends it, within the
   installation's maximum (D-98, 7 days from the extension). Extending one that has no expiry gives
   it one.
-- An ephemeral environment of no application made before this has no expiry, and keeps none: it is
-  removed by a person.
+- An ephemeral environment of no application made before this has no expiry, and gets none until
+  someone extends it: it is removed by a person.
 
 **What does not change.** An application's ephemeral environment is still created, extended and
 removed by whoever deploys that application. A production environment is still removed only with
@@ -132,15 +132,17 @@ to an application.
 
 ### Confirmation
 
-- `test/ehos/environment_decisions_test.exs`: a person holding `ehos.environment.manage` removes
+- `test/ehos/environments/teardown_test.exs`: a person holding `ehos.environment.manage` removes
   an ephemeral environment of no application where two applications are deployed. Both deployments
   are withdrawn and the removal is recorded with them. A person holding only
   `ehos.application.deploy` on one of them is refused.
-- `test/ehos/environments/ephemeral_test.exs`: the release command's environment gets the default
-  expiry; `expire_due/1` takes one of no application down and records `environment.expire` at the
-  platform's scope; an extension by `ehos.environment.manage` is allowed and recorded, and one by
-  a deployer refused.
-- The cluster tests that deploy to an environment of no application remove it when they finish.
+- `teardown_test.exs` and `ephemeral_test.exs` there: the release command's environment gets the
+  default expiry; `expire_due/1` takes one of no application down and records `environment.expire`
+  at the platform's scope; an extension by `ehos.environment.manage` is allowed and recorded, and
+  one by a deployer refused.
+- The cluster tests that deploy to an environment of no application of their own each run
+  (`deployment_status_test.exs`, `landscape_test.exs`) remove it when they finish; those that keep
+  one from run to run extend it each time they use it.
 
 ## Pros and cons of the options
 

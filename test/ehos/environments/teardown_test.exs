@@ -279,7 +279,6 @@ defmodule Ehos.Environments.TeardownTest do
     end
   end
 
-  # #503: a secret names an environment as a binding does.
   describe "an ephemeral environment of no application" do
     @describetag evidence: "D-132"
 
@@ -344,6 +343,7 @@ defmodule Ehos.Environments.TeardownTest do
 
       assert allowed.application_id == nil
       assert [_, _] = allowed.details["withdrawn"]
+      assert length(allowed.details["applications"]) == 2
     end
 
     test "made by the release command, expires, and is taken down when due", c do
@@ -393,6 +393,7 @@ defmodule Ehos.Environments.TeardownTest do
     end
   end
 
+  # #503: a secret names an environment as a binding does.
   describe "an environment's secrets" do
     @describetag evidence: "D-103"
 

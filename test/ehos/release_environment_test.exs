@@ -36,6 +36,15 @@ defmodule Ehos.ReleaseEnvironmentTest do
     assert_raise ArgumentError, ~r/cannot create environment "eu": not_ephemeral/, fn ->
       Release.print_environment("eu", "production", 48)
     end
+
+    # A changeset's own errors come first, and hours are whole and positive.
+    assert_raise ArgumentError, ~r/cannot create environment "qa".*type/, fn ->
+      Release.print_environment("qa", "ephemral", 48)
+    end
+
+    assert_raise ArgumentError, ~r/cannot create environment "qa": invalid_expiry/, fn ->
+      Release.print_environment("qa", "ephemeral", "48")
+    end
   end
 
   test "an environment that is refused raises with the reasons" do

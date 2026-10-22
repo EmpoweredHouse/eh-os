@@ -8,9 +8,15 @@
 #   already; an instance classified otherwise stops the script, since a class is set once. What a
 #   cluster has already, from an earlier run, is used again.
 # The ephemeral environments these make count against the installation's six (D-98): `unbound`
-# and `staging` (deployments.exs, ledger_credentials.exs), `moves` (served_by_trial), and ledger's
-# candidate environment, leaving room for isolation's or promotion_test.exs's, which never run at
-# once, and for browser_sign_in.exs's, which it removes once its candidate is promoted.
+# and `staging` (deployments.exs, ledger_credentials.exs), `moves` (served_by_trial, for
+# telemetry_test.exs), and ledger's candidate environment, leaving room for isolation's or
+# promotion_test.exs's, which never run at once, and for browser_sign_in.exs's, which it removes
+# once its candidate is promoted. deployment_status_test.exs and landscape_test.exs make their own
+# each run and remove it when done (D-132).
+#
+# - `kept.(environment)` is `environment`, one of no application kept from run to run, extended
+#   to the installation's default life from now: the release command gives it an expiry (D-132),
+#   and a run must not see it expire, or find its name still being removed, as it uses it.
 #
 # - `served_by_trial.(admin, name)` is the environment `name`, ephemeral and of no application, as
 #   only the release command makes one (D-98), with `trial` as its default database: where the
@@ -109,6 +115,11 @@ classified_trial = fn admin ->
   end
 end
 
+kept = fn environment ->
+  {:ok, extended} = Ehos.Environments.extend(Ehos.Accounts.Scope.release(), environment, nil)
+  extended
+end
+
 served_by_trial = fn admin, name ->
   alias Ehos.Accounts.Scope
   alias Ehos.Environments
@@ -124,7 +135,7 @@ served_by_trial = fn admin, name ->
         created
 
       %{type: :ephemeral, application_id: nil} = existing ->
-        existing
+        kept.(existing)
 
       other ->
         raise "the environment #{name} is #{other.type} of #{inspect(other.application_id)}; " <>

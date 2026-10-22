@@ -30,11 +30,14 @@ alias Ehos.RoleBindings
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     environment =
-      Environments.get_environment_by_name("staging") ||
-        (
+      case Environments.get_environment_by_name("staging") do
+        nil ->
           :ok = Release.print_environment("staging", "ephemeral")
           Environments.get_environment_by_name("staging")
-        )
+
+        existing ->
+          kept.(existing)
+      end
 
     admin = Scope.for_person(administrator.())
 

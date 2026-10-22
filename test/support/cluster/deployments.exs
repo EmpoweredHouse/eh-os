@@ -19,7 +19,7 @@
 #   record's event for it, and how many deployments the environment has.
 # - `"states"`, with `ids`: each deployment's state and failure, by id.
 # - `"remove"`, with `environment`: removes it as the release command does, taking it down whole
-#   (D-132), when it is there. Prints whether it was, and the deployments withdrawn.
+#   (D-132), when it is there. Prints whether it was.
 
 alias Ehos.Accounts.Scope
 alias Ehos.Audit.Event
@@ -72,25 +72,13 @@ end
       "remove" ->
         case Environments.get_environment_by_name(given.environment) do
           nil ->
-            Jason.encode!(%{removed: false, withdrawn: []})
+            Jason.encode!(%{removed: false})
 
           there ->
-            withdrawn =
-              case Environments.remove(Scope.release(), there, nil) do
-                {:ok, _removed} ->
-                  import Ecto.Query, only: [from: 2]
-
-                  Repo.all(
-                    from d in Deployment,
-                      where: d.environment_id == ^there.id and d.state == :withdrawn,
-                      select: d.id
-                  )
-
-                refused ->
-                  raise "#{given.environment} was not removed: #{inspect(refused)}"
-              end
-
-            Jason.encode!(%{removed: true, withdrawn: withdrawn})
+            case Environments.remove(Scope.release(), there, nil) do
+              {:ok, _removed} -> Jason.encode!(%{removed: true})
+              refused -> raise "#{given.environment} was not removed: #{inspect(refused)}"
+            end
         end
 
       "unbound" ->
@@ -108,7 +96,7 @@ end
               created
 
             existing ->
-              existing
+              kept.(existing)
           end
 
         if Resources.bindings(there) != [],
