@@ -725,6 +725,12 @@ defmodule Ehos.Applications.EhosYamlTest do
             %{"host" => "Registry.Example.org"},
             %{"host" => "registry.example.org."},
             %{"host" => "localhost"},
+            %{"host" => "kubernetes.default.svc.cluster.local"},
+            %{"host" => "postgres.ehos-system.svc"},
+            %{"host" => "metadata.google.internal"},
+            %{"host" => "printer.localhost"},
+            %{"host" => "7.113.0.203.in-addr.arpa"},
+            %{"host" => "registry.invalid"},
             %{"host" => "-registry.example.org"},
             %{"host" => "registry.example.org:443"},
             %{"host" => "https://registry.example.org"},
@@ -748,6 +754,13 @@ defmodule Ehos.Applications.EhosYamlTest do
                )
 
       assert message =~ "never an address, and never a pattern"
+
+      assert {:error, [%{path: "needs.egress[0].host", message: "is a name inside a network" <> _}]} =
+               EhosYaml.read(
+                 Map.put(base, "needs", %{
+                   "egress" => [%{"host" => "kubernetes.default.svc.cluster.local"}]
+                 })
+               )
 
       # JSV's `$` matches before a final line break, which the schema's does not.
       for host <- ["registry.example.org\n", "registry.example.org\r\n"] do

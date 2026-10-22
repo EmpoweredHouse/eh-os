@@ -17,12 +17,13 @@ defmodule Ehos.Applications.EhosYaml.V5 do
   @schema Jason.decode!(@document)
   @root Schema.build!(@schema)
 
-  @port_default get_in(@schema, ["$defs", "egress", "properties", "port", "default"])
-
   @words Map.merge(V4.words(), %{
            "#/$defs/egress/properties/host" =>
              "must be a host's DNS name in lowercase, such as registry.example.org, of at most " <>
                "253 characters: never an address, and never a pattern",
+           "#/$defs/egress/properties/host/not" =>
+             "is a name inside a network, under local, localhost, internal, svc, arpa or " <>
+               "invalid, never a host outside the installation",
            "#/$defs/egress/properties/port" => "must be a port, an integer from 1 to 65535",
            "#/properties/needs/properties/egress" => "must list at most 32 hosts"
          })
@@ -60,7 +61,7 @@ defmodule Ehos.Applications.EhosYaml.V5 do
 
     egress =
       for entry <- get_in(valid, ["needs", "egress"]) || [],
-          do: %Egress{host: entry["host"], port: Map.get(entry, "port", @port_default)}
+          do: %Egress{host: entry["host"], port: Map.get(entry, "port", Egress.default_port())}
 
     %{model | egress: egress}
   end
