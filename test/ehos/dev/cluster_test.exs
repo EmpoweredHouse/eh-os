@@ -120,6 +120,8 @@ defmodule Ehos.Dev.ClusterTest do
                # D-117, #828: an ExternalName Service only where EHOS makes one, before Traefik.
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", external_names]},
                {"kubectl", ["--context", "k3d-ehos", "get", "services", "--all-namespaces" | _]},
+               # ehos_platform 0.10.0 makes ehos-addresses, which Traefik reads, before Traefik (#846).
+               {"kubectl", ["--context", "k3d-ehos", "apply", "-f", _addresses_namespace]},
                {"helm", ["list", "--namespace", "cnpg-system" | _]},
                {"helm", ["upgrade", "--install", "cnpg", @cnpg | cnpg]},
                {"helm", ["list", "--namespace", "cert-manager" | _]},
