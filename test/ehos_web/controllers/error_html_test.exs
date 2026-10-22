@@ -11,4 +11,13 @@ defmodule EhosWeb.ErrorHTMLTest do
   test "renders 500.html" do
     assert render_to_string(EhosWeb.ErrorHTML, "500", "html", []) == "Internal Server Error"
   end
+
+  test "renders 503.html for a manifest a newer EHOS stored with why (#895)" do
+    reason = %Ehos.Applications.Manifest.NewerVersion{schema: "ehos.manifest/v9999"}
+
+    assert render_to_string(EhosWeb.ErrorHTML, "503", "html", %{reason: reason}) =~
+             "newer than this EHOS"
+
+    assert render_to_string(EhosWeb.ErrorHTML, "503", "html", []) == "Service Unavailable"
+  end
 end
