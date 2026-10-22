@@ -45,6 +45,9 @@ GitHub (`docs/releases.md`).
 
 - An environment's landscape lists the applications it drew, and those it left out, with no
   space before each comma.
+- An `ehos.yaml` value that ends in a line break, such as an application named `office` and a
+  newline, a probe path, a secret's or an endpoint's name, is refused, in every version, as its
+  schema's pattern says; a graph document's value held to a pattern is too (#893).
 
 ### Security
 

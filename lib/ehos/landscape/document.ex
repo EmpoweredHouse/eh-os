@@ -634,7 +634,7 @@ defmodule Ehos.Landscape.Document do
 
   defp build_schemas do
     context = JSV.build_init!([])
-    {root_key, _normal, context} = JSV.build_add!(context, @schema)
+    {root_key, _normal, context} = JSV.build_add!(context, Ehos.JsonSchema.ecma(@schema))
     {_key, context} = JSV.build_key!(context, root_key)
 
     names =
