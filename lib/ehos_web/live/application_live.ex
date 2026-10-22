@@ -271,6 +271,12 @@ defmodule EhosWeb.ApplicationLive do
           <:item title="Grant rules that narrow">
             <.grant_changes changes={@pending.diff.grants_narrowed} verb="may no longer grant" />
           </:item>
+          <:item title="Hosts outside the installation added">
+            <.host_list id="activation-egress-added" hosts={@pending.diff.egress_added} />
+          </:item>
+          <:item title="Hosts outside the installation removed">
+            <.host_list id="activation-egress-removed" hosts={@pending.diff.egress_removed} />
+          </:item>
         </.list>
 
         <div class="flex items-center gap-2 pt-2">

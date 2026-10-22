@@ -589,6 +589,12 @@ defmodule EhosWeb.PromotionsLive do
         <:item title="Grant rules that narrow">
           <.grant_changes changes={@review.diff.grants_narrowed} verb="may no longer grant" />
         </:item>
+        <:item title="Hosts outside the installation added">
+          <.host_list id="promotion-egress-added" hosts={@review.diff.egress_added} />
+        </:item>
+        <:item title="Hosts outside the installation removed">
+          <.host_list id="promotion-egress-removed" hosts={@review.diff.egress_removed} />
+        </:item>
         <:item title="Labels, kinds and principals that change">
           <.redescribed changes={@review.described.redescribed} />
         </:item>

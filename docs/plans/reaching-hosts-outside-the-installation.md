@@ -16,7 +16,7 @@ holds the whole of what the plan is for and closes with its last step.
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); D-135 in [#887](https://github.com/EmpoweredHouse/eh-os/pull/887), accepted in [#888](https://github.com/EmpoweredHouse/eh-os/pull/888) |
 | 1 · A proxy that checks the name, for the governance plane | ☐ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692) |
-| 2 · `ehos.yaml/v5` names the hosts, as authority | ☐ | |
+| 2 · `ehos.yaml/v5` names the hosts, as authority | ◐ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889) |
 | 3 · A deployment decides and records its hosts | ☐ | |
 | 4 · The operator gives an application its proxy | ☐ | |
 | 5 · The template's client uses the proxy | ☐ | |
@@ -79,11 +79,12 @@ nothing.
 
 - `priv/schemas/ehos.yaml/v5.json`: `needs.egress`, a list of `{host, port}`, `host` the chart's
   host-name pattern, `port` 443 by default; `EhosYaml.V5` with `from_v4`, refusing a duplicate;
-  `@versions` and `@latest`; the manifest versions that take it (`@ehos_yamls`).
+  `@versions` and `@latest`; `ehos.manifest/v6`, the first manifest version that takes it, as
+  D-81 and D-98 added one for v3 and v4.
 - `egress` marked `:authority` in `Manifest.V2`'s `@needs`, the first such need: the authority
   form and its digest include it, and both migrations that compute stored versions' digests,
-  `20260929120000` and `20261006000001`, take the new key, as their comments ask; `Manifest.V2`'s
-  comment names both.
+  `20260929120000` and `20261006000001`, take the new key, as their comments ask, and read every
+  manifest version after v1; `Manifest.V2`'s comment names both. An empty list is no egress.
 - A line in `CHANGELOG.md`: `ehos.yaml/v5` and its `needs.egress`.
 - `docs/ehos-yaml.md` regenerated (`mix ehos.gen.ehos_yaml_doc`), with what `egress` asks and how
   the application uses it; the schema served at `/schemas/ehos.yaml/v5.json`; an issue in

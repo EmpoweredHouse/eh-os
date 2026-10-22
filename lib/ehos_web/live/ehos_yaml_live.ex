@@ -167,6 +167,9 @@ defmodule EhosWeb.EhosYamlLive do
       <:item :if={EhosYaml.needs_secrets?(@model.version)} title="needs.secrets">
         <span id="check-secrets">{secrets(@model.secrets)}</span>
       </:item>
+      <:item :if={EhosYaml.needs_egress?(@model.version)} title="needs.egress">
+        <span id="check-egress">{egress(@model.egress)}</span>
+      </:item>
       <:item title="sign_in">
         <span id="check-sign-in">{sign_in(@model.sign_in)}</span>
       </:item>
@@ -300,6 +303,18 @@ defmodule EhosWeb.EhosYamlLive do
       end)
 
     "Given as #{given}, from each environment's value or its template's default."
+  end
+
+  # D-135: each host with its port. The proxy that reaches them is not built yet (#883), so the
+  # page says the workload asks, not that it reaches.
+  defp egress([]), do: "None: the workload reaches no host outside the installation."
+
+  defp egress(egress) do
+    hosts = Enum.map_join(egress, ", ", &"#{&1.host}:#{&1.port}")
+
+    "Asks to reach #{hosts} over TLS, and no other host outside the installation. A change " <>
+      "to the list needs ehos.application.register. EHOS does not give the workload its " <>
+      "proxy yet, so its connections outside the installation are still refused."
   end
 
   defp database(nil), do: "None: the workload needs no database."

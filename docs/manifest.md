@@ -1,4 +1,4 @@
-# The application manifest, `ehos.manifest/v1` to `v5`
+# The application manifest, `ehos.manifest/v1` to `v6`
 
 An application tells EHOS what it offers in an application manifest: its capabilities, which are
 its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
@@ -13,10 +13,10 @@ generator writes against, and what EHOS checks. The rules for the digest are in
 from its `ehos.yaml`, in the application's CI (`mix eh_os_contract.manifest`). A manifest written by
 hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
-All five versions are accepted. A v1 registers an application as it always has; a v2 or later can
+All six versions are accepted. A v1 registers an application as it always has; a v2 or later can
 also be deployed, since a v1 says nothing about the workload. A v3 is a v2 that may carry an
-`ehos.yaml/v3`, a v4 one that may carry an `ehos.yaml/v4`, and a v5 a v4 whose roles may say which
-other roles they may grant.
+`ehos.yaml/v3`, a v4 one that may carry an `ehos.yaml/v4`, a v5 a v4 whose roles may say which
+other roles they may grant, and a v6 a v5 that may carry an `ehos.yaml/v5`.
 
 ## Submitting one
 
@@ -259,6 +259,23 @@ changes the authority digest: a deployment or a promotion that does it asks for
 rules that widen ([D-10](ADR.md#d-10)). A person holding the role grants under it through the
 application ([grants-api.md](grants-api.md)).
 
+## `ehos.manifest/v6`
+
+`ehos.manifest/v5` with one difference: `ehos_yaml` may also be `"ehos.yaml/v5"`, whose `needs`
+may hold `egress`, the hosts outside the installation the workload reaches, each with its port
+([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
+[docs/ehos-yaml.md](ehos-yaml.md)). Every field, check and rule of v5 holds for v6 as written
+above, `schema` aside, which is `"ehos.manifest/v6"`. An `ehos.manifest/v2` to `v5` naming
+`ehos.yaml/v5` is refused, for the same reason as above: none ever read a host.
+
+`needs.egress` is the first key of `needs` that is part of the authority form: a host is somewhere
+the application may send data, so adding, removing or changing one changes the authority digest,
+and a deployment or a promotion that does it asks for `ehos.application.register` as any change of
+authority does. The review names the hosts added and removed. In the manifest digest the hosts are
+sorted by host and port, a set, and each is kept as written; in the authority form each is written
+with its port, 443 when the document gives none, so the order of the hosts and a port of 443
+written out change neither digest's authority.
+
 ## The digests
 
 EHOS computes both digests of a version itself and never takes one from the document.
@@ -272,7 +289,8 @@ The **manifest digest** covers the whole document
    an empty `sign_in.applications` is left out of it.
 3. Sort `capabilities`, `roles` and `contracts` by `name`, and sort the strings in each role's
    `capabilities` and `may_grant` and each capability's `principals`. In v2 the first two are under `offers`, and
-   `serves` is sorted by `name` too, and `sign_in.applications`, a set, is sorted. `migrate` is a
+   `serves` is sorted by `name` too, `sign_in.applications`, a set, is sorted, and so is
+   `needs.egress`, by `host` and then `port`, 443 when it is left out. `migrate` is a
    command and its arguments, so its order is kept. Nothing else is sorted, and `ehos.yaml`'s keys
    are otherwise kept as written, with no default filled in.
 4. Serialise the result with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785). v2's only numbers
@@ -287,8 +305,9 @@ The **authority digest** covers what the document says about authority, and noth
 is the digest, taken the same way, of the **authority form**: an object holding `application`,
 `capabilities`, each without its `process`, and `roles`, each with its `may_grant` when it has
 one, v2's taken out of `offers`, and a `needs`
-holding the keys of `needs` marked as authority, left out while there are none, each sorted as
-above. `schema`, `engine` and `contracts` are not in it (D-76). It is built the same way from v1 and
+holding the keys of `needs` marked as authority, left out while there are none or they are empty,
+each sorted as above: from v6, `egress`, each host as `{"host", "port"}` with its port written
+out. `schema`, `engine` and `contracts` are not in it (D-76). It is built the same way from v1 and
 v2, so a v1 and a v2 that offer the same have the same authority digest, and a v2 that changes only
 `serves`, `health`, `needs.database`, `contracts` or a capability's `process` keeps it.
 

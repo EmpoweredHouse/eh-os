@@ -62,7 +62,8 @@ A review is what the console shows before it activates:
   "diff": {"capabilities_added": [], "capabilities_removed": [], "roles_added": [],
            "roles_removed": [], "roles_grown": {"ledger.auditor": ["ledger.close_month"]},
            "roles_shrunk": {}, "grants_widened": {"ledger.clerk": ["ledger.reader"]},
-           "grants_narrowed": {}},
+           "grants_narrowed": {}, "egress_added": ["registry.example.org:443"],
+           "egress_removed": []},
   "described": {"capabilities": {…}, "roles_added": [], "redescribed": [], "grants_changed": [],
                 "grantable_grown": [{"role": "ledger.auditor", "granted_by": ["ledger.clerk"],
                                      "gains": ["ledger.close_month"], "may_grant": []}]}
@@ -75,6 +76,10 @@ A review is what the console shows before it activates:
 - A role in `grants_widened` lets everyone bound to it grant roles it could not grant before, a
   new role with a rule included; `grants_narrowed` names the roles a rule no longer names
   ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)).
+- `egress_added` and `egress_removed` name the hosts outside the installation the workload reaches,
+  each `host:port`, that the version adds or no longer names: a host added is somewhere the
+  application may then send data
+  ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 - `described` says each capability the diff names as a person reads it, each role added with what
   binding it grants, and each capability or role whose label, kind or principals changed under the
   same name; `grants_changed` are those whose kind or principals did, which change what a binding

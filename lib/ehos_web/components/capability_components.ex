@@ -139,6 +139,25 @@ defmodule EhosWeb.CapabilityComponents do
   end
 
   @doc """
+  Hosts outside the installation, as `Ehos.Applications.diff/2` gives them: each `host:port`
+  (D-135). Without any, "none".
+  """
+  attr :hosts, :list, required: true
+  attr :id, :string, default: nil
+
+  def host_list(assigns) do
+    ~H"""
+    <span id={@id}>
+      <%= if @hosts == [] do %>
+        none
+      <% else %>
+        <span class="font-mono text-[12.5px] text-fg">{Enum.join(@hosts, ", ")}</span>
+      <% end %>
+    </span>
+    """
+  end
+
+  @doc """
   Roles others may grant that give more, as `Ehos.Applications.described_diff/2` gives them in
   `grantable_grown`: who may grant each, and what it gains, capabilities and roles its rule adds
   (D-112, #722). Without any, "none".

@@ -1141,9 +1141,11 @@ defmodule Ehos.Applications do
   @doc """
   What activating the manifest `to` changes against `from`, the one in force, or nil when none is:
   capabilities and roles added and removed, roles whose capabilities grew or shrank, and roles
-  whose grant rule widened or narrowed. A role that grew gives everyone bound to it more than they
-  had (D-10); so does a rule that widened, a new role's included, since whoever holds it may then
-  let more people in (D-112). Each is a manifest's canonical
+  whose grant rule widened or narrowed, and hosts outside the installation the workload reaches
+  that were added or removed, each `host:port` (D-135). A role that grew gives everyone bound to it
+  more than they had (D-10); so does a rule that widened, a new role's included, since whoever
+  holds it may then let more people in (D-112); so does a host added, which the application may
+  then send data to. Each is a manifest's canonical
   form or authority form, of any version, so a v1 and a v2 are compared by what they grant.
   """
   @spec diff(map() | nil, map()) :: %{
@@ -1154,7 +1156,9 @@ defmodule Ehos.Applications do
           roles_grown: [{String.t(), [String.t()]}],
           roles_shrunk: [{String.t(), [String.t()]}],
           grants_widened: [{String.t(), [String.t()]}],
-          grants_narrowed: [{String.t(), [String.t()]}]
+          grants_narrowed: [{String.t(), [String.t()]}],
+          egress_added: [String.t()],
+          egress_removed: [String.t()]
         }
   def diff(from, to) do
     from = if from, do: authority(from), else: %{"capabilities" => [], "roles" => []}
@@ -1164,6 +1168,8 @@ defmodule Ehos.Applications do
     common = to_roles |> Map.keys() |> Enum.filter(&Map.has_key?(from_roles, &1))
     from_rules = rules_of(from)
     to_rules = rules_of(to)
+    from_egress = egress_of(from)
+    to_egress = egress_of(to)
 
     %{
       capabilities_added: difference(names(to["capabilities"]), names(from["capabilities"])),
@@ -1173,8 +1179,17 @@ defmodule Ehos.Applications do
       roles_grown: changed(common, to_roles, from_roles),
       roles_shrunk: changed(common, from_roles, to_roles),
       grants_widened: changed(Map.keys(to_rules), to_rules, from_rules),
-      grants_narrowed: changed(common, from_rules, to_rules)
+      grants_narrowed: changed(common, from_rules, to_rules),
+      egress_added: difference(to_egress, from_egress),
+      egress_removed: difference(from_egress, to_egress)
     }
+  end
+
+  # D-135: the hosts an authority form lets the workload reach, each as `host:port`; a port written
+  # 443.0 is 443, as the digest's RFC 8785 writes it.
+  defp egress_of(authority) do
+    for host <- get_in(authority, ["needs", "egress"]) || [],
+        do: "#{host["host"]}:#{trunc(host["port"])}"
   end
 
   defp rules_of(authority), do: Map.new(authority["roles"], &{&1["name"], grant_rule(&1)})

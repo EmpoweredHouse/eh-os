@@ -10,7 +10,8 @@ defmodule Ehos.Applications.Manifest do
 
   1. the lists that are sets of declarations are sorted by name, and so are the strings in a
      role's capabilities and grant rule and a capability's principals. In v2 they are under `offers`, `serves` is
-     sorted by name too, and `migrate` keeps its order, since it is a command and its arguments;
+     sorted by name too, `needs.egress` by host and port, and `migrate` keeps its order, since it
+     is a command and its arguments;
   2. the result is serialised with RFC 8785;
   3. the manifest digest is `sha256:` and the lowercase hex SHA-256 of those bytes;
   4. the authority digest is the same of the authority form (`authority_form/1`), which is built
@@ -23,6 +24,7 @@ defmodule Ehos.Applications.Manifest do
 
   import Ecto.Changeset
 
+  alias Ehos.Applications.EhosYaml.Egress
   alias Ehos.Applications.Manifest.{Capability, Contract, Engine, Offers, Role, Strict, V2}
 
   @type t :: %__MODULE__{}
@@ -258,7 +260,8 @@ defmodule Ehos.Applications.Manifest do
   @doc """
   The canonical form of a valid manifest before serialisation (D-38, D-52): string keys, absent
   optional fields left out, and every set of declarations sorted. `ehos.yaml`'s keys in v2 are
-  kept as written, but for `serves`, sorted by name, and an empty `needs` or `serves`, left out.
+  kept as written, but for `serves`, sorted by name, `needs.egress`, a set, sorted by host and port
+  (D-135), and an empty `needs` or `serves`, left out.
   `sign_in` is kept even when empty, since its presence is what signs people in (D-69); its
   `applications`, a set, are sorted, and an empty list left out.
   """
@@ -280,7 +283,7 @@ defmodule Ehos.Applications.Manifest do
       "contracts",
       manifest.contracts |> Enum.sort_by(& &1.name) |> Enum.map(&contract_map/1)
     )
-    |> put_present("needs", manifest.needs)
+    |> put_present("needs", sort_egress(manifest.needs))
     |> put_present("serves", manifest.serves && Enum.sort_by(manifest.serves, & &1["name"]))
     |> put_sign_in(manifest.sign_in)
   end
@@ -299,6 +302,13 @@ defmodule Ehos.Applications.Manifest do
       manifest.contracts |> Enum.sort_by(& &1.name) |> Enum.map(&contract_map/1)
     )
   end
+
+  # D-135: the hosts are a set, each host and port once, so their order makes no new version. An
+  # entry is kept as written, a port left out included; it sorts as the port it means.
+  defp sort_egress(%{"egress" => [_ | _] = egress} = needs),
+    do: %{needs | "egress" => Enum.sort_by(egress, &{&1["host"], egress_port(&1)})}
+
+  defp sort_egress(needs), do: needs
 
   # D-69: `sign_in: {}` means something, so it is not left out as an empty object is.
   defp put_sign_in(map, nil), do: map
@@ -363,10 +373,26 @@ defmodule Ehos.Applications.Manifest do
     offers = Map.fetch!(canonical, "offers")
 
     authority(canonical, offers)
-    |> put_present("needs", Map.take(canonical["needs"] || %{}, V2.authority_needs()))
+    |> put_present("needs", authority_needs(canonical["needs"] || %{}))
   end
 
   def authority_form(%{"schema" => @schema} = canonical), do: authority(canonical, canonical)
+
+  # An empty one says nothing, so `egress: []` and no egress are one authority; a host's port is
+  # written as the one it means, so a port left out and 443 are one authority too (D-135).
+  defp authority_needs(needs) do
+    for key <- V2.authority_needs(),
+        value = needs[key],
+        value not in [nil, [], %{}],
+        into: %{},
+        do: {key, authority_need(key, value)}
+  end
+
+  defp authority_need("egress", egress),
+    do: Enum.map(egress, &%{"host" => &1["host"], "port" => egress_port(&1)})
+
+  # A port written 443.0 is 443, so every reader of the form gets an integer.
+  defp egress_port(entry), do: entry |> Map.get("port", Egress.default_port()) |> trunc()
 
   # One builder for every version, so that a v1 and a v2 that offer the same keep one digest.
   defp authority(canonical, offers) do
