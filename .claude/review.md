@@ -84,7 +84,9 @@ Look for these on purpose; each one has already happened here.
   redirect would loop, so it is off there (`EhosWeb.Plugs.ForceSSL`).
 - A redirect goes to the console's configured host, never the `Host` a request names.
 - A session cookie on an HTTPS address is `Secure`, and sockets, which Phoenix dispatches before
-  any plug, are protected by an exact `check_origin`.
+  any plug, are protected by an exact `check_origin`. Anything that must hold for every request,
+  sockets included, wraps the endpoint's `call/2` rather than being a plug: plain HTTP is
+  redirected so (`EhosWeb.Endpoint.ForceSSLFirst`, #847), as nosniff is said (#794).
 - A CA a developer may trust is namespaced and name-constrained (D-45).
 
 **Elixir and OTP**

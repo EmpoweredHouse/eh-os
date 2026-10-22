@@ -15,10 +15,13 @@ defmodule EhosWeb.Endpoint.ForceSSLFirst do
     quote do
       alias EhosWeb.Plugs.ForceSSL
 
+      # Set up once, as a plug in the endpoint was; whether it is on is still asked per request.
+      @force_ssl ForceSSL.init([])
+
       defoverridable call: 2
 
       def call(conn, opts) do
-        case ForceSSL.call(conn, ForceSSL.init([])) do
+        case ForceSSL.call(conn, @force_ssl) do
           %Plug.Conn{halted: true} = redirected -> redirected
           conn -> super(conn, opts)
         end
