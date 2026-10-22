@@ -241,4 +241,61 @@ defmodule EhosWeb.DeploymentDocumentsTest do
 
     assert nothing_deployed?()
   end
+
+  # #786: the parts were read before EHOS asked whether the caller may deploy anywhere there. A
+  # manifest past its limit tells which came first: read, it would be 413.
+  @tag evidence: "#786"
+  test "refuses, recorded, before reading a part, a caller who may deploy nowhere there", c do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person_fixture()), :ehos)
+    large = String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)
+
+    for {path, action} <- [
+          {"/api/v1/deployments", "deployment.deploy"},
+          {"/api/v1/deployments/preview", "deployment.preview"}
+        ] do
+      conn = deploy(%{c | token: token}, [{"manifest", large}], path)
+
+      assert %{"error" => "forbidden"} = json_response(conn, 403)
+      # The body was not read to its end, so nothing more of it is read to keep the connection.
+      assert get_resp_header(conn, "connection") == ["close"]
+
+      assert [%Event{capability: "ehos.application.deploy", details: details}] =
+               Repo.all(from e in Event, where: e.action == ^action and e.outcome == :refused)
+
+      assert details == %{"environment" => c.target.name}
+    end
+
+    refute Repo.exists?(Deployment)
+  end
+
+  # #786's review: a missing parameter or an unknown environment, answered by the action, let any
+  # credential make EHOS read the parts first.
+  @tag evidence: "#786"
+  test "answers a missing parameter or an unknown environment before reading a part", c do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person_fixture()), :ehos)
+
+    body =
+      multipart([{"manifest", String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)}])
+
+    for {path, query, status} <- [
+          {"/api/v1/deployments", %{environment: "nowhere", image: @image}, 404},
+          {"/api/v1/deployments", %{environment: c.target.name}, 422},
+          {"/api/v1/deployments", %{image: @image}, 422},
+          {"/api/v1/deployments/preview", %{environment: "nowhere"}, 404},
+          {"/api/v1/deployments/preview", %{}, 422}
+        ] do
+      conn =
+        c.conn
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "multipart/form-data; boundary=#{@boundary}")
+        |> post(path <> "?" <> URI.encode_query(query), body)
+
+      assert json_response(conn, status), inspect({path, query})
+      assert get_resp_header(conn, "connection") == ["close"]
+    end
+
+    # Neither answer is a decision, so neither is recorded, a preview's included.
+    assert nothing_deployed?()
+    refute Repo.exists?(from e in Event, where: e.action == "deployment.preview")
+  end
 end

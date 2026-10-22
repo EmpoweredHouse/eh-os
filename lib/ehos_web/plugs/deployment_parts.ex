@@ -2,8 +2,10 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   @moduledoc """
   Reads a deployment's `multipart/form-data` body, the manifest with the application's graph
   documents (D-123, #785), which `EhosWeb.Plugs.RawBody` set aside unread. It runs in
-  `EhosWeb.DeploymentController`, after the router's pipeline has authenticated the caller, so
-  nobody without a credential makes EHOS read the parts.
+  `EhosWeb.DeploymentController`, after the router's pipeline has authenticated the caller and the
+  controller has asked whether they may deploy anywhere that reaches the environment
+  (`Ehos.Deployments.deploys_there/3`, #786), so nobody without a credential, or without the right
+  to deploy there, makes EHOS read the parts.
 
   The first part is named `manifest`, its bytes as they are, kept as `conn.private[:ehos_raw_body]`
   as a body of `application/json` is; each part after it is named `graph`, one domain's document,

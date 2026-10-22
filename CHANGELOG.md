@@ -23,6 +23,11 @@ GitHub (`docs/releases.md`).
   answers, among them the landscape with the labels applications wrote, the public keys, the static
   files, the LiveView long-poll, the redirect from plain HTTP and every error EHOS renders now say
   it too (#794).
+- `POST /api/v1/deployments` and its preview answer before reading the parts of a multipart body,
+  the manifest and the graph documents: a missing parameter (422), a name no environment has (404),
+  and a caller who holds `ehos.application.deploy` nowhere that reaches the environment (403,
+  recorded). Before, any of these was answered only after the parts were read, and a part past its
+  limit was answered 413 first (#786).
 
 ## [0.16.0] - 2026-10-21
 
