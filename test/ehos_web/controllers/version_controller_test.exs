@@ -283,6 +283,34 @@ defmodule EhosWeb.VersionControllerTest do
       assert Applications.version_in_force(c.application, c.staging).id == c.version.id
     end
 
+    # D-135 (#902): only a deployment changes the hosts an application reaches there.
+    @tag evidence: "D-135"
+    test "refuses an activation that would change the hosts of the deployment in force", c do
+      # A deployment in force in staging that reaches a host office's version does not name.
+      Repo.insert!(%Ehos.Deployments.Deployment{
+        application_id: c.application.id,
+        environment_id: c.staging.id,
+        manifest_version_id: c.version.id,
+        image: "ghcr.io/empoweredhouse/office@sha256:" <> String.duplicate("a", 64),
+        image_digest: "sha256:" <> String.duplicate("a", 64),
+        manifest_digest: c.version.digest,
+        authority_digest: c.version.authority_digest,
+        names: [],
+        object: "office-" <> c.staging.name,
+        deployed_by_id: c.administrator.id,
+        state: :active,
+        spec: %{"egress" => [%{"host" => "registry.example.org", "port" => 443}]}
+      })
+
+      body = %{environment: c.staging.name, replacing: nil}
+
+      assert %{"error" => "hosts_not_deployed", "message" => message} =
+               c.conn |> activate(c.administrator, c.version, body) |> json_response(409)
+
+      assert message =~ "deploy that version instead"
+      refute Applications.version_in_force(c.application, c.staging)
+    end
+
     test "needs replacing, so an activation says what it replaces", c do
       # A digest of no version, such as the short one the console shows, was never in force:
       # `changed` would send the caller to review again, which would not change it.

@@ -79,13 +79,15 @@ defmodule Ehos.DeploymentDecisionsTest do
     end)
   end
 
-  defp events(outcome) do
+  defp events(outcome, action \\ "deployment.deploy") do
     Repo.all(
       from e in Event,
-        where: e.action == "deployment.deploy" and e.outcome == ^outcome,
+        where: e.action == ^action and e.outcome == ^outcome,
         order_by: e.occurred_at
     )
   end
+
+  defp application(_c), do: Applications.get_application_by_name("ledger")
 
   defp deployments, do: Repo.all(Deployment)
 
@@ -717,6 +719,45 @@ defmodule Ehos.DeploymentDecisionsTest do
                "registry.example.org:443",
                "test.registry.example.org:8443"
              ]
+    end
+
+    # D-135 (#902): only a deployment changes the hosts an application reaches in an environment.
+    test "an activation that would change the deployed hosts is refused, saying to deploy instead",
+         c do
+      cluster_takes_it()
+      {:ok, _deployment} = deploy(c.admin, c.target, reaching(@hosts))
+
+      {:ok, fewer, :created} =
+        Applications.submit_manifest(
+          c.admin,
+          Jason.encode!(reaching([%{"host" => "registry.example.org"}]))
+        )
+
+      {:ok, review} = Applications.review(c.admin, application(c), fewer.id, c.target.id)
+      refute review.hosts_kept
+
+      assert Applications.activate(c.admin, fewer, c.target) == {:error, :hosts_not_deployed}
+      assert [refused] = events(:refused, "manifest.activate")
+      assert refused.reason == "hosts_not_deployed"
+    end
+
+    test "an activation that keeps the deployed hosts, in any order, is not refused", c do
+      cluster_takes_it()
+      {:ok, _deployment} = deploy(c.admin, c.target, reaching(@hosts))
+
+      {:ok, same, _created} =
+        Applications.submit_manifest(c.admin, Jason.encode!(reaching(Enum.reverse(@hosts))))
+
+      {:ok, review} = Applications.review(c.admin, application(c), same.id, c.target.id)
+      assert review.hosts_kept
+      assert {:ok, _in_force} = Applications.activate(c.admin, same, c.target)
+    end
+
+    test "an activation where nothing is deployed is not refused for its hosts", c do
+      {:ok, version, :created} =
+        Applications.submit_manifest(c.admin, Jason.encode!(reaching(@hosts)))
+
+      assert {:ok, _in_force} = Applications.activate(c.admin, version, c.target)
     end
 
     test "names no host, and records none, when the manifest names none", c do

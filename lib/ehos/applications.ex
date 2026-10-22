@@ -228,10 +228,14 @@ defmodule Ehos.Applications do
   A version whose authority digest is the one in force changes no one's authority (D-52), such as
   one that changes only a port or a health path: its difference is empty, and the record says the
   authority is unchanged.
+
+  A version that names other hosts outside the installation than the deployment in force there is
+  refused, `{:error, :hosts_not_deployed}`: only a deployment changes them (D-135, #902).
   """
   @spec activate(Scope.t() | nil, ManifestVersion.t(), Environment.t(), keyword()) ::
           {:ok, VersionInForce.t()}
-          | {:error, :forbidden | :changed | :not_found | :not_its_environment}
+          | {:error,
+             :forbidden | :changed | :not_found | :not_its_environment | :hosts_not_deployed}
   def activate(scope, %ManifestVersion{} = version, %Environment{} = environment, opts \\ []) do
     entry = [
       capability: @register,
@@ -268,11 +272,28 @@ defmodule Ehos.Applications do
     current = in_force(version.application_id, environment.id)
     current_id = current && current.id
 
-    if Keyword.has_key?(opts, :replacing) and opts[:replacing] != current_id do
-      {:error, :changed}
-    else
-      {:ok, put_in_force(person, version, environment),
-       details: activation_details(current, version)}
+    cond do
+      Keyword.has_key?(opts, :replacing) and opts[:replacing] != current_id ->
+        {:error, :changed}
+
+      not hosts_kept?(version, environment) ->
+        {:error, :hosts_not_deployed}
+
+      true ->
+        {:ok, put_in_force(person, version, environment),
+         details: activation_details(current, version)}
+    end
+  end
+
+  # D-135 (#902): only a deployment changes the hosts an application reaches in an environment. A
+  # version that names other hosts than the deployment in force there would leave its workload
+  # reaching what the version in force no longer names, and a secret rotation, decided from that
+  # deployment's spec, would keep them: it is deployed instead. With nothing deployed there,
+  # nothing reaches a host.
+  defp hosts_kept?(version, environment) do
+    case Ehos.Deployments.hosts_in_force(version.application_id, environment.id) do
+      nil -> true
+      deployed -> Enum.sort(egress_of(ManifestVersion.authority(version))) == deployed
     end
   end
 
@@ -498,6 +519,10 @@ defmodule Ehos.Applications do
   the ids are looked up, as a binding is: someone not allowed there is refused, and recorded,
   whether or not the ids name anything, so the answer does not tell them which do. Only someone
   allowed is told `:not_found`, which is not recorded.
+
+  `hosts_kept` says whether the version names the hosts outside the installation the deployment in
+  force there does, or nothing is deployed there: an activation that would change them is refused
+  (D-135, #902).
   """
   @spec review(Scope.t() | nil, Application.t(), term(), term()) ::
           {:ok,
@@ -507,7 +532,8 @@ defmodule Ehos.Applications do
              in_force: ManifestVersion.t() | nil,
              authority: String.t(),
              diff: map(),
-             described: described_diff()
+             described: described_diff(),
+             hosts_kept: boolean()
            }}
           | {:error, :forbidden | :not_found | :not_its_environment}
   def review(scope, %Application{} = application, version_id, environment_id) do
@@ -579,7 +605,8 @@ defmodule Ehos.Applications do
       in_force: in_force,
       authority: change(from, Manifest.authority_digest(to)),
       diff: diff,
-      described: described_diff(from, to)
+      described: described_diff(from, to),
+      hosts_kept: hosts_kept?(version, environment)
     }
   end
 
@@ -665,7 +692,8 @@ defmodule Ehos.Applications do
              | :not_found
              | :no_application
              | :unknown_replacing
-             | :not_its_environment}
+             | :not_its_environment
+             | :hosts_not_deployed}
   def activate_named(scope, name, digest, environment_name, replacing)
       when is_binary(name) and is_binary(digest) and is_binary(environment_name) and
              (is_binary(replacing) or is_nil(replacing)) do

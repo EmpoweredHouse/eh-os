@@ -337,6 +337,53 @@ defmodule Ehos.DeploymentSecretsTest do
       assert event.details["replaces"] == first.id
     end
 
+    # D-135 (#902): the hosts it puts in force again are recorded, as a deployment's are.
+    @tag evidence: "D-135"
+    test "names the hosts outside the installation it puts in force again", c do
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+
+      reaching =
+        [%{"name" => "smtp_password"}]
+        |> declaring()
+        |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+        |> put_in(["needs", "egress"], [%{"host" => "registry.example.org"}])
+
+      {:ok, _first} = deploy(c.admin, c.target, reaching)
+      assert_received {:deployment, _first}
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.target.name},
+                 "smtp_password",
+                 @value
+               )
+
+      written_by_rotation(rotated)
+      assert [event] = rotations(:allowed)
+      assert event.details["egress"] == ["registry.example.org:443"]
+    end
+
+    test "names no host when the deployment it replaces names none", c do
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+      {:ok, _first} = deploy(c.admin, c.target, declaring([%{"name" => "smtp_password"}]))
+      assert_received {:deployment, _first}
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Secrets.set(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.target.name},
+                 "smtp_password",
+                 @value
+               )
+
+      written_by_rotation(rotated)
+      assert [event] = rotations(:allowed)
+      refute Map.has_key?(event.details, "egress")
+    end
+
     test "names the graph documents and skipped versions of the deployment it replaces (D-123)",
          c do
       :ok = set(c, {:environment, c.target.name}, "smtp_password")

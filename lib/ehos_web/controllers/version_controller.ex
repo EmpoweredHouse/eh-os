@@ -134,7 +134,8 @@ defmodule EhosWeb.VersionController do
       in_force: review.in_force && review.in_force.digest,
       authority: review.authority,
       diff: Applications.json_diff(review.diff),
-      described: review.described
+      described: review.described,
+      hosts_kept: review.hosts_kept
     }
   end
 
@@ -166,6 +167,17 @@ defmodule EhosWeb.VersionController do
       :conflict,
       :not_its_environment,
       ApplicationLive.refusal(:not_its_environment)
+    )
+  end
+
+  defp refused(conn, :hosts_not_deployed, _name, action) do
+    "activate in " <> environment = action
+
+    refuse(
+      conn,
+      :conflict,
+      :hosts_not_deployed,
+      ApplicationLive.refusal({:hosts_not_deployed, environment})
     )
   end
 
