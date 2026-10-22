@@ -67,7 +67,8 @@ A review is what the console shows before it activates:
            "egress_removed": []},
   "described": {"capabilities": {…}, "roles_added": [], "redescribed": [], "grants_changed": [],
                 "grantable_grown": [{"role": "ledger.auditor", "granted_by": ["ledger.clerk"],
-                                     "gains": ["ledger.close_month"], "may_grant": []}]}
+                                     "gains": ["ledger.close_month"], "may_grant": []}]},
+  "hosts_kept": true
 }}
 ```
 
@@ -94,6 +95,10 @@ A review is what the console shows before it activates:
   step: a role whose rule names one of `granted_by` is not, though whoever holds it may also give
   more, through them. A capability whose kind or
   principals change is in `grants_changed`, for every role that holds it (#722).
+- `hosts_kept` is false when the version names other hosts outside the installation than the
+  deployment in force there: only a deployment changes those, so its activation is refused,
+  `hosts_not_deployed`, and the version is deployed instead (D-135, as amended for #902). With
+  nothing deployed there it is true.
 
 An activation names in `replacing` the digest of the version it expects in force there, as its
 review showed it, or null when none was. It is required: an activation where another version is
@@ -109,4 +114,5 @@ they activate, as `ehosctl apps activate` does, and the record keeps the differe
 | 404 | `not_found` | No application of that name, to someone who could see every application; no version of that digest, or no environment of that name, to someone allowed there |
 | 409 | `changed` | The version in force there is not the one `replacing` names: review again |
 | 409 | `not_its_environment` | The environment is an ephemeral one that belongs to another application, which alone is put in force there ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)) |
+| 409 | `hosts_not_deployed` | The version names other hosts outside the installation than the deployment in force there, which only a deployment changes: deploy the version instead ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)) |
 | 422 | `invalid` | `environment` missing or not text; `replacing` missing, or neither null nor the digest of one of the application's versions |

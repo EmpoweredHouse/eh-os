@@ -281,8 +281,17 @@ defmodule EhosWeb.ApplicationLive do
           </:item>
         </.list>
 
+        <p :if={not @pending.hosts_kept} id="activation-hosts-not-deployed" class="text-sm">
+          {refusal({:hosts_not_deployed, @pending.environment.name})}
+        </p>
+
         <div class="flex items-center gap-2 pt-2">
-          <.button variant="primary" id="confirm-activation" phx-click="activate">
+          <.button
+            :if={@pending.hosts_kept}
+            variant="primary"
+            id="confirm-activation"
+            phx-click="activate"
+          >
             Activate
           </.button>
           <.button id="cancel-activation" phx-click="cancel">Cancel</.button>
@@ -1495,6 +1504,12 @@ defmodule EhosWeb.ApplicationLive do
 
       {:error, :not_its_environment} ->
         {:noreply, socket |> put_flash(:error, refusal(:not_its_environment)) |> back_to_roles()}
+
+      {:error, :hosts_not_deployed} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, refusal({:hosts_not_deployed, environment.name}))
+         |> back_to_roles()}
     end
   end
 
@@ -1579,6 +1594,7 @@ defmodule EhosWeb.ApplicationLive do
           | :not_its_environment
           | {:forbidden, String.t()}
           | {:changed, String.t()}
+          | {:hosts_not_deployed, String.t()}
         ) :: String.t()
   def refusal(:not_found), do: "That version or environment does not exist."
 
@@ -1590,6 +1606,13 @@ defmodule EhosWeb.ApplicationLive do
 
   def refusal({:changed, environment}),
     do: "The version in force in #{environment} changed after the review. Review again."
+
+  # D-135 (#902): only a deployment changes the hosts outside the installation an application
+  # reaches.
+  def refusal({:hosts_not_deployed, environment}),
+    do:
+      "That version names other hosts outside the installation than the deployment in " <>
+        "#{environment}. Only a deployment changes them: deploy that version instead."
 
   defp short(%ManifestVersion{digest: "sha256:" <> hex}),
     do: "sha256:" <> String.slice(hex, 0, 12)

@@ -24,6 +24,15 @@ GitHub (`docs/releases.md`).
   controllers among them, write there; the operator writes only a proxy's labelled objects, whose
   rules reach only DNS and public addresses. Nothing runs in it yet.
 
+### Changed
+
+- An activation of a version that names other hosts outside the installation than the deployment in
+  force there is refused, `hosts_not_deployed` (409 in the API), in the console, the API and
+  `ehosctl` alike: only a deployment changes those hosts, so the version is deployed instead (D-135,
+  #902). The console's review says so in place of its Activate button, and the API's review gives
+  `hosts_kept`. The refusal's record names the hosts on each side, and a secret rotation's record
+  the hosts it puts in force again.
+
 ### Security
 
 - **Breaking:** the governance plane's egress proxy checks the name a tunnel's TLS asks for as well

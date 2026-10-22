@@ -72,12 +72,12 @@ decoded inside a manifest.
 - **The check does not show the converted file.** It says which version a file is in and which is
   the newest, not what an older file means in the newest
   ([#146](https://github.com/EmpoweredHouse/eh-os/issues/146)).
-- **A system outside the installation cannot be reached.** A workload's outbound traffic is denied
-  by default ([G-1](../../ADR.md#g-1)). `ehos.yaml/v5` names such hosts, and EHOS reads them and
-  decides a deployment by them as authority; the proxy of the application's own that would reach
-  them is not built, so a workload reaches them only as it reaches any address outside, through
-  the cluster's DNS and in a new pod's first moment ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
-  [#883](https://github.com/EmpoweredHouse/eh-os/issues/883)).
+- **A system outside the installation is reached only by a client that uses the proxy.** A
+  workload's outbound traffic is denied by default ([G-1](../../ADR.md#g-1)). `ehos.yaml/v5` names
+  such hosts, EHOS decides a deployment by them as authority, and the operator gives the
+  application a proxy of its own that admits them; a client that ignores the proxy it is given is
+  refused, and the application template's client does not use it yet ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
+  [reaching a host outside the installation](hosts-outside.md)).
 
 ## Where the detail is
 
