@@ -109,9 +109,11 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
   # The provider is checked here, not left to `ehosctl`: the pinned release may predate
   # ehos-tools#343 and still choose Oracle for a run that names none, or an empty one.
+  # The version too: one the pinned ehosctl would refuse to install is refused before Oracle's
+  # key is written or anything is downloaded, read or made.
   defp check_command([], opts) do
     if opts[:version] && opts[:provider] in ServerCheck.providers(),
-      do: :ok,
+      do: named(opts[:version]),
       else: Mix.raise(@usage)
   end
 
@@ -149,10 +151,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   defp command([], options, opts) do
     key = Keyword.get(options, :ssh_key, "~/.ssh/ehos_#{opts[:name]}")
 
-    # The version first: one the pinned ehosctl would refuse to install is refused before anything
-    # is downloaded, read or made.
-    with :ok <- named(opts[:version]),
-         :ok <- given(System.get_env("GITHUB_TOKEN", "")),
+    with :ok <- given(System.get_env("GITHUB_TOKEN", "")),
          {:ok, binary} <- ehosctl(),
          {:ok, opts} <- releases(opts),
          {:ok, key} <- ServerCheck.ssh_key(key) do

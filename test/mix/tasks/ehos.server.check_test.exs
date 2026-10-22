@@ -6,7 +6,7 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
 
   alias Mix.Tasks.Ehos.Server.Check
 
-  @variables ~w(EHOSCTL_RELEASE_TOKEN GITHUB_TOKEN)
+  @variables ~w(EHOSCTL_RELEASE_TOKEN GITHUB_TOKEN OCI_USER_OCID)
 
   setup do
     saved = Map.new(@variables, &{&1, System.get_env(&1)})
@@ -39,6 +39,10 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
   # #927's review: the pinned ehosctl's Traefik serves no EHOS before 0.17.0 (#846), and a server
   # made for one would be wasted.
   test "refuses a release before 0.17.0 before anything is downloaded, read or made" do
+    # One of Oracle's variables alone would be refused when Oracle's key is written, which comes
+    # after (#927's review).
+    System.put_env("OCI_USER_OCID", "ocid1.user.oc1..example")
+
     error =
       assert_raise Mix.Error, fn ->
         Check.run(~w(--version 0.16.0 --provider oci --upgrade-to 0.18.0 --name nothing-made))
