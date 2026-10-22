@@ -185,23 +185,25 @@ tests:
               - port: 5432
                 protocol: TCP
 
-  - it: admits CONNECT to port 443 of the named hosts alone, by name
+  - it: admits CONNECT to each named host on port 443 alone, by name
+    set:
+      governance.egress.proxy.allowedHosts: [token.actions.githubusercontent.com, example.com]
     documentSelector:
       path: kind
       value: ConfigMap
     asserts:
       - matchRegex:
           path: data["squid.conf"]
-          pattern: "(?m)^acl allowed_hosts dstdomain -n token\\.actions\\.githubusercontent\\.com$"
+          pattern: "(?m)^acl host_1 dstdomain -n token\\.actions\\.githubusercontent\\.com\nacl port_1 port 443\n"
       - matchRegex:
           path: data["squid.conf"]
-          pattern: "(?s)http_access deny !CONNECT\nhttp_access deny !https_port\nhttp_access allow CONNECT allowed_hosts\nhttp_access deny all"
+          pattern: "(?m)^acl host_2 dstdomain -n example\\.com\nacl port_2 port 443\n"
       - matchRegex:
           path: data["squid.conf"]
-          pattern: "(?m)^acl https_port port 443$"
+          pattern: "(?s)http_access deny !CONNECT\nhttp_access allow CONNECT host_1 port_1\nhttp_access allow CONNECT host_2 port_2\nhttp_access deny all"
 
   # #692: a tunnel opened to a named host carries TLS for that host alone.
-  - it: peeks at each tunnel's client hello and splices it only for a named host, by the client's name alone
+  - it: peeks at each tunnel's client hello and splices it only for the host it was opened to, by the client's name
     documentSelector:
       path: kind
       value: ConfigMap
@@ -211,10 +213,10 @@ tests:
           pattern: "(?m)^http_port 3128 ssl-bump tls-cert=/tmp/proxy\\.pem generate-host-certificates=off$"
       - matchRegex:
           path: data["squid.conf"]
-          pattern: "(?m)^acl allowed_names ssl::server_name --client-requested token\\.actions\\.githubusercontent\\.com$"
+          pattern: "(?m)^acl name_1 ssl::server_name --client-requested token\\.actions\\.githubusercontent\\.com$"
       - matchRegex:
           path: data["squid.conf"]
-          pattern: "(?s)ssl_bump peek client_hello\nssl_bump terminate !names_a_server\nssl_bump splice allowed_names\nssl_bump terminate all"
+          pattern: "(?s)ssl_bump peek client_hello\nssl_bump terminate !names_a_server\nssl_bump splice host_1 port_1 name_1\nssl_bump terminate all"
 
   # #692: a hello that names no server would match the CONNECT line's name; the helper refuses it.
   # A lookup it left unanswered would splice, so its queue outlasts Squid's 4096 file descriptors.
