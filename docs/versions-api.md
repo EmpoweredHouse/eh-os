@@ -47,10 +47,11 @@ is answered 403.
 | `GET /api/v1/applications/:name/versions/:digest/review?environment=E` | 200 `{"review": {...}}` |
 | `POST /api/v1/applications/:name/versions/:digest/activate` `{"environment", "replacing"}` | 200 `{"in_force": {"application", "environment", "version", "activated_at"}}` |
 
-A version is `{"digest", "authority_digest", "submitted_at", "roles"}`, newest first, each role with
-its `name`, `label`, `capabilities` and `may_grant`, the roles it may grant (empty when it has no
-rule, D-112), each capability with its `name`, `label`, `kind` (`command`,
-`query` or `record`) and `principals`. An environment is `{"name", "in_force"}`, `in_force` the
+A version is `{"digest", "authority_digest", "submitted_at", "roles", "egress"}`, newest first,
+each role with its `name`, `label`, `capabilities` and `may_grant`, the roles it may grant (empty
+when it has no rule, D-112), each capability with its `name`, `label`, `kind` (`command`, `query`
+or `record`) and `principals`, and `egress` the hosts outside the installation the version lets
+the workload reach, each `host:port`, empty when none (D-135). An environment is `{"name", "in_force"}`, `in_force` the
 digest of the version in force there, or null.
 
 A review is what the console shows before it activates:

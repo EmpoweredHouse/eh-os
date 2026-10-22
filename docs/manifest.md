@@ -111,6 +111,7 @@ same body and the environment's name alone as parameter (P-4, #373). It writes n
 200 with the preview: `application` and `known`, `environment`, `digest` and `authority_digest`,
 `in_force` and `authority`, `diff` and `described` as a version's review gives them, `register`
 (`needed`, `held`), `needs` (each with `need`, `engine`, `version`, and `bound` or `refused`),
+`egress` (the hosts outside the installation the manifest names, each with `host` and `port`),
 `sign_in`, `people`, and `refusals`, empty when the deployment would be taken. A caller who may not
 deploy the application there is refused, 403 `forbidden`, and recorded as `deployment.preview`, as
 the deploy page does. A name no environment has is 404 `not_found`, and a manifest EHOS refuses 422

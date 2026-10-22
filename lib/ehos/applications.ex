@@ -407,7 +407,8 @@ defmodule Ehos.Applications do
   @doc """
   What the application's page shows, for someone who holds `ehos.application.register` for it or
   in any of its environments: its versions, newest first, each with its roles and their
-  capabilities, and the environments where they hold it that may hold the application (an
+  capabilities and the hosts outside the installation it lets the workload reach, `host:port`
+  (D-135), and the environments where they hold it that may hold the application (an
   ephemeral environment of another application never does, D-98), each with the version in force
   there, or nil.
   """
@@ -418,7 +419,8 @@ defmodule Ehos.Applications do
                %{
                  id: Ecto.UUID.t(),
                  version: ManifestVersion.t(),
-                 roles: [described_role()]
+                 roles: [described_role()],
+                 egress: [String.t()]
                }
              ],
              environments: [
@@ -444,7 +446,14 @@ defmodule Ehos.Applications do
 
       versions =
         for version <- list_versions(application) do
-          %{id: version.id, version: version, roles: described_roles(version)}
+          authority = ManifestVersion.authority(version)
+
+          %{
+            id: version.id,
+            version: version,
+            roles: described_roles(authority),
+            egress: egress_of(authority)
+          }
         end
 
       # Someone bound in some environments sees only those; an ephemeral environment of another

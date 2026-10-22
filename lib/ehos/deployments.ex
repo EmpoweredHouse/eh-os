@@ -72,6 +72,8 @@ defmodule Ehos.Deployments do
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
     changes the authority in force, and whether the person holds it (D-52);
   - `needs`, each need with its binding (D-54);
+  - `egress`, the hosts outside the installation the manifest names, each with its port (D-135):
+    part of the authority, so `diff` says which it adds and removes;
   - `sign_in`, nil when the manifest declares no `sign_in`; otherwise whether the deployment adds
     it (`adds`: no deployment in force there signs people in), and each other application it
     names, whether no deployment in force there names it (`new`, `Ehos.SignIn.Agreements.named/2`)
@@ -96,6 +98,7 @@ defmodule Ehos.Deployments do
           described: Applications.described_diff(),
           register: %{needed: boolean(), held: boolean()},
           needs: [need()],
+          egress: [%{host: String.t(), port: 1..65_535}],
           sign_in:
             %{
               adds: boolean(),
@@ -221,6 +224,7 @@ defmodule Ehos.Deployments do
       described: Applications.described_diff(from, parsed.authority),
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
+      egress: Enum.map(runtime.egress, &Map.from_struct/1),
       sign_in: sign_in(environment, application, runtime),
       people: people(environment, application, runtime),
       refusals:
@@ -657,14 +661,22 @@ defmodule Ehos.Deployments do
         {:ok, deployment,
          scope: {:application, application.id, environment.id},
          details:
-           Map.merge(checked, %{
+           checked
+           |> Map.merge(%{
              "deployment_id" => deployment.id,
              "activation" => activation,
              "data" => data && %{"resource" => data.resource, "schema" => data.schema}
-           })}
+           })
+           |> put_egress(runtime.egress)}
       end
     end
   end
+
+  # D-135: the decision names the hosts the deployment lets the workload reach, as `host:port`.
+  defp put_egress(details, []), do: details
+
+  defp put_egress(details, egress),
+    do: Map.put(details, "egress", Enum.map(egress, &"#{&1.host}:#{&1.port}"))
 
   defp checked(nil, _environment), do: {:ok, %{}}
 

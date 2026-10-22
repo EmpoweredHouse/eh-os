@@ -312,6 +312,29 @@ defmodule EhosWeb.DeploymentControllerTest do
       assert Ehos.Applications.get_application_by_name(application) == nil
     end
 
+    @tag evidence: "D-135"
+    test "lists the hosts outside the installation the manifest names, empty for none", c do
+      assert %{"egress" => []} =
+               c.conn
+               |> preview(c.administrator, %{environment: c.target.name})
+               |> json_response(200)
+
+      reaching =
+        File.read!(@v2)
+        |> Jason.decode!()
+        |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+        |> put_in(["needs", "egress"], [%{"host" => "registry.example.org", "port" => 8443}])
+        |> Jason.encode!()
+
+      assert %{
+               "egress" => [%{"host" => "registry.example.org", "port" => 8443}],
+               "diff" => %{"egress_added" => ["registry.example.org:8443"]}
+             } =
+               c.conn
+               |> preview(c.administrator, %{environment: c.target.name}, reaching)
+               |> json_response(200)
+    end
+
     test "says why the deployment would be refused, with each need it cannot bind", c do
       staging = environment_fixture()
 

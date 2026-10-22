@@ -1,0 +1,33 @@
+defmodule Ehos.Cluster.EhosDeploymentTest do
+  # The API server holds an EhosDeployment's hosts to what ehos.yaml/v5 holds them to, so the
+  # operator is never given one the governance plane would have refused (D-135). The rule's CEL is
+  # compiled by the API server alone: the cluster test applies it.
+  use ExUnit.Case, async: true
+
+  alias Ehos.Applications.EhosYaml
+  alias Ehos.Cluster.V1Alpha1.EhosDeployment
+
+  @moduletag evidence: "D-135"
+
+  defp egress do
+    EhosDeployment.manifest().schema.openAPIV3Schema.properties.spec.properties.egress
+  end
+
+  test "a host is held to ehos.yaml/v5's pattern, length and number of hosts" do
+    {:ok, schema} = EhosYaml.schema("ehos.yaml/v5")
+    host = get_in(schema, ~w($defs egress properties host))
+
+    assert egress().items.properties.host.pattern == host["pattern"]
+    assert egress().items.properties.host.maxLength == host["maxLength"]
+    assert egress().maxItems == get_in(schema, ~w(properties needs properties egress maxItems))
+    assert egress().items.required == ["host", "port"]
+    assert egress()."x-kubernetes-list-map-keys" == ["host", "port"]
+  end
+
+  test "a host under a name only a network inside answers is refused, as ehos.yaml/v5 refuses it" do
+    [%{rule: rule}] = egress().items."x-kubernetes-validations"
+    [_all, names] = Regex.run(~r/\\\\\.\((.+)\)\$/, rule)
+
+    assert String.split(names, "|") == EhosYaml.V5.inside()
+  end
+end

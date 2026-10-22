@@ -511,6 +511,51 @@ defmodule Ehos.PromotionsTest do
     end
   end
 
+  # D-135: production runs the candidate's offers already, and the candidate adds a host outside
+  # the installation, which alone puts another authority in force there.
+  describe "an approval that adds a host outside the installation (D-135)" do
+    @describetag evidence: "D-135"
+
+    setup c do
+      {:ok, same, _} = Applications.submit_manifest(c.admin, File.read!(@v2))
+      {:ok, _} = Applications.activate(c.admin, same, c.production)
+
+      reaching =
+        File.read!(@v2)
+        |> Jason.decode!()
+        |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+        |> put_in(["needs", "egress"], [%{"host" => "registry.example.org"}])
+
+      {:ok, deployment} =
+        Deployments.deploy(c.developer, c.ephemeral, @later, Jason.encode!(reaching))
+
+      assert_received {:written, _spec}
+      {:ok, promotion} = request(c, nil, activated(deployment))
+      %{promotion: promotion}
+    end
+
+    test "waits for an approver who also holds ehos.application.register there", c do
+      assert {:ok, review} = Promotions.review(c.owner, c.promotion.id)
+      assert review.diff.egress_added == ["registry.example.org:443"]
+      assert review.diff.capabilities_added == [] and review.diff.roles_added == []
+      assert review.register.needed
+
+      assert Promotions.approve(c.owner, c.promotion.id) == {:error, :forbidden}
+
+      bind_role(
+        c.owner_person,
+        "ehos.registrar",
+        {:application, c.application.id, c.production.id}
+      )
+
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+      assert_receive {:written, %{"egress" => [%{"host" => "registry.example.org"}]}}, 5_000
+
+      assert [%Event{details: %{"egress" => ["registry.example.org:443"]}}] =
+               events("promotion.approve", :allowed)
+    end
+  end
+
   describe "a decided promotion's review" do
     # #689: production had a version of its own when it was asked for, which the review keeps
     # telling against once the promoted one is in force.

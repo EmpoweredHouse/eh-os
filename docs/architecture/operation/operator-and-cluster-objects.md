@@ -26,7 +26,7 @@ secrets' values, through OpenBao ([D-99](../../adr/0099-the-values-of-secrets-pe
 | --- | --- | --- |
 | **Environment** | Its type, and for an ephemeral one its quota and limits | A namespace with the restricted pod security standard, a quota, limits, network rules that deny by default, what it needs to pull images when the installation's registry is private, and a Kubernetes permission that lets the operator work there |
 | **Application** | Its name as people read it | Nothing |
-| **Deployment** | The image by digest, its environment, what it serves, its database and secrets by reference, whether it signs people in or reads the people directory, its seed | The schema and its roles, a network rule to its database, the Kubernetes secrets it needs, an internal address per entry, a public address per public entry, and the workload, given no credential for the cluster |
+| **Deployment** | The image by digest, its environment, what it serves, its database and secrets by reference, whether it signs people in or reads the people directory, its seed, the hosts outside the installation it reaches (nothing reads them yet, [#883](https://github.com/EmpoweredHouse/eh-os/issues/883)) | The schema and its roles, a network rule to its database, the Kubernetes secrets it needs, an internal address per entry, a public address per public entry, and the workload, given no credential for the cluster |
 
 The governance plane writes what an object should be; the operator writes what it is, and keeps the
 last workload that was available ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)). The governance plane reads that back by asking every few

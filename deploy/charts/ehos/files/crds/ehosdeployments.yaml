@@ -69,6 +69,31 @@ spec:
                   description: The governance plane's id for the decision this spec carries (D-65). The workload is built without it.
                   maxLength: 64
                   type: string
+                egress:
+                  description: The hosts outside the installation the manifest names (D-135), each reached over TLS on its port, through a proxy the operator gives the workload.
+                  items:
+                    properties:
+                      host:
+                        maxLength: 253
+                        pattern: ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$
+                        type: string
+                      port:
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                    required:
+                      - host
+                      - port
+                    type: object
+                    x-kubernetes-validations:
+                      - message: A host is never a name only a network inside answers (D-135).
+                        rule: "!self.host.matches('\\\\.(local|localhost|localdomain|internal|intranet|private|svc|arpa|invalid|test|example|onion|alt|home|corp|lan)$')"
+                  maxItems: 32
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - host
+                    - port
+                  x-kubernetes-list-type: map
                 environment:
                   description: The name of the EhosEnvironment.
                   pattern: ^[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?$
@@ -339,6 +364,31 @@ spec:
                       description: The governance plane's id for the decision this spec carries (D-65). The workload is built without it.
                       maxLength: 64
                       type: string
+                    egress:
+                      description: The hosts outside the installation the manifest names (D-135), each reached over TLS on its port, through a proxy the operator gives the workload.
+                      items:
+                        properties:
+                          host:
+                            maxLength: 253
+                            pattern: ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$
+                            type: string
+                          port:
+                            maximum: 65535
+                            minimum: 1
+                            type: integer
+                        required:
+                          - host
+                          - port
+                        type: object
+                        x-kubernetes-validations:
+                          - message: A host is never a name only a network inside answers (D-135).
+                            rule: "!self.host.matches('\\\\.(local|localhost|localdomain|internal|intranet|private|svc|arpa|invalid|test|example|onion|alt|home|corp|lan)$')"
+                      maxItems: 32
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - host
+                        - port
+                      x-kubernetes-list-type: map
                     environment:
                       description: The name of the EhosEnvironment.
                       pattern: ^[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?$
