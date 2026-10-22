@@ -72,6 +72,24 @@ defmodule EhosWeb.VersionControllerTest do
     |> post(~p"/api/v1/applications/office/versions/#{version.digest}/activate", body)
   end
 
+  # A deployment in force in staging that reaches a host office's version does not name (D-135).
+  defp reaching_a_host(c) do
+    Repo.insert!(%Ehos.Deployments.Deployment{
+      application_id: c.application.id,
+      environment_id: c.staging.id,
+      manifest_version_id: c.version.id,
+      image: "ghcr.io/empoweredhouse/office@sha256:" <> String.duplicate("a", 64),
+      image_digest: "sha256:" <> String.duplicate("a", 64),
+      manifest_digest: c.version.digest,
+      authority_digest: c.version.authority_digest,
+      names: [],
+      object: "office-" <> c.staging.name,
+      deployed_by_id: c.administrator.id,
+      state: :active,
+      spec: %{"egress" => [%{"host" => "registry.example.org", "port" => 443}]}
+    })
+  end
+
   describe "listing the versions" do
     test "lists the versions with their roles, and each environment with what is in force", c do
       assert %{"application" => "office", "versions" => [listed], "environments" => envs} =
@@ -154,6 +172,7 @@ defmodule EhosWeb.VersionControllerTest do
              } = review
 
       assert environment == c.staging.name and digest == c.version.digest
+      assert review["hosts_kept"] == true
       assert review["diff"]["roles_added"] == ["office.accountant"]
       assert [%{"name" => "office.accountant"}] = review["described"]["roles_added"]
 
@@ -168,6 +187,15 @@ defmodule EhosWeb.VersionControllerTest do
       assert in_force == c.version.digest
       assert diff["roles_grown"] == %{"office.accountant" => ["office.close_month"]}
       assert diff["grants_widened"] == %{} and diff["grants_narrowed"] == %{}
+    end
+
+    # D-135 (#902): only a deployment changes the hosts an application reaches there.
+    @tag evidence: "D-135"
+    test "says when the version would change the hosts of the deployment in force", c do
+      reaching_a_host(c)
+
+      assert %{"review" => %{"hosts_kept" => false}} =
+               c.conn |> review(c.administrator, c.version, c.staging.name) |> json_response(200)
     end
 
     # #722: the accountant's rule, unchanged, names a client role that grows.
@@ -286,21 +314,7 @@ defmodule EhosWeb.VersionControllerTest do
     # D-135 (#902): only a deployment changes the hosts an application reaches there.
     @tag evidence: "D-135"
     test "refuses an activation that would change the hosts of the deployment in force", c do
-      # A deployment in force in staging that reaches a host office's version does not name.
-      Repo.insert!(%Ehos.Deployments.Deployment{
-        application_id: c.application.id,
-        environment_id: c.staging.id,
-        manifest_version_id: c.version.id,
-        image: "ghcr.io/empoweredhouse/office@sha256:" <> String.duplicate("a", 64),
-        image_digest: "sha256:" <> String.duplicate("a", 64),
-        manifest_digest: c.version.digest,
-        authority_digest: c.version.authority_digest,
-        names: [],
-        object: "office-" <> c.staging.name,
-        deployed_by_id: c.administrator.id,
-        state: :active,
-        spec: %{"egress" => [%{"host" => "registry.example.org", "port" => 443}]}
-      })
+      reaching_a_host(c)
 
       body = %{environment: c.staging.name, replacing: nil}
 

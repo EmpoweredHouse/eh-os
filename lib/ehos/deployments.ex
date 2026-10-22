@@ -698,8 +698,9 @@ defmodule Ehos.Deployments do
 
   @doc """
   The hosts outside the installation the deployment in force of an application in an environment
-  reaches, each `host:port`, sorted; nil when none is in force there (D-135). Only a deployment
-  changes them (#902): an activation that would is refused.
+  reaches, each `host:port`, in the order a deployment's record gives them; nil when none is in
+  force there (D-135). Only a deployment changes them (#902): an activation that would is
+  refused.
   """
   @spec hosts_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: [String.t()] | nil
   def hosts_in_force(application_id, environment_id) do
@@ -709,8 +710,10 @@ defmodule Ehos.Deployments do
     end
   end
 
-  defp spec_hosts(spec),
-    do: Enum.sort(for host <- spec["egress"] || [], do: "#{host["host"]}:#{host["port"]}")
+  defp spec_hosts(spec) do
+    for host <- Enum.sort_by(spec["egress"] || [], &{&1["host"], &1["port"]}),
+        do: "#{host["host"]}:#{host["port"]}"
+  end
 
   @doc """
   Decides a production deployment from an approved promotion (D-105), inside the approval's

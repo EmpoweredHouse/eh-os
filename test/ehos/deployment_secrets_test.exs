@@ -346,7 +346,10 @@ defmodule Ehos.DeploymentSecretsTest do
         [%{"name" => "smtp_password"}]
         |> declaring()
         |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
-        |> put_in(["needs", "egress"], [%{"host" => "registry.example.org"}])
+        |> put_in(["needs", "egress"], [
+          %{"host" => "registry.example.org"},
+          %{"host" => "registry.example.org", "port" => 80}
+        ])
 
       {:ok, _first} = deploy(c.admin, c.target, reaching)
       assert_received {:deployment, _first}
@@ -362,7 +365,15 @@ defmodule Ehos.DeploymentSecretsTest do
 
       written_by_rotation(rotated)
       assert [event] = rotations(:allowed)
-      assert event.details["egress"] == ["registry.example.org:443"]
+      assert event.details["egress"] == ["registry.example.org:80", "registry.example.org:443"]
+
+      # In the order the deployment's own record gives them.
+      [deployed] =
+        Repo.all(
+          from e in Event, where: e.action == "deployment.deploy" and e.outcome == :allowed
+        )
+
+      assert event.details["egress"] == deployed.details["egress"]
     end
 
     test "names no host when the deployment it replaces names none", c do

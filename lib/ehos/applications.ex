@@ -292,8 +292,11 @@ defmodule Ehos.Applications do
   # nothing reaches a host.
   defp hosts_kept?(version, environment) do
     case Ehos.Deployments.hosts_in_force(version.application_id, environment.id) do
-      nil -> true
-      deployed -> Enum.sort(egress_of(ManifestVersion.authority(version))) == deployed
+      nil ->
+        true
+
+      deployed ->
+        MapSet.new(egress_of(ManifestVersion.authority(version))) == MapSet.new(deployed)
     end
   end
 
