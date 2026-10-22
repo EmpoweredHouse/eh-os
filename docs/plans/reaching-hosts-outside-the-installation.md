@@ -5,16 +5,16 @@
 Updated at the end of every session. A new session starts here, then reads the step it is on.
 
 A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
-and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). It runs
-beside the stages and builds
+and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything
+this plan opens goes under the [Reaching hosts outside the installation milestone](https://github.com/EmpoweredHouse/eh-os/milestone/18).
+It runs beside the stages, as the user decided on 22 October 2026, and builds
 [D-135](../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
-proposed on 22 October 2026 under [#883](https://github.com/EmpoweredHouse/eh-os/issues/883), which
-holds the whole of what the plan is for and closes with its last step. Its milestone is made, and
-the roadmap's status names the plan, once D-135 is accepted.
+accepted the same day under [#883](https://github.com/EmpoweredHouse/eh-os/issues/883), which
+holds the whole of what the plan is for and closes with its last step.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision | ◐ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); D-135 proposed |
+| 0 · The decision | ☑ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); D-135 in [#887](https://github.com/EmpoweredHouse/eh-os/pull/887) |
 | 1 · A proxy that checks the name, for the governance plane | ☐ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692) |
 | 2 · `ehos.yaml/v5` names the hosts, as authority | ☐ | |
 | 3 · A deployment decides and records its hosts | ☐ | |
@@ -22,12 +22,10 @@ the roadmap's status names the plan, once D-135 is accepted.
 | 5 · The template's client uses the proxy | ☐ | |
 | 6 · On a server: the address it leaves from, and the first application | ☐ | |
 
-**Current:** D-135 is proposed, with three questions open for whoever accepts it (its "More
-information"); no step has started.
+**Current:** the decision is accepted, as proposed; no step has started.
 
-**Next:** the user decides D-135's open questions and accepts it, or changes it. Then steps 1 and
-2, which do not depend on each other. Step 3 waits for step 2, step 4 for steps 1 and 3, step 5 for
-step 4's variables, step 6 for steps 4 and 5.
+**Next:** steps 1 and 2, which do not depend on each other. Step 3 waits for step 2, step 4 for
+steps 1 and 3, step 5 for step 4's variables, step 6 for steps 4 and 5.
 
 ## Context
 

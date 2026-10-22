@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-22
-decision-makers: []
+decision-makers: [Emil]
 consulted: ["#883", "#692", D-51, D-52, D-55, D-76, D-81, D-99, D-111, D-117, D-119, D-124, D-125, G-23]
 ---
 
@@ -9,6 +9,7 @@ consulted: ["#883", "#692", D-51, D-52, D-55, D-76, D-81, D-99, D-111, D-117, D-
 
 Amends [D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md), whose authority keys
 under `needs` were only those a contract adds;
+[D-56](0056-what-a-workload-is-given-at-start.md), whose workload is given the proxy's variables;
 [D-55](0055-operator-realises-environments-and-deployments.md) and
 [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md),
 whose operator now also writes in a namespace of proxies the chart makes; and
@@ -242,14 +243,14 @@ replaces the network k3s brings, on every installation, as D-125 found.
 Decided under [#883](https://github.com/EmpoweredHouse/eh-os/issues/883), which also asks where an
 application's traffic leaves from and how a host is named per environment; the plan that builds it
 is [reaching-hosts-outside-the-installation.md](../plans/reaching-hosts-outside-the-installation.md).
-Proposed on 22 October 2026, with the options recommended in the analysis of #883; open for whoever
-accepts it:
+Proposed on 22 October 2026 with the options recommended in the analysis of #883, and accepted by
+Emil the same day as proposed, deciding the three questions it left open:
 
-1. **Authority or runtime.** `:authority` above; `:runtime` would let anyone who may deploy add a
+1. **Authority or runtime.** `:authority`; `:runtime` would have let anyone who may deploy add a
    host, recorded only as part of the deployment.
-2. **Where the proxies run.** `ehos-egress` above; a proxy in the environment's namespace (option 3)
-   is cheaper and admits each application to the others' names.
-3. **Which proxy.** Squid built with OpenSSL above, keeping D-125's configuration; Envoy's
+2. **Where the proxies run.** `ehos-egress`; a proxy in the environment's namespace (option 3) is
+   cheaper and would have admitted each application to the others' names.
+3. **Which proxy.** Squid built with OpenSSL, keeping D-125's configuration; Envoy's
    `tls_inspector` with a filter chain per name is the alternative D-125 set aside as heavier.
 
 Revisit when k3s's network can admit by name, when an application needs a host per environment,

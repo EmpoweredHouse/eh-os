@@ -208,7 +208,7 @@ concepts:
     area: authority
     title: Where a permission stops something
     badge: built
-    records: [D-31, D-39, D-43, D-46, D-49, D-50, D-55, D-94, D-99, D-102, D-104, D-112, D-131]
+    records: [D-31, D-39, D-43, D-46, D-49, D-50, D-55, D-94, D-99, D-102, D-104, D-112, D-131, D-135]
     stages: [4, 5, 15]
     gaps: [G-1, G-20, G-21, G-23]
 
@@ -217,7 +217,7 @@ concepts:
     area: operation
     title: What a workload asks for
     badge: built
-    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111]
+    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135]
     stages: [5, 9, 11]
     pulls: [500, 512]
     gaps: [G-1, G-19]
@@ -281,7 +281,7 @@ concepts:
     area: operation
     title: The operator and EHOS's cluster objects
     badge: built
-    records: [D-23, D-26, D-28, D-55, D-65, D-90, D-99, D-104, D-117]
+    records: [D-23, D-26, D-28, D-55, D-65, D-90, D-99, D-104, D-117, D-135]
     stages: [3, 5]
     gaps: [G-1, G-20, G-23]
   logs-and-telemetry:
@@ -366,7 +366,7 @@ concepts:
     area: cross-cutting
     title: The governance plane's trust boundary
     badge: built
-    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115, D-117, D-118, D-125]
+    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115, D-117, D-118, D-125, D-135]
     stages: [3, 5]
     pulls: [512]
     gaps: [G-21, G-23]
