@@ -5,7 +5,8 @@ defmodule Ehos.JsonSchema do
   A `pattern` is an ECMA-262 regular expression, where `$` ends the text. JSV compiles it with
   PCRE, where `$` also matches just before a final line break, so `^[a-z]+$` takes `"office\\n"`.
   `ecma/1` rewrites each such `$` as `\\z`, which ends the text in PCRE too, before JSV builds the
-  schema. The schema a reason quotes stays as it is written.
+  schema. The schema stays as it is written, and so does what `Ehos.Applications.EhosYaml`'s
+  reasons quote of it; JSV's own message, which a graph document's reason gives, shows the `\\z`.
   """
 
   # What these hold is data, not schemas: a `pattern` in it is a value and stays as written.

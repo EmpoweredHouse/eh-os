@@ -126,8 +126,8 @@ Req and Mint among them, is given the proxy by the application, and without it i
 <!-- END fields of ehos.yaml/v5 -->
 
 Beside the schema, EHOS checks for v5 what it checks for v4, below, that no host is under one of
-the names above or holds a line break, and that `needs.egress` names each host and port once, a
-port left out counting as 443.
+the names above, and that `needs.egress` names each host and port once, a port left out counting
+as 443.
 
 ## The fields of `ehos.yaml/v4`
 
