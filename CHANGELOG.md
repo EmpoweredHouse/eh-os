@@ -33,6 +33,11 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- An environment's landscape draws a box for every application whose active deployment sent its
+  domain's graph document, an empty one where its contracts publish and subscribe to nothing, in the
+  console and through `GET /api/v1/environments/:name/landscape` (#900). Such an environment showed
+  "Nothing here is drawn" before. The console no longer lists those domains beside the picture, and
+  the API's `quiet_domains` is always empty, kept for `ehosctl` 0.23.0 and earlier, which require it.
 - An ephemeral environment of no application, which only the release command makes, can now be
   taken down once something is deployed there (D-133, #827). Whoever holds
   `ehos.environment.manage` on the whole platform removes it, through the console, the API or

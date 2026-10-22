@@ -24,6 +24,13 @@ also carries its contracts' and process modules' `graph.v1` documents, at most 5
 from the landscape on a page drawn from that deployment, for whoever may see its box. The landscape
 still joins only the domain documents.
 
+*Amended on 22 October 2026 ([#900](https://github.com/EmpoweredHouse/eh-os/issues/900)):* the
+landscape has a box for every domain whose document an `active` deployment carried, where it had one
+only for a domain that publishes or subscribes. A domain with nothing on the wire is an empty box
+saying how many contracts it has, so an application that is not yet joined to another is drawn, and
+the console opens its domain from it (D-134). Such domains are no longer named beside the picture;
+the API's `quiet_domains` stays, always empty, for `ehosctl` 0.23.0 and earlier, which require it.
+
 ## Context and problem statement
 
 eh-os-contract decided, in two amendments of 15 October 2026 to its

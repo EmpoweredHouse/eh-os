@@ -153,12 +153,13 @@ defmodule Ehos.MixProject do
        ref: "ca48a79808e1a05a07bd4c0794cd535eb6cf9eb6"},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
       # same one an application's dashboard draws with. Not on Hex: from eh-os-contract, which is
-      # private, pinned to the commit tagged `v0.8.1`, which releases it as 0.5.0. It carries the
+      # private, pinned to a commit after the one tagged `v0.9.0`, which releases it as 0.6.0,
+      # for the box it draws for every domain (#900); EHOS moves to the next release. It carries the
       # schema of the format it draws, which Ehos.Landscape.Document reads from it (#701).
-      {:eh_os_contract_graph, "~> 0.5.0",
+      {:eh_os_contract_graph, "~> 0.6.0",
        github: "EmpoweredHouse/eh-os-contract",
        sparse: "packages/eh_os_contract_graph",
-       ref: "a16100a55aa37aafad94e0dfbfe3abbe5a706e55"},
+       ref: "82dbf71799ae9f2dc884bf6de22383b9a09859d0"},
       ehos_platform(),
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
