@@ -35,7 +35,9 @@ defmodule Ehos.Landscape do
 
   # What a deployment carried: its domains' documents, and apart from them its contracts' and
   # process modules' (D-134), so that an EHOS from before D-134, while an upgrade rolls or after a
-  # rollback, reads none of these, which it could not join into a landscape.
+  # rollback, reads none of these, which it could not join into a landscape. A promotion or a
+  # rotation such an EHOS makes carries the domains' alone; its deployment's contracts and process
+  # modules are drawn again once a deployment the pipeline submits carries them.
   @domains "deployment_graph_documents"
   @parts "deployment_graph_parts"
 
@@ -122,10 +124,10 @@ defmodule Ehos.Landscape do
 
   defp cut(reason), do: Ehos.Text.cut(reason, Document.max_reason_length())
 
-  # A domain is named by its name and by its module, which a contract's or a process module's
-  # document gives (D-134), so neither may come twice.
   defp one_for_each_domain(documents) do
     domains = for {_place, %{kind: "domain"} = kept} <- documents, do: kept
+    # A part names its domain by module, so a module a part names may come only once.
+    named = for {_place, %{kind: kind, module: module}} <- documents, kind != "domain", do: module
 
     with :ok <-
            twice(
@@ -134,9 +136,9 @@ defmodule Ehos.Landscape do
                  "a deployment carries one for each domain")
            ) do
       twice(
-        Enum.map(domains, & &1.module),
-        &("#{&2} graph documents of version 1 describe a domain of the module #{inspect(&1)}; " <>
-            "a deployment carries one for each domain")
+        for(%{module: module} <- domains, module in named, do: module),
+        &("#{&2} graph documents of version 1 describe a domain of the module #{inspect(&1)}, " <>
+            "which a contract's or a process module's names; a deployment carries one")
       )
     end
   end
@@ -313,14 +315,15 @@ defmodule Ehos.Landscape do
   @spec carry(Deployment.t(), Deployment.t()) :: :ok
   def carry(%Deployment{id: from}, %Deployment{id: id}) do
     for table <- [@domains, @parts] do
-      :ok =
-        link(
+      {_count, _} =
+        Repo.insert_all(
           table,
-          id,
-          Repo.all(
-            from c in table,
-              where: c.deployment_id == type(^from, :binary_id),
-              select: type(c.graph_document_id, :binary_id)
+          from(c in table,
+            where: c.deployment_id == type(^from, :binary_id),
+            select: %{
+              deployment_id: type(^id, :binary_id),
+              graph_document_id: c.graph_document_id
+            }
           )
         )
     end

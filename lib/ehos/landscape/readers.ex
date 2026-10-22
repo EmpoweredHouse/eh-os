@@ -181,8 +181,7 @@ defmodule Ehos.Landscape.Readers do
         join: c in "deployment_graph_documents",
         on: c.graph_document_id == g.id,
         where:
-          c.deployment_id in type(^deployment_ids, {:array, :binary_id}) and not g.names_kept and
-            g.kind == "domain",
+          c.deployment_id in type(^deployment_ids, {:array, :binary_id}) and not g.names_kept,
         select: {type(c.deployment_id, :binary_id), g.document}
     )
     |> Enum.flat_map(fn {id, document} ->
@@ -204,15 +203,13 @@ defmodule Ehos.Landscape.Readers do
     |> Map.new(fn {publishes, names} -> {publishes, MapSet.new(names)} end)
   end
 
-  # The domains each deployment carried a document of, by deployment; a contract's or a process
-  # module's document is not one (D-134).
+  # The domains each deployment carried a document of, by deployment.
   defp domains(deployment_ids) do
     Repo.all(
       from g in GraphDocument,
         join: c in "deployment_graph_documents",
         on: c.graph_document_id == g.id,
-        where:
-          c.deployment_id in type(^deployment_ids, {:array, :binary_id}) and g.kind == "domain",
+        where: c.deployment_id in type(^deployment_ids, {:array, :binary_id}),
         select: {type(c.deployment_id, :binary_id), g.domain}
     )
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))

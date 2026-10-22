@@ -100,17 +100,21 @@ defmodule Ehos.Landscape.PartsTest do
       assert reason =~ ~s(names no process module "fulfilment.refund")
     end
 
-    test "beside two domains' documents of one module" do
-      other =
-        domain("lending", fn document ->
-          Map.put(document, "name", "lending_too")
-        end)
+    test "beside two domains' documents of the module it names" do
+      other = domain("lending", &Map.put(&1, "name", "lending_too"))
 
       assert {:error, [reason]} =
-               Landscape.read("lending", [graph_fixture("lending"), other])
+               Landscape.read("lending", [
+                 graph_fixture("lending"),
+                 other,
+                 part_fixture("lending.circulation")
+               ])
 
       assert reason =~
                ~s(2 graph documents of version 1 describe a domain of the module "Lending.Domain")
+
+      # Without a part that names it, as D-123 took them.
+      assert {:ok, _} = Landscape.read("lending", [graph_fixture("lending"), other])
     end
 
     test "when two describe the same contract" do

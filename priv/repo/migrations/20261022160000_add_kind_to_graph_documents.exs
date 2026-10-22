@@ -38,6 +38,9 @@ defmodule Ehos.Repo.Migrations.AddKindToGraphDocuments do
 
   def down do
     drop table(:deployment_graph_parts)
+
+    # What is left would be taken for a domain's once this runs up again.
+    execute("DELETE FROM graph_documents WHERE kind <> 'domain'")
     drop constraint(:graph_documents, :graph_documents_kind_named)
 
     alter table(:graph_documents) do

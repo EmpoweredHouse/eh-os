@@ -86,7 +86,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   end
 
   defp documents(conn, %{documents: false}, _graph), do: {:ok, [], conn}
-  defp documents(conn, opts, graph), do: documents(conn, opts, graph, 0, 0)
+  defp documents(conn, opts, []), do: documents(conn, opts, [], 0, 0)
 
   # The documents read so far are counted, and their bytes summed, as they are read.
   defp documents(conn, %{most: most}, graph, count, _bytes) when count > most,
