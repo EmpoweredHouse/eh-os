@@ -46,12 +46,12 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
     end
 
     test "one node as large as a node may be, every value in it wrong" do
-      rehmed = decoded("rehmed")
-      [entity] = rehmed["nodes"]["entity"]
+      lending = decoded("lending")
+      [entity] = lending["nodes"]["entity"]
       field = %{"name" => 1, "label" => 1, "required" => 1, "type" => "id"}
 
       with_fields =
-        &put_in(rehmed, ["nodes", "entity"], [
+        &put_in(lending, ["nodes", "entity"], [
           Map.put(entity, "fields", List.duplicate(field, &1))
         ])
 
@@ -65,8 +65,8 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
     end
 
     test "as many nodes as fit, each wrong" do
-      rehmed = decoded("rehmed")
-      [entity] = rehmed["nodes"]["entity"]
+      lending = decoded("lending")
+      [entity] = lending["nodes"]["entity"]
       field = %{"name" => 1, "label" => 1, "required" => 1, "type" => "id"}
 
       one = Map.merge(entity, %{"id" => "entity:99999", "fields" => [field, field, field]})
@@ -77,12 +77,12 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
             do: Map.merge(one, %{"id" => "entity:#{i}"})
 
       # Refused for its fields' values, so the read reached validating them.
-      assert_quick(put_in(rehmed, ["nodes", "entity"], entities), @wrong_field)
+      assert_quick(put_in(lending, ["nodes", "entity"], entities), @wrong_field)
     end
 
     test "one node of many numbers, refused at the node's bound" do
-      taxvision = decoded("taxvision")
-      [actor | rest] = taxvision["nodes"]["actor"]
+      billing = decoded("billing")
+      [actor | rest] = billing["nodes"]["actor"]
       numbers = Enum.to_list(1..10_000)
 
       big =
@@ -92,7 +92,7 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
           "capabilities" => numbers
         })
 
-      assert_quick(put_in(taxvision, ["nodes", "actor"], [big | rest]), @node_bound)
+      assert_quick(put_in(billing, ["nodes", "actor"], [big | rest]), @node_bound)
     end
 
     test "dropped nodes sharing one id, each named by many others" do

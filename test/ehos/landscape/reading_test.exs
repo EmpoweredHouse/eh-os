@@ -3,7 +3,7 @@ defmodule Ehos.Landscape.ReadingTest do
   # application's latest active deployment there, for what the reader may see, with what the
   # picture leaves out said beside it, and nothing kept. What a deployment keeps is
   # Ehos.Landscape.KeepingTest's.
-  # #768: it makes many applications, ledger and taxvision among them, which other async tests
+  # #768: it makes many applications, ledger and billing among them, which other async tests
   # make too, and making one name at once deadlocks now and then; run alone, it adds to nobody's.
   use Ehos.DataCase, async: false
 
@@ -74,14 +74,14 @@ defmodule Ehos.Landscape.ReadingTest do
   describe "an environment's landscape" do
     test "joins the applications' domains where one publishes what another subscribes to", c do
       active(c, "ledger", [ledger_graph()])
-      active(c, "taxvision", [graph_fixture("taxvision")])
+      active(c, "billing", [graph_fixture("billing")])
 
       landscape = Landscape.of_environment(c.admin, c.target)
 
-      assert boxes(landscape) == ["ledger", "taxvision"]
-      # taxvision publishes it, ledger subscribes: one card, drawn as published in the set.
+      assert boxes(landscape) == ["billing", "ledger"]
+      # billing publishes it, ledger subscribes: one card, drawn as published in the set.
       assert %{"outside" => false} =
-               publication(landscape, "taxvision.accounting_month.opened.v1")
+               publication(landscape, "billing.invoice.issued.v1")
 
       # Nobody here publishes what ledger subscribes to from payroll.
       assert %{"outside" => true} = publication(landscape, "payroll.run.closed.v1")
@@ -92,7 +92,7 @@ defmodule Ehos.Landscape.ReadingTest do
 
     test "says beside the picture what it leaves out, and why", c do
       active(c, "ledger", [ledger_graph(), ledger_graph_of_version(2)])
-      active(c, "rehmed", [graph_fixture("rehmed")])
+      active(c, "lending", [graph_fixture("lending")])
       active(c, "nodocs", [])
       deploy(c, "failing", []) |> moved(:failed)
 
@@ -101,7 +101,7 @@ defmodule Ehos.Landscape.ReadingTest do
       assert landscape.no_active_deployment == ["failing"]
       assert landscape.no_documents == ["nodocs"]
       assert landscape.unread_versions == [%{application: "ledger", versions: [2]}]
-      assert landscape.quiet_domains == [%{application: "rehmed", domain: "rehmed"}]
+      assert landscape.quiet_domains == [%{application: "lending", domain: "lending"}]
       refute "failing" in boxes(landscape)
     end
 
@@ -148,7 +148,7 @@ defmodule Ehos.Landscape.ReadingTest do
     test "a reader bound on one application sees its box, and of another only a name it hears",
          c do
       ledger = active(c, "ledger", [ledger_graph()])
-      active(c, "taxvision", [graph_fixture("taxvision")])
+      active(c, "billing", [graph_fixture("billing")])
       deploy(c, "failing", []) |> moved(:failed)
       active(c, "nodocs", [])
 
@@ -157,8 +157,8 @@ defmodule Ehos.Landscape.ReadingTest do
       landscape = Landscape.of_environment(Scope.for_person(reader), c.target)
 
       assert boxes(landscape) == ["ledger"]
-      # taxvision's publication is drawn as ledger declares it, from outside the set.
-      assert %{"outside" => true} = publication(landscape, "taxvision.accounting_month.opened.v1")
+      # billing's publication is drawn as ledger declares it, from outside the set.
+      assert %{"outside" => true} = publication(landscape, "billing.invoice.issued.v1")
 
       assert %{no_active_deployment: [], no_documents: [], unread_versions: [], quiet_domains: []} =
                landscape
@@ -166,9 +166,9 @@ defmodule Ehos.Landscape.ReadingTest do
       said =
         landscape
         |> Jason.encode!()
-        |> String.replace("taxvision.accounting_month.opened.v1", "")
+        |> String.replace("billing.invoice.issued.v1", "")
 
-      refute said =~ "taxvision"
+      refute said =~ "billing"
       refute said =~ "failing"
       refute said =~ "nodocs"
     end
@@ -185,9 +185,9 @@ defmodule Ehos.Landscape.ReadingTest do
     # reader whose binding covers the whole of another.
     test "another application's ephemeral environment shows nothing of this one", c do
       ledger = active(c, "ledger", [ledger_graph()])
-      taxvision = active(c, "taxvision", [graph_fixture("taxvision")])
+      billing = active(c, "billing", [graph_fixture("billing")])
 
-      # taxvision's deployment there was made before the environment became ledger's own, as an
+      # billing's deployment there was made before the environment became ledger's own, as an
       # ephemeral one made from a template is.
       {:ok, template} =
         Templates.create(c.admin, %{
@@ -210,7 +210,7 @@ defmodule Ehos.Landscape.ReadingTest do
       bind_role(
         reader,
         "ehos.application_administrator",
-        {:application, taxvision.application_id}
+        {:application, billing.application_id}
       )
 
       landscape = Landscape.of_environment(Scope.for_person(reader), environment)

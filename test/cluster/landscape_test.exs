@@ -374,11 +374,11 @@ defmodule Ehos.Cluster.LandscapeTest do
     do: document(name, %{"ledger.month.booked.v1" => "#{name}.month.booked.v1"})
 
   # The same, as `name`, subscribing to `publisher`'s name where the fixture subscribes, as
-  # `month_opened`, to another domain's.
+  # `invoice_issued`, to another domain's.
   defp subscribed(name, publisher) do
     document(name, %{
       "ledger.month.booked.v1" => "#{name}.month.booked.v1",
-      subscription("month_opened") => "#{publisher}.month.booked.v1"
+      subscription("invoice_issued") => "#{publisher}.month.booked.v1"
     })
   end
 

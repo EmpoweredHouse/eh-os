@@ -2,7 +2,7 @@ defmodule EhosWeb.LandscapeLiveTest do
   # D-123, #799: an environment's landscape page draws Ehos.Landscape.of_environment/2 with the
   # graph canvas for whoever may read it there, says beside it what it leaves out, and sends anyone
   # else away, recorded, as the API does.
-  # #768: it makes ledger and taxvision, which other async tests make too; run alone, it adds to
+  # #768: it makes ledger and billing, which other async tests make too; run alone, it adds to
   # nobody's deadlock.
   use EhosWeb.ConnCase, async: false
 
@@ -43,7 +43,7 @@ defmodule EhosWeb.LandscapeLiveTest do
 
     c = %{administrator: administrator, admin: admin, target: target}
     ledger = deploy(c, "ledger", [ledger_graph()], :active)
-    deploy(c, "taxvision", [graph_fixture("taxvision")], :active)
+    deploy(c, "billing", [graph_fixture("billing")], :active)
     deploy(c, "failing", [], :failed)
 
     Map.merge(c, %{ledger: ledger})
@@ -72,7 +72,7 @@ defmodule EhosWeb.LandscapeLiveTest do
              "#landscape-drawn #landscape-application-ledger[href='/applications/ledger']"
            )
 
-    assert has_element?(view, "#landscape-drawn #landscape-application-taxvision")
+    assert has_element?(view, "#landscape-drawn #landscape-application-billing")
     assert has_element?(view, "#landscape-no-active #landscape-application-failing")
     refute has_element?(view, "#landscape-empty")
   end
@@ -85,11 +85,11 @@ defmodule EhosWeb.LandscapeLiveTest do
     {:ok, view, _html} = open(c.conn, reader, c.target)
 
     assert has_element?(view, "#landscape-application-ledger")
-    refute has_element?(view, "#landscape-application-taxvision")
+    refute has_element?(view, "#landscape-application-billing")
     refute has_element?(view, "#landscape-no-active")
 
-    said = view |> render() |> String.replace("taxvision.accounting_month.opened.v1", "")
-    refute said =~ "taxvision"
+    said = view |> render() |> String.replace("billing.invoice.issued.v1", "")
+    refute said =~ "billing"
     refute said =~ "failing"
   end
 

@@ -53,7 +53,7 @@ defmodule EhosWeb.DevGraphLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    taxvision = fixture("domain.taxvision.json")
+    billing = fixture("domain.billing.json")
     ledger = fixture("domain.ledger.json")
 
     {:ok,
@@ -61,8 +61,8 @@ defmodule EhosWeb.DevGraphLive do
      # Set by the live session's mount, or nobody when the page is mounted alone, as in its test.
      |> assign_new(:current_scope, fn -> nil end)
      |> assign(:page_title, "Graph canvas")
-     |> assign(:domain, taxvision)
-     |> assign(:landscape, Landscape.join([{"taxvision", taxvision}, {"ledger", ledger}]))}
+     |> assign(:domain, billing)
+     |> assign(:landscape, Landscape.join([{"billing", billing}, {"ledger", ledger}]))}
   end
 
   # The two names are the constants above, inside the dependency's fixtures, and the page exists

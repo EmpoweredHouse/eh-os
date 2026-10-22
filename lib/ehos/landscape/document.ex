@@ -17,11 +17,12 @@ defmodule Ehos.Landscape.Document do
      ASCII digits and no leading zero, and skips any version but 1, refusing what is not of that
      form;
   5. refuses a document of version 1 that is not a domain's;
-  6. drops what EHOS's copy of the format (`priv/schemas/graph.v1.json`) does not know: a key, and
-     a kind of node or relation, alone; a node or relation holding a value the copy does not know,
+  6. drops what the format's schema, as the `eh_os_contract_graph` EHOS pins carries it
+     (`EhOsContract.GraphRenderer.schema_path/0`), does not know: a key, and a kind of node or
+     relation, alone; a node or relation holding a value the schema does not know,
      anywhere inside it, whole; and then every node and relation that names one dropped, so nothing
      kept points at nothing;
-  7. validates what is left against the copy, node by node and relation by relation, and stops at
+  7. validates what is left against the schema, node by node and relation by relation, and stops at
      `max_reasons/0` reasons;
   8. refuses two nodes of one id, a `publishes` relation to no publication, a document that
      publishes when its domain is not the one named as the application, and one that publishes
@@ -34,9 +35,11 @@ defmodule Ehos.Landscape.Document do
 
   alias Ehos.Applications.Manifest
 
-  @copy "priv/schemas/graph.v1.json"
-  @external_resource @copy
-  @schema @copy |> File.read!() |> Jason.decode!()
+  # #701: the schema of the package that draws the documents, read when EHOS is compiled, so moving
+  # its pin is all a newer format needs.
+  @source EhOsContract.GraphRenderer.schema_path()
+  @external_resource @source
+  @schema @source |> File.read!() |> Jason.decode!()
   @defs @schema["$defs"]
   @root_def @defs["domain_document"]
   @sections ["nodes", "relations"]
@@ -261,7 +264,7 @@ defmodule Ehos.Landscape.Document do
   defp values([_scalar | rest], count), do: values(rest, count + 1)
 
   # D-123: graph.v1 grows only by addition, so a newer engine's document is taken, and what the
-  # copy does not know is dropped rather than refused. A node or a relation is the unit dropped
+  # schema does not know is dropped rather than refused. A node or a relation is the unit dropped
   # for a value: a node drawn without the value that made it what it is would draw something the
   # application did not say.
   defp prune_document(decoded) do
@@ -309,7 +312,7 @@ defmodule Ehos.Landscape.Document do
   defp prune(value, %{"enum" => enum}) when is_binary(value) or is_number(value) or is_nil(value),
     do: if(value in enum, do: {:ok, value}, else: :drop)
 
-  # The format's one oneOf, a field's type: a shape the copy does not know is a value it does not
+  # The format's one oneOf, a field's type: a shape the schema does not know is a value it does not
   # know.
   defp prune(value, %{"oneOf" => branches}) do
     case Enum.find(branches, &branch?(value, &1)) do
@@ -326,7 +329,7 @@ defmodule Ehos.Landscape.Document do
   defp prune(%{} = object, %{"additionalProperties" => %{} = extra}),
     do: prune_object(object, fn _key -> extra end)
 
-  # Inside a node or a relation, a value the copy does not know drops the list it is in, and so the
+  # Inside a node or a relation, a value the schema does not know drops the list it is in, and so the
   # node or the relation.
   defp prune(list, %{"items" => items}) when is_list(list) do
     list
