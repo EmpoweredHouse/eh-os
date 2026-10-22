@@ -22,8 +22,256 @@ defmodule Ehos.Operator.EgressProxy do
   since Squid sizes its tables from the container's limit.
   """
 
+  alias Ehos.Operator.{Environment, Workload}
+
   @typedoc "A host the proxy admits, on the port it is admitted on."
   @type host :: {String.t(), 1..65_535}
+
+  @user 65_534
+  @config_dir "/etc/squid/ehos"
+
+  # D-125's ranges, which a proxy's rule leaves out of every public address; the chart's admission
+  # policy refuses a rule that leaves out fewer (`ehos.publicAddresses`).
+  @private ~w(0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12
+              192.0.0.0/24 192.0.2.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24
+              203.0.113.0/24 224.0.0.0/3)
+
+  @doc """
+  The objects of `workload`'s egress proxy in `ehos-egress` (D-135), for the hosts it admits, in the
+  order they are applied: its configuration, its address, its rule and the proxy itself. None when
+  it admits no host.
+
+  The rule admits in only the workload's own pods in its environment, on the proxy's port, and out
+  only DNS and the declared ports of public addresses, so a name that resolves inside the
+  installation is refused whatever it is (#894). Squid resolves each name as given, with no search
+  list (its `dns_defnames` is off), so a name such as `kubernetes.default` is never a Service's.
+  The proxy runs EHOS's own image, which the chart's admission holds it to, with no service account
+  token and only its configuration and a scratch directory mounted; its configuration's digest is
+  on its pods, so a change of hosts is a new pod.
+  """
+  @spec objects(Workload.t(), Environment.t()) :: [map()]
+  def objects(%Workload{egress: []}, _settings), do: []
+
+  def objects(%Workload{egress: hosts} = workload, settings) do
+    config = config(hosts)
+    helper = sni_given()
+    digest = :crypto.hash(:sha256, config <> helper) |> Base.encode16(case: :lower)
+
+    [
+      configmap(workload, config, helper),
+      service(workload),
+      rule(workload, settings),
+      deployment(workload, settings, digest)
+    ]
+  end
+
+  @doc """
+  The pull credential's copy in `ehos-egress`, `ehos-pull`, which every proxy's pods name, from the
+  installation's `.dockerconfigjson` document.
+  """
+  @spec pull_secret(binary()) :: map()
+  def pull_secret(dockerconfigjson) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Secret",
+      "type" => "kubernetes.io/dockerconfigjson",
+      "metadata" => %{
+        "name" => Environment.pull_secret_name(),
+        "namespace" => Workload.egress_namespace(),
+        "labels" => %{elem(Environment.managed_by(), 0) => elem(Environment.managed_by(), 1)}
+      },
+      "data" => %{".dockerconfigjson" => Base.encode64(dockerconfigjson)}
+    }
+  end
+
+  @doc "The kinds of object a proxy is made of, as `{apiVersion, kind}`, for finding them again."
+  @spec kinds() :: [{String.t(), String.t()}]
+  def kinds do
+    [
+      {"apps/v1", "Deployment"},
+      {"networking.k8s.io/v1", "NetworkPolicy"},
+      {"v1", "Service"},
+      {"v1", "ConfigMap"}
+    ]
+  end
+
+  defp metadata(workload) do
+    %{
+      "name" => Workload.proxy_name(workload),
+      "namespace" => Workload.egress_namespace(),
+      "labels" => Map.merge(Workload.labels(workload), Workload.proxy_selector(workload))
+    }
+  end
+
+  defp configmap(workload, config, helper) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "ConfigMap",
+      "metadata" => metadata(workload),
+      "data" => %{"squid.conf" => config, "sni-given.sh" => helper}
+    }
+  end
+
+  defp service(workload) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Service",
+      "metadata" => metadata(workload),
+      "spec" => %{
+        "selector" => Workload.proxy_selector(workload),
+        "ports" => [
+          %{
+            "name" => "proxy",
+            "port" => Workload.proxy_port(),
+            "targetPort" => "proxy",
+            "protocol" => "TCP"
+          }
+        ]
+      }
+    }
+  end
+
+  defp rule(%Workload{egress: hosts} = workload, settings) do
+    %{"namespace" => dns_namespace, "podLabels" => dns_labels, "ports" => dns_ports} =
+      settings.dns
+
+    ports =
+      hosts
+      |> Enum.map(fn {_host, port} -> port end)
+      |> Enum.uniq()
+      |> Enum.sort()
+      |> Enum.map(&%{"port" => &1, "protocol" => "TCP"})
+
+    %{
+      "apiVersion" => "networking.k8s.io/v1",
+      "kind" => "NetworkPolicy",
+      "metadata" => metadata(workload),
+      "spec" => %{
+        "podSelector" => %{"matchLabels" => Workload.proxy_selector(workload)},
+        "policyTypes" => ["Ingress", "Egress"],
+        "ingress" => [
+          %{
+            "from" => [
+              %{
+                "namespaceSelector" => %{
+                  "matchLabels" => %{
+                    "kubernetes.io/metadata.name" => Workload.namespace(workload)
+                  }
+                },
+                "podSelector" => %{"matchLabels" => Workload.selector(workload)}
+              }
+            ],
+            "ports" => [%{"port" => Workload.proxy_port(), "protocol" => "TCP"}]
+          }
+        ],
+        "egress" => [
+          %{
+            "to" => [
+              %{
+                "namespaceSelector" => %{
+                  "matchLabels" => %{"kubernetes.io/metadata.name" => dns_namespace}
+                },
+                "podSelector" => %{"matchLabels" => dns_labels}
+              }
+            ],
+            "ports" => dns_ports
+          },
+          %{
+            "to" => [%{"ipBlock" => %{"cidr" => "0.0.0.0/0", "except" => @private}}],
+            "ports" => ports
+          }
+        ]
+      }
+    }
+  end
+
+  defp deployment(workload, settings, digest) do
+    selector = Workload.proxy_selector(workload)
+    probe = %{"tcpSocket" => %{"port" => "proxy"}, "timeoutSeconds" => 5}
+
+    %{
+      "apiVersion" => "apps/v1",
+      "kind" => "Deployment",
+      "metadata" => metadata(workload),
+      "spec" => %{
+        "replicas" => 1,
+        "revisionHistoryLimit" => 3,
+        "selector" => %{"matchLabels" => selector},
+        "template" => %{
+          "metadata" => %{
+            "labels" => selector,
+            # Squid reads its configuration once: other hosts are a new pod.
+            "annotations" => %{"ehos.empowered.house/config" => digest}
+          },
+          "spec" =>
+            %{
+              "automountServiceAccountToken" => false,
+              "enableServiceLinks" => false,
+              "securityContext" => %{
+                "runAsNonRoot" => true,
+                "runAsUser" => @user,
+                "runAsGroup" => @user,
+                "fsGroup" => @user,
+                "seccompProfile" => %{"type" => "RuntimeDefault"}
+              },
+              "containers" => [
+                %{
+                  "name" => "squid",
+                  "image" => settings.image,
+                  # The key and certificate the peeking port needs, made in /tmp each start and
+                  # never shown to a client whose tunnel is spliced; then Squid in the foreground.
+                  "command" => [
+                    "sh",
+                    "-c",
+                    "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes " <>
+                      "-days 3650 -subj /CN=ehos-egress-proxy -keyout /tmp/proxy.pem " <>
+                      "-out /tmp/proxy.pem && exec squid -N -f #{@config_dir}/squid.conf"
+                  ],
+                  "ports" => [
+                    %{
+                      "name" => "proxy",
+                      "containerPort" => Workload.proxy_port(),
+                      "protocol" => "TCP"
+                    }
+                  ],
+                  "readinessProbe" => probe,
+                  "livenessProbe" => probe,
+                  "resources" => %{
+                    "requests" => %{
+                      "cpu" => "10m",
+                      "memory" => "32Mi",
+                      "ephemeral-storage" => "16Mi"
+                    },
+                    "limits" => %{
+                      "cpu" => "200m",
+                      "memory" => "128Mi",
+                      "ephemeral-storage" => "64Mi"
+                    }
+                  },
+                  "securityContext" => %{
+                    "allowPrivilegeEscalation" => false,
+                    "readOnlyRootFilesystem" => true,
+                    "capabilities" => %{"drop" => ["ALL"]}
+                  },
+                  "volumeMounts" => [
+                    %{"name" => "tmp", "mountPath" => "/tmp"},
+                    %{"name" => "configuration", "mountPath" => @config_dir, "readOnly" => true}
+                  ]
+                }
+              ],
+              "volumes" => [
+                %{"name" => "tmp", "emptyDir" => %{"sizeLimit" => "64Mi"}},
+                %{
+                  "name" => "configuration",
+                  "configMap" => %{"name" => Workload.proxy_name(workload)}
+                }
+              ]
+            }
+            |> Map.merge(Environment.image_pull_secrets(settings))
+        }
+      }
+    }
+  end
 
   @doc """
   Squid's configuration for `hosts`, in the order given, each admitted on its own port alone.

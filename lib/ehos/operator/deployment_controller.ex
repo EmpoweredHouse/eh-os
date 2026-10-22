@@ -64,7 +64,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   alias Bonny.Axn
   alias Ehos.Cluster.SecretStore
-  alias Ehos.Operator.{Binding, Condition, Environment, Kube, Rollout, Workload}
+  alias Ehos.Operator.{Binding, Condition, EgressProxy, Environment, Kube, Rollout, Workload}
 
   @finalizer "ehos.empowered.house/deployment"
   @data Binding.data_namespace()
@@ -244,7 +244,9 @@ defmodule Ehos.Operator.DeploymentController do
   defp source_workload(axn, workload, {:restore, spec} = source) do
     with {:ok, restored} <- Workload.from_deployment(Map.put(axn.resource, "spec", spec)),
          :ok <- seeded_where_ephemeral(axn.conn, restored) do
-      {:ok, restored, source}
+      # D-135 (#902): only the hosts both specs name. One the stalled deployment dropped is refused
+      # at once; one it added, only once its rollout is available.
+      {:ok, %{restored | egress: Enum.filter(restored.egress, &(&1 in workload.egress))}, source}
     else
       # The environment could not be asked: this pass fails, and the next one asks again.
       {:error, "EnvironmentNotReady", _message} = error ->
@@ -327,6 +329,7 @@ defmodule Ehos.Operator.DeploymentController do
          :ok <- each(services, &applied(conn, &1, "ServiceNotApplied")),
          :ok <- each(addresses, &address_applied(conn, &1)),
          :ok <- ingress_rule(conn, workload, settings),
+         :ok <- egress_proxy(conn, workload, settings),
          :ok <-
            applied(
              conn,
@@ -723,18 +726,96 @@ defmodule Ehos.Operator.DeploymentController do
     Axn.update_status(axn, &Map.put(&1, "clientKey", public))
   end
 
-  # Without a public entry there is no rule, and one an earlier spec had goes; the binding's rule,
-  # which carries the same labels, stays.
+  # Without a public entry there is no rule, and one an earlier spec had goes; the binding's rule
+  # and the rule to the workload's egress proxy, which carry the same labels, stay.
   defp ingress_rule(conn, workload, settings) do
     case Workload.network_policy(workload, settings) do
       nil ->
         pruned(conn, workload, "networking.k8s.io/v1", "NetworkPolicy", fn name ->
-          name != Workload.network_policy_name(workload)
+          name not in [
+            Workload.network_policy_name(workload),
+            Workload.egress_policy_name(workload)
+          ]
         end)
 
       policy ->
         applied(conn, policy, "NetworkPolicyNotApplied")
     end
+  end
+
+  # D-135 (#918): the workload's egress proxy in ehos-egress, for the hosts the source spec names,
+  # and the rule admitting its pods to it, before the workload starts with the proxy's address; with
+  # no host, the proxy and the rule go. A write the admission policy refuses, as during an upgrade
+  # before the policy and the operator agree on the image, fails this pass, and the next one tries
+  # again.
+  defp egress_proxy(conn, %Workload{egress: []} = workload, _settings) do
+    namespace = Workload.namespace(workload)
+    name = Workload.egress_policy_name(workload)
+
+    # Read first, so a pass that finds nothing to remove writes nothing.
+    with :ok <- egress_removed(conn, Workload.labels(workload), "EgressProxyNotApplied") do
+      case Kube.impl().get(conn, "networking.k8s.io/v1", "NetworkPolicy", namespace, name) do
+        {:error, :not_found} ->
+          :ok
+
+        {:ok, _rule} ->
+          deleted(
+            conn,
+            "networking.k8s.io/v1",
+            "NetworkPolicy",
+            namespace,
+            name,
+            "EgressProxyNotApplied"
+          )
+
+        {:error, error} ->
+          {:error, "EgressProxyNotApplied", "NetworkPolicy #{name}: #{describe(error)}"}
+      end
+    end
+  end
+
+  defp egress_proxy(conn, workload, settings) do
+    with :ok <- egress_pull_credential(conn, settings),
+         :ok <-
+           each(
+             EgressProxy.objects(workload, settings),
+             &applied(conn, &1, "EgressProxyNotApplied")
+           ) do
+      applied(conn, Workload.egress_policy(workload), "EgressProxyNotApplied")
+    end
+  end
+
+  # D-55: the installation's pull credential, copied into ehos-egress as into every environment, for
+  # the proxies' pods; only the operator writes there (D-135).
+  # The path is EHOS_PULL_CREDENTIAL_FILE, which the chart sets to the file it mounts, never input
+  # from a request or an object.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp egress_pull_credential(_conn, %Environment{pull_credential: nil}), do: :ok
+
+  defp egress_pull_credential(conn, %Environment{pull_credential: path}) do
+    case File.read(path) do
+      {:ok, document} ->
+        applied(conn, EgressProxy.pull_secret(document), "EgressProxyNotApplied")
+
+      {:error, reason} ->
+        {:error, "EgressProxyNotApplied",
+         "The pull credential at #{path} cannot be read: #{:file.format_error(reason)}"}
+    end
+  end
+
+  # The application's egress proxy in its environment, found by its labels in ehos-egress: the
+  # proxy first, so no pod runs on without its rule, then its rule, address and configuration.
+  defp egress_removed(conn, labels, reason) do
+    namespace = Workload.egress_namespace()
+
+    each(EgressProxy.kinds(), fn {api_version, kind} ->
+      with {:ok, objects} <- listed(conn, api_version, kind, namespace, labels, reason) do
+        each(
+          objects,
+          &deleted(conn, api_version, kind, namespace, &1["metadata"]["name"], reason)
+        )
+      end
+    end)
   end
 
   # Reads what carries the workload's labels, and removes what `keep?` does not keep: a list, not a
@@ -1739,7 +1820,8 @@ defmodule Ehos.Operator.DeploymentController do
     labels = Workload.labels(workload)
 
     with :ok <- each(@made, fn {api, kind} -> removed_all(conn, api, kind, namespace, labels) end),
-         :ok <- addresses_removed(conn, labels) do
+         :ok <- addresses_removed(conn, labels),
+         :ok <- egress_removed(conn, labels, "NotRemoved") do
       each(named, fn
         {:entry, name} -> entry_removed(conn, workload, namespace, name)
         {api, kind, name} -> deleted(conn, api, kind, namespace, name, "NotRemoved")
@@ -1766,6 +1848,7 @@ defmodule Ehos.Operator.DeploymentController do
     [
       {"apps/v1", "Deployment", names.application},
       {"networking.k8s.io/v1", "NetworkPolicy", Workload.network_policy_name(names)},
+      {"networking.k8s.io/v1", "NetworkPolicy", Workload.egress_policy_name(names)},
       {"v1", "Secret", Workload.secret_key_base_name(names)},
       {"v1", "Secret", Workload.sign_in_key_name(names)}
     ]

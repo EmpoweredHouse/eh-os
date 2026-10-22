@@ -21,15 +21,36 @@ defmodule Ehos.Operator.EgressProxyTest do
         stderr_to_stdout: true
       )
 
-    output
-    |> YamlElixir.read_all_from_string!()
-    |> Enum.find(&(&1["kind"] == "ConfigMap"))
-    |> Map.fetch!("data")
+    YamlElixir.read_all_from_string!(output)
+  end
+
+  defp chart_config(hosts),
+    do: hosts |> chart() |> Enum.find(&(&1["kind"] == "ConfigMap")) |> Map.fetch!("data")
+
+  defp settings, do: Application.fetch_env!(:ehos, Ehos.Operator)[:environment]
+
+  defp workload do
+    {:ok, workload} =
+      Ehos.Operator.Workload.from_deployment(%{
+        "spec" => %{
+          "application" => "ledger",
+          "environment" => "production",
+          "image" => "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
+          "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
+          "health" => %{"port" => 4001, "ready" => "/ready", "live" => "/live"},
+          "egress" => [
+            %{"host" => "register.example.gov", "port" => 443},
+            %{"host" => "files.example.org", "port" => 8443}
+          ]
+        }
+      })
+
+    workload
   end
 
   test "the configuration and the helper are the chart's, for the governance plane's hosts" do
     hosts = ["token.actions.githubusercontent.com", "example.com"]
-    data = chart(hosts)
+    data = chart_config(hosts)
 
     assert EgressProxy.config(Enum.map(hosts, &{&1, 443})) == data["squid.conf"]
     assert EgressProxy.sni_given() == data["sni-given.sh"]
@@ -50,5 +71,82 @@ defmodule Ehos.Operator.EgressProxyTest do
              "ssl_bump peek client_hello\nssl_bump terminate !names_a_server\n" <>
                "ssl_bump splice host_1 port_1 name_1\nssl_bump splice host_2 port_2 name_2\n" <>
                "ssl_bump terminate all\n"
+  end
+
+  # The chart's admission refuses a proxy's rule that leaves out fewer ranges than its own.
+  test "a workload's proxy leaves out of public addresses the ranges the chart's proxy does" do
+    [governance_proxy] =
+      chart(["token.actions.githubusercontent.com"])
+      |> Enum.filter(
+        &(&1["kind"] == "NetworkPolicy" and &1["spec"]["policyTypes"] == ["Ingress", "Egress"])
+      )
+
+    [_dns, %{"to" => [%{"ipBlock" => chart_block}]}] = governance_proxy["spec"]["egress"]
+
+    rule =
+      EgressProxy.objects(workload(), settings())
+      |> Enum.find(&(&1["kind"] == "NetworkPolicy"))
+
+    [_dns, %{"to" => [%{"ipBlock" => block}]}] = rule["spec"]["egress"]
+    assert Enum.sort(block["except"]) == Enum.sort(chart_block["except"])
+  end
+
+  describe "a workload's proxy, as the chart's admission holds it (#918)" do
+    test "is in ehos-egress, each object labelled with its application and environment" do
+      objects = EgressProxy.objects(workload(), settings())
+
+      assert Enum.map(objects, & &1["kind"]) == [
+               "ConfigMap",
+               "Service",
+               "NetworkPolicy",
+               "Deployment"
+             ]
+
+      for object <- objects do
+        assert object["metadata"]["namespace"] == "ehos-egress"
+        labels = object["metadata"]["labels"]
+        assert labels["app.kubernetes.io/component"] == "egress-proxy"
+        assert labels["ehos.empowered.house/application"] == "ledger"
+        assert labels["ehos.empowered.house/environment"] == "production"
+      end
+    end
+
+    test "runs EHOS's own image, its pods labelled as its selector alone, with no token" do
+      deployment =
+        Enum.find(EgressProxy.objects(workload(), settings()), &(&1["kind"] == "Deployment"))
+
+      spec = deployment["spec"]
+      pod = spec["template"]["spec"]
+
+      assert spec["template"]["metadata"]["labels"] == spec["selector"]["matchLabels"]
+      assert Enum.map(pod["containers"], & &1["image"]) == [settings().image]
+      assert pod["automountServiceAccountToken"] == false
+
+      assert Enum.all?(
+               pod["volumes"],
+               &(Map.has_key?(&1, "configMap") or Map.has_key?(&1, "emptyDir"))
+             )
+    end
+
+    test "admits in its workload alone, and out DNS and the declared ports of public addresses" do
+      rule =
+        Enum.find(EgressProxy.objects(workload(), settings()), &(&1["kind"] == "NetworkPolicy"))
+
+      assert rule["spec"]["policyTypes"] == ["Ingress", "Egress"]
+      assert [%{"from" => [from]}] = rule["spec"]["ingress"]
+
+      assert from["namespaceSelector"]["matchLabels"] == %{
+               "kubernetes.io/metadata.name" => "ehos-env-production"
+             }
+
+      assert [_dns, %{"to" => [%{"ipBlock" => block}], "ports" => ports}] = rule["spec"]["egress"]
+      assert block["cidr"] == "0.0.0.0/0"
+      assert "10.0.0.0/8" in block["except"] and "169.254.0.0/16" in block["except"]
+      assert Enum.map(ports, & &1["port"]) == [443, 8443]
+    end
+
+    test "is nothing for a workload that names no host" do
+      assert EgressProxy.objects(%{workload() | egress: []}, settings()) == []
+    end
   end
 end
