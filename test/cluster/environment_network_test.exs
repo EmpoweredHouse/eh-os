@@ -212,7 +212,13 @@ defmodule Ehos.Cluster.EnvironmentNetworkTest do
       }
     }
 
-    assert create_as(operator, bare, pod, dir) == {:denied, "ehos-environment-isolated"}
+    # Pods are made by the ReplicaSet and Job controllers, not the operator: made here as the
+    # cluster's own user, whom only admission stands in front of.
+    {output, status} =
+      kubectl(["-n", bare, "create", "--dry-run=server", "-f", write!(pod, dir)])
+
+    refute status == 0
+    assert output =~ "ValidatingAdmissionPolicy 'ehos-environment-isolated'"
   end
 
   # A rule selecting every pod, admitting out only to `peers`; nil for a rule with no peer at all.
