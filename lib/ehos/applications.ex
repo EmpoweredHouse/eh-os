@@ -1189,8 +1189,9 @@ defmodule Ehos.Applications do
       roles_shrunk: changed(common, from_roles, to_roles),
       grants_widened: changed(Map.keys(to_rules), to_rules, from_rules),
       grants_narrowed: changed(common, from_rules, to_rules),
-      egress_added: difference(to_egress, from_egress),
-      egress_removed: difference(from_egress, to_egress)
+      # Kept in the authority form's order, by host and then port, as every record writes them.
+      egress_added: to_egress -- from_egress,
+      egress_removed: from_egress -- to_egress
     }
   end
 

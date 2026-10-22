@@ -1648,7 +1648,11 @@ defmodule Ehos.Promotions do
 
   # FM-29: as a deployment, a production deployment that declares a secret is decided only while
   # OpenBao answers, asked before the transaction opens.
-  defp secrets_available(scope, promotion, %{manifest: %{runtime: %EhosYaml{secrets: [_ | _]}}}) do
+  defp secrets_available(
+         scope,
+         promotion,
+         %{manifest: %{runtime: %EhosYaml{secrets: [_ | _]}}} = parsed
+       ) do
     if Secrets.available?() do
       :ok
     else
@@ -1657,7 +1661,7 @@ defmodule Ehos.Promotions do
           scope,
           "promotion.approve",
           :secrets_unavailable,
-          entry(promotion, @approve)
+          entry(promotion, @approve, parsed)
         )
 
       {:error, :secrets_unavailable}

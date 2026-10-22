@@ -578,15 +578,15 @@ defmodule EhosWeb.DeployLive do
         }
       end
 
-    # Nothing meets a host yet: the proxy is still being built (#883). A host's dots would make
-    # its id no CSS id, so the row is named by its place in the sorted list.
+    # Nothing meets a host yet: the proxy is still being built (#883). A row is named by its host
+    # and port, the host's dots as underscores, which no host has, so a #id selector reaches it.
     hosts =
-      for {host, index} <- Enum.with_index(preview.egress) do
+      for host <- preview.egress do
         %{
-          id: "deploy-need-egress-#{index}",
+          id: "deploy-need-egress-#{String.replace(host.host, ".", "_")}-#{host.port}",
           need: "egress",
           asks: "#{host.host}:#{host.port} over TLS",
-          binding: {:not_yet, "nothing yet: EHOS does not give it its proxy yet"}
+          binding: {:not_yet, "nothing: EHOS does not give it its proxy yet"}
         }
       end
 

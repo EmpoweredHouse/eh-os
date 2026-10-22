@@ -206,6 +206,24 @@ defmodule Ehos.DeploymentSecretsTest do
       assert [_event] = refusals("secrets_unavailable")
     end
 
+    # D-135: a refusal before the decision names the hosts the manifest asked for, as the decision
+    # would have.
+    @tag evidence: "D-135"
+    test "refused while OpenBao does not answer, names the hosts outside the installation", c do
+      :ok = set(c, {:environment, c.target.name}, "api_key")
+      Req.Test.stub(SecretStore, &Req.Test.transport_error(&1, :econnrefused))
+
+      reaching =
+        [%{"name" => "api_key"}]
+        |> declaring()
+        |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+        |> put_in(["needs", "egress"], [%{"host" => "registry.example.org"}])
+
+      assert {:error, :secrets_unavailable} = deploy(c.admin, c.target, reaching)
+      assert [event] = refusals("secrets_unavailable")
+      assert event.details["egress"] == ["registry.example.org:443"]
+    end
+
     test "does not ask OpenBao when it declares none", c do
       Req.Test.stub(SecretStore, fn _conn -> flunk("OpenBao was asked") end)
       assert {:ok, deployment} = deploy(c.admin, c.target, declaring([]))

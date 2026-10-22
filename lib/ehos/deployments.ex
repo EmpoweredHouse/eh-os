@@ -501,6 +501,8 @@ defmodule Ehos.Deployments do
          :ok <- not_production(scope, environment, about, "deployment.deploy"),
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
+         # D-135: what is recorded from here on names the hosts, refused or allowed.
+         about = Map.merge(about, egress_details(parsed)),
          {:ok, graph} <- graph(scope, parsed, Keyword.get(opts, :documents, []), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
@@ -510,7 +512,6 @@ defmodule Ehos.Deployments do
           "digest" => parsed.digest,
           "image" => image
         })
-        |> Map.merge(egress_details(parsed))
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
@@ -683,8 +684,8 @@ defmodule Ehos.Deployments do
   end
 
   @doc """
-  What the record of a decision on `parsed` says of the hosts outside the installation it names,
-  allowed or refused (D-135): `"egress"`, each `host:port`, sorted, or nothing when it names none.
+  What a record of a deployment or a promotion's approval of `parsed`, once the manifest is read,
+  says of the hosts outside the installation it names, allowed or refused (D-135): `"egress"`, each `host:port`, sorted, or nothing when it names none.
   """
   @spec egress_details(Manifest.parsed()) :: map()
   def egress_details(%{manifest: %{runtime: %EhosYaml{egress: []}}}), do: %{}
