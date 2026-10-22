@@ -1185,10 +1185,11 @@ defmodule Ehos.Applications do
     }
   end
 
-  # D-135: the hosts an authority form lets the workload reach, each as `host:port`.
+  # D-135: the hosts an authority form lets the workload reach, each as `host:port`; a port written
+  # 443.0 is 443, as the digest's RFC 8785 writes it.
   defp egress_of(authority) do
     for host <- get_in(authority, ["needs", "egress"]) || [],
-        do: "#{host["host"]}:#{host["port"]}"
+        do: "#{host["host"]}:#{trunc(host["port"])}"
   end
 
   defp rules_of(authority), do: Map.new(authority["roles"], &{&1["name"], grant_rule(&1)})

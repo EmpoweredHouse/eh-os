@@ -964,6 +964,25 @@ defmodule Ehos.Applications.ManifestV2Test do
       refute Map.has_key?(none.authority, "needs")
     end
 
+    test "the review names a host added and removed, and a port written 443.0 as 443" do
+      {:ok, old} = parse(v6(reaching(fixture(), [%{"host" => "old.example.org"}, @registry])))
+
+      {:ok, new} =
+        ~s({"host": "registry.example.org", "port": 443.0})
+        |> Jason.decode!()
+        |> then(&v6(reaching(fixture(), [&1, @test_registry])))
+        |> Jason.encode!()
+        |> String.replace(~s("port":443}), ~s("port":443.0}))
+        |> Manifest.parse()
+
+      assert new.manifest.needs["egress"] |> hd() |> Map.fetch!("port") |> is_float()
+
+      assert %{
+               egress_added: ["test.registry.example.org:8443"],
+               egress_removed: ["old.example.org:443"]
+             } = Ehos.Applications.diff(old.authority, new.authority)
+    end
+
     test "a manifest without hosts keeps v5's digest of authority, and an empty list is none" do
       {:ok, v5} = parse(Map.put(fixture(), "schema", "ehos.manifest/v5"))
       {:ok, without} = parse(v6(fixture()))
