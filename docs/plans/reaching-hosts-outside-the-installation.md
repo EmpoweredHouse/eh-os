@@ -5,7 +5,7 @@
 Updated at the end of every session. A new session starts here, then reads the step it is on.
 
 A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
-and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). It would run
+and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). It runs
 beside the stages and builds
 [D-135](../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
 proposed on 22 October 2026 under [#883](https://github.com/EmpoweredHouse/eh-os/issues/883), which
@@ -53,7 +53,8 @@ What is there to build on:
 
 What D-135 decides: `needs.egress` names hosts and ports in `ehos.yaml/v5`; it is authority, so a
 change needs `ehos.application.register`; each application and environment that names a host gets
-a proxy of its own in a namespace `ehos-egress` the operator makes, admitting only that
+a proxy of its own in a namespace `ehos-egress` the chart makes and the operator writes in by a
+clause of its admission policy, admitting only that
 application's pods; the proxy checks the TLS server name as well as the `CONNECT` name, and the
 governance plane's proxy becomes the same one; the traffic leaves from the server's address.
 
@@ -69,6 +70,7 @@ eh-os. Depends on nothing; closes #692.
 - The chart's proxy (`governance-egress.yaml`, `ehos.egressProxyConfig`) moves to it: peek at step
   1, splice when the server name is one of `allowedHosts`, terminate otherwise; the rest of D-125's
   settings unchanged.
+- A line in `CHANGELOG.md`: the governance plane's proxy is a new image.
 - Done when `governance_egress_test.exs` shows a `CONNECT` to the token host followed by a client
   hello for another name terminated, the token host still answering, and the chart's tests pass.
 
@@ -81,8 +83,9 @@ nothing.
   host-name pattern, `port` 443 by default; `EhosYaml.V5` with `from_v4`, refusing a duplicate;
   `@versions` and `@latest`; the manifest versions that take it (`@ehos_yamls`).
 - `egress` marked `:authority` in `Manifest.V2`'s `@needs`, the first such need: the authority
-  form and its digest include it, and the migration that gave stored versions their digest is
-  checked against the new key, as the module's comment asks.
+  form and its digest include it, and both migrations that compute stored versions' digests,
+  `20260929120000` and `20261006000001`, take the new key, as their comments ask.
+- A line in `CHANGELOG.md`: `ehos.yaml/v5` and its `needs.egress`.
 - `docs/ehos-yaml.md` regenerated (`mix ehos.gen.ehos_yaml_doc`), with what `egress` asks and how
   the application uses it; the schema served at `/schemas/ehos.yaml/v5.json`; an issue in
   eh-os-contract for `eh_os_contract_auth` to carry it.
@@ -110,9 +113,13 @@ eh-os, and ehos-tools for `ehosctl`. Depends on step 2.
 
 eh-os. Depends on steps 1 and 3; waits for Cluster.
 
-- The operator makes `ehos-egress`, labelled as its own, with default-deny rules and no rule that
-  admits one pod to another. For each application and environment whose active deployment names a
-  host: the proxy's Deployment (step 1's image, small fixed requests and limits), its
+- The chart makes `ehos-egress`, as it makes `ehos-addresses` (D-117): Helm's managed-by label,
+  never the operator's, pod security `restricted`, a default-deny rule and none that admits one pod
+  to another. The operator's admission policy gains a clause letting it write there only
+  Deployments, ConfigMaps, Services and NetworkPolicies labelled with an environment and an
+  application; the environment-images policy covers the namespace; the proxy's image reaches the
+  operator, pinned by digest, in `EHOS_ENVIRONMENT_SETTINGS`.
+- For each application and environment whose active deployment names a host: the proxy's Deployment (step 1's image, small fixed requests and limits), its
   configuration from the hosts, a Service, and a NetworkPolicy admitting in only that application's
   pods in that environment (`Workload.selector/1`), on 3128, and out only DNS and the declared
   ports of public addresses, D-125's ranges excepted.
@@ -128,7 +135,8 @@ eh-os. Depends on steps 1 and 3; waits for Cluster.
   Cluster job: the named host answers through the proxy; another host is refused with 403; a
   client hello for another name is terminated; a direct connection on 443 is refused; a second
   application in the same environment cannot reach the first one's proxy; a deployment that names
-  nothing gets no proxy, and one that stops naming hosts loses it.
+  nothing gets no proxy, and one that stops naming hosts loses it; the operator's write of anything
+  else in `ehos-egress` is refused.
 
 ### 5 · The template's client uses the proxy
 

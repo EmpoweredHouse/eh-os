@@ -2,13 +2,16 @@
 status: proposed
 date: 2026-10-22
 decision-makers: []
-consulted: ["#883", "#692", D-51, D-52, D-55, D-81, D-99, D-111, D-119, D-124, D-125, G-23]
+consulted: ["#883", "#692", D-51, D-52, D-55, D-76, D-81, D-99, D-111, D-117, D-119, D-124, D-125, G-23]
 ---
 
 # D-135 · An application reaches a host outside the installation only by naming it in `ehos.yaml`, through a proxy of its own that checks the name in the TLS handshake
 
-Amends [D-55](0055-operator-realises-environments-and-deployments.md), whose operator now also makes
-a namespace for these proxies, and
+Amends [D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md), whose authority keys
+under `needs` were only those a contract adds;
+[D-55](0055-operator-realises-environments-and-deployments.md) and
+[D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md),
+whose operator now also writes in a namespace of proxies the chart makes; and
 [D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md),
 whose proxy becomes the one this record chooses.
 
@@ -69,14 +72,13 @@ What makes this a decision rather than a field to add:
 2. **One proxy for the installation in `ehos-system`**, telling applications apart by a credential
    each one presents.
 3. **One proxy per environment, in its namespace**, admitting every name its deployments declare.
-4. **One proxy per application and environment, in a namespace the operator makes for proxies**,
-   admitting that application's names and checking each in the TLS handshake.
+4. **One proxy per application and environment, in a namespace of proxies**, admitting that
+   application's names and checking each in the TLS handshake.
 5. **A network that admits by name**: Cilium's `toFQDNs` in place of k3s's network.
 
 ## Decision outcome
 
-Chosen option: **"One proxy per application and environment, in a namespace the operator makes for
-proxies"**, because it is the only one that admits an application to its own names and nothing
+Chosen option: **"One proxy per application and environment, in a namespace of proxies"**, because it is the only one that admits an application to its own names and nothing
 else without changing the cluster's network. Option 1 admits every host on an address and breaks
 when the address moves. Option 2 needs a credential per application kept in `ehos-system`, which
 the operator may not write (D-55), and admits any application that reads another's credential.
@@ -89,7 +91,8 @@ replaces the network k3s brings, on every installation, as D-125 found.
   plain HTTP among it. `v4` stays as it is ([D-51](0051-ehos-yaml-is-defined-by-ehos.md)): a `v4`
   document converts to `v5` with no egress.
 - **It is authority.** `egress` is marked `:authority` in `Ehos.Applications.Manifest.V2`'s `@needs`
-  ([D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)), the first need so marked: the
+  ([D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)), the first need so marked and
+  the first `ehos.yaml` key that is not `:runtime`, which D-52 kept for what a contract adds: the
   names are part of the authority form and its digest, so a deployment that adds, removes or changes
   one puts another authority in force and needs `ehos.application.register`, and a promotion that
   carries it waits for whoever holds both
@@ -99,15 +102,20 @@ replaces the network k3s brings, on every installation, as D-125 found.
 - **One list per application.** A deployment's names hold in whichever environment it runs: an
   application that calls one service's test host from its previews and its production host from
   production names both. A list per environment is left until one is needed.
-- **The proxies' namespace.** The operator makes `ehos-egress`, labelled as its own, so
-  D-55's admission policy already admits its writes there, with the same default-deny rules as an
-  environment and no rule that admits one pod to another. In it, for each application and
-  environment whose deployment names a host: a Deployment of one proxy, its configuration, a
-  Service, and a NetworkPolicy that admits, in, only the pods of that application in that
-  environment's namespace, by the labels the operator gives them (`Workload.selector/1`), on 3128;
-  and, out, the cluster's DNS and the declared ports of public addresses, the private, shared,
-  link-local and reserved ranges excepted, as D-125's proxy. They are removed with the deployment
-  that last named a host, and with the environment.
+- **The proxies' namespace.** The chart makes `ehos-egress`, as it makes `ehos-addresses`
+  (D-117): with Helm's managed-by label, never the operator's, since it is not an environment and
+  the operator's label means one to the rules that admit environments to the database, the
+  collector and the ingress controller; pod security `restricted`; and a default-deny rule with no
+  rule that admits one pod to another. The operator's admission policy (D-55) gains a clause like
+  the one for `ehos-addresses`: there it writes only Deployments, ConfigMaps, Services and
+  NetworkPolicies, each labelled with an environment and an application. The environment-images
+  policy applies there too, and the operator is given the proxy's image, pinned by digest, in
+  `EHOS_ENVIRONMENT_SETTINGS`. In it, for each application and environment whose deployment names
+  a host: a Deployment of one proxy, its configuration, a Service, and a NetworkPolicy that admits,
+  in, only the pods of that application in that environment's namespace, by the labels the operator
+  gives them (`Workload.selector/1`), on 3128; and, out, the cluster's DNS and the declared ports of
+  public addresses, the private, shared, link-local and reserved ranges excepted, as D-125's proxy.
+  They are removed with the deployment that last named a host, and with the environment.
 - **The workload uses it.** The application's pods get an egress rule to their proxy alone, on
   3128 (`ehos-egress-<application>`), and the variables `EHOS_EGRESS_PROXY` (`host:port`),
   `HTTPS_PROXY` and `NO_PROXY`, the last listing the cluster's names and EHOS's address, so a
@@ -151,8 +159,15 @@ replaces the network k3s brings, on every installation, as D-125 found.
   production service it names. Mitigated by the service's own keys, which an environment's secrets
   hold apart (D-99); a list per environment can follow.
 - Bad, because `egress` is the first need marked `:authority`, so stored versions' authority digests
-  must take the key into account, as `Manifest.V2`'s comment says of the migration
-  `20260929120000`; a version stored before it has none, which is what it means.
+  must take the key into account: the migrations `20260929120000` and `20261006000001` (D-76) both
+  say the change that marks the first one gives it to both, since a re-run runs the second last. A
+  version stored before it has no egress, which is what it means.
+- Bad, because a new pod is unconfined for a moment ([G-23](../ADR.md#g-23)): in its first instants,
+  under about 210 ms on Stage 10's server, a workload can reach a public address directly. The
+  proxy holds for a running pod, as D-55's rules and D-125's do.
+- Bad, because the operator writes in one more namespace that is not an environment, by a clause of
+  its admission policy, as for `ehos-addresses`; a flaw in that clause would let it write there
+  more than proxies.
 - Bad, because the application must use the proxy: a client that ignores `HTTPS_PROXY` and is not
   given it is refused, as today, with nothing to say why but a refused connection. Mitigated by the
   template and by the deploy preview naming the proxy.
@@ -170,7 +185,8 @@ replaces the network k3s brings, on every installation, as D-125 found.
   403; a `CONNECT` to the named host followed by a client hello for another name is terminated; a
   direct connection to a public address on 443 is refused; a second application in the same
   environment, which names nothing, cannot reach the first one's proxy; a deployment that names
-  nothing gets no proxy.
+  nothing gets no proxy; the operator's write of anything but a proxy's objects in `ehos-egress` is
+  refused by its admission policy.
 - **`test/cluster/governance_egress_test.exs`**, extended: the client hello check of #692 for the
   governance plane's proxy.
 - **Unit tests**: `ehos.yaml/v5` refuses an address, a pattern and a duplicate; a `v4` document
@@ -204,8 +220,10 @@ replaces the network k3s brings, on every installation, as D-125 found.
 
 - Good, because each proxy admits only its application's pods, by a rule in a namespace no
   application runs in.
-- Good, because the operator's admission policy already confines it to namespaces it made.
-- Bad, because it is a pod per application and environment that names a host.
+- Good, because the operator's admission policy can confine what it writes there to a few kinds,
+  as it does in `ehos-addresses`.
+- Bad, because it is a pod per application and environment that names a host, and one more
+  namespace whose rules the chart and the operator's policy must keep.
 
 ### A network that admits by name
 
