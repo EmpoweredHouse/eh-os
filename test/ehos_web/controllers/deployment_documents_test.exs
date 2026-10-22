@@ -244,7 +244,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
   # manifest past its limit tells which came first: read, it would be 413.
   @tag evidence: "#786"
   test "refuses, recorded, before reading a part, a caller who may deploy nowhere there", c do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person_fixture()), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person_fixture())
     large = String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)
 
     for {path, action} <- [
@@ -270,7 +270,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
   # credential make EHOS read the parts first.
   @tag evidence: "#786"
   test "answers a missing parameter or an unknown environment before reading a part", c do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person_fixture()), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person_fixture())
 
     body =
       multipart([{"manifest", String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)}])
