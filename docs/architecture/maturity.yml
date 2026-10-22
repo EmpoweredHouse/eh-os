@@ -288,10 +288,9 @@ concepts:
   hosts-outside:
     area: operation
     title: Reaching a host outside the installation
-    badge: building
-    records: [D-125, D-135]
-    plans: [reaching-hosts-outside-the-installation.md]
-    gaps: [G-1]
+    badge: decided
+    records: [D-135, D-125]
+    gaps: [G-1, G-23]
   logs-and-telemetry:
     area: operation
     title: Logs and telemetry
