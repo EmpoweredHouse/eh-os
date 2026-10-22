@@ -26,6 +26,9 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- The page of a deployment's domain says how to go down: click a contract, then Open this contract,
+  then a unit for its lifecycle, and is titled by the domain and its application; the contracts
+  the deployment did not carry are named as not drawn (#890).
 - An activation of a version that names other hosts outside the installation than the deployment in
   force there is refused, `hosts_not_deployed` (409 in the API), in the console, the API and
   `ehosctl` alike: only a deployment changes those hosts, so the version is deployed instead (D-135,

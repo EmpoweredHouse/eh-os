@@ -31,7 +31,11 @@ defmodule EhosWeb.DeploymentGraphLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
-        {@application.name} · {@domain_name || "no domain"}
+        <%= if @domain_name do %>
+          The domain {@domain_name} of {@application.name}
+        <% else %>
+          {@application.name}
+        <% end %>
         <:subtitle>
           The contracts and process modules this deployment to
           <.link navigate={~p"/environments/#{@environment.name}/landscape"}>
@@ -69,8 +73,24 @@ defmodule EhosWeb.DeploymentGraphLive do
           </span>
         </p>
         <p :if={@not_carried != []} id="graph-not-carried">
-          The domain names these, whose graph documents this deployment did not carry, so they are
-          not drawn: {Enum.join(@not_carried, ", ")}.
+          Not drawn, since this deployment did not carry their graph documents: {Enum.join(
+            @not_carried,
+            ", "
+          )}. Opening one says it could not be loaded.
+        </p>
+      </section>
+
+      <%!-- #890, the user's walk-through: the picture is read by clicking into it, which nothing
+      on the canvas says. --%>
+      <section :if={@module} id="graph-how" class="mb-4 text-sm text-fg-secondary">
+        <p>
+          The picture starts at the domain's contracts. Click a contract, then
+          <strong>Open this contract</strong>
+          in the panel beside the picture, to see its units, commands, events, read models and
+          queries; there, click a unit and <strong>Open this unit</strong>
+          for its lifecycle. The path above the picture goes back up. <strong>Processes</strong>
+          shows the domain's process modules the same way, and <strong>Owner</strong>
+          reads the model in the client's words instead of the engineer's.
         </p>
       </section>
 
