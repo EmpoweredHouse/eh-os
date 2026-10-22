@@ -12,8 +12,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   downgrade refused (Stage 13's closing test). See
   `Ehos.Dev.ServerCheck`. CI's Server check workflow runs it; it runs from a workstation too.
 
-      $ mix ehos.server.check --version 0.5.0 --provider oci --upgrade-to 0.6.0  # make and check
-      $ mix ehos.server.check down --version 0.5.0                               # remove it
+      $ mix ehos.server.check --version 0.17.0 --provider oci --upgrade-to 0.18.0  # make and check
+      $ mix ehos.server.check down --version 0.17.0                                # remove it
 
   The server stays after the checks, whatever they found, until `down`, which asks nothing and
   succeeds when nothing was made: run it after every check.
@@ -34,7 +34,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
   ## Options
 
-    * `--version` — the EHOS release to install, `0.5.0`: it must be a release, which is checked
+    * `--version` — the EHOS release to install, `0.17.0` or later: it must be a release, which is checked
       before anything is made, and is named, not `newest`, since `down` is given it too.
     * `--upgrade-to` — a later release to upgrade it to after the checks.
     * With `down`, `--version` is the release the check made the server from, whose modules
@@ -178,6 +178,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
     with :ok <- named(opts[:version]),
          {:ok, from} <- release(opts[:version], "--version", token),
+         # The pinned ehosctl refuses to install an EHOS its Traefik cannot serve (#846).
+         :ok <- EhosPlatform.Install.traefik_serves(%{"version" => from.version}),
          {:ok, to} <- upgrade_release(from, opts[:upgrade_to], token) do
       {:ok, Keyword.merge(opts, version: from.version, upgrade_to: to)}
     end
@@ -186,7 +188,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   defp named(version) do
     if match?({:ok, _}, Version.parse(version)),
       do: :ok,
-      else: {:error, "--version takes the version of a release, such as 0.6.0"}
+      else: {:error, "--version takes the version of a release, such as 0.18.0"}
   end
 
   defp given(""), do: {:error, "Set GITHUB_TOKEN to a token that reads EmpoweredHouse/eh-os"}
@@ -195,7 +197,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   defp release(version, option, token) do
     case Release.find(version, token) do
       {:ok, release} -> {:ok, release}
-      {:error, :not_a_version} -> {:error, "#{option} takes a version, such as 0.6.0, or newest"}
+      {:error, :not_a_version} -> {:error, "#{option} takes a version, such as 0.18.0, or newest"}
       {:error, message} -> {:error, message}
     end
   end

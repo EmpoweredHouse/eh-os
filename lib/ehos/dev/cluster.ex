@@ -232,8 +232,11 @@ defmodule Ehos.Dev.Cluster do
         env = Keyword.get(opts, :env, &System.get_env/1)
         release_token = present(env.("EHOS_RELEASE_TOKEN")) || github_token
 
+        # ehos_platform 0.10.0's Traefik reads no route an EHOS before 0.17.0 keeps (#846), so
+        # such a release is refused here, before anything is installed.
         with {:ok, credential} <- ghcr_credential(env),
              {:ok, release} <- find_release(version, release_token, opts),
+             :ok <- EhosPlatform.Install.traefik_serves(%{"version" => release.version}),
              do: {:ok, {release, credential}}
     end
   end

@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: The EHOS release to install, such as 0.5.0
+        description: The EHOS release to install, 0.17.0 or later, such as 0.18.0
         required: true
         type: string
       upgrade_to:
