@@ -14,7 +14,7 @@ holds the whole of what the plan is for and closes with its last step.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision | ☑ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); D-135 in [#887](https://github.com/EmpoweredHouse/eh-os/pull/887) |
+| 0 · The decision | ☑ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); D-135 in [#887](https://github.com/EmpoweredHouse/eh-os/pull/887), accepted in [#888](https://github.com/EmpoweredHouse/eh-os/pull/888) |
 | 1 · A proxy that checks the name, for the governance plane | ☐ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692) |
 | 2 · `ehos.yaml/v5` names the hosts, as authority | ☐ | |
 | 3 · A deployment decides and records its hosts | ☐ | |
