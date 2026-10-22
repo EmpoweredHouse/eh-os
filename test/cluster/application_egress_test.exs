@@ -13,9 +13,11 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
 
   @egress "ehos-egress"
   @declared "example.com"
-  # A declared name that resolves inside the installation: the API server's Service address, by a
-  # public wildcard DNS service. Admitted by name, it must still be refused (#894).
-  @inside "10-43-0-1.sslip.io"
+  # A declared name that resolves inside the installation, by a public wildcard DNS service, to the
+  # ingress controller's pod, on the port it serves to anyone: admitted by name, it must still be
+  # refused by the proxy's rule, which leaves the private ranges out (#894). A pod's own address,
+  # not a Service's, since the rule judges the packet after the Service's translation.
+  @inside_port 8443
 
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-app-egress-#{System.unique_integer([:positive])}")
@@ -37,7 +39,7 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
     ])
 
     on_exit(fn ->
-      for application <- ["office", "billing", "leaving"] do
+      for application <- ["office", "leaving"] do
         kubectl([
           "-n",
           namespace(),
@@ -57,15 +59,30 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
       match?({_output, 0}, kubectl(["get", "namespace", env_namespace]))
     end)
 
+    controller =
+      kubectl!([
+        "-n",
+        "ehos-ingress",
+        "get",
+        "pod",
+        "-l",
+        "app.kubernetes.io/name=traefik",
+        "-o",
+        "jsonpath={.items[0].status.podIP}"
+      ])
+      |> last_line()
+
+    assert controller =~ ~r/^\d+\.\d+\.\d+\.\d+$/
+    inside = String.replace(controller, ".", "-") <> ".sslip.io"
+
     hosts = [
       %{"host" => @declared, "port" => 443},
-      %{"host" => @inside, "port" => 443},
+      %{"host" => inside, "port" => @inside_port},
       %{"host" => "kubernetes.default", "port" => 443}
     ]
 
     for {application, egress} <- [
           {"office", hosts},
-          {"billing", nil},
           {"leaving", [%{"host" => @declared, "port" => 443}]}
         ] do
       kubectl!([
@@ -96,7 +113,13 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
       end)
     end
 
-    %{environment: environment, env_namespace: env_namespace, dir: dir}
+    %{
+      environment: environment,
+      env_namespace: env_namespace,
+      dir: dir,
+      inside: inside,
+      controller: controller
+    }
   end
 
   defp ehos_image do
@@ -170,14 +193,22 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
   defp proxy(context, application),
     do: Workload.proxy_address(%{application: application, environment: context.environment})
 
-  # A TLS handshake through `proxy` to `host:443`, asking for `name` (none with `-noservername`),
-  # verified against the host's own certificate.
-  defp hello(proxy, host, name) do
+  # A TLS handshake through `proxy` to `host:port`, asking for `name` (none with
+  # `-noservername`), verified against the host's own certificate.
+  defp hello(proxy, host, name, port \\ 443) do
     servername = if name, do: "-servername #{name}", else: "-noservername"
 
-    "if timeout 10 openssl s_client -proxy #{proxy} -connect #{host}:443 #{servername} " <>
+    "if timeout 10 openssl s_client -proxy #{proxy} -connect #{host}:#{port} #{servername} " <>
       "-verify_return_error < /dev/null > /dev/null 2>&1; then echo reached-#{host}-#{name}; " <>
       "else echo refused-#{host}-#{name}; fi\n"
+  end
+
+  # Whether the far end answered the handshake at all, its certificate trusted or not: a refusal by
+  # the network, not by the certificate.
+  defp answered(proxy, host, port) do
+    "if timeout 10 openssl s_client -proxy #{proxy} -connect #{host}:#{port} -servername #{host} " <>
+      "< /dev/null 2>/dev/null | grep -q 'BEGIN CERTIFICATE\\|Server certificate'; " <>
+      "then echo answered-#{host}; else echo unanswered-#{host}; fi\n"
   end
 
   test "the workload is given its proxy's address, and the variables HTTP clients read",
@@ -223,14 +254,18 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
        context do
     proxy = proxy(context, "office")
 
+    # The control: the ingress controller's pod answers on that port, from a pod with no rule.
+    assert probe(namespace(), context.controller, @inside_port, context.dir) =~ "reached"
+
     output =
       as_workload(
         context,
         "office",
-        hello(proxy, @inside, @inside) <> hello(proxy, "kubernetes.default", "kubernetes.default")
+        answered(proxy, context.inside, @inside_port) <>
+          hello(proxy, "kubernetes.default", "kubernetes.default")
       )
 
-    assert output =~ "refused-#{@inside}-#{@inside}"
+    assert output =~ "unanswered-#{context.inside}"
     assert output =~ "refused-kubernetes.default-kubernetes.default"
   end
 
@@ -245,6 +280,8 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
     assert output =~ "blocked"
   end
 
+  # Another application of the environment, by its workload's labels: its own deployment is not
+  # needed, and two workloads are what an ephemeral environment's quota holds beside the probes.
   test "another application in the environment reaches neither the proxy nor its hosts",
        context do
     [proxy_host, port] = String.split(proxy(context, "office"), ":")
@@ -286,11 +323,12 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
       write!(deployment("leaving", context.environment, ehos_image(), nil), context.dir)
     ])
 
+    name = Workload.proxy_name(names)
+
     await("leaving's proxy was not removed", 120, fn ->
-      not match?(
-        {_output, 0},
-        kubectl(["-n", @egress, "get", "deployment", Workload.proxy_name(names)])
-      ) and
+      Enum.all?(["deployment", "networkpolicy", "service", "configmap"], fn kind ->
+        not match?({_output, 0}, kubectl(["-n", @egress, "get", kind, name]))
+      end) and
         not match?(
           {_output, 0},
           kubectl(["-n", context.env_namespace, "get", "networkpolicy", "ehos-egress-leaving"])

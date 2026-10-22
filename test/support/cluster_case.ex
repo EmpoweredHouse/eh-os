@@ -309,6 +309,12 @@ defmodule Ehos.ClusterCase do
             "name" => "probe",
             "image" => image,
             "command" => ["bash", "-c", script],
+            # Small and fixed, rather than the environment's defaults, so probes fit beside the
+            # workloads of an ephemeral environment's quota.
+            "resources" => %{
+              "requests" => %{"cpu" => "10m", "memory" => "32Mi", "ephemeral-storage" => "16Mi"},
+              "limits" => %{"memory" => "128Mi", "ephemeral-storage" => "64Mi"}
+            },
             "securityContext" => %{
               "allowPrivilegeEscalation" => false,
               "capabilities" => %{"drop" => ["ALL"]}

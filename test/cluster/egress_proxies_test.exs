@@ -63,7 +63,9 @@ defmodule Ehos.Cluster.EgressProxiesTest do
             rule(environment, "office"),
             pull_secret()
           ] do
-        assert create_as(operator, @egress, object, dir) == :allowed, object["kind"]
+        # Applied, not created: on an installation with a pull credential, the operator has
+        # written ehos-pull there already.
+        assert apply_as(operator, @egress, object, dir) == :allowed, object["kind"]
       end
     end
 

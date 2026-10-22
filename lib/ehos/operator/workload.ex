@@ -159,7 +159,8 @@ defmodule Ehos.Operator.Workload do
          {:ok, sign_in} <- sign_in(spec["signIn"], application, serves),
          {:ok, people} <- people(spec["people"]),
          {:ok, secrets} <- secrets(spec["secrets"], application, environment),
-         {:ok, egress} <- egress(spec["egress"]) do
+         {:ok, egress} <- egress(spec["egress"]),
+         :ok <- proxied_apart(secrets, egress) do
       {:ok,
        %__MODULE__{
          application: application,
@@ -179,6 +180,27 @@ defmodule Ehos.Operator.Workload do
   end
 
   def from_deployment(_deployment), do: invalid("The deployment has no spec.")
+
+  # D-135: a workload that reaches a host through its proxy is given the proxy in variables HTTP
+  # clients read; a secret given under one of those names would be a second variable of that name,
+  # which the API server refuses, or one that sends the client elsewhere. `ehos.yaml/v5` is frozen
+  # and lets a secret have such a name, harmless while no host is named.
+  @proxy_variables ~w(HTTPS_PROXY HTTP_PROXY NO_PROXY ALL_PROXY)
+
+  defp proxied_apart(_secrets, []), do: :ok
+
+  defp proxied_apart(secrets, _egress) do
+    case Enum.filter(secrets, &(variable(&1.name) in @proxy_variables)) do
+      [] ->
+        :ok
+
+      [secret | _] ->
+        invalid(
+          "The secret #{secret.name} would be the variable #{variable(secret.name)}, which the " <>
+            "workload's proxy is given in: rename it, or name no host outside the installation."
+        )
+    end
+  end
 
   # D-135: at most 32 hosts, each a name with its port, each pair once.
   defp egress(nil), do: {:ok, []}

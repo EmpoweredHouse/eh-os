@@ -257,7 +257,11 @@ defmodule Ehos.Operator.DeploymentController do
           "The spec kept for #{axn.resource["metadata"]["name"]}: #{reason}: #{message}"
         )
 
-        {:ok, workload, :scaled_to_zero}
+        # With no replica, its proxy has nothing to serve, and no host the stalled spec added is
+
+        # admitted (D-135, #902).
+
+        {:ok, %{workload | egress: []}, :scaled_to_zero}
     end
   end
 
@@ -731,11 +735,9 @@ defmodule Ehos.Operator.DeploymentController do
   defp ingress_rule(conn, workload, settings) do
     case Workload.network_policy(workload, settings) do
       nil ->
+        # `pruned/5` keeps what this returns true for: every rule but the ingress rule.
         pruned(conn, workload, "networking.k8s.io/v1", "NetworkPolicy", fn name ->
-          name not in [
-            Workload.network_policy_name(workload),
-            Workload.egress_policy_name(workload)
-          ]
+          name != Workload.network_policy_name(workload)
         end)
 
       policy ->
@@ -786,20 +788,34 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   # D-55: the installation's pull credential, copied into ehos-egress as into every environment, for
-  # the proxies' pods; only the operator writes there (D-135).
-  defp egress_pull_credential(_conn, %Environment{pull_credential: nil}), do: :ok
+  # the proxies' pods; only the operator writes there (D-135). Without one, a copy an earlier
+  # credential left goes, as an environment's does.
+  defp egress_pull_credential(conn, %Environment{pull_credential: nil}) do
+    namespace = Workload.egress_namespace()
+    name = Environment.pull_secret_name()
+
+    case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+      {:error, :not_found} -> :ok
+      {:ok, _copy} -> deleted(conn, "v1", "Secret", namespace, name, "EgressProxyNotApplied")
+      {:error, error} -> {:error, "EgressProxyNotApplied", "Secret #{name}: #{describe(error)}"}
+    end
+  end
 
   # The path is EHOS_PULL_CREDENTIAL_FILE, which the chart sets to the file it mounts, never input
   # from a request or an object.
   # sobelow_skip ["Traversal.FileModule"]
   defp egress_pull_credential(conn, %Environment{pull_credential: path}) do
-    case File.read(path) do
-      {:ok, document} ->
-        applied(conn, EgressProxy.pull_secret(document), "EgressProxyNotApplied")
-
-      {:error, reason} ->
+    with {:ok, document} <- File.read(path),
+         {:ok, %{"auths" => auths}} when is_map(auths) <- Jason.decode(document) do
+      applied(conn, EgressProxy.pull_secret(document), "EgressProxyNotApplied")
+    else
+      {:error, reason} when is_atom(reason) ->
         {:error, "EgressProxyNotApplied",
          "The pull credential at #{path} cannot be read: #{:file.format_error(reason)}"}
+
+      _not_a_credential ->
+        {:error, "EgressProxyNotApplied",
+         "The pull credential at #{path} is not a .dockerconfigjson document."}
     end
   end
 

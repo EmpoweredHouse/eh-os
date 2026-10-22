@@ -900,6 +900,22 @@ defmodule Ehos.Operator.WorkloadTest do
       end
     end
 
+    test "refuse a secret named as a variable the proxy is given in, but only beside a host" do
+      hosts = [%{"host" => "register.example.gov", "port" => 443}]
+
+      assert {:error, "InvalidSpec", message} =
+               Workload.from_deployment(%{
+                 "spec" => spec(%{"egress" => hosts, "secrets" => [secret("https_proxy", 1)]})
+               })
+
+      assert message =~ "HTTPS_PROXY"
+
+      assert {:ok, _workload} =
+               Workload.from_deployment(%{
+                 "spec" => spec(%{"secrets" => [secret("https_proxy", 1)]})
+               })
+    end
+
     test "give the workload a rule to its own proxy alone, on its port" do
       workload = workload!(%{"egress" => [%{"host" => "register.example.gov", "port" => 443}]})
       rule = Workload.egress_policy(workload)

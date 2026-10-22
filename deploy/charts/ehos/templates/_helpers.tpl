@@ -993,7 +993,7 @@ That module's documentation says why each line is there (#692).
 {{- define "ehos.egressProxyConfig" -}}
 http_port 3128 ssl-bump tls-cert=/tmp/proxy.pem generate-host-certificates=off
 acl client_hello at_step SslBump1
-external_acl_type sni_given ttl=3600 negative_ttl=3600 children-max=1 concurrency=1000 queue-size=8192 %#ssl::>sni /bin/sh /etc/squid/ehos/sni-given.sh
+external_acl_type sni_given ttl=3600 negative_ttl=3600 cache=1024 children-max=1 concurrency=1000 queue-size=8192 %#ssl::>sni /bin/sh /etc/squid/ehos/sni-given.sh
 acl names_a_server external sni_given
 {{- range $i, $host := .hosts }}
 acl host_{{ add1 $i }} dstdomain -n {{ $host }}
@@ -1018,6 +1018,6 @@ cache_log stdio:/dev/stderr
 pid_filename /tmp/squid.pid
 coredump_dir /tmp
 pinger_enable off
-max_filedescriptors 4096
+max_filedescriptors 1024
 shutdown_lifetime 1 seconds
 {{- end -}}

@@ -17,9 +17,11 @@ defmodule Ehos.Operator.EgressProxy do
   cannot write an answer of its own, and the helper's queue is longer than the file descriptors
   Squid may hold, so a lookup is always answered: one left unanswered would be spliced. Squid peeks
   only on a port with a certificate, which the pod makes at start and never shows to a client whose
-  tunnel it splices. Everything else is refused, plain HTTP among it. It caches nothing, logs to
-  standard output and keeps its pid in /tmp, on a read-only root; its file descriptors are capped,
-  since Squid sizes its tables from the container's limit.
+  tunnel it splices; a refused `CONNECT` is answered inside TLS under it, which no client trusts. Everything else is refused, plain HTTP among it. It caches nothing, logs to
+  standard output and keeps its pid in /tmp, on a read-only root; its file descriptors are capped at
+  1024, which its memory limit holds, since Squid would otherwise size its tables from the
+  container's limit; and the helper's answers are kept for at most 1024 names, so a client cannot
+  fill the proxy's memory with names of its own.
   """
 
   alias Ehos.Operator.{Environment, Workload}
@@ -291,10 +293,11 @@ defmodule Ehos.Operator.EgressProxy do
 
     Enum.join(
       [
-        "http_port 3128 ssl-bump tls-cert=/tmp/proxy.pem generate-host-certificates=off",
+        "http_port #{Workload.proxy_port()} ssl-bump tls-cert=/tmp/proxy.pem " <>
+          "generate-host-certificates=off",
         "acl client_hello at_step SslBump1",
-        "external_acl_type sni_given ttl=3600 negative_ttl=3600 children-max=1 " <>
-          "concurrency=1000 queue-size=8192 %#ssl::>sni /bin/sh /etc/squid/ehos/sni-given.sh",
+        "external_acl_type sni_given ttl=3600 negative_ttl=3600 cache=1024 children-max=1 " <>
+          "concurrency=1000 queue-size=8192 %#ssl::>sni /bin/sh #{@config_dir}/sni-given.sh",
         "acl names_a_server external sni_given"
       ] ++
         List.flatten(acls) ++
@@ -315,7 +318,7 @@ defmodule Ehos.Operator.EgressProxy do
           "pid_filename /tmp/squid.pid",
           "coredump_dir /tmp",
           "pinger_enable off",
-          "max_filedescriptors 4096",
+          "max_filedescriptors 1024",
           "shutdown_lifetime 1 seconds"
         ],
       "\n"
