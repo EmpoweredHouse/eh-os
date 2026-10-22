@@ -15,15 +15,15 @@ holds the whole of what the plan is for and closes with its last step.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); D-135 in [#887](https://github.com/EmpoweredHouse/eh-os/pull/887), accepted in [#888](https://github.com/EmpoweredHouse/eh-os/pull/888) |
-| 1 · A proxy that checks the name, for the governance plane | ☐ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692) |
+| 1 · A proxy that checks the name, for the governance plane | ◐ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692) |
 | 2 · `ehos.yaml/v5` names the hosts, as authority | ☑ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889); [#896](https://github.com/EmpoweredHouse/eh-os/pull/896) |
 | 3 · A deployment decides and records its hosts | ☐ | |
 | 4 · The operator gives an application its proxy | ☐ | |
 | 5 · The template's client uses the proxy | ☐ | |
 | 6 · On a server: the address it leaves from, and the first application | ☐ | |
 
-**Current:** step 2 is done: `ehos.yaml/v5` names the hosts, `ehos.manifest/v6` carries them, and
-they are authority; nothing reaches them yet. eh-os-contract's part is
+**Current:** step 1 is under way. Step 2 is done: `ehos.yaml/v5` names the hosts,
+`ehos.manifest/v6` carries them, and they are authority; nothing reaches them yet. eh-os-contract's part is
 [eh-os-contract#408](https://github.com/EmpoweredHouse/eh-os-contract/issues/408), `ehosctl`'s
 [ehos-tools#407](https://github.com/EmpoweredHouse/ehos-tools/issues/407).
 
@@ -66,13 +66,14 @@ governance plane's proxy becomes the same one; the traffic leaves from the serve
 
 eh-os. Depends on nothing; closes #692.
 
-- An image EHOS builds from Ubuntu 24.04 LTS with `squid-openssl`, pinned by digest, published
-  with EHOS's own, its base followed by Renovate. Whether the peeking port needs a certificate it
-  never shows, and how one is made at start, is checked first and recorded on #692.
-- The chart's proxy (`governance-egress.yaml`, `ehos.egressProxyConfig`) moves to it: peek at step
-  1, splice when the server name is one of `allowedHosts`, terminate otherwise; the rest of D-125's
-  settings unchanged.
-- A line in `CHANGELOG.md`: the governance plane's proxy is a new image.
+- Squid built with OpenSSL, from Debian's `squid-openssl`, in EHOS's own image as its third role
+  (D-135 and D-26 as amended on 22 October 2026): the binary, its data and the libraries it links
+  against, not the package's systemd, cron and Perl.
+- The chart's proxy (`governance-egress.yaml`, `ehos.egressProxyConfig`) runs that image: a
+  certificate made at start, peek at the client hello, splice when its name is one of
+  `allowedHosts` (`--client-requested`), terminate otherwise; the rest of D-125's settings
+  unchanged, and `governance.egress.proxy.imageName` gone.
+- A line in `CHANGELOG.md`.
 - Done when `governance_egress_test.exs` shows a `CONNECT` to the token host followed by a client
   hello for another name terminated, the token host still answering, and the chart's tests pass.
 

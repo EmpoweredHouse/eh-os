@@ -3,8 +3,9 @@ D-125 (#582): where the governance plane may connect. It faces the internet, so 
 in it must not be able to open a connection to a host of their own, the cloud's metadata service or
 another namespace's pods. One rule names what it reaches in the cluster and the SMTP relay's port;
 the internet, over HTTPS, it reaches only through a proxy, Squid, that admits the hosts in
-`governance.egress.proxy.allowedHosts` by name and refuses everything else. What it leaves open,
-the SMTP port, GitHub's API behind the token host's front end (#692) and DNS, D-125 says.
+`governance.egress.proxy.allowedHosts` by name, in the CONNECT line and in the TLS client hello
+inside the tunnel (D-135, #692), and refuses everything else. The proxy is a role of EHOS's own
+image (D-26). What it leaves open, the SMTP port and DNS, D-125 says.
 
 The rule is egress only: who may reach the governance plane is the ingress controller's affair, and
 the components it calls admit it on their own side.
@@ -15,8 +16,6 @@ the components it calls admit it on their own side.
 {{- $egress := $governance.egress | default dict -}}
 {{- $proxyValues := $egress.proxy | default dict -}}
 {{- $proxy := include "ehos.egressProxy" . -}}
-{{- $given := required "governance.egress.proxy.imageName is required (`helm upgrade --reuse-values` from a release before D-125 leaves it unset: pass the chart's values)" $proxyValues.imageName -}}
-{{- $image := include "ehos.pinnedImage" (dict "name" "governance.egress.proxy.imageName" "image" $given) -}}
 {{- $hosts := required "governance.egress.proxy.allowedHosts is required (`helm upgrade --reuse-values` from a release before D-125 leaves it unset: pass the chart's values)" $proxyValues.allowedHosts -}}
 {{- range $hosts }}
 {{- if not (regexMatch "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" .) }}
@@ -141,15 +140,26 @@ spec:
     spec:
       # It talks to nothing in the cluster but its DNS, the Kubernetes API included.
       automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         {{- include "ehos.podSecurityContext" . | nindent 8 }}
       containers:
         - name: squid
-          image: {{ $image }}
-          imagePullPolicy: IfNotPresent
-          # Squid itself in the foreground, without the image's entrypoint, which would prepare
-          # cache and log directories on a read-only root.
-          command: ["squid", "-N", "-f", "/etc/squid/ehos/squid.conf"]
+          # D-26, D-135: EHOS's own image, whose third role this is.
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # The key and certificate the peeking port needs, made in /tmp each start and never shown
+          # to a client whose tunnel is spliced; then Squid itself in the foreground.
+          command:
+            - sh
+            - -c
+            - >-
+              openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650
+              -subj /CN=ehos-egress-proxy -keyout /tmp/proxy.pem -out /tmp/proxy.pem 2>/dev/null
+              && exec squid -N -f /etc/squid/ehos/squid.conf
           ports:
             - name: proxy
               containerPort: 3128

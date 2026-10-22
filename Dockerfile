@@ -88,6 +88,14 @@ COPY config/runtime.exs config/
 COPY rel rel
 RUN mix release
 
+# D-135: Squid built with OpenSSL, from Debian's package, for the final stage to take only the binary
+# and data it runs with. APT_REFRESH, as below, makes each CI run take Debian's latest build of it.
+FROM ${RUNNER_IMAGE} AS squid
+ARG APT_REFRESH=""
+RUN apt-get update \
+  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends squid-openssl \
+  && rm -rf /var/lib/apt/lists/*
+
 # start a new build stage so that the final image will only contain
 # the compiled release and other runtime necessities
 FROM ${RUNNER_IMAGE} AS final
@@ -101,6 +109,22 @@ RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
   && apt-get install -y --no-install-recommends libstdc++6 openssl libncurses6 locales ca-certificates \
   && rm -rf /var/lib/apt/lists/*
+
+# D-26, D-135: the image's third role, the egress proxy, is Squid built with OpenSSL, which can read
+# the server name in a tunnel's TLS client hello; the GnuTLS build cannot (#692). Debian's package
+# depends on systemd, cron, logrotate and Perl, which a proxy started by its own command never runs,
+# so the stage above installs it and this one takes its binary and data, and from apt the libraries
+# the binary links against, which the upgrade above keeps current. It is a role of its own, started
+# by the chart's or the operator's command, never by the governance plane or the operator.
+RUN apt-get update \
+  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    libecap3 libgssapi-krb5-2 libltdl7 libnetfilter-conntrack3 \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=squid /usr/sbin/squid-openssl /usr/sbin/squid
+COPY --from=squid /usr/lib/squid/unlinkd /usr/lib/squid/unlinkd
+COPY --from=squid /usr/share/squid /usr/share/squid
+COPY --from=squid /usr/share/squid-langpack /usr/share/squid-langpack
+COPY --from=squid /etc/squid/errorpage.css /etc/squid/errorpage.css
 
 # Set the locale
 RUN sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen \

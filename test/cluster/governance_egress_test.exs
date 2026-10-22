@@ -1,7 +1,8 @@
 defmodule Ehos.Cluster.GovernanceEgressTest do
   # D-125 (#582): the governance plane connects only to what it names, and reaches the internet
-  # through a proxy that admits only GitHub's token host. Each connection is tried from inside its
-  # own container, as whoever ran code in it would.
+  # through a proxy that admits only GitHub's token host, by the CONNECT line's name and by the TLS
+  # client hello's inside the tunnel (D-135, #692). Each connection is tried from inside its own
+  # container, as whoever ran code in it would.
   use Ehos.ClusterCase, async: true
 
   @moduletag evidence: "D-125"
@@ -106,7 +107,9 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
     end
     """
 
-    # Squid's own refusal, 403, not a failure of DNS or of the proxy, which would also be an error.
+    # D-135: once its port peeks, Squid gives a refused CONNECT its error inside TLS, under the
+    # certificate the proxy makes at start, so the client sees a certificate it does not trust, not
+    # a 403. That it was Squid's refusal, not a failure of DNS or of the proxy, is in its log.
     test "GitHub's token host answers, and any other host, or an address as a number, is refused" do
       output = in_governance!(["/app/bin/ehos", "eval", @fetch])
 
@@ -119,8 +122,39 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       assert results["https://token.actions.githubusercontent.com/.well-known/jwks"] ==
                "status:200"
 
-      assert results["https://example.com/"] == "proxy:403"
-      assert results["https://140.82.113.21/"] == "proxy:403"
+      assert results["https://example.com/"] =~ "tls_alert"
+      assert results["https://140.82.113.21/"] =~ "tls_alert"
+
+      log =
+        kubectl!([
+          "--namespace",
+          namespace(),
+          "logs",
+          "deploy/ehos-egress-proxy",
+          "--tail",
+          "200"
+        ])
+
+      assert log =~ ~r{TCP_DENIED/200 \d+ CONNECT example\.com:443 }
+      assert log =~ ~r{TCP_DENIED/200 \d+ CONNECT 140\.82\.113\.21:443 }
+    end
+
+    # #692: a tunnel opened to the token host carries TLS for that host alone, not for GitHub's API
+    # behind the same front end.
+    test "a client hello for another name inside the token host's tunnel is terminated" do
+      hello = fn name ->
+        in_governance!([
+          "bash",
+          "-c",
+          "if timeout 10 openssl s_client -proxy \"$EHOS_EGRESS_PROXY\" " <>
+            "-connect token.actions.githubusercontent.com:443 -servername #{name} " <>
+            "-verify_return_error < /dev/null > /dev/null 2>&1; then echo reached; else echo refused; fi"
+        ])
+        |> last_line()
+      end
+
+      assert hello.("token.actions.githubusercontent.com") == "reached"
+      assert hello.("api.github.com") == "refused"
     end
   end
 end

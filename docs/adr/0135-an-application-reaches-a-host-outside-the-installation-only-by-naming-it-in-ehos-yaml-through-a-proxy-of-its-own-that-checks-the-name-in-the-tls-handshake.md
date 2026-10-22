@@ -16,6 +16,19 @@ whose operator now also writes in a namespace of proxies the chart makes; and
 [D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md),
 whose proxy becomes the one this record chooses.
 
+*Amended on 22 October 2026 ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)), as Emil decided:* the proxy runs EHOS's own image, not one
+of its own. Debian's `squid-openssl` is installed in it, and the proxy is the image's third role
+([D-26](0026-one-image-two-roles.md)): pinned and released with EHOS, the governance plane's proxy
+started from the chart's EHOS image and each application's from the operator's own, as a binding's
+grants Job is. No image is built or published apart, and no base image is followed apart. In
+exchange the governance plane's and the operator's image carries a Squid binary they never run, and
+Squid's security fixes reach an installation with EHOS's releases. The experiment on #692 found two
+things the record did not say: Squid peeks only with a certificate, so one is made when the pod
+starts, and it matches the client hello alone only with `ssl::server_name --client-requested`. And
+once its port peeks, Squid delivers the refusal of a host it does not admit inside TLS, with that
+certificate, so a client sees a certificate it does not trust where D-125's proxy answered 403; the
+proxy's log still says `TCP_DENIED`.
+
 ## Context and problem statement
 
 An application cannot reach a service outside the installation, and `ehos.yaml` gives it no way to
