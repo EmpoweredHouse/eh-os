@@ -1,7 +1,7 @@
 defmodule Ehos.Cluster.OperatorNetworkTest do
-  # #910: the operator connects only to what it uses, DNS, the API server and OpenBao, so whoever
-  # ran code in it could send what it reads nowhere else. Each connection is tried from inside its
-  # own container, as whoever ran code in it would.
+  # #910: the operator connects directly only to what it uses, DNS, the API server and OpenBao.
+  # Each connection is tried from inside its own container, as whoever ran code in it would; what
+  # it can still do through an environment it writes in is #912's.
   use Ehos.ClusterCase, async: true
 
   @moduletag timeout: :timer.minutes(3)

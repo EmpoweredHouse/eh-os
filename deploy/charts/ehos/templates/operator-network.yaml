@@ -1,10 +1,10 @@
 {{- /*
-#910: where the operator may connect. It holds the rights to make every environment's objects and
-reads the values of the secrets a deployment is given, so whoever ran code in it must not be able to
-send them to a host of their own, the cloud's metadata service or another namespace's pods. It
-reaches DNS, the cluster's API, which it watches and writes, and OpenBao, which it reads; nothing
-reaches it, since it opens no port. A grants or reclaim Job it starts runs in another namespace,
-under that namespace's rules.
+#910: where the operator may connect. It reads the values of the secrets a deployment is given, so
+it opens no connection of its own to a host outside, the cloud's metadata service or another
+namespace's pods: it reaches DNS, the cluster's API, which it watches and writes, and OpenBao,
+which it reads, and nothing reaches it, since it opens no port. What it leaves open: DNS, which
+asks outside; the API's port on any address where the chart is rendered without the cluster; and
+the objects it writes in an environment, whose rules are its own to write (#912).
 */ -}}
 {{- $namespace := include "ehos.namespace" . -}}
 {{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns -}}
