@@ -308,19 +308,11 @@ spec:
       port: 443
       targetPort: https
     {{- end }}
-{{- if .Values.governance.ingress.enabled }}
 {{- $tlsSecret := ($.Values.governance.ingress.tls | default dict).secretName }}
-{{- if $tlsSecret }}
+{{- if and .Values.governance.ingress.enabled $tlsSecret }}
 {{- /*
-D-117: the governance plane ends the console's TLS itself. Traefik passes the console's host
-through by SNI, unopened, to the governance plane's TLS port, so it holds no key of the console's
-and sees none of its traffic: the keys applications fetch, sign-ins and administrators' sessions
-reach EHOS encrypted end to end. Traefik opens each connection with a PROXY protocol v2 header
-naming the client, by which the governance plane holds each client to its share of connections
-and bounds its handshake (EhosWeb.TLSTransport); the client's own address only where nothing in
-front of Traefik hides it, as the installer has Traefik's Service keep it. Plain HTTP to the
-console's host reaches the governance plane's plain listener, which only redirects
-(EhosWeb.Plugs.ForceSSL).
+D-117: the governance plane ends the console's TLS itself, with a certificate it holds in its own
+namespace. How Traefik reaches it is console-route.yaml.
 */}}
 {{- $tls := $.Values.governance.ingress.tls }}
 {{- $annotations := $.Values.governance.ingress.annotations | default dict }}
@@ -348,85 +340,5 @@ spec:
     group: cert-manager.io
     kind: {{ $issuerKind }}
     name: {{ $issuer }}
-{{- end }}
----
-apiVersion: traefik.io/v1alpha1
-kind: ServersTransportTCP
-metadata:
-  name: {{ $name }}
-  namespace: {{ $namespace }}
-  labels:
-    {{- include "ehos.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: governance
-spec:
-  proxyProtocol:
-    version: 2
----
-apiVersion: traefik.io/v1alpha1
-kind: IngressRouteTCP
-metadata:
-  name: {{ $name }}
-  namespace: {{ $namespace }}
-  labels:
-    {{- include "ehos.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: governance
-spec:
-  entryPoints: [websecure]
-  routes:
-    - match: {{ printf "HostSNI(`%s`)" $host | quote }}
-      services:
-        - name: {{ $name }}
-          port: https
-          serversTransport: {{ $name }}
-  tls:
-    passthrough: true
----
-apiVersion: traefik.io/v1alpha1
-kind: IngressRoute
-metadata:
-  name: {{ $name }}-http
-  namespace: {{ $namespace }}
-  labels:
-    {{- include "ehos.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: governance
-spec:
-  entryPoints: [web]
-  routes:
-    - kind: Rule
-      match: {{ printf "Host(`%s`)" $host | quote }}
-      services:
-        - name: {{ $name }}
-          port: http
-{{- else }}
-{{- /*
-TLS ends at a proxy in front of the ingress controller: the console is served over plain HTTP to
-it, and that proxy redirects and sends HSTS.
-*/}}
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: {{ $name }}
-  namespace: {{ $namespace }}
-  labels:
-    {{- include "ehos.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: governance
-  {{- with $.Values.governance.ingress.annotations }}
-  annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
-spec:
-  ingressClassName: {{ $.Values.governance.ingress.className }}
-  rules:
-    - host: {{ $host | quote }}
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ $name }}
-                port:
-                  name: http
 {{- end }}
 {{- end }}

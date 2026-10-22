@@ -410,7 +410,7 @@ Traefik's: the TLS entrypoint alone, and HSTS ahead of any middlewares the insta
 {{- $_ := set $annotations "traefik.ingress.kubernetes.io/router.entrypoints" "websecure" -}}
 {{- $_ := set $annotations "traefik.ingress.kubernetes.io/router.tls" "true" -}}
 {{- $key := "traefik.ingress.kubernetes.io/router.middlewares" -}}
-{{- $hsts := printf "%s-%s@kubernetescrd" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "application-hsts")) -}}
+{{- $hsts := printf "%s-%s@kubernetescrd" (include "ehos.ingressNamespace" .) (include "ehos.name" (dict "context" . "component" "application-hsts")) -}}
 {{- $_ := set $annotations $key (compact (list $hsts (get $annotations $key)) | join ",") -}}
 {{- end -}}
 {{- toJson (dict "className" $class "annotations" $annotations "tls" (eq ($ingress.tls | toString) "true")) -}}
@@ -461,6 +461,15 @@ D-117: every environment's addresses, apart from what its applications hold (#82
 */ -}}
 {{- define "ehos.addressesNamespace" -}}
 ehos-addresses
+{{- end }}
+
+{{/*
+D-117: the namespace the installer installs Traefik in, which it reads beside ehos-addresses. It is
+named, never a value: `environments.ingressController.namespace` may still be kube-system on a
+release from before ehosctl installed Traefik, and what the chart writes here is read only here.
+*/}}
+{{- define "ehos.ingressNamespace" -}}
+ehos-ingress
 {{- end }}
 
 {{- define "ehos.dataNamespace" -}}

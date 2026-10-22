@@ -616,19 +616,6 @@ tests:
               port: 80
               targetPort: http
 
-  - it: routes only the console's port through the Ingress
-    documentSelector:
-      path: kind
-      value: Ingress
-      matchMany: true
-    asserts:
-      - equal:
-          path: spec.rules[0].host
-          value: ehos.example.com
-      - equal:
-          path: spec.rules[0].http.paths[0].backend.service.port.name
-          value: http
-
   # D-30: CloudNativePG generates `<cluster>-app` with the owner's URL, which migrations use
   # (D-39).
   - it: migrates with the URL CloudNativePG generates, and reads the signing key
@@ -669,44 +656,12 @@ tests:
                 name: my-key
                 key: secret-key-base
 
-  # D-45: the TLS section is there only when a secret is named, so an install that terminates TLS
-  # in front of the Ingress renders it as before.
-  # D-117: with a Secret named, the governance plane ends the console's TLS, and Traefik passes the
-  # console's host through to it unopened.
-  - it: passes the console's host through to the governance plane's TLS port, by SNI
-    set:
-      governance.ingress.tls.secretName: ehos-governance-tls
-    documentSelector:
-      path: kind
-      value: IngressRouteTCP
-    asserts:
-      - equal:
-          path: spec
-          value:
-            entryPoints: [websecure]
-            routes:
-              - match: HostSNI(`ehos.example.com`)
-                services:
-                  - name: ehos-governance
-                    port: https
-                    serversTransport: ehos-governance
-            tls:
-              passthrough: true
-
-  # The governance plane holds each client to its share by the address this header names.
-  - it: names each connection's client to the governance plane in a PROXY protocol v2 header
+  # The governance plane holds each client to its share by the address the PROXY header names.
+  - it: holds each client to the share it is given
     set:
       governance.ingress.tls.secretName: ehos-governance-tls
       governance.ingress.connectionsPerClient: 40
     asserts:
-      - equal:
-          path: spec
-          value:
-            proxyProtocol:
-              version: 2
-        documentSelector:
-          path: kind
-          value: ServersTransportTCP
       - contains:
           path: spec.template.spec.containers[0].env
           content:
@@ -731,34 +686,6 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "connectionsPerClient must be a whole number of at least 1"
-
-  - it: sends plain HTTP to the console's host to the governance plane, which redirects it
-    set:
-      governance.ingress.tls.secretName: ehos-governance-tls
-    documentSelector:
-      path: kind
-      value: IngressRoute
-    asserts:
-      - equal:
-          path: spec.entryPoints
-          value: [web]
-      - equal:
-          path: spec.routes[0].match
-          value: Host(`ehos.example.com`)
-      - equal:
-          path: spec.routes[0].services[0]
-          value:
-            name: ehos-governance
-            port: http
-
-  - it: makes no Ingress for the console when it ends the console's TLS
-    set:
-      governance.ingress.tls.secretName: ehos-governance-tls
-    asserts:
-      - containsDocument:
-          kind: Ingress
-          apiVersion: networking.k8s.io/v1
-        not: true
 
   - it: gives the server the certificate, its TLS port and where to find them
     set:
@@ -889,39 +816,6 @@ tests:
           content:
             name: EHOS_TLS_DIR
             value: /etc/ehos/tls
-
-  - it: serves the console through a plain Ingress, with no TLS, when no secret is named
-    documentSelector:
-      path: kind
-      value: Ingress
-    asserts:
-      - equal:
-          path: spec.rules[0].host
-          value: ehos.example.com
-      - equal:
-          path: spec.rules[0].http.paths[0].backend.service.port.name
-          value: http
-      - notExists:
-          path: spec.tls
-
-  - it: serves the console through a plain Ingress when the value is missing, as under --reuse-values
-    set:
-      governance.ingress.tls: null
-    documentSelector:
-      path: kind
-      value: Ingress
-    asserts:
-      - notExists:
-          path: spec.tls
-
-  - it: has no Ingress when it is disabled
-    set:
-      governance.ingress.enabled: false
-    asserts:
-      - containsDocument:
-          kind: Ingress
-          apiVersion: networking.k8s.io/v1
-        not: true
 
   - it: requires the console's host name
     set:

@@ -74,9 +74,17 @@ environment a pod belongs to.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
-- **The governance plane and the operator have no network rule of their own.** Nothing
-  limits what they reach out to, and any pod whose traffic is not denied reaches the governance plane's ports directly
+- **The operator has no network rule of its own.** Nothing limits what it reaches out to
   ([#128](https://github.com/EmpoweredHouse/eh-os/issues/128)).
+- **The governance plane and the ingress controller have rules of their own.** The governance
+  plane reaches out only to what it names
+  ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+  Of the cluster's pods, it admits EHOS's ingress controller alone, and only to the console's two
+  listeners; the node, and a pod on its network, which only the installation administrator may
+  make, still reach them. The ingress controller reaches DNS, the cluster's API, the environments'
+  pods, whose own rules admit it only to their public entries, and in EHOS's namespace only those
+  two listeners ([`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml),
+  `test/cluster/ingress_controller_test.exs`).
 
 ## What a compromised one reaches
 

@@ -225,6 +225,8 @@ release of either repository never relies on what the other has not yet shipped.
 
 - The chart's `environments.ingressController.namespace` defaults to `ehos-ingress` (#762); the
   switch of a server and its cloud-init moved to step 2b.
+- The copy of the applications' HSTS middleware that step 4 keeps in `ehos-system`, for addresses
+  the operator has not yet renamed during an upgrade, goes (#846).
 - `upgrade_test.exs` upgrades an installation made before step 1 to the release that carries step
   4; the addresses are down for minutes, as D-117 says, and come back with their certificates.
 - The architecture's pages (`certificates.md`, `reachability.md`, the trust boundary, the seams,

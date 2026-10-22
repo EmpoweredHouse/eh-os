@@ -11,6 +11,17 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** the console's route, the redirect of applications' plain HTTP and their HSTS
+  middleware move to `ehos-ingress`, the ingress controller's namespace, so the next `ehosctl`'s
+  Traefik can read only that and `ehos-addresses` (D-117, #846). The console's route reaches the
+  governance plane through an `ExternalName` Service there. Upgrade with `ehosctl` 0.22.0 or
+  later, whose Traefik follows one from its own routes: with an older one the console does not
+  answer. The operator renames the middleware in every address on its next pass; until then the
+  middleware is also kept where it was, so no address loses its route on the way.
+- Traefik reaches, in EHOS's namespace, only the console's two listeners, not EHOS's database,
+  OpenBao or the log store; and of the cluster's pods only Traefik reaches those listeners, so no
+  other pod can name a client of its choosing in the PROXY protocol header the governance plane
+  believes (#846, #778).
 - **Breaking:** opening the console, and signing in with `ehosctl login`, needs
   `ehos.console.use` (D-131). It is held by a new role, `ehos.member`, and implied by every other
   EHOS capability. An invitation into the installation binds `ehos.member`; a grant through an

@@ -267,11 +267,12 @@ defmodule Ehos.Cluster.TelemetryTest do
   end
 
   # #431: the collector reaches DNS, the API server, the store and its destination, nothing else.
-  # A pod beside it in ehos-system reaches the governance plane; one carrying its labels does not.
+  # A pod beside it in ehos-system reaches the ingress controller, which no rule of its own closes
+  # (the governance plane admits only Traefik, #778); one carrying the collector's labels does not.
   @tag :tmp_dir
   test "the collector reaches nothing it does not need", %{tmp_dir: dir} do
-    target = "ehos-governance.#{namespace()}.svc.cluster.local"
-    assert probe(namespace(), target, 80, dir) =~ "reached"
+    target = "traefik.ehos-ingress.svc.cluster.local"
+    assert probe(namespace(), target, 443, dir) =~ "reached"
 
     collector = %{
       "app.kubernetes.io/name" => "ehos",
@@ -289,7 +290,7 @@ defmodule Ehos.Cluster.TelemetryTest do
       |> last_line()
 
     output =
-      probe(namespace(), target, 80, dir, collector,
+      probe(namespace(), target, 443, dir, collector,
         owner: %{
           "apiVersion" => "v1",
           "kind" => "ConfigMap",

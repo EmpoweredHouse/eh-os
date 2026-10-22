@@ -1,0 +1,131 @@
+{{- /*
+How the console's address reaches the governance plane, in the ingress controller's own namespace,
+ehos-ingress, the one beside ehos-addresses that Traefik reads (D-117, #846). An ExternalName Service
+there names the governance plane's Service in ehos-system, which Traefik follows from its routes
+(ehosctl 0.22.0 and later); it reads none of the console's objects in ehos-system. The installer's policy admits an
+ExternalName Service only in ehos-addresses and ehos-ingress, and addresses.yaml's lets no service
+account but Kubernetes' own write here, beside Traefik's Ingresses' status: these objects are the
+installation's, through Helm.
+
+With `tls.secretName` the governance plane ends the console's TLS itself. Traefik passes the
+console's host through by SNI, unopened, to the governance plane's TLS port, so it holds no key of
+the console's and sees none of its traffic: the keys applications fetch, sign-ins and
+administrators' sessions reach EHOS encrypted end to end. Traefik opens each connection with a
+PROXY protocol v2 header naming the client, by which the governance plane holds each client to its
+share of connections and bounds its handshake (EhosWeb.TLSTransport); the client's own address only
+where nothing in front of Traefik hides it, as the installer has Traefik's Service keep it. Plain
+HTTP to the console's host reaches the governance plane's plain listener, which only redirects
+(EhosWeb.Plugs.ForceSSL).
+*/ -}}
+{{- if .Values.governance.ingress.enabled }}
+{{- $name := include "ehos.name" (dict "context" . "component" "governance") -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $controller := include "ehos.ingressNamespace" . -}}
+{{- $host := include "ehos.host" . -}}
+{{- $tls := (.Values.governance.ingress.tls | default dict).secretName -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  type: ExternalName
+  externalName: {{ printf "%s.%s.svc.cluster.local" $name $namespace }}
+  # The governance plane's Service's ports, by which a route names one; Traefik connects to the
+  # name on the port's number.
+  ports:
+    - name: http
+      port: 80
+    {{- if $tls }}
+    - name: https
+      port: 443
+    {{- end }}
+{{- if $tls }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransportTCP
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  proxyProtocol:
+    version: 2
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: {{ printf "HostSNI(`%s`)" $host | quote }}
+      services:
+        - name: {{ $name }}
+          port: https
+          serversTransport: {{ $name }}
+  tls:
+    passthrough: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ $name }}-http
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  entryPoints: [web]
+  routes:
+    - kind: Rule
+      match: {{ printf "Host(`%s`)" $host | quote }}
+      services:
+        - name: {{ $name }}
+          port: http
+{{- else }}
+{{- /*
+TLS ends at a proxy in front of the ingress controller: the console is served over plain HTTP to
+it, and that proxy redirects and sends HSTS. Its class is Traefik's annotation, as an address's is,
+since a Traefik that reads no IngressClass ignores an Ingress that names one.
+*/}}
+{{- $annotations := deepCopy (.Values.governance.ingress.annotations | default dict) }}
+{{- with .Values.governance.ingress.className }}
+{{- $_ := set $annotations "kubernetes.io/ingress.class" . }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+{{- end }}
+{{- end }}
