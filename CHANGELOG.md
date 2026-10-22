@@ -11,11 +11,11 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
-- The chart makes `ehos-egress`, the namespace where each application that names a host outside
-  the installation is to get a proxy of its own (D-135, #918). It denies everything by default, and
-  admission lets no service account but EHOS's operator and Kubernetes' own controllers write
-  there; the operator writes only a proxy's labelled objects, whose rules reach only DNS and
-  public addresses. Nothing runs in it yet.
+- The chart makes `ehos-egress`, the namespace where each application that names a host outside the
+  installation is to get a proxy of its own (D-135, #918). It denies everything by default, and
+  admission lets no service account but EHOS's operator and kube-system's, Kubernetes' own
+  controllers among them, write there; the operator writes only a proxy's labelled objects, whose
+  rules reach only DNS and public addresses. Nothing runs in it yet.
 
 ### Security
 

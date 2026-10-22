@@ -62,14 +62,15 @@ open part ([G-20](../../ADR.md#g-20)).
 **Admission policies** in the cluster hold the operator to the namespaces and the kinds of object it
 writes, whatever its code does: it writes only in the environments' namespaces it made, and in
 EHOS's, the data's, the addresses' and the egress proxies' namespaces only the kinds it needs there,
-a proxy's rule reaching only DNS and public addresses and admitting only its application's workload; a namespace it makes
+a proxy's rule reaching only DNS and public addresses, the nodes' own among them (#920), and
+admitting only its application's workload, its pods only EHOS's image; a namespace it makes
 has exactly EHOS's labels; a public address is one name under its environment, sent to its entry's
 internal address, both from labels it never changes; no database role it makes can be a superuser.
 In the addresses' namespace and the ingress controller's, no other service account writes but
 cert-manager the addresses' certificates, the ingress controller its routes' status, and
 Kubernetes' own controllers ([`addresses.yaml`](../../../deploy/charts/ehos/templates/addresses.yaml),
 `test/cluster/addresses_access_test.exs`); in the egress proxies', none but the operator and
-Kubernetes' own controllers ([`egress-proxies.yaml`](../../../deploy/charts/ehos/templates/egress-proxies.yaml),
+kube-system's accounts, Kubernetes' own controllers among them (#921) ([`egress-proxies.yaml`](../../../deploy/charts/ehos/templates/egress-proxies.yaml),
 `test/cluster/egress_proxies_test.exs`). Inside an environment's namespace,
 admission checks its addresses and its own permission there, not the other objects it writes. For everyone, not only the operator: a pod in
 an environment runs only an image pinned by digest from a registry the installation allows, and only

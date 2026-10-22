@@ -67,6 +67,40 @@ defmodule Ehos.Cluster.EgressProxiesTest do
       end
     end
 
+    test "a proxy's Deployment runs EHOS's image, labels its pods as that proxy alone, and mounts no token",
+         %{environment: environment, operator: operator, tmp_dir: dir} do
+      image = ehos_image()
+      good = deployment(environment, "office", image)
+
+      assert create_as(operator, @egress, good, dir) == :allowed
+
+      for bad <- [
+            put_image(good, "ghcr.io/empoweredhouse/other@sha256:" <> String.duplicate("b", 64)),
+            good
+            |> put_in(
+              ["spec", "template", "metadata", "labels"],
+              proxy_labels(environment, "billing")
+            )
+            |> put_in(["spec", "selector", "matchLabels"], proxy_labels(environment, "billing")),
+            put_in(good, ["spec", "template", "spec", "automountServiceAccountToken"], true)
+          ] do
+        assert create_as(operator, @egress, bad, dir) == {:denied, @writes}
+      end
+    end
+
+    test "a rule that leaves egress to the deny-by-default, or a pull credential of another type",
+         %{
+           environment: environment,
+           operator: operator,
+           tmp_dir: dir
+         } do
+      ingress_only = put_in(rule(environment, "office"), ["spec", "policyTypes"], ["Ingress"])
+      token = Map.merge(pull_secret(), %{"type" => "Opaque"})
+
+      assert create_as(operator, @egress, ingress_only, dir) == {:denied, @writes}
+      assert create_as(operator, @egress, token, dir) == {:denied, @writes}
+    end
+
     test "writes nothing unlabelled, no other Secret, and no pod", %{
       environment: environment,
       operator: operator,
@@ -119,6 +153,28 @@ defmodule Ehos.Cluster.EgressProxiesTest do
   end
 
   # CloudNativePG's operator may write Services and pods anywhere, so only this policy keeps it out.
+  describe "the operator, changing what is there" do
+    test "never takes the chart's deny-by-default for a proxy's rule, nor deletes it", %{
+      environment: environment,
+      operator: operator,
+      tmp_dir: dir
+    } do
+      taken =
+        put_in(rule(environment, "office"), ["metadata", "name"], "ehos-default-deny")
+
+      assert apply_as(operator, @egress, taken, dir) == {:denied, @writes}
+
+      assert as(operator, [
+               "-n",
+               @egress,
+               "delete",
+               "networkpolicy",
+               "ehos-default-deny",
+               "--dry-run=server"
+             ]) == {:denied, @writes}
+    end
+  end
+
   test "no other service account writes in ehos-egress", %{environment: environment, tmp_dir: dir} do
     assert create_as(
              "system:serviceaccount:cnpg-system:cnpg-cloudnative-pg",
@@ -270,6 +326,73 @@ defmodule Ehos.Cluster.EgressProxiesTest do
         ]
       }
     }
+  end
+
+  defp ehos_image do
+    kubectl!([
+      "-n",
+      namespace(),
+      "get",
+      "deployment",
+      "ehos-operator",
+      "-o",
+      "jsonpath={.spec.template.spec.containers[0].image}"
+    ])
+    |> last_line()
+  end
+
+  defp put_image(deployment, image),
+    do:
+      put_in(deployment, ["spec", "template", "spec", "containers", Access.at(0), "image"], image)
+
+  # A proxy's Deployment as the operator is to write it, under pod security `restricted`.
+  defp deployment(environment, application, image) do
+    labels = proxy_labels(environment, application)
+
+    labelled("Deployment", "apps/v1", "proxy-#{application}", environment, application, %{
+      "spec" => %{
+        "replicas" => 1,
+        "selector" => %{"matchLabels" => labels},
+        "template" => %{
+          "metadata" => %{"labels" => labels},
+          "spec" => %{
+            "automountServiceAccountToken" => false,
+            "securityContext" => %{
+              "runAsNonRoot" => true,
+              "runAsUser" => 65_534,
+              "seccompProfile" => %{"type" => "RuntimeDefault"}
+            },
+            "containers" => [
+              %{
+                "name" => "squid",
+                "image" => image,
+                "securityContext" => %{
+                  "allowPrivilegeEscalation" => false,
+                  "readOnlyRootFilesystem" => true,
+                  "capabilities" => %{"drop" => ["ALL"]}
+                }
+              }
+            ]
+          }
+        }
+      }
+    })
+  end
+
+  # An apply, an update of what is there, as `user`, its server-set fields dropped.
+  defp apply_as(user, ns, object, dir) do
+    as(user, [
+      "-n",
+      ns,
+      "apply",
+      "--server-side",
+      "--force-conflicts",
+      "--field-manager",
+      "ehos-operator",
+      "--dry-run=server",
+      "-f",
+      write!(object, dir)
+    ])
   end
 
   defp pull_secret do

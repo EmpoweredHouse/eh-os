@@ -28,11 +28,14 @@ tests:
       - notExists:
           path: metadata.labels["ehos.empowered.house/environment"]
 
-  - it: denies every pod there both ways, so each proxy reaches only what its own rule admits
+  - it: denies every pod there both ways, and keeps that past an uninstall
     documentSelector:
       path: kind
       value: NetworkPolicy
     asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
       - equal:
           path: metadata.namespace
           value: ehos-egress
@@ -42,7 +45,7 @@ tests:
             podSelector: {}
             policyTypes: ["Ingress", "Egress"]
 
-  - it: gives the operator the proxies' objects and the pull credential's copy, and only reads pods
+  - it: gives the operator the proxies' objects and the pull credential's copy alone of Secrets, and only reads pods
     documentSelector:
       path: kind
       value: Role
@@ -57,8 +60,15 @@ tests:
               resources: ["deployments"]
               verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
             - apiGroups: [""]
-              resources: ["configmaps", "services", "secrets"]
+              resources: ["configmaps", "services"]
               verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+            - apiGroups: [""]
+              resources: ["secrets"]
+              verbs: ["create"]
+            - apiGroups: [""]
+              resources: ["secrets"]
+              resourceNames: ["ehos-pull"]
+              verbs: ["get", "update", "patch", "delete"]
             - apiGroups: ["networking.k8s.io"]
               resources: ["networkpolicies"]
               verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]

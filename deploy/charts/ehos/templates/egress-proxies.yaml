@@ -34,6 +34,10 @@ kind: NetworkPolicy
 metadata:
   name: ehos-default-deny
   namespace: {{ $egress }}
+  annotations:
+    # Kept with the namespace, so a proxy left running there after an uninstall still reaches
+    # only what its own rule admits.
+    helm.sh/resource-policy: keep
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: egress-proxies
@@ -42,8 +46,8 @@ spec:
   policyTypes: ["Ingress", "Egress"]
 ---
 # The operator's rights here: each proxy's Deployment, its configuration, its Service and its
-# rules, and the pull credential's copy, which its pods name. It reads the pods, to see a proxy
-# ready.
+# rules, and the pull credential's copy, which its pods name, the only Secret it may read here. It
+# reads the pods, to see a proxy ready.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -57,8 +61,16 @@ rules:
     resources: ["deployments"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: [""]
-    resources: ["configmaps", "services", "secrets"]
+    resources: ["configmaps", "services"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # A create names no object to RBAC, so the operator's admission policy holds it to ehos-pull.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["ehos-pull"]
+    verbs: ["get", "update", "patch", "delete"]
   - apiGroups: ["networking.k8s.io"]
     resources: ["networkpolicies"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
@@ -85,8 +97,8 @@ subjects:
 ---
 # As for ehos-addresses (D-117): a service account writes here only as listed, since others may
 # write Deployments, Services or NetworkPolicies anywhere. The operator, whose own policy holds what
-# it writes; Kubernetes' own controllers, which run in kube-system and make each proxy's pods; and
-# anyone its events. People, the installation's administrator among them, through the installer
+# it writes; the service accounts of kube-system, Kubernetes' own controllers among them, which make
+# each proxy's pods, and on k3s its other components too (#921); and anyone its events. People, the installation's administrator among them, through the installer
 # and Helm, are not bound here. The namespace itself is matched too, so none of those accounts
 # relabels or deletes it.
 apiVersion: admissionregistration.k8s.io/v1
@@ -129,7 +141,7 @@ spec:
          request.userInfo.username == {{ printf "system:serviceaccount:%s:%s" $namespace $operator | squote }})
       message: >-
         In {{ $egress }}, a service account writes only as listed: EHOS's operator the proxies,
-        and Kubernetes' own controllers what they keep.
+        and kube-system's accounts, Kubernetes' own controllers among them, what they keep.
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
