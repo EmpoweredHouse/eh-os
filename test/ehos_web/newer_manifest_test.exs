@@ -38,7 +38,17 @@ defmodule EhosWeb.NewerManifestTest do
     assert body =~ "try again once the upgrade has finished"
   end
 
-  test "a manifest that names no version EHOS has ever had is still an error" do
-    assert_raise FunctionClauseError, fn -> Manifest.authority_form(%{"schema" => "other"}) end
+  test "a manifest that names no version, or none later than this release's, is still an error" do
+    for schema <- [
+          "other",
+          "ehos.manifest/v",
+          "ehos.manifest/v0",
+          "ehos.manifest/vfoo",
+          "ehos.manifest/v1x",
+          "ehos.manifest/v+9",
+          "ehos.manifest/v99999"
+        ] do
+      assert_raise FunctionClauseError, fn -> Manifest.authority_form(%{"schema" => schema}) end
+    end
   end
 end

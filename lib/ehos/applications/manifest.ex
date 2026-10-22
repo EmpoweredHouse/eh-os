@@ -32,6 +32,10 @@ defmodule Ehos.Applications.Manifest do
   @schema "ehos.manifest/v1"
   @v2_schemas V2.schemas()
   @versions [@schema | @v2_schemas]
+  @newest @versions
+          |> List.last()
+          |> String.replace_prefix("ehos.manifest/v", "")
+          |> String.to_integer()
   @max_bytes 1_048_576
   @max_messages 50
   @max_message_length 256
@@ -380,10 +384,13 @@ defmodule Ehos.Applications.Manifest do
 
   def authority_form(%{"schema" => @schema} = canonical), do: authority(canonical, canonical)
 
-  # A version this release does not read was stored by a newer one, while EHOS is upgraded: what
-  # it grants is not this release's to say (#895).
-  def authority_form(%{"schema" => "ehos.manifest/v" <> _number = schema}),
-    do: raise(__MODULE__.NewerVersion, schema: schema)
+  # A version later than any this release reads was stored by a newer one, while EHOS is
+  # upgraded: what it grants is not this release's to say (#895). Anything else is no version.
+  def authority_form(%{"schema" => "ehos.manifest/v" <> number = schema}) do
+    if number =~ ~r/\A[1-9][0-9]{0,3}\z/ and String.to_integer(number) > @newest,
+      do: raise(__MODULE__.NewerVersion, schema: schema),
+      else: raise(FunctionClauseError, module: __MODULE__, function: :authority_form, arity: 1)
+  end
 
   # An empty one says nothing, so `egress: []` and no egress are one authority; a host's port is
   # written as the one it means, so a port left out and 443 are one authority too (D-135).
