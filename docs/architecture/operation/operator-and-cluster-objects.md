@@ -88,7 +88,7 @@ environment a pod belongs to.
   ([G-1](../../ADR.md#g-1)).
 - **A host outside, by name.** An application names in `ehos.yaml` the hosts outside the
   installation it must reach, as authority, and is to reach them through a proxy of its own in
-  `ehos-egress`, a namespace the chart is to make; decided, not built
+  `ehos-egress`, which the chart makes; the proxy itself is decided, not built
   ([reaching a host outside the installation](hosts-outside.md)).
 - **Not by application.** Inside one environment every workload reaches every other.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
