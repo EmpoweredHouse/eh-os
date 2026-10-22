@@ -20,7 +20,7 @@ that is the whole of what joins them.
 
 | Component | Repository | What it is | Who uses it |
 | --- | --- | --- | --- |
-| `ehos` | eh-os | One image in two roles, the **governance plane** and the **operator**, and the chart that installs them | People in the console; `ehosctl`; each application's workload |
+| `ehos` | eh-os | One image in two roles, the **governance plane** and the **operator**, with a third, the **egress proxy**, and the chart that installs them | People in the console; `ehosctl`; each application's workload |
 | `ehosctl` | ehos-tools | The command line: one binary for the developer and the **installation administrator** | Developers and installation administrators |
 | `ehos_platform` | ehos-tools | The code that makes a server and installs or upgrades EHOS on a cluster | `ehosctl`; eh-os's own local cluster and tests |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with | Developers, through `ehosctl init` |

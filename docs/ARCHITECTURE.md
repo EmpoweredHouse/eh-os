@@ -72,6 +72,10 @@ EHOS is one image that starts in one of two roles
 - The **operator** reads those objects and makes the cluster's own: namespaces, workloads,
   addresses, network rules and secrets. It opens no port.
 
+A third role decides nothing: the **egress proxy**, Squid, through which the governance plane
+reaches the internet, admitting only the hosts it names
+([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+
 The client's applications run beside EHOS, not underneath it. Each is a **workload** of its own,
 with its own data, and carries the contract engine inside it. EHOS reaches its people, developers
 and installation administrators through components released from three repositories, each joined

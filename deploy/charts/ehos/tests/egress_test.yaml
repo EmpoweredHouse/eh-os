@@ -214,7 +214,20 @@ tests:
           pattern: "(?m)^acl allowed_names ssl::server_name --client-requested token\\.actions\\.githubusercontent\\.com$"
       - matchRegex:
           path: data["squid.conf"]
-          pattern: "(?s)ssl_bump peek client_hello\nssl_bump splice allowed_names\nssl_bump terminate all"
+          pattern: "(?s)ssl_bump peek client_hello\nssl_bump terminate !names_a_server\nssl_bump splice allowed_names\nssl_bump terminate all"
+
+  # #692: a hello that names no server would match the CONNECT line's name; the helper refuses it.
+  - it: refuses a client hello that names no server, by a helper that reads the hello's name
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^external_acl_type sni_given ttl=0 negative_ttl=0 children-max=2 %ssl::>sni /bin/sh /etc/squid/ehos/sni-given\\.sh$"
+      - matchRegex:
+          path: data["sni-given.sh"]
+          pattern: "(?s)while read -r name _rest; do\n  if \\[ \"\\$name\" = \"-\" \\]; then echo ERR; else echo OK; fi\ndone"
 
   - it: refuses a host that is not a name
     set:

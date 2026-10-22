@@ -967,6 +967,17 @@ installation EHOS makes. No IPv6 address is admitted at all.
 {{- end -}}
 
 {{- /*
+D-135 (#692): Squid's external ACL helper, asked once per tunnel with the client hello's server name
+first on its line, "-" when the hello names none: OK when it names one, ERR otherwise.
+*/ -}}
+{{- define "ehos.egressProxySniGiven" -}}
+#!/bin/sh
+while read -r name _rest; do
+  if [ "$name" = "-" ]; then echo ERR; else echo OK; fi
+done
+{{- end -}}
+
+{{- /*
 D-125: Squid's configuration. It admits CONNECT to port 443 of the hosts named, matched by name
 with no reverse lookup (`-n`), so an address written as a number is refused; and refuses every
 other request, plain HTTP among them. It caches nothing, writes its log to standard output and
@@ -974,13 +985,15 @@ keeps its pid in /tmp, on a read-only root. Its file descriptors are capped: Squ
 from the container's limit, a million on k3s, which alone would fill its memory limit.
 
 D-135 (#692): it also peeks at the TLS client hello in each tunnel it admits and splices it only when
-the name the client asks for is one of the same hosts, so a tunnel opened to a host named here cannot
-carry TLS for another host on the same front end; anything else is terminated. It decrypts nothing.
-`--client-requested` matches the client hello's name alone: without it the CONNECT line's would do.
-Squid peeks only on a port with a certificate, so the pod makes one at start; it never shows it to a
-client whose tunnel it splices. Once its port peeks, Squid gives a refused CONNECT its error inside
-TLS, under that certificate, rather than a plain 403: a client sees a certificate it does not trust,
-and the log says TCP_DENIED.
+the hello names a server and that name is one of the same hosts, so a tunnel opened to a host named
+here cannot carry TLS for another host on the same front end, nor reach the front end's default host
+by naming none; anything else is terminated. `--client-requested` matches the hello's name, not the
+server's certificate, but falls back to the CONNECT line's when the hello names none: the helper
+`ehos.egressProxySniGiven` refuses that case first. Squid peeks only on a port with a certificate, so
+the pod makes one at start; it never shows it to a client whose tunnel it splices, and decrypts no
+tunnel it admits. Once its port peeks, Squid gives a refused CONNECT its error inside TLS, under that
+certificate, rather than a plain 403: a client sees a certificate it does not trust, and the log
+says TCP_DENIED.
 */ -}}
 {{- define "ehos.egressProxyConfig" -}}
 http_port 3128 ssl-bump tls-cert=/tmp/proxy.pem generate-host-certificates=off
@@ -988,11 +1001,14 @@ acl allowed_hosts dstdomain -n {{ join " " .hosts }}
 acl allowed_names ssl::server_name --client-requested {{ join " " .hosts }}
 acl https_port port 443
 acl client_hello at_step SslBump1
+external_acl_type sni_given ttl=0 negative_ttl=0 children-max=2 %ssl::>sni /bin/sh /etc/squid/ehos/sni-given.sh
+acl names_a_server external sni_given
 http_access deny !CONNECT
 http_access deny !https_port
 http_access allow CONNECT allowed_hosts
 http_access deny all
 ssl_bump peek client_hello
+ssl_bump terminate !names_a_server
 ssl_bump splice allowed_names
 ssl_bump terminate all
 cache deny all

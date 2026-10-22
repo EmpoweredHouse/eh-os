@@ -92,9 +92,15 @@ RUN mix release
 # and data it runs with. APT_REFRESH, as below, makes each CI run take Debian's latest build of it.
 FROM ${RUNNER_IMAGE} AS squid
 ARG APT_REFRESH=""
+# Each package's dpkg record, for the final stage's status.d, where a scanner finds the packages a
+# distroless image carries without their install scripts: so CI's scan sees Squid's version.
 RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends squid-openssl \
-  && rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/* \
+  && mkdir /squid-status \
+  && for package in squid-openssl squid-common squid-langpack; do \
+    dpkg-query --status "$package" > "/squid-status/$package"; \
+  done
 
 # start a new build stage so that the final image will only contain
 # the compiled release and other runtime necessities
@@ -125,6 +131,11 @@ COPY --from=squid /usr/lib/squid/unlinkd /usr/lib/squid/unlinkd
 COPY --from=squid /usr/share/squid /usr/share/squid
 COPY --from=squid /usr/share/squid-langpack /usr/share/squid-langpack
 COPY --from=squid /etc/squid/errorpage.css /etc/squid/errorpage.css
+# What Squid is, for CI's scan (Trivy reads status.d), and its licence, GPL-2, beside it.
+COPY --from=squid /squid-status/ /var/lib/dpkg/status.d/
+COPY --from=squid /usr/share/doc/squid-openssl/copyright /usr/share/doc/squid-openssl/copyright
+COPY --from=squid /usr/share/doc/squid-common/copyright /usr/share/doc/squid-common/copyright
+COPY --from=squid /usr/share/doc/squid-langpack/copyright /usr/share/doc/squid-langpack/copyright
 
 # Set the locale
 RUN sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen \
