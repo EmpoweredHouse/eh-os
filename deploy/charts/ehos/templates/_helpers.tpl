@@ -463,6 +463,11 @@ D-117: every environment's addresses, apart from what its applications hold (#82
 ehos-addresses
 {{- end }}
 
+{{/* D-135 (#918): the namespace of the applications' egress proxies. */}}
+{{- define "ehos.egressNamespace" -}}
+ehos-egress
+{{- end }}
+
 {{/*
 D-117: the namespace the installer installs Traefik in, which it reads beside ehos-addresses. It is
 named, never a value: `environments.ingressController.namespace` may still be kube-system on a

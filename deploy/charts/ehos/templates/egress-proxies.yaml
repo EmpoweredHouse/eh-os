@@ -1,0 +1,156 @@
+{{- /*
+D-135 (#918): the namespace of the applications' egress proxies, one for each application and
+environment whose deployment names a host outside the installation. An environment's namespace is
+one zone, every pod in it admitted to every other, so a proxy there would serve every application
+in the environment; here each proxy's own rule admits only its application's pods. The chart makes
+the namespace, as it makes ehos-addresses (D-117), with Helm's managed-by label, never the
+operator's: it is not an environment, and the operator's label would admit it to the database, the
+log collector and the ingress controller. Its default-deny is the chart's, so each proxy reaches
+only what the operator's rule for it admits, and no rule admits one pod here to another.
+
+What the operator may write here is its admission policy's (operator-admission.yaml); who else may
+write here is the policy below.
+*/ -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $egress := include "ehos.egressNamespace" . -}}
+{{- $operator := include "ehos.name" (dict "context" . "component" "operator") -}}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $egress }}
+  annotations:
+    # Kept on `helm uninstall`, as ehos-addresses is: its proxies are the operator's, and go with
+    # their deployments.
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxies
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-default-deny
+  namespace: {{ $egress }}
+  annotations:
+    # Kept with the namespace, so a proxy left running there after an uninstall still reaches
+    # only what its own rule admits.
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxies
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+# The operator's rights here: each proxy's Deployment, its configuration, its Service and its
+# rules, and the pull credential's copy, which its pods name, the only Secret it may read here. It
+# reads the pods, to see a proxy ready.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $operator }}
+  namespace: {{ $egress }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps", "services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # A create names no object to RBAC, so the operator's admission policy holds it to ehos-pull.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["ehos-pull"]
+    verbs: ["get", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $operator }}
+  namespace: {{ $egress }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $operator }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $operator }}
+    namespace: {{ $namespace }}
+---
+# As for ehos-addresses (D-117): a service account writes here only as listed, since others may
+# write Deployments, Services or NetworkPolicies anywhere. The operator, whose own policy holds what
+# it writes; the service accounts of kube-system, Kubernetes' own controllers among them, which make
+# each proxy's pods, and on k3s its other components too (#921); and anyone its events. People,
+# the installation's administrator among them, through the installer and Helm, are not bound here. The namespace itself is matched too, so none of those accounts
+# relabels or deletes it.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "egress-proxies-writers") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxies
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [{{ $egress | quote }}]
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        resources: ["*/*"]
+        # CONNECT too: an exec, an attach or a port forward into a proxy's pod is a write as well.
+        operations: ["CREATE", "UPDATE", "DELETE", "CONNECT"]
+        scope: Namespaced
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["namespaces", "namespaces/*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        scope: Cluster
+  matchConditions:
+    - name: a-service-account-outside-kube-system
+      expression: >-
+        request.userInfo.username.startsWith('system:serviceaccount:') &&
+        !request.userInfo.username.startsWith('system:serviceaccount:kube-system:')
+  validations:
+    - expression: >-
+        (request.resource.resource == 'events' &&
+         request.resource.group in ['', 'events.k8s.io']) ||
+        (request.resource.resource != 'namespaces' &&
+         request.userInfo.username == {{ printf "system:serviceaccount:%s:%s" $namespace $operator | squote }})
+      message: >-
+        In {{ $egress }}, a service account writes only as listed: EHOS's operator the proxies,
+        and kube-system's accounts, Kubernetes' own controllers among them, what they keep.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "egress-proxies-writers") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxies
+spec:
+  policyName: {{ include "ehos.name" (dict "context" . "component" "egress-proxies-writers") }}
+  validationActions: ["Deny"]

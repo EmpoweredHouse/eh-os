@@ -323,3 +323,45 @@ tests:
               operations: ["CREATE"]
       - notExists:
           path: spec.matchConditions
+
+  # D-135 (#918): in ehos-egress, each proxy's objects, labelled with its application and
+  # environment, and the pull credential's copy; nothing else.
+  - it: lets the operator write in ehos-egress only a proxy's labelled objects and the pull credential
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.namespace == 'ehos-egress' && request.\\?subResource.orValue\\(''\\) == '' &&\\s+\\(\\(variables.proxyLabelled &&"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.resource.resource == 'secrets' &&\\s+request.name == 'ehos-pull'"
+      - matchRegex:
+          path: spec.variables[6].expression
+          pattern: "'app.kubernetes.io/component'\\]\\.orValue\\(''\\) == 'egress-proxy'"
+
+  - it: holds a proxy's rule in ehos-egress to its own pods, its workload, DNS and public addresses
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[12].expression
+          pattern: "'kubernetes.io/metadata.name': 'ehos-env-' \\+ string\\(variables.proxyLabels"
+      - matchRegex:
+          path: spec.validations[12].expression
+          pattern: "peer.ipBlock.cidr == '0.0.0.0/0' &&\\s+\\[\"0.0.0.0/8\",\"10.0.0.0/8\".*\"169.254.0.0/16\".*\\].all\\(range, range in peer.ipBlock"
+      - matchRegex:
+          path: spec.validations[12].expression
+          pattern: "== \\{'kubernetes.io/metadata.name': 'kube-system'\\}"
+
+  - it: holds the proxies' pods to the allowed images too, though ehos-egress is not the operator's
+    documentIndex: 2
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "!\\(variables.managed \\|\\| request.namespace == 'ehos-egress'\\)"
+
+  - it: admits, as a peer of an environment's rule, only the selected application's own proxy there
+    documentIndex: 8
+    asserts:
+      - matchRegex:
+          path: spec.variables[2].expression
+          pattern: "\\[\\?'kubernetes.io/metadata.name'\\].orValue\\(''\\) == 'ehos-egress' &&\\s+peer.podSelector.\\?matchLabels.orValue\\(\\{\\}\\) == \\{\\s+'app.kubernetes.io/component': 'egress-proxy',\\s+'ehos.empowered.house/application': string\\(object.spec.podSelector"

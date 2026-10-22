@@ -1,0 +1,107 @@
+suite: the applications' egress proxies' namespace, ehos-egress (D-135, #918)
+templates:
+  - templates/egress-proxies.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.localhost
+tests:
+  - it: makes ehos-egress, restricted, kept, and no environment's
+    documentSelector:
+      path: kind
+      value: Namespace
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-egress
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: metadata.labels["pod-security.kubernetes.io/enforce"]
+          value: restricted
+      - notEqual:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: ehos-operator
+      - notExists:
+          path: metadata.labels["ehos.empowered.house/environment"]
+
+  - it: denies every pod there both ways, and keeps that past an uninstall
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: metadata.namespace
+          value: ehos-egress
+      - equal:
+          path: spec
+          value:
+            podSelector: {}
+            policyTypes: ["Ingress", "Egress"]
+
+  - it: gives the operator the proxies' objects and the pull credential's copy alone of Secrets, and only reads pods
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-egress
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["apps"]
+              resources: ["deployments"]
+              verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+            - apiGroups: [""]
+              resources: ["configmaps", "services"]
+              verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+            - apiGroups: [""]
+              resources: ["secrets"]
+              verbs: ["create"]
+            - apiGroups: [""]
+              resources: ["secrets"]
+              resourceNames: ["ehos-pull"]
+              verbs: ["get", "update", "patch", "delete"]
+            - apiGroups: ["networking.k8s.io"]
+              resources: ["networkpolicies"]
+              verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+            - apiGroups: [""]
+              resources: ["pods"]
+              verbs: ["get", "list", "watch"]
+
+  - it: binds that Role to the operator alone
+    documentSelector:
+      path: kind
+      value: RoleBinding
+    asserts:
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: ehos-operator
+              namespace: ehos-system
+
+  - it: lets no service account but the operator and Kubernetes' own write there, the namespace included
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - equal:
+          path: spec.matchConstraints.namespaceSelector.matchExpressions[0].values
+          value: ["ehos-egress"]
+      - contains:
+          path: spec.matchConstraints.resourceRules[0].operations
+          content: CONNECT
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "!request.userInfo.username.startsWith\\('system:serviceaccount:kube-system:'\\)"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.resource.resource != 'namespaces' &&\\s+request.userInfo.username == 'system:serviceaccount:ehos-system:ehos-operator'"

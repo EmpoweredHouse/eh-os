@@ -54,16 +54,24 @@ open part ([G-20](../../ADR.md#g-20)).
   can. In the namespace that holds every environment's addresses it writes their routes and the
   names they send to, and reads their certificates, nothing else
   ([D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).
+  In the namespace of the applications' egress proxies, which the chart makes and denies by
+  default, it is to write each proxy, its configuration, its address and its rules, and the pull
+  credential's copy: the namespace and the rights are there, nothing runs in it yet
+  ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [#918](https://github.com/EmpoweredHouse/eh-os/issues/918)).
 
 **Admission policies** in the cluster hold the operator to the namespaces and the kinds of object it
 writes, whatever its code does: it writes only in the environments' namespaces it made, and in
-EHOS's, the data's and the addresses' namespaces only the kinds it needs there; a namespace it makes
+EHOS's, the data's, the addresses' and the egress proxies' namespaces only the kinds it needs there,
+a proxy's rule reaching only DNS and public addresses, the nodes' own among them (#920), and
+admitting only its application's workload, its pods only EHOS's image; a namespace it makes
 has exactly EHOS's labels; a public address is one name under its environment, sent to its entry's
 internal address, both from labels it never changes; no database role it makes can be a superuser.
 In the addresses' namespace and the ingress controller's, no other service account writes but
 cert-manager the addresses' certificates, the ingress controller its routes' status, and
 Kubernetes' own controllers ([`addresses.yaml`](../../../deploy/charts/ehos/templates/addresses.yaml),
-`test/cluster/addresses_access_test.exs`). Inside an environment's namespace,
+`test/cluster/addresses_access_test.exs`); in the egress proxies', none but the operator and
+kube-system's accounts, Kubernetes' own controllers among them (#921) ([`egress-proxies.yaml`](../../../deploy/charts/ehos/templates/egress-proxies.yaml),
+`test/cluster/egress_proxies_test.exs`). Inside an environment's namespace,
 admission checks its addresses and its own permission there, not the other objects it writes. For everyone, not only the operator: a pod in
 an environment runs only an image pinned by digest from a registry the installation allows, and only
 the operator and Kubernetes' own controllers set the labels that say which application and
@@ -80,7 +88,7 @@ environment a pod belongs to.
   ([G-1](../../ADR.md#g-1)).
 - **A host outside, by name.** An application names in `ehos.yaml` the hosts outside the
   installation it must reach, as authority, and is to reach them through a proxy of its own in
-  `ehos-egress`, a namespace the chart is to make; decided, not built
+  `ehos-egress`, which the chart makes; the proxy itself is decided, not built
   ([reaching a host outside the installation](hosts-outside.md)).
 - **Not by application.** Inside one environment every workload reaches every other.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches

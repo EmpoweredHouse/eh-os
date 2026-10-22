@@ -18,22 +18,17 @@ holds the whole of what the plan is for and closes with its last step.
 | 1 · A proxy that checks the name, for the governance plane | ☑ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692); [#899](https://github.com/EmpoweredHouse/eh-os/pull/899) |
 | 2 · `ehos.yaml/v5` names the hosts, as authority | ☑ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889); [#896](https://github.com/EmpoweredHouse/eh-os/pull/896) |
 | 3 · A deployment decides and records its hosts | ☑ | [#898](https://github.com/EmpoweredHouse/eh-os/issues/898); [#904](https://github.com/EmpoweredHouse/eh-os/pull/904) |
-| 4 · The operator gives an application its proxy | ☐ | |
+| 4 · The operator gives an application its proxy | ◐ | [#918](https://github.com/EmpoweredHouse/eh-os/issues/918) |
 | 5 · The template's client uses the proxy | ☐ | |
 | 6 · On a server: the address it leaves from, and the first application | ☐ | |
 
-**Current:** steps 1 to 3 are done. The governance plane's proxy is Squid in EHOS's image, checking
-the name in each tunnel's TLS; `ehos.yaml/v5` names an application's hosts as authority, and a
-deployment shows, records and carries them in its `EhosDeployment`; nothing reaches them yet. eh-os-contract's part is
-[eh-os-contract#408](https://github.com/EmpoweredHouse/eh-os-contract/issues/408), `ehosctl`'s
-[ehos-tools#407](https://github.com/EmpoweredHouse/ehos-tools/issues/407) and
-[ehos-tools#408](https://github.com/EmpoweredHouse/ehos-tools/issues/408).
+**Current:** steps 1 to 3 are done; step 4 is under way, its first part (4a, the proxies' namespace)
+first. The governance plane's proxy is Squid in EHOS's image, checking the name in each tunnel's
+TLS; `ehos.yaml/v5` names an application's hosts as authority, and a deployment shows, records and
+carries them in its `EhosDeployment`; nothing reaches them yet. D-135 is amended for #902: only a
+deployment changes the hosts in force.
 
-**Next:** step 4, which takes
-[#894](https://github.com/EmpoweredHouse/eh-os/issues/894) (names a search list resolves inside the
-cluster) and [#902](https://github.com/EmpoweredHouse/eh-os/issues/902) (a host an activation or a
-stalled rollout drops) and [#897](https://github.com/EmpoweredHouse/eh-os/issues/897) (a malformed
-client hello a lenient server reads otherwise). Step 5 waits for step 4's variables, step 6 for steps 4 and 5.
+**Next:** 4a, 4b and 4c in that order. Step 5 waits for 4b's variables, step 6 for steps 4 and 5.
 
 ## Context
 
@@ -123,36 +118,66 @@ removed (`Applications.diff/2`).
 
 ### 4 · The operator gives an application its proxy
 
-eh-os. Depends on steps 1 and 3; waits for Cluster.
+eh-os. Depends on steps 1 and 3; waits for Cluster. Three pull requests, in this order, each
+`Part of` the step's issue but the last.
+
+**4a · The proxies' namespace, in the chart.** Nothing runs in it yet.
 
 - The chart makes `ehos-egress`, as it makes `ehos-addresses` (D-117): Helm's managed-by label,
   never the operator's, pod security `restricted`, a default-deny rule and none that admits one pod
-  to another; a Role and RoleBinding there for the operator, as `addresses.yaml` makes; the
-  operator's admission policy gains a clause letting it write there only Deployments, ConfigMaps,
-  Services and NetworkPolicies labelled with an environment and an application; a writers policy
-  like `addresses-writers` refuses anyone else but Helm's release; the environment-images policy,
-  which tests the operator's managed-by label, also names this namespace; the proxy's image reaches
-  the operator, pinned by digest, in `EHOS_ENVIRONMENT_SETTINGS`; and, on an installation with a
-  private registry, the chart puts the pull credential in the namespace.
-- For each application and environment whose active deployment names a host: the proxy's Deployment
-  (step 1's image, small fixed requests and limits), its
-  configuration from the hosts, a Service, and a NetworkPolicy admitting in only that application's
-  pods in that environment (`Workload.selector/1`), on 3128, and out only DNS and the declared
-  ports of public addresses, D-125's ranges excepted.
+  to another; a Role and RoleBinding there for the operator; a clause of the operator's admission
+  policy letting it write there only Deployments, ConfigMaps, Services and NetworkPolicies labelled
+  with an environment and an application, a proxy's rule reaching only DNS and public addresses and
+  admitting only its application's workload, and the pull credential's copy, `ehos-pull`, which it
+  writes in 4b as it does in every environment, since the chart cannot copy a Secret; a writers
+  policy like `addresses-writers` that refuses every other service account; and the
+  environment-images policy naming the namespace.
+- D-136's list of the peers the operator may name in an environment gains the proxies' pods in
+  `ehos-egress`, as D-136 says it will.
+- Done when the chart's tests hold each of these, and a cluster test shows the operator's write of
+  anything else in `ehos-egress` refused.
+
+**4b · The operator runs each application's proxy.**
+
+- For each application and environment whose active `EhosDeployment` names a host: a proxy
+  Deployment from the operator's own image (`EHOS_IMAGE`, as a grants Job), small fixed requests and
+  limits, `dnsConfig` with no search list and `ndots: 1`, so a declared name resolves as absolute
+  (#894); its configuration from the hosts and ports, written by an Elixir module whose output a
+  test holds equal to the chart's `ehos.egressProxyConfig` for the governance plane's hosts; a
+  Service; and a NetworkPolicy admitting in only that application's pods in that environment
+  (`Workload.selector/1`), on 3128, and out only DNS and the declared ports of public addresses,
+  D-125's ranges excepted, so a name that resolves inside is refused whatever it is (#894).
+- The hosts it admits are the spec's, and, while the operator puts back `status.lastAvailable`
+  (D-65), only those both specs name (D-135 as amended for #902).
 - The application's pods get `ehos-egress-<application>`, egress to their proxy alone, and
   `EHOS_EGRESS_PROXY`, `HTTPS_PROXY` and `NO_PROXY` (the cluster's names and EHOS's address).
 - The proxy and its rules go when no active deployment of the application in that environment names
   a host, and with the environment's teardown (D-100).
+- The proxy's image is `EHOS_IMAGE`, the one 4a's admission holds a proxy's Deployment to; during an
+  upgrade the policy and the operator change apart, so a refused write is retried, never fatal. The
+  operator reads `ehos-pull` by name: its Role there lists no Secrets.
+- #897 is weighed here: the applications' hosts are not EHOS's choice, so a front end lenient about
+  a malformed client hello is likelier; it is fixed or left open with that reason.
+- Done when `test/cluster/application_egress_test.exs` passes on the local cluster and in CI's
+  Cluster job: the named host answers through the proxy; another host meets the proxy's own
+  certificate, `TCP_DENIED` in its log; a client hello for another name, or for none, is terminated;
+  a direct connection on 443 is refused; `kubernetes.default` and a `nip.io` name for a private
+  address are refused (#894); a second application in the same environment cannot reach the first
+  one's proxy; a deployment that names nothing gets no proxy, and one that stops naming hosts loses
+  it.
+
+**4c · Only a deployment changes the hosts in force (#902).**
+
+- An activation whose version's `egress` differs from the active deployment's in that environment
+  is refused, saying to deploy it instead, in the console, the API and `ehosctl` alike.
+- A secret rotation's `deployment.rotate` record names the hosts it puts in force
+  (`Deployments.egress_details/1`).
 - `docs/architecture/` updated with the `ehos-dev:architecture` skill: the proxy and its namespace
   as a part, the property in `cross-cutting/properties.md`, `workload-kinds.md`'s egress, the
   failure in `evidence/when-something-breaks.md`; `docs/ALIGNMENT.md`'s gap narrowed; a line in
   `CHANGELOG.md`.
-- Done when `test/cluster/application_egress_test.exs` passes on the local cluster and in CI's
-  Cluster job: the named host answers through the proxy; another host is refused with 403; a
-  client hello for another name is terminated; a direct connection on 443 is refused; a second
-  application in the same environment cannot reach the first one's proxy; a deployment that names
-  nothing gets no proxy, and one that stops naming hosts loses it; the operator's write of anything
-  else in `ehos-egress` is refused.
+- Done when an activation that changes the hosts is refused with that reason, one that keeps them is
+  not, and a rotation's record names the hosts; the step's issue, #894 and #902 close.
 
 ### 5 · The template's client uses the proxy
 

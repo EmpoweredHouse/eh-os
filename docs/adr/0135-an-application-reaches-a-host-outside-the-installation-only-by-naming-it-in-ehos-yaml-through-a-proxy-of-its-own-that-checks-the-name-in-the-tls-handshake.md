@@ -16,6 +16,18 @@ whose operator now also writes in a namespace of proxies the chart makes; and
 [D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md),
 whose proxy becomes the one this record chooses.
 
+*Amended on 22 October 2026 ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)), as Emil
+decided:* the hosts an application reaches in an environment are those of the deployment running
+there, and nothing but a deployment changes them. An activation of a version whose `egress` differs
+from the active deployment's in that environment is refused, saying to deploy that version instead:
+otherwise the version in force would name hosts the running workload does not, and a secret
+rotation, which decides a new deployment from the last one's spec, would put the dropped hosts back.
+The rotation's record names the hosts it puts in force, as a deployment's does. And when a rollout
+stalls and the operator puts back the last available spec (D-65), the proxy admits only the hosts
+both specs name: a host the new deployment dropped is refused at once, and one it added only once
+its rollout is available. Removing a host therefore takes effect with its deployment, whether or not
+the deployment's pods come up.
+
 *Amended on 22 October 2026 ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)), as Emil decided:* the proxy runs EHOS's own image, not one
 of its own. Debian's `squid-openssl` is installed in it, and the proxy is the image's third role
 ([D-26](0026-one-image-two-roles.md)): pinned and released with EHOS, the governance plane's proxy
