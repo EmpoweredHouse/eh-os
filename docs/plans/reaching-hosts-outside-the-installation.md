@@ -18,16 +18,16 @@ holds the whole of what the plan is for and closes with its last step.
 | 1 · A proxy that checks the name, for the governance plane | ☑ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692); [#899](https://github.com/EmpoweredHouse/eh-os/pull/899) |
 | 2 · `ehos.yaml/v5` names the hosts, as authority | ☑ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889); [#896](https://github.com/EmpoweredHouse/eh-os/pull/896) |
 | 3 · A deployment decides and records its hosts | ☑ | [#898](https://github.com/EmpoweredHouse/eh-os/issues/898); [#904](https://github.com/EmpoweredHouse/eh-os/pull/904) |
-| 4 · The operator gives an application its proxy | ◐ | [#918](https://github.com/EmpoweredHouse/eh-os/issues/918); 4a in [#922](https://github.com/EmpoweredHouse/eh-os/pull/922), 4b in [#928](https://github.com/EmpoweredHouse/eh-os/pull/928) |
+| 4 · The operator gives an application its proxy | ☑ | [#918](https://github.com/EmpoweredHouse/eh-os/issues/918); 4a in [#922](https://github.com/EmpoweredHouse/eh-os/pull/922), 4b in [#928](https://github.com/EmpoweredHouse/eh-os/pull/928), 4c in [#932](https://github.com/EmpoweredHouse/eh-os/pull/932) |
 | 5 · The template's client uses the proxy | ☐ | |
 | 6 · On a server: the address it leaves from, and the first application | ☐ | |
 
-**Current:** steps 1 to 3 are done, and step 4's 4a and 4b: each application that names hosts
-outside the installation gets a proxy of its own in `ehos-egress`, which reaches those hosts alone.
-`ehos.yaml/v5` names the hosts as authority, and a deployment shows, records and carries them. D-135
-is amended for #902: only a deployment changes the hosts in force, which 4c builds.
+**Current:** steps 1 to 4 are done: each application that names hosts outside the installation gets
+a proxy of its own in `ehos-egress`, which reaches those hosts alone. `ehos.yaml/v5` names the hosts
+as authority, a deployment shows, records and carries them, and only a deployment changes them: an
+activation that would is refused (#902).
 
-**Next:** 4c. Step 5 waits for 4b's variables, step 6 for steps 4 and 5.
+**Next:** step 5, in ehos-tools; then step 6, after a release of EHOS.
 
 ## Context
 
