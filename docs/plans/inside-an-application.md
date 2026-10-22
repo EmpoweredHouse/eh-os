@@ -20,9 +20,9 @@ holds the whole of what the plan is for and closes with its last step.
 | 3 · The template's pipeline writes and sends every document | ◐ | EmpoweredHouse/ehos-tools#402; EmpoweredHouse/ehos-tools#405 in `ehosctl` 0.23.0, EmpoweredHouse/ehos-tools#414; `ehos_app` 0.19.0 waits for an EHOS release with #884 |
 | 4 · The console and `ehosctl` go down into a deployment's domain | ◐ | [#890](https://github.com/EmpoweredHouse/eh-os/issues/890); [#901](https://github.com/EmpoweredHouse/eh-os/pull/901); `ehosctl graph` is EmpoweredHouse/ehos-tools#403; follow-up EmpoweredHouse/eh-os-contract#409 |
 
-**Current:** EHOS takes every document and draws a deployment's domain from the landscape (#886,
-#901, on `main`, not released); the template writes and sends every document (`ehosctl` 0.23.0,
-EmpoweredHouse/ehos-tools#414).
+**Current:** EHOS takes every document and draws a deployment's domain from the landscape, in
+pull requests #886 and #901, on `main` and not released; the template writes and sends every
+document (`ehosctl` 0.23.0, EmpoweredHouse/ehos-tools#414).
 
 **Next:** a release of EHOS with #884 and #890, which `ehos_app` 0.19.0 waits for, since EHOS
 0.17.0 refuses a contract's document; then `ehos_app` 0.19.0 and an `ehosctl` release with its pin
