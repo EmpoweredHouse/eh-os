@@ -17,6 +17,14 @@ GitHub (`docs/releases.md`).
   built with OpenSSL, inside EHOS's own image, pinned with it; `governance.egress.proxy.imageName`
   is gone. A host it refuses now meets a certificate the client does not trust, where it answered
   403; its log still says `TCP_DENIED`.
+- Code run in the operator can no longer open a connection outside the installation from a pod it
+  makes in an environment once that pod's network rules hold (D-136, #912). Two admission policies
+  hold every network rule the operator writes there to the peers EHOS names, the environment's own
+  pods, the DNS pods, the ingress controller's, the log collector's and a data resource's
+  instances, never an address, and keep the environment's `ehos-default-deny`, without which no
+  pod runs there. What remains: DNS and the log collector's destination, as for every pod; a new
+  pod's first moment, before its rules hold, which the operator can use on purpose with a pod of
+  its own each time (G-23); and publishing a pod at an address to serve what it read (#915).
 
 ## [0.18.0] - 2026-10-22
 

@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)
+**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-20](../../ADR.md#g-20), [G-23](../../ADR.md#g-23)
 
@@ -89,11 +89,15 @@ environment a pod belongs to.
 - **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
   watches and writes, and OpenBao, which it reads; nothing reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
-  `test/cluster/operator_network_test.exs`). Whoever ran code in it still has ways out: DNS, which
-  answers by asking outside; the API server's port on any address where the chart was rendered
-  without the cluster (`dataResources.apiServer`); and an environment, whose network rules, Jobs and
-  workloads it writes, so that one of them can send what it read anywhere
-  ([#912](https://github.com/EmpoweredHouse/eh-os/issues/912)).
+  `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
+  every network rule it writes there to the peers EHOS names, never an address, keeps the
+  namespace's deny-by-default, and runs no pod there until it exists ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md),
+  `test/cluster/environment_network_test.exs`). It can still publish such a pod at an address and
+  serve what it read to whoever asks ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)). Whoever ran code in it still has other ways out: DNS,
+  which answers by asking outside, from its pods and from any it makes; the log collector, which
+  exports to the destination the installation names; a new pod's first moment, below; and the API
+  server's port on any address where the chart was rendered without the cluster
+  (`dataResources.apiServer`).
 - **The governance plane and the ingress controller have rules of their own.** The governance
   plane reaches out to what it names, the internet through its proxy, with the mail relay's port,
   DNS and what the installation adds left open
@@ -121,10 +125,13 @@ environment a pod belongs to.
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A compromised operator** reads every secret and every application's database password, in OpenBao and in
   every environment's namespace, and so reads, changes or drops every application's data,
-  production's included. It can remove every environment's namespace. Admission does not check
-  what its network rules, workloads or jobs inside an environment do, nor which password secret a
-  database role it changes names; the restricted pod security standard and the image rule still
-  hold.
+  production's included. It can remove every environment's namespace. Admission holds the network
+  rules it writes in an environment, so no pod it makes there connects outside with that data
+  ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)), though it can publish one at an address
+  ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)); it does not check what its
+  workloads or jobs there run, nor which password
+  secret a database role it changes names; the restricted pod security standard and the image rule
+  still hold.
 
 ## Where what runs falls short
 
