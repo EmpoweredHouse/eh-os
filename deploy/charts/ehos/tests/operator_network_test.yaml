@@ -1,0 +1,62 @@
+suite: where the operator may connect (#910)
+templates:
+  - templates/operator-network.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # Nothing reaches it, and it reaches DNS, the API server and OpenBao, and no port of any address
+  # outside the cluster.
+  - it: admits nothing in, and names DNS, the API server and OpenBao out, and nothing else
+    set:
+      secrets.enabled: true
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: ehos
+            app.kubernetes.io/instance: ehos
+            app.kubernetes.io/component: operator
+      - equal:
+          path: spec.policyTypes
+          value: ["Ingress", "Egress"]
+      - notExists:
+          path: spec.ingress
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[0].ports
+          value:
+            - port: 53
+              protocol: UDP
+            - port: 53
+              protocol: TCP
+      - equal:
+          path: spec.egress[1].ports
+          value:
+            - port: 6443
+              protocol: TCP
+      - equal:
+          path: spec.egress[2]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: openbao
+            ports:
+              - port: 8200
+                protocol: TCP
+
+  - it: names no OpenBao when the installation keeps no secrets
+    set:
+      secrets.enabled: false
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2

@@ -1,10 +1,10 @@
 <!-- title: What reaches into the cluster, and what reaches out of it -->
-<!-- desc: Anyone who reaches the server reaches the ingress controller, which routes to the console's listeners and to each workload's public entries, and through which every workload reaches every public address; a workload reaches its environment's workloads and connects to the resource it is bound to. Out of the installation, the governance plane reaches through its proxy, which checks the name in the request only, and the mail relay's port and DNS directly; a workload is to reach out only through a proxy of its own, decided and not built; and nothing limits the operator. -->
+<!-- desc: Anyone who reaches the server reaches the ingress controller, which routes to the console's listeners and to each workload's public entries, and through which every workload reaches every public address; a workload reaches its environment's workloads and connects to the resource it is bound to. Out of the installation, the governance plane reaches through its proxy, which checks the name in the request only, and the mail relay's port and DNS directly; a workload is to reach out only through a proxy of its own, decided and not built; and the operator reaches only DNS, the cluster's API and OpenBao. -->
 <!-- words: governance plane, operator, workload, resource -->
 <!-- technical: Internet, Ingress controller, Egress proxy, Hosts outside -->
 <!-- verbs: reaches, routes, connects -->
 <!-- parts: callers = -, ingress = reachability, governance = governance-plane-trust, gproxy = governance-plane-trust, operator = operator-and-cluster-objects, workload = reachability, resource = resources-and-schemas, aproxy = hosts-outside, hosts = - -->
-<svg viewBox="0 0 1000 984" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 1000 960" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <marker id="network-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>
   </defs>
@@ -50,7 +50,6 @@
   <line class="arr" x1="700" y1="392" x2="700" y2="479" marker-end="url(#network-arrow)"/>
   <polyline class="arr" points="740,360 910,360 910,479" marker-end="url(#network-arrow)"/>
   <polyline class="arr" points="910,544 910,664 701,664" marker-end="url(#network-arrow)"/>
-  <line class="arr" x1="380" y1="392" x2="380" y2="631" marker-end="url(#network-arrow)"/>
   <polyline class="arr" points="60,360 50,360 50,684 299,684" marker-end="url(#network-arrow)"/>
 
   <!-- Connector labels, numbered to match the key -->
@@ -99,14 +98,9 @@
   <text class="badget" x="836" y="590" text-anchor="middle">9</text>
   <text class="lbl" x="848" y="590">REACHES</text>
 
-  <rect class="mask" x="388" y="580" width="72" height="14" rx="2"/>
-  <circle class="badge" cx="398" cy="587" r="6"/>
-  <text class="badget" x="398" y="590" text-anchor="middle">10</text>
-  <text class="lbl" x="410" y="590">REACHES</text>
-
   <rect class="mask" x="214" y="677" width="72" height="14" rx="2"/>
   <circle class="badge" cx="224" cy="684" r="6"/>
-  <text class="badget" x="224" y="687" text-anchor="middle">11</text>
+  <text class="badget" x="224" y="687" text-anchor="middle">10</text>
   <text class="lbl" x="236" y="687">REACHES</text>
 
   <!-- Anyone who reaches the server -->
@@ -131,7 +125,7 @@
   <rect class="knock" x="300" y="328" width="160" height="64" rx="6"/>
   <rect id="network-operator" class="n-focal" x="300" y="328" width="160" height="64" rx="6"/>
   <text class="name" x="380" y="354" text-anchor="middle">Operator</text>
-  <text class="sub" x="380" y="372" text-anchor="middle">no network rule of its own</text>
+  <text class="sub" x="380" y="372" text-anchor="middle">reaches DNS, API, OpenBao</text>
 
   <!-- The governance plane's proxy -->
   <rect class="knock" x="60" y="480" width="140" height="64" rx="6"/>
@@ -163,7 +157,7 @@
   <rect class="knock" x="300" y="632" width="400" height="64" rx="6"/>
   <rect id="network-hosts" class="n-ext" x="300" y="632" width="400" height="64" rx="6"/>
   <text class="name" x="500" y="658" text-anchor="middle">Hosts outside</text>
-  <text class="sub" x="500" y="676" text-anchor="middle">what a proxy admits; the mail relay; anything, for the operator</text>
+  <text class="sub" x="500" y="676" text-anchor="middle">what a proxy admits; the mail relay</text>
 
   <!-- Key: the numbered connectors in words -->
   <g class="key">
@@ -199,27 +193,24 @@
   <text class="keyt" x="520" y="860">One per application and environment, to admit what ehos.yaml names.</text>
   <circle class="badge" cx="506" cy="880" r="6"/>
   <text class="badget" x="506" y="883" text-anchor="middle">10</text>
-  <text class="keyt" x="520" y="884">The operator reaches outside with nothing to limit it.</text>
-  <circle class="badge" cx="506" cy="904" r="6"/>
-  <text class="badget" x="506" y="907" text-anchor="middle">11</text>
-  <text class="keyt" x="520" y="908">The governance plane reaches the mail relay's port and DNS directly.</text>
+  <text class="keyt" x="520" y="884">The governance plane reaches the mail relay's port and DNS directly.</text>
   </g>
 
   <!-- Legend strip -->
   <g class="legend">
-  <line class="rule" x1="40" y1="944" x2="960" y2="944"/>
-  <rect class="n-focal" x="40" y="960" width="14" height="10" rx="2"/>
-  <text class="legt" x="60" y="969">An EHOS role</text>
-  <rect class="n-shared" x="150" y="960" width="14" height="10" rx="2"/>
-  <text class="legt" x="170" y="969">Run by the installation</text>
-  <rect class="n-back" x="310" y="960" width="14" height="10" rx="2"/>
-  <text class="legt" x="330" y="969">What an application runs</text>
-  <rect class="n-store" x="480" y="960" width="14" height="10" rx="2"/>
-  <text class="legt" x="500" y="969">Kept</text>
-  <rect class="n-ext" x="550" y="960" width="14" height="10" rx="2"/>
-  <text class="legt" x="570" y="969">Outside the installation</text>
-  <rect class="tag" x="720" y="959" width="52" height="12" rx="2"/>
-  <text class="tagt" x="746" y="968" text-anchor="middle">DECIDED</text>
-  <text class="legt" x="780" y="969">Decided, not built</text>
+  <line class="rule" x1="40" y1="920" x2="960" y2="920"/>
+  <rect class="n-focal" x="40" y="936" width="14" height="10" rx="2"/>
+  <text class="legt" x="60" y="945">An EHOS role</text>
+  <rect class="n-shared" x="150" y="936" width="14" height="10" rx="2"/>
+  <text class="legt" x="170" y="945">Run by the installation</text>
+  <rect class="n-back" x="310" y="936" width="14" height="10" rx="2"/>
+  <text class="legt" x="330" y="945">What an application runs</text>
+  <rect class="n-store" x="480" y="936" width="14" height="10" rx="2"/>
+  <text class="legt" x="500" y="945">Kept</text>
+  <rect class="n-ext" x="550" y="936" width="14" height="10" rx="2"/>
+  <text class="legt" x="570" y="945">Outside the installation</text>
+  <rect class="tag" x="720" y="935" width="52" height="12" rx="2"/>
+  <text class="tagt" x="746" y="944" text-anchor="middle">DECIDED</text>
+  <text class="legt" x="780" y="945">Decided, not built</text>
   </g>
 </svg>

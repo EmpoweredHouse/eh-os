@@ -78,6 +78,10 @@ GitHub (`docs/releases.md`).
 - Where EHOS ends the console's TLS itself, the console's LiveView socket, its WebSocket and its
   long-poll, is redirected to HTTPS over plain HTTP like every other request, instead of being
   served there (#847).
+- The operator connects only to what it uses: the chart gives it a network rule of its own that
+  admits nothing in and, out, only DNS, the cluster's API and OpenBao, so code run in it can send
+  what it reads to no host outside the installation, the cloud's metadata service or another
+  namespace's pods (#910).
 
 ## [0.17.0] - 2026-10-22
 
