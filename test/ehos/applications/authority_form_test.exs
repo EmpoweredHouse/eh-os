@@ -46,7 +46,8 @@ defmodule Ehos.Applications.AuthorityFormTest do
     changes =
       capability_changes() ++
         role_changes() ++
-        [{{:manifest, "contracts"}, Map.put(read(@v2), "contracts", @contracts)}]
+        [{{:manifest, "contracts"}, Map.put(read(@v2), "contracts", @contracts)}] ++
+        egress_changes()
 
     valid =
       for {field, change} <- changes,
@@ -66,10 +67,10 @@ defmodule Ehos.Applications.AuthorityFormTest do
     end
   end
 
-  # The keys of `needs` marked as authority are in the form too, and no review shows them yet. The
-  # change that marks the first one makes the review show it, and adds it to the test above.
-  test "no key of needs is authority yet" do
-    assert V2.authority_needs() == []
+  # The keys of `needs` marked as authority are in the form too, and each is in the test above:
+  # `egress` (D-135), which the review shows as hosts added and removed.
+  test "egress is the one key of needs that is authority" do
+    assert V2.authority_needs() == ["egress"]
   end
 
   # Each key of each capability changed in each way that can be valid, each declaration turned into
@@ -134,4 +135,16 @@ defmodule Ehos.Applications.AuthorityFormTest do
   defp variants("principals", _capability), do: [["agent"], ["agent", "human"]]
   defp variants(key, capability) when key in ~w(query record), do: [capability["command"]]
   defp variants(key, capability), do: [capability[key] <> "_x", capability[key] <> " changed"]
+
+  # D-135: the fixture with hosts outside the installation, as an ehos.manifest/v6 may name them.
+  defp egress_changes do
+    v6 = Map.merge(read(@v2), %{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+
+    for egress <- [
+          [%{"host" => "registry.example.org"}],
+          [%{"host" => "registry.example.org", "port" => 8443}],
+          [%{"host" => "registry.example.org"}, %{"host" => "other.example.org"}]
+        ],
+        do: {{:needs, "egress"}, put_in(v6, ["needs", "egress"], egress)}
+  end
 end

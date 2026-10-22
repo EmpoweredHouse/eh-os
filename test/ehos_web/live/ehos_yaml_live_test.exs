@@ -201,6 +201,32 @@ defmodule EhosWeb.EhosYamlLiveTest do
                "seeded by /app/bin/seed demo in an ephemeral environment only"
   end
 
+  # D-135: the hosts outside the installation, as authority.
+  @tag evidence: "D-135"
+  test "a v5 file shows the hosts it reaches, and v4 has no such row", %{conn: conn} do
+    file = """
+    schema: ehos.yaml/v5
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert conn |> open() |> paste(file) |> text("#check-egress") =~
+             "reaches no host outside the installation"
+
+    v4 = String.replace(file, "ehos.yaml/v5", "ehos.yaml/v4")
+    refute conn |> open() |> paste(v4) |> has_element?("#check-egress")
+
+    hosts =
+      "needs:\n  egress:\n    - host: registry.example.org\n" <>
+        "    - host: test.registry.example.org\n      port: 8443\n"
+
+    shown = conn |> open() |> paste(file <> hosts) |> text("#check-egress")
+    assert shown =~ "registry.example.org:443, test.registry.example.org:8443"
+    assert shown =~ "ehos.application.register"
+  end
+
   test "an uploaded file is checked as a pasted one is", %{conn: conn} do
     view = open(conn)
 

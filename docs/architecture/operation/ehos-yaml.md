@@ -11,8 +11,8 @@
 <!-- /generated -->
 
 A workload says what it needs from the platform in one file in its repository, **`ehos.yaml`**. The
-file declares intent. It never grants anything and never names a hostname: each need is met, or
-refused, by people and mechanisms EHOS governs. What an application offers, its capabilities among
+file declares intent. It never grants anything and never names an address of its own: each need is
+met, or refused, by people and mechanisms EHOS governs. What an application offers, its capabilities among
 it, does not belong here; that comes from its contract, through the application manifest.
 
 ## What it declares
@@ -23,6 +23,8 @@ it, does not belong here; that comes from its contract, through the application 
 - **Whether people sign in to it**, and which other applications' pages it calls.
 - **Whether it reads the people directory.**
 - **A seed**, the command that fills an ephemeral environment's data.
+- **The hosts outside the installation it reaches**, by name, each with its port. Unlike every
+  other need, they are authority: whoever may change what the application may do decides them.
 
 The file is public. Anyone who reads the repository may read it, because it holds no value.
 
@@ -42,6 +44,7 @@ application manifest, keeping every key and its value, and the deployment carrie
 | People signing in | A client EHOS registers for it; pages of another application only once that application's side agrees, in a sign-in agreement ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)) | No public entry `web` serves its pages, or it names itself |
 | Reading the people directory | A workload principal EHOS makes for it, which reads only while a people agreement stands ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | — |
 | A seed | Run in an ephemeral environment only, after the migrations ([ephemeral environments](ephemeral-environments.md)) | Never: elsewhere EHOS leaves it out, and the operator refuses a deployment that carries one |
+| Hosts outside the installation | A proxy of the application's own that admits those names and no other, checking each in the TLS handshake ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)); a change to the list is a change of authority, which needs the right to register the application | A host is an address or a pattern, or is named twice; a deployment that changes the list, without that right |
 
 EHOS's refusals here happen when the deployment is decided, before anything reaches the cluster; the
 operator's refusal of a seed is a second guard behind them
@@ -71,9 +74,10 @@ decoded inside a manifest.
   ([#146](https://github.com/EmpoweredHouse/eh-os/issues/146)).
 - **A system outside the installation cannot be declared.** A workload's outbound traffic is denied
   by default, and the file has no way to name an outside dependency it needs ([G-1](../../ADR.md#g-1)).
-  `ehos.yaml/v5` is to name such hosts in `needs.egress`, as authority, reached through a proxy of
-  the application's own ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)): decided, not
-  built ([#883](https://github.com/EmpoweredHouse/eh-os/issues/883)).
+  `ehos.yaml/v5` names such hosts, and EHOS reads them and decides a deployment by them as
+  authority; the proxy of the application's own that would reach them is not built, so nothing
+  reaches them yet ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
+  [#883](https://github.com/EmpoweredHouse/eh-os/issues/883)).
 
 ## Where the detail is
 

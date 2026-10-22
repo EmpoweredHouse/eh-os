@@ -395,48 +395,59 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
 
     @tag evidence: "D-81"
-    test "a v2 file is the same file in v3, which reads nobody, and on to v4" do
+    test "a v2 file is the same file in v3, which reads nobody, and on to v5" do
       v2 = %{"schema" => "ehos.yaml/v2", "sign_in" => %{}}
-      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v4"}}
+      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v5"}}
       assert EhosYaml.V3.from_v2(v2) == %{v2 | "schema" => "ehos.yaml/v3"}
     end
 
     @tag evidence: "D-98"
-    test "a v3 file is the same file in v4, which seeds nothing, and a v4 file is kept as it is" do
+    test "a v3 file is the same file in v4, which seeds nothing, and on to v5" do
       v3 = %{"schema" => "ehos.yaml/v3", "needs" => %{"people" => "read"}}
-      assert EhosYaml.converted(v3) == {:ok, %{v3 | "schema" => "ehos.yaml/v4"}}
+      assert EhosYaml.converted(v3) == {:ok, %{v3 | "schema" => "ehos.yaml/v5"}}
+      assert EhosYaml.V4.from_v3(v3) == %{v3 | "schema" => "ehos.yaml/v4"}
+    end
 
+    @tag evidence: "D-135"
+    test "a v4 file is the same file in v5, which reaches no host, and a v5 file is kept as it is" do
       v4 = %{
         "schema" => "ehos.yaml/v4",
-        "needs" => %{"database" => %{"engine" => "postgres", "seed" => ["/app/bin/seed"]}}
+        "needs" => %{"database" => %{"engine" => "postgres", "seed" => ["/app/bin/seed"]}},
+        "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
       }
 
-      assert EhosYaml.converted(v4) == {:ok, v4}
-      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v5"}) == :error
+      assert {:ok, v5} = EhosYaml.converted(v4)
+      assert v5 == %{v4 | "schema" => "ehos.yaml/v5"}
+      assert {:ok, %EhosYaml{version: "ehos.yaml/v5", egress: []}} = EhosYaml.read(v5)
+      assert {:ok, %EhosYaml{egress: []}} = EhosYaml.read(v4)
+
+      assert EhosYaml.converted(v5) == {:ok, v5}
+      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v6"}) == :error
       assert EhosYaml.converted("not a document") == :error
     end
   end
 
   describe "versions" do
-    test "v1 to v4, the newest" do
+    test "v1 to v5, the newest" do
       assert EhosYaml.versions() == [
                "ehos.yaml/v1",
                "ehos.yaml/v2",
                "ehos.yaml/v3",
-               "ehos.yaml/v4"
+               "ehos.yaml/v4",
+               "ehos.yaml/v5"
              ]
 
-      assert EhosYaml.latest() == "ehos.yaml/v4"
+      assert EhosYaml.latest() == "ehos.yaml/v5"
     end
 
     test "each version's schema is the file the release carries, byte for byte" do
-      for version <- ~w(v1 v2 v3 v4) do
+      for version <- ~w(v1 v2 v3 v4 v5) do
         assert EhosYaml.schema_document("ehos.yaml/" <> version) ==
                  {:ok, File.read!("priv/schemas/ehos.yaml/#{version}.json")}
       end
 
-      assert EhosYaml.schema_document("ehos.yaml/v5") == :error
-      assert EhosYaml.schema("ehos.yaml/v5") == :error
+      assert EhosYaml.schema_document("ehos.yaml/v6") == :error
+      assert EhosYaml.schema("ehos.yaml/v6") == :error
     end
 
     test "every schema in priv/schemas/ehos.yaml is a version EHOS accepts, named by its title" do
@@ -492,7 +503,7 @@ defmodule Ehos.Applications.EhosYamlTest do
       for version <- EhosYaml.versions() do
         {:ok, schema} = EhosYaml.schema(version)
         keys = schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
-        assert keys -- ~w(database people secrets) == [], version
+        assert keys -- ~w(database people secrets egress) == [], version
       end
     end
 
@@ -652,6 +663,116 @@ defmodule Ehos.Applications.EhosYamlTest do
 
       many = Map.put(base, "needs", %{"secrets" => for(i <- 1..33, do: %{"name" => "key#{i}"})})
       assert {:error, [%{path: "needs.secrets"}]} = EhosYaml.read(many)
+    end
+
+    @tag evidence: "D-135"
+    test "a v5 file's hosts are read with their ports, shown, its manifest an ehos.manifest/v6, and v4 has no such key" do
+      base = %{"health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}}
+
+      v5 =
+        Map.merge(base, %{
+          "schema" => "ehos.yaml/v5",
+          "needs" => %{
+            "egress" => [
+              %{"host" => "registry.example.org"},
+              %{"host" => "test.registry.example.org", "port" => 8443}
+            ]
+          }
+        })
+
+      assert {:ok, %EhosYaml{egress: egress} = model} = EhosYaml.read(v5)
+
+      assert egress == [
+               %EhosYaml.Egress{host: "registry.example.org", port: 443},
+               %EhosYaml.Egress{host: "test.registry.example.org", port: 8443}
+             ]
+
+      assert EhosYaml.to_map(model)["needs"]["egress"] == [
+               %{"host" => "registry.example.org", "port" => 443},
+               %{"host" => "test.registry.example.org", "port" => 8443}
+             ]
+
+      assert {"schema", "ehos.manifest/v6, in place of ehos.yaml/v5"} in EhosYaml.manifest_additions(
+               model
+             )
+
+      {:ok, schema} = EhosYaml.schema("ehos.yaml/v5")
+
+      assert get_in(schema, ~w($defs egress properties port default)) ==
+               EhosYaml.Egress.default_port()
+
+      assert {:ok, %EhosYaml{egress: []}} = EhosYaml.read(Map.put(base, "schema", "ehos.yaml/v5"))
+
+      v4 = Map.put(v5, "schema", "ehos.yaml/v4")
+      assert {:error, [%{path: "needs.egress"}]} = EhosYaml.read(v4)
+      {:ok, v4_model} = EhosYaml.read(Map.put(base, "schema", "ehos.yaml/v4"))
+      refute Map.has_key?(EhosYaml.to_map(v4_model)["needs"], "egress")
+    end
+
+    @tag evidence: "D-135"
+    test "a host is a DNS name, never an address or a pattern, each with its port once" do
+      base = %{
+        "schema" => "ehos.yaml/v5",
+        "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+      }
+
+      for entry <- [
+            %{"host" => "203.0.113.7"},
+            %{"host" => "2001:db8::1"},
+            %{"host" => "[2001:db8::1]"},
+            %{"host" => "*.example.org"},
+            %{"host" => "registry.*.org"},
+            %{"host" => "Registry.Example.org"},
+            %{"host" => "registry.example.org."},
+            %{"host" => "localhost"},
+            %{"host" => "-registry.example.org"},
+            %{"host" => "registry.example.org:443"},
+            %{"host" => "https://registry.example.org"},
+            %{"host" => String.duplicate("a", 64) <> ".example.org"},
+            %{"host" => String.duplicate("abcdefghi.", 25) <> "example.org"},
+            %{"host" => "registry.example.org", "port" => 0},
+            %{"host" => "registry.example.org", "port" => 65_536},
+            %{"host" => "registry.example.org", "port" => "443"},
+            %{"host" => "registry.example.org", "protocol" => "http"},
+            %{"port" => 443}
+          ] do
+        document = Map.put(base, "needs", %{"egress" => [entry]})
+
+        assert {:error, [%{path: "needs.egress[0]" <> _} | _]} = EhosYaml.read(document),
+               inspect(entry)
+      end
+
+      assert {:error, [%{path: "needs.egress[0].host", message: message}]} =
+               EhosYaml.read(
+                 Map.put(base, "needs", %{"egress" => [%{"host" => "*.example.org"}]})
+               )
+
+      assert message =~ "never an address, and never a pattern"
+
+      twice =
+        Map.put(base, "needs", %{
+          "egress" => [
+            %{"host" => "registry.example.org"},
+            %{"host" => "registry.example.org", "port" => 8443},
+            %{"host" => "registry.example.org", "port" => 443}
+          ]
+        })
+
+      assert {:error,
+              [
+                %{
+                  path: "needs.egress[2]",
+                  message: "names registry.example.org on port 443, as needs.egress[0] does"
+                }
+              ]} = EhosYaml.read(twice)
+
+      many =
+        Map.put(base, "needs", %{
+          "egress" => for(i <- 1..33, do: %{"host" => "host#{i}.example.org"})
+        })
+
+      assert {:error, [%{path: "needs.egress", message: "must list at most 32 hosts"}]} =
+               EhosYaml.read(many)
     end
 
     test "the generator adds the application only when the file names none", %{model: model} do

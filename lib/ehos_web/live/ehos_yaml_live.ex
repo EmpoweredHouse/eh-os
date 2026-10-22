@@ -167,6 +167,9 @@ defmodule EhosWeb.EhosYamlLive do
       <:item :if={EhosYaml.needs_secrets?(@model.version)} title="needs.secrets">
         <span id="check-secrets">{secrets(@model.secrets)}</span>
       </:item>
+      <:item :if={EhosYaml.needs_egress?(@model.version)} title="needs.egress">
+        <span id="check-egress">{egress(@model.egress)}</span>
+      </:item>
       <:item title="sign_in">
         <span id="check-sign-in">{sign_in(@model.sign_in)}</span>
       </:item>
@@ -300,6 +303,16 @@ defmodule EhosWeb.EhosYamlLive do
       end)
 
     "Given as #{given}, from each environment's value or its template's default."
+  end
+
+  # D-135: each host with its port, reached through the application's proxy, and nothing else.
+  defp egress([]), do: "None: the workload reaches no host outside the installation."
+
+  defp egress(egress) do
+    hosts = Enum.map_join(egress, ", ", &"#{&1.host}:#{&1.port}")
+
+    "Reaches #{hosts} over TLS, through a proxy of its own, and no other host outside the " <>
+      "installation. A change to the list needs ehos.application.register."
   end
 
   defp database(nil), do: "None: the workload needs no database."

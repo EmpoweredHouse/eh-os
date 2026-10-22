@@ -216,7 +216,7 @@ defmodule Ehos.Applications.ManifestV2Test do
     end
 
     test "marks each key a manifest accepts under needs, of every version of ehos.yaml" do
-      # D-52: a key under needs that names a capability or a subscription is authority. The mark is
+      # D-52: a key under needs that widens what the application may do is authority. The mark is
       # V2.needs/0; a key a later ehos.yaml adds, or the contract adds, fails here until it is marked.
       for version <- EhosYaml.versions() do
         {:ok, schema} = EhosYaml.schema(version)
@@ -227,7 +227,7 @@ defmodule Ehos.Applications.ManifestV2Test do
         end
       end
 
-      assert V2.authority_needs() == []
+      assert V2.authority_needs() == ["egress"]
     end
   end
 
@@ -569,8 +569,8 @@ defmodule Ehos.Applications.ManifestV2Test do
 
     test "a document whose schema names no version is read as v1, and told every version" do
       assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
-                "ehos.manifest/v4 or ehos.manifest/v5") in refused(
-               Map.put(fixture(), "schema", "ehos.manifest/v6")
+                "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6") in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v7")
              )
     end
   end
@@ -882,6 +882,110 @@ defmodule Ehos.Applications.ManifestV2Test do
       {:ok, with} = parse(v5(ruled(fixture(), ["ledger.auditor"])))
 
       refute with.authority_digest == without.authority_digest
+    end
+  end
+
+  describe "ehos.manifest/v6 (D-135)" do
+    @describetag evidence: "D-135"
+
+    defp v6(fixture),
+      do: Map.merge(fixture, %{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+
+    defp reaching(fixture, egress), do: put_in(fixture, ["needs", "egress"], egress)
+
+    @registry %{"host" => "registry.example.org"}
+    @test_registry %{"host" => "test.registry.example.org", "port" => 8443}
+
+    test "takes an ehos.yaml/v5 with needs.egress, which v2 to v5 refuse" do
+      assert {:ok, parsed} = parse(v6(reaching(fixture(), [@registry, @test_registry])))
+      assert parsed.manifest.runtime.version == "ehos.yaml/v5"
+
+      assert parsed.manifest.runtime.egress == [
+               %EhosYaml.Egress{host: "registry.example.org", port: 443},
+               %EhosYaml.Egress{host: "test.registry.example.org", port: 8443}
+             ]
+
+      for schema <- ~w(ehos.manifest/v2 ehos.manifest/v3 ehos.manifest/v4 ehos.manifest/v5) do
+        document =
+          fixture()
+          |> reaching([@registry])
+          |> Map.put("schema", schema)
+          |> Map.put("ehos_yaml", "ehos.yaml/v5")
+
+        assert [message] = refused(document), schema
+        assert message =~ "ehos_yaml: must be a version of ehos.yaml #{schema} takes"
+      end
+    end
+
+    test "egress in an older ehos.yaml is refused as a key it does not have, and v6 takes it" do
+      document =
+        fixture()
+        |> reaching([@registry])
+        |> Map.put("schema", "ehos.manifest/v6")
+        |> Map.put("ehos_yaml", "ehos.yaml/v4")
+
+      assert Enum.any?(refused(document), &(&1 =~ "egress"))
+
+      for version <- ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4) do
+        fixture =
+          fixture() |> Map.put("schema", "ehos.manifest/v6") |> Map.put("ehos_yaml", version)
+
+        fixture = if version == "ehos.yaml/v1", do: Map.delete(fixture, "sign_in"), else: fixture
+        assert {:ok, parsed} = parse(fixture), version
+        assert parsed.manifest.runtime.egress == [], version
+      end
+    end
+
+    test "an address, a pattern or a host named twice is refused at its path" do
+      for {egress, reason} <- [
+            {[%{"host" => "203.0.113.7"}], "needs.egress[0].host: must be a host's DNS name"},
+            {[%{"host" => "*.example.org"}], "needs.egress[0].host: must be a host's DNS name"},
+            {[@registry, Map.put(@registry, "port", 443)],
+             "needs.egress[1]: names registry.example.org on port 443, as needs.egress[0] does"}
+          ] do
+        assert [message] = refused(v6(reaching(fixture(), egress)))
+        assert String.starts_with?(message, reason), message
+      end
+    end
+
+    test "the hosts are authority: two manifests differing only in a host have different authority digests" do
+      {:ok, none} = parse(v6(fixture()))
+      {:ok, one} = parse(v6(reaching(fixture(), [@registry])))
+      {:ok, other} = parse(v6(reaching(fixture(), [%{"host" => "other.example.org"}])))
+      {:ok, other_port} = parse(v6(reaching(fixture(), [Map.put(@registry, "port", 8443)])))
+
+      digests = Enum.map([none, one, other, other_port], & &1.authority_digest)
+      assert digests == Enum.uniq(digests)
+
+      assert one.authority["needs"] == %{
+               "egress" => [%{"host" => "registry.example.org", "port" => 443}]
+             }
+
+      refute Map.has_key?(none.authority, "needs")
+    end
+
+    test "a manifest without hosts keeps v5's digest of authority, and an empty list is none" do
+      {:ok, v5} = parse(Map.put(fixture(), "schema", "ehos.manifest/v5"))
+      {:ok, without} = parse(v6(fixture()))
+      {:ok, empty} = parse(v6(reaching(fixture(), [])))
+
+      assert without.authority_digest == v5.authority_digest
+      assert empty.authority_digest == without.authority_digest
+    end
+
+    test "the order of the hosts and a port of 443 written out change neither digest's authority" do
+      {:ok, written} = parse(v6(reaching(fixture(), [@test_registry, @registry])))
+      {:ok, sorted} = parse(v6(reaching(fixture(), [@registry, @test_registry])))
+      {:ok, explicit} = parse(v6(reaching(fixture(), [Map.put(@registry, "port", 443)])))
+      {:ok, implicit} = parse(v6(reaching(fixture(), [@registry])))
+
+      assert written.digest == sorted.digest
+      assert written.authority_digest == sorted.authority_digest
+
+      assert Jason.decode!(written.canonical)["needs"]["egress"] == [@registry, @test_registry]
+      refute explicit.digest == implicit.digest
+      assert explicit.authority_digest == implicit.authority_digest
+      assert Manifest.authority_form(Jason.decode!(written.canonical)) == written.authority
     end
   end
 end

@@ -233,6 +233,12 @@ defmodule EhosWeb.DeployLive do
             verb="may no longer grant"
           />
         </:item>
+        <:item title="Hosts outside the installation added">
+          <.host_list id="deploy-egress-added" hosts={@pending.preview.diff.egress_added} />
+        </:item>
+        <:item title="Hosts outside the installation removed">
+          <.host_list id="deploy-egress-removed" hosts={@pending.preview.diff.egress_removed} />
+        </:item>
       </.list>
 
       <.notice :if={@pending.preview.people} id="deploy-people">

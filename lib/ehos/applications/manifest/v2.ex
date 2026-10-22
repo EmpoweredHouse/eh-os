@@ -1,13 +1,14 @@
 defmodule Ehos.Applications.Manifest.V2 do
   @moduledoc """
-  An application manifest `ehos.manifest/v2`, `v3`, `v4` or `v5`: an `ehos.yaml` that
+  An application manifest `ehos.manifest/v2` to `v6`: an `ehos.yaml` that
   `eh-os-contract` has extended with what the application's contracts offer (D-52). Every key of
   that `ehos.yaml` but `schema` is at the same path, and `ehos_yaml` names the version it was
   written in. They differ only there: v2's `ehos_yaml` is `ehos.yaml/v1` or `/v2`, v3's may also
   be `ehos.yaml/v3`, with `needs.people` (D-81), and v4's `ehos.yaml/v4`, with
   `needs.database.seed` (D-98) and `needs.secrets` (D-99), so that a manifest EHOS accepted keeps the meaning it had when a
   later `ehos.yaml` arrives. v5 takes the `ehos.yaml` versions v4 does, and is the first in which
-  a role may say which of the manifest's other roles it may grant (D-112).
+  a role may say which of the manifest's other roles it may grant (D-112); v6's `ehos_yaml` may
+  also be `ehos.yaml/v5`, with `needs.egress` (D-135).
 
   `offers` is validated as v1's capabilities and roles are, except that a capability may be a query or a recording (D-73). `needs`, `serves`, `health` and, from
   `ehos.yaml/v2`, `sign_in` are validated as an `ehos.yaml` of the version `ehos_yaml` names, by
@@ -31,19 +32,26 @@ defmodule Ehos.Applications.Manifest.V2 do
     "ehos.manifest/v2" => ~w(ehos.yaml/v1 ehos.yaml/v2),
     "ehos.manifest/v3" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3),
     "ehos.manifest/v4" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4),
-    "ehos.manifest/v5" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4)
+    "ehos.manifest/v5" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4),
+    "ehos.manifest/v6" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4 ehos.yaml/v5)
   }
   @ehos_yaml_keys ~w(needs serves health sign_in)
 
-  # D-52: every key a manifest accepts under `needs`, marked `:authority` when it names a
-  # capability or a subscription, and so is part of the authority form, or `:runtime` when it asks
-  # the environment for something to run with. `ehos.yaml`'s own keys are all `:runtime`. A key the
-  # contract adds is marked here before it is accepted: D-41's subscription to another application's
-  # facts (`consumes` there, `subscribe` in eh-os-contract), if it is accepted, would be the first
-  # `:authority` one, and the migration that gave stored versions their authority
-  # digest, `20260929120000`, then needs the key too. A test fails while a key of any `ehos.yaml`
-  # version's `needs` is not marked.
-  @needs %{"database" => :runtime, "people" => :runtime, "secrets" => :runtime}
+  # D-52: every key a manifest accepts under `needs`, marked `:authority` when it widens what the
+  # application may do, and so is part of the authority form, or `:runtime` when it asks the
+  # environment for something to run with. `egress`, the hosts outside the installation the
+  # workload reaches, is the first `:authority` one (D-135); a key the contract adds, such as
+  # D-41's subscription to another application's facts, is marked here before it is accepted. The
+  # two migrations that compute stored versions' authority digests, `20260929120000` and
+  # `20261006000001` (D-76), write the authority keys out themselves: a key marked `:authority`
+  # here is given to both. A test fails while a key of any `ehos.yaml` version's `needs` is not
+  # marked.
+  @needs %{
+    "database" => :runtime,
+    "people" => :runtime,
+    "secrets" => :runtime,
+    "egress" => :authority
+  }
 
   @primary_key false
   embedded_schema do

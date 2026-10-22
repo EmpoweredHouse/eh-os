@@ -182,6 +182,29 @@ defmodule EhosWeb.DeployLiveTest do
            )
   end
 
+  # D-135: hosts outside the installation are authority, so the review names those added and
+  # removed against the version in force.
+  @tag evidence: "D-135"
+  test "names the hosts outside the installation the deployment adds and removes", c do
+    cluster_takes_it()
+
+    reaching = fn hosts ->
+      v2()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+      |> put_in(["needs", "egress"], Enum.map(hosts, &%{"host" => &1}))
+      |> Jason.encode!()
+    end
+
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, reaching.(["old.example.org"]))
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.target, %{image: @image, manifest: reaching.(["registry.example.org"])})
+
+    assert view |> element("#deploy-egress-added") |> render() =~ "registry.example.org:443"
+    assert view |> element("#deploy-egress-removed") |> render() =~ "old.example.org:443"
+  end
+
   # #185: another kind of principal may use a capability under the same name.
   test "says a capability whose principals change, as a warning", c do
     cluster_takes_it()

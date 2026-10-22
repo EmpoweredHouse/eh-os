@@ -21,20 +21,36 @@ defmodule Ehos.Repo.AuthorityDigestWithoutProcessMigrationTest do
     on_exit(fn -> Code.put_compiler_option(:ignore_module_conflict, previous) end)
   end
 
+  # D-135: an ehos.manifest/v6 whose hosts are authority, one with its port left out.
+  @egress [
+    %{"host" => "test.registry.example.org", "port" => 8443},
+    %{"host" => "registry.example.org"}
+  ]
+
   test "a version stored under D-52 is given D-76's authority digest, and keeps its digest and document" do
     person = person_fixture()
     application = Repo.insert!(%Application{name: "ledger"})
 
-    parsed =
+    documents =
       for path <- ~w(ledger ledger.v2) do
         "test/support/fixtures/manifests/#{path}.json"
         |> File.read!()
         |> Jason.decode!()
         |> Map.put("contracts", @contracts)
-        |> Jason.encode!()
-        |> Manifest.parse()
-        |> elem(1)
       end
+
+    v6 =
+      documents
+      |> List.last()
+      |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+      |> put_in(["needs", "egress"], @egress)
+
+    parsed =
+      for document <- documents ++ [v6] do
+        document |> Jason.encode!() |> Manifest.parse() |> elem(1)
+      end
+
+    assert %{"needs" => %{"egress" => [_, _]}} = List.last(parsed).authority
 
     versions =
       for parsed <- parsed do
@@ -79,10 +95,19 @@ defmodule Ehos.Repo.AuthorityDigestWithoutProcessMigrationTest do
           document
           |> Map.take(~w(application contracts))
           |> Map.merge(Map.take(offers, ~w(capabilities roles)))
+          |> put_egress(get_in(document, ["needs", "egress"]))
       end
 
     Manifest.digest(Jcs.encode(authority))
   end
+
+  # D-135 gave both migrations the hosts, each with its port.
+  defp put_egress(authority, [_ | _] = egress) do
+    hosts = Enum.map(egress, &%{"host" => &1["host"], "port" => Map.get(&1, "port", 443)})
+    Map.put(authority, "needs", %{"egress" => hosts})
+  end
+
+  defp put_egress(authority, _none), do: authority
 
   defp migrate(:down) do
     Ecto.Migrator.run(Repo, :down, to: @version, log: false, migration_lock: false)

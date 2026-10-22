@@ -15,6 +15,13 @@ GitHub (`docs/releases.md`).
   up to 512 documents and 32 MiB in all (D-134, #884). Each is refused, with the deployment,
   unless the domain's document it carries names it; the landscape still draws only the domains'.
   Nothing in the console draws them yet.
+- `ehos.yaml/v5` names, in `needs.egress`, the hosts outside the installation an application
+  reaches, each by its DNS name and port, 443 when left out; an address, a pattern such as
+  `*.example.org` or a host named twice is refused (D-135, #889). The hosts are part of the
+  application's authority: a deployment or a promotion that adds, removes or changes one needs
+  `ehos.application.register`, and its review names the hosts added and removed. A manifest
+  carrying an `ehos.yaml/v5` is an `ehos.manifest/v6`. Nothing reaches the hosts yet: the proxy
+  that will is still being built (#883). The schema is served at `/schemas/ehos.yaml/v5.json`.
 - A promotion is refused, at its request and at its approval, when the candidate would stop
   publishing a name another application in that production environment subscribes to, as their
   graph documents declare it (D-132, #725). Keep publishing the old version beside the new one
