@@ -3,8 +3,8 @@ defmodule Ehos.Applications.EhosYaml.V5 do
   # D-51, D-135: `ehos.yaml/v5`, v4 and `needs.egress`. Its JSON Schema is
   # `priv/schemas/ehos.yaml/v5.json`, frozen once released. What it shares with v4 is read and
   # checked as v4 reads and checks it; a host is held by the schema to the pattern the chart holds
-  # the governance plane's proxy's hosts to, so an address or a pattern is refused, and each host
-  # and port once is checked beside it. A v4 file is converted to v5 by `from_v4/1`, which changes
+  # the governance plane's proxy's hosts to, so an address or a pattern is refused; beside it are
+  # checked a host on one line, a name no network outside answers, and each host and port once. A v4 file is converted to v5 by `from_v4/1`, which changes
   # no meaning.
 
   alias Ehos.Applications.EhosYaml
@@ -21,12 +21,15 @@ defmodule Ehos.Applications.EhosYaml.V5 do
            "#/$defs/egress/properties/host" =>
              "must be a host's DNS name in lowercase, such as registry.example.org, of at most " <>
                "253 characters: never an address, and never a pattern",
-           "#/$defs/egress/properties/host/not" =>
-             "is a name inside a network, under local, localhost, internal, svc, arpa or " <>
-               "invalid, never a host outside the installation",
            "#/$defs/egress/properties/port" => "must be a port, an integer from 1 to 65535",
            "#/properties/needs/properties/egress" => "must list at most 32 hosts"
          })
+
+  # Names a network inside answers, or none does (RFC 2606, 6761, 6762, 9476), a cluster's
+  # `*.svc.cluster.local` among them. Checked beside the schema: in it, JSV reports a `not` and the
+  # host's pattern at one place, and one reason would hide the other.
+  @inside ~w(local localhost localdomain internal intranet private svc arpa invalid test example
+             onion alt home corp lan)
 
   @doc "The schema's file, byte for byte as the release carries it."
   @spec document() :: String.t()
@@ -40,7 +43,7 @@ defmodule Ehos.Applications.EhosYaml.V5 do
     with {:ok, valid} <- Schema.validate(data, @root, @schema, @words) do
       model = model(valid)
 
-      case V4.beside_the_schema(valid, model) ++ no_line_break(model) ++ each_host_once(model) do
+      case V4.beside_the_schema(valid, model) ++ outside(model) ++ each_host_once(model) do
         [] -> {:ok, model}
         errors -> {:error, errors}
       end
@@ -67,12 +70,28 @@ defmodule Ehos.Applications.EhosYaml.V5 do
   end
 
   # The schema's `$` ends the text in JSON Schema's regular expressions, but JSV compiles it with
-  # PCRE, where it also matches before a final line break: `registry.example.org\n` passes it. A
-  # host is one line, so one that holds a break is refused as the schema means to.
-  defp no_line_break(model) do
+  # PCRE, where it also matches before a final line break: `registry.example.org\n` passes it, so
+  # a host on more than one line is refused here, as the schema means to. A name no network
+  # outside the installation answers is refused too.
+  defp outside(model) do
     for {%Egress{host: host}, index} <- Enum.with_index(model.egress),
-        String.contains?(host, "\n"),
-        do: V1.error(["needs", "egress", index, "host"], @words["#/$defs/egress/properties/host"])
+        reason = outside_reason(host),
+        reason != nil,
+        do: V1.error(["needs", "egress", index, "host"], reason)
+  end
+
+  defp outside_reason(host) do
+    cond do
+      String.contains?(host, "\n") ->
+        "ends in a line break: a host is a name on one line"
+
+      (top = host |> String.split(".") |> List.last()) in @inside ->
+        "is a name under #{top}, which only a network inside answers, or none: never a host " <>
+          "outside the installation"
+
+      true ->
+        nil
+    end
   end
 
   # D-135: the proxy admits a host on a port once, so the file names it once; a port left out is

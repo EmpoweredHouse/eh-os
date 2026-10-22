@@ -64,8 +64,9 @@ anywhere outside the installation; a host named here is reached over TLS, on its
 file gives none, through a proxy of the application's own that admits these names and no other.
 The proxy checks the name twice, in the request that opens the tunnel and in the TLS handshake
 inside it, so a host is a DNS name in lowercase, `registry.example.org`, never an address and never
-a pattern such as `*.example.org`. Nor is it a name that only a network inside answers, under
-`local`, `localhost`, `internal`, `svc`, `arpa` or `invalid`, such as a cluster's
+a pattern such as `*.example.org`. Nor is it a name that only a network inside answers, or none,
+under `local`, `localhost`, `localdomain`, `internal`, `intranet`, `private`, `svc`, `arpa`,
+`invalid`, `test`, `example`, `onion`, `alt`, `home`, `corp` or `lan`, such as a cluster's
 `kubernetes.default.svc.cluster.local`: what is inside the installation is reached as it always
 was, and the proxy will refuse private addresses whatever a name resolves to. Each host and port is
 named once.
@@ -109,7 +110,7 @@ Req and Mint among them, is given the proxy by the application, and without it i
 | `needs.secrets[].name` | a string | Required in each entry of `needs.secrets` | The secret's name: a lowercase word of at most 63 letters, digits and underscores, starting with a letter, and not one EHOS gives every workload or the runtime reads or sets in every container (`ehos_*`, `database_*`, `phx_*`, `otel_*`, `pg*`, `release_*`, `erl_*`, `elixir_*`, `ld_*`, `lc_*`, `kubernetes_*`, `secret_key_base`, `path`, `home`, `hostname`, `lang`, `shell`, `user`, `tmpdir`). |
 | `needs.secrets[].version` | an integer from 1 to 2147483647 | Optional | The version the workload is given, kept through every rotation (FM-25). Without it, the newest, and a rotation gives the workload the new one. |
 | `needs.egress` | a list of entries, at most 32 | Optional | The hosts outside the installation the workload reaches, each over TLS on its port, through a proxy of its own that admits only these names (D-135). Every other connection outside the installation is refused. The list is part of the application's authority: a deployment that adds, removes or changes a host needs `ehos.application.register`. It holds in every environment the application runs in. Each host and port once. |
-| `needs.egress[].host` | a string of at most 253 characters | Required in each entry of `needs.egress` | The host's DNS name, in lowercase: labels of letters, digits and dashes, separated by dots, ending in a label of letters, as `registry.example.org`. Never an address, and never a pattern such as `*.example.org`: the proxy admits names, and checks this one in the TLS handshake as well as in the request. Never a name that cannot be outside the installation either: one under `local`, `localhost`, `internal`, `svc`, `arpa` or `invalid`, such as a cluster's `*.svc.cluster.local`. |
+| `needs.egress[].host` | a string of at most 253 characters | Required in each entry of `needs.egress` | The host's DNS name, in lowercase: labels of letters, digits and dashes, separated by dots, ending in a label of letters, as `registry.example.org`. Never an address, and never a pattern such as `*.example.org`: the proxy admits names, and checks this one in the TLS handshake as well as in the request. Never a name that cannot be outside the installation either: one under a name reserved for a network inside or for no network (`local`, `localhost`, `localdomain`, `internal`, `intranet`, `private`, `svc`, `arpa`, `invalid`, `test`, `example`, `onion`, `alt`, `home`, `corp`, `lan`), which EHOS refuses beside this schema,, such as a cluster's `*.svc.cluster.local`. |
 | `needs.egress[].port` | an integer from 1 to 65535 | Optional, `443` by default | The TCP port the host is reached on, over TLS. |
 | `serves` | a list of entries, at most 16 | Optional | Each endpoint that listens, public or not. A workload may listen on nothing but its health port. Names and ports are unique, and no port is the health port: EHOS checks these beside the schema. |
 | `serves[].name` | a string of at most 15 characters | Required in each entry of `serves` | The endpoint's name, which is also a Kubernetes port name: lowercase letters, digits and single dashes, starting with a letter, at most 15 characters. `web` gets the application's own host; any other public one gets `<application>-<name>` (D-55). |
@@ -124,8 +125,9 @@ Req and Mint among them, is given the proxy by the application, and without it i
 
 <!-- END fields of ehos.yaml/v5 -->
 
-Beside the schema, EHOS checks for v5 what it checks for v4, below, and that `needs.egress` names
-each host and port once, a port left out counting as 443.
+Beside the schema, EHOS checks for v5 what it checks for v4, below, that no host is under one of
+the names above or holds a line break, and that `needs.egress` names each host and port once, a
+port left out counting as 443.
 
 ## The fields of `ehos.yaml/v4`
 

@@ -972,10 +972,10 @@ defmodule Ehos.Applications.ManifestV2Test do
         |> Jason.decode!()
         |> then(&v6(reaching(fixture(), [&1, @test_registry])))
         |> Jason.encode!()
-        |> String.replace(~s("port":443}), ~s("port":443.0}))
         |> Manifest.parse()
 
       assert new.manifest.needs["egress"] |> hd() |> Map.fetch!("port") |> is_float()
+      assert new.authority["needs"]["egress"] |> hd() |> Map.fetch!("port") |> is_integer()
 
       assert %{
                egress_added: ["test.registry.example.org:8443"],

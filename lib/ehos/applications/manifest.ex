@@ -391,7 +391,8 @@ defmodule Ehos.Applications.Manifest do
   defp authority_need("egress", egress),
     do: Enum.map(egress, &%{"host" => &1["host"], "port" => egress_port(&1)})
 
-  defp egress_port(entry), do: Map.get(entry, "port", Egress.default_port())
+  # A port written 443.0 is 443, so every reader of the form gets an integer.
+  defp egress_port(entry), do: entry |> Map.get("port", Egress.default_port()) |> trunc()
 
   # One builder for every version, so that a v1 and a v2 that offer the same keep one digest.
   defp authority(canonical, offers) do

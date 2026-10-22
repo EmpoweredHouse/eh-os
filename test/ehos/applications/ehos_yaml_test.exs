@@ -731,6 +731,10 @@ defmodule Ehos.Applications.EhosYamlTest do
             %{"host" => "printer.localhost"},
             %{"host" => "7.113.0.203.in-addr.arpa"},
             %{"host" => "registry.invalid"},
+            %{"host" => "registry.test"},
+            %{"host" => "nas.home"},
+            %{"host" => "intranet.corp"},
+            %{"host" => "files.intranet"},
             %{"host" => "-registry.example.org"},
             %{"host" => "registry.example.org:443"},
             %{"host" => "https://registry.example.org"},
@@ -755,19 +759,22 @@ defmodule Ehos.Applications.EhosYamlTest do
 
       assert message =~ "never an address, and never a pattern"
 
-      assert {:error, [%{path: "needs.egress[0].host", message: "is a name inside a network" <> _}]} =
-               EhosYaml.read(
-                 Map.put(base, "needs", %{
-                   "egress" => [%{"host" => "kubernetes.default.svc.cluster.local"}]
-                 })
-               )
+      host = fn host ->
+        EhosYaml.read(Map.put(base, "needs", %{"egress" => [%{"host" => host}]}))
+      end
+
+      assert {:error, [%{path: "needs.egress[0].host", message: "is a name under local" <> _}]} =
+               host.("kubernetes.default.svc.cluster.local")
+
+      # A pattern under such a name is told it is a pattern, not hidden behind the name's reason.
+      assert {:error, [%{message: "must be a host's DNS name" <> _}]} =
+               host.("*.svc.cluster.local")
 
       # JSV's `$` matches before a final line break, which the schema's does not.
-      for host <- ["registry.example.org\n", "registry.example.org\r\n"] do
-        assert {:error, [%{path: "needs.egress[0].host"}]} =
-                 EhosYaml.read(Map.put(base, "needs", %{"egress" => [%{"host" => host}]})),
-               inspect(host)
-      end
+      assert {:error, [%{path: "needs.egress[0].host", message: "ends in a line break" <> _}]} =
+               host.("registry.example.org\n")
+
+      assert {:error, [%{path: "needs.egress[0].host"}]} = host.("registry.example.org\r\n")
 
       twice =
         Map.put(base, "needs", %{
