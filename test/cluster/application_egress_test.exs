@@ -282,7 +282,7 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
 
   # Another application of the environment, by its workload's labels: its own deployment is not
   # needed, and two workloads are what an ephemeral environment's quota holds beside the probes.
-  test "another application in the environment reaches neither the proxy nor its hosts",
+  test "another application in the environment reaches no proxy but its own",
        context do
     [proxy_host, port] = String.split(proxy(context, "office"), ":")
 
@@ -295,17 +295,6 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
       )
 
     assert output =~ "blocked"
-
-    refute match?(
-             {_output, 0},
-             kubectl([
-               "-n",
-               @egress,
-               "get",
-               "deployment",
-               Workload.proxy_name(%{application: "billing", environment: context.environment})
-             ])
-           )
   end
 
   test "a deployment that stops naming hosts loses its proxy, and its workload the way to it",

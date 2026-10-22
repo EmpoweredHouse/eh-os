@@ -257,13 +257,14 @@ defmodule Ehos.Operator.DeploymentController do
           "The spec kept for #{axn.resource["metadata"]["name"]}: #{reason}: #{message}"
         )
 
-        # With no replica, its proxy has nothing to serve, and no host the stalled spec added is
-
-        # admitted (D-135, #902).
-
-        {:ok, %{workload | egress: []}, :scaled_to_zero}
+        source_workload(axn, workload, :scaled_to_zero)
     end
   end
+
+  # With no replica, its proxy has nothing to serve, and no host a stalled spec added is admitted
+  # (D-135, #902).
+  defp source_workload(_axn, workload, :scaled_to_zero),
+    do: {:ok, %{workload | egress: []}, :scaled_to_zero}
 
   defp source_workload(_axn, workload, source), do: {:ok, workload, source}
 

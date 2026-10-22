@@ -9,17 +9,18 @@ defmodule Ehos.Operator.EgressProxy do
 
   Each host is admitted on its own port alone. A `CONNECT` is admitted only to a host and port
   named, by the name in its line, matched with no reverse lookup (`-n`), so an address written as a
-  number is refused. In each tunnel Squid then peeks at the TLS client hello and splices it only when
-  the hello names that same host: a tunnel opened to an admitted host cannot carry TLS for another
-  on the same front end (#692). A hello that names no server would match the `CONNECT` line's name,
-  which `ssl::server_name --client-requested` falls back to, so a helper, `sni_given/0`, refuses it
-  first; Squid hands the helper the name URL-quoted (`%#`), so a name that carries a line break
-  cannot write an answer of its own, and the helper's queue is longer than the file descriptors
-  Squid may hold, so a lookup is always answered: one left unanswered would be spliced. Squid peeks
-  only on a port with a certificate, which the pod makes at start and never shows to a client whose
-  tunnel it splices; a refused `CONNECT` is answered inside TLS under it, which no client trusts. Everything else is refused, plain HTTP among it. It caches nothing, logs to
-  standard output and keeps its pid in /tmp, on a read-only root; its file descriptors are capped at
-  1024, which its memory limit holds, since Squid would otherwise size its tables from the
+  number is refused. In each tunnel Squid then peeks at the TLS client hello and splices it only
+  when the hello names that same host: a tunnel opened to an admitted host cannot carry TLS for
+  another on the same front end (#692). A hello that names no server would match the `CONNECT`
+  line's name, which `ssl::server_name --client-requested` falls back to, so a helper,
+  `sni_given/0`, refuses it first; Squid hands the helper the name URL-quoted (`%#`), so a name that
+  carries a line break cannot write an answer of its own, and the helper's queue is longer than the
+  file descriptors Squid may hold, so a lookup is always answered: one left unanswered would be
+  spliced. Squid peeks only on a port with a certificate, which the pod makes at start and never
+  shows to a client whose tunnel it splices; a refused `CONNECT` is answered inside TLS under it,
+  which no client trusts. Everything else is refused, plain HTTP among it. It caches nothing, logs
+  to standard output and keeps its pid in /tmp, on a read-only root; its file descriptors are capped
+  at 1024, which its memory limit holds, since Squid would otherwise size its tables from the
   container's limit; and the helper's answers are kept for at most 1024 names, so a client cannot
   fill the proxy's memory with names of its own.
   """
