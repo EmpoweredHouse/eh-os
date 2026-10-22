@@ -30,7 +30,8 @@ GitHub (`docs/releases.md`).
   force there is refused, `hosts_not_deployed` (409 in the API), in the console, the API and
   `ehosctl` alike: only a deployment changes those hosts, so the version is deployed instead (D-135,
   #902). The console's review says so in place of its Activate button, and the API's review gives
-  `hosts_kept`. A secret rotation's record names the hosts it puts in force again.
+  `hosts_kept`. The refusal's record names the hosts on each side, and a secret rotation's record
+  the hosts it puts in force again.
 
 ### Security
 

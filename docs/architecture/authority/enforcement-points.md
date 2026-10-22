@@ -37,8 +37,9 @@ though a new pod is open for a moment before they reach it ([G-23](../../ADR.md#
 hold the console's listeners to EHOS's ingress controller alone, whose header naming each client
 is what the console's limit per client counts by
 ([the network](../operation/operator-and-cluster-objects.md#the-network)). A workload reaches a
-host outside only through a proxy of its own, below EHOS too, which admits no name the
-deployment in force does not carry and checks each in the TLS handshake; only a deployment changes them
+host outside only through a proxy of its own, below EHOS too, which checks the name in the
+request and in the TLS handshake and admits none the deployment in force does not name; only a
+deployment changes those names
 ([reaching a host outside the installation](../operation/hosts-outside.md)).
 
 Which application's secrets a deployment receives is decided by EHOS, by the governance plane that
