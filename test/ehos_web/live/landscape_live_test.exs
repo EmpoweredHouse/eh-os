@@ -75,6 +75,18 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert has_element?(view, "#landscape-drawn #landscape-application-billing")
     assert has_element?(view, "#landscape-no-active #landscape-application-failing")
     refute has_element?(view, "#landscape-empty")
+
+    # Names are listed as a sentence lists them: no space before a comma.
+    drawn =
+      view
+      |> element("#landscape-drawn")
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.text()
+      |> String.split()
+      |> Enum.join(" ")
+
+    assert drawn == "Drawn: billing, ledger"
   end
 
   test "draws for a reader bound on one application its box, and of another only a name it hears",
