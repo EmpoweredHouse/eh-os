@@ -20,4 +20,40 @@ defmodule Ehos.GraphDocumentFixtures do
   @doc "`ledger`'s document as one of version `n` of the format, which EHOS skips unless `n` is 1."
   def ledger_graph_of_version(n),
     do: ledger_graph(&Map.put(&1, "schema", "eh_os_contract.graph.v#{n}"))
+
+  @doc """
+  A domain graph document of the application `application` that publishes `publishes` and
+  subscribes to `subscribes`, built from `ledger`'s by its one contract (D-132).
+  """
+  def domain_graph(application, publishes, subscribes) do
+    publication = &%{"id" => "publication:" <> &1, "name" => &1, "label" => nil, "source" => nil}
+
+    graph_fixture()
+    |> Jason.decode!()
+    |> Map.put("name", application)
+    |> put_in(["nodes", "publication"], Enum.map(Enum.uniq(publishes ++ subscribes), publication))
+    |> put_in(
+      ["relations", "publishes"],
+      for name <- publishes do
+        %{
+          "id" => "publishes:" <> name,
+          "from" => "contract:ledger.bookkeeping",
+          "to" => "publication:" <> name,
+          "event" => "event:ledger.bookkeeping:month_booked"
+        }
+      end
+    )
+    |> put_in(
+      ["relations", "subscribed_by"],
+      for name <- subscribes do
+        %{
+          "id" => "subscribed_by:" <> name,
+          "from" => "publication:" <> name,
+          "to" => "contract:ledger.bookkeeping",
+          "as" => "received"
+        }
+      end
+    )
+    |> Jason.encode!()
+  end
 end

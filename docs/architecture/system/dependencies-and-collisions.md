@@ -24,8 +24,9 @@ open one; reasoning across applications beyond it, a field a reader uses and the
 before it is promoted, is in the one for an organization ([D-20](../../ADR.md#d-20)).
 
 What runs today: EHOS checks names, addresses and the names of capabilities and roles when a
-deployment is decided, and again when a promotion is approved. It knows no dependency between
-applications beyond which one's pages call which, so nothing that needs one is checked.
+deployment is decided, and again when a promotion is approved. At a promotion it also checks the
+readers there, by the names and versions applications declare they publish and subscribe to
+([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)). It knows no field one application reads of another's.
 
 ## The collisions
 
@@ -36,7 +37,7 @@ The records name five kinds ([ADR.md](../../ADR.md#c-1)):
 | C-1 | Two applications claiming the same name | Application names; entries' names, and so their addresses; cluster objects, when a deployment is decided |
 | C-2 | An application declaring under another's name | Capabilities and roles, when a manifest is submitted; what it publishes, only by eh-os-contract when the application compiles |
 | C-3 | A field a reader uses, removed or changed by its owner | No: it needs the graph |
-| C-4 | A reader left on a version its owner no longer publishes | No: it needs the graph |
+| C-4 | A reader left on a version its owner no longer publishes | At a promotion, by the names and versions the graph documents declare ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)) |
 | C-5 | Two applications claiming the same business fact | No: no mechanism is proposed ([G-10](../../ADR.md#g-10)) |
 
 A promotion decides production's deployment again, with what production runs now, so a collision
@@ -44,15 +45,12 @@ that arose meanwhile is caught there too ([promotion](../operation/promotion.md)
 
 ## What stays interim
 
-D-105 names how what runs departs from the target: the collision check at a promotion is production's
-decision as it exists, and nothing refuses C-3 or C-4, a field a reader uses removed and a reader
-left on a version no longer published ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [G-16](../../ADR.md#g-16)).
-[D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) decides C-4 at a promotion, in the open edition: a promotion is refused when
-it would stop publishing a name another application in that environment subscribes to, read from
-the graph documents of the candidate, of its application's deployment in force, and of every
-deployment there of another application in force or on its way; what EHOS cannot tell is said, not
-refused. It is not built yet ([#725](https://github.com/EmpoweredHouse/eh-os/issues/725)); C-3
-stays with D-16's build stage.
+D-105 and D-132 name how what runs departs from the target. Nothing refuses C-3, a field a reader
+uses removed: the graph documents hold no fields, so it stays with D-16's build stage
+([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [G-16](../../ADR.md#g-16)).
+C-4 is refused at a promotion only for what the documents declare: an application whose deployments
+send none is neither checked nor protected, and the promotion says so; and a refusal may be broken
+on purpose by someone who may approve both sides ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)).
 
 ## What the graph would need
 
@@ -64,7 +62,7 @@ stays with D-16's build stage.
 - **Versions that mean something.** A published fact carries its version in its name, and two
   versions can be published side by side. Under [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) a promotion that stops
   publishing a version still subscribed to is refused, so a version may stop once nobody declares
-  it; that is not built yet.
+  it.
 
 ## Where the detail is
 

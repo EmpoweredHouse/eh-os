@@ -18,6 +18,9 @@ defmodule Ehos.Landscape.GraphDocument do
     field :digest, :string
     field :domain, :string
     field :document, :map
+    # D-132: whether its names are kept beside it; false for one an older EHOS kept during an
+    # upgrade, whose names are read from it.
+    field :names_kept, :boolean, default: true
     field :inserted_at, :utc_datetime_usec, read_after_writes: true
   end
 end
