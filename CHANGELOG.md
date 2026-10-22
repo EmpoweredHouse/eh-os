@@ -51,11 +51,12 @@ GitHub (`docs/releases.md`).
 - Where EHOS ends the console's TLS itself, the console's LiveView socket, its WebSocket and its
   long-poll, is redirected to HTTPS over plain HTTP like every other request, instead of being
   served there (#847).
-- The governance plane's egress proxy checks the name a tunnel's TLS asks for as well as the name
-  it was opened to, and refuses a tunnel whose TLS names no host, so GitHub's API behind the token
-  host's front end is no longer reachable through it (D-135, #692). The proxy is now Squid built with OpenSSL, inside EHOS's own image,
-  pinned with it; `governance.egress.proxy.imageName` is gone. A host it refuses now meets a
-  certificate the client does not trust, where it answered 403; its log still says `TCP_DENIED`.
+- The governance plane's egress proxy checks the name a tunnel's TLS asks for as well as the name it
+  was opened to, and refuses a tunnel whose TLS names no host, so GitHub's API behind the token
+  host's front end is no longer reachable through it (D-135, #692). The proxy is now Squid built
+  with OpenSSL, inside EHOS's own image, pinned with it; `governance.egress.proxy.imageName` is
+  gone. A host it refuses now meets a certificate the client does not trust, where it answered 403;
+  its log still says `TCP_DENIED`.
 
 ## [0.17.0] - 2026-10-22
 

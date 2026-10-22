@@ -60,8 +60,8 @@ running, so a change reaches production only as the company allows, and every de
 
 ![EHOS runs beside the client's applications: the client's application, with the eh_os_contract library inside it, beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath](architecture/img/context.svg)
 
-EHOS is one image that starts in one of two roles
-([D-26](adr/0026-one-image-two-roles.md)):
+EHOS is one image that starts in one of two roles that decide and act, and a third that only
+forwards ([D-26](adr/0026-one-image-two-roles.md)):
 
 - The **governance plane** serves the console and the API, signs people in, holds the governance
   database, and writes the desired state as EHOS's cluster objects. Through the cluster's API it

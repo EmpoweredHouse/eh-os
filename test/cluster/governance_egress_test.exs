@@ -159,19 +159,21 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
         |> last_line()
       end
 
+      # Squid's termination, after the CONNECT it admitted, not a failure on the way: two more
+      # tunnels to the token host end with nothing opened upstream.
+      terminated = fn ->
+        ~r{NONE_NONE/200 0 CONNECT token\.actions\.githubusercontent\.com:443 - HIER_NONE}
+        |> Regex.scan(proxy_log())
+        |> length()
+      end
+
+      before = terminated.()
+
       assert hello.("-servername token.actions.githubusercontent.com") == "reached"
       assert hello.("-servername api.github.com") == "refused"
       assert hello.("-noservername") == "refused"
 
-      # Squid's termination, after the CONNECT it admitted, not a failure on the way: no tunnel
-      # was opened upstream for them.
-      terminated =
-        Regex.scan(
-          ~r{NONE_NONE/200 0 CONNECT token\.actions\.githubusercontent\.com:443 - HIER_NONE},
-          proxy_log()
-        )
-
-      assert length(terminated) >= 2
+      assert terminated.() >= before + 2
     end
   end
 end

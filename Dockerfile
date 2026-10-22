@@ -92,8 +92,8 @@ RUN mix release
 # and data it runs with. APT_REFRESH, as below, makes each CI run take Debian's latest build of it.
 FROM ${RUNNER_IMAGE} AS squid
 ARG APT_REFRESH=""
-# Each package's dpkg record, for the final stage's status.d, where a scanner finds the packages a
-# distroless image carries without their install scripts: so CI's scan sees Squid's version.
+# Each package's dpkg record, for the final stage's /var/lib/dpkg/status.d, where a scanner finds
+# packages whose files were copied in rather than installed: so CI's scan sees Squid's version.
 RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends squid-openssl \
   && rm -rf /var/lib/apt/lists/* \

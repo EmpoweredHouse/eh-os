@@ -28,7 +28,8 @@ and not the systemd, cron and Perl the package depends on. The experiment on #69
 record did not say. Squid peeks only with a certificate, so one is made when the pod starts. It
 matches the client hello's name only with `ssl::server_name --client-requested`, and even then falls
 back to the `CONNECT` line's when the hello names none, so a small helper refuses a hello that names
-no server first. Once its port peeks, Squid delivers the refusal of a host it does not admit inside
+no server first. Squid splices any tunnel whose lookup the helper leaves unanswered, so the helper
+is given the name URL-quoted and a queue that cannot fill. Once its port peeks, Squid delivers the refusal of a host it does not admit inside
 TLS, with that certificate, so a client sees a certificate it does not trust where D-125's proxy
 answered 403; the proxy's log still says `TCP_DENIED`. What a check of the name cannot close: a
 client hello encrypted inside another (ECH), whose outer name is the one checked, and a request

@@ -967,13 +967,14 @@ installation EHOS makes. No IPv6 address is admitted at all.
 {{- end -}}
 
 {{- /*
-D-135 (#692): Squid's external ACL helper, asked once per tunnel with the client hello's server name
-first on its line, "-" when the hello names none: OK when it names one, ERR otherwise.
+D-135 (#692): Squid's external ACL helper. Each line is a lookup's channel, then the client hello's
+server name, URL-quoted, "-" when the hello names none; the answer is the channel and OK when it
+names one, ERR otherwise.
 */ -}}
 {{- define "ehos.egressProxySniGiven" -}}
 #!/bin/sh
-while read -r name _rest; do
-  if [ "$name" = "-" ]; then echo ERR; else echo OK; fi
+while read -r channel name _rest; do
+  if [ "$name" = "-" ]; then echo "$channel ERR"; else echo "$channel OK"; fi
 done
 {{- end -}}
 
@@ -989,7 +990,12 @@ the hello names a server and that name is one of the same hosts, so a tunnel ope
 here cannot carry TLS for another host on the same front end, nor reach the front end's default host
 by naming none; anything else is terminated. `--client-requested` matches the hello's name, not the
 server's certificate, but falls back to the CONNECT line's when the hello names none: the helper
-`ehos.egressProxySniGiven` refuses that case first. Squid peeks only on a port with a certificate, so
+`ehos.egressProxySniGiven` refuses that case first. Squid hands it the name URL-quoted (`%#`), so a
+name that carries a line break cannot write an answer of its own. A lookup the helper does not
+answer, or answers BH, leaves Squid to splice the tunnel, so it must always answer: it is the
+shell's builtins alone, it takes many lookups at once, its queue is longer than the file descriptors
+Squid may hold, so it cannot fill, and its answers, which depend on the name alone, are kept for an
+hour. Squid peeks only on a port with a certificate, so
 the pod makes one at start; it never shows it to a client whose tunnel it splices, and decrypts no
 tunnel it admits. Once its port peeks, Squid gives a refused CONNECT its error inside TLS, under that
 certificate, rather than a plain 403: a client sees a certificate it does not trust, and the log
@@ -1001,7 +1007,7 @@ acl allowed_hosts dstdomain -n {{ join " " .hosts }}
 acl allowed_names ssl::server_name --client-requested {{ join " " .hosts }}
 acl https_port port 443
 acl client_hello at_step SslBump1
-external_acl_type sni_given ttl=0 negative_ttl=0 children-max=2 %ssl::>sni /bin/sh /etc/squid/ehos/sni-given.sh
+external_acl_type sni_given ttl=3600 negative_ttl=3600 children-max=1 concurrency=1000 queue-size=8192 %#ssl::>sni /bin/sh /etc/squid/ehos/sni-given.sh
 acl names_a_server external sni_given
 http_access deny !CONNECT
 http_access deny !https_port

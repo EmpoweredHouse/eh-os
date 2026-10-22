@@ -10,7 +10,7 @@
 
 <!-- /generated -->
 
-EHOS is one image that runs in two roles, each under a service account of its own ([D-26](../../adr/0026-one-image-two-roles.md)):
+EHOS is one image that runs in two roles that decide and act, each under a service account of its own ([D-26](../../adr/0026-one-image-two-roles.md)):
 
 - **the governance plane** decides: it serves the console and the API, holds EHOS's database, and
   writes what it decided to the cluster as EHOS's own objects;

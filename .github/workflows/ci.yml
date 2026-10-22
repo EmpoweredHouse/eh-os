@@ -434,7 +434,10 @@ jobs:
             cat squid.log
             exit 1
           }
-          grep -q -- "--with-openssl" squid.log
+          grep -q -- "--with-openssl" squid.log || {
+            cat squid.log
+            exit 1
+          }
 
           # Production refuses to guess a role.
           if docker run --rm ehos:ci; then exit 1; fi
