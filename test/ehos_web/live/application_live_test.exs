@@ -413,6 +413,37 @@ defmodule EhosWeb.ApplicationLiveTest do
     refute has_element?(view, "#activation-review")
   end
 
+  # D-135 (#902): only a deployment changes the hosts an application reaches in an environment.
+  @tag evidence: "D-135"
+  test "a review of a version naming other hosts than the deployment there says to deploy it", %{
+    conn: conn,
+    scope: scope,
+    version: version,
+    environment: environment,
+    application: application
+  } do
+    Repo.insert!(%Ehos.Deployments.Deployment{
+      application_id: application.id,
+      environment_id: environment.id,
+      manifest_version_id: version.id,
+      image: "ghcr.io/empoweredhouse/office@sha256:" <> String.duplicate("a", 64),
+      image_digest: "sha256:" <> String.duplicate("a", 64),
+      manifest_digest: version.digest,
+      authority_digest: version.authority_digest,
+      names: [],
+      object: "office-staging",
+      deployed_by_id: scope.person.id,
+      state: :active,
+      spec: %{"egress" => [%{"host" => "registry.example.org", "port" => 443}]}
+    })
+
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
+    review(view, version, environment)
+
+    assert has_element?(view, "#activation-hosts-not-deployed", "deploy that version instead")
+    refute has_element?(view, "#confirm-activation")
+  end
+
   # D-58: an environment removed between the review and the activation.
   test "an activation in an environment removed after the review is refused, and says so", %{
     conn: conn,

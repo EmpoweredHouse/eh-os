@@ -227,7 +227,7 @@ Carried over from the review of `ehos-knowledge` and unresolved there. Each bloc
 
 | Gap | Blocks |
 | --- | --- |
-| No egress control: outbound traffic from a workload has no constrained destination set| REQ-01, REQ-07 |
+| No egress control: outbound traffic from a workload has no constrained destination set — narrowed by **[D-55](adr/0055-operator-realises-environments-and-deployments.md)**, which denies it by default, and **[D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)**, which lets through only the hosts outside an application names, through a proxy of its own; the cluster's DNS stays open ([G-1](ADR.md#g-1)) | REQ-01, REQ-07 |
 | No mechanism for how runtime identity reaches a target API | REQ-01, REQ-09 |
 | Shared Postgres puts production and staging in one instance, contradicting the stated environment isolation | REQ-11 |
 | ~~Capability names have no defined source, granularity or namespace ownership~~ — closed by deriving them from declared commands (**[D-15](ADR.md#d-15)**) | — |

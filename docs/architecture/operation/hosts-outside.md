@@ -2,7 +2,7 @@
 
 <!-- generated: concept hosts-outside -->
 
-**Maturity:** [Decided](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/reaching-hosts-outside-the-installation.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)
 
@@ -17,7 +17,9 @@ through a proxy of its own that admits the names it named and no other
 - **Named, as authority.** `ehos.yaml` names each host and its port. The hosts are part of what the
   application may do, so a deployment or a promotion that adds, removes or changes one needs the
   right to change that, and its review names the hosts added and removed
-  ([what a workload asks for](ehos-yaml.md)).
+  ([what a workload asks for](ehos-yaml.md)). Only a deployment changes the hosts in force: an
+  activation of a version that names others is refused, and a secret's rotation keeps those of the
+  deployment it replaces.
 - **A proxy of its own.** Each application and environment that names a host gets a proxy in a
   namespace the chart makes for proxies alone. It admits only that application's pods, and only the
   names its deployment carries, checking each in the TLS handshake as well as in the request, so a
@@ -26,20 +28,21 @@ through a proxy of its own that admits the names it named and no other
   from the server's public address, so the host outside can admit that address; an installation of
   several nodes gives no single address.
 
-The governance plane reaches the internet through a proxy of its own too, which admits the hosts it
-is given by the name in the request; its own network rule leaves the mail relay's port, DNS and
-what the installation adds open beside it
+The governance plane reaches the internet through a proxy of its own too, the same Squid, which
+admits the hosts it is given by the name in the request and in the TLS handshake; its own network
+rule leaves the mail relay's port, DNS and what the installation adds open beside it
 ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
-[the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)). That proxy
-is to check the name in the TLS handshake as well, which an application's will from the start
-([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)).
+[the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
 
-What runs today: `ehos.yaml/v5` names the hosts, and EHOS reads them, refuses an address, a
-pattern and a name only a network inside answers, and counts them in the application's authority
-([#896](https://github.com/EmpoweredHouse/eh-os/pull/896)). No proxy is made for an application yet,
-so a workload reaches no host outside, named or not, but through the cluster's DNS, which
-answers by asking outside, and for a moment after a pod starts, before its network rules hold
-([G-1](../../ADR.md#g-1), [G-23](../../ADR.md#g-23)); the rest is the plan's
+What runs today: `ehos.yaml/v5` names the hosts, EHOS counts them in the application's authority,
+and the operator gives each application and environment that names one its proxy in `ehos-egress`,
+its workload the proxy's address and a rule to it alone
+([`EgressProxy`](../../../lib/ehos/operator/egress_proxy.ex),
+`test/cluster/application_egress_test.exs`). While a stalled rollout's last spec is put back, the
+proxy admits only the hosts both specs name, and an activation that would change the hosts is
+refused ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)). Still to come: the
+application template's client using the proxy, and the address on a server; meanwhile a proxy's rule admits the nodes' own public addresses
+([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)). The rest is the plan's
 ([reaching hosts outside the installation](../../plans/reaching-hosts-outside-the-installation.md)).
 
 ## Where the detail is

@@ -258,7 +258,8 @@ defmodule Ehos.ClusterCase do
   owner reference that controls it: a pod carrying a workload's selector labels with no controller
   of its own is adopted and deleted by that workload's controller. With `as:`, it is created as that
   user: in an environment, only the operator's workloads' controllers may make a pod with an
-  application's labels (#454).
+  application's labels (#454). With `script:`, the pod runs that bash script instead, after the same
+  wait, and `target` and `port` are not used.
 
   kube-router programs a new pod's rules a moment after the pod starts, and a connection in that
   moment gets through (G-23): measured on k3s 1.36.4, the first attempt, at once, did; every one
@@ -281,11 +282,13 @@ defmodule Ehos.ClusterCase do
 
     pod = "probe-#{System.unique_integer([:positive])}"
 
-    script = """
-    sleep 5
-    getent hosts kubernetes.default.svc.cluster.local > /dev/null && echo dns-ok
-    if timeout 3 bash -c '< /dev/tcp/#{target}/#{port}'; then echo reached; else echo blocked; fi
-    """
+    script =
+      "sleep 5\n" <>
+        (opts[:script] ||
+           """
+           getent hosts kubernetes.default.svc.cluster.local > /dev/null && echo dns-ok
+           if timeout 3 bash -c '< /dev/tcp/#{target}/#{port}'; then echo reached; else echo blocked; fi
+           """)
 
     manifest = %{
       "apiVersion" => "v1",
@@ -306,6 +309,12 @@ defmodule Ehos.ClusterCase do
             "name" => "probe",
             "image" => image,
             "command" => ["bash", "-c", script],
+            # Small and fixed, rather than the environment's defaults, so probes fit beside the
+            # workloads of an ephemeral environment's quota.
+            "resources" => %{
+              "requests" => %{"cpu" => "10m", "memory" => "32Mi", "ephemeral-storage" => "16Mi"},
+              "limits" => %{"memory" => "128Mi", "ephemeral-storage" => "64Mi"}
+            },
             "securityContext" => %{
               "allowPrivilegeEscalation" => false,
               "capabilities" => %{"drop" => ["ALL"]}
@@ -319,10 +328,22 @@ defmodule Ehos.ClusterCase do
 
     as = if opts[:as], do: ["--as", opts[:as]], else: []
 
-    # A new namespace's default service account appears a moment after it.
-    await("the probe could not be created in #{ns}", 20, fn ->
-      match?({_output, 0}, kubectl(as ++ ["-n", ns, "create", "-f", path]))
-    end)
+    # A new namespace's default service account appears a moment after it. The last refusal is
+    # said, so a probe the cluster will not run says why.
+    created =
+      Enum.reduce_while(1..20, nil, fn _attempt, _last ->
+        case kubectl(as ++ ["-n", ns, "create", "-f", path]) do
+          {_output, 0} ->
+            {:halt, :created}
+
+          {output, _status} ->
+            Process.sleep(1000)
+            {:cont, output}
+        end
+      end)
+
+    if created != :created,
+      do: flunk("the probe could not be created in #{ns} within 20 s: #{created}")
 
     await("the probe in #{ns} did not finish", 60, fn ->
       kubectl!(["-n", ns, "get", "pod", pod, "-o", "jsonpath={.status.phase}"])

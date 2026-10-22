@@ -83,6 +83,7 @@ defmodule EhosWeb.VersionController do
     else
       {:error, :invalid, message} -> refuse(conn, :unprocessable_entity, :invalid, message)
       {:error, :changed} -> changed(conn, params["environment"])
+      {:error, :hosts_not_deployed} -> hosts_not_deployed(conn, params["environment"])
       {:error, :unknown_replacing} -> unknown_replacing(conn, name)
       {:error, reason} -> refused(conn, reason, name, "activate in #{params["environment"]}")
     end
@@ -134,7 +135,8 @@ defmodule EhosWeb.VersionController do
       in_force: review.in_force && review.in_force.digest,
       authority: review.authority,
       diff: Applications.json_diff(review.diff),
-      described: review.described
+      described: review.described,
+      hosts_kept: review.hosts_kept
     }
   end
 
@@ -154,6 +156,15 @@ defmodule EhosWeb.VersionController do
 
   defp changed(conn, environment),
     do: refuse(conn, :conflict, :changed, ApplicationLive.refusal({:changed, environment}))
+
+  defp hosts_not_deployed(conn, environment) do
+    refuse(
+      conn,
+      :conflict,
+      :hosts_not_deployed,
+      ApplicationLive.refusal({:hosts_not_deployed, environment})
+    )
+  end
 
   defp refused(conn, :forbidden, _name, action),
     do: refuse(conn, :forbidden, :forbidden, ApplicationLive.refusal({:forbidden, action}))

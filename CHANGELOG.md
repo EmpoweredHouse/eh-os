@@ -11,6 +11,13 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- An application whose `ehos.yaml` names hosts outside the installation reaches them through a proxy
+  of its own in each environment, in `ehos-egress` (D-135, #918). The proxy admits only that
+  application's pods, and each host only on its own port and only by its own name, in the request
+  and in the TLS handshake; a name that resolves inside the installation is refused. The workload is
+  given `EHOS_EGRESS_PROXY`, `HTTPS_PROXY` and `NO_PROXY`; a client that ignores them still reaches
+  nothing outside. While a stalled rollout's last spec is put back, the proxy admits only the hosts
+  both specs name. The governance plane's proxy admits each of its hosts on 443 the same way.
 - The chart makes `ehos-egress`, the namespace where each application that names a host outside the
   installation is to get a proxy of its own (D-135, #918). It denies everything by default, and
   admission lets no service account but EHOS's operator and kube-system's, Kubernetes' own
@@ -22,6 +29,12 @@ GitHub (`docs/releases.md`).
 - The page of a deployment's domain says how to go down: click a contract, then Open this contract,
   then a unit for its lifecycle, and is titled by the domain and its application; the contracts
   the deployment did not carry are named as not drawn (#890).
+- An activation of a version that names other hosts outside the installation than the deployment in
+  force there is refused, `hosts_not_deployed` (409 in the API), in the console, the API and
+  `ehosctl` alike: only a deployment changes those hosts, so the version is deployed instead (D-135,
+  #902). The console's review says so in place of its Activate button, and the API's review gives
+  `hosts_kept`. The refusal's record names the hosts on each side, and a secret rotation's record
+  the hosts it puts in force again.
 
 ### Security
 

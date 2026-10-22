@@ -52,9 +52,16 @@ defmodule Ehos.Operator.Workload do
   # for, by which it is found again and no environment made again under its name is given it.
   @host_label "ehos.empowered.house/host"
   @namespace_uid "ehos.empowered.house/namespace-uid"
+  # D-135 (#918): each application's egress proxy, one for each environment, apart from every
+  # environment, so its own rule admits only its application's pods.
+  @egress "ehos-egress"
+  @proxy_port 3128
+  # A host outside the installation, as the definition's own pattern has it (D-135): a name, never
+  # an address or a pattern.
+  @egress_host ~r/\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/
 
   @enforce_keys [:application, :environment, :image, :serves, :health, :migrate, :binding]
-  defstruct @enforce_keys ++ [sign_in: nil, people: nil, seed: nil, secrets: []]
+  defstruct @enforce_keys ++ [sign_in: nil, people: nil, seed: nil, secrets: [], egress: []]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
   @type serve :: %{name: String.t(), port: 1024..65_535, public: boolean()}
@@ -84,11 +91,15 @@ defmodule Ehos.Operator.Workload do
           version_id: String.t() | nil
         }
 
+  @typedoc "A host outside the installation the workload reaches, on its port (D-135)."
+  @type egress :: {String.t(), 1..65_535}
+
   @typedoc """
   A deployment's workload: its application and environment, the image by digest, what it serves,
   where it is probed, the migrate command (empty when none runs), its data binding, if any,
   whether it signs people in, whether it reads the people (D-81), its seed, if it is seeded
-  (D-98), and the secrets it is given, sorted by name (D-99).
+  (D-98), the secrets it is given, sorted by name (D-99), and the hosts outside the installation
+  it reaches through its proxy, sorted (D-135).
   """
   @type t :: %__MODULE__{
           application: String.t(),
@@ -101,7 +112,8 @@ defmodule Ehos.Operator.Workload do
           sign_in: sign_in() | nil,
           people: :read | nil,
           seed: seed() | nil,
-          secrets: [secret()]
+          secrets: [secret()],
+          egress: [egress()]
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -146,7 +158,9 @@ defmodule Ehos.Operator.Workload do
          {:ok, seed} <- seed(spec["seed"], binding),
          {:ok, sign_in} <- sign_in(spec["signIn"], application, serves),
          {:ok, people} <- people(spec["people"]),
-         {:ok, secrets} <- secrets(spec["secrets"], application, environment) do
+         {:ok, secrets} <- secrets(spec["secrets"], application, environment),
+         {:ok, egress} <- egress(spec["egress"]),
+         :ok <- proxied_apart(secrets, egress) do
       {:ok,
        %__MODULE__{
          application: application,
@@ -159,12 +173,63 @@ defmodule Ehos.Operator.Workload do
          sign_in: sign_in,
          people: people,
          seed: seed,
-         secrets: secrets
+         secrets: secrets,
+         egress: egress
        }}
     end
   end
 
   def from_deployment(_deployment), do: invalid("The deployment has no spec.")
+
+  # D-135: a workload that reaches a host through its proxy is given the proxy in variables HTTP
+  # clients read; a secret given under one of those names would be a second variable of that name,
+  # which the API server refuses, or one that sends the client elsewhere. `ehos.yaml/v5` is frozen
+  # and lets a secret have such a name, harmless while no host is named.
+  @proxy_variables ~w(HTTPS_PROXY HTTP_PROXY NO_PROXY ALL_PROXY)
+
+  defp proxied_apart(_secrets, []), do: :ok
+
+  defp proxied_apart(secrets, _egress) do
+    case Enum.filter(secrets, &(variable(&1.name) in @proxy_variables)) do
+      [] ->
+        :ok
+
+      [secret | _] ->
+        invalid(
+          "The secret #{secret.name} would be the variable #{variable(secret.name)}, which the " <>
+            "workload's proxy is given in: rename it, or name no host outside the installation."
+        )
+    end
+  end
+
+  # D-135: at most 32 hosts, each a name with its port, each pair once.
+  defp egress(nil), do: {:ok, []}
+
+  defp egress(hosts) when is_list(hosts) and length(hosts) <= 32 do
+    parsed = Enum.map(hosts, &egress_host/1)
+
+    cond do
+      :error in parsed ->
+        invalid(
+          "A host outside the installation the deployment names is not a name with its port."
+        )
+
+      not unique?(parsed, & &1) ->
+        invalid("The deployment names a host outside the installation twice.")
+
+      true ->
+        {:ok, Enum.sort(parsed)}
+    end
+  end
+
+  defp egress(_hosts),
+    do: invalid("The deployment's hosts outside the installation are not a list of at most 32.")
+
+  defp egress_host(%{"host" => name, "port" => port})
+       when is_binary(name) and byte_size(name) <= 253 and is_integer(port) and port in 1..65_535,
+       do: if(Regex.match?(@egress_host, name), do: {name, port}, else: :error)
+
+  defp egress_host(_host), do: :error
 
   # D-99: at most 32, each name once and one a secret may have, each path the application's own
   # value of that name, in this environment or as a template's default: the operator reads no other.
@@ -774,7 +839,42 @@ defmodule Ehos.Operator.Workload do
       [key_base(workload, role)] ++
       database(workload, settings, role) ++
       sign_in_limits(settings) ++
-      client(workload, settings, role) ++ telemetry(settings) ++ given_secrets(workload, role)
+      client(workload, settings, role) ++
+      telemetry(settings) ++ proxied(workload, settings) ++ given_secrets(workload, role)
+  end
+
+  # D-135: the workload's proxy, as `host:port` for a client EHOS's template configures, and in the
+  # variables most HTTP clients read, in both cases; EHOS's own address, the cluster's names and
+  # the pod's own stay off it, so EHOS's keys and the applications' calls do not go to the proxy,
+  # which would refuse them. A client that reads none of these still meets the environment's
+  # refusal of every connection out.
+  defp proxied(%__MODULE__{egress: []}, _settings), do: []
+
+  defp proxied(workload, settings) do
+    address = proxy_address(workload)
+    url = "http://" <> address
+
+    direct =
+      Enum.join(
+        [
+          "localhost",
+          "127.0.0.1",
+          "::1",
+          ".svc",
+          ".cluster.local",
+          settings.domain,
+          "." <> settings.domain
+        ],
+        ","
+      )
+
+    [
+      value("EHOS_EGRESS_PROXY", address),
+      value("HTTPS_PROXY", url),
+      value("https_proxy", url),
+      value("NO_PROXY", direct),
+      value("no_proxy", direct)
+    ]
   end
 
   # D-56: what a release made by `mix phx.gen.release` needs to start its endpoint, which only the
@@ -998,6 +1098,83 @@ defmodule Ehos.Operator.Workload do
   @doc "The namespace every environment's addresses are in (D-117)."
   @spec addresses_namespace() :: String.t()
   def addresses_namespace, do: @addresses
+
+  @doc "The namespace every application's egress proxy is in (D-135)."
+  @spec egress_namespace() :: String.t()
+  def egress_namespace, do: @egress
+
+  @doc "The port an egress proxy listens on."
+  @spec proxy_port() :: pos_integer()
+  def proxy_port, do: @proxy_port
+
+  @doc """
+  The name of the application's egress proxy in its environment, in `ehos-egress`, which every
+  environment's proxies share: one an application and environment name together, digested, so no
+  two pairs share it and it stays a Service's name, at most 63 characters.
+  """
+  @spec proxy_name(names()) :: String.t()
+  def proxy_name(%{application: application, environment: environment}) do
+    digest =
+      :crypto.hash(:sha256, environment <> "/" <> application)
+      |> Base.encode16(case: :lower)
+      |> binary_part(0, 20)
+
+    "ehos-proxy-" <> digest
+  end
+
+  @doc """
+  The labels of the application's egress proxy's pods in its environment, which its rule and the
+  rule of the workload's that names it select, and by which D-135's admission recognises it.
+  """
+  @spec proxy_selector(names()) :: %{String.t() => String.t()}
+  def proxy_selector(%{application: application, environment: environment}) do
+    %{
+      @component => "egress-proxy",
+      Binding.application_label() => application,
+      Environment.environment_label() => environment
+    }
+  end
+
+  @doc "The proxy's address as the workload is given it, `host:port`."
+  @spec proxy_address(names()) :: String.t()
+  def proxy_address(names),
+    do: "#{proxy_name(names)}.#{@egress}.svc.cluster.local:#{@proxy_port}"
+
+  @doc "The name of the rule admitting the workload to its egress proxy."
+  @spec egress_policy_name(names()) :: String.t()
+  def egress_policy_name(%{application: application}), do: "ehos-egress-" <> application
+
+  @doc """
+  The rule that admits the workload's pods to their egress proxy, and nothing else beside what the
+  environment's own rules admit, or nil when it names no host outside the installation (D-135).
+  """
+  @spec egress_policy(t()) :: map() | nil
+  def egress_policy(%__MODULE__{egress: []}), do: nil
+
+  def egress_policy(%__MODULE__{} = workload) do
+    %{
+      "apiVersion" => "networking.k8s.io/v1",
+      "kind" => "NetworkPolicy",
+      "metadata" => metadata(egress_policy_name(workload), workload),
+      "spec" => %{
+        "podSelector" => %{"matchLabels" => selector(workload)},
+        "policyTypes" => ["Egress"],
+        "egress" => [
+          %{
+            "to" => [
+              %{
+                "namespaceSelector" => %{
+                  "matchLabels" => %{"kubernetes.io/metadata.name" => @egress}
+                },
+                "podSelector" => %{"matchLabels" => proxy_selector(workload)}
+              }
+            ],
+            "ports" => [%{"port" => @proxy_port, "protocol" => "TCP"}]
+          }
+        ]
+      }
+    }
+  end
 
   @doc "The label an address carries with its host's first label."
   @spec host_label() :: String.t()

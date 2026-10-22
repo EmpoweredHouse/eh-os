@@ -697,6 +697,25 @@ defmodule Ehos.Deployments do
   defp sorted_egress(egress), do: Enum.sort_by(egress, &{&1.host, &1.port})
 
   @doc """
+  The hosts outside the installation the deployment in force of an application in an environment
+  reaches, each `host:port`, in the order a deployment's record gives them; nil when none is in
+  force there (D-135). Only a deployment changes them (#902): an activation that would is
+  refused.
+  """
+  @spec hosts_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: [String.t()] | nil
+  def hosts_in_force(application_id, environment_id) do
+    case latest_in_force(application_id, environment_id) do
+      nil -> nil
+      deployment -> spec_hosts(deployment.spec)
+    end
+  end
+
+  defp spec_hosts(spec) do
+    for host <- Enum.sort_by(spec["egress"] || [], &{&1["host"], &1["port"]}),
+        do: "#{host["host"]}:#{host["port"]}"
+  end
+
+  @doc """
   Decides a production deployment from an approved promotion (D-105), inside the approval's
   transaction: the decision `deploy/5` makes, under the same locks, of `image` with `parsed`, the
   candidate's manifest, for `requester`, who must still hold `ehos.application.deploy` there and is
@@ -900,10 +919,17 @@ defmodule Ehos.Deployments do
   end
 
   defp rotation_decided(scope, latest, spec) do
+    # D-135 (#902): the hosts it puts in force again, as a deployment's record names them.
+    hosts = spec_hosts(spec)
+
     entry = [
       capability: "ehos.secret.manage",
       scope: {:application, latest.application_id, latest.environment_id},
-      details: %{"replaces" => latest.id}
+      details:
+        if(hosts == [],
+          do: %{"replaces" => latest.id},
+          else: %{"replaces" => latest.id, "egress" => hosts}
+        )
     ]
 
     Audit.decide(scope, "deployment.rotate", entry, fn ->

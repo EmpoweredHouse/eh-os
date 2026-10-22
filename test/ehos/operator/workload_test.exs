@@ -869,4 +869,81 @@ defmodule Ehos.Operator.WorkloadTest do
                })
     end
   end
+
+  describe "hosts outside the installation (D-135, #918)" do
+    test "are read sorted, each a name with its port" do
+      workload =
+        workload!(%{
+          "egress" => [
+            %{"host" => "z.example.gov", "port" => 443},
+            %{"host" => "a.example.gov", "port" => 8443}
+          ]
+        })
+
+      assert workload.egress == [{"a.example.gov", 8443}, {"z.example.gov", 443}]
+      assert workload!().egress == []
+    end
+
+    test "refuse an address, a pattern, a port out of range, a pair twice, or more than 32" do
+      for egress <- [
+            [%{"host" => "140.82.113.21", "port" => 443}],
+            [%{"host" => "*.example.gov", "port" => 443}],
+            [%{"host" => "register.example.gov", "port" => 0}],
+            [%{"host" => "register.example.gov"}],
+            List.duplicate(%{"host" => "register.example.gov", "port" => 443}, 2),
+            for(n <- 1..33, do: %{"host" => "h#{n}.example.gov", "port" => 443}),
+            "register.example.gov"
+          ] do
+        assert {:error, "InvalidSpec", _message} =
+                 Workload.from_deployment(%{"spec" => spec(%{"egress" => egress})}),
+               inspect(egress)
+      end
+    end
+
+    test "refuse a secret named as a variable the proxy is given in, but only beside a host" do
+      hosts = [%{"host" => "register.example.gov", "port" => 443}]
+
+      assert {:error, "InvalidSpec", message} =
+               Workload.from_deployment(%{
+                 "spec" => spec(%{"egress" => hosts, "secrets" => [secret("https_proxy", 1)]})
+               })
+
+      assert message =~ "HTTPS_PROXY"
+
+      assert {:ok, _workload} =
+               Workload.from_deployment(%{
+                 "spec" => spec(%{"secrets" => [secret("https_proxy", 1)]})
+               })
+    end
+
+    test "give the workload a rule to its own proxy alone, on its port" do
+      workload = workload!(%{"egress" => [%{"host" => "register.example.gov", "port" => 443}]})
+      rule = Workload.egress_policy(workload)
+
+      assert rule["metadata"]["name"] == "ehos-egress-ledger"
+      assert rule["spec"]["podSelector"]["matchLabels"] == Workload.selector(workload)
+      assert rule["spec"]["policyTypes"] == ["Egress"]
+
+      assert [%{"to" => [peer], "ports" => [%{"port" => 3128}]}] = rule["spec"]["egress"]
+
+      assert peer["namespaceSelector"]["matchLabels"] == %{
+               "kubernetes.io/metadata.name" => "ehos-egress"
+             }
+
+      assert peer["podSelector"]["matchLabels"] == Workload.proxy_selector(workload)
+      assert Workload.egress_policy(workload!()) == nil
+    end
+
+    test "name a proxy no other application or environment shares, a Service's name at most" do
+      names = %{application: "ledger", environment: "production"}
+      name = Workload.proxy_name(names)
+
+      assert name =~ ~r/\Aehos-proxy-[0-9a-f]{20}\z/
+      refute name == Workload.proxy_name(%{names | environment: "staging"})
+      refute name == Workload.proxy_name(%{names | application: "billing"})
+
+      long = %{application: String.duplicate("a", 63), environment: String.duplicate("e", 53)}
+      assert byte_size(Workload.proxy_name(long)) <= 63
+    end
+  end
 end

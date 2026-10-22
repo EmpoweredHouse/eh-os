@@ -2535,4 +2535,138 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       0 -> :ok
     end
   end
+
+  describe "an egress proxy (D-135, #918)" do
+    @describetag evidence: "D-135"
+
+    @hosts [%{"host" => "register.example.gov", "port" => 443}]
+
+    defp egress(resource, hosts), do: put_in(resource, ["spec", "egress"], hosts)
+
+    defp proxy(cluster, kind) do
+      fetch(
+        cluster,
+        kind,
+        "ehos-egress",
+        Workload.proxy_name(%{application: "ledger", environment: "production"})
+      )
+    end
+
+    test "is made for a deployment that names a host, with the rule to it and its address given",
+         %{cluster: cluster} do
+      run(:add, egress(generation(1, @old), @hosts))
+
+      for kind <- ["ConfigMap", "Service", "NetworkPolicy", "Deployment"] do
+        assert proxy(cluster, kind), "the proxy's #{kind}"
+      end
+
+      assert proxy(cluster, "ConfigMap")["data"]["squid.conf"] =~
+               "acl host_1 dstdomain -n register.example.gov\nacl port_1 port 443\n"
+
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-egress-ledger")
+
+      env =
+        fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+        |> get_in(["spec", "template", "spec", "containers"])
+        |> hd()
+        |> Map.fetch!("env")
+        |> Map.new(&{&1["name"], &1["value"]})
+
+      address = Workload.proxy_address(%{application: "ledger", environment: "production"})
+      assert env["EHOS_EGRESS_PROXY"] == address
+      assert env["HTTPS_PROXY"] == "http://" <> address
+      assert env["NO_PROXY"] =~ ".svc"
+    end
+
+    test "is never made for a deployment that names no host", %{cluster: cluster} do
+      run(:add, generation(1, @old))
+
+      refute proxy(cluster, "Deployment")
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-egress-ledger")
+
+      env =
+        fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+        |> get_in(["spec", "template", "spec", "containers"])
+        |> hd()
+        |> Map.fetch!("env")
+
+      refute Enum.any?(env, &(&1["name"] == "HTTPS_PROXY"))
+    end
+
+    test "goes, with the rule to it, once the deployment names no host", %{cluster: cluster} do
+      run(:add, egress(generation(1, @old), @hosts))
+      assert proxy(cluster, "Deployment")
+
+      run(:modify, generation(2, @new))
+
+      for kind <- ["ConfigMap", "Service", "NetworkPolicy", "Deployment"] do
+        refute proxy(cluster, kind), "the proxy's #{kind} is left"
+      end
+
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-egress-ledger")
+    end
+
+    # D-135 as amended for #902: while the last available spec is put back, only the hosts both
+    # specs name.
+    test "admits, while a stalled rollout is put back, only the hosts both specs name", %{
+      cluster: cluster
+    } do
+      dropped = %{"host" => "old.example.gov", "port" => 443}
+      kept = egress(generation(1, @old), @hosts ++ [dropped])["spec"]
+
+      run(:add, egress(generation(2, @new, %{"lastAvailable" => kept}), @hosts))
+      rolled_out(cluster, "2", :stalled)
+      run(:reconcile, egress(generation(2, @new, %{"lastAvailable" => kept}), @hosts))
+
+      assert applied_image(cluster) == @old
+      config = proxy(cluster, "ConfigMap")["data"]["squid.conf"]
+      assert config =~ "register.example.gov"
+      refute config =~ "old.example.gov"
+    end
+
+    # A worker has no public entry, so no ingress rule: pruning that leaves the rule to its proxy.
+    test "keeps the rule to it for a workload with no public entry, writing it nowhere again", %{
+      cluster: cluster
+    } do
+      private = [%{"name" => "web", "port" => 4000, "public" => false}]
+      worker = egress(generation(1, @old, %{}, private), @hosts)
+
+      run(:add, worker)
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-egress-ledger")
+
+      flush_writes()
+      run(:reconcile, worker)
+
+      refute_received {:wrote, :delete,
+                       {"NetworkPolicy", "ehos-env-production", "ehos-egress-ledger"}}
+
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-egress-ledger")
+    end
+
+    test "has no host the stalled spec added when the kept spec cannot be put back", %{
+      cluster: cluster
+    } do
+      # A kept spec the operator makes nothing from: its image is not by digest.
+      unusable = Map.put(egress(generation(1, @old), @hosts)["spec"], "image", "ledger:latest")
+
+      run(:add, egress(generation(2, @new, %{"lastAvailable" => unusable}), @hosts))
+      rolled_out(cluster, "2", :stalled)
+      run(:reconcile, egress(generation(2, @new, %{"lastAvailable" => unusable}), @hosts))
+
+      refute proxy(cluster, "Deployment")
+    end
+
+    test "goes with a deleted deployment", %{cluster: cluster} do
+      run(:add, egress(generation(1, @old), @hosts))
+      assert proxy(cluster, "Deployment")
+
+      run(:modify, egress(deployment(deleting: true, data: false), @hosts))
+
+      for kind <- ["ConfigMap", "Service", "NetworkPolicy", "Deployment"] do
+        refute proxy(cluster, kind), "the proxy's #{kind} is left"
+      end
+
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-egress-ledger")
+    end
+  end
 end
