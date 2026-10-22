@@ -427,6 +427,18 @@ jobs:
           docker logs operator >operator.log 2>&1
           grep -q "cannot connect to Kubernetes through the pod's service account" operator.log
 
+          # D-135: the egress proxy's role, Squid, starts from the image: every library it links
+          # against is there, and it is the build that can read a TLS client hello (#692). The
+          # cluster's tests check what it admits.
+          docker run --rm "${run[@]}" --entrypoint squid ehos:ci -v >squid.log 2>&1 || {
+            cat squid.log
+            exit 1
+          }
+          grep -q -- "--with-openssl" squid.log || {
+            cat squid.log
+            exit 1
+          }
+
           # Production refuses to guess a role.
           if docker run --rm ehos:ci; then exit 1; fi
 

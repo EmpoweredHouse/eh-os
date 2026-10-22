@@ -1,4 +1,4 @@
-suite: where the governance plane may connect, and its proxy (D-125)
+suite: where the governance plane may connect, and its proxy (D-125, D-135)
 templates:
   - templates/governance-egress.yaml
 release:
@@ -200,6 +200,36 @@ tests:
           path: data["squid.conf"]
           pattern: "(?m)^acl https_port port 443$"
 
+  # #692: a tunnel opened to a named host carries TLS for that host alone.
+  - it: peeks at each tunnel's client hello and splices it only for a named host, by the client's name alone
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^http_port 3128 ssl-bump tls-cert=/tmp/proxy\\.pem generate-host-certificates=off$"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl allowed_names ssl::server_name --client-requested token\\.actions\\.githubusercontent\\.com$"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?s)ssl_bump peek client_hello\nssl_bump terminate !names_a_server\nssl_bump splice allowed_names\nssl_bump terminate all"
+
+  # #692: a hello that names no server would match the CONNECT line's name; the helper refuses it.
+  # A lookup it left unanswered would splice, so its queue outlasts Squid's 4096 file descriptors.
+  - it: refuses a client hello that names no server, by a helper that reads the hello's name
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^external_acl_type sni_given ttl=3600 negative_ttl=3600 children-max=1 concurrency=1000 queue-size=8192 %#ssl::>sni /bin/sh /etc/squid/ehos/sni-given\\.sh$"
+      - matchRegex:
+          path: data["sni-given.sh"]
+          pattern: "(?s)while read -r channel name _rest; do\n  if \\[ \"\\$name\" = \"-\" \\]; then echo \"\\$channel ERR\"; else echo \"\\$channel OK\"; fi\ndone"
+
   - it: refuses a host that is not a name
     set:
       governance.egress.proxy.allowedHosts: ["140.82.113.21"]
@@ -214,19 +244,27 @@ tests:
       - failedTemplate:
           errorPattern: 'is not a host name'
 
-  - it: names --reuse-values when the proxy's image is unset
+  - it: names --reuse-values when the proxy's hosts are unset
     set:
       governance.egress: null
     asserts:
       - failedTemplate:
-          errorPattern: "governance.egress.proxy.imageName .*--reuse-values"
+          errorPattern: "governance.egress.proxy.allowedHosts .*--reuse-values"
 
-  - it: refuses the proxy's image by tag
+  # D-26, D-135: the proxy is a role of EHOS's own image, pinned with it.
+  - it: runs the proxy from EHOS's own image, by its digest
     set:
-      governance.egress.proxy.imageName: docker.io/ubuntu/squid:6.6-24.04_edge
+      imagePullSecrets: [{name: registry}]
+    documentSelector:
+      path: kind
+      value: Deployment
     asserts:
-      - failedTemplate:
-          errorPattern: "must be pinned by digest"
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/empoweredhouse/ehos@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value: [{name: registry}]
 
   - it: runs the proxy unprivileged, on a read-only root, with no token, and restarts it on a new list
     documentSelector:
@@ -243,8 +281,11 @@ tests:
           path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
           value: true
       - equal:
-          path: spec.template.spec.containers[0].command
-          value: ["squid", "-N", "-f", "/etc/squid/ehos/squid.conf"]
+          path: spec.template.spec.containers[0].command[0]
+          value: sh
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "^openssl req -x509 .*-keyout /tmp/proxy\\.pem -out /tmp/proxy\\.pem .*&& exec squid -N -f /etc/squid/ehos/squid\\.conf$"
       - exists:
           path: spec.template.metadata.annotations["checksum/config"]
 

@@ -9,6 +9,15 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Security
+
+- **Breaking:** the governance plane's egress proxy checks the name a tunnel's TLS asks for as well
+  as the name it was opened to, and refuses a tunnel whose TLS names no host, so GitHub's API behind
+  the token host's front end is no longer reachable through it (D-135, #692). The proxy is now Squid
+  built with OpenSSL, inside EHOS's own image, pinned with it; `governance.egress.proxy.imageName`
+  is gone. A host it refuses now meets a certificate the client does not trust, where it answered
+  403; its log still says `TCP_DENIED`.
+
 ## [0.18.0] - 2026-10-22
 
 ### Added

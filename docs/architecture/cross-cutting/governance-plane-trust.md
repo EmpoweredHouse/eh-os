@@ -41,14 +41,14 @@ This page states both halves, and what would contain it, which is only an idea.
   [README](../../../deploy/charts/ehos/README.md)).
 - **A network rule of its own.** Its pods reach the cluster's DNS and API, its database, OpenBao,
   the log store and the mail relay's port, and the internet only through a proxy that admits GitHub's
-  token host; not another namespace's pods, the node or the cloud's metadata service. What it
-  leaves open: the mail relay's port, to every public address unless the relay's are given;
-  GitHub's API, behind the token host's front end
-  ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); the cluster's DNS; and whatever
-  the installation adds in `governance.egress.extraRules`, which the chart applies as given
+  token host, by the name a tunnel is opened to and by the name its TLS asks for, so GitHub's API
+  behind the same front end stays out
+  ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
+  [#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); not another namespace's pods, the
+  node or the cloud's metadata service. What it leaves open: the mail relay's port, to every public
+  address unless the relay's are given; the cluster's DNS; and whatever the installation adds in
+  `governance.egress.extraRules`, which the chart applies as given
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
-  Its proxy is to check the TLS server name inside each tunnel too, which closes #692: decided, not
-  built ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
   Of the cluster's pods, only EHOS's ingress controller reaches its console's two listeners, and
   none its other ports, so no other pod can name a client of its choosing in the header that opens
   each connection, by which the governance plane holds each client to its share. The node, and a
@@ -114,8 +114,7 @@ application, without anything in EHOS saying so
 7. **Mail from EHOS's address.** Where mail is set up, it holds the mail server's password, and
    sends mail as EHOS to anyone.
 8. **A few ways to send it out**: the mail relay's port, open to every public address unless the
-   relay's are given; GitHub's API, behind the token host its proxy admits
-   ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); and the cluster's DNS, which
+   relay's are given; and the cluster's DNS, which
    forwards to the internet's
    ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
 

@@ -10,12 +10,16 @@
 
 <!-- /generated -->
 
-EHOS is one image that runs in two roles, each under a service account of its own ([D-26](../../adr/0026-one-image-two-roles.md)):
+EHOS is one image that runs in two roles that decide and act, each under a service account of its own ([D-26](../../adr/0026-one-image-two-roles.md)):
 
 - **the governance plane** decides: it serves the console and the API, holds EHOS's database, and
   writes what it decided to the cluster as EHOS's own objects;
 - **the operator** makes those objects real: it reads them and makes the cluster's own. It holds no
   database connection and opens no port.
+
+The same image's third role, the egress proxy, decides nothing and holds no account's token: it is
+Squid, through which the governance plane reaches the hosts it names on the internet
+([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 
 Neither calls the other. What crosses between them is the objects, in EHOS's namespace, and
 secrets' values, through OpenBao ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).

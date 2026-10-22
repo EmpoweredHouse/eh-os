@@ -6,6 +6,12 @@ decision-makers: [Emil]
 
 # D-26 · The governance plane and the operator ship as one image with two roles
 
+*Amended on 22 October 2026 ([#692](https://github.com/EmpoweredHouse/eh-os/issues/692)), by [D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md):* the image has a third role, the egress
+proxy: Squid, from Debian's `squid-openssl`, started by its own command, for the governance plane's
+proxy ([D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md))
+and each application's (D-135). Neither the governance plane nor the operator runs it, and it reads
+nothing of EHOS's.
+
 ## Context and problem statement
 
 [D-23](../ADR.md#d-23) splits EHOS on the cluster into a governance plane, which serves the console,
