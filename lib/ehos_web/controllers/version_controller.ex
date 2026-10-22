@@ -110,12 +110,13 @@ defmodule EhosWeb.VersionController do
        "replacing is required: the digest of the version in force there, as the review showed " <>
          "it, or null for none."}
 
-  defp version(%{version: %ManifestVersion{} = version, roles: roles}) do
+  defp version(%{version: %ManifestVersion{} = version, roles: roles, egress: egress}) do
     %{
       digest: version.digest,
       authority_digest: version.authority_digest,
       submitted_at: version.inserted_at,
-      roles: Enum.map(roles, &role/1)
+      roles: Enum.map(roles, &role/1),
+      egress: egress
     }
   end
 

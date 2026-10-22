@@ -38,6 +38,11 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   The operator reads a path only when it is the application's own, in this environment or in a
   template, with its own role, and gives the workload each value as the name in upper case.
 
+  `egress` are the hosts outside the installation the manifest names, each with its port (D-135),
+  held to `ehos.yaml/v5`'s rules: a DNS name, never an address, a pattern or a name only a network
+  inside answers, each host and port once. The operator gives the workload a proxy that admits
+  them and nothing else.
+
   `data` is the binding the governance plane resolved for the manifest's database (D-54): the data
   resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema,
   `ehos_<application>_<environment>` (D-63), which also names its two roles, `<schema>_owner` and
@@ -64,6 +69,12 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   @serve_name ~S"^[a-z](-?[a-z0-9])*$"
   @path ~S"^/[!-~]*$"
   @port %{type: :integer, minimum: 1024, maximum: 65_535}
+
+  # ehos.yaml/v5's host (priv/schemas/ehos.yaml/v5.json) and the names it refuses beside the
+  # schema (Ehos.Applications.EhosYaml.V5.inside/0), which a test holds this list to.
+  @host ~S"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+  @inside ~w(local localhost localdomain internal intranet private svc arpa invalid test example
+             onion alt home corp lan)
 
   @impl true
   def manifest do
@@ -303,6 +314,31 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
             description:
               "The seed profile its environment's template named, given to it as " <>
                 "EHOS_SEED_PROFILE."
+          }
+        }
+      },
+      # D-135: each host and port once, kept by the list's own type; the names only a network inside
+      # answers, by a rule on the host, whose length the schema bounds.
+      egress: %{
+        type: :array,
+        maxItems: 32,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["host", "port"],
+        description:
+          "The hosts outside the installation the manifest names (D-135), each reached over TLS " <>
+            "on its port, through a proxy the operator gives the workload.",
+        items: %{
+          type: :object,
+          required: ["host", "port"],
+          "x-kubernetes-validations": [
+            %{
+              rule: "!self.host.matches('\\\\.(#{Enum.join(@inside, "|")})$')",
+              message: "A host is never a name only a network inside answers (D-135)."
+            }
+          ],
+          properties: %{
+            host: %{type: :string, maxLength: 253, pattern: @host},
+            port: %{type: :integer, minimum: 1, maximum: 65_535}
           }
         }
       },

@@ -297,6 +297,41 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
   end
 
+  describe "a pattern's $ ends the text, as JSON Schema means it (#893)" do
+    for version <- ["ehos.yaml/v1", "ehos.yaml/v5"] do
+      test "#{version} takes no word or path that ends in a line break" do
+        base = %{
+          "schema" => unquote(version),
+          "application" => "office",
+          "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"},
+          "serves" => [%{"name" => "api", "port" => 4000}]
+        }
+
+        assert {:ok, _model} = EhosYaml.read(base)
+
+        for {path, document} <- [
+              {"application", Map.put(base, "application", "office\n")},
+              {"health.ready", put_in(base, ["health", "ready"], "/r\n")},
+              {"serves[0].name", put_in(base, ["serves"], [%{"name" => "api\n", "port" => 4000}])}
+            ] do
+          assert {:error, [%{path: ^path}]} = EhosYaml.read(document)
+        end
+      end
+    end
+
+    test "ehos.yaml/v4 and v5 take no secret's name that ends in a line break" do
+      for version <- ["ehos.yaml/v4", "ehos.yaml/v5"] do
+        document = %{
+          "schema" => version,
+          "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"},
+          "needs" => %{"secrets" => [%{"name" => "api_key\n"}]}
+        }
+
+        assert {:error, [%{path: "needs.secrets[0].name"}]} = EhosYaml.read(document)
+      end
+    end
+  end
+
   describe "ehos.yaml/v2 (D-69)" do
     @v2 """
     schema: ehos.yaml/v2
@@ -770,8 +805,9 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert {:error, [%{message: "must be a host's DNS name" <> _}]} =
                host.("*.svc.cluster.local")
 
-      # JSV's `$` matches before a final line break, which the schema's does not.
-      assert {:error, [%{path: "needs.egress[0].host", message: "ends in a line break" <> _}]} =
+      # The schema's `$` ends the text, so a final line break is not taken (#893).
+      assert {:error,
+              [%{path: "needs.egress[0].host", message: "must be a host's DNS name" <> _}]} =
                host.("registry.example.org\n")
 
       assert {:error, [%{path: "needs.egress[0].host"}]} = host.("registry.example.org\r\n")

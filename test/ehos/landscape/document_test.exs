@@ -48,6 +48,14 @@ defmodule Ehos.Landscape.DocumentTest do
       end
     end
 
+    # #893: the schema's `$` ends the text, which JSV's PCRE would let pass before a line break.
+    test "a value held to a pattern is refused with a line break at its end" do
+      document = decoded("ledger")
+
+      assert {:error, ["/digest: value does not conform to pattern " <> _]} =
+               read("ledger", %{document | "digest" => document["digest"] <> "\n"})
+    end
+
     test "the digest is the canonical form's, whatever order the keys came in" do
       {:ok, kept} = Document.read("ledger", fixture("ledger"))
 

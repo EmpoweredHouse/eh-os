@@ -30,6 +30,12 @@ GitHub (`docs/releases.md`).
   `ehos.application.register`, and its review names the hosts added and removed. A manifest
   carrying an `ehos.yaml/v5` is an `ehos.manifest/v6`. Nothing reaches the hosts yet: the proxy
   that will is still being built (#883). The schema is served at `/schemas/ehos.yaml/v5.json`.
+- A deployment shows, records and carries the hosts outside the installation its manifest names
+  (D-135, #898): the deploy page's needs and its preview's `egress` in the API list them, the
+  decision's record names them, the application's versions list each version's hosts, in the
+  console and in the versions API's `egress`, and the `EhosDeployment` carries them, refused by
+  the cluster when a host is reserved, named twice or past 32. A promotion that changes them waits
+  for an approver who holds `ehos.application.register`, as for any change of authority.
 - A promotion is refused, at its request and at its approval, when the candidate would stop
   publishing a name another application in that production environment subscribes to, as their
   graph documents declare it (D-132, #725). Keep publishing the old version beside the new one
@@ -40,6 +46,13 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- An environment's landscape draws a box for every application whose active deployment sent its
+  domain's graph document, an empty one where its contracts publish and subscribe to nothing, in the
+  console and through `GET /api/v1/environments/:name/landscape` (#900). Such an environment showed
+  "Nothing here is drawn" before. The console no longer lists those domains beside the picture, and
+  the API's `quiet_domains` is always empty. It stays because `ehosctl` 0.23.0 and earlier refuse an
+  answer without it, but they no longer name such an application at all; the next `ehosctl` lists
+  it as drawn.
 - An ephemeral environment of no application, which only the release command makes, can now be
   taken down once something is deployed there (D-133, #827). Whoever holds
   `ehos.environment.manage` on the whole platform removes it, through the console, the API or
@@ -52,6 +65,13 @@ GitHub (`docs/releases.md`).
 
 - An environment's landscape lists the applications it drew, and those it left out, with no
   space before each comma.
+- An `ehos.yaml` value that ends in a line break, such as an application named `office` and a
+  newline, a probe path, a secret's or an endpoint's name, is refused, in every version, as its
+  schema's pattern says; a graph document's value held to a pattern is too (#893).
+- While EHOS is upgraded from this release to a later one, a page or a request this release
+  still answers that reads a manifest of a version only the later one knows answers 503, saying
+  that the upgrade is under way, instead of failing with an error (#895). An upgrade to this
+  release cannot have it yet.
 
 ### Security
 

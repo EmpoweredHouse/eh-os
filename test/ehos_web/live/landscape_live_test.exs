@@ -129,6 +129,18 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert name == c.target.name
   end
 
+  test "draws an application that publishes and subscribes to nothing as its box", c do
+    quiet = environment_fixture()
+    default_binding_fixture(quiet, resource_fixture(serves: :non_production))
+    deploy(%{c | target: quiet}, "lending", [graph_fixture("lending")], :active)
+
+    {:ok, view, _html} = open(c.conn, c.administrator, quiet)
+
+    assert has_element?(view, "#landscape-canvas [data-ehg-group]")
+    assert has_element?(view, "#landscape-drawn #landscape-application-lending")
+    refute has_element?(view, "#landscape-empty")
+  end
+
   test "says so when nothing is drawn", c do
     empty = environment_fixture()
     {:ok, view, _html} = open(c.conn, c.administrator, empty)

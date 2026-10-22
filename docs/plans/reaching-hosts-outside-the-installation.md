@@ -17,19 +17,21 @@ holds the whole of what the plan is for and closes with its last step.
 | 0 · The decision | ☑ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); D-135 in [#887](https://github.com/EmpoweredHouse/eh-os/pull/887), accepted in [#888](https://github.com/EmpoweredHouse/eh-os/pull/888) |
 | 1 · A proxy that checks the name, for the governance plane | ☐ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692) |
 | 2 · `ehos.yaml/v5` names the hosts, as authority | ☑ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889); [#896](https://github.com/EmpoweredHouse/eh-os/pull/896) |
-| 3 · A deployment decides and records its hosts | ☐ | |
+| 3 · A deployment decides and records its hosts | ☑ | [#898](https://github.com/EmpoweredHouse/eh-os/issues/898); [#904](https://github.com/EmpoweredHouse/eh-os/pull/904) |
 | 4 · The operator gives an application its proxy | ☐ | |
 | 5 · The template's client uses the proxy | ☐ | |
 | 6 · On a server: the address it leaves from, and the first application | ☐ | |
 
-**Current:** step 2 is done: `ehos.yaml/v5` names the hosts, `ehos.manifest/v6` carries them, and
-they are authority; nothing reaches them yet. eh-os-contract's part is
-[eh-os-contract#408](https://github.com/EmpoweredHouse/eh-os-contract/issues/408), `ehosctl`'s
-[ehos-tools#407](https://github.com/EmpoweredHouse/ehos-tools/issues/407).
+**Current:** steps 2 and 3 are done: `ehos.yaml/v5` names the hosts as authority, and a deployment
+shows, records and carries them in its `EhosDeployment`; nothing reaches them yet. eh-os-contract's
+part is [eh-os-contract#408](https://github.com/EmpoweredHouse/eh-os-contract/issues/408),
+`ehosctl`'s [ehos-tools#407](https://github.com/EmpoweredHouse/ehos-tools/issues/407) and
+[ehos-tools#408](https://github.com/EmpoweredHouse/ehos-tools/issues/408).
 
-**Next:** step 1, if not done, and step 3, which no longer waits. Step 4 waits for steps 1 and 3
-and takes [#894](https://github.com/EmpoweredHouse/eh-os/issues/894) (names a search list resolves
-inside the cluster), step 5 for step 4's variables, step 6 for steps 4 and 5.
+**Next:** step 1, if not done; step 4 waits only for it, and takes
+[#894](https://github.com/EmpoweredHouse/eh-os/issues/894) (names a search list resolves inside the
+cluster) and [#902](https://github.com/EmpoweredHouse/eh-os/issues/902) (a host an activation or a
+stalled rollout drops). Step 5 waits for step 4's variables, step 6 for steps 4 and 5.
 
 ## Context
 
@@ -99,19 +101,22 @@ nothing.
 
 ### 3 · A deployment decides and records its hosts
 
-eh-os, and ehos-tools for `ehosctl`. Depends on step 2.
+eh-os, and ehos-tools for `ehosctl`. Depends on step 2, which gave the review the hosts added and
+removed (`Applications.diff/2`).
 
-- `Ehos.Deployments`' preview shows the hosts and what changed from the version in force; a change
-  needs `ehos.application.register` (it changes the authority digest), and a promotion that carries
-  one waits for whoever holds both (D-119). The audit event of the decision names the hosts.
-- `Deployments.Cluster.spec/2` and the `EhosDeployment` CRD carry `egress`, validated as the schema
-  validates it.
-- The console's deploy page and an application version's page list the hosts; the deploy page's
-  needs table (`deploy-needs`), which assumes a database, takes needs of other shapes.
-- `ehosctl`'s deploy preview prints the hosts: an issue or pull request in ehos-tools; a row in
+- `Ehos.Deployments`' preview, and its API, list the hosts the deployment names; a change needs
+  `ehos.application.register` (it changes the authority digest), and a promotion that carries one
+  waits for whoever holds both (D-119). The audit event of the decision names the hosts.
+- `Deployments.Cluster.spec/2` and the `EhosDeployment` CRD carry `egress`, each host with its port,
+  validated as `ehos.yaml/v5` validates it, the reserved names included, each host and port once.
+- The console's deploy page and the application's versions list the hosts, in the console and in
+  the versions API; the deploy page's needs table (`deploy-needs`), which assumes a database, takes
+  needs of other shapes.
+- `ehosctl`'s deploy preview and versions print the hosts: an issue in ehos-tools; a row in
   `docs/ehosctl.md` only if a route is added.
 - Done when a deployment that adds a host is refused without `ehos.application.register` and
-  recorded with it, and its `EhosDeployment` carries the hosts.
+  recorded with it, a promotion that adds one waits for an approver who holds it, and its
+  `EhosDeployment` carries the hosts.
 
 ### 4 · The operator gives an application its proxy
 

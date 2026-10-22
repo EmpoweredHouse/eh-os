@@ -79,6 +79,30 @@ defmodule EhosWeb.LandscapeControllerTest do
     assert json_response(conn, 200)["deployments"] == %{"ledger" => c.deployment.id}
   end
 
+  test "answers a domain that publishes and subscribes to nothing in the picture, and no quiet domain",
+       c do
+    quiet = environment_fixture()
+    default_binding_fixture(quiet, resource_fixture(serves: :non_production))
+    manifest = @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2("lending")
+
+    {:ok, deployment} =
+      Deployments.deploy(
+        Scope.for_person(c.administrator),
+        quiet,
+        @image,
+        Jason.encode!(manifest),
+        documents: [graph_fixture("lending")]
+      )
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: :active])
+
+    # #900: its box is in the picture; quiet_domains stays, empty, for ehosctl 0.23.0 and earlier.
+    assert %{
+             "landscape" => %{"nodes" => %{"domain" => [%{"application" => "lending"}]}},
+             "beside" => %{"quiet_domains" => []}
+           } = json_response(landscape(c.conn, c.administrator, quiet.name), 200)
+  end
+
   test "answers an empty picture where the caller may see applications, none deployed", c do
     empty = environment_fixture()
     conn = landscape(c.conn, c.administrator, empty.name)

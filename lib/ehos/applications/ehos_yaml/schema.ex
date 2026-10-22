@@ -16,8 +16,9 @@ defmodule Ehos.Applications.EhosYaml.Schema do
   # What failed inside a value is reported there; these report it again at every value around it.
   @enclosing [:properties, :items, :additionalProperties, :"$ref", :allOf]
 
+  # Built with each pattern's `$` ending the text, as JSON Schema means it (#893).
   @spec build!(map()) :: JSV.Root.t()
-  def build!(schema), do: JSV.build!(schema)
+  def build!(schema), do: schema |> Ehos.JsonSchema.ecma() |> JSV.build!()
 
   @spec validate(term(), JSV.Root.t(), map(), %{String.t() => String.t()}) ::
           {:ok, term()} | {:error, [error()]}

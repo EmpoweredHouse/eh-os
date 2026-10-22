@@ -1,7 +1,8 @@
 defmodule EhosWeb.LandscapeLive do
   @moduledoc """
   An environment's landscape (D-123, #799): its applications as one system, a box for each domain
-  that publishes or subscribes, and between the boxes each name a fact is published under, drawn
+  whose document an active deployment carried, empty where it publishes and subscribes to nothing
+  (#900), and between the boxes each name a fact is published under, drawn
   by eh_os_contract_graph's canvas from `Ehos.Landscape.of_environment/2`; beside it, what the
   picture leaves out, and each application named leads to its page. A box's domain, and a contract
   in it, opens on the page of the deployment it is drawn from (`EhosWeb.DeploymentGraphLive`,
@@ -45,8 +46,8 @@ defmodule EhosWeb.LandscapeLive do
           <p id="landscape-loading" class="text-sm text-fg-secondary">Joining the landscape…</p>
         <% @landscape.drawn == [] -> %>
           <p id="landscape-empty" class="text-sm text-fg-secondary">
-            Nothing here is drawn: no application you may see has an active deployment that
-            declares a fact it publishes or subscribes to.
+            Nothing here is drawn: no application you may see has an active deployment here that
+            sent its domain's graph document.
           </p>
         <% true -> %>
           <section id="landscape" class="space-y-2">
@@ -79,12 +80,6 @@ defmodule EhosWeb.LandscapeLive do
           <.link navigate={~p"/applications/#{unread.application}"}>{unread.application}</.link>
           sent graph documents of version {Enum.join(unread.versions, ", ")}, which this EHOS does
           not read; they are drawn once its pipeline deploys again to an EHOS that reads them.
-        </p>
-        <p :if={@landscape.quiet_domains != []} id="landscape-quiet">
-          Publishing and subscribing to nothing, so without a box:
-          <span :for={{quiet, index} <- Enum.with_index(@landscape.quiet_domains)}>
-            {if index > 0, do: ", "}{quiet.application} · {quiet.domain}
-          </span>
         </p>
       </section>
     </Layouts.app>

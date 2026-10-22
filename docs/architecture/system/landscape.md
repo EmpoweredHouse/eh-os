@@ -10,9 +10,9 @@
 
 A company's applications form one system only where one publishes a fact another subscribes to,
 and nobody sees that system whole from inside any one of them. The **landscape** is the picture of
-it for one environment: a box for each domain there that publishes or subscribes, and between the
-boxes, each name a fact is published under, with an arrow from every contract that publishes it
-and to every contract that subscribes to it.
+it for one environment: a box for each domain there, holding its contracts that publish or
+subscribe, and between the boxes, each name a fact is published under, with an arrow from every
+contract that publishes it and to every contract that subscribes to it.
 
 EHOS takes each domain's graph document with the application's deployment, joins them when
 someone reads the landscape, and keeps nothing joined
@@ -74,12 +74,14 @@ send them yet ([the plan](../../plans/inside-an-application.md)).
   as that application declares it, as coming from outside when its publisher is hidden; since EHOS
   keeps no name that does not begin with its publisher's name and a dot, the reader learns which
   application publishes it, as the subscribing application's own document already says.
-- **What it leaves out, said beside it.** A domain with nothing published or subscribed has no box,
-  and neither has an application with no `active` deployment there. Beside the picture, the console
-  names the applications the reader may see that have no `active` deployment there, those whose
-  `active` deployment sent no documents, those whose `active` deployment carries documents of a
-  version EHOS did not read when they were submitted, with the version, and the domains with nothing
-  published or subscribed, so none is mistaken for another.
+- **What it leaves out, said beside it.** A domain with nothing published or subscribed has a box
+  all the same, empty and saying how many contracts it has, so an application that sent its
+  domain's document is drawn and its domain can be opened from it
+  ([#900](https://github.com/EmpoweredHouse/eh-os/issues/900)). An application with no `active`
+  deployment there has no box. Beside the picture, the console names the applications the reader
+  may see that have no `active` deployment there, those whose `active` deployment sent no
+  documents, and those whose `active` deployment carries documents of a version EHOS did not read
+  when they were submitted, with the version, so none is mistaken for another.
 - **Going down into an application.** A deployment also carries its contracts' and process
   modules' graph documents, each named by its domain's, read, refused and kept as a domain's is,
   at most 512 documents and 32 MiB in all. From a box, the console opens the application's domain

@@ -983,6 +983,26 @@ defmodule Ehos.Applications.ManifestV2Test do
              } = Ehos.Applications.diff(old.authority, new.authority)
     end
 
+    test "the review lists the hosts by host and then port, as every record does" do
+      {:ok, none} = parse(v6(fixture()))
+
+      {:ok, two} =
+        parse(
+          v6(
+            reaching(fixture(), [
+              %{"host" => "a.example.org", "port" => 10_443},
+              %{"host" => "a.example.org"}
+            ])
+          )
+        )
+
+      assert Ehos.Applications.diff(none.authority, two.authority).egress_added ==
+               ["a.example.org:443", "a.example.org:10443"]
+
+      assert Ehos.Applications.diff(two.authority, none.authority).egress_removed ==
+               ["a.example.org:443", "a.example.org:10443"]
+    end
+
     test "a manifest without hosts keeps v5's digest of authority, and an empty list is none" do
       {:ok, v5} = parse(Map.put(fixture(), "schema", "ehos.manifest/v5"))
       {:ok, without} = parse(v6(fixture()))
