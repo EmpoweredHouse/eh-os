@@ -137,8 +137,8 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
                "status:200"
 
       # The client refuses the proxy's own certificate: Squid answered, nothing upstream did.
-      assert results["https://example.com/"] =~ "unknown_ca"
-      assert results["https://140.82.113.21/"] =~ "unknown_ca"
+      assert results["https://example.com/"] =~ "selfsigned_peer"
+      assert results["https://140.82.113.21/"] =~ "selfsigned_peer"
 
       log = proxy_log()
       assert log =~ ~r{TCP_DENIED/200 \d+ CONNECT example\.com:443 }
