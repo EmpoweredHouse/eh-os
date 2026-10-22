@@ -19,8 +19,8 @@ defmodule Ehos.Dev.ServerCheck do
        through the API among them (D-117),
        ledger still decides with the credentials issued before, and the governance plane is put
        back;
-    8. G-23 measured, not asserted: three pods in the environment try the governance pod
-       directly from their first instant, and how long they got through is recorded;
+    8. G-23 measured, not asserted: three pods in the environment try the ingress controller's
+       plain port directly from their first instant, and how long they got through is recorded;
     9. the server restarted: how long until the console, then ledger, answer again, and an entry
        recorded after it with a fresh credential;
    10. with `:upgrade_to`, EHOS upgraded to that release (`ehosctl upgrade`), ledger still serving
@@ -72,8 +72,12 @@ defmodule Ehos.Dev.ServerCheck do
     "Load key",
     "REMOTE HOST IDENTIFICATION HAS CHANGED"
   ]
-  # The governance container's HTTP port, which no pod in an environment may reach (G-23).
-  @governance_port 4000
+  # G-23's target: the ingress controller's plain entrypoint, whichever Traefik runs, which an
+  # environment's rules let no pod reach (they admit its TLS port alone) and which no rule of its
+  # own closes. The governance plane's ports were the target until it admitted Traefik alone
+  # (eh-os#778), which refused every probe from the first attempt and measured nothing.
+  @probe_selector "app.kubernetes.io/name=traefik"
+  @probe_port 8000
 
   @default_name "check"
   # D-126: a run names its cloud, one `ehosctl server up` takes; the workflow offers oci alone (D-85).
@@ -496,7 +500,7 @@ defmodule Ehos.Dev.ServerCheck do
 
       case {checked, restored} do
         {{:ok, detail}, :ok} ->
-          {:ok, detail, Map.put(ctx, :governance_selector, selector)}
+          {:ok, detail, ctx}
 
         {{:ok, _detail}, {:error, back}} ->
           {:error, "EHOS did not come back: " <> back}
@@ -601,19 +605,18 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   # G-23: kube-router programs a new pod's rules a moment after the pod starts. Each of three pods
-  # tries the governance pod directly from its first instant, forty times, 50 ms apart. An attempt
-  # gets a second, so a node slow to start bash is not read as a refusal; a dropped connection
-  # takes that second, so a probe lasts under a minute.
-  # The governance pod is found by the selector the step before read from its Deployment.
+  # tries the ingress controller's plain port directly from its first instant, forty times, 50 ms
+  # apart. An attempt gets a second, so a node slow to start bash is not read as a refusal; a
+  # dropped connection takes that second, so a probe lasts under a minute.
   defp g23(ctx) do
     with {:ok, address} <-
            kubectl_value(ctx, [
-             "-n",
-             @system_namespace,
              "get",
              "pod",
+             "--all-namespaces",
+             "--field-selector=status.phase=Running",
              "-l",
-             ctx.governance_selector,
+             @probe_selector,
              "-o",
              "jsonpath={.items[0].status.podIP}"
            ]),
@@ -642,7 +645,7 @@ defmodule Ehos.Dev.ServerCheck do
         {:ok, ip}
 
       {:error, _einval} ->
-        {:error, "The governance pod's address is not one: #{inspect(address)}"}
+        {:error, "The ingress controller's pod address is not one: #{inspect(address)}"}
     end
   end
 
@@ -662,7 +665,7 @@ defmodule Ehos.Dev.ServerCheck do
     start=$(date +%s%N)
     for i in $(seq 1 40); do
       at=$(( ($(date +%s%N) - start) / 1000000 ))
-      if timeout 1 bash -c '< /dev/tcp/#{address}/#{@governance_port}' 2>/dev/null; then
+      if timeout 1 bash -c '< /dev/tcp/#{address}/#{@probe_port}' 2>/dev/null; then
         echo "$at reached"
       else
         echo "$at refused"
@@ -737,7 +740,7 @@ defmodule Ehos.Dev.ServerCheck do
 
   @doc """
   Reads a G-23 probe's log, one `<ms> reached|refused` line per attempt, and says until when the
-  attempts reached the governance pod and from when every one was refused. A probe whose last
+  attempts reached their target and from when every one was refused. A probe whose last
   attempt still reached it found the rules not holding at all, which fails.
 
       iex> Ehos.Dev.ServerCheck.g23_window("1 reached\\n52 reached\\n104 refused\\n156 refused\\n")
@@ -773,7 +776,7 @@ defmodule Ehos.Dev.ServerCheck do
     case Enum.find(attempts, fn {ms, outcome} -> ms > until and outcome == "refused" end) do
       nil ->
         {:error,
-         "Every attempt until the last, at #{until} ms, reached the governance pod: the " <>
+         "Every attempt until the last, at #{until} ms, reached the ingress controller's plain port: the " <>
            "environment's network rules did not hold"}
 
       {from, _refused} ->

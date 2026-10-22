@@ -33,7 +33,10 @@ the application's, from the credential alone, so it keeps deciding while EHOS is
 credentials expire. The last two hold below EHOS: the secret store refuses the governance plane any
 value it asks to read, and an admission policy refuses the operator what it is not meant to create,
 whatever the operator asks. Beside them, network rules deny traffic in each environment by default,
-though a new pod is open for a moment before they reach it ([G-23](../../ADR.md#g-23)).
+though a new pod is open for a moment before they reach it ([G-23](../../ADR.md#g-23)); and they
+hold the console's listeners to EHOS's ingress controller alone, whose header naming each client
+is what the console's limit per client counts by
+([the network](../operation/operator-and-cluster-objects.md#the-network)).
 
 Which application's secrets a deployment receives is decided by EHOS, by the governance plane that
 writes the request and the operator that resolves it, not by the secret store, whose policies

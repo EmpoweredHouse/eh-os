@@ -547,7 +547,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
           "cert-manager.io/cluster-issuer" => "ehos-local-ca",
           "traefik.ingress.kubernetes.io/router.entrypoints" => "websecure",
           "traefik.ingress.kubernetes.io/router.middlewares" =>
-            "ehos-system-ehos-application-hsts@kubernetescrd",
+            "ehos-ingress-ehos-application-hsts@kubernetescrd",
           "traefik.ingress.kubernetes.io/router.tls" => "true"
         }
       },

@@ -119,6 +119,42 @@ defmodule Ehos.Cluster.AddressesAccessTest do
              {:denied, @writers}
   end
 
+  # Traefik reports where each Ingress it serves is reachable: the addresses in ehos-addresses, and
+  # the console's in ehos-ingress where TLS ends in front of it (#846). It updates the status
+  # whole, as its role allows, never patches it.
+  test "Traefik writes its Ingresses' status in either, and nothing else of them", %{tmp_dir: dir} do
+    traefik = "system:serviceaccount:#{@ingress}:traefik"
+    name = "cluster-test-status-#{System.unique_integer([:positive])}"
+
+    for namespace <- [@addresses, @ingress] do
+      kubectl!([
+        "-n",
+        namespace,
+        "create",
+        "-f",
+        write!(put_in(ingress(), ["metadata", "name"], name), dir)
+      ])
+
+      on_exit(fn -> kubectl(["-n", namespace, "delete", "ingress", name, "--wait=false"]) end)
+
+      made = kubectl!(["-n", namespace, "get", "ingress", name, "-o", "json"]) |> Jason.decode!()
+
+      reported =
+        put_in(made, ["status"], %{"loadBalancer" => %{"ingress" => [%{"ip" => "192.0.2.1"}]}})
+
+      replace = ["-n", namespace, "replace", "--dry-run=server", "-f"]
+
+      assert as(traefik, replace ++ [write!(reported, dir), "--subresource=status"]) == :allowed,
+             "Traefik could not write an Ingress's status in #{namespace}"
+
+      relabelled = put_in(made, ["metadata", "labels"], %{"cluster-test" => "x"})
+      result = as(traefik, replace ++ [write!(relabelled, dir)])
+
+      assert result == {:denied, @writers} or match?({:forbidden, _}, result),
+             "Traefik changed an Ingress in #{namespace}: #{inspect(result)}"
+    end
+  end
+
   test "cert-manager issues an address's certificate there, for the environment its label names",
        %{
          tmp_dir: dir

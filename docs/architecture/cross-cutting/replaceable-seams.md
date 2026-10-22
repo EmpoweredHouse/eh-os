@@ -51,6 +51,9 @@ second implementation, and there is none yet.
   an installation can be made in three clouds, all running k3s, and only one of them has made a real
   server ([installation and upgrade](../platform/installation-and-upgrade.md)).
 - **Some of the installation assumes one implementation**: the page shown while EHOS is down is
-  Traefik's, and the databases' and OpenBao's certificates need cert-manager.
+  Traefik's, the console's route is Traefik's own and only EHOS's Traefik may reach the console
+  ([`console-route.yaml`](../../../deploy/charts/ehos/templates/console-route.yaml),
+  [`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml)), and the databases' and OpenBao's
+  certificates need cert-manager.
 
 Part of [Across the areas](../cross-cutting.md).

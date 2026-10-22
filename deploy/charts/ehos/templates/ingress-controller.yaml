@@ -1,0 +1,100 @@
+{{- /*
+D-117 (#846): where the ingress controller, Traefik in ehos-ingress, may connect, and who may reach
+the governance plane. Traefik answers the internet, so whoever runs code in it must not be able to
+open a connection to EHOS's database, OpenBao, the log store or anything else in ehos-system but
+the console's two listeners. Its rule names DNS, the API server it watches its two namespaces
+through, the environments' pods, whose own rules admit it only to their public entries' ports
+(Ehos.Operator.Workload.network_policy/2), and the governance plane's plain and TLS ports.
+
+The other side, #778: the governance plane believes the PROXY protocol header that opens each
+connection to its TLS port, by which it holds each client to its share, so only the ingress
+controller may connect to it there, and to the plain listener that redirects. The rule names
+EHOS's Traefik in ehos-ingress, never environments.ingressController.namespace, which may still
+be kube-system: there it would admit any pod carrying Traefik's labels, k3s's own among them,
+while EHOS's Traefik, the only one that serves the console's route, was refused. Its health port
+is the kubelet's, whose probes come from the node, which NetworkPolicy does not filter on k3s; so
+the node itself, and a pod on its network, also reach the TLS port, as only an administrator may
+make one. With neither `governance.ingress.enabled` nor a TLS listener the console is reached
+some other way, which the chart cannot name, and no rule admits or refuses it; a TLS listener,
+whose PROXY header it believes, always has the rule.
+
+kube-router evaluates after a Service's translation, so both rules name pods and their own ports,
+never a Service's.
+*/ -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $controller := include "ehos.ingressNamespace" . -}}
+{{- $environments := .Values.environments | default dict -}}
+{{- $dns := required "environments.dns is required" $environments.dns -}}
+{{- $ingressController := required "environments.ingressController is required" $environments.ingressController -}}
+{{- $governance := include "ehos.selectorLabels" (dict "context" . "component" "governance") -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "ingress-controller-egress") }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ingress-controller
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $ingressController.podLabels | nindent 6 }}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $dns.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $dns.podLabels | nindent 14 }}
+      ports:
+        {{- toYaml $dns.ports | nindent 8 }}
+    {{- include "ehos.apiServerEgress" . | nindent 4 }}
+    # Every environment's pods, on any port: each workload's own rule admits Traefik only to the
+    # ports of its public entries.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: ehos-operator
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $namespace }}
+          podSelector:
+            matchLabels:
+              {{- $governance | nindent 14 }}
+      ports:
+        - port: 4000
+          protocol: TCP
+        - port: 4443
+          protocol: TCP
+{{- if or .Values.governance.ingress.enabled (.Values.governance.ingress.tls | default dict).secretName }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "governance-ingress") }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  podSelector:
+    matchLabels:
+      {{- $governance | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $controller }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $ingressController.podLabels | nindent 14 }}
+      ports:
+        - port: 4000
+          protocol: TCP
+        - port: 4443
+          protocol: TCP
+{{- end }}
