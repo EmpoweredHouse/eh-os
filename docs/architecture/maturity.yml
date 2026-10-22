@@ -163,7 +163,7 @@ concepts:
     interim: true
     records: [D-16, D-20, D-105, D-132]
     stages: [5]
-    pulls: [527]
+    pulls: [527, 873]
     gaps: [G-10, G-16]
   landscape:
     area: system
@@ -259,7 +259,7 @@ concepts:
     interim: true
     records: [D-105, D-108, D-119, D-128, D-129, D-132]
     stages: [8]
-    pulls: [517, 520, 527]
+    pulls: [517, 520, 527, 873]
     gaps: [G-16, G-17]
   deployment-identity:
     area: operation
