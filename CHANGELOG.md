@@ -9,6 +9,12 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- The page of a deployment's domain says how to go down: click a contract, then Open this contract,
+  then a unit for its lifecycle, and is titled by the domain and its application; the contracts
+  the deployment did not carry are named as not drawn (#890).
+
 ### Added
 
 - The chart makes `ehos-egress`, the namespace where each application that names a host outside the

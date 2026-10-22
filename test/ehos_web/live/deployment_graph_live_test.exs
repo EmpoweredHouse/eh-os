@@ -111,7 +111,8 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
       {:ok, view, _html} = graph(c.conn, c.administrator, "ledger", c.ledger)
 
       assert has_element?(view, "#graph-explorer-Ledger\\.Domain")
-      assert render(view) =~ "ledger · ledger"
+      assert render(view) =~ "The domain ledger of ledger"
+      assert has_element?(view, "#graph-how")
       refute has_element?(view, "#graph-later-active")
       refute has_element?(view, "[style]")
 
@@ -207,6 +208,7 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
       {:ok, view, _html} = graph(c.conn, c.administrator, "ledger", bare)
 
       assert has_element?(view, "#graph-none")
+      refute has_element?(view, "#graph-how")
     end
 
     test "is linked from the deployment in force on the application's page", c do
