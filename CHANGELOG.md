@@ -19,6 +19,16 @@ GitHub (`docs/releases.md`).
   the promotions of every application it breaks. The promotion's review says what the check
   could not settle, such as an application whose deployments sent no graph documents.
 
+### Changed
+
+- An ephemeral environment of no application, which only the release command makes, can now be
+  taken down once something is deployed there (D-133, #827). Whoever holds
+  `ehos.environment.manage` on the whole platform removes it, through the console, the API or
+  `ehosctl env remove`, and the removal withdraws every application's deployments there, each
+  recorded. One the release command makes now expires after the installation's default, or after
+  the hours given as its third argument, and that person extends it with `ehosctl env extend`.
+  Those made before keep no expiry.
+
 ## [0.17.0] - 2026-10-22
 
 ### Changed

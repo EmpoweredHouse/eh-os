@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-8.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)
+**Records:** [D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-133](../../adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md)
 
 <!-- /generated -->
 
@@ -24,6 +24,10 @@ is what a [promotion](promotion.md) takes to production.
   for, never more than a maximum at once. It may be extended as often as wanted, each time to an
   expiry within that maximum from then. EHOS's own pass takes down each one that expired, under no
   person; an extension made meanwhile wins.
+- **One of no application** is made only by the release command, for an installer, and any
+  application may be deployed there. It expires too, and whoever holds `ehos.environment.manage`
+  on the whole platform extends it or removes it; removing it takes it down whole, withdrawing
+  every application's deployments there ([D-133](../../adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md)).
 - **They are counted.** An application may have only a few at once, and the installation a few more;
   the installation sets both numbers.
 - **A pipeline names the ones it makes after its application** ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)), so a name being taken tells

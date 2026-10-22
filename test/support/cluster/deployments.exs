@@ -18,6 +18,8 @@
 #   that the database the manifest asks for cannot be bound (FM-28). Prints the refusal, the audit
 #   record's event for it, and how many deployments the environment has.
 # - `"states"`, with `ids`: each deployment's state and failure, by id.
+# - `"remove"`, with `environment`: removes it as the release command does, taking it down whole
+#   (D-133), when it is there. Prints whether it was.
 
 alias Ehos.Accounts.Scope
 alias Ehos.Audit.Event
@@ -67,6 +69,18 @@ end
         |> Map.new(&{&1.id, listed.(&1)})
         |> Jason.encode!()
 
+      "remove" ->
+        case Environments.get_environment_by_name(given.environment) do
+          nil ->
+            Jason.encode!(%{removed: false})
+
+          there ->
+            case Environments.remove(Scope.release(), there, nil) do
+              {:ok, _removed} -> Jason.encode!(%{removed: true})
+              refused -> raise "#{given.environment} was not removed: #{inspect(refused)}"
+            end
+        end
+
       "unbound" ->
         import Ecto.Query, only: [from: 2]
 
@@ -82,7 +96,7 @@ end
               created
 
             existing ->
-              existing
+              kept.(existing)
           end
 
         if Resources.bindings(there) != [],

@@ -217,13 +217,19 @@ defmodule Ehos.Release do
   The console does the same on `/environments`; this is for an installer before anyone can sign
   in. It runs where the server does, in the governance pod, since it writes to the cluster as the
   server's service account (D-55, D-58).
+
+  An ephemeral environment made here belongs to no application, and expires (D-133): after the
+  installation's default, or after `hours`, within its maximum. Whoever holds
+  `ehos.environment.manage` extends it and removes it, which takes it down whole.
+
+      $ bin/ehos eval 'Ehos.Release.create_environment("uat", "ephemeral", 48)'
   """
-  @spec create_environment(String.t(), String.t()) :: :ok
-  def create_environment(name, type) do
+  @spec create_environment(String.t(), String.t(), pos_integer() | nil) :: :ok
+  def create_environment(name, type, hours \\ nil) do
     :ok = load_app()
 
     {:ok, :ok, _} =
-      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_environment(name, type) end)
+      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_environment(name, type, hours) end)
 
     :ok
   end
@@ -284,9 +290,21 @@ defmodule Ehos.Release do
 
   @doc false
   # Creates the environment and prints it; raises with the reasons when it is refused.
-  @spec print_environment(String.t(), String.t()) :: :ok
-  def print_environment(name, type) do
-    case Environments.create(Scope.release(), %{name: name, type: type}) do
+  @spec print_environment(String.t(), String.t(), pos_integer() | nil) :: :ok
+  def print_environment(name, type, hours \\ nil) do
+    attrs = %{
+      name: name,
+      type: type,
+      expires_in: seconds(hours)
+    }
+
+    case Environments.create(Scope.release(), attrs) do
+      {:ok, %{expires_at: %DateTime{} = expires_at} = environment} ->
+        IO.puts(
+          "Created the #{environment.type} environment #{environment.name}, " <>
+            "expiring at #{DateTime.to_iso8601(expires_at)}."
+        )
+
       {:ok, environment} ->
         IO.puts("Created the #{environment.type} environment #{environment.name}.")
 
@@ -310,6 +328,10 @@ defmodule Ehos.Release do
         raise ArgumentError, "cannot create environment #{inspect(name)}: #{reason}"
     end
   end
+
+  defp seconds(nil), do: nil
+  defp seconds(hours) when is_integer(hours) and hours > 0, do: hours * 3600
+  defp seconds(_hours), do: :invalid
 
   # The console's public address, built as Phoenix builds the endpoint's own URL: `url` settings
   # first, then the HTTP listener's port when `url` names none (dev and test). The endpoint may not

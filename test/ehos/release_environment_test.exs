@@ -22,6 +22,31 @@ defmodule Ehos.ReleaseEnvironmentTest do
     assert Environments.get_environment_by_name("production").type == :production
   end
 
+  @tag evidence: "D-133"
+  test "an ephemeral environment it makes expires, after the hours it is given" do
+    output = capture_io(fn -> Release.print_environment("uat", "ephemeral", 48) end)
+
+    uat = Environments.get_environment_by_name("uat")
+    assert %{type: :ephemeral, application_id: nil, expires_at: %DateTime{} = expires_at} = uat
+    assert_in_delta DateTime.diff(expires_at, DateTime.utc_now()), 48 * 3600, 5
+
+    assert output =~
+             "Created the ephemeral environment uat, expiring at #{DateTime.to_iso8601(expires_at)}."
+
+    assert_raise ArgumentError, ~r/cannot create environment "eu": not_ephemeral/, fn ->
+      Release.print_environment("eu", "production", 48)
+    end
+
+    # A changeset's own errors come first, and hours are whole and positive.
+    assert_raise ArgumentError, ~r/cannot create environment "qa".*type/, fn ->
+      Release.print_environment("qa", "ephemral", 48)
+    end
+
+    assert_raise ArgumentError, ~r/cannot create environment "qa": invalid_expiry/, fn ->
+      Release.print_environment("qa", "ephemeral", "48")
+    end
+  end
+
   test "an environment that is refused raises with the reasons" do
     assert_raise ArgumentError, ~r/cannot create environment "Prod".*name/, fn ->
       Release.print_environment("Prod", "production")

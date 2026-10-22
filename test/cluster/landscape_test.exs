@@ -24,10 +24,10 @@ defmodule Ehos.Cluster.LandscapeTest do
   # eh-os-contract's `ledger` fixture with its names replaced, so each is a whole domain as a
   # pipeline writes it. The setup does each step in order and keeps what each reader was shown,
   # since 3 to 5 change what the environment holds; each test then asserts what it names. New
-  # people every run; the environment `landscape` and the applications `orders` and `dispatch` are
-  # kept and deployed again, as deployment_status_test.exs keeps `moves`: an environment of no
-  # application cannot be removed once something is deployed there, and a new one each run would
-  # gather applications on the `trial` database until it runs out of memory.
+  # people and a new environment, `landscape-<run>`, every run; the applications `orders` and
+  # `dispatch` are kept and registered again. The environment is removed when the run is done,
+  # which takes it down whole (D-133), so its copies stop holding the `trial` database's
+  # connections; one a dead run left expires.
   #
   # What it needs, as test/cluster/ehosctl_test.exs does (Ehos.Ehosctl): EHOSCTL_RELEASE_TOKEN or
   # EHOSCTL_TEST_BINARY, ehos.localhost resolving to 127.0.0.1, and the pull credential
@@ -75,10 +75,11 @@ defmodule Ehos.Cluster.LandscapeTest do
     suffix =
       (System.system_time(:second) - 1_790_000_000) |> Integer.to_string(36) |> String.downcase()
 
-    # The same each run (see above): each run's deployments supersede the last run's.
+    # The applications the same each run, the environment its own (see above).
     publisher = "orders"
     subscriber = "dispatch"
-    environment = "landscape"
+    environment = "landscape-#{suffix}"
+    on_exit(fn -> remove_environment(environment) end)
     wire = "#{publisher}.month.booked.v1"
 
     files = fn name, bytes ->

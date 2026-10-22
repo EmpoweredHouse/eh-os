@@ -387,6 +387,20 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
+  Removes the ephemeral environment `name`, of no application, as the release command does, which
+  takes it down whole: every deployment there withdrawn and its data dropped (D-133). A test that
+  made one removes it when it is done, so its copies stop holding the `trial` database's
+  connections; one a dead run left expires. Nothing when it is not there.
+  """
+  @spec remove_environment(String.t()) :: map()
+  def remove_environment(name) do
+    governance_eval!("test/support/cluster/deployments.exs", "DEPLOYMENTS",
+      action: "remove",
+      environment: name
+    )
+  end
+
+  @doc """
   Waits until `deployment` is in `state`, looking every five seconds, since each look is a release
   command in the governance pod; fails the test past `bound` seconds.
   """

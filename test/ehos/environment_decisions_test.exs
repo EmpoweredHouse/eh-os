@@ -295,9 +295,11 @@ defmodule Ehos.EnvironmentDecisionsTest do
       assert Environments.get_environment_by_name("review-8").id == again.id
     end
 
-    test "is refused while a role binding names it", %{operator: operator} do
-      environment = environment_fixture()
-      version = submit_manifest!(admin().person)
+    # D-133: an ephemeral environment is taken down whole, so these are refused in production.
+    test "is refused while a role binding names it" do
+      environment = environment_fixture(%{type: "production"})
+      remover = admin()
+      version = submit_manifest!(remover.person)
 
       bind_role(
         person_fixture(),
@@ -305,29 +307,29 @@ defmodule Ehos.EnvironmentDecisionsTest do
         {:application, version.application_id, environment.id}
       )
 
-      assert {:error, :in_use} = Environments.remove(operator, environment, environment.name)
+      assert {:error, :in_use} = Environments.remove(remover, environment, environment.name)
       assert Environments.get_environment(environment.id)
 
       assert [%{outcome: :refused, reason: "in_use", details: %{"named_by" => ["role_bindings"]}}] =
                events("environment.remove")
     end
 
-    test "is refused while a version is in force there", %{operator: operator} do
-      environment = environment_fixture()
+    test "is refused while a version is in force there" do
+      environment = environment_fixture(%{type: "production"})
       admin = admin()
       {:ok, _in_force} = Applications.activate(admin, submit_manifest!(admin.person), environment)
 
-      assert {:error, :in_use} = Environments.remove(operator, environment, environment.name)
+      assert {:error, :in_use} = Environments.remove(admin, environment, environment.name)
 
       assert [%{details: %{"named_by" => ["versions_in_force"]}}] = events("environment.remove")
     end
 
     @tag evidence: "D-54"
-    test "is refused while a resource binding names it", %{operator: operator} do
-      environment = environment_fixture()
-      default_binding_fixture(environment, resource_fixture(serves: :non_production))
+    test "is refused while a resource binding names it" do
+      environment = environment_fixture(%{type: "production"})
+      default_binding_fixture(environment, resource_fixture(serves: :production))
 
-      assert {:error, :in_use} = Environments.remove(operator, environment, environment.name)
+      assert {:error, :in_use} = Environments.remove(admin(), environment, environment.name)
 
       assert [%{details: %{"named_by" => ["resource_bindings"]}}] = events("environment.remove")
     end

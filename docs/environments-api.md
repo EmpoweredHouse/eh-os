@@ -24,7 +24,7 @@ An environment and a resource are named by their name; a binding by its `id`.
 | Reading environments, an environment's bindings, and resources | One of the platform capabilities ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)): `ehos.application.register`, `ehos.application.deploy`, `ehos.release.approve`, `ehos.environment.manage`, `ehos.environment.remove_production`, `ehos.resource.manage`, held anywhere |
 | Creating a production environment | `ehos.environment.manage`, at the whole platform |
 | Removing a production environment | `ehos.environment.remove_production`, at the whole platform, which only `ehos.administrator` holds ([D-100](adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)) |
-| Creating, extending and removing an ephemeral environment | `ehos.application.deploy` on the application it belongs to ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)); one made before D-98, which belongs to none, is removed with `ehos.environment.manage` |
+| Creating, extending and removing an ephemeral environment | `ehos.application.deploy` on the application it belongs to ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)); one of no application, which only the release command makes, is extended and removed with `ehos.environment.manage` at the whole platform, and its removal withdraws every application's deployments there ([D-133](adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md)) |
 | Creating, changing and removing a template, and naming its resources | `ehos.environment.manage`, at the whole platform |
 | Binding, unbinding, classifying | `ehos.resource.manage`, at the whole platform |
 
@@ -52,7 +52,7 @@ names exist, and the record keeps what they gave.
 An environment is `{"name", "type", "application", "template", "expires_at", "quota", "limits",
 "seed_profile"}`:
 all but the first two are null for a production environment, and `expires_at` is when an ephemeral
-one is removed unless it is extended. `seed_profile` is the seed profile its template named when it
+one is removed unless it is extended, null for one of no application made before EHOS 0.18 that nobody has extended since (D-133). `seed_profile` is the seed profile its template named when it
 was made, which its application's seed is run with (D-98), null when it named none; one made
 before EHOS 0.9 took its template's profile when EHOS was upgraded. `quota` and `limits` are the `ResourceQuota` and `LimitRange`
 its namespace got when it was made: its template's over the installation's (D-98); null for an
@@ -125,7 +125,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | --- | --- | --- |
 | 403 | `forbidden` | The capability the table above names is not held |
 | 404 | `not_found`, `no_application`, `no_template` | No environment, resource, application, template or binding of that name or id; `no_template` also when none is named and the installation has no default |
-| 409 | `in_use` | Removing an environment something still names: deployments, role bindings, versions, resource bindings |
+| 409 | `in_use` | Removing a production environment something still names: deployments, role bindings, versions, resource bindings; an ephemeral one is taken down whole instead |
 | 409 | `too_many_for_application`, `too_many_ephemeral` | The application, or the installation, has as many ephemeral environments as the installation allows |
 | 409 | `template_above_ceiling` | The template's quota or limits are more than the installation's ceiling now allows (the chart lowered it after the template was set); the decision's record names the template and why. Change the template first |
 | 409 | `being_removed` | An environment of that name is still being removed from the cluster; try again shortly |
@@ -135,6 +135,6 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `invalid` | A field: an environment's name or type, with `fields`; a missing `resource`; a class that is neither |
 | 422 | `application_required` | An ephemeral environment asked for without the application it belongs to |
 | 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |
-| 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending an environment that does not expire |
+| 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending a production environment |
 | 422 | `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved` | D-57's line, or a schema's name PostgreSQL would cut or reserves ([D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |
 | 502 | `cluster_refused` | The cluster refused the environment's object or could not be reached; nothing changed |

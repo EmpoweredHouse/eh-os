@@ -7,6 +7,8 @@ consulted: []
 
 # D-98 · An ephemeral environment belongs to one application, is made from a template by whoever may deploy it, seeds itself, and is removed by the governance plane when it expires
 
+*Amended by [D-133](0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md) (accepted, 22 October 2026):* an ephemeral environment of no application, which only the release command makes, is taken down whole by whoever holds `ehos.environment.manage` on the whole platform, and expires like any other.
+
 ## Context and problem statement
 
 Stage 8 lets a developer try a change without touching production. EHOS already has the word for
