@@ -27,7 +27,8 @@ through a proxy of its own that admits the names it named and no other
   several nodes gives no single address.
 
 The governance plane reaches the internet through a proxy of its own too, which admits the hosts it
-needs by the name in the request, and the mail relay's port and DNS directly
+is given by the name in the request; its own network rule leaves the mail relay's port, DNS and
+what the installation adds open beside it
 ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
 [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)). That proxy
 is to check the name in the TLS handshake as well, which an application's will from the start

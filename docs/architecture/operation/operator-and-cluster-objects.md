@@ -70,8 +70,10 @@ environment a pod belongs to.
 ![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and DNS directly, a workload is to reach out only through a proxy of its own, decided and not built, and nothing limits the operator; numbered connectors for what crosses](../img/network.svg)
 
 - **Denied by default.** In each environment a workload reaches its own namespace, DNS, the ingress
-  controller, the log collector and its own database instance, and nothing else. A call to anything
-  outside the installation is refused ([G-1](../../ADR.md#g-1)).
+  controller, the log collector and the database instance it is bound to, which other applications
+  may be bound to too. A call to an address outside the installation is refused, but for the
+  cluster's DNS, which answers by asking outside, and a new pod's first moment, below
+  ([G-1](../../ADR.md#g-1)).
 - **A host outside, by name.** An application names in `ehos.yaml` the hosts outside the
   installation it must reach, as authority, and is to reach them through a proxy of its own in
   `ehos-egress`, a namespace the chart is to make; decided, not built
@@ -81,10 +83,12 @@ environment a pod belongs to.
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
 - **The operator has no network rule of its own.** Nothing limits what it reaches out to
-  ([#128](https://github.com/EmpoweredHouse/eh-os/issues/128)).
+  ([#910](https://github.com/EmpoweredHouse/eh-os/issues/910)).
 - **The governance plane and the ingress controller have rules of their own.** The governance
-  plane reaches out only to what it names
-  ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+  plane reaches out to what it names, the internet through its proxy, with the mail relay's port,
+  DNS and what the installation adds left open
+  ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
+  [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
   Of the cluster's pods, it admits EHOS's ingress controller alone, and only to the console's two
   listeners; the node, and a pod on its network, which only the installation administrator may
   make, still reach them. The ingress controller reaches DNS, the cluster's API, the environments'
