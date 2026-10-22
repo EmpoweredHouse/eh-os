@@ -38,7 +38,7 @@ defmodule Ehos.Landscape.DocumentTest do
 
   describe "a document EHOS keeps" do
     test "eh-os-contract's fixture domains are kept whole, named by EHOS's own digest" do
-      for name <- ~w(ledger taxvision rehmed) do
+      for name <- ~w(ledger billing lending) do
         assert {:ok, kept} = Document.read(name, fixture(name))
         assert kept.document == decoded(name)
         assert kept.domain == name
@@ -83,17 +83,17 @@ defmodule Ehos.Landscape.DocumentTest do
     end
 
     test "a node with a value outside an enum goes, and the relations to it with it" do
-      taxvision = decoded("taxvision")
-      accountable = MapSet.new(taxvision["relations"]["accountable_for"], & &1["from"])
-      actor = Enum.find(taxvision["nodes"]["actor"], &MapSet.member?(accountable, &1["id"]))
+      billing = decoded("billing")
+      accountable = MapSet.new(billing["relations"]["accountable_for"], & &1["from"])
+      actor = Enum.find(billing["nodes"]["actor"], &MapSet.member?(accountable, &1["id"]))
       assert actor
 
       unknown =
-        update_in(taxvision, ["nodes", "actor"], fn actors ->
+        update_in(billing, ["nodes", "actor"], fn actors ->
           Enum.map(actors, &if(&1 == actor, do: Map.put(&1, "actor_kind", "mythical"), else: &1))
         end)
 
-      assert {:ok, kept} = read("taxvision", unknown)
+      assert {:ok, kept} = read("billing", unknown)
       refute actor["id"] in Enum.map(kept.document["nodes"]["actor"], & &1["id"])
 
       for {_type, list} <- kept.document["relations"], relation <- list do
@@ -102,77 +102,79 @@ defmodule Ehos.Landscape.DocumentTest do
     end
 
     test "a field holding a value the copy does not know drops the node it is in" do
-      rehmed = decoded("rehmed")
-      [entity] = rehmed["nodes"]["entity"]
+      lending = decoded("lending")
+      [entity] = lending["nodes"]["entity"]
 
       unknown =
-        put_in(rehmed, ["nodes", "entity"], [
+        put_in(lending, ["nodes", "entity"], [
           update_in(entity, ["fields", Access.at(0)], &Map.put(&1, "kept", "somewhere_new"))
         ])
 
-      assert {:ok, kept} = read("rehmed", unknown)
+      assert {:ok, kept} = read("lending", unknown)
       assert kept.document["nodes"]["entity"] == []
-      assert names_only_kept_nodes?(kept.document, rehmed)
+      assert names_only_kept_nodes?(kept.document, lending)
     end
 
     test "a field's type of a shape the copy does not know drops its node, not the document" do
-      rehmed = decoded("rehmed")
-      [money | rest] = rehmed["nodes"]["value"]
+      lending = decoded("lending")
+      [money | rest] = lending["nodes"]["value"]
 
       shaped =
-        put_in(rehmed, ["nodes", "value"], [Map.put(money, "type", %{"map" => "string"}) | rest])
+        put_in(lending, ["nodes", "value"], [Map.put(money, "type", %{"map" => "string"}) | rest])
 
-      assert {:ok, kept} = read("rehmed", shaped)
+      assert {:ok, kept} = read("lending", shaped)
       refute money["id"] in node_ids(kept.document)
-      assert names_only_kept_nodes?(kept.document, rehmed)
+      assert names_only_kept_nodes?(kept.document, lending)
     end
 
     test "a subdomain dropped takes what names it, and what names that, and nothing else" do
-      rehmed = decoded("rehmed")
-      [core | rest] = rehmed["nodes"]["subdomain"]
-      unknown = put_in(rehmed, ["nodes", "subdomain"], [Map.put(core, "type", "mythical") | rest])
+      lending = decoded("lending")
+      [core | rest] = lending["nodes"]["subdomain"]
 
-      assert {:ok, kept} = read("rehmed", unknown)
+      unknown =
+        put_in(lending, ["nodes", "subdomain"], [Map.put(core, "type", "mythical") | rest])
+
+      assert {:ok, kept} = read("lending", unknown)
       refute core["id"] in node_ids(kept.document)
 
       refute Enum.any?(kept.document["nodes"]["context"], &(&1["subdomain"] == core["id"]))
       assert length(kept.document["nodes"]["subdomain"]) == length(rest)
-      assert names_only_kept_nodes?(kept.document, rehmed)
+      assert names_only_kept_nodes?(kept.document, lending)
     end
   end
 
   describe "a refusal says why" do
     test "a value of the wrong type deep inside a node is refused with its place" do
-      rehmed = decoded("rehmed")
-      [entity] = rehmed["nodes"]["entity"]
+      lending = decoded("lending")
+      [entity] = lending["nodes"]["entity"]
 
       wrong =
-        put_in(rehmed, ["nodes", "entity"], [
+        put_in(lending, ["nodes", "entity"], [
           put_in(entity, ["fields", Access.at(0), "name"], 7)
         ])
 
-      assert {:error, [_ | _] = reasons} = read("rehmed", wrong)
+      assert {:error, [_ | _] = reasons} = read("lending", wrong)
       assert Enum.any?(reasons, &(&1 =~ "/nodes/entity/0/fields/0/name"))
     end
 
     test "two nodes of one id" do
-      taxvision = decoded("taxvision")
-      [publication] = taxvision["nodes"]["publication"]
-      twice = put_in(taxvision, ["nodes", "publication"], [publication, publication])
+      billing = decoded("billing")
+      [publication] = billing["nodes"]["publication"]
+      twice = put_in(billing, ["nodes", "publication"], [publication, publication])
 
-      assert {:error, [reason]} = read("taxvision", twice)
+      assert {:error, [reason]} = read("billing", twice)
       assert reason =~ "two nodes have the id"
     end
 
     test "a publishes relation to no publication of the document" do
-      taxvision = decoded("taxvision")
+      billing = decoded("billing")
 
       dangling =
-        update_in(taxvision, ["relations", "publishes"], fn [relation] ->
-          [Map.put(relation, "to", "taxvision.anything")]
+        update_in(billing, ["relations", "publishes"], fn [relation] ->
+          [Map.put(relation, "to", "billing.anything")]
         end)
 
-      assert {:error, [reason]} = read("taxvision", dangling)
+      assert {:error, [reason]} = read("billing", dangling)
       assert reason =~ "no publication of the document"
     end
 
@@ -275,22 +277,22 @@ defmodule Ehos.Landscape.DocumentTest do
     end
 
     test "a domain that only subscribes may name another application's facts" do
-      rehmed = decoded("rehmed")
-      assert rehmed["relations"]["publishes"] == []
-      assert {:ok, _kept} = read("someone-else", rehmed)
+      lending = decoded("lending")
+      assert lending["relations"]["publishes"] == []
+      assert {:ok, _kept} = read("someone-else", lending)
     end
 
     test "with at most the reasons a manifest gives, each cut to its length" do
       long_name = String.duplicate("x", 1_000)
 
       document =
-        update_in(decoded("taxvision"), ["nodes", "contract"], fn contracts ->
+        update_in(decoded("billing"), ["nodes", "contract"], fn contracts ->
           for i <- 1..100,
               contract = hd(contracts),
               do: Map.put(contract, "id", i) |> Map.put("name", long_name)
         end)
 
-      assert {:error, reasons} = read("taxvision", document)
+      assert {:error, reasons} = read("billing", document)
       assert length(reasons) <= Document.max_reasons()
       assert Enum.all?(reasons, &(String.length(&1) <= Document.max_reason_length()))
     end

@@ -160,8 +160,13 @@ defmodule Ehos.Landscape.KeepingTest do
 
       publishing_another =
         ledger_graph(fn document ->
-          update_in(document, ["nodes", "publication"], fn [first | rest] ->
-            [Map.put(first, "name", long) | rest]
+          # The publication ledger publishes, not one it only subscribes to.
+          update_in(document, ["nodes", "publication"], fn publications ->
+            Enum.map(publications, fn publication ->
+              if publication["name"] == "ledger.month.booked.v1",
+                do: Map.put(publication, "name", long),
+                else: publication
+            end)
           end)
         end)
 
@@ -217,9 +222,9 @@ defmodule Ehos.Landscape.KeepingTest do
     end
 
     test "for a document that publishes under another application's name", c do
-      taxvision = graph_fixture("taxvision")
+      billing = graph_fixture("billing")
 
-      assert {:error, [_ | _] = reasons} = deploy(c, [ledger_graph(), taxvision])
+      assert {:error, [_ | _] = reasons} = deploy(c, [ledger_graph(), billing])
       assert Enum.all?(reasons, &String.starts_with?(&1, "graph document 2: "))
 
       assert [%Event{details: %{"refusals" => ^reasons}}] = refused()

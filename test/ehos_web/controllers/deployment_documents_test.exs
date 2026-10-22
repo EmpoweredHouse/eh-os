@@ -103,7 +103,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
   end
 
   test "is 422 for a refused document, with its reasons, and records it", c do
-    conn = deploy(c, [{"manifest", File.read!(@v2)}, {"graph", graph_fixture("taxvision")}])
+    conn = deploy(c, [{"manifest", File.read!(@v2)}, {"graph", graph_fixture("billing")}])
 
     assert %{"error" => "invalid", "reasons" => [reason | _]} = json_response(conn, 422)
     assert reason =~ "graph document 1: "

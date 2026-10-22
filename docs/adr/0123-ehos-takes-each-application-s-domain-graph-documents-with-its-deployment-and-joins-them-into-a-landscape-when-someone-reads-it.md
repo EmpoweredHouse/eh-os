@@ -11,6 +11,13 @@ consulted: [D-16, D-20, D-38, D-41, D-52, D-91, D-115, "#602", "#598", "Empowere
 publishing a name another application in that environment subscribes to, read from these documents,
 in the open edition. The landscape still only draws; the check reads the same documents.
 
+*Amended on 22 October 2026 ([#701](https://github.com/EmpoweredHouse/eh-os/issues/701)):* EHOS keeps no copy of
+`graph.v1.json`. It reads the schema at compile time from the `eh_os_contract_graph` it pins
+(`EhOsContract.GraphRenderer.schema_path/0`), which carries it held to the engine's by a test there,
+so moving the pin is all a newer format needs. A format change no longer shows as a diff in the pull
+request that moves the pin; that pull request names it from the package's changelog. The
+Confirmation's test of the copy goes.
+
 ## Context and problem statement
 
 eh-os-contract decided, in two amendments of 15 October 2026 to its

@@ -18,8 +18,8 @@ EHOS takes each domain's graph document with the application's deployment, joins
 someone reads the landscape, and keeps nothing joined
 ([D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)).
 
-What runs today: EHOS carries the package that draws the documents and its own copy of their
-format, held by a test to the one the package is built against, and draws the package's example
+What runs today: EHOS carries the package that draws the documents, and reads their format's
+schema from it, so it checks documents against the format the package draws, and draws the package's example
 documents on a page that exists in development only. A deployment decided with documents reads,
 refuses or keeps them as the design below says, and a promotion and a rotation carry them; its
 database role may add a kept document and what a deployment carried, never change or delete them
@@ -47,8 +47,8 @@ application may mount.
 - **How EHOS reads them.** Read raw, and bounded before anything reads them, in number, size, depth,
   the length of every list and the keys of every object; refused with its reasons, with the
   deployment, when a document is past a bound, not JSON, holds a NUL, has no `schema` of the
-  format's form, or, of version 1, is not a domain's, is a second for one domain, fails EHOS's copy
-  of the schema, or is published by a domain other than the application's or under a name that is
+  format's form, or, of version 1, is not a domain's, is a second for one domain, fails the format's
+  schema, or is published by a domain other than the application's or under a name that is
   not its application's. A well-formed document of another version of the format, such as a future
   `graph.v2`, is skipped and the deployment goes on, so a newer eh-os-contract does not stop one by
   its version alone; what was skipped is drawn once the pipeline submits a new deployment, not a
