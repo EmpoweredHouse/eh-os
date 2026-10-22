@@ -15,24 +15,25 @@ holds the whole of what the plan is for and closes with its last step.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); D-135 in [#887](https://github.com/EmpoweredHouse/eh-os/pull/887), accepted in [#888](https://github.com/EmpoweredHouse/eh-os/pull/888) |
-| 1 · A proxy that checks the name, for the governance plane | ◐ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692) |
+| 1 · A proxy that checks the name, for the governance plane | ☑ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692); [#899](https://github.com/EmpoweredHouse/eh-os/pull/899) |
 | 2 · `ehos.yaml/v5` names the hosts, as authority | ☑ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889); [#896](https://github.com/EmpoweredHouse/eh-os/pull/896) |
 | 3 · A deployment decides and records its hosts | ☑ | [#898](https://github.com/EmpoweredHouse/eh-os/issues/898); [#904](https://github.com/EmpoweredHouse/eh-os/pull/904) |
 | 4 · The operator gives an application its proxy | ☐ | |
 | 5 · The template's client uses the proxy | ☐ | |
 | 6 · On a server: the address it leaves from, and the first application | ☐ | |
 
-**Current:** step 1 is under way; steps 2 and 3 are done: `ehos.yaml/v5` names the hosts as
-authority, and a deployment shows, records and carries them in its `EhosDeployment`; nothing reaches
-them yet. eh-os-contract's part is
+**Current:** steps 1 to 3 are done. The governance plane's proxy is Squid in EHOS's image, checking
+the name in each tunnel's TLS; `ehos.yaml/v5` names an application's hosts as authority, and a
+deployment shows, records and carries them in its `EhosDeployment`; nothing reaches them yet. eh-os-contract's part is
 [eh-os-contract#408](https://github.com/EmpoweredHouse/eh-os-contract/issues/408), `ehosctl`'s
 [ehos-tools#407](https://github.com/EmpoweredHouse/ehos-tools/issues/407) and
 [ehos-tools#408](https://github.com/EmpoweredHouse/ehos-tools/issues/408).
 
-**Next:** step 1, if not done; step 4 waits only for it, and takes
+**Next:** step 4, which takes
 [#894](https://github.com/EmpoweredHouse/eh-os/issues/894) (names a search list resolves inside the
 cluster) and [#902](https://github.com/EmpoweredHouse/eh-os/issues/902) (a host an activation or a
-stalled rollout drops). Step 5 waits for step 4's variables, step 6 for steps 4 and 5.
+stalled rollout drops) and [#897](https://github.com/EmpoweredHouse/eh-os/issues/897) (a malformed
+client hello a lenient server reads otherwise). Step 5 waits for step 4's variables, step 6 for steps 4 and 5.
 
 ## Context
 
