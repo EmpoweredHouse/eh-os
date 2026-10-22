@@ -8,15 +8,36 @@ defmodule Ehos.JsonSchema do
   schema. The schema a reason quotes stays as it is written.
   """
 
+  # What these hold is data, not schemas: a `pattern` in it is a value and stays as written.
+  @data ~w(const enum default examples)
+  # These map names to schemas: a property named `pattern` or `default` is a schema like another.
+  @named ~w(properties $defs definitions dependentSchemas)
+
   @doc """
-  `schema` with every `$` that ends the text in one of its `pattern`s, at any depth, written as
-  `\\z`; a `$` escaped or in a character class is a dollar sign and stays.
+  `schema` with every `$` that ends the text in one of its `pattern`s and `patternProperties`'
+  names, at any depth, written as `\\z`; a `$` escaped or in a character class is a dollar sign
+  and stays, and so is what `const`, `enum`, `default` and `examples` hold.
   """
   @spec ecma(term()) :: term()
   def ecma(%{} = schema) do
     Map.new(schema, fn
-      {"pattern", pattern} when is_binary(pattern) -> {"pattern", anchor(pattern, <<>>, false)}
-      {key, value} -> {key, ecma(value)}
+      {"pattern", pattern} when is_binary(pattern) ->
+        {"pattern", anchor(pattern, <<>>, false)}
+
+      {"patternProperties", %{} = properties} ->
+        {"patternProperties",
+         Map.new(properties, fn {pattern, value} ->
+           {anchor(pattern, <<>>, false), ecma(value)}
+         end)}
+
+      {key, %{} = schemas} when key in @named ->
+        {key, Map.new(schemas, fn {name, value} -> {name, ecma(value)} end)}
+
+      {key, value} when key in @data ->
+        {key, value}
+
+      {key, value} ->
+        {key, ecma(value)}
     end)
   end
 

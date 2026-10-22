@@ -26,6 +26,26 @@ defmodule Ehos.JsonSchemaTest do
              }
     end
 
+    test "rewrites patternProperties' names, and leaves what const, enum, default and examples hold" do
+      schema = %{
+        "patternProperties" => %{"^x-[a-z]+$" => %{"pattern" => "^v$"}},
+        "properties" => %{
+          "default" => %{"pattern" => "^e$"},
+          "rule" => %{
+            "const" => %{"pattern" => "a$"},
+            "enum" => [%{"pattern" => "b$"}],
+            "default" => %{"pattern" => "c$"},
+            "examples" => [%{"pattern" => "d$"}]
+          }
+        }
+      }
+
+      assert JsonSchema.ecma(schema) == %{
+               "patternProperties" => %{"^x-[a-z]+\\z" => %{"pattern" => "^v\\z"}},
+               "properties" => %{schema["properties"] | "default" => %{"pattern" => "^e\\z"}}
+             }
+    end
+
     test "a schema JSV builds from it refuses a final line break, and takes the same text without" do
       root = JSV.build!(JsonSchema.ecma(%{"type" => "string", "pattern" => "^[0-9a-f]+$"}))
 
