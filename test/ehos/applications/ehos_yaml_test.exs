@@ -749,6 +749,13 @@ defmodule Ehos.Applications.EhosYamlTest do
 
       assert message =~ "never an address, and never a pattern"
 
+      # JSV's `$` matches before a final line break, which the schema's does not.
+      for host <- ["registry.example.org\n", "registry.example.org\r\n"] do
+        assert {:error, [%{path: "needs.egress[0].host"}]} =
+                 EhosYaml.read(Map.put(base, "needs", %{"egress" => [%{"host" => host}]})),
+               inspect(host)
+      end
+
       twice =
         Map.put(base, "needs", %{
           "egress" => [

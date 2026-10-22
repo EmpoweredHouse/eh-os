@@ -39,7 +39,7 @@ defmodule Ehos.Applications.EhosYaml.V5 do
     with {:ok, valid} <- Schema.validate(data, @root, @schema, @words) do
       model = model(valid)
 
-      case V4.beside_the_schema(valid, model) ++ each_host_once(model) do
+      case V4.beside_the_schema(valid, model) ++ no_line_break(model) ++ each_host_once(model) do
         [] -> {:ok, model}
         errors -> {:error, errors}
       end
@@ -63,6 +63,15 @@ defmodule Ehos.Applications.EhosYaml.V5 do
           do: %Egress{host: entry["host"], port: Map.get(entry, "port", @port_default)}
 
     %{model | egress: egress}
+  end
+
+  # The schema's `$` ends the text in JSON Schema's regular expressions, but JSV compiles it with
+  # PCRE, where it also matches before a final line break: `registry.example.org\n` passes it. A
+  # host is one line, so one that holds a break is refused as the schema means to.
+  defp no_line_break(model) do
+    for {%Egress{host: host}, index} <- Enum.with_index(model.egress),
+        String.contains?(host, "\n"),
+        do: V1.error(["needs", "egress", index, "host"], @words["#/$defs/egress/properties/host"])
   end
 
   # D-135: the proxy admits a host on a port once, so the file names it once; a port left out is
