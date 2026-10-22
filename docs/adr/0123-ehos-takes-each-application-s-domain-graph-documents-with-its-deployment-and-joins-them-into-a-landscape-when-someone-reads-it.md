@@ -18,6 +18,12 @@ so moving the pin is all a newer format needs. A format change no longer shows a
 request that moves the pin; that pull request names it from the package's changelog. The
 Confirmation's test of the copy goes.
 
+*Amended by [D-134](0134-a-deployment-also-carries-its-contracts-and-process-modules-graph-documents-and-the-console-opens-an-application-s-domain-from-the-landscape-drawn-from-that-deployment.md) (22 October 2026):* a deployment
+also carries its contracts' and process modules' `graph.v1` documents, at most 512 documents and
+32 MiB in all, each named by its domain's document, and the console opens an application's domain
+from the landscape on a page drawn from that deployment, for whoever may see its box. The landscape
+still joins only the domain documents.
+
 ## Context and problem statement
 
 eh-os-contract decided, in two amendments of 15 October 2026 to its

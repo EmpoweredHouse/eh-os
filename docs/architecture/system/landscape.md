@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/stage-16-the-landscape-of-applications.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)
+**Records:** [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md), [D-134](../../adr/0134-a-deployment-also-carries-its-contracts-and-process-modules-graph-documents-and-the-console-opens-an-application-s-domain-from-the-landscape-drawn-from-that-deployment.md)
 
 <!-- /generated -->
 
@@ -72,6 +72,15 @@ application may mount.
   `active` deployment sent no documents, those whose `active` deployment carries documents of a
   version EHOS did not read when they were submitted, with the version, and the domains with nothing
   published or subscribed, so none is mistaken for another.
+- **Going down into an application.** A deployment also carries its contracts' and process
+  modules' graph documents, each named by its domain's, read, refused and kept as a domain's is,
+  at most 512 documents and 32 MiB in all. From a box, the console opens the application's domain
+  on a page drawn from the deployment the landscape drew: its contracts, a contract's commands,
+  events, read models and queries, a unit's lifecycle, a process module's stages, with the
+  explorer the application's dashboard uses and none of the log's numbers. Whoever may see the box
+  sees what is in it, and the landscape itself still joins only the domains' documents
+  ([D-134](../../adr/0134-a-deployment-also-carries-its-contracts-and-process-modules-graph-documents-and-the-console-opens-an-application-s-domain-from-the-landscape-drawn-from-that-deployment.md)).
+  Decided, not built ([#878](https://github.com/EmpoweredHouse/eh-os/issues/878)).
 - **Where it is drawn.** In the console, by the same component that draws a domain in an
   application's own dashboard, so the two pictures never differ; and as a document through EHOS's
   API, for `ehosctl`.
