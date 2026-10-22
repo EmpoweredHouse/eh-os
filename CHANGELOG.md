@@ -95,6 +95,12 @@ GitHub (`docs/releases.md`).
   another namespace's pods (#910). Rendered without the cluster, as by Argo CD, the rule admits the
   API server's port on any address unless `dataResources.apiServer` names it; and the operator can
   still reach outside through the objects it writes in an environment (#912).
+- What the operator makes in an environment reaches nothing outside the installation: an admission
+  policy holds every network rule it writes there to the peers EHOS names, the environment's own
+  pods, the DNS pods, the ingress controller's, the log collector's and a data resource's
+  instances, never an address, and keeps the namespace's `ehos-default-deny`, so code run in the
+  operator cannot open a way out through an environment (D-136, #912). DNS and the log collector's
+  destination remain, as for every pod.
 
 ## [0.17.0] - 2026-10-22
 

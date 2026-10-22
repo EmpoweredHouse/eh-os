@@ -524,3 +524,104 @@ metadata:
 spec:
   policyName: {{ $labelsPolicy }}
   validationActions: ["Deny"]
+---
+# D-136 (#912): the network rules the operator writes in an environment admit, out, only the peers
+# EHOS names: the environment's own pods, the DNS pods, the ingress controller's, the log
+# collector's, and a data resource's instances; never an address, an empty selector or a rule with
+# no peer, which would admit every address. The namespace's deny-by-default, which selects every pod
+# so each reaches only what the other rules admit, is never deleted or changed. So no pod it makes
+# there reaches outside the installation, whatever it runs. Ingress is not held: a rule admitting
+# connections in sends nothing out. The list is the operator's own settings', from the same values.
+{{- $networkPolicy := include "ehos.name" (dict "context" . "component" "environment-network") }}
+{{- $settings := include "ehos.environmentSettings" . | fromJson }}
+{{- $peers := dict }}
+{{- range $peer := list $settings.dns $settings.ingressController $settings.telemetry }}
+{{- if $peer }}
+{{- $_ := set $peers $peer.namespace (append (get $peers $peer.namespace | default list) $peer.podLabels) }}
+{{- end }}
+{{- end }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $networkPolicy }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        app.kubernetes.io/managed-by: ehos-operator
+    resourceRules:
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["v1"]
+        resources: ["networkpolicies"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+  matchConditions:
+    - name: from-the-operator
+      expression: request.userInfo.username == {{ $user | squote }}
+  variables:
+    # Each namespace EHOS names, with the pods' labels named there.
+    - name: peers
+      expression: {{ $peers | toJson | squote }}
+    - name: egress
+      expression: "request.operation == 'DELETE' ? [] : object.spec.?egress.orValue([])"
+    # A peer EHOS names: the environment's own pods, pods the list names in its namespace, or a
+    # data resource's instances. Each selector by its labels alone, so none can widen to every
+    # namespace or pod.
+    - name: named
+      expression: >-
+        variables.egress.all(rule,
+          rule.?to.orValue([]).size() > 0 &&
+          rule.to.all(peer,
+            !has(peer.ipBlock) && has(peer.podSelector) &&
+            peer.podSelector.?matchExpressions.orValue([]).size() == 0 &&
+            (!has(peer.namespaceSelector) || (
+              peer.namespaceSelector.?matchExpressions.orValue([]).size() == 0 &&
+              peer.namespaceSelector.?matchLabels.orValue({}).size() == 1 &&
+              (
+                variables.peers[?(peer.namespaceSelector.?matchLabels.orValue({})[?'kubernetes.io/metadata.name'].orValue(''))]
+                  .orValue([]).exists(labels, labels == peer.podSelector.?matchLabels.orValue({})) ||
+                (
+                  peer.namespaceSelector.?matchLabels.orValue({})[?'kubernetes.io/metadata.name'].orValue('') == {{ $data | squote }} &&
+                  peer.podSelector.?matchLabels.orValue({}).size() == 2 &&
+                  peer.podSelector.?matchLabels.orValue({})[?'cnpg.io/podRole'].orValue('') == 'instance' &&
+                  peer.podSelector.?matchLabels.orValue({})[?'cnpg.io/cluster'].orValue('') != ''
+                )
+              )
+            ))
+          )
+        )
+  validations:
+    - expression: variables.named == true
+      message: >-
+        The operator's network rules in an environment admit, out, only the environment's own pods,
+        the DNS pods, the ingress controller's, the log collector's and a data resource's
+        instances, each by its labels: never an address block, an empty selector or a rule with no
+        peer (D-136).
+      reason: Forbidden
+    - expression: >-
+        request.name != 'ehos-default-deny' ||
+        (request.operation != 'DELETE' &&
+         object.spec.podSelector.?matchLabels.orValue({}).size() == 0 &&
+         object.spec.podSelector.?matchExpressions.orValue([]).size() == 0 &&
+         object.spec.?policyTypes.orValue([]).size() == 2 &&
+         'Ingress' in object.spec.policyTypes && 'Egress' in object.spec.policyTypes &&
+         object.spec.?ingress.orValue([]).size() == 0 &&
+         object.spec.?egress.orValue([]).size() == 0)
+      message: >-
+        The operator keeps an environment's ehos-default-deny as it is: every pod, both directions,
+        nothing admitted (D-136).
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $networkPolicy }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  policyName: {{ $networkPolicy }}
+  validationActions: ["Deny"]

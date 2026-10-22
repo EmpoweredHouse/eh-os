@@ -11,7 +11,7 @@ tests:
   - it: installs each policy with a binding that denies what it refuses
     asserts:
       - hasDocuments:
-          count: 8
+          count: 10
       - equal:
           path: spec.validationActions
           value: ["Deny"]
@@ -243,3 +243,43 @@ tests:
             apiVersions: ["v1"]
             resources: ["pods", "pods/status", "replicationcontrollers"]
             operations: ["CREATE", "UPDATE"]
+
+  # D-136: the network rules the operator writes in an environment name, out, only the peers its
+  # own settings name, from the same values.
+  - it: holds the operator's network rules in an environment to the peers its settings name
+    documentIndex: 8
+    asserts:
+      - isKind:
+          of: ValidatingAdmissionPolicy
+      - equal:
+          path: spec.matchConstraints.namespaceSelector
+          value:
+            matchLabels:
+              app.kubernetes.io/managed-by: ehos-operator
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups: ["networking.k8s.io"]
+              apiVersions: ["v1"]
+              resources: ["networkpolicies"]
+              operations: ["CREATE", "UPDATE", "DELETE"]
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username == 'system:serviceaccount:ehos-system:ehos-operator'
+      - equal:
+          path: spec.variables[0]
+          value:
+            name: peers
+            expression: '{"ehos-system":[{"app.kubernetes.io/component":"telemetry-collector","app.kubernetes.io/instance":"ehos","app.kubernetes.io/name":"ehos"}],"kube-system":[{"k8s-app":"kube-dns"},{"app.kubernetes.io/name":"traefik"}]}'
+
+  - it: names the collector's pods only where logs are collected, and the installation's own DNS
+    documentIndex: 8
+    set:
+      telemetry.enabled: false
+      environments.dns.namespace: dns-system
+      environments.dns.podLabels:
+        app: resolver
+    asserts:
+      - equal:
+          path: spec.variables[0].expression
+          value: '{"dns-system":[{"app":"resolver","k8s-app":"kube-dns"}],"kube-system":[{"app.kubernetes.io/name":"traefik"}]}'
