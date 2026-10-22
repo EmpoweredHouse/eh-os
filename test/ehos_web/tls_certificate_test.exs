@@ -244,17 +244,16 @@ defmodule EhosWeb.TLSCertificateTest do
     test "counts an IPv6 client by its /64", %{tmp_dir: dir} do
       port = start_listener(dir)
 
-      for host <- 1..3,
-          do: assert({:ok, _held} = connect(port, {0x2001, 0xDB8, 1, 2, 0, 0, 0, host}))
+      for host <- 1..3, do: held(port, {0x2001, 0xDB8, 1, 2, 0, 0, 0, host})
 
       assert {:error, _closed} = connect(port, {0x2001, 0xDB8, 1, 2, 9, 9, 9, 9})
       assert {:ok, _other} = connect(port, {0x2001, 0xDB8, 1, 3, 0, 0, 0, 1})
 
-      # An IPv4 address written as IPv6 is its own client, not one with every other such.
-      for last <- 1..3,
-          do: assert({:ok, _held} = connect(port, {0, 0, 0, 0, 0, 0xFFFF, 0xC633, 0x6400 + last}))
+      # An IPv4 address written as IPv6 is its own client, not one with every other such. One no
+      # other test uses: every listener counts in one registry, which outlives a test's own.
+      for last <- 1..3, do: held(port, {0, 0, 0, 0, 0, 0xFFFF, 0xC633, 0x64C8 + last})
 
-      assert {:ok, _other} = connect(port, {0, 0, 0, 0, 0, 0xFFFF, 0xC633, 0x6409})
+      assert {:ok, _other} = connect(port, {0, 0, 0, 0, 0, 0xFFFF, 0xC633, 0x64D0})
     end
 
     test "closes a connection that sends no PROXY header", %{tmp_dir: dir} do
@@ -280,13 +279,13 @@ defmodule EhosWeb.TLSCertificateTest do
     test "lets one client hold only so many connections, and another its own", %{tmp_dir: dir} do
       port = start_listener(dir)
 
-      held = for _ <- 1..3, do: elem(connect(port, {198, 51, 100, 9}), 1)
+      held = for _ <- 1..3, do: held(port, {198, 51, 100, 9})
       assert {:error, _closed} = connect(port, {198, 51, 100, 9})
       assert {:ok, other} = connect(port, {198, 51, 100, 10})
 
-      # One closed, its share is free again.
+      # One closed, its share is free again once the process that served it has gone.
       :ok = :ssl.close(hd(held))
-      Process.sleep(100)
+      await_fewer({198, 51, 100, 9}, 3)
       assert {:ok, _again} = connect(port, {198, 51, 100, 9})
       :ssl.close(other)
     end
@@ -309,6 +308,33 @@ defmodule EhosWeb.TLSCertificateTest do
                options[:thousand_island_options][:transport_options][:certs_keys]
 
       assert keyfile == Path.join(dir, "tls.key")
+    end
+
+    # #787: a connection the listener has served a request on, and still counts. One that is only
+    # connected may still be in its handshake on the listener's side, past whose bound under load
+    # the listener closes it, and counts one fewer.
+    defp held(port, client) do
+      assert {:ok, socket} = connect(port, client)
+      :ok = :ssl.send(socket, "GET / HTTP/1.1\r\nhost: ehos.localhost\r\n\r\n")
+      assert {:ok, "HTTP/1.1 200" <> _} = :ssl.recv(socket, 0, 5_000)
+      socket
+    end
+
+    # Until the listeners count fewer than `count` connections of `client`: a closed connection is
+    # forgotten when the process that served it ends, a moment after.
+    defp await_fewer(client, count, attempts \\ 100) do
+      counted = length(Registry.lookup(EhosWeb.TLSTransport.clients(), client))
+
+      cond do
+        counted < count -> :ok
+        attempts == 0 -> flunk("the listener still counts #{counted} of #{inspect(client)}")
+        true -> await_fewer_after(client, count, attempts)
+      end
+    end
+
+    defp await_fewer_after(client, count, attempts) do
+      Process.sleep(20)
+      await_fewer(client, count, attempts - 1)
     end
 
     defp recv_all(socket, acc \\ "") do

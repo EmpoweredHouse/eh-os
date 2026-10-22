@@ -5,6 +5,7 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
   use ExUnit.Case, async: true
 
   import Ehos.GitHubTokenFixtures
+  import ExUnit.CaptureLog, only: [with_log: 1]
 
   alias Ehos.DeploymentIdentities.GitHubKeys
 
@@ -164,12 +165,15 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
       {:ok, port} = :inet.port(listener)
       test = self()
 
+      # Whatever the fetch does, the proxy tells what it was asked and does not take the test down
+      # with it: a fetch that gave up first has closed the connection (#787).
       spawn_link(fn ->
-        {:ok, socket} = :gen_tcp.accept(listener)
-        {:ok, request} = :gen_tcp.recv(socket, 0, 5_000)
-        send(test, {:proxy_asked, request})
-        :ok = :gen_tcp.send(socket, "HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n")
-        :gen_tcp.close(socket)
+        with {:ok, socket} <- :gen_tcp.accept(listener),
+             {:ok, request} <- :gen_tcp.recv(socket, 0, 10_000) do
+          send(test, {:proxy_asked, request})
+          _ = :gen_tcp.send(socket, "HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n")
+          :gen_tcp.close(socket)
+        end
       end)
 
       on_exit(fn -> :gen_tcp.close(listener) end)
@@ -185,7 +189,10 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
           id: :proxied
         )
 
-      assert {:error, :keys_unavailable} = GitHubKeys.key(kid(), keys)
+      {result, log} = with_log(fn -> GitHubKeys.key(kid(), keys) end)
+      assert result == {:error, :keys_unavailable}
+      # #787: refused by the proxy, not given up on, which would prove nothing of the tunnel.
+      assert log =~ "{:unexpected_status, 403}", log
       assert_received {:proxy_asked, "CONNECT token.actions.githubusercontent.com:443 " <> _}
     end
   end
