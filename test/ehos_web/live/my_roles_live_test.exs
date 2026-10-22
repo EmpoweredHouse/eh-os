@@ -51,10 +51,11 @@ defmodule EhosWeb.MyRolesLiveTest do
     assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/office3']")
   end
 
-  test "someone with no roles is told so", %{conn: conn} do
+  # D-131: what an invitation binds, and nothing else.
+  test "someone invited and bound nothing more sees ehos.member alone", %{conn: conn} do
     {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
 
-    assert has_element?(view, "#my-bindings_empty:only-child #no-bindings")
+    assert view |> element("#my-bindings") |> render() =~ "ehos.member"
     assert has_element?(view, "#my-agents_empty:only-child #no-agents")
     assert has_element?(view, "#agents-explained", "only the roles bound to it")
   end
@@ -194,6 +195,17 @@ defmodule EhosWeb.MyRolesLiveTest do
       address = Ehos.Deployments.web_address("ledger", with_pages.name)
       assert view |> element("#open-#{a.id}") |> render() =~ ~s(href="#{address}")
       refute has_element?(view, "#open-#{b.id}")
+
+      # D-131: someone without the console finds the same pages on their home page.
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding,
+          where: b.principal_id == ^person.id and b.role == "ehos.member"
+      )
+
+      home = c.conn |> log_in_person(person, member: false) |> get(~p"/") |> html_response(200)
+      links = home |> LazyHTML.from_document() |> LazyHTML.query("#applications a")
+      assert LazyHTML.attribute(links, "href") == [address]
+      assert LazyHTML.text(links) =~ "ledger in #{with_pages.name}"
     end
 
     test "links none of an agent's roles, a platform role, or a deployment not yet a client", c do

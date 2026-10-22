@@ -38,6 +38,15 @@ defmodule Ehos.AccountsFixtures do
     person
   end
 
+  @doc """
+  A credential for EHOS's API for `person`, let in as an invitation lets them in (D-131): they hold
+  `ehos.member`, without which EHOS's API is not theirs.
+  """
+  def ehos_credential(person) do
+    _ = Ehos.Authority.bind_member(person)
+    Ehos.Credentials.issue(Scope.for_person(person), :ehos)
+  end
+
   def person_scope_fixture do
     person = person_fixture()
     person_scope_fixture(person)

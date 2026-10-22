@@ -464,6 +464,7 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
     end
 
     test "a person's own credential for EHOS is never taken for an exchanged one", context do
+      Ehos.Authority.bind_member(context.grace)
       {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
 
       conn =

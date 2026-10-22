@@ -10,7 +10,6 @@ defmodule EhosWeb.TerminalsAPITest do
   alias Attesto.Secret
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Repo
   alias Ehos.SignIn.{RefreshStore, Terminals}
 
@@ -24,7 +23,7 @@ defmodule EhosWeb.TerminalsAPITest do
   end
 
   defp call(conn, person, method, path) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")

@@ -53,6 +53,11 @@ defmodule EhosWeb.Navigation do
   def links(nil), do: []
 
   def links(person) do
+    # D-131: someone who may not open the console is shown none of it.
+    if Ehos.Authority.console?(person), do: console_links(person), else: []
+  end
+
+  defp console_links(person) do
     # Each check asked once, as several pages can name the same one (D-82's platform pages do).
     permitted =
       pages()

@@ -16,6 +16,8 @@ defmodule EhosWeb.ManifestControllerTest do
   @path "/api/v1/applications/manifests"
 
   defp credential(person, audience \\ :ehos) do
+    # D-131: EHOS's API is for someone let in, as an invitation lets them in.
+    Ehos.Authority.bind_member(person)
     {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), audience)
     token
   end

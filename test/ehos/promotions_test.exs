@@ -772,7 +772,9 @@ defmodule Ehos.PromotionsTest do
 
   describe "the process owner" do
     test "holds ehos.release.approve alone, which an application administrator does not", c do
-      assert Ehos.Authority.roles()["ehos.process_owner"] == ["ehos.release.approve"]
+      assert Enum.sort(Ehos.Authority.roles()["ehos.process_owner"]) ==
+               ["ehos.console.use", "ehos.release.approve"]
+
       refute "ehos.release.approve" in Ehos.Authority.roles()["ehos.application_administrator"]
 
       assert Ehos.RoleBindings.bind(

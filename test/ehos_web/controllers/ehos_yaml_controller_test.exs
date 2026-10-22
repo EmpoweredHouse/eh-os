@@ -4,10 +4,8 @@ defmodule EhosWeb.EhosYamlControllerTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
-  alias Ehos.Accounts.Scope
   alias Ehos.Applications.Manifest
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Repo
 
   @moduletag evidence: "D-51"
@@ -18,7 +16,7 @@ defmodule EhosWeb.EhosYamlControllerTest do
   # Anyone with a credential for EHOS's API may check: this person holds no role at all. Issuing
   # it is recorded, so it is issued before anything is counted.
   setup do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person_fixture()), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person_fixture())
     %{token: token}
   end
 

@@ -6,8 +6,6 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
-  alias Ehos.Accounts.Scope
-  alias Ehos.Credentials
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Repo
 
@@ -29,7 +27,7 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")

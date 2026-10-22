@@ -421,7 +421,43 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert %{"error" => "login_required"} = query(url)
     end
 
-    test "a person with no role bound signs in, to EHOS's API" do
+    @tag evidence: "D-131"
+    test "someone who may not open the console is refused, and recorded" do
+      person = person_fixture()
+
+      refused =
+        build_conn() |> log_in_person(person, member: false) |> mark(request()) |> authorize()
+
+      # The terminal is told at its own address, so `ehosctl login` ends rather than waits.
+      assert %{"error" => "access_denied"} = refused |> redirected_to(302) |> query()
+      assert [refusal] = refusals("sign_in.authorize", "missing_capability")
+      assert refusal.capability == "ehos.console.use"
+    end
+
+    @tag evidence: "D-131"
+    test "a terminal whose person lost ehos.member is renewed for nothing, and that is recorded",
+         %{grace: grace, own_address: address} do
+      signed = signed_in(grace)
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding,
+          where: b.principal_id == ^grace.id and b.role == "ehos.member"
+      )
+
+      # Refused under the bindings' lock, as a refusal of what was named: the sign-in itself for
+      # EHOS's API, the target for an application.
+      assert %{"error" => "invalid_grant"} =
+               signed["refresh_token"] |> refresh() |> json_response(400)
+
+      assert %{"error" => "invalid_target"} =
+               signed["refresh_token"]
+               |> refresh(%{"resource" => address})
+               |> json_response(400)
+
+      assert [_, _] = refusals("credential.issue", "missing_capability")
+    end
+
+    test "a person holding only ehos.member signs in, to EHOS's API" do
       nobody = person_fixture()
       assert %{"access_token" => token} = signed_in(nobody)
       assert claims(token)["aud"] == "ehos"
@@ -539,6 +575,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
     @tag evidence: "P-4"
     test "an application where no role is bound is recorded as the console records it",
          %{grace: grace, other_address: address, other_target: target} do
+      _ = Ehos.Authority.bind_member(grace)
       assert {:error, :no_capability} = Credentials.issue(Scope.for_person(grace), target)
       [console] = refusals("credential.issue", "no_capability")
 

@@ -89,6 +89,11 @@ defmodule EhosWeb.CredentialsLive do
     do: "No role bound to you there grants a capability, so no credential was issued."
 
   defp message(:unknown_audience), do: "That application or environment does not exist."
+
+  # D-131: the console was closed to them since the page was opened.
+  defp message(:missing_capability),
+    do: "This account no longer has access to EHOS itself, so no credential was issued."
+
   defp message(:forbidden), do: "Sign in to receive a credential."
 
   defp encode(:ehos), do: "ehos"

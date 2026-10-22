@@ -9,9 +9,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
   import Ehos.ResourcesFixtures
   import Mox
 
-  alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Environments.ClusterMock
   alias Ehos.Repo
   alias Ehos.Resources.Binding
@@ -27,7 +25,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")

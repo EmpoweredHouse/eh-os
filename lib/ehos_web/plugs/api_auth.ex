@@ -27,6 +27,7 @@ defmodule EhosWeb.Plugs.APIAuth do
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
+  alias Ehos.Authority
   alias Ehos.Credentials
   alias Ehos.DeploymentIdentities
   alias Ehos.Workloads
@@ -52,7 +53,8 @@ defmodule EhosWeb.Plugs.APIAuth do
       |> assign(:credential_expires_at, claims["exp"])
       |> assign(:credential_jti, claims["jti"])
     else
-      {:error, reason} when reason in [:workload, :deployment_identity, :presented] ->
+      {:error, reason}
+      when reason in [:workload, :deployment_identity, :presented, :no_console] ->
         forbidden(conn, reason)
 
       {:error, reason} ->
@@ -208,7 +210,7 @@ defmodule EhosWeb.Plugs.APIAuth do
   defp person(conn, %{"sub" => id} = claims) do
     case Accounts.get_person(id) do
       %Person{disabled_at: nil} = person ->
-        {:ok, person}
+        console(conn, claims, person)
 
       %Person{} = person ->
         _ =
@@ -221,6 +223,33 @@ defmodule EhosWeb.Plugs.APIAuth do
 
       nil ->
         {:error, :unknown_principal}
+    end
+  end
+
+  # D-131: EHOS's API as oneself is the console's, which a person a process brought in may not
+  # open; a credential issued before their `ehos.member` went is refused at the call.
+  defp console(conn, claims, person) do
+    cond do
+      Authority.console?(person) ->
+        {:ok, person}
+
+      # At most 60 rows a minute of one credential, as a pipeline's refusals; past them the call is
+      # refused all the same, unrecorded, so a credential looping cannot fill the record.
+      match?(
+        {:allow, _count},
+        Ehos.RateLimit.hit("api_refused:credential:#{claims["jti"]}", 60_000, 60)
+      ) ->
+        _ =
+          Audit.refused(Scope.api(person), "api.call", :missing_capability,
+            capability: "ehos.console.use",
+            subject_id: person.id,
+            details: request(conn, claims)
+          )
+
+        {:error, :no_console}
+
+      true ->
+        {:error, :no_console}
     end
   end
 
@@ -285,6 +314,11 @@ defmodule EhosWeb.Plugs.APIAuth do
     do: "This installation does not know who your credential names. Sign in again."
 
   defp message(:workload), do: "An application's credential may only read the people."
+
+  defp message(:no_console),
+    do:
+      "Your account opens its applications, not EHOS itself. Ask someone who manages bindings " <>
+        "to bind you ehos.member."
 
   defp message(:presented),
     do:

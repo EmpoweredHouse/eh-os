@@ -10,7 +10,6 @@ defmodule EhosWeb.VersionControllerTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Repo
 
   @moduletag evidence: "D-32"
@@ -30,7 +29,7 @@ defmodule EhosWeb.VersionControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")

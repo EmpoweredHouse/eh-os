@@ -11,7 +11,6 @@ defmodule EhosWeb.LogTailTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Authority.RoleBinding
-  alias Ehos.Credentials
   alias Ehos.Repo
   alias Ehos.Telemetry
 
@@ -59,7 +58,7 @@ defmodule EhosWeb.LogTailTest do
       Application.put_env(:ehos, EhosWeb.LogController, controller || [])
     end)
 
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(reader), :ehos)
+    {:ok, %{token: token}} = ehos_credential(reader)
 
     %{
       conn: put_req_header(conn, "authorization", "Bearer #{token}"),

@@ -746,6 +746,10 @@ defmodule Ehos.SignIn do
       {:error, :no_role} ->
         {:refused, :no_role}
 
+      # D-131: the terminal is told, at its own address, that this account may not use it.
+      {:error, :missing_capability} ->
+        refuse(request, "access_denied", "this account may not use EHOS's console or terminal")
+
       # D-89: the terminal's browser session ended while the code was decided.
       {:error, :session_ended} ->
         {:sign_in, :required}
@@ -759,7 +763,7 @@ defmodule Ehos.SignIn do
 
   defp code_for(person, client, request, {_granted, sid} = grant, requested, own) do
     with :ok <- session_holds(client, person, sid),
-         true <- may_sign_in?(person, client, requested, own) || {:error, :no_role},
+         :ok <- allowed_to_sign_in(person, client, requested, own),
          {:ok, code} <-
            AuthorizationCode.issue(
              CodeStore,
@@ -785,12 +789,19 @@ defmodule Ehos.SignIn do
   # renewal. A workload's pages need a role in its own application or one the request names
   # (D-64): a role only in an application D-88 added to the granted set could give the client
   # nothing of its own.
-  defp may_sign_in?(_person, %Client{kind: :terminal}, _requested, _own), do: true
+  # D-131: anyone who may open the console, which a person a process brought in may not; decided
+  # under the bindings' lock, as every sign-in is, and recorded as the console records it.
+  defp allowed_to_sign_in(person, %Client{kind: :terminal}, _requested, _own) do
+    if Authority.console?(person),
+      do: :ok,
+      else: {:error, :missing_capability, capability: "ehos.console.use"}
+  end
 
   # Each audience is resolved only when `Enum.any?/2` reaches it; the client's own as it was
   # resolved for the record (#121).
-  defp may_sign_in?(person, _client, requested, own),
-    do: Enum.any?(requested, &capable?(person, &1, own))
+  defp allowed_to_sign_in(person, _client, requested, own) do
+    if Enum.any?(requested, &capable?(person, &1, own)), do: :ok, else: {:error, :no_role}
+  end
 
   # `sid` names the browser's session at EHOS, so that signing out of it revokes what it signed in
   # to (D-64, *Signing out*). The terminal's names none: its sign-in is its own (D-89).
