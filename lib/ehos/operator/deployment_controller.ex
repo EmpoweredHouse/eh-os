@@ -787,11 +787,11 @@ defmodule Ehos.Operator.DeploymentController do
 
   # D-55: the installation's pull credential, copied into ehos-egress as into every environment, for
   # the proxies' pods; only the operator writes there (D-135).
+  defp egress_pull_credential(_conn, %Environment{pull_credential: nil}), do: :ok
+
   # The path is EHOS_PULL_CREDENTIAL_FILE, which the chart sets to the file it mounts, never input
   # from a request or an object.
   # sobelow_skip ["Traversal.FileModule"]
-  defp egress_pull_credential(_conn, %Environment{pull_credential: nil}), do: :ok
-
   defp egress_pull_credential(conn, %Environment{pull_credential: path}) do
     case File.read(path) do
       {:ok, document} ->

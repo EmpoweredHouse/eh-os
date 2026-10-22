@@ -3,7 +3,7 @@ defmodule Ehos.Operator.EgressProxyTest do
   # check of the name in each tunnel (#692) is the same in both.
   use ExUnit.Case, async: true
 
-  alias Ehos.Operator.EgressProxy
+  alias Ehos.Operator.{EgressProxy, Workload}
 
   @chart Path.expand("../../../deploy/charts/ehos", __DIR__)
 
@@ -31,7 +31,7 @@ defmodule Ehos.Operator.EgressProxyTest do
 
   defp workload do
     {:ok, workload} =
-      Ehos.Operator.Workload.from_deployment(%{
+      Workload.from_deployment(%{
         "spec" => %{
           "application" => "ledger",
           "environment" => "production",

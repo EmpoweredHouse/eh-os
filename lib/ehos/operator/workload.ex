@@ -184,18 +184,7 @@ defmodule Ehos.Operator.Workload do
   defp egress(nil), do: {:ok, []}
 
   defp egress(hosts) when is_list(hosts) and length(hosts) <= 32 do
-    parsed =
-      for host <- hosts do
-        case host do
-          %{"host" => name, "port" => port}
-          when is_binary(name) and byte_size(name) <= 253 and is_integer(port) and
-                 port in 1..65_535 ->
-            if Regex.match?(@egress_host, name), do: {name, port}, else: :error
-
-          _host ->
-            :error
-        end
-      end
+    parsed = Enum.map(hosts, &egress_host/1)
 
     cond do
       :error in parsed ->
@@ -213,6 +202,12 @@ defmodule Ehos.Operator.Workload do
 
   defp egress(_hosts),
     do: invalid("The deployment's hosts outside the installation are not a list of at most 32.")
+
+  defp egress_host(%{"host" => name, "port" => port})
+       when is_binary(name) and byte_size(name) <= 253 and is_integer(port) and port in 1..65_535,
+       do: if(Regex.match?(@egress_host, name), do: {name, port}, else: :error)
+
+  defp egress_host(_host), do: :error
 
   # D-99: at most 32, each name once and one a secret may have, each path the application's own
   # value of that name, in this environment or as a template's default: the operator reads no other.
