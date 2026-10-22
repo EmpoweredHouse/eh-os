@@ -20,23 +20,10 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 6 · The console's landscape | ☑ merged on 21 October 2026 (`bb552f48`) | [#799](https://github.com/EmpoweredHouse/eh-os/issues/799); PR #801 |
 | 7 · The pipeline sends the documents, and `ehosctl landscape` (ehos-tools) | ☑ `ehosctl` 0.19.0 released; the template released as `ehos_app` 0.18.0 on 22 October 2026 | EmpoweredHouse/ehos-tools#361; PRs EmpoweredHouse/ehos-tools#367, EmpoweredHouse/ehos-tools#374, EmpoweredHouse/ehos-tools#393; follow-ups EmpoweredHouse/ehos-tools#372, EmpoweredHouse/ehos-tools#373 |
 | 8 · The closing test | ☑ merged on 21 October 2026 (`536d8cda`) | [#820](https://github.com/EmpoweredHouse/eh-os/issues/820); PR #839; follow-ups #827, #835, #836, #845 |
-| 9 · Close the stage | ◐ #701 in review: eh-os-contract v0.8.1 released; D-123's amendment accepted | [#701](https://github.com/EmpoweredHouse/eh-os/issues/701); PR #877; EmpoweredHouse/eh-os-contract#401, EmpoweredHouse/eh-os-contract#402 |
+| 9 · Close the stage | ☑ the evidence record ([stage-16.md](../evidence/stage-16.md)); #701 merged (PR #877), #847 fixed (PR #881), the other follow-ups carried to *Hardening* | [#701](https://github.com/EmpoweredHouse/eh-os/issues/701); PRs #877, #881, EmpoweredHouse/eh-os-contract#401, EmpoweredHouse/eh-os-contract#402 |
 
-**Current:** step 9. Step 8's closing test (`test/cluster/landscape_test.exs`)
-checks the landscape through the API and `ehosctl` on the local cluster, and passed on CI's Cluster
-job; the console's page and its content security policy are checked by hand, the browser test of
-[D-130](../adr/0130-the-cluster-tests-load-a-console-page-in-a-headless-chromium-driven-by-playwright-to-show-it-raises-no-content-security-policy-violation.md)
-having been rejected. The stage's follow-ups are being settled before it closes.
-
-**Next:**
-
-1. #701's pull request (#877) merged, and #827's (#870), whose record D-133 the user accepted.
-2. The user's: the console's landscape page checked by hand in a browser, for step 9's evidence.
-3. The assistant's follow-ups in the milestone, each settled or knowingly carried before the stage
-   closes.
-4. Step 9: the evidence record.
-5. The user's: #779 and #793, whether kept documents and what one read joins need bounds, under
-   D-123.
+**Current:** closed, on the merge of [the evidence record](../evidence/stage-16.md) on 22 October
+2026. The roadmap's next stage is Stage 14.
 
 ## Context
 
