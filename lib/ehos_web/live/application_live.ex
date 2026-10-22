@@ -437,6 +437,18 @@ defmodule EhosWeb.ApplicationLive do
           <:item title="State">
             <.state id="in-force-state" state={@history.in_force.deployment.state} />
           </:item>
+          <%!-- D-134 (#890): what it declares, drawn from the graph documents it carried. --%>
+          <:item title="Contracts">
+            <.link
+              id="in-force-graph"
+              navigate={
+                ~p"/applications/#{@application.name}/deployments/#{@history.in_force.deployment.id}/graph"
+              }
+              class="text-accent-ink"
+            >
+              Its contracts, commands, events and queries
+            </.link>
+          </:item>
           <%!-- D-105, #802: the promotion that brought it to production. --%>
           <:item :if={@history.in_force.deployment.promotion} title="Promotion">
             <.link

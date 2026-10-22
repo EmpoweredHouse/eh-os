@@ -1731,6 +1731,46 @@ defmodule Ehos.Deployments do
   end
 
   @doc """
+  The deployment `id` of the application named `name`, for drawing the graph documents it carried
+  (D-134, #890), with its application and environment, and the application's latest `active`
+  deployment there when that is another, later one; for whoever may see the application there by
+  D-98's rule, as its box in the landscape is. `:not_found` for an id that is no deployment of that
+  application and for one `scope` may not see, alike, so that asking tells nothing; nothing is
+  recorded.
+  """
+  @spec graph_deployment(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, Deployment.t(), Deployment.t() | nil} | {:error, :not_found}
+  def graph_deployment(scope, name, id) when is_binary(name) and is_binary(id) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         %Deployment{} = deployment <-
+           Repo.one(
+             from d in Deployment,
+               join: a in assoc(d, :application),
+               where: d.id == ^id and a.name == ^name,
+               preload: [:application, :environment]
+           ),
+         true <- visible?(held(scope), deployment.environment, deployment.application_id) do
+      {:ok, deployment, later_active(deployment)}
+    else
+      _none -> {:error, :not_found}
+    end
+  end
+
+  # The application's latest `active` deployment in the environment, as the landscape draws it,
+  # when it is another than `deployment` and decided after it.
+  defp later_active(%Deployment{} = deployment) do
+    Repo.one(
+      from d in Deployment,
+        where:
+          d.application_id == ^deployment.application_id and
+            d.environment_id == ^deployment.environment_id and d.state == :active and
+            d.id != ^deployment.id and d.inserted_at > ^deployment.inserted_at,
+        order_by: [desc: d.inserted_at, desc: d.id],
+        limit: 1
+    )
+  end
+
+  @doc """
   Whether `scope` may read the landscape of `environment`, as `landscape_environment/2` would let
   it, without recording anything: for a page that offers the landscape only to whom it opens.
   """
