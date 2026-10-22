@@ -1,0 +1,43 @@
+{{- /*
+#910: where the operator may connect. It reads the values of the secrets a deployment is given, so
+it opens no connection of its own to a host outside, the cloud's metadata service or another
+namespace's pods: it reaches DNS, the cluster's API, which it watches and writes, and OpenBao,
+which it reads, and nothing reaches it, since it opens no port. What it leaves open: DNS, which
+asks outside; the API's port on any address where the chart is rendered without the cluster; and
+the objects it writes in an environment, whose rules are its own to write (#912).
+*/ -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "operator-network") }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "operator") | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $dns.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $dns.podLabels | nindent 14 }}
+      ports:
+        {{- toYaml $dns.ports | nindent 8 }}
+    {{- include "ehos.apiServerEgress" . | nindent 4 }}
+    {{- if include "ehos.secretsEnabled" . }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "openbao") | nindent 14 }}
+      ports:
+        - port: 8200
+          protocol: TCP
+    {{- end }}

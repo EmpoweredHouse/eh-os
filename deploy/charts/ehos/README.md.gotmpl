@@ -49,8 +49,9 @@ verify, and a new store password stops the collector's writes until its pods res
 tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
 `governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret` and
 `telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
-which narrows where the data instances, the log collector and OpenBao may connect, so they give
-them `dataResources.apiServer`, any address on 6443 unless you name the API server's own.
+which narrows where the data instances, the log collector, OpenBao and the operator may connect,
+so they give them `dataResources.apiServer`, any address on 6443 unless you name the API server's
+own.
 
 ## Rotating the signing key
 
