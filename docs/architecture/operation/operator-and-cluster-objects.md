@@ -67,16 +67,15 @@ environment a pod belongs to.
 
 ## The network
 
+![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries; the governance plane reaches outside only through its proxy, a workload only through a proxy of its own, which is being built, and the operator through nothing that limits it; numbered connectors for what crosses](../img/network.svg)
+
 - **Denied by default.** In each environment a workload reaches its own namespace, DNS, the ingress
   controller, the log collector and its own database instance, and nothing else. A call to anything
   outside the installation is refused ([G-1](../../ADR.md#g-1)).
 - **A host outside, by name.** An application names in `ehos.yaml` the hosts outside the
-  installation it must reach, as authority, so adding one needs `ehos.application.register`. Each
-  application and environment that names one gets a proxy of its own in `ehos-egress`, a namespace
-  the chart makes, which admits only that application's pods and only those names, checking each in
-  the TLS handshake; the traffic leaves from the server's public address
-  ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)). Decided, not built
-  ([#883](https://github.com/EmpoweredHouse/eh-os/issues/883)).
+  installation it must reach, as authority, and reaches them through a proxy of its own in
+  `ehos-egress`, a namespace the chart makes; being built
+  ([reaching a host outside the installation](hosts-outside.md)).
 - **Not by application.** Inside one environment every workload reaches every other.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
   every address the installation serves publicly.
