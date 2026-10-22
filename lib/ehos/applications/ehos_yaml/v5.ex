@@ -31,6 +31,11 @@ defmodule Ehos.Applications.EhosYaml.V5 do
   @inside ~w(local localhost localdomain internal intranet private svc arpa invalid test example
              onion alt home corp lan)
 
+  @doc false
+  # The names a host may not be under; the EhosDeployment CRD refuses them too.
+  @spec inside() :: [String.t()]
+  def inside, do: @inside
+
   @doc "The schema's file, byte for byte as the release carries it."
   @spec document() :: String.t()
   def document, do: @document

@@ -79,7 +79,8 @@ defmodule Ehos.Deployments.Cluster do
   to migrate; the seed command, with its profile, when the manifest declares one and `deployment`
   may be seeded, which only one in an ephemeral environment may (D-98); the data binding; `signIn` when the manifest declares `sign_in` (D-69), with the
   other applications it names, sorted; `people: read` when its `needs` asks to read the people
-  (D-81), and the operator gives the workload a client key for either; and `secrets`, each secret
+  (D-81), and the operator gives the workload a client key for either; `egress`, the hosts outside
+  the installation it names, each with its port, sorted (D-135); and `secrets`, each secret
   the manifest declares with the path and version it resolved to and whether it is pinned, sorted
   by name (D-99), which the operator reads and gives the workload. Never a value.
   `deployment` is the id, which the operator reports its status under and ignores when it builds
@@ -105,6 +106,7 @@ defmodule Ehos.Deployments.Cluster do
     |> put_data(deployment.data, runtime.database, deployment.seed)
     |> put_sign_in(runtime.sign_in)
     |> put_people(runtime.people)
+    |> put_egress(runtime.egress)
     |> put_secrets(Map.get(deployment, :secrets, []))
   end
 
@@ -129,6 +131,14 @@ defmodule Ehos.Deployments.Cluster do
         }
       end
     )
+  end
+
+  # D-135: the hosts the workload reaches, through the proxy the operator gives it.
+  defp put_egress(spec, []), do: spec
+
+  defp put_egress(spec, egress) do
+    hosts = for host <- egress, do: %{"host" => host.host, "port" => host.port}
+    Map.put(spec, "egress", Enum.sort_by(hosts, &{&1["host"], &1["port"]}))
   end
 
   # D-81: the workload asks to read the people; the operator gives it a client key for it.

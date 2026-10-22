@@ -332,8 +332,8 @@ defmodule EhosWeb.ApplicationLive do
 
         <p id="versions-explained" class="text-sm">
           Every version of {@application.name}'s roles submitted to EHOS, by a deployment or on its
-          own, newest first. The table above says which one is in force in each environment you act
-          in.
+          own, newest first, with the hosts outside the installation it lets the application reach.
+          The table above says which one is in force in each environment you act in.
         </p>
 
         <.table id="versions" rows={@streams.versions}>
@@ -348,6 +348,9 @@ defmodule EhosWeb.ApplicationLive do
           </:col>
           <:col :let={{_id, row}} label="Roles">
             <.role :for={role <- row.roles} role={role} folded class="mb-1.5 last:mb-0" />
+          </:col>
+          <:col :let={{_id, row}} label="Hosts outside">
+            <.host_list hosts={row.egress} />
           </:col>
           <:empty>No version is submitted yet.</:empty>
         </.table>

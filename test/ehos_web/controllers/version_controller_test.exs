@@ -88,6 +88,36 @@ defmodule EhosWeb.VersionControllerTest do
       assert %{"name" => c.staging.name, "in_force" => nil} in envs
     end
 
+    @tag evidence: "D-135"
+    test "gives each version's hosts outside the installation, empty for none", c do
+      {:ok, _ledger, _} =
+        Applications.submit_manifest(
+          Scope.for_person(c.administrator),
+          File.read!("test/support/fixtures/manifests/ledger.v2.json")
+          |> Jason.decode!()
+          |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+          |> put_in(["needs", "egress"], [%{"host" => "registry.example.org"}])
+          |> rename_manifest_v2("registry-user")
+          |> Jason.encode!()
+        )
+
+      assert %{"versions" => [listed]} =
+               c.conn
+               |> as(c.administrator)
+               |> get(~p"/api/v1/applications/registry-user/versions")
+               |> json_response(200)
+
+      assert listed["egress"] == ["registry.example.org:443"]
+
+      assert %{"versions" => [office]} =
+               c.conn
+               |> as(c.administrator)
+               |> get(~p"/api/v1/applications/office/versions")
+               |> json_response(200)
+
+      assert office["egress"] == []
+    end
+
     test "tells an unknown application only to someone who could see every application", c do
       assert %{"error" => "not_found"} =
                c.conn

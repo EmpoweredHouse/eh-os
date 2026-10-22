@@ -245,6 +245,7 @@ defmodule EhosWeb.DeploymentController do
       described: preview.described,
       register: preview.register,
       needs: Enum.map(preview.needs, &need/1),
+      egress: preview.egress,
       sign_in: preview.sign_in,
       people: preview.people,
       refusals: preview.refusals

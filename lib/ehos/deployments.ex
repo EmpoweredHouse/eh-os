@@ -72,6 +72,8 @@ defmodule Ehos.Deployments do
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
     changes the authority in force, and whether the person holds it (D-52);
   - `needs`, each need with its binding (D-54);
+  - `egress`, the hosts outside the installation the manifest names, each with its port (D-135):
+    part of the authority, so `diff` says which it adds and removes;
   - `sign_in`, nil when the manifest declares no `sign_in`; otherwise whether the deployment adds
     it (`adds`: no deployment in force there signs people in), and each other application it
     names, whether no deployment in force there names it (`new`, `Ehos.SignIn.Agreements.named/2`)
@@ -96,6 +98,7 @@ defmodule Ehos.Deployments do
           described: Applications.described_diff(),
           register: %{needed: boolean(), held: boolean()},
           needs: [need()],
+          egress: [%{host: String.t(), port: 1..65_535}],
           sign_in:
             %{
               adds: boolean(),
@@ -221,6 +224,7 @@ defmodule Ehos.Deployments do
       described: Applications.described_diff(from, parsed.authority),
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
+      egress: runtime.egress |> sorted_egress() |> Enum.map(&Map.from_struct/1),
       sign_in: sign_in(environment, application, runtime),
       people: people(environment, application, runtime),
       refusals:
@@ -497,10 +501,13 @@ defmodule Ehos.Deployments do
          :ok <- not_production(scope, environment, about, "deployment.deploy"),
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
+         # D-135: what is recorded from here on names the hosts, refused or allowed.
+         about = Map.merge(about, egress_details(parsed)),
          {:ok, graph} <- graph(scope, parsed, Keyword.get(opts, :documents, []), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
-        Map.merge(about, %{
+        about
+        |> Map.merge(%{
           "application" => parsed.manifest.application,
           "digest" => parsed.digest,
           "image" => image
@@ -675,6 +682,19 @@ defmodule Ehos.Deployments do
       refused -> refused
     end
   end
+
+  @doc """
+  What a record of a deployment or a promotion's approval of `parsed`, once the manifest is read,
+  says of the hosts outside the installation it names, allowed or refused (D-135): `"egress"`, each `host:port`, sorted, or nothing when it names none.
+  """
+  @spec egress_details(Manifest.parsed()) :: map()
+  def egress_details(%{manifest: %{runtime: %EhosYaml{egress: []}}}), do: %{}
+
+  def egress_details(%{manifest: %{runtime: %EhosYaml{egress: egress}}}),
+    do: %{"egress" => for(host <- sorted_egress(egress), do: "#{host.host}:#{host.port}")}
+
+  # D-135: the hosts are a set, shown in one order wherever they are, as the spec writes them.
+  defp sorted_egress(egress), do: Enum.sort_by(egress, &{&1.host, &1.port})
 
   @doc """
   Decides a production deployment from an approved promotion (D-105), inside the approval's

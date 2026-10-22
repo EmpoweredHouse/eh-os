@@ -23,6 +23,12 @@ GitHub (`docs/releases.md`).
   `ehos.application.register`, and its review names the hosts added and removed. A manifest
   carrying an `ehos.yaml/v5` is an `ehos.manifest/v6`. Nothing reaches the hosts yet: the proxy
   that will is still being built (#883). The schema is served at `/schemas/ehos.yaml/v5.json`.
+- A deployment shows, records and carries the hosts outside the installation its manifest names
+  (D-135, #898): the deploy page's needs and its preview's `egress` in the API list them, the
+  decision's record names them, the application's versions list each version's hosts, in the
+  console and in the versions API's `egress`, and the `EhosDeployment` carries them, refused by
+  the cluster when a host is reserved, named twice or past 32. A promotion that changes them waits
+  for an approver who holds `ehos.application.register`, as for any change of authority.
 - A promotion is refused, at its request and at its approval, when the candidate would stop
   publishing a name another application in that production environment subscribes to, as their
   graph documents declare it (D-132, #725). Keep publishing the old version beside the new one
