@@ -65,6 +65,27 @@ Two withdrawals are not: one EHOS makes because its candidate is gone is recorde
 even when a person's removal of the environment caused it, and one made by a newer request is
 recorded only on that request.
 
+## What a promotion checks
+
+Each check runs when the promotion is requested and again when it is approved, unless the table
+says otherwise. The approval decides production's deployment under the lock every deployment to
+that environment takes, so it sees what was decided there before it. A failed check refuses the
+request or the approval, and a refused approval leaves the promotion requested.
+
+| Check | What it protects | Decided by |
+| --- | --- | --- |
+| The candidate still runs in an ephemeral environment of its application | What is promoted is what was tried | [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md) |
+| The same image, by its digest, and the same manifest as the candidate's | A rebuilt image of the same version never slips in ([FM-26](../../TESTING.md#environments-and-promotion)) | [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md) |
+| Production would take the deployment today: its names, its bindings to resources, its secrets | Nothing is discovered broken once it runs ([FM-23](../../TESTING.md#environments-and-promotion), [FM-28](../../TESTING.md#environments-and-promotion)) | [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md) |
+| At the approval: the version in force is the one at the request | The approver decides against what production runs now | [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md) |
+| At the approval: the approver may approve there, may register the authority too when it changes, and is not the deployer or requester when four eyes is on | Who may put what in production | [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md), [D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md) |
+| At the approval: the requester may still deploy there | The deployment made is theirs | [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md) |
+| No application there reads a name the candidate stops publishing, unless the request breaks it on purpose and the approver may approve the reader's promotions too | Another application in production keeps the facts it reads ([FM-27](../../TESTING.md#environments-and-promotion)) | [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) |
+
+What the checks leave out (whether the image serves what its manifest declares, the fields a reader
+uses, and applications that declare nothing) is in [what stays interim](#what-stays-interim). Each
+refusal, by its code, is in [promotions-api.md](../../promotions-api.md).
+
 ## Four eyes
 
 An installation may turn four eyes on where it is installed: then neither the person who deployed
