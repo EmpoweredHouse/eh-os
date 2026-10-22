@@ -7,11 +7,13 @@ defmodule Ehos.Applications.Manifest.NewerVersion do
   failing as an error, until the rollout ends and the new release answers instead.
   """
 
+  alias Ehos.Applications.Manifest
+
   defexception [:schema, plug_status: 503]
 
   @impl true
   def message(%__MODULE__{schema: schema}) do
-    newest = List.last(Ehos.Applications.Manifest.versions())
+    newest = List.last(Manifest.versions())
 
     "the manifest is an #{schema}, newer than this EHOS, which reads up to #{newest}: EHOS is " <>
       "being upgraded, so try again once the upgrade has finished"
