@@ -858,6 +858,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:tab, nil)
      |> assign(:environment, nil)
      |> assign(:history, nil)
+     |> assign(:graph?, false)
      |> assign(:deploy?, false)
      |> assign(:sign_in, [])
      |> assign(:people, nil)

@@ -1736,9 +1736,10 @@ defmodule Ehos.Deployments do
   deployment there when that is another, later one; for whoever may see the application there by
   D-98's rule, as its box in the landscape is, in an environment not removed. `:not_found` for an
   id that is no such deployment and for one `scope` may not see, alike, so that asking tells
-  nothing; the scopes are read first either way, so neither answer takes longer. A deployment that
-  is there and that `scope` may not see is recorded as a refused `deployment.read`, with what was
-  given, as a read of deployments is.
+  nothing; the scopes are read first either way. A deployment that is there and that `scope` may
+  not see is recorded as a refused `deployment.read`, with what was given, as a read of
+  deployments is, so that answer takes the record's write longer: one who holds a deployment's
+  random id could tell by timing which application it is of, and no more.
   """
   @spec graph_deployment(Scope.t() | nil, String.t(), String.t()) ::
           {:ok, Deployment.t(), Deployment.t() | nil} | {:error, :not_found}

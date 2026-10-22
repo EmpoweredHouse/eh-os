@@ -247,7 +247,6 @@ defmodule Ehos.Landscape do
           digest: kept.digest,
           kind: kept.kind,
           name: kept.name,
-          module: kept.module,
           domain: kept.domain,
           document: kept.document,
           names_kept: true
@@ -411,7 +410,7 @@ defmodule Ehos.Landscape do
   @doc """
   The document `deployment_id` carried that `ref` names, as `EhOsContract.GraphRenderer.Loader`
   names one: `{:domain, module}`, `{:contract, id}` or `{:process, id}`; `:error` for one it did
-  not carry (D-134). As the JSON EHOS keeps, so that the API sends it as it is; `decoded/2` decodes
+  not carry (D-134). As the JSON EHOS keeps, so that the API sends it as it is; `document/2` decodes
   it.
   """
   @spec document_json(Ecto.UUID.t(), {:domain | :contract | :process, String.t()}) ::
