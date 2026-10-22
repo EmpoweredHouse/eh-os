@@ -92,11 +92,12 @@ defmodule EhosWeb.LandscapeLive do
 
   defp application_links(assigns) do
     ~H"""
+    <%!-- The comma ends the name before it: the space between two spans comes after it. --%>
     <span :for={{name, index} <- Enum.with_index(@names)}>
-      {if index > 0, do: ", "}<.link
+      <.link
         id={"landscape-application-#{name}"}
         navigate={~p"/applications/#{name}"}
-      >{name}</.link>
+      >{name}</.link>{if index < length(@names) - 1, do: ","}
     </span>
     """
   end

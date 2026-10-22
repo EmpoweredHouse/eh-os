@@ -29,6 +29,11 @@ GitHub (`docs/releases.md`).
   the hours given as its third argument, and that person extends it with `ehosctl env extend`.
   Those made before keep no expiry.
 
+### Fixed
+
+- An environment's landscape lists the applications it drew, and those it left out, with no
+  space before each comma.
+
 ## [0.17.0] - 2026-10-22
 
 ### Changed
