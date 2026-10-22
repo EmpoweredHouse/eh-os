@@ -142,6 +142,88 @@ defmodule Ehos.Landscape.KeepingTest do
     end
   end
 
+  # D-134 (#884): a domain's contracts' documents, kept as the domain's is.
+  describe "a deployment that brings its contracts' documents" do
+    test "keeps each once with its kind and id, and names only the domain's", c do
+      documents = [
+        ledger_graph(),
+        ledger_contract_graph("ledger.bookkeeping"),
+        ledger_contract_graph("ledger.chart_of_accounts")
+      ]
+
+      assert {:ok, first} = deploy(c, documents)
+      assert {:ok, second} = deploy(c, documents)
+
+      assert [
+               %GraphDocument{kind: "domain", name: nil, domain: "ledger"} = domain,
+               %GraphDocument{kind: "contract", name: "ledger.bookkeeping", domain: "ledger"},
+               %GraphDocument{
+                 kind: "contract",
+                 name: "ledger.chart_of_accounts",
+                 domain: "ledger"
+               }
+             ] = kept = Landscape.documents(first)
+
+      assert Landscape.documents(second) == kept
+      assert Repo.aggregate(GraphDocument, :count) == 3
+
+      named =
+        Repo.all(
+          from n in "graph_document_names",
+            distinct: true,
+            select: type(n.graph_document_id, :binary_id)
+        )
+
+      assert named == [domain.id]
+
+      # An EHOS from before D-134 reads what a deployment carried from this table alone, and finds
+      # only the domain's there.
+      assert Repo.all(
+               from c in "deployment_graph_documents",
+                 where: c.deployment_id == type(^first.id, :binary_id),
+                 select: type(c.graph_document_id, :binary_id)
+             ) == [domain.id]
+    end
+
+    test "a promotion's or a rotation's copy carries them all", c do
+      assert {:ok, from} = deploy(c, [ledger_graph(), ledger_contract_graph()])
+      assert {:ok, to} = deploy(c, [])
+
+      assert :ok = Landscape.carry(from, to)
+      assert Landscape.documents(to) == Landscape.documents(from)
+      assert [%{kind: "domain"}, %{kind: "contract"}] = Landscape.documents(to)
+    end
+
+    test "names a contract by the domain its deployment carried, though it was kept under another",
+         c do
+      books =
+        ledger_graph(fn document ->
+          document |> Map.put("name", "ledger_books") |> put_in(["relations", "publishes"], [])
+        end)
+
+      assert {:ok, first} = deploy(c, [ledger_graph(), ledger_contract_graph()])
+      assert {:ok, second} = deploy(c, [books, ledger_contract_graph()])
+
+      assert [_, %{kind: "contract", domain: "ledger"}] = Landscape.documents(first)
+
+      assert [_, %{kind: "contract", domain: "ledger_books"} = contract] =
+               Landscape.documents(second)
+
+      assert Repo.aggregate(from(g in GraphDocument, where: g.kind == "contract"), :count) == 1
+      assert contract.digest == hd(tl(Landscape.documents(first))).digest
+    end
+
+    test "is refused, recorded, with nothing kept, for a contract its domain does not name", c do
+      assert {:error, [reason]} = deploy(c, [ledger_graph(), ledger_contract_graph("ledger.tax")])
+
+      assert reason =~
+               ~s(graph document 2: the domain "ledger"'s graph document names no contract)
+
+      assert [%Event{details: %{"refusals" => [^reason]}}] = refused()
+      assert nothing_kept?()
+    end
+  end
+
   describe "a deployment refused for its graph documents keeps neither, and is recorded" do
     test "for a second document of version 1 for one domain", c do
       assert {:error, [reason]} = deploy(c, [ledger_graph(), ledger_graph()])

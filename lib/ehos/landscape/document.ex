@@ -1,8 +1,8 @@
 defmodule Ehos.Landscape.Document do
   @moduledoc """
-  Reads one domain's graph document, the `graph.v1` document an application's pipeline writes
-  with `mix eh_os_contract.graph --domain <name>`, as EHOS will take it with a deployment (D-123,
-  #702).
+  Reads one graph document, the `graph.v1` document an application's pipeline writes with
+  `mix eh_os_contract.graph`, as EHOS takes it with a deployment: a domain's (D-123, #702), or a
+  contract's or a process module's (D-134, #884).
 
   An application wrote the document, so nothing in it is trusted. `read/2` takes the
   application's name and the document's bytes, and in this order:
@@ -11,12 +11,13 @@ defmodule Ehos.Landscape.Document do
   2. refuses a NUL anywhere, which EHOS cannot store (D-49), before any reason quotes the document;
   3. bounds it before anything else reads it: at most `max_depth/0` levels, `max_items/0` entries
      in a list, `max_keys/0` keys in an object and `max_values/0` lists and objects in all, and,
-     once it is known to be a domain's of version 1, `max_entry_values/0` values of every kind in
-     one node or relation;
+     once its version and kind are known, `max_entry_values/0` values of every kind in one node,
+     relation or scenario;
   4. reads its version from `schema`, `eh_os_contract.graph.v<n>` with `<n>` from 1 to 9999 in
      ASCII digits and no leading zero, and skips any version but 1, refusing what is not of that
      form;
-  5. refuses a document of version 1 that is not a domain's;
+  5. refuses a document of version 1 that is not a domain's, a contract's or a process module's,
+     and reads each against its own definition in the schema;
   6. drops what the format's schema, as the `eh_os_contract_graph` EHOS pins carries it
      (`EhOsContract.GraphRenderer.schema_path/0`), does not know: a key, and a kind of node or
      relation, alone; a node or relation holding a value the schema does not know,
@@ -24,9 +25,11 @@ defmodule Ehos.Landscape.Document do
      kept points at nothing;
   7. validates what is left against the schema, node by node and relation by relation, and stops at
      `max_reasons/0` reasons;
-  8. refuses two nodes of one id, a `publishes` relation to no publication, a document that
-     publishes when its domain is not the one named as the application, and one that publishes
-     under a name not beginning with the application's name and a dot;
+  8. refuses two nodes of one id, a `publishes` relation, or a contract's `published_as`, to no
+     publication, a domain's document that publishes when its domain is not the one named as the
+     application, and one that publishes under a name not beginning with the application's name
+     and a dot; whether a contract's domain is the application's is
+     `Ehos.Landscape.read/2`'s to check, beside the domain's document;
   9. names what it keeps by the digest of its canonical form (JCS), never by the document's own.
 
   A refusal gives at least one reason and at most `max_reasons/0`, each at most
@@ -41,17 +44,29 @@ defmodule Ehos.Landscape.Document do
   @external_resource @source
   @schema @source |> File.read!() |> Jason.decode!()
   @defs @schema["$defs"]
-  @root_def @defs["domain_document"]
-  @sections ["nodes", "relations"]
+  # D-134: a domain's document, and a contract's and a process module's, each read against its own
+  # definition. A form is that definition, the sections of lists it holds (a contract's scenarios
+  # beside its nodes and relations), and the item definition of each kind in each section.
+  @forms (for {kind, def} <- [
+                {"domain", "domain_document"},
+                {"contract", "contract_document"},
+                {"process", "process_document"}
+              ],
+              into: %{} do
+            properties = @defs[def]["properties"]
+            sections = Enum.filter(~w(nodes relations scenarios), &Map.has_key?(properties, &1))
 
-  # The item definition of each kind of node and of relation, by section and kind.
-  @entries (for section <- @sections, into: %{} do
-              {section,
-               Map.new(@root_def["properties"][section]["properties"], fn {kind, list} ->
-                 "#/$defs/" <> name = list["items"]["$ref"]
-                 {kind, name}
-               end)}
-            end)
+            entries =
+              for section <- sections, into: %{} do
+                {section,
+                 Map.new(properties[section]["properties"], fn {kind, list} ->
+                   "#/$defs/" <> name = list["items"]["$ref"]
+                   {kind, name}
+                 end)}
+              end
+
+            {kind, %{def: def, root: @defs[def], sections: sections, entries: entries}}
+          end)
 
   # The largest document of eh-os-contract's fixtures is 22 KB, a domain of 30 nodes; a domain of
   # a few hundred contracts stays well under this, the manifest's own bound.
@@ -80,7 +95,21 @@ defmodule Ehos.Landscape.Document do
   # A oneOf is kept: what failed in its branches is not a unit of its own.
   @enclosing [:properties, :items, :additionalProperties, :"$ref", :allOf]
 
-  @type kept :: %{document: map(), digest: String.t(), domain: String.t()}
+  @typedoc """
+  What is kept of a document, and what places it among a deployment's others: its `kind`; a
+  contract's or a process module's id as `name`; its domain's name as `domain`, which a contract's
+  or a process module's document does not give, so `Ehos.Landscape.read/2` fills it in; its
+  domain's `module`; and whether it `publishes`.
+  """
+  @type kept :: %{
+          document: map(),
+          digest: String.t(),
+          kind: String.t(),
+          name: String.t() | nil,
+          domain: String.t() | nil,
+          module: String.t(),
+          publishes: boolean()
+        }
 
   @doc "At most this many bytes are read of one document."
   @spec max_bytes() :: pos_integer()
@@ -115,7 +144,7 @@ defmodule Ehos.Landscape.Document do
   def max_reason_length, do: @max_reason_length
 
   @doc """
-  What EHOS keeps of `bytes`, a domain's graph document sent by the application named
+  What EHOS keeps of `bytes`, a graph document sent by the application named
   `application`; `{:skipped, version}` for a document of another version of the format, of which
   EHOS keeps only that number; or the reasons it is refused.
   """
@@ -132,13 +161,13 @@ defmodule Ehos.Landscape.Document do
          :ok <- storable(decoded),
          :ok <- within_bounds(decoded),
          {:ok, 1} <- version(decoded),
-         :ok <- domain(decoded),
-         :ok <- entries_within_bounds(decoded),
-         {:ok, kept} <- prune_document(decoded),
-         :ok <- validate(kept),
+         {:ok, kind, form} <- form(decoded),
+         :ok <- entries_within_bounds(decoded, form),
+         {:ok, kept} <- prune_document(decoded, form),
+         :ok <- validate(kept, form),
          :ok <- unique_ids(kept),
-         :ok <- publisher(application, kept) do
-      {:ok, %{document: kept, digest: digest(kept), domain: kept["name"]}}
+         :ok <- publisher(application, kind, kept) do
+      {:ok, described(kind, kept)}
     else
       {:ok, version} when is_integer(version) -> {:skipped, version}
       {:error, reasons} -> refuse(reasons)
@@ -230,16 +259,47 @@ defmodule Ehos.Landscape.Document do
   defp version(_decoded),
     do: {:error, ["the graph document names no schema, eh_os_contract.graph.v<n>"]}
 
-  defp domain(%{"kind" => "domain"}), do: :ok
+  defp form(%{"kind" => kind}) when is_map_key(@forms, kind), do: {:ok, kind, @forms[kind]}
 
-  defp domain(%{"kind" => kind}),
-    do: {:error, ["kind is #{inspect(kind)}; EHOS takes a domain's graph document alone"]}
+  defp form(%{"kind" => kind}),
+    do:
+      {:error,
+       [
+         "kind is #{inspect(kind)}; EHOS takes a domain's, a contract's or a process module's " <>
+           "graph document"
+       ]}
 
-  defp domain(_decoded), do: {:error, ["the graph document names no kind; EHOS takes a domain's"]}
+  defp form(_decoded),
+    do: {:error, ["the graph document names no kind: domain, contract or process"]}
 
-  defp entries_within_bounds(decoded) do
+  # What `Ehos.Landscape.read/2` needs of a document to place it among the others a deployment
+  # carries: a contract's or a process module's names its domain only by module, and the domain's
+  # name is filled in from the domain's document there.
+  defp described("domain", kept),
+    do: %{
+      document: kept,
+      digest: digest(kept),
+      kind: "domain",
+      name: nil,
+      domain: kept["name"],
+      module: kept["domain"],
+      publishes: kept["relations"]["publishes"] != []
+    }
+
+  defp described(kind, kept),
+    do: %{
+      document: kept,
+      digest: digest(kept),
+      kind: kind,
+      name: kept[kind],
+      domain: nil,
+      module: kept["domain"],
+      publishes: Map.get(kept["relations"], "published_as", []) != []
+    }
+
+  defp entries_within_bounds(decoded, form) do
     too_large =
-      Enum.find(entries(decoded), fn {_place, entry} ->
+      Enum.find(entries(decoded, form), fn {_place, entry} ->
         values([entry], 0) > @max_entry_values
       end)
 
@@ -267,32 +327,32 @@ defmodule Ehos.Landscape.Document do
   # schema does not know is dropped rather than refused. A node or a relation is the unit dropped
   # for a value: a node drawn without the value that made it what it is would draw something the
   # application did not say.
-  defp prune_document(decoded) do
-    skeleton = Map.drop(decoded, @sections)
+  defp prune_document(decoded, %{root: root, sections: sections} = form) do
+    skeleton = Map.drop(decoded, sections)
 
-    case prune(skeleton, Map.update!(@root_def, "required", &(&1 -- @sections))) do
+    case prune(skeleton, Map.update!(root, "required", &(&1 -- sections))) do
       :drop ->
         {:error, ["the graph document holds a value EHOS does not know where it needs one"]}
 
       {:ok, kept} ->
         sections =
-          for section <- @sections,
+          for section <- sections,
               Map.has_key?(decoded, section),
               into: %{},
-              do: {section, prune_section(decoded[section], section)}
+              do: {section, prune_section(decoded[section], form.entries[section])}
 
-        {:ok, kept |> Map.merge(sections) |> drop_referring(decoded)}
+        {:ok, kept |> Map.merge(sections) |> drop_referring(decoded, form)}
     end
   end
 
   # A section that is not an object is kept as it came, for the schema to refuse.
-  defp prune_section(%{} = section, name) do
-    for {kind, list} <- section, Map.has_key?(@entries[name], kind), into: %{} do
-      {kind, prune_entries(list, Map.fetch!(@defs, @entries[name][kind]))}
+  defp prune_section(%{} = section, entries) do
+    for {kind, list} <- section, Map.has_key?(entries, kind), into: %{} do
+      {kind, prune_entries(list, Map.fetch!(@defs, entries[kind]))}
     end
   end
 
-  defp prune_section(other, _name), do: other
+  defp prune_section(other, _entries), do: other
 
   defp prune_entries(list, schema) when is_list(list) do
     Enum.flat_map(list, fn entry ->
@@ -312,9 +372,10 @@ defmodule Ehos.Landscape.Document do
   defp prune(value, %{"enum" => enum}) when is_binary(value) or is_number(value) or is_nil(value),
     do: if(value in enum, do: {:ok, value}, else: :drop)
 
-  # The format's one oneOf, a field's type: a shape the schema does not know is a value it does not
-  # know.
-  defp prune(value, %{"oneOf" => branches}) do
+  # A field's type is a oneOf of shapes: a shape the schema does not know is a value it does not
+  # know. A oneOf beside an object's properties, as a contract's documents have (D-134), only says
+  # which of them are required, which the schema checks once what it does not know is dropped.
+  defp prune(value, %{"oneOf" => branches} = schema) when not is_map_key(schema, "properties") do
     case Enum.find(branches, &branch?(value, &1)) do
       nil -> :drop
       branch -> prune(value, branch)
@@ -379,16 +440,16 @@ defmodule Ehos.Landscape.Document do
   # Whatever names a node dropped above would point at nothing: a relation to it, a context in its
   # subdomain, a value issued by it. So it goes too, and what names that, until nothing kept
   # names a node that is not kept. Each entry is read once, so this is linear in the document.
-  defp drop_referring(kept, decoded) do
+  defp drop_referring(kept, decoded, form) do
     dropped = MapSet.difference(ids(decoded), ids(kept))
 
     if MapSet.size(dropped) == 0 do
       kept
     else
-      entries = Map.new(entries(kept))
+      entries = Map.new(entries(kept, form))
       gone = cascade(MapSet.to_list(dropped), named_by(entries), entries, {dropped, MapSet.new()})
 
-      Enum.reduce(@sections, kept, &without_gone(&1, &2, gone))
+      Enum.reduce(form.sections, kept, &without_gone(&1, &2, gone))
     end
   end
 
@@ -400,8 +461,8 @@ defmodule Ehos.Landscape.Document do
     end
   end
 
-  defp entries(document) do
-    for section <- @sections,
+  defp entries(document, form) do
+    for section <- form.sections,
         {kind, list} when is_list(list) <- section_of(document, section),
         {entry, index} <- Enum.with_index(list),
         do: {{section, kind, index}, entry}
@@ -494,19 +555,19 @@ defmodule Ehos.Landscape.Document do
   # Validated part by part, the document's own keys first, then each node and relation against its
   # definition, stopping once there are reasons enough: JSV's account of a value it finds wrong
   # costs in proportion to how many it finds.
-  defp validate(kept) do
+  defp validate(kept, form) do
     {root, keys} = schemas()
 
-    skeleton = Enum.reduce(@sections, kept, &emptied/2)
+    skeleton = Enum.reduce(form.sections, kept, &emptied/2)
 
     parts =
       Stream.concat(
-        [{skeleton, keys["domain_document"], []}],
+        [{skeleton, keys[form.def], []}],
         for(
-          section <- @sections,
+          section <- form.sections,
           {kind, list} when is_list(list) <- section_of(kept, section),
           {entry, index} <- Enum.with_index(list),
-          do: {entry, keys[@entries[section][kind]], [index, kind, section]}
+          do: {entry, keys[form.entries[section][kind]], [index, kind, section]}
         )
       )
 
@@ -575,7 +636,11 @@ defmodule Ehos.Landscape.Document do
     context = JSV.build_init!([])
     {root_key, _normal, context} = JSV.build_add!(context, @schema)
     {_key, context} = JSV.build_key!(context, root_key)
-    names = ["domain_document" | Enum.flat_map(@sections, &Map.values(@entries[&1]))]
+
+    names =
+      for %{def: def, entries: entries} <- Map.values(@forms),
+          name <- [def | Enum.flat_map(Map.values(entries), &Map.values/1)],
+          do: name
 
     {keys, context} =
       Enum.map_reduce(Enum.uniq(names), context, fn name, context ->
@@ -603,12 +668,21 @@ defmodule Ehos.Landscape.Document do
     end
   end
 
-  defp publisher(application, %{"name" => name, "nodes" => nodes, "relations" => relations}) do
+  # D-123: a domain's `publishes` and a contract's `published_as` are each a name on the wire
+  # under the application's. Whether a contract's domain is the one named as the application is
+  # known only beside its domain's document (`Ehos.Landscape.read/2`). A process module publishes
+  # nothing.
+  defp publisher(_application, "process", _kept), do: :ok
+
+  defp publisher(application, kind, %{"nodes" => nodes, "relations" => relations} = kept) do
+    {relation, name} =
+      if kind == "domain", do: {"publishes", kept["name"]}, else: {"published_as", application}
+
     publications = Map.new(nodes["publication"], &{&1["id"], &1["name"]})
     prefix = application <> "."
 
     reasons =
-      for relation <- relations["publishes"],
+      for relation <- relations[relation],
           reason = publishing(relation, publications, name, application, prefix),
           uniq: true,
           do: reason

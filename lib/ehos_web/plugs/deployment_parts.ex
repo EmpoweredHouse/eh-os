@@ -8,17 +8,19 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   to deploy there, makes EHOS read the parts.
 
   The first part is named `manifest`, its bytes as they are, kept as `conn.private[:ehos_raw_body]`
-  as a body of `application/json` is; each part after it is named `graph`, one domain's document,
-  kept in order as `conn.private[:ehos_graph_documents]`. Each is read under a limit of its own, a
-  chunk of `@read_length` at a time, so at most two chunks past it are held. Parts stop being read
+  as a body of `application/json` is; each part after it is named `graph`, one graph document,
+  kept in order as `conn.private[:ehos_graph_documents]`. Each is read under a limit of its own, and
+  the documents under `:total` in all (D-134), a chunk of `@read_length` at a time, so at most two
+  chunks past either are held. Parts stop being read
   once there is one
   document more than `:most`, which `Ehos.Deployments.deploy/5` then refuses, recorded; with
   `documents: false`, as for a preview, which reads none, they stop after the manifest.
 
-      plug EhosWeb.Plugs.DeploymentParts, manifest: 1_048_576, document: 1_048_576, most: 16
+      plug EhosWeb.Plugs.DeploymentParts,
+        manifest: 1_048_576, document: 1_048_576, total: 33_554_432, most: 512
 
   Answered here, and not recorded, as a body past its length or a missing parameter is not: 413 for
-  a part past its limit, or headers past theirs; 422 for a first part that is not the manifest, a
+  a part past its limit, documents past theirs in all, or headers past theirs; 422 for a first part that is not the manifest, a
   second manifest, a part of another name, or a body that ends before its last part does. Each
   such answer closes the connection, so the server reads nothing more of the body to keep it; so
   does any answer to a body not read to its end (`EhosWeb.Plugs.RawBody`), which is marked here
@@ -70,7 +72,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   defp first(conn, opts) do
     case headers(conn) do
       {:ok, "manifest", conn} ->
-        body(conn, opts.manifest, "The manifest")
+        body(conn, [{opts.manifest, "The manifest is larger than #{opts.manifest} bytes."}])
 
       {:ok, _name, conn} ->
         invalid(conn, "The first part of a deployment's body is its manifest.")
@@ -84,15 +86,23 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   end
 
   defp documents(conn, %{documents: false}, _graph), do: {:ok, [], conn}
+  defp documents(conn, opts, []), do: documents(conn, opts, [], 0, 0)
 
-  defp documents(conn, %{most: most}, graph) when length(graph) > most,
+  # The documents read so far are counted, and their bytes summed, as they are read.
+  defp documents(conn, %{most: most}, graph, count, _bytes) when count > most,
     do: {:ok, Enum.reverse(graph), conn}
 
-  defp documents(conn, opts, graph) do
+  defp documents(conn, opts, graph, count, bytes) do
     case headers(conn) do
       {:ok, "graph", conn} ->
-        with {:ok, document, conn} <- body(conn, opts.document, "A graph document") do
-          documents(conn, opts, [document | graph])
+        # D-134: what the documents read so far take counts against what they may be in all.
+        limits = [
+          {opts.document, "A graph document is larger than #{opts.document} bytes."},
+          {opts.total - bytes, "The graph documents are larger than #{opts.total} bytes in all."}
+        ]
+
+        with {:ok, document, conn} <- body(conn, limits) do
+          documents(conn, opts, [document | graph], count + 1, bytes + byte_size(document))
         end
 
       {:ok, "manifest", conn} ->
@@ -126,7 +136,8 @@ defmodule EhosWeb.Plugs.DeploymentParts do
     end
   end
 
-  defp body(conn, length, what, read \\ []) do
+  # `limits` are each a length the part may not pass, with what is answered when it does.
+  defp body(conn, limits, read \\ []) do
     case reading(conn, &Conn.read_part_body(&1, length: @read_length, read_length: @read_length)) do
       {:error, _conn, _status, _code, _message} = error ->
         error
@@ -134,19 +145,20 @@ defmodule EhosWeb.Plugs.DeploymentParts do
       {more_or_ok, chunk, conn} ->
         read = [read | chunk]
 
-        cond do
-          IO.iodata_length(read) > length ->
-            {:error, conn, :request_entity_too_large, :too_large,
-             "#{what} is larger than #{length} bytes."}
+        case passed(limits, IO.iodata_length(read)) do
+          {_limit, message} ->
+            {:error, conn, :request_entity_too_large, :too_large, message}
 
-          more_or_ok == :more ->
-            body(conn, length, what, read)
+          nil when more_or_ok == :more ->
+            body(conn, limits, read)
 
-          true ->
+          nil ->
             {:ok, IO.iodata_to_binary(read), conn}
         end
     end
   end
+
+  defp passed(limits, length), do: Enum.find(limits, fn {limit, _message} -> length > limit end)
 
   # Plug raises when the body ends before its closing boundary.
   defp reading(conn, read) do

@@ -1,8 +1,11 @@
 defmodule Ehos.Landscape.GraphDocument do
   @moduledoc """
-  A domain's graph document as EHOS keeps it (D-123): what `Ehos.Landscape.Document.read/2` kept
-  of one a deployment brought, once per application by `digest`, the digest EHOS computed over it,
-  never the document's own. It is never changed; each deployment that carried it names it.
+  A graph document as EHOS keeps it (D-123): what `Ehos.Landscape.Document.read/2` kept of one a
+  deployment brought, once per application by `digest`, the digest EHOS computed over it, never
+  the document's own. It is never changed; each deployment that carried it names it.
+
+  `kind` is `"domain"`, or, since D-134, `"contract"` or `"process"`, whose `name` is the
+  contract's or the process module's id; `domain` is the name of the domain it is of.
   """
 
   use Ecto.Schema
@@ -16,6 +19,8 @@ defmodule Ehos.Landscape.GraphDocument do
   schema "graph_documents" do
     belongs_to :application, Application
     field :digest, :string
+    field :kind, :string, default: "domain"
+    field :name, :string
     field :domain, :string
     field :document, :map
     # D-132: whether its names are kept beside it; false for one an older EHOS kept during an

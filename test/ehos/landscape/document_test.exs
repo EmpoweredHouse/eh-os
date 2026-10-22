@@ -247,9 +247,15 @@ defmodule Ehos.Landscape.DocumentTest do
       assert reason =~ "names no schema"
     end
 
-    test "of version 1 and not a domain's" do
-      assert {:error, [reason]} = read("ledger", Map.put(decoded("ledger"), "kind", "contract"))
-      assert reason =~ "a domain's"
+    test "of version 1 and of a kind EHOS does not take" do
+      assert {:error, [reason]} = read("ledger", Map.put(decoded("ledger"), "kind", "unit"))
+      assert reason =~ ~s(kind is "unit")
+    end
+
+    # D-134: each kind is read against its own definition.
+    test "of version 1, a contract's by its kind and a domain's by its shape" do
+      assert {:error, reasons} = read("ledger", Map.put(decoded("ledger"), "kind", "contract"))
+      assert Enum.any?(reasons, &(&1 =~ "'contract'"))
     end
 
     test "failing the schema, with the place of each reason" do
@@ -335,6 +341,77 @@ defmodule Ehos.Landscape.DocumentTest do
       assert {:error, reasons} = read("ledger", document)
       assert Enum.any?(reasons, &(&1 =~ "relations"))
       refute Enum.any?(reasons, &(&1 =~ "/relations:"))
+    end
+  end
+
+  # D-134 (#884): a contract's and a process module's documents, read as a domain's are.
+  describe "a contract's or a process module's document" do
+    defp part(file), do: @fixtures |> Path.join("#{file}.json") |> File.read!()
+
+    test "eh-os-contract's fixtures are kept whole, with what places them in their domain" do
+      for {application, file, kind, name, module} <- [
+            {"lending", "lending.circulation", "contract", "lending.circulation",
+             "Lending.Domain"},
+            {"billing", "billing.subscriptions", "contract", "billing.subscriptions",
+             "Billing.Domain"},
+            {"fulfilment", "process.fulfilment.order", "process", "fulfilment.order",
+             "Fulfilment.Domain"}
+          ] do
+        assert {:ok, kept} = Document.read(application, part(file))
+        assert kept.document == Jason.decode!(part(file))
+        assert %{kind: ^kind, name: ^name, module: ^module, domain: nil} = kept
+        assert "sha256:" <> _ = kept.digest
+      end
+    end
+
+    # The renderer's own fixture's relations with a `match`, whose definition says by a oneOf beside
+    # its properties which are required, were dropped as values EHOS did not know.
+    test "a relation whose definition requires one of its properties is kept" do
+      {:ok, kept} = Document.read("lending", part("lending.circulation"))
+      assert [_ | _] = kept.document["relations"]["consulted_by"]
+      assert [_ | _] = kept.document["scenarios"]["process_manager"]
+    end
+
+    test "a contract that publishes says so, and one that does not, not" do
+      assert {:ok, %{publishes: true}} = Document.read("billing", part("billing.subscriptions"))
+      assert {:ok, %{publishes: false}} = Document.read("billing", part("billing.payments"))
+    end
+
+    test "a contract publishing under another application's name is refused" do
+      assert {:error, [reason]} = Document.read("ledger", part("billing.subscriptions"))
+      assert reason =~ ~s(it publishes under "billing.invoice.issued.v1")
+      assert reason =~ ~s(does not begin with "ledger.")
+    end
+
+    test "a scenario is validated entry by entry, with its place" do
+      document =
+        "lending.circulation"
+        |> part()
+        |> Jason.decode!()
+        |> put_in(["scenarios", "process_manager", Access.at(0), "description"], 7)
+
+      assert {:error, reasons} = read("lending", document)
+      assert Enum.any?(reasons, &(&1 =~ "/scenarios/process_manager/0/description"))
+    end
+
+    test "a scenario about a node EHOS dropped goes with it" do
+      original = Jason.decode!(part("lending.circulation"))
+      [unit | _] = original["nodes"]["unit"]
+
+      # A kind of unit a newer engine might write: the unit is dropped, and what names it with it.
+      document =
+        update_in(original, ["nodes", "unit"], fn [first | rest] ->
+          [Map.put(first, "unit_kind", "a_newer_kind") | rest]
+        end)
+
+      assert {:ok, kept} = read("lending", document)
+      refute Enum.any?(kept.document["nodes"]["unit"], &(&1["id"] == unit["id"]))
+
+      about =
+        &Enum.filter(&1["scenarios"]["unit"], fn scenario -> scenario["target"] == unit["id"] end)
+
+      assert [_ | _] = about.(original)
+      assert about.(kept.document) == []
     end
   end
 end

@@ -1,7 +1,8 @@
 defmodule Ehos.GraphDocumentFixtures do
   @moduledoc """
   Domain graph documents a deployment of `ledger` may bring (D-123): eh-os-contract's own fixture
-  for the domain, as it is, of another version of the format, or changed by a test.
+  for the domain, as it is, of another version of the format, or changed by a test; and, since
+  D-134, its contracts' documents and eh-os-contract's fixtures of other domains' parts.
   """
 
   @fixtures Path.join(Mix.Project.deps_paths()[:eh_os_contract_graph], "test/fixtures")
@@ -54,6 +55,22 @@ defmodule Ehos.GraphDocumentFixtures do
         }
       end
     )
+    |> Jason.encode!()
+  end
+
+  @doc "The bytes of eh-os-contract's fixture document `file`, a contract's or a process module's."
+  def part_fixture(file), do: @fixtures |> Path.join("#{file}.json") |> File.read!()
+
+  @doc """
+  A contract's document of `ledger`'s domain, `contract` among those its domain's document names:
+  eh-os-contract's `lending.circulation`, moved into `Ledger.Domain` under that id, and changed by
+  `change` (D-134).
+  """
+  def ledger_contract_graph(contract \\ "ledger.bookkeeping", change \\ & &1) do
+    part_fixture("lending.circulation")
+    |> Jason.decode!()
+    |> Map.merge(%{"domain" => "Ledger.Domain", "contract" => contract})
+    |> change.()
     |> Jason.encode!()
   end
 end

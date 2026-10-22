@@ -90,6 +90,19 @@ defmodule Ehos.Landscape.ReadingTest do
                landscape
     end
 
+    # D-134 (#884): a deployment's contracts' documents are kept, and the landscape joins the
+    # domains' alone.
+    test "joins only the domains' documents of a deployment that carried its contracts' too", c do
+      active(c, "billing", [graph_fixture("billing")])
+      only_domain = Landscape.of_environment(c.admin, c.target)
+
+      active(c, "billing", [graph_fixture("billing"), part_fixture("billing.subscriptions")])
+      with_parts = Landscape.of_environment(c.admin, c.target)
+
+      assert with_parts.landscape == only_domain.landscape
+      assert with_parts.drawn == ["billing"]
+    end
+
     test "says beside the picture what it leaves out, and why", c do
       active(c, "ledger", [ledger_graph(), ledger_graph_of_version(2)])
       active(c, "lending", [graph_fixture("lending")])
