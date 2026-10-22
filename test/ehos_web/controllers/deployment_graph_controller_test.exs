@@ -121,7 +121,7 @@ defmodule EhosWeb.DeploymentGraphControllerTest do
              |> json_response(200)
   end
 
-  test "is 404 alike for what is none and what the caller may not see, and records nothing", c do
+  test "is 404 alike for what is none and what the caller may not see", c do
     reader = person_fixture()
     bind_role(reader, "ehos.application_administrator", {:application, c.billing.application_id})
 
@@ -144,6 +144,39 @@ defmodule EhosWeb.DeploymentGraphControllerTest do
              path
     end
 
-    refute Repo.exists?(from e in Event, where: e.outcome == :refused)
+    # What is none tells nothing to record; a deployment the reader may not see is recorded as a
+    # refused read, with what they gave, as a read of deployments is.
+    refused = Repo.all(from e in Event, where: e.outcome == :refused, order_by: e.occurred_at)
+    assert length(refused) == 2
+    assert Enum.all?(refused, &(&1.action == "deployment.read"))
+    assert hd(refused).details["deployment"] == c.ledger.id
+  end
+
+  test "answers a document as EHOS keeps it, JSON", c do
+    conn =
+      get_as(
+        c.conn,
+        c.administrator,
+        "/api/v1/applications/ledger/deployments/#{c.ledger.id}/graph/domain/Ledger.Domain"
+      )
+
+    assert ["application/json" <> _] = get_resp_header(conn, "content-type")
+    assert Jason.decode!(conn.resp_body) == Jason.decode!(ledger_graph())
+  end
+
+  test "is 404 for a deployment in an environment that was removed", c do
+    Repo.update_all(
+      from(e in Ehos.Environments.Environment, where: e.id == ^c.target.id),
+      set: [removed_at: DateTime.utc_now(:second)]
+    )
+
+    conn =
+      get_as(
+        c.conn,
+        c.administrator,
+        "/api/v1/applications/ledger/deployments/#{c.ledger.id}/graph"
+      )
+
+    assert json_response(conn, 404)
   end
 end

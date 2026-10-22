@@ -64,7 +64,7 @@ defmodule EhosWeb.DeploymentGraphLive do
           <span :for={{domain, index} <- Enum.with_index(@domains)}>
             {if index > 0, do: ", "}<.link
               id={"graph-domain-#{domain.domain}"}
-              patch={graph_path(@application, @deployment, domain.module, nil)}
+              patch={domain_path(@application, @deployment, domain.module)}
             >{domain.domain}</.link>
           </span>
         </p>
@@ -102,12 +102,13 @@ defmodule EhosWeb.DeploymentGraphLive do
          |> assign(:application, deployment.application)
          |> assign(:environment, deployment.environment)
          |> assign(:later, later)
-         |> assign(:index, Landscape.index(deployment.id))}
+         |> assign(:index, Landscape.index(deployment.id))
+         |> assign(:not_carried_by_module, %{})}
 
       {:error, :not_found} ->
         {:ok,
          socket
-         |> put_flash(:error, "#{name} has no such deployment you may see.")
+         |> put_flash(:error, "There is no such deployment you may see.")
          |> redirect(to: ~p"/")}
     end
   end
@@ -126,7 +127,7 @@ defmodule EhosWeb.DeploymentGraphLive do
      |> assign(:module, domain && domain.module)
      |> assign(:domain_name, domain && domain.domain)
      |> assign(:at, at(params["at"], index, domain))
-     |> assign(:not_carried, not_carried(socket.assigns.deployment, index, domain))}
+     |> not_carried(domain)}
   end
 
   # Where the explorer starts: a contract or a process module of the domain the deployment
@@ -143,17 +144,40 @@ defmodule EhosWeb.DeploymentGraphLive do
   defp at(_at, _index, _domain), do: nil
 
   # The contracts and process modules the domain's document names, of which the deployment carried
-  # no document.
-  defp not_carried(_deployment, _index, nil), do: []
+  # no document: read once for each domain while the page is open, and only once it is connected,
+  # since the first render is replaced at once.
+  defp not_carried(socket, nil), do: assign(socket, :not_carried, [])
 
-  defp not_carried(deployment, index, %{module: module}) do
+  defp not_carried(socket, %{module: module}) do
+    %{deployment: deployment, index: index, not_carried_by_module: known} = socket.assigns
+
+    cond do
+      Map.has_key?(known, module) ->
+        assign(socket, :not_carried, known[module])
+
+      connected?(socket) ->
+        names = not_carried_names(deployment, index, module)
+
+        socket
+        |> assign(:not_carried_by_module, Map.put(known, module, names))
+        |> assign(:not_carried, names)
+
+      true ->
+        assign(socket, :not_carried, [])
+    end
+  end
+
+  defp not_carried_names(deployment, index, module) do
     case Landscape.document(deployment.id, {:domain, module}) do
       {:ok, document} ->
-        carried = MapSet.new(for %{module: ^module, name: name} <- index, name, do: name)
+        carried =
+          MapSet.new(
+            for %{module: ^module, kind: kind, name: name} <- index, name, do: {kind, name}
+          )
 
         for kind <- ["contract", "process"],
             %{"name" => name} when is_binary(name) <- get_in(document, ["nodes", kind]) || [],
-            not MapSet.member?(carried, name),
+            not MapSet.member?(carried, {kind, name}),
             do: name
 
       :error ->
@@ -161,7 +185,7 @@ defmodule EhosWeb.DeploymentGraphLive do
     end
   end
 
-  defp graph_path(application, deployment, module, at),
+  defp domain_path(application, deployment, module),
     do:
-      ~p"/applications/#{application.name}/deployments/#{deployment.id}/graph?#{Enum.reject([domain: module, at: at], &is_nil(elem(&1, 1)))}"
+      ~p"/applications/#{application.name}/deployments/#{deployment.id}/graph?#{[domain: module]}"
 end

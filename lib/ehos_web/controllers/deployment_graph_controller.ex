@@ -11,7 +11,8 @@ defmodule EhosWeb.DeploymentGraphController do
     its module, a contract or a process module by its id.
 
   For whoever may see the application in that deployment's environment, as its box in the landscape
-  is (`Ehos.Deployments.graph_deployment/3`). Nothing is recorded.
+  is (`Ehos.Deployments.graph_deployment/3`), which records a refused read of a deployment that is
+  there, and nothing else.
 
   | Status | When |
   | --- | --- |
@@ -51,8 +52,9 @@ defmodule EhosWeb.DeploymentGraphController do
     with {:ok, kind} <- Map.fetch(@kinds, kind),
          {:ok, deployment, _later} <-
            Deployments.graph_deployment(conn.assigns.current_scope, name, id),
-         {:ok, document} <- Landscape.document(deployment.id, {kind, ref}) do
-      json(conn, document)
+         {:ok, json} <- Landscape.document_json(deployment.id, {kind, ref}) do
+      # As EHOS keeps it, not decoded and encoded again.
+      conn |> put_resp_content_type("application/json") |> send_resp(200, json)
     else
       _none -> not_found(conn)
     end

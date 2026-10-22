@@ -247,6 +247,7 @@ defmodule Ehos.Landscape do
           digest: kept.digest,
           kind: kept.kind,
           name: kept.name,
+          module: kept.module,
           domain: kept.domain,
           document: kept.document,
           names_kept: true
@@ -370,6 +371,12 @@ defmodule Ehos.Landscape do
           module: String.t()
         }
 
+  @doc "Whether `deployment_id` carried a domain's graph document (D-134)."
+  @spec carried?(Ecto.UUID.t()) :: boolean()
+  def carried?(deployment_id),
+    do:
+      Repo.exists?(from c in @domains, where: c.deployment_id == type(^deployment_id, :binary_id))
+
   @doc """
   What `deployment_id` carried, the domains' documents first, without reading any document whole
   (D-134): for a page that draws them one at a time, as the reader enters each.
@@ -396,7 +403,7 @@ defmodule Ehos.Landscape do
           kind: g.kind,
           name: g.name,
           domain: g.domain,
-          module: fragment("?->>'domain'", g.document)
+          module: g.module
         }
     )
   end
@@ -404,23 +411,22 @@ defmodule Ehos.Landscape do
   @doc """
   The document `deployment_id` carried that `ref` names, as `EhOsContract.GraphRenderer.Loader`
   names one: `{:domain, module}`, `{:contract, id}` or `{:process, id}`; `:error` for one it did
-  not carry (D-134).
+  not carry (D-134). As the JSON EHOS keeps, so that the API sends it as it is; `decoded/2` decodes
+  it.
   """
-  @spec document(Ecto.UUID.t(), {:domain | :contract | :process, String.t()}) ::
-          {:ok, map()} | :error
-  def document(deployment_id, {:domain, module}) when is_binary(module),
+  @spec document_json(Ecto.UUID.t(), {:domain | :contract | :process, String.t()}) ::
+          {:ok, String.t()} | :error
+  def document_json(deployment_id, {:domain, module}) when is_binary(module),
     do:
       one(
         from c in @domains,
           join: g in GraphDocument,
           on: g.id == c.graph_document_id,
-          where:
-            c.deployment_id == type(^deployment_id, :binary_id) and
-              fragment("?->>'domain'", g.document) == ^module,
-          select: g.document
+          where: c.deployment_id == type(^deployment_id, :binary_id) and g.module == ^module,
+          select: fragment("?::text", g.document)
       )
 
-  def document(deployment_id, {kind, name})
+  def document_json(deployment_id, {kind, name})
       when kind in [:contract, :process] and is_binary(name),
       do:
         one(
@@ -430,10 +436,17 @@ defmodule Ehos.Landscape do
             where:
               c.deployment_id == type(^deployment_id, :binary_id) and
                 g.kind == ^Atom.to_string(kind) and g.name == ^name,
-            select: g.document
+            select: fragment("?::text", g.document)
         )
 
-  def document(_deployment_id, _ref), do: :error
+  def document_json(_deployment_id, _ref), do: :error
+
+  @doc "`document_json/2`, decoded."
+  @spec document(Ecto.UUID.t(), {:domain | :contract | :process, String.t()}) ::
+          {:ok, map()} | :error
+  def document(deployment_id, ref) do
+    with {:ok, json} <- document_json(deployment_id, ref), do: {:ok, Jason.decode!(json)}
+  end
 
   # A deployment carries at most one document of each domain's module, contract and process module
   # (`read/2`), so `limit: 1` only stops the read early.

@@ -163,6 +163,35 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
                {:ok, nil}
     end
 
+    test "draws under the console's content security policy", c do
+      {:ok, view, _html} = graph(c.conn, c.administrator, "ledger", c.ledger)
+      render_async(view)
+
+      html = render(view)
+      assert html =~ ~s(phx-hook="EhOsContractGraph")
+      refute has_element?(view, "[style]")
+      refute has_element?(view, "style")
+      refute has_element?(view, "script")
+    end
+
+    test "starts at the domain for a place that is none of its own", c do
+      for at <- ["process:ledger.bookkeeping", "contract", "unit:ledger.bookkeeping", "contract:"] do
+        {:ok, view, _html} = graph(c.conn, c.administrator, "ledger", c.ledger, at: at)
+        render_async(view)
+        assert where(view) == "ledger", at
+      end
+    end
+
+    test "is none for a deployment in an environment that was removed", c do
+      Repo.update_all(
+        from(e in Ehos.Environments.Environment, where: e.id == ^c.target.id),
+        set: [removed_at: DateTime.utc_now(:second)]
+      )
+
+      assert {:error, {:redirect, %{to: "/"}}} =
+               graph(c.conn, c.administrator, "ledger", c.ledger)
+    end
+
     test "says a later deployment is active, and leads to it", c do
       later = deploy(c, "ledger", [ledger_graph()], :active)
 
@@ -191,6 +220,18 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
                "/applications/ledger/deployments/#{c.ledger.id}/graph"
              ]
     end
+
+    test "is not linked from a deployment in force that carried no graph documents", c do
+      deploy(c, "ledger", [], :active)
+
+      {:ok, view, _html} =
+        live(
+          log_in_person(c.conn, c.administrator),
+          ~p"/applications/ledger?#{[environment: c.target.name]}"
+        )
+
+      refute has_element?(view, "#in-force-graph")
+    end
   end
 
   describe "someone who may not see it" do
@@ -205,8 +246,7 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
 
       expected =
         {:error,
-         {:redirect,
-          %{to: "/", flash: %{"error" => "ledger has no such deployment you may see."}}}}
+         {:redirect, %{to: "/", flash: %{"error" => "There is no such deployment you may see."}}}}
 
       assert graph(c.conn, reader, "ledger", c.ledger) == expected
 

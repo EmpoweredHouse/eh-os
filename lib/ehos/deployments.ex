@@ -1734,23 +1734,34 @@ defmodule Ehos.Deployments do
   The deployment `id` of the application named `name`, for drawing the graph documents it carried
   (D-134, #890), with its application and environment, and the application's latest `active`
   deployment there when that is another, later one; for whoever may see the application there by
-  D-98's rule, as its box in the landscape is. `:not_found` for an id that is no deployment of that
-  application and for one `scope` may not see, alike, so that asking tells nothing; nothing is
-  recorded.
+  D-98's rule, as its box in the landscape is, in an environment not removed. `:not_found` for an
+  id that is no such deployment and for one `scope` may not see, alike, so that asking tells
+  nothing; the scopes are read first either way, so neither answer takes longer. A deployment that
+  is there and that `scope` may not see is recorded as a refused `deployment.read`, with what was
+  given, as a read of deployments is.
   """
   @spec graph_deployment(Scope.t() | nil, String.t(), String.t()) ::
           {:ok, Deployment.t(), Deployment.t() | nil} | {:error, :not_found}
   def graph_deployment(scope, name, id) when is_binary(name) and is_binary(id) do
-    with {:ok, id} <- Ecto.UUID.cast(id),
+    held = held(scope)
+
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
          %Deployment{} = deployment <-
            Repo.one(
              from d in Deployment,
                join: a in assoc(d, :application),
-               where: d.id == ^id and a.name == ^name,
+               join: e in subquery(Environments.current()),
+               on: e.id == d.environment_id,
+               where: d.id == ^uuid and a.name == ^name,
                preload: [:application, :environment]
-           ),
-         true <- visible?(held(scope), deployment.environment, deployment.application_id) do
-      {:ok, deployment, later_active(deployment)}
+           ) do
+      if visible?(held, deployment.environment, deployment.application_id) do
+        {:ok, deployment, later_active(deployment)}
+      else
+        given = %{"application" => Audit.given(name), "deployment" => Audit.given(id)}
+        _ = refuse_read(scope, given, scope: {:application, deployment.application_id})
+        {:error, :not_found}
+      end
     else
       _none -> {:error, :not_found}
     end
