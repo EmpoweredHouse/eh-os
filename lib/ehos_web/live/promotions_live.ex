@@ -197,6 +197,8 @@ defmodule EhosWeb.PromotionsLive do
             application={@application}
             replacing={@replacing}
           />
+
+          <.break_notice :if={@breaking} breaking={@breaking} />
         </.section>
 
         <.section id="promotions" title="Promotions">
@@ -302,10 +304,44 @@ defmodule EhosWeb.PromotionsLive do
           phx-value-candidate={@replacing.candidate}
           phx-value-environment={@replacing.environment}
           phx-value-replace={@replacing.waiting}
+          phx-value-break={@replacing[:break]}
         >
           Withdraw it and ask for this one
         </.button>
       </span>
+    </.notice>
+    """
+  end
+
+  attr :breaking, :map, required: true
+
+  # D-132: a request refused for the readers it breaks may be asked for again as a break on
+  # purpose, with a reason; it then waits for someone who may approve both sides.
+  defp break_notice(assigns) do
+    ~H"""
+    <.notice id="break-readers">
+      A promotion to {@breaking.environment} would break what other applications there read:
+      <span :for={refusal <- @breaking.refusals} class="block">{refusal}</span>
+      <.form
+        for={@breaking.form}
+        id="break-form"
+        phx-submit="request"
+        class="mt-2 space-y-2"
+      >
+        <input type="hidden" name="candidate" value={@breaking.candidate} />
+        <input type="hidden" name="environment" value={@breaking.environment} />
+        <.input
+          field={@breaking.form[:break]}
+          type="textarea"
+          label="Why break them on purpose"
+          maxlength="1024"
+          required
+        />
+        <p class="text-sm text-fg-muted">
+          It then waits for someone who may approve the promotions of every application it breaks.
+        </p>
+        <.button id="break-request" class="btn btn-secondary">Ask to promote, breaking them</.button>
+      </.form>
     </.notice>
     """
   end
@@ -326,6 +362,21 @@ defmodule EhosWeb.PromotionsLive do
       <.notice :if={@review.promotion.state == :requested} id="not-verified">
         What was tried is not verified: the candidate ran in {@review.promotion.candidate.environment.name}, and EHOS has not checked that its image
         serves the specifications its manifest names (D-105). Approving says it does what was agreed.
+        What other applications there read of it is checked by the names and versions they
+        subscribe to, not by the fields they use (D-132).
+      </.notice>
+
+      <.notice :if={@review.breaks != []} id="breaks-readers">
+        Asked for as a break on purpose: {@review.promotion.break_reason}
+        <span :for={broken <- @review.breaks} class="block">{broken}</span>
+        <span :if={not @review.breaks_held} class="block">
+          Only someone who may approve the promotions of every application it breaks can approve it.
+        </span>
+      </.notice>
+
+      <.notice :if={@review.readers_said != []} id="readers-said">
+        What the check of the applications reading it there could not settle:
+        <span :for={said <- @review.readers_said} class="block">{said}</span>
       </.notice>
 
       <.notice :if={@review.changed} id="in-force-changed">
@@ -652,6 +703,7 @@ defmodule EhosWeb.PromotionsLive do
      socket
      |> assign(:review, nil)
      |> assign(:replacing, nil)
+     |> assign(:breaking, nil)
      |> assign(:reason_form, reason_form())
      |> assign(:refusing?, false)
      |> assign(:review_read, nil)
@@ -796,12 +848,17 @@ defmodule EhosWeb.PromotionsLive do
       when is_binary(candidate) and is_binary(environment) do
     %{current_scope: scope, application: application} = socket.assigns
     replace = params["replace"]
+    break = params["break"]
 
-    case Promotions.request(scope, application.name, candidate, environment, replace: replace) do
+    case Promotions.request(scope, application.name, candidate, environment,
+           replace: replace,
+           break: break
+         ) do
       {:ok, promotion} ->
         {:noreply,
          socket
          |> assign(:replacing, nil)
+         |> assign(:breaking, nil)
          |> put_flash(
            :info,
            "Promotion to #{environment} asked for; its process owner approves it."
@@ -816,7 +873,9 @@ defmodule EhosWeb.PromotionsLive do
             candidate: candidate,
             environment: environment,
             waiting: waiting,
-            requested_by: nil
+            requested_by: nil,
+            # D-132: a break on purpose asked for again replacing it stays one.
+            break: break
           })
 
         if socket.assigns.live_action == :show,
@@ -824,8 +883,24 @@ defmodule EhosWeb.PromotionsLive do
             {:noreply, push_patch(socket, to: ~p"/applications/#{application.name}/promotions")},
           else: {:noreply, load(socket)}
 
+      # D-132: refused for the readers it breaks alone, it may be asked for as a break on purpose.
+      {:error, {:would_be_refused, refusals}} = refused when socket.assigns.live_action != :show ->
+        if Enum.all?(refusals, &Promotions.breaks_readers?/1),
+          do:
+            {:noreply,
+             socket
+             |> assign(:replacing, nil)
+             |> assign(:breaking, %{
+               candidate: candidate,
+               environment: environment,
+               refusals: refusals,
+               form: to_form(%{"break" => break || ""})
+             })
+             |> load()},
+          else: refused_request(socket, refused)
+
       {:error, reason} ->
-        {:noreply, socket |> assign(:replacing, nil) |> put_flash(:error, said(reason)) |> load()}
+        refused_request(socket, {:error, reason})
     end
   end
 
@@ -1046,6 +1121,15 @@ defmodule EhosWeb.PromotionsLive do
   defp requested_by(overview, id) do
     Enum.find_value(overview.waiting, &(&1.promotion.id == id && &1.requested_by))
   end
+
+  defp refused_request(socket, {:error, reason}),
+    do:
+      {:noreply,
+       socket
+       |> assign(:replacing, nil)
+       |> assign(:breaking, nil)
+       |> put_flash(:error, said(reason))
+       |> load()}
 
   defp review_path(application, id),
     do: ~p"/applications/#{application.name}/promotions/#{id}"

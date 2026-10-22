@@ -9,6 +9,16 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- A promotion is refused, at its request and at its approval, when the candidate would stop
+  publishing a name another application in that production environment subscribes to, as their
+  graph documents declare it (D-132, #725). Keep publishing the old version beside the new one
+  until its readers move, or move them first. A request may break its readers on purpose, with a
+  reason (`"break"` in the API, a form in the console); it then waits for someone who may approve
+  the promotions of every application it breaks. The promotion's review says what the check
+  could not settle, such as an application whose deployments sent no graph documents.
+
 ### Changed
 
 - An ephemeral environment of no application, which only the release command makes, can now be

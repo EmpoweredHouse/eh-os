@@ -20,7 +20,7 @@ words, starting with "None:".
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
-| POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote` |
+| POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote`, with a reason for breaking readers on purpose (D-132) |
 | GET | /api/v1/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions --waiting` |
 | GET | /api/v1/promotions/:id | EmpoweredHouse/ehos-tools#246, `ehosctl promotions show`, and `ehosctl approve` before it asks |
 | POST | /api/v1/promotions/:id/approve | EmpoweredHouse/ehos-tools#246, `ehosctl approve` |

@@ -15,6 +15,9 @@ defmodule Ehos.Promotions.Promotion do
   - `refused`, when an approver declined it, with their `reason`;
   - `withdrawn`, by its requester, by a newer request for the same application and production
     environment, or when its candidate stopped being active, with the `reason`.
+
+  A promotion asked for as a break on purpose (D-132) keeps its `break_reason`, and in
+  `breaks_readers` the applications there whose subscriptions it broke when it was requested.
   """
 
   use Ecto.Schema
@@ -42,6 +45,9 @@ defmodule Ehos.Promotions.Promotion do
     field :in_force_digest, :string
     field :state, Ecto.Enum, values: @states
     field :reason, :string
+    # D-132: why it breaks its readers on purpose, and whose subscriptions it broke when asked.
+    field :break_reason, :string
+    field :breaks_readers, {:array, :binary_id}, default: []
     belongs_to :requested_by, Principal
     belongs_to :decided_by, Principal
     field :decided_at, :utc_datetime_usec

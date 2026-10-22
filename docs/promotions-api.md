@@ -55,8 +55,8 @@ serves the specifications its manifest names (D-105, "What stays interim").
 | --- | --- |
 | `GET /api/v1/applications/:name/promotions` | 200 `{"four_eyes", "candidates": [{"id", "environment", "image", "manifest_digest", "authority_digest", "by", "at", "addresses", "source"}], "production": [names], "way": {name: {"at", "in_production", "known"}}, "promotions": [{"id", "state", "candidate_id", "environment", "candidate_environment", "image", "image_digest", "manifest_digest", "authority_digest", "in_force_digest", "reason", "four_eyes", "self_approved", "deployment_id", "requested_by", "decided_by", "decided_at", "inserted_at"}]}`, the 50 newest promotions first. `way` says, for each production environment, the step the application's newest attempt is at (`deployed`, `candidate`, `requested`, `approved`, `in_production`, or `none`) and whether production runs a promoted version; that and whether an approved one is starting there are given only to a caller who acts in that environment, with `known` true (#802) |
 | `GET /api/v1/promotions` | 200 `{"promotions": [{…, "application", "environment", "candidate_environment"}]}`: those waiting for the caller's approval, oldest first; with four eyes, not those the caller asked for or whose candidate they deployed; one that puts another authority in force there only when the caller also holds `ehos.application.register` there (D-119) |
-| `GET /api/v1/promotions/:id` | 200 the review an approver reads: `{"promotion", "there", "four_eyes", "self", "may_approve", "may_withdraw", "approvable", "in_force", "changed", "authority", "register", "refusals", "requester_can_deploy", "candidate_active", "source", "addresses", "diff", "described"}`. `source` is where the candidate came from, as [deployments-api.md](deployments-api.md) gives it ([D-129](adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)), and `addresses` where to try it while it runs. Production's side (`in_force`, `authority`, `diff`, `described`, `refusals`, `requester_can_deploy`) is given only when `there`: the caller holds `ehos.release.approve`, `ehos.application.deploy` or `ehos.application.register` in that production environment; otherwise each is null or empty. The promotion's own record, its `in_force_digest` at the request included, is the application's readers', as the list gives it. `requester_can_deploy` is null once the promotion is decided, and `register.needed` false. `in_force` is the version in force now; `authority`, `diff` and `described` are against it while the promotion waits, and once it is decided against the version in force when it was asked for, its `in_force_digest`, since after an approval the one in force is the promoted version itself (#689) |
-| `POST /api/v1/applications/:name/promotions` with `{"candidate": <deployment id>, "environment": <production environment>}`, and `"replace": <promotion id>` to withdraw someone else's request waiting there | 201 `{"promotion"}`, `requested`. One request waits per application there: see *What a request checks* |
+| `GET /api/v1/promotions/:id` | 200 the review an approver reads: `{"promotion", "there", "four_eyes", "self", "may_approve", "may_withdraw", "approvable", "in_force", "changed", "authority", "register", "refusals", "readers_said", "breaks", "breaks_held", "requester_can_deploy", "candidate_active", "source", "addresses", "diff", "described"}`. `source` is where the candidate came from, as [deployments-api.md](deployments-api.md) gives it ([D-129](adr/0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)), and `addresses` where to try it while it runs. Production's side (`in_force`, `authority`, `diff`, `described`, `refusals`, `readers_said`, `breaks`, `breaks_held`, `requester_can_deploy`) is given only when `there`: the caller holds `ehos.release.approve`, `ehos.application.deploy` or `ehos.application.register` in that production environment; otherwise each is null or empty. The promotion's own record, its `in_force_digest` at the request included, is the application's readers', as the list gives it. `requester_can_deploy` is null once the promotion is decided, and `register.needed` false. `in_force` is the version in force now; `authority`, `diff` and `described` are against it while the promotion waits, and once it is decided against the version in force when it was asked for, its `in_force_digest`, since after an approval the one in force is the promoted version itself (#689) |
+| `POST /api/v1/applications/:name/promotions` with `{"candidate": <deployment id>, "environment": <production environment>}`, and `"replace": <promotion id>` to withdraw someone else's request waiting there, and `"break": <reason>` to break its readers on purpose | 201 `{"promotion"}`, `requested`. One request waits per application there: see *What a request checks* |
 | `POST /api/v1/promotions/:id/approve` | 200 `{"promotion", "deployment": {"id", "state", "failure"}}`. The production deployment is decided, its objects written, and it moves as every deployment does (`GET …/deployments`, [deployments-api.md](deployments-api.md)) |
 | `POST /api/v1/promotions/:id/refuse` with `{"reason"}` | 200 `{"promotion"}`, `refused`, with the reason, 1 to 1024 characters, which is required |
 | `POST /api/v1/promotions/:id/withdraw` | 200 `{"promotion"}`, `withdrawn` |
@@ -69,6 +69,11 @@ A request is refused, 409, when:
 - the environment is not a production one (`not_production`);
 - production's deployment would be refused today, for anything but the authority it needs
   (`would_be_refused`, with `refusals` saying why, as a deployment's preview does);
+- it would stop publishing a name another application there subscribes to
+  (`would_be_refused`, one of `refusals` for each name, beginning `publishes:`), unless `"break"`
+  gives a reason, 1 to 1024 characters, for breaking those readers on purpose
+  ([D-132](adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)). A reader the caller may not open, nor approve the promotions of, is named "an
+  application you may not open", once for each name;
 - someone else's request waits there, still approvable against the version in force, and the
   call's `"replace"` does not name it (`already_requested`, #649). The answer names it as
   `waiting` (null in the rare case that it was decided meanwhile and a second attempt met another
@@ -83,12 +88,23 @@ One request waits per application there:
   request already waiting (201, the same `id`), and no new one is made;
 - the caller's own older request, or one production has moved past since (it would be refused as
   `changed`), is withdrawn by the new one;
-- `replace`, when given, is a promotion's id; anything else is refused, 422, as `invalid`.
+- `replace`, when given, is a promotion's id; anything else is refused, 422, as `invalid`, and so
+  is a `break` that is not text of 1 to 1024 characters.
 
 It keeps:
 
 - the candidate's image by digest, its manifest version and both of its digests;
-- the version in force in production.
+- the version in force in production;
+- for a break on purpose, its reason (`break_reason`), and the applications it broke when it was
+  asked for, so that it waits only for someone who may approve their promotions too
+  (`GET /api/v1/promotions`).
+
+What the check of the readers says without refusing is in the review's `readers_said`: a name a
+reader subscribes to when what the application publishes there now cannot be told, a reader that
+subscribed before anything published the name, a name the candidate subscribes to that its
+publisher there does not publish, and the applications whose deployments declare nothing EHOS
+read. The check covers the names and versions applications declare in their graph documents, not
+the fields they read.
 
 ### What an approval checks
 
@@ -101,6 +117,10 @@ An approval is refused, 409:
   the production deployment would be theirs; ask for the promotion again;
 - `changed`: the version in force in production is no longer the one at the request; ask for
   the promotion again, which withdraws this one;
+- `would_be_refused`, with `refusals`: it would stop publishing a name another application there
+  subscribes to, checked again under the lock every deployment there takes;
+- `readers_not_held`: it breaks its readers on purpose, and the approver does not hold
+  `ehos.release.approve` there for each application it breaks;
 - any refusal of production's deployment that `POST /api/v1/deployments` names (`unbound`,
   `name_taken`, `secret_unresolved` and the rest).
 

@@ -625,7 +625,10 @@ defmodule Ehos.Deployments do
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(naming(environment, name, runtime)),
          :ok <- first_refusal(kept(environment, known, runtime)),
-         {:ok, secrets} <- resolved_secrets(known, environment, runtime) do
+         {:ok, secrets} <- resolved_secrets(known, environment, runtime),
+         # D-132: a promotion's check of the readers there, under the environment's lock, so it
+         # sees every deployment decided there before it.
+         {:ok, checked} <- checked(Keyword.get(opts, :check), environment) do
       version = Applications.record_version(scope, parsed)
       application = version.application
 
@@ -653,12 +656,23 @@ defmodule Ehos.Deployments do
 
         {:ok, deployment,
          scope: {:application, application.id, environment.id},
-         details: %{
-           "deployment_id" => deployment.id,
-           "activation" => activation,
-           "data" => data && %{"resource" => data.resource, "schema" => data.schema}
-         }}
+         details:
+           Map.merge(checked, %{
+             "deployment_id" => deployment.id,
+             "activation" => activation,
+             "data" => data && %{"resource" => data.resource, "schema" => data.schema}
+           })}
       end
+    end
+  end
+
+  defp checked(nil, _environment), do: {:ok, %{}}
+
+  defp checked(check, environment) do
+    case check.(environment) do
+      :ok -> {:ok, %{}}
+      {:ok, details} when is_map(details) -> {:ok, details}
+      refused -> refused
     end
   end
 
@@ -670,7 +684,10 @@ defmodule Ehos.Deployments do
   the manifest's authority is not the one in force (D-52). `in_force` is the digest of the version
   in force when the promotion was requested, or nil: another in force by now refuses it as
   `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
-  its own, and names the candidate's and the versions it skipped (D-123).
+  its own, and names the candidate's and the versions it skipped (D-123). `check`, when given, is
+  run once the environment's lock is held, after every other check: `:ok`, or `{:ok, details}`
+  merged into the decision's, lets the deployment be decided, and anything else is returned as its
+  refusal (D-132).
 
   Returns what `Ehos.Audit.decide/4`'s function returns; the caller records it, and once its
   transaction has committed, writes the deployment's objects with `realise_promoted/1`.
@@ -682,7 +699,9 @@ defmodule Ehos.Deployments do
           String.t(),
           Manifest.parsed(),
           String.t() | nil,
-          Deployment.t()
+          Deployment.t(),
+          (Environment.t() -> :ok | {:ok, map()} | {:error, term()} | {:error, term(), keyword()})
+          | nil
         ) :: {:ok, Deployment.t(), keyword()} | {:error, term()} | {:error, term(), keyword()}
   def decide_promoted(
         requester,
@@ -691,13 +710,15 @@ defmodule Ehos.Deployments do
         image,
         parsed,
         in_force,
-        %Deployment{} = candidate
+        %Deployment{} = candidate,
+        check \\ nil
       ),
       do:
         decided(requester, environment, image, parsed,
           in_force: in_force,
           approver: approver,
-          carried_from: candidate
+          carried_from: candidate,
+          check: check
         )
 
   @doc """

@@ -20,13 +20,16 @@ defmodule Ehos.Landscape do
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
-  alias Ehos.Landscape.{Document, GraphDocument}
+  alias Ehos.Landscape.{Document, GraphDocument, Names}
   alias Ehos.Repo
   alias EhOsContract.GraphRenderer.Landscape, as: Join
 
   # An application is one domain that publishes and a few that subscribe, and a pipeline moving
   # between versions of the format may send each twice (#774).
   @max_documents 16
+
+  # Postgres takes at most 65535 parameters a statement, three a name.
+  @names_per_insert 20_000
 
   @type set :: %{documents: [Document.kept()], skipped: [pos_integer()]}
 
@@ -131,17 +134,23 @@ defmodule Ehos.Landscape do
           application_id: application_id,
           digest: kept.digest,
           domain: kept.domain,
-          document: kept.document
+          document: kept.document,
+          names_kept: true
         }
       end
 
     # Another deployment of the application, decided at the same moment, may insert one of these
     # first: the conflict keeps the document once, and its row is read back.
-    {count, _} =
+    {count, inserted} =
       Repo.insert_all(GraphDocument, rows,
         on_conflict: :nothing,
-        conflict_target: [:application_id, :digest]
+        conflict_target: [:application_id, :digest],
+        returning: [:id]
       )
+
+    # D-132: the names of each document this transaction inserted, beside it; one another
+    # transaction inserted first was named by that one.
+    :ok = name(rows, MapSet.new(inserted, & &1.id))
 
     added =
       if count == length(rows),
@@ -149,6 +158,23 @@ defmodule Ehos.Landscape do
         else: ids(application_id, Enum.map(rows, & &1.digest))
 
     link(id, Map.values(had) ++ Map.values(added))
+  end
+
+  defp name(rows, inserted) do
+    names =
+      for %{id: id, document: document} <- rows,
+          MapSet.member?(inserted, id),
+          {publishes, names} <- [
+            {true, Names.published(document)},
+            {false, Names.subscribed(document)}
+          ],
+          name <- names,
+          do: %{graph_document_id: Ecto.UUID.dump!(id), publishes: publishes, name: name}
+
+    # Bounded as the documents are: a name is a node of one, of at most so many per document.
+    names
+    |> Enum.chunk_every(@names_per_insert)
+    |> Enum.each(&Repo.insert_all("graph_document_names", &1))
   end
 
   defp ids(_application_id, []), do: %{}

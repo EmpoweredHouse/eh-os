@@ -12,12 +12,16 @@ defmodule EhosWeb.PromotionController do
     "environment": <production environment>}` asks for a promotion: 201. Someone else's request
     waiting there is withdrawn only when `"replace"` names it; otherwise 409 `already_requested`,
     with the one waiting as `waiting` (#649). The same person asking again for the same candidate
-    gets the request already waiting;
+    gets the request already waiting. One that would stop publishing a name another application
+    there subscribes to is refused, 409 `would_be_refused`, unless `"break"` gives a reason for
+    breaking those readers on purpose (D-132);
   - `GET /api/v1/promotions` lists the promotions waiting for the caller's approval, as the
     console's Promotions page does (`Ehos.Promotions.waiting/1`);
   - `GET /api/v1/promotions/:id` is its review, as the console shows it before an approval
     (`Ehos.Promotions.review/3`): production's side, its version, the authority against it and
-    its refusals, only to a caller who acts there; 403, recorded as `promotion.read`, to one who
+    its refusals, what the check of the readers there says (`readers_said`) and, for a break on
+    purpose, the readers it breaks (`breaks`) and whether the caller may approve that
+    (`breaks_held`), only to a caller who acts there; 403, recorded as `promotion.read`, to one who
     may read nothing of the application;
   - `POST /api/v1/promotions/:id/approve` approves it, which decides production's deployment and
     writes its objects: 200, with the deployment;
@@ -28,8 +32,8 @@ defmodule EhosWeb.PromotionController do
   | --- | --- |
   | 403 | The caller does not hold what the decision needs there (`needs` says which), or is not a person |
   | 404 | No such application, environment, candidate or promotion |
-  | 409 | `not_a_candidate`, `not_production`, `already_requested` (with `waiting`), `would_be_refused` (with `refusals`), `not_requested`, `candidate_gone`, `self_approval`, `requester_cannot_deploy`, `changed`, or a refusal of production's deployment as `POST /api/v1/deployments` names it (`conflict` for one it does not name) |
-  | 422 | `invalid`: a parameter is missing, `replace` is not a promotion's id, a refusal's reason is not text of 1 to 1024 characters, or the candidate's manifest is refused, with its reasons |
+  | 409 | `not_a_candidate`, `not_production`, `already_requested` (with `waiting`), `would_be_refused` (with `refusals`), `not_requested`, `candidate_gone`, `self_approval`, `requester_cannot_deploy`, `readers_not_held`, `changed`, or a refusal of production's deployment as `POST /api/v1/deployments` names it (`conflict` for one it does not name) |
+  | 422 | `invalid`: a parameter is missing, `replace` is not a promotion's id, a refusal's reason or `break` is not text of 1 to 1024 characters, or the candidate's manifest is refused, with its reasons |
   | 503 | `secrets_unavailable`: the secret store did not answer, and the manifest declares secrets |
 
   A refusal answers `{"error", "message"}`, `docs/refusals.md`'s code and its sentence; every
@@ -102,6 +106,10 @@ defmodule EhosWeb.PromotionController do
       authority: review.authority,
       register: review.register,
       refusals: review.refusals,
+      # D-132: what the check of the readers there says, and what a break on purpose breaks.
+      readers_said: review.readers_said,
+      breaks: review.breaks,
+      breaks_held: review.breaks_held,
       requester_can_deploy: review.requester_can_deploy,
       candidate_active: review.candidate_active,
       # D-129: where the candidate came from, and where to try it while it runs (#765).
@@ -118,7 +126,8 @@ defmodule EhosWeb.PromotionController do
          {:ok, environment} <- given(params, "environment"),
          {:ok, replace} <- replace(params) do
       case Promotions.request(conn.assigns.current_scope, name, candidate, environment,
-             replace: replace
+             replace: replace,
+             break: params["break"]
            ) do
         {:ok, promotion} ->
           conn |> put_status(:created) |> json(%{promotion: promotion(promotion)})
@@ -242,6 +251,7 @@ defmodule EhosWeb.PromotionController do
       :authority_digest,
       :in_force_digest,
       :reason,
+      :break_reason,
       :four_eyes,
       :self_approved,
       :deployment_id,
@@ -274,6 +284,16 @@ defmodule EhosWeb.PromotionController do
         %{
           fields: %{"reason" => ["is text of 1 to 1024 characters"]}
         }
+      )
+
+  defp refused(conn, :invalid_break_reason),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :invalid,
+        "#{capitalised(Promotions.summary(:invalid_break_reason))}.",
+        %{fields: %{"break" => ["is text of 1 to 1024 characters"]}}
       )
 
   defp refused(conn, :secrets_unavailable),
