@@ -34,6 +34,12 @@ GitHub (`docs/releases.md`).
 - An environment's landscape lists the applications it drew, and those it left out, with no
   space before each comma.
 
+### Security
+
+- Where EHOS ends the console's TLS itself, the console's LiveView socket, its WebSocket and its
+  long-poll, is redirected to HTTPS over plain HTTP like every other request, instead of being
+  served there (#847).
+
 ## [0.17.0] - 2026-10-22
 
 ### Changed
