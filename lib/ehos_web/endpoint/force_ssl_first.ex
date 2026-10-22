@@ -13,10 +13,12 @@ defmodule EhosWeb.Endpoint.ForceSSLFirst do
   @doc false
   defmacro __before_compile__(_env) do
     quote do
+      alias EhosWeb.Plugs.ForceSSL
+
       defoverridable call: 2
 
       def call(conn, opts) do
-        case EhosWeb.Plugs.ForceSSL.call(conn, EhosWeb.Plugs.ForceSSL.init([])) do
+        case ForceSSL.call(conn, ForceSSL.init([])) do
           %Plug.Conn{halted: true} = redirected -> redirected
           conn -> super(conn, opts)
         end
