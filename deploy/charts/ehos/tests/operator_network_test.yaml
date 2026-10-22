@@ -29,17 +29,30 @@ tests:
           path: spec.egress
           count: 3
       - equal:
-          path: spec.egress[0].ports
+          path: spec.egress[0]
           value:
-            - port: 53
-              protocol: UDP
-            - port: 53
-              protocol: TCP
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: kube-system
+                podSelector:
+                  matchLabels:
+                    k8s-app: kube-dns
+            ports:
+              - port: 53
+                protocol: UDP
+              - port: 53
+                protocol: TCP
+      # Without the cluster to read the API server's addresses from, the chart's fallback.
       - equal:
-          path: spec.egress[1].ports
+          path: spec.egress[1]
           value:
-            - port: 6443
-              protocol: TCP
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+            ports:
+              - port: 6443
+                protocol: TCP
       - equal:
           path: spec.egress[2]
           value:

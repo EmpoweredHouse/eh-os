@@ -65,16 +65,32 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
     assert connect(node, 10_250) == "blocked"
   end
 
-  test "not the pods of EHOS's namespace it does not use, nor another namespace's" do
-    governance = pod_ip(namespace(), "app.kubernetes.io/component=governance")
-
-    database =
-      pod_ip(namespace(), "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary")
-
+  # Each refusal below is the operator's rule's alone: Traefik and CoreDNS have no rule of their own
+  # that admits or refuses it, and CoreDNS answers it on 53, which the rule names, not on 9153.
+  test "not another namespace's pods, CoreDNS but on its DNS port included" do
     traefik = pod_ip("ehos-ingress", "app.kubernetes.io/name=traefik")
+    coredns = pod_ip("kube-system", "k8s-app=kube-dns")
 
-    assert connect(governance, 4000) == "blocked"
-    assert connect(database, 5432) == "blocked"
     assert connect(traefik, 8000) == "blocked"
+    assert connect(coredns, 9153) == "blocked"
+    assert connect(coredns, 53) == "reached"
+  end
+
+  # A DNS question for the root's name servers, sent over UDP: an answer is a reached address.
+  test "no address outside over UDP, DNS asked of 1.1.1.1 directly included" do
+    output =
+      kubectl!(
+        ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
+          [
+            "--",
+            "bash",
+            "-c",
+            "exec 3<>/dev/udp/1.1.1.1/53; " <>
+              "printf '\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x02\\x00\\x01' >&3; " <>
+              "if timeout 3 head -c 1 <&3 >/dev/null; then echo reached; else echo blocked; fi"
+          ]
+      )
+
+    assert last_line(output) == "blocked"
   end
 end

@@ -67,7 +67,7 @@ environment a pod belongs to.
 
 ## The network
 
-![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and DNS directly, a workload is to reach out only through a proxy of its own, decided and not built, and the operator reaches only DNS, the cluster's API and OpenBao; numbered connectors for what crosses](../img/network.svg)
+![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and DNS directly, a workload is to reach out only through a proxy of its own, decided and not built, and the operator connects directly only to DNS, the cluster's API and OpenBao; numbered connectors for what crosses](../img/network.svg)
 
 - **Denied by default.** In each environment a workload reaches its own namespace, DNS, the ingress
   controller, the log collector and the database instance it is bound to, which other applications
@@ -82,12 +82,14 @@ environment a pod belongs to.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
-- **The operator reaches only what it uses**: DNS, the cluster's API, which it watches and writes,
-  and OpenBao, which it reads; nothing reaches it, as it opens no port, so whoever ran code in it
-  could send what it reads nowhere else
+- **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
+  watches and writes, and OpenBao, which it reads; nothing reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
-  `test/cluster/operator_network_test.exs`). A Job it starts runs in another namespace, under that
-  namespace's rules.
+  `test/cluster/operator_network_test.exs`). Whoever ran code in it still has ways out: DNS, which
+  answers by asking outside; the API server's port on any address where the chart was rendered
+  without the cluster (`dataResources.apiServer`); and an environment, whose network rules, Jobs and
+  workloads it writes, so that one of them can send what it read anywhere
+  ([#912](https://github.com/EmpoweredHouse/eh-os/issues/912)).
 - **The governance plane and the ingress controller have rules of their own.** The governance
   plane reaches out to what it names, the internet through its proxy, with the mail relay's port,
   DNS and what the installation adds left open
