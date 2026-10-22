@@ -8,7 +8,7 @@ defmodule EhosWeb.LandscapeController do
 
   | Status | When |
   | --- | --- |
-  | 200 | `environment`; `landscape`, the document `eh_os_contract_graph`'s canvas draws; and `beside`, what the picture leaves out: `no_active_deployment`, `no_documents`, `unread_versions` (each application with the versions of the format EHOS did not read) and `quiet_domains` (each application and domain with nothing published or subscribed) |
+  | 200 | `environment`; `landscape`, the document `eh_os_contract_graph`'s canvas draws; `deployments`, the deployment each drawn application's box comes from, by application, whose documents `GET /api/v1/applications/:name/deployments/:id/graph` lists (D-134); and `beside`, what the picture leaves out: `no_active_deployment`, `no_documents`, `unread_versions` (each application with the versions of the format EHOS did not read); and `quiet_domains`, always empty, since every domain has a box (#900), kept for `ehosctl` 0.23.0 and earlier, which require it |
   | 403 | The caller may see no application there, or names no environment and holds `ehos.application.deploy` and `ehos.application.register` nowhere at the whole platform; recorded as `deployment.read`, so a name is not learned by asking |
   | 404 | No environment has that name, to a caller who holds either at the whole platform |
 
@@ -44,7 +44,13 @@ defmodule EhosWeb.LandscapeController do
         json(conn, %{
           environment: environment.name,
           landscape: landscape.landscape,
-          beside: Map.drop(landscape, [:landscape, :drawn])
+          deployments: landscape.deployments,
+          # #900: every domain has a box, so none is left out for being quiet; ehosctl 0.23.0
+          # and earlier refuse an answer without the list.
+          beside:
+            landscape
+            |> Map.drop([:landscape, :drawn, :deployments])
+            |> Map.put(:quiet_domains, [])
         })
     end
   end

@@ -109,6 +109,48 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     output
   end
 
+  # D-135: the hosts outside the installation are held to what ehos.yaml/v5 holds them to, the CEL
+  # rule on reserved names included, which only the API server compiles.
+  @tag evidence: "D-135"
+  test "hosts outside the installation the governance plane would refuse are refused", %{
+    tmp_dir: dir
+  } do
+    ok =
+      "billing"
+      |> deployment("production", "billing-production", nil)
+      |> put_in(["spec", "egress"], [
+        %{"host" => "registry.example.org", "port" => 443},
+        %{"host" => "registry.example.org", "port" => 8443}
+      ])
+
+    assert {_output, 0} = as_governance("create", ok, dir, ["--dry-run=server"])
+
+    host = fn host -> put_in(ok, ["spec", "egress"], [%{"host" => host, "port" => 443}]) end
+
+    for {manifest, why, message} <- [
+          {host.("kubernetes.default.svc.cluster.local"), "a name under local",
+           "only a network inside answers"},
+          {host.("metadata.google.internal"), "a name under internal",
+           "only a network inside answers"},
+          {host.("10.0.0.1"), "an address", "should match"},
+          {host.("*.example.org"), "a pattern", "should match"},
+          {host.("registry.example.org\n"), "a line break", "should match"},
+          {put_in(ok, ["spec", "egress"], [
+             %{"host" => "a.example.org", "port" => 443},
+             %{"host" => "a.example.org", "port" => 443}
+           ]), "a host and port twice", "Duplicate value"},
+          {put_in(ok, ["spec", "egress"], [%{"host" => "a.example.org"}]), "no port",
+           "Required value"},
+          {put_in(
+             ok,
+             ["spec", "egress"],
+             for(i <- 1..33, do: %{"host" => "h#{i}.example.org", "port" => 443})
+           ), "33 hosts", "at most 32"}
+        ] do
+      assert refused(as_governance("create", manifest, dir, ["--dry-run=server"]), why) =~ message
+    end
+  end
+
   test "a schema other than ehos_<application>_<environment>, or a name other than <application>-<environment>, is refused",
        %{tmp_dir: dir} do
     for {manifest, why} <- [

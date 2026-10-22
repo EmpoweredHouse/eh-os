@@ -21,6 +21,8 @@ defmodule Ehos.Landscape.GraphDocument do
     field :digest, :string
     field :kind, :string, default: "domain"
     field :name, :string
+    # D-134: its domain's module, as the document names it; the database writes it.
+    field :module, :string, read_after_writes: true
     field :domain, :string
     field :document, :map
     # D-132: whether its names are kept beside it; false for one an older EHOS kept during an

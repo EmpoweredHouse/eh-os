@@ -30,7 +30,7 @@ secrets' values, through OpenBao ([D-99](../../adr/0099-the-values-of-secrets-pe
 | --- | --- | --- |
 | **Environment** | Its type, and for an ephemeral one its quota and limits | A namespace with the restricted pod security standard, a quota, limits, network rules that deny by default, what it needs to pull images when the installation's registry is private, and a Kubernetes permission that lets the operator work there |
 | **Application** | Its name as people read it | Nothing |
-| **Deployment** | The image by digest, its environment, what it serves, its database and secrets by reference, whether it signs people in or reads the people directory, its seed | The schema and its roles, a network rule to its database, the Kubernetes secrets it needs, an internal address per entry, a public address per public entry, and the workload, given no credential for the cluster |
+| **Deployment** | The image by digest, its environment, what it serves, its database and secrets by reference, whether it signs people in or reads the people directory, its seed, the hosts outside the installation it reaches (nothing reads them yet, [#883](https://github.com/EmpoweredHouse/eh-os/issues/883)) | The schema and its roles, a network rule to its database, the Kubernetes secrets it needs, an internal address per entry, a public address per public entry, and the workload, given no credential for the cluster |
 
 The governance plane writes what an object should be; the operator writes what it is, and keeps the
 last workload that was available ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)). The governance plane reads that back by asking every few
@@ -71,25 +71,34 @@ environment a pod belongs to.
 
 ## The network
 
+![What reaches into the cluster, and what reaches out of it: anyone reaches the ingress controller, which routes to the console and to each workload's public entries, and through which every workload reaches every public address; the governance plane reaches outside through its proxy and the mail relay's port and DNS directly, a workload is to reach out only through a proxy of its own, decided and not built, and the operator connects directly only to DNS, the cluster's API and OpenBao; numbered connectors for what crosses](../img/network.svg)
+
 - **Denied by default.** In each environment a workload reaches its own namespace, DNS, the ingress
-  controller, the log collector and its own database instance, and nothing else. A call to anything
-  outside the installation is refused ([G-1](../../ADR.md#g-1)).
+  controller, the log collector and the database instance it is bound to, which other applications
+  may be bound to too. A call to an address outside the installation is refused, but for the
+  cluster's DNS, which answers by asking outside, and a new pod's first moment, below
+  ([G-1](../../ADR.md#g-1)).
 - **A host outside, by name.** An application names in `ehos.yaml` the hosts outside the
-  installation it must reach, as authority, so adding one needs `ehos.application.register`. Each
-  application and environment that names one gets a proxy of its own in `ehos-egress`, a namespace
-  the chart makes, which admits only that application's pods and only those names, checking each in
-  the TLS handshake; the traffic leaves from the server's public address
-  ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)). Decided, not built
-  ([#883](https://github.com/EmpoweredHouse/eh-os/issues/883)).
+  installation it must reach, as authority, and is to reach them through a proxy of its own in
+  `ehos-egress`, a namespace the chart is to make; decided, not built
+  ([reaching a host outside the installation](hosts-outside.md)).
 - **Not by application.** Inside one environment every workload reaches every other.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
-- **The operator has no network rule of its own.** Nothing limits what it reaches out to
-  ([#128](https://github.com/EmpoweredHouse/eh-os/issues/128)).
+- **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
+  watches and writes, and OpenBao, which it reads; nothing reaches it, as it opens no port
+  ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
+  `test/cluster/operator_network_test.exs`). Whoever ran code in it still has ways out: DNS, which
+  answers by asking outside; the API server's port on any address where the chart was rendered
+  without the cluster (`dataResources.apiServer`); and an environment, whose network rules, Jobs and
+  workloads it writes, so that one of them can send what it read anywhere
+  ([#912](https://github.com/EmpoweredHouse/eh-os/issues/912)).
 - **The governance plane and the ingress controller have rules of their own.** The governance
-  plane reaches out only to what it names
-  ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+  plane reaches out to what it names, the internet through its proxy, with the mail relay's port,
+  DNS and what the installation adds left open
+  ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
+  [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
   Of the cluster's pods, it admits EHOS's ingress controller alone, and only to the console's two
   listeners; the node, and a pod on its network, which only the installation administrator may
   make, still reach them. The ingress controller reaches DNS, the cluster's API, the environments'

@@ -18,6 +18,10 @@ defmodule EhosWeb.ErrorHTML do
   # The default is to render a plain text page based on
   # the template name. For example, "404.html" becomes
   # "Not Found".
+  # #895: a page that read a manifest a newer EHOS stored says so, as the upgrade it waits for.
+  def render("503.html", %{reason: %Ehos.Applications.Manifest.NewerVersion{} = reason}),
+    do: Exception.message(reason)
+
   def render(template, _assigns) do
     Phoenix.Controller.status_message_from_template(template)
   end

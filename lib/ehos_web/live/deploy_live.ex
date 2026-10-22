@@ -284,21 +284,21 @@ defmodule EhosWeb.DeployLive do
       </section>
 
       <.table
-        :if={@pending.preview.needs != []}
+        :if={need_rows(@pending.preview) != []}
         id="deploy-needs"
-        rows={@pending.preview.needs}
-        row_id={&"deploy-need-#{&1.need}"}
+        rows={need_rows(@pending.preview)}
+        row_id={& &1.id}
       >
         <:col :let={need} label="Needs"><span class="font-mono">{need.need}</span></:col>
-        <:col :let={need} label="Asks for">
-          <span class="font-mono">{need.asks.engine} {need.asks.version}</span>
-        </:col>
+        <:col :let={need} label="Asks for"><span class="font-mono">{need.asks}</span></:col>
         <:col :let={need} label="Bound to">
           <%= case need.binding do %>
             <% {:bound, bound} -> %>
               {bound}
             <% {:refused, why} -> %>
               <span class="text-error-ink">{why}</span>
+            <% {:not_yet, why} -> %>
+              <span class="text-fg-tertiary">{why}</span>
           <% end %>
         </:col>
       </.table>
@@ -562,6 +562,36 @@ defmodule EhosWeb.DeployLive do
   defp upload_error(:too_many_files), do: "Upload one manifest at a time"
   # Such as a temporary file LiveView could not write.
   defp upload_error(_other), do: "The file could not be uploaded"
+
+  # Each need as a row: a database with its binding (D-54), and each host outside the installation
+  # the manifest names (D-135), which is met by the application's proxy, not a binding.
+  defp need_rows(preview) do
+    databases =
+      for need <- preview.needs do
+        version = if need.asks.version, do: " #{need.asks.version}", else: ""
+
+        %{
+          id: "deploy-need-#{need.need}",
+          need: need.need,
+          asks: "#{need.asks.engine}#{version}",
+          binding: need.binding
+        }
+      end
+
+    # Nothing meets a host yet: the proxy is still being built (#883). A row is named by its host
+    # and port, the host's dots as underscores, which no host has, so a #id selector reaches it.
+    hosts =
+      for host <- preview.egress do
+        %{
+          id: "deploy-need-egress-#{String.replace(host.host, ".", "_")}-#{host.port}",
+          need: "egress",
+          asks: "#{host.host}:#{host.port} over TLS",
+          binding: {:not_yet, "nothing: EHOS does not give it its proxy yet"}
+        }
+      end
+
+    databases ++ hosts
+  end
 
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")

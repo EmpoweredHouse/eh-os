@@ -72,6 +72,8 @@ defmodule Ehos.Deployments do
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
     changes the authority in force, and whether the person holds it (D-52);
   - `needs`, each need with its binding (D-54);
+  - `egress`, the hosts outside the installation the manifest names, each with its port (D-135):
+    part of the authority, so `diff` says which it adds and removes;
   - `sign_in`, nil when the manifest declares no `sign_in`; otherwise whether the deployment adds
     it (`adds`: no deployment in force there signs people in), and each other application it
     names, whether no deployment in force there names it (`new`, `Ehos.SignIn.Agreements.named/2`)
@@ -96,6 +98,7 @@ defmodule Ehos.Deployments do
           described: Applications.described_diff(),
           register: %{needed: boolean(), held: boolean()},
           needs: [need()],
+          egress: [%{host: String.t(), port: 1..65_535}],
           sign_in:
             %{
               adds: boolean(),
@@ -221,6 +224,7 @@ defmodule Ehos.Deployments do
       described: Applications.described_diff(from, parsed.authority),
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
+      egress: runtime.egress |> sorted_egress() |> Enum.map(&Map.from_struct/1),
       sign_in: sign_in(environment, application, runtime),
       people: people(environment, application, runtime),
       refusals:
@@ -497,10 +501,13 @@ defmodule Ehos.Deployments do
          :ok <- not_production(scope, environment, about, "deployment.deploy"),
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
+         # D-135: what is recorded from here on names the hosts, refused or allowed.
+         about = Map.merge(about, egress_details(parsed)),
          {:ok, graph} <- graph(scope, parsed, Keyword.get(opts, :documents, []), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
-        Map.merge(about, %{
+        about
+        |> Map.merge(%{
           "application" => parsed.manifest.application,
           "digest" => parsed.digest,
           "image" => image
@@ -675,6 +682,19 @@ defmodule Ehos.Deployments do
       refused -> refused
     end
   end
+
+  @doc """
+  What a record of a deployment or a promotion's approval of `parsed`, once the manifest is read,
+  says of the hosts outside the installation it names, allowed or refused (D-135): `"egress"`, each `host:port`, sorted, or nothing when it names none.
+  """
+  @spec egress_details(Manifest.parsed()) :: map()
+  def egress_details(%{manifest: %{runtime: %EhosYaml{egress: []}}}), do: %{}
+
+  def egress_details(%{manifest: %{runtime: %EhosYaml{egress: egress}}}),
+    do: %{"egress" => for(host <- sorted_egress(egress), do: "#{host.host}:#{host.port}")}
+
+  # D-135: the hosts are a set, shown in one order wherever they are, as the spec writes them.
+  defp sorted_egress(egress), do: Enum.sort_by(egress, &{&1.host, &1.port})
 
   @doc """
   Decides a production deployment from an approved promotion (D-105), inside the approval's
@@ -1728,6 +1748,58 @@ defmodule Ehos.Deployments do
     else
       _none -> unknown(scope, held, nil, given)
     end
+  end
+
+  @doc """
+  The deployment `id` of the application named `name`, for drawing the graph documents it carried
+  (D-134, #890), with its application and environment, and the application's latest `active`
+  deployment there when that is another, later one; for whoever may see the application there by
+  D-98's rule, as its box in the landscape is, in an environment not removed. `:not_found` for an
+  id that is no such deployment and for one `scope` may not see, alike, so that asking tells
+  nothing; the scopes are read first either way. A deployment that is there and that `scope` may
+  not see is recorded as a refused `deployment.read`, with what was given, as a read of
+  deployments is, so that answer takes the record's write longer: one who holds a deployment's
+  random id could tell by timing which application it is of, and no more.
+  """
+  @spec graph_deployment(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, Deployment.t(), Deployment.t() | nil} | {:error, :not_found}
+  def graph_deployment(scope, name, id) when is_binary(name) and is_binary(id) do
+    held = held(scope)
+
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         %Deployment{} = deployment <-
+           Repo.one(
+             from d in Deployment,
+               join: a in assoc(d, :application),
+               join: e in subquery(Environments.current()),
+               on: e.id == d.environment_id,
+               where: d.id == ^uuid and a.name == ^name,
+               preload: [:application, :environment]
+           ) do
+      if visible?(held, deployment.environment, deployment.application_id) do
+        {:ok, deployment, later_active(deployment)}
+      else
+        given = %{"application" => Audit.given(name), "deployment" => Audit.given(id)}
+        _ = refuse_read(scope, given, scope: {:application, deployment.application_id})
+        {:error, :not_found}
+      end
+    else
+      _none -> {:error, :not_found}
+    end
+  end
+
+  # The application's latest `active` deployment in the environment, as the landscape draws it,
+  # when it is another than `deployment` and decided after it.
+  defp later_active(%Deployment{} = deployment) do
+    Repo.one(
+      from d in Deployment,
+        where:
+          d.application_id == ^deployment.application_id and
+            d.environment_id == ^deployment.environment_id and d.state == :active and
+            d.id != ^deployment.id and d.inserted_at > ^deployment.inserted_at,
+        order_by: [desc: d.inserted_at, desc: d.id],
+        limit: 1
+    )
   end
 
   @doc """

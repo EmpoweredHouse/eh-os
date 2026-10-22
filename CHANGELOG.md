@@ -9,12 +9,21 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-10-22
+
 ### Added
 
 - A deployment may carry its contracts' and process modules' graph documents beside its domains',
   up to 512 documents and 32 MiB in all (D-134, #884). Each is refused, with the deployment,
   unless the domain's document it carries names it; the landscape still draws only the domains'.
-  Nothing in the console draws them yet.
+- From an environment's landscape, a box's domain, or a contract in it, opens on a page of the
+  deployment it is drawn from: its contracts and process modules, and from there a contract's
+  commands, events, rules, read models and queries, a unit's lifecycle and a process's stages, as
+  the application's own dashboard draws them, without the log's numbers (D-134, #890). The
+  deployment in force on an application's page links there too, when it carried them. Whoever may
+  see the application there may open it. `GET /api/v1/applications/:name/deployments/:id/graph`
+  lists what a deployment carried and `…/graph/:kind/:ref` answers one document; the landscape's
+  answer names the deployment each box is drawn from.
 - `ehos.yaml/v5` names, in `needs.egress`, the hosts outside the installation an application
   reaches, each by its DNS name and port, 443 when left out; an address, a pattern such as
   `*.example.org`, a name only a network inside answers, such as `*.svc.cluster.local` or
@@ -23,6 +32,12 @@ GitHub (`docs/releases.md`).
   `ehos.application.register`, and its review names the hosts added and removed. A manifest
   carrying an `ehos.yaml/v5` is an `ehos.manifest/v6`. Nothing reaches the hosts yet: the proxy
   that will is still being built (#883). The schema is served at `/schemas/ehos.yaml/v5.json`.
+- A deployment shows, records and carries the hosts outside the installation its manifest names
+  (D-135, #898): the deploy page's needs and its preview's `egress` in the API list them, the
+  decision's record names them, the application's versions list each version's hosts, in the
+  console and in the versions API's `egress`, and the `EhosDeployment` carries them, refused by
+  the cluster when a host is reserved, named twice or past 32. A promotion that changes them waits
+  for an approver who holds `ehos.application.register`, as for any change of authority.
 - A promotion is refused, at its request and at its approval, when the candidate would stop
   publishing a name another application in that production environment subscribes to, as their
   graph documents declare it (D-132, #725). Keep publishing the old version beside the new one
@@ -33,6 +48,13 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- An environment's landscape draws a box for every application whose active deployment sent its
+  domain's graph document, an empty one where its contracts publish and subscribe to nothing, in the
+  console and through `GET /api/v1/environments/:name/landscape` (#900). Such an environment showed
+  "Nothing here is drawn" before. The console no longer lists those domains beside the picture, and
+  the API's `quiet_domains` is always empty. It stays because `ehosctl` 0.23.0 and earlier refuse an
+  answer without it, but they no longer name such an application at all; the next `ehosctl` lists
+  it as drawn.
 - An ephemeral environment of no application, which only the release command makes, can now be
   taken down once something is deployed there (D-133, #827). Whoever holds
   `ehos.environment.manage` on the whole platform removes it, through the console, the API or
@@ -45,18 +67,31 @@ GitHub (`docs/releases.md`).
 
 - An environment's landscape lists the applications it drew, and those it left out, with no
   space before each comma.
+- An `ehos.yaml` value that ends in a line break, such as an application named `office` and a
+  newline, a probe path, a secret's or an endpoint's name, is refused, in every version, as its
+  schema's pattern says; a graph document's value held to a pattern is too (#893).
+- While EHOS is upgraded from this release to a later one, a page or a request this release
+  still answers that reads a manifest of a version only the later one knows answers 503, saying
+  that the upgrade is under way, instead of failing with an error (#895). An upgrade to this
+  release cannot have it yet.
 
 ### Security
 
 - Where EHOS ends the console's TLS itself, the console's LiveView socket, its WebSocket and its
   long-poll, is redirected to HTTPS over plain HTTP like every other request, instead of being
   served there (#847).
-- The governance plane's egress proxy checks the name a tunnel's TLS asks for as well as the name it
-  was opened to, and refuses a tunnel whose TLS names no host, so GitHub's API behind the token
-  host's front end is no longer reachable through it (D-135, #692). The proxy is now Squid built
-  with OpenSSL, inside EHOS's own image, pinned with it; `governance.egress.proxy.imageName` is
-  gone. A host it refuses now meets a certificate the client does not trust, where it answered 403;
-  its log still says `TCP_DENIED`.
+- The operator connects directly only to what it uses: the chart gives it a network rule of its own
+  that admits nothing in and, out, only DNS, the cluster's API and OpenBao, so code run in it opens
+  no connection of its own to a host outside the installation, the cloud's metadata service or
+  another namespace's pods (#910). Rendered without the cluster, as by Argo CD, the rule admits the
+  API server's port on any address unless `dataResources.apiServer` names it; and the operator can
+  still reach outside through the objects it writes in an environment (#912).
+- **Breaking:** the governance plane's egress proxy checks the name a tunnel's TLS asks for as well
+  as the name it was opened to, and refuses a tunnel whose TLS names no host, so GitHub's API behind
+  the token host's front end is no longer reachable through it (D-135, #692). The proxy is now Squid
+  built with OpenSSL, inside EHOS's own image, pinned with it; `governance.egress.proxy.imageName`
+  is gone. A host it refuses now meets a certificate the client does not trust, where it answered
+  403; its log still says `TCP_DENIED`.
 
 ## [0.17.0] - 2026-10-22
 

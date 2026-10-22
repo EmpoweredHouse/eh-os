@@ -203,6 +203,15 @@ defmodule EhosWeb.DeployLiveTest do
 
     assert view |> element("#deploy-egress-added") |> render() =~ "registry.example.org:443"
     assert view |> element("#deploy-egress-removed") |> render() =~ "old.example.org:443"
+
+    # Step 3 of #883: the needs table shows the host beside the database (#898).
+    assert has_element?(
+             view,
+             "#deploy-need-egress-registry_example_org-443",
+             "registry.example.org:443 over TLS"
+           )
+
+    assert has_element?(view, "#deploy-need-database", "postgres")
   end
 
   # #185: another kind of principal may use a capability under the same name.

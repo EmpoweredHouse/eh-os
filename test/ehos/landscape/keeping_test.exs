@@ -185,6 +185,34 @@ defmodule Ehos.Landscape.KeepingTest do
              ) == [domain.id]
     end
 
+    # #890's review: an EHOS from before the module was kept writes rows without it, while an
+    # upgrade rolls or after a rollback; the database names it from the document all the same.
+    test "names each document's domain module, whoever wrote the row", c do
+      assert {:ok, _} = deploy(c, [ledger_graph(), ledger_contract_graph()])
+
+      assert Repo.all(from g in GraphDocument, select: g.module) == [
+               "Ledger.Domain",
+               "Ledger.Domain"
+             ]
+
+      {:ok, application_id} =
+        Ecto.UUID.dump(Repo.one(from(g in GraphDocument, limit: 1)).application_id)
+
+      Repo.insert_all("graph_documents", [
+        %{
+          id: Ecto.UUID.bingenerate(),
+          application_id: application_id,
+          digest: "sha256:" <> String.duplicate("0", 64),
+          domain: "ledger",
+          document: %{"domain" => "Ledger.Domain"}
+        }
+      ])
+
+      assert Repo.all(from g in GraphDocument, select: g.module) |> Enum.uniq() == [
+               "Ledger.Domain"
+             ]
+    end
+
     test "a promotion's or a rotation's copy carries them all", c do
       assert {:ok, from} = deploy(c, [ledger_graph(), ledger_contract_graph()])
       assert {:ok, to} = deploy(c, [])

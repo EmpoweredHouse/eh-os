@@ -10,9 +10,9 @@
 
 A company's applications form one system only where one publishes a fact another subscribes to,
 and nobody sees that system whole from inside any one of them. The **landscape** is the picture of
-it for one environment: a box for each domain there that publishes or subscribes, and between the
-boxes, each name a fact is published under, with an arrow from every contract that publishes it
-and to every contract that subscribes to it.
+it for one environment: a box for each domain there, holding its contracts that publish or
+subscribe, and between the boxes, each name a fact is published under, with an arrow from every
+contract that publishes it and to every contract that subscribes to it.
 
 EHOS takes each domain's graph document with the application's deployment, joins them when
 someone reads the landscape, and keeps nothing joined
@@ -34,8 +34,11 @@ application may mount.
 
 A deployment also takes its contracts' and process modules' documents, each checked against its
 domain's and kept as a domain's is, while the landscape still joins the domains' alone
-([#884](https://github.com/EmpoweredHouse/eh-os/issues/884)). Nothing draws them in the console
-yet ([the plan](../../plans/inside-an-application.md)).
+([#884](https://github.com/EmpoweredHouse/eh-os/issues/884)). A box's domain, and a contract in
+it, opens on a page of the deployment it is drawn from, where the explorer draws them, and the API
+lists and answers them for `ehosctl`
+([#890](https://github.com/EmpoweredHouse/eh-os/issues/890)); the template's pipeline does not
+send them yet ([the plan](../../plans/inside-an-application.md)).
 
 ## The design
 
@@ -71,12 +74,14 @@ yet ([the plan](../../plans/inside-an-application.md)).
   as that application declares it, as coming from outside when its publisher is hidden; since EHOS
   keeps no name that does not begin with its publisher's name and a dot, the reader learns which
   application publishes it, as the subscribing application's own document already says.
-- **What it leaves out, said beside it.** A domain with nothing published or subscribed has no box,
-  and neither has an application with no `active` deployment there. Beside the picture, the console
-  names the applications the reader may see that have no `active` deployment there, those whose
-  `active` deployment sent no documents, those whose `active` deployment carries documents of a
-  version EHOS did not read when they were submitted, with the version, and the domains with nothing
-  published or subscribed, so none is mistaken for another.
+- **What it leaves out, said beside it.** A domain with nothing published or subscribed has a box
+  all the same, empty and saying how many contracts it has, so an application that sent its
+  domain's document is drawn and its domain can be opened from it
+  ([#900](https://github.com/EmpoweredHouse/eh-os/issues/900)). An application with no `active`
+  deployment there has no box. Beside the picture, the console names the applications the reader
+  may see that have no `active` deployment there, those whose `active` deployment sent no
+  documents, and those whose `active` deployment carries documents of a version EHOS did not read
+  when they were submitted, with the version, so none is mistaken for another.
 - **Going down into an application.** A deployment also carries its contracts' and process
   modules' graph documents, each named by its domain's, read, refused and kept as a domain's is,
   at most 512 documents and 32 MiB in all. From a box, the console opens the application's domain
@@ -85,8 +90,8 @@ yet ([the plan](../../plans/inside-an-application.md)).
   explorer the application's dashboard uses and none of the log's numbers. Whoever may see the box
   sees what is in it, and the landscape itself still joins only the domains' documents
   ([D-134](../../adr/0134-a-deployment-also-carries-its-contracts-and-process-modules-graph-documents-and-the-console-opens-an-application-s-domain-from-the-landscape-drawn-from-that-deployment.md)).
-  Taking and keeping the documents is built; the page and the route that draw them are not
-  ([#878](https://github.com/EmpoweredHouse/eh-os/issues/878)).
+  Built in EHOS; the template's pipeline does not send the documents yet, and `ehosctl` does not
+  read them yet ([#878](https://github.com/EmpoweredHouse/eh-os/issues/878)).
 - **Where it is drawn.** In the console, by the same component that draws a domain in an
   application's own dashboard, so the two pictures never differ; and as a document through EHOS's
   API, for `ehosctl`.

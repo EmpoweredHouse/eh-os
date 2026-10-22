@@ -34,6 +34,31 @@ defmodule EhosWeb.ApplicationLiveTest do
     |> render_submit(%{environment_id: environment.id})
   end
 
+  # D-135: each version lists the hosts outside the installation it lets the workload reach.
+  @tag evidence: "D-135"
+  test "lists each version's hosts outside the installation, none for a version naming none", %{
+    conn: conn,
+    scope: scope,
+    version: version
+  } do
+    {:ok, ledger, _} =
+      Applications.submit_manifest(
+        scope,
+        File.read!("test/support/fixtures/manifests/ledger.v2.json")
+        |> Jason.decode!()
+        |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+        |> put_in(["needs", "egress"], [%{"host" => "registry.example.org"}])
+        |> rename_manifest_v2("registry-user")
+        |> Jason.encode!()
+      )
+
+    {:ok, view, _html} = live(conn, ~p"/applications/registry-user")
+    assert has_element?(view, "#versions-#{ledger.id}", "registry.example.org:443")
+
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
+    refute has_element?(view, "#versions-#{version.id}", ".example.org")
+  end
+
   test "shows each environment with nothing in force, and the versions", %{
     conn: conn,
     version: version,

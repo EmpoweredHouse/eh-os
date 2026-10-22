@@ -1,0 +1,96 @@
+defmodule Ehos.Cluster.OperatorNetworkTest do
+  # #910: the operator connects directly only to what it uses, DNS, the API server and OpenBao.
+  # Each connection is tried from inside its own container, as whoever ran code in it would; what
+  # it can still do through an environment it writes in is #912's.
+  use Ehos.ClusterCase, async: true
+
+  @moduletag timeout: :timer.minutes(3)
+
+  # `reached` or `blocked`: a TCP connection tried for three seconds.
+  defp connect(host, port) do
+    kubectl!(
+      ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
+        [
+          "--",
+          "bash",
+          "-c",
+          "if timeout 3 bash -c '< /dev/tcp/#{host}/#{port}' 2>/dev/null; then echo reached; else echo blocked; fi"
+        ]
+    )
+    |> last_line()
+  end
+
+  # A pod's address, never empty: a missing pod would make every refusal pass.
+  defp pod_ip(ns, selector) do
+    ip =
+      kubectl!([
+        "-n",
+        ns,
+        "get",
+        "pod",
+        "-l",
+        selector,
+        "-o",
+        "jsonpath={.items[0].status.podIP}"
+      ])
+      |> last_line()
+
+    assert ip =~ ~r/^\d+\.\d+\.\d+\.\d+$/, "no pod in #{ns} for #{selector}"
+    ip
+  end
+
+  test "it reaches the API server and OpenBao, which it watches and reads" do
+    openbao = pod_ip(namespace(), "app.kubernetes.io/component=openbao")
+
+    assert connect("kubernetes.default.svc.cluster.local", 443) == "reached"
+    assert connect(openbao, 8200) == "reached"
+  end
+
+  test "no public address, on 443 or another port" do
+    assert connect("1.1.1.1", 443) == "blocked"
+    assert connect("1.1.1.1", 80) == "blocked"
+  end
+
+  test "not the cloud's metadata service, nor the node's kubelet" do
+    node =
+      kubectl!([
+        "get",
+        "nodes",
+        "-o",
+        "jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}"
+      ])
+      |> last_line()
+
+    assert connect("169.254.169.254", 80) == "blocked"
+    assert connect(node, 10_250) == "blocked"
+  end
+
+  # Each refusal below is the operator's rule's alone: Traefik and CoreDNS have no rule of their own
+  # that admits or refuses it, and CoreDNS answers it on 53, which the rule names, not on 9153.
+  test "not another namespace's pods, CoreDNS but on its DNS port included" do
+    traefik = pod_ip("ehos-ingress", "app.kubernetes.io/name=traefik")
+    coredns = pod_ip("kube-system", "k8s-app=kube-dns")
+
+    assert connect(traefik, 8000) == "blocked"
+    assert connect(coredns, 9153) == "blocked"
+    assert connect(coredns, 53) == "reached"
+  end
+
+  # A DNS question for the root's name servers, sent over UDP: an answer is a reached address.
+  test "no address outside over UDP, DNS asked of 1.1.1.1 directly included" do
+    output =
+      kubectl!(
+        ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
+          [
+            "--",
+            "bash",
+            "-c",
+            "exec 3<>/dev/udp/1.1.1.1/53; " <>
+              "printf '\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x02\\x00\\x01' >&3; " <>
+              "if timeout 3 head -c 1 <&3 >/dev/null; then echo reached; else echo blocked; fi"
+          ]
+      )
+
+    assert last_line(output) == "blocked"
+  end
+end

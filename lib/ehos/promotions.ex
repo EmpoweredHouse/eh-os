@@ -615,7 +615,7 @@ defmodule Ehos.Promotions do
          {:ok, parsed} <- parsed(promotion.manifest_version),
          :ok <- secrets_available(scope, promotion, parsed) do
       decided =
-        Audit.decide(scope, "promotion.approve", entry(promotion, @approve), fn ->
+        Audit.decide(scope, "promotion.approve", entry(promotion, @approve, parsed), fn ->
           approved(scope, promotion, parsed, at)
         end)
 
@@ -1648,7 +1648,11 @@ defmodule Ehos.Promotions do
 
   # FM-29: as a deployment, a production deployment that declares a secret is decided only while
   # OpenBao answers, asked before the transaction opens.
-  defp secrets_available(scope, promotion, %{manifest: %{runtime: %EhosYaml{secrets: [_ | _]}}}) do
+  defp secrets_available(
+         scope,
+         promotion,
+         %{manifest: %{runtime: %EhosYaml{secrets: [_ | _]}}} = parsed
+       ) do
     if Secrets.available?() do
       :ok
     else
@@ -1657,7 +1661,7 @@ defmodule Ehos.Promotions do
           scope,
           "promotion.approve",
           :secrets_unavailable,
-          entry(promotion, @approve)
+          entry(promotion, @approve, parsed)
         )
 
       {:error, :secrets_unavailable}
@@ -1700,5 +1704,14 @@ defmodule Ehos.Promotions do
       scope: at(promotion),
       details: %{"promotion_id" => promotion.id}
     ]
+  end
+
+  # D-135: an approval's record names the hosts outside the installation the candidate names.
+  defp entry(promotion, capability, parsed) do
+    Keyword.update!(
+      entry(promotion, capability),
+      :details,
+      &Map.merge(&1, Deployments.egress_details(parsed))
+    )
   end
 end

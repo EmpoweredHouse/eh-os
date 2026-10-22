@@ -359,17 +359,116 @@ defmodule Ehos.Landscape do
   end
 
   @typedoc """
+  What a deployment carried, without the documents themselves: each one's kind, its id (a
+  contract's or a process module's; `nil` for a domain's), the name of its domain and its domain's
+  module.
+  """
+  @type entry :: %{
+          kind: String.t(),
+          name: String.t() | nil,
+          domain: String.t(),
+          module: String.t()
+        }
+
+  @doc "Whether `deployment_id` carried a domain's graph document (D-134)."
+  @spec carried?(Ecto.UUID.t()) :: boolean()
+  def carried?(deployment_id),
+    do:
+      Repo.exists?(from c in @domains, where: c.deployment_id == type(^deployment_id, :binary_id))
+
+  @doc """
+  What `deployment_id` carried, the domains' documents first, without reading any document whole
+  (D-134): for a page that draws them one at a time, as the reader enters each.
+  """
+  @spec index(Ecto.UUID.t()) :: [entry()]
+  def index(deployment_id) do
+    domains = entries(@domains, deployment_id)
+    named = Map.new(domains, &{&1.module, &1.domain})
+
+    parts =
+      for part <- entries(@parts, deployment_id),
+          do: %{part | domain: Map.get(named, part.module, part.domain)}
+
+    Enum.sort_by(domains ++ parts, &{&1.domain, &1.kind != "domain", &1.kind, &1.name})
+  end
+
+  defp entries(table, deployment_id) do
+    Repo.all(
+      from c in table,
+        join: g in GraphDocument,
+        on: g.id == c.graph_document_id,
+        where: c.deployment_id == type(^deployment_id, :binary_id),
+        select: %{
+          kind: g.kind,
+          name: g.name,
+          domain: g.domain,
+          module: g.module
+        }
+    )
+  end
+
+  @doc """
+  The document `deployment_id` carried that `ref` names, as `EhOsContract.GraphRenderer.Loader`
+  names one: `{:domain, module}`, `{:contract, id}` or `{:process, id}`; `:error` for one it did
+  not carry (D-134). As the JSON EHOS keeps, so that the API sends it as it is; `document/2` decodes
+  it.
+  """
+  @spec document_json(Ecto.UUID.t(), {:domain | :contract | :process, String.t()}) ::
+          {:ok, String.t()} | :error
+  def document_json(deployment_id, {:domain, module}) when is_binary(module),
+    do:
+      one(
+        from c in @domains,
+          join: g in GraphDocument,
+          on: g.id == c.graph_document_id,
+          where: c.deployment_id == type(^deployment_id, :binary_id) and g.module == ^module,
+          select: fragment("?::text", g.document)
+      )
+
+  def document_json(deployment_id, {kind, name})
+      when kind in [:contract, :process] and is_binary(name),
+      do:
+        one(
+          from c in @parts,
+            join: g in GraphDocument,
+            on: g.id == c.graph_document_id,
+            where:
+              c.deployment_id == type(^deployment_id, :binary_id) and
+                g.kind == ^Atom.to_string(kind) and g.name == ^name,
+            select: fragment("?::text", g.document)
+        )
+
+  def document_json(_deployment_id, _ref), do: :error
+
+  @doc "`document_json/2`, decoded."
+  @spec document(Ecto.UUID.t(), {:domain | :contract | :process, String.t()}) ::
+          {:ok, map()} | :error
+  def document(deployment_id, ref) do
+    with {:ok, json} <- document_json(deployment_id, ref), do: {:ok, Jason.decode!(json)}
+  end
+
+  # A deployment carries at most one document of each domain's module, contract and process module
+  # (`read/2`), so `limit: 1` only stops the read early.
+  defp one(query) do
+    case Repo.one(limit(query, 1)) do
+      nil -> :error
+      document -> {:ok, document}
+    end
+  end
+
+  @typedoc """
   An environment's landscape, as the console draws it: the joined document, the applications with
-  a box, and what the picture leaves out (D-123), each list ordered by application. `/api/v1`
-  answers it without `drawn`, which the document itself says.
+  a box, the deployment each is drawn from (D-134), and what the picture leaves out (D-123), each
+  list ordered by application. `/api/v1` answers it without `drawn`, which the document itself
+  says.
   """
   @type landscape :: %{
           landscape: map(),
           drawn: [String.t()],
+          deployments: %{String.t() => Ecto.UUID.t()},
           no_active_deployment: [String.t()],
           no_documents: [String.t()],
-          unread_versions: [%{application: String.t(), versions: [pos_integer()]}],
-          quiet_domains: [%{application: String.t(), domain: String.t()}]
+          unread_versions: [%{application: String.t(), versions: [pos_integer()]}]
         }
 
   @doc """
@@ -379,8 +478,9 @@ defmodule Ehos.Landscape do
   (`Ehos.Deployments.visible_applications/3`); `scope` may be `{:held, scopes}`, the scopes
   `Ehos.Deployments.landscape_environment/2` read, so they are not read again. Each is drawn from its latest `active` deployment
   there, so not from one being rolled out or one that failed; one with none is named beside the
-  picture, as are one whose `active` deployment carried no documents, the versions of the format
-  each did not read, and the domains with nothing published or subscribed. Nothing is recorded.
+  picture, as are one whose `active` deployment carried no documents and the versions of the format
+  each did not read. Every domain whose document was read has a box, whether or not it publishes or
+  subscribes to anything (#900). Nothing is recorded.
   """
   @spec of_environment(Scope.t() | nil | {:held, [Ehos.Authority.scope()]}, Environment.t()) ::
           landscape()
@@ -443,12 +543,15 @@ defmodule Ehos.Landscape do
       Join.join(for d <- drawn, document <- d.documents, do: {d.application, document.document})
 
     with_active = MapSet.new(active, & &1.application_id)
-
-    {boxed, quiet} = boxes(landscape)
+    boxed = boxed(landscape)
 
     %{
       landscape: landscape,
       drawn: boxed,
+      # D-134: the deployment each box is drawn from, where its domain's contracts are opened.
+      deployments:
+        for(d <- active, into: %{}, do: {deployed[d.application_id], d.id})
+        |> Map.take(boxed),
       no_active_deployment:
         for(id <- visible, not MapSet.member?(with_active, id), do: deployed[id]) |> Enum.sort(),
       no_documents: for(%{documents: [], skipped: []} = d <- drawn, do: d.application),
@@ -456,8 +559,7 @@ defmodule Ehos.Landscape do
         for(
           %{skipped: [_ | _]} = d <- drawn,
           do: %{application: d.application, versions: d.skipped}
-        ),
-      quiet_domains: quiet
+        )
     }
   end
 
@@ -502,14 +604,9 @@ defmodule Ehos.Landscape do
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
 
-  # The applications with a box, each once in the order of their boxes, and the domains without
-  # one: a domain whose box holds no contract publishes and subscribes to nothing, so the canvas
-  # draws no box for it, and it is named beside the picture.
-  defp boxes(%{"nodes" => %{"domain" => domains, "contract" => contracts}}) do
-    held = MapSet.new(contracts, & &1["in"])
-    {boxed, quiet} = Enum.split_with(domains, &MapSet.member?(held, &1["id"]))
-
-    {boxed |> Enum.map(& &1["application"]) |> Enum.uniq(),
-     for(domain <- quiet, do: %{application: domain["application"], domain: domain["name"]})}
-  end
+  # The applications with a box, each once in the order of their boxes. Every domain has one, an
+  # empty one where it publishes and subscribes to nothing, so an application that sent its
+  # domain's document is drawn and its box opens its domain (#900).
+  defp boxed(%{"nodes" => %{"domain" => domains}}),
+    do: domains |> Enum.map(& &1["application"]) |> Enum.uniq()
 end

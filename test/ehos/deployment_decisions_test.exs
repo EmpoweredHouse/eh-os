@@ -650,4 +650,82 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert without.people == %{removes: true}
     end
   end
+
+  describe "a deployment that names hosts outside the installation (D-135)" do
+    @describetag evidence: "D-135"
+
+    # v2's offers in an ehos.manifest/v6 that names the hosts.
+    defp reaching(hosts) do
+      v2()
+      |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
+      |> put_in(["needs", "egress"], hosts)
+    end
+
+    @hosts [
+      %{"host" => "test.registry.example.org", "port" => 8443},
+      %{"host" => "registry.example.org"}
+    ]
+
+    test "is previewed with its hosts, and needs ehos.application.register to add one", c do
+      cluster_takes_it()
+      {:ok, _} = deploy(c.admin, c.target, v2())
+
+      {:ok, preview} = Deployments.preview(c.operator, c.target, Jason.encode!(reaching(@hosts)))
+
+      assert preview.egress == [
+               %{host: "registry.example.org", port: 443},
+               %{host: "test.registry.example.org", port: 8443}
+             ]
+
+      assert preview.diff.egress_added == [
+               "registry.example.org:443",
+               "test.registry.example.org:8443"
+             ]
+
+      assert preview.register == %{needed: true, held: false}
+      assert [refusal] = preview.refusals
+      assert refusal =~ "ehos.application.register"
+
+      assert deploy(c.operator, c.target, reaching(@hosts)) == {:error, :forbidden}
+      assert [refused] = events(:refused)
+      assert refused.details["needs"] == "ehos.application.register"
+
+      # The refusal names the hosts it would have let the workload reach.
+      assert refused.details["egress"] == [
+               "registry.example.org:443",
+               "test.registry.example.org:8443"
+             ]
+    end
+
+    test "is recorded with its hosts, and its EhosDeployment carries them, sorted", c do
+      cluster_takes_it()
+
+      assert {:ok, deployment} = deploy(c.admin, c.target, reaching(@hosts))
+
+      assert_received {:deployment, written, [:pending]}
+
+      assert written["egress"] == [
+               %{"host" => "registry.example.org", "port" => 443},
+               %{"host" => "test.registry.example.org", "port" => 8443}
+             ]
+
+      assert deployment.spec["egress"] == written["egress"]
+
+      assert [event] = events(:allowed)
+
+      assert event.details["egress"] == [
+               "registry.example.org:443",
+               "test.registry.example.org:8443"
+             ]
+    end
+
+    test "names no host, and records none, when the manifest names none", c do
+      cluster_takes_it()
+
+      assert {:ok, deployment} = deploy(c.admin, c.target, reaching([]))
+      refute Map.has_key?(deployment.spec, "egress")
+      assert [event] = events(:allowed)
+      refute Map.has_key?(event.details, "egress")
+    end
+  end
 end
