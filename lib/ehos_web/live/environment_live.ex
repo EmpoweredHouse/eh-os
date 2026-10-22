@@ -255,9 +255,7 @@ defmodule EhosWeb.EnvironmentLive do
         </.section>
         <.section :if={@remove?} id="environment-removal" title="Remove this environment">
           <:description>
-            The operator deletes its namespace and everything running in it<%= if @environment.type == :ephemeral and is_nil(@environment.application_id) do %>
-              : every application's deployment here is withdrawn and its data dropped, whoever deployed it
-            <% end %>. Type its name, <span class="font-mono">{@environment.name}</span>, to remove it.
+            The operator deletes its namespace and everything running in it{whose(@environment)}. Type its name, <span class="font-mono">{@environment.name}</span>, to remove it.
           </:description>
           <.form for={@remove_form} id="remove-environment" phx-submit="remove">
             <.input field={@remove_form[:confirm]} type="text" label="Its name" autocomplete="off" />
@@ -268,6 +266,13 @@ defmodule EhosWeb.EnvironmentLive do
     </Layouts.app>
     """
   end
+
+  # D-132: an environment of no application may hold applications its remover never deployed.
+  defp whose(%{type: :ephemeral, application_id: nil}),
+    do:
+      ": every application's deployment here is withdrawn and its data dropped, whoever deployed it"
+
+  defp whose(_environment), do: ""
 
   attr :setting, :atom, required: true
   attr :environment, :map, required: true

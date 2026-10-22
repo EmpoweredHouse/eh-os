@@ -1,7 +1,7 @@
 # Run by test/cluster/closing_test.exs in the governance pod, with `bin/ehos eval`, after a prelude
 # that binds `manifest` (the JSON of test/support/fixtures/manifests/ledger.json) and `run` (a
 # number unique to the test run), and after administrator.exs, which binds `invite` and
-# `administrator`. The release is not started there, so this reads the signing keys the server
+# `administrator`, and environment.exs, whose `kept` it uses. The release is not started there, so this reads the signing keys the server
 # reads and opens the repository itself, as Ehos.Release does.
 #
 # It goes through the functions the console calls, so every step is decided and recorded as it is

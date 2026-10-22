@@ -1,6 +1,6 @@
-# Read before a script the cluster tests run in the governance pod, after administrator.exs
-# (first_deployment.exs, deployments.exs). It binds the functions below, which need the repository the
-# script opens:
+# Read before every script the cluster tests run in the governance pod, after administrator.exs
+# (Ehos.Dev.ServerCheck.governance_eval/4). It binds the functions below, which need the repository
+# the script opens:
 #
 # - `served_by_shared.(admin, name)` is the environment `name`, of the type production, with the
 #   chart's PostgreSQL instance `shared` as its default database and no binding of ledger's own
