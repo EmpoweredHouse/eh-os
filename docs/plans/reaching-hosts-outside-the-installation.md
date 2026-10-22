@@ -19,7 +19,7 @@ holds the whole of what the plan is for and closes with its last step.
 | 2 · `ehos.yaml/v5` names the hosts, as authority | ☑ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889); [#896](https://github.com/EmpoweredHouse/eh-os/pull/896) |
 | 3 · A deployment decides and records its hosts | ☑ | [#898](https://github.com/EmpoweredHouse/eh-os/issues/898); [#904](https://github.com/EmpoweredHouse/eh-os/pull/904) |
 | 4 · The operator gives an application its proxy | ☑ | [#918](https://github.com/EmpoweredHouse/eh-os/issues/918); 4a in [#922](https://github.com/EmpoweredHouse/eh-os/pull/922), 4b in [#928](https://github.com/EmpoweredHouse/eh-os/pull/928), 4c in [#932](https://github.com/EmpoweredHouse/eh-os/pull/932) |
-| 5 · The template's client uses the proxy | ☐ | |
+| 5 · The template's client uses the proxy | ◐ | [EmpoweredHouse/ehos-tools#427](https://github.com/EmpoweredHouse/ehos-tools/issues/427) |
 | 6 · On a server: the address it leaves from, and the first application | ☐ | |
 
 **Current:** steps 1 to 4 are done: each application that names hosts outside the installation gets
@@ -27,7 +27,7 @@ a proxy of its own in `ehos-egress`, which reaches those hosts alone. `ehos.yaml
 as authority, a deployment shows, records and carries them, and only a deployment changes them: an
 activation that would is refused (#902).
 
-**Next:** step 5, in ehos-tools; then step 6, after a release of EHOS.
+**Next:** step 5 is under way in ehos-tools; then step 6, after a release of EHOS.
 
 ## Context
 
@@ -182,11 +182,15 @@ eh-os. Depends on steps 1 and 3; waits for Cluster. Three pull requests, in this
 
 ehos-tools, an issue there linked from this row; released as a version of `ehos_app`.
 
-- `ehos_app` gives Req's connection the proxy from `EHOS_EGRESS_PROXY` when it is set, verifying
-  TLS against the far end's name, and nothing when it is not; the template's guide says how
-  another client is given it, and that a client ignoring `HTTPS_PROXY` gets a refused connection.
-- Done when a project generated from the template calls a named host through the proxy in step
-  4's cluster test, and the version is released.
+- `ehos_app` gives a Req client the proxy from `EHOS_EGRESS_PROXY` when it is set, through a plugin
+  the application attaches to the client that calls outside, which leaves a host in `NO_PROXY`
+  direct and verifies TLS against the far end's name; nothing when the variable is not set. Not a
+  default for every Req call: the auth package calls EHOS with Req, which the proxy would refuse.
+- The template's guide says what EHOS gives, how a host is named and called, how another client is
+  given the proxy, and that a client ignoring `HTTPS_PROXY` gets a refused connection.
+- Done when `ehos_app`'s tests show a request through a `CONNECT` proxy reaching a TLS server
+  verified by the name asked for, and going direct when unset or in `NO_PROXY`, and the version is
+  released. The proof from a real pod is step 6's: no cluster test runs a generated project.
 
 ### 6 · On a server: the address it leaves from, and the first application
 
@@ -195,6 +199,8 @@ eh-os, with the application of #883. Depends on steps 4 and 5; ends with a relea
 - `docs/INSTALLING.md` says an application's traffic leaves from the server's public address, the
   reserved one on Oracle Cloud (D-124), and that an installation of several nodes gives no single
   address.
+- `ehos_app` moved to the eh-os-contract release that writes `ehos.manifest/v6` from an
+  `ehos.yaml/v5` (EmpoweredHouse/eh-os-contract#408), so a generated project can name a host.
 - EHOS released with steps 1 to 4; the application of #883 names its register's test and
   production hosts in `ehos.yaml/v5`, deployed and promoted with `ehos.application.register`.
 - Done when, on that installation, a lookup in production reaches the register, a service that
