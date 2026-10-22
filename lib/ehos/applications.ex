@@ -276,8 +276,8 @@ defmodule Ehos.Applications do
       Keyword.has_key?(opts, :replacing) and opts[:replacing] != current_id ->
         {:error, :changed}
 
-      not hosts_kept?(version, environment) ->
-        {:error, :hosts_not_deployed}
+      changed = hosts_changed(version, environment) ->
+        {:error, :hosts_not_deployed, details: changed}
 
       true ->
         {:ok, put_in_force(person, version, environment),
@@ -289,14 +289,16 @@ defmodule Ehos.Applications do
   # version that names other hosts than the deployment in force there would leave its workload
   # reaching what the version in force no longer names, and a secret rotation, decided from that
   # deployment's spec, would keep them: it is deployed instead. With nothing deployed there,
-  # nothing reaches a host.
-  defp hosts_kept?(version, environment) do
-    case Ehos.Deployments.hosts_in_force(version.application_id, environment.id) do
-      nil ->
-        true
-
-      deployed ->
-        MapSet.new(egress_of(ManifestVersion.authority(version))) == MapSet.new(deployed)
+  # nothing reaches a host. Nil when it keeps them; otherwise the hosts on each side, for the
+  # refusal's record.
+  defp hosts_changed(version, environment) do
+    with deployed when deployed != nil <-
+           Ehos.Deployments.hosts_in_force(version.application_id, environment.id),
+         named = egress_of(ManifestVersion.authority(version)),
+         false <- MapSet.new(named) == MapSet.new(deployed) do
+      %{"egress" => Enum.sort(named), "deployed" => deployed}
+    else
+      _kept -> nil
     end
   end
 
@@ -609,7 +611,7 @@ defmodule Ehos.Applications do
       authority: change(from, Manifest.authority_digest(to)),
       diff: diff,
       described: described_diff(from, to),
-      hosts_kept: hosts_kept?(version, environment)
+      hosts_kept: is_nil(hosts_changed(version, environment))
     }
   end
 

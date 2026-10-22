@@ -739,14 +739,28 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert Applications.activate(c.admin, fewer, c.target) == {:error, :hosts_not_deployed}
       assert [refused] = events(:refused, "manifest.activate")
       assert refused.reason == "hosts_not_deployed"
+
+      # The record names the hosts on each side.
+      assert refused.details["egress"] == ["registry.example.org:443"]
+
+      assert refused.details["deployed"] == [
+               "registry.example.org:443",
+               "test.registry.example.org:8443"
+             ]
     end
 
-    test "an activation that keeps the deployed hosts, in any order, is not refused", c do
+    test "an activation of another version that keeps the deployed hosts is not refused", c do
       cluster_takes_it()
       {:ok, _deployment} = deploy(c.admin, c.target, reaching(@hosts))
 
-      {:ok, same, _created} =
-        Applications.submit_manifest(c.admin, Jason.encode!(reaching(Enum.reverse(@hosts))))
+      # Another version, serving on another port, naming the same hosts in another order.
+      {:ok, same, :created} =
+        @hosts
+        |> Enum.reverse()
+        |> reaching()
+        |> put_in(["serves"], [%{"name" => "web", "port" => 4002, "public" => true}])
+        |> Jason.encode!()
+        |> then(&Applications.submit_manifest(c.admin, &1))
 
       {:ok, review} = Applications.review(c.admin, application(c), same.id, c.target.id)
       assert review.hosts_kept
