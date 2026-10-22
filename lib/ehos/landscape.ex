@@ -33,6 +33,12 @@ defmodule Ehos.Landscape do
   # much to what EHOS keeps (#779), whatever their number.
   @max_total_bytes 33_554_432
 
+  # What a deployment carried: its domains' documents, and apart from them its contracts' and
+  # process modules' (D-134), so that an EHOS from before D-134, while an upgrade rolls or after a
+  # rollback, reads none of these, which it could not join into a landscape.
+  @domains "deployment_graph_documents"
+  @parts "deployment_graph_parts"
+
   # Postgres takes at most 65535 parameters a statement, three a name.
   @names_per_insert 20_000
 
@@ -116,12 +122,23 @@ defmodule Ehos.Landscape do
 
   defp cut(reason), do: Ehos.Text.cut(reason, Document.max_reason_length())
 
+  # A domain is named by its name and by its module, which a contract's or a process module's
+  # document gives (D-134), so neither may come twice.
   defp one_for_each_domain(documents) do
-    twice(
-      for({_place, %{kind: "domain"} = kept} <- documents, do: kept.domain),
-      &("#{&2} graph documents of version 1 describe the domain #{inspect(&1)}; " <>
-          "a deployment carries one for each domain")
-    )
+    domains = for {_place, %{kind: "domain"} = kept} <- documents, do: kept
+
+    with :ok <-
+           twice(
+             Enum.map(domains, & &1.domain),
+             &("#{&2} graph documents of version 1 describe the domain #{inspect(&1)}; " <>
+                 "a deployment carries one for each domain")
+           ) do
+      twice(
+        Enum.map(domains, & &1.module),
+        &("#{&2} graph documents of version 1 describe a domain of the module #{inspect(&1)}; " <>
+            "a deployment carries one for each domain")
+      )
+    end
   end
 
   # D-134: one document for each contract and each process module.
@@ -253,7 +270,11 @@ defmodule Ehos.Landscape do
         do: Map.new(rows, &{&1.digest, &1.id}),
         else: ids(application_id, Enum.map(rows, & &1.digest))
 
-    link(id, Map.values(had) ++ Map.values(added))
+    kept = Map.merge(had, added)
+    {domains, parts} = Enum.split_with(documents, &(&1.kind == "domain"))
+
+    :ok = link(@domains, id, Enum.map(domains, &kept[&1.digest]))
+    link(@parts, id, Enum.map(parts, &kept[&1.digest]))
   end
 
   defp name(rows, inserted) do
@@ -291,22 +312,28 @@ defmodule Ehos.Landscape do
   """
   @spec carry(Deployment.t(), Deployment.t()) :: :ok
   def carry(%Deployment{id: from}, %Deployment{id: id}) do
-    link(
-      id,
-      Repo.all(
-        from c in "deployment_graph_documents",
-          where: c.deployment_id == type(^from, :binary_id),
-          select: type(c.graph_document_id, :binary_id)
-      )
-    )
+    for table <- [@domains, @parts] do
+      :ok =
+        link(
+          table,
+          id,
+          Repo.all(
+            from c in table,
+              where: c.deployment_id == type(^from, :binary_id),
+              select: type(c.graph_document_id, :binary_id)
+          )
+        )
+    end
+
+    :ok
   end
 
-  defp link(_deployment_id, []), do: :ok
+  defp link(_table, _deployment_id, []), do: :ok
 
-  defp link(deployment_id, ids) do
+  defp link(table, deployment_id, ids) do
     {_count, _} =
       Repo.insert_all(
-        "deployment_graph_documents",
+        table,
         for id <- ids do
           %{
             deployment_id: Ecto.UUID.dump!(deployment_id),
@@ -431,22 +458,44 @@ defmodule Ehos.Landscape do
     }
   end
 
-  # The documents each of `deployment_ids` carried, by deployment, in one query: every one, or the
-  # domains' alone.
+  # The documents each of `deployment_ids` carried, by deployment: the domains' alone, or every one.
+  # A contract's or a process module's names its domain by module, and a document kept once is
+  # shared by deployments whose domain of that module may have had another name, so its domain is
+  # read from the domain's document the same deployment carried.
   defp carried([], _which), do: %{}
 
-  defp carried(deployment_ids, which) do
-    query =
-      from g in GraphDocument,
-        join: c in "deployment_graph_documents",
-        on: c.graph_document_id == g.id,
-        where: c.deployment_id in type(^deployment_ids, {:array, :binary_id}),
-        order_by: [g.domain, g.kind != "domain", g.kind, g.name, g.digest],
-        select: {type(c.deployment_id, :binary_id), g}
+  defp carried(deployment_ids, :domains), do: carried_from(@domains, deployment_ids)
 
-    query
-    |> then(&if(which == :domains, do: where(&1, [g], g.kind == "domain"), else: &1))
-    |> Repo.all()
+  defp carried(deployment_ids, :all) do
+    domains = carried_from(@domains, deployment_ids)
+    parts = carried_from(@parts, deployment_ids)
+
+    Map.new(Enum.uniq(Map.keys(domains) ++ Map.keys(parts)), fn id ->
+      ours = Map.get(domains, id, [])
+      named = Map.new(ours, &{&1.document["domain"], &1.domain})
+
+      theirs =
+        parts
+        |> Map.get(id, [])
+        |> Enum.map(&%{&1 | domain: Map.get(named, &1.document["domain"], &1.domain)})
+
+      {id,
+       Enum.sort_by(
+         ours ++ theirs,
+         &{&1.domain, &1.kind != "domain", &1.kind, &1.name, &1.digest}
+       )}
+    end)
+  end
+
+  defp carried_from(table, deployment_ids) do
+    Repo.all(
+      from c in table,
+        join: g in GraphDocument,
+        on: g.id == c.graph_document_id,
+        where: c.deployment_id in type(^deployment_ids, {:array, :binary_id}),
+        order_by: [g.domain, g.kind, g.name, g.digest],
+        select: {type(c.deployment_id, :binary_id), g}
+    )
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
 

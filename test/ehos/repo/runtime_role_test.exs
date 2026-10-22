@@ -49,6 +49,8 @@ defmodule Ehos.Repo.RuntimeRoleTest do
       # D-123: a graph document, and what a deployment carried, are never changed (#774).
       "graph_documents" -> @append_only
       "deployment_graph_documents" -> @append_only
+      # D-134: and what it carried of its contracts' and process modules' (#884).
+      "deployment_graph_parts" -> @append_only
       "graph_document_names" -> @append_only
       "schema_migrations" -> @read_only
       "installed_versions" -> @read_only

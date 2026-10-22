@@ -175,6 +175,42 @@ defmodule Ehos.Landscape.KeepingTest do
         )
 
       assert named == [domain.id]
+
+      # An EHOS from before D-134 reads what a deployment carried from this table alone, and finds
+      # only the domain's there.
+      assert Repo.all(
+               from c in "deployment_graph_documents",
+                 where: c.deployment_id == type(^first.id, :binary_id),
+                 select: type(c.graph_document_id, :binary_id)
+             ) == [domain.id]
+    end
+
+    test "a promotion's or a rotation's copy carries them all", c do
+      assert {:ok, from} = deploy(c, [ledger_graph(), ledger_contract_graph()])
+      assert {:ok, to} = deploy(c, [])
+
+      assert :ok = Landscape.carry(from, to)
+      assert Landscape.documents(to) == Landscape.documents(from)
+      assert [%{kind: "domain"}, %{kind: "contract"}] = Landscape.documents(to)
+    end
+
+    test "names a contract by the domain its deployment carried, though it was kept under another",
+         c do
+      books =
+        ledger_graph(fn document ->
+          document |> Map.put("name", "ledger_books") |> put_in(["relations", "publishes"], [])
+        end)
+
+      assert {:ok, first} = deploy(c, [ledger_graph(), ledger_contract_graph()])
+      assert {:ok, second} = deploy(c, [books, ledger_contract_graph()])
+
+      assert [_, %{kind: "contract", domain: "ledger"}] = Landscape.documents(first)
+
+      assert [_, %{kind: "contract", domain: "ledger_books"} = contract] =
+               Landscape.documents(second)
+
+      assert Repo.aggregate(from(g in GraphDocument, where: g.kind == "contract"), :count) == 1
+      assert contract.digest == hd(tl(Landscape.documents(first))).digest
     end
 
     test "is refused, recorded, with nothing kept, for a contract its domain does not name", c do

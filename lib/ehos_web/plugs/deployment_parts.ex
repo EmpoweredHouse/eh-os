@@ -86,23 +86,23 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   end
 
   defp documents(conn, %{documents: false}, _graph), do: {:ok, [], conn}
+  defp documents(conn, opts, graph), do: documents(conn, opts, graph, 0, 0)
 
-  defp documents(conn, %{most: most}, graph) when length(graph) > most,
+  # The documents read so far are counted, and their bytes summed, as they are read.
+  defp documents(conn, %{most: most}, graph, count, _bytes) when count > most,
     do: {:ok, Enum.reverse(graph), conn}
 
-  defp documents(conn, opts, graph) do
+  defp documents(conn, opts, graph, count, bytes) do
     case headers(conn) do
       {:ok, "graph", conn} ->
-        # D-134: the documents read so far count against what they may be in all.
-        left = opts.total - (graph |> Enum.map(&byte_size/1) |> Enum.sum())
-
+        # D-134: what the documents read so far take counts against what they may be in all.
         limits = [
           {opts.document, "A graph document is larger than #{opts.document} bytes."},
-          {left, "The graph documents are larger than #{opts.total} bytes in all."}
+          {opts.total - bytes, "The graph documents are larger than #{opts.total} bytes in all."}
         ]
 
         with {:ok, document, conn} <- body(conn, limits) do
-          documents(conn, opts, [document | graph])
+          documents(conn, opts, [document | graph], count + 1, bytes + byte_size(document))
         end
 
       {:ok, "manifest", conn} ->
