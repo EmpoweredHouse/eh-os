@@ -22,10 +22,10 @@ holds the whole of what the plan is for and closes with its last step.
 | 5 · The template's client uses the proxy | ☐ | |
 | 6 · On a server: the address it leaves from, and the first application | ☐ | |
 
-**Current:** steps 1 to 3 are done, and step 4's first part, 4a: the chart makes `ehos-egress`
-and admission holds what the operator writes there; nothing runs in it yet. `ehos.yaml/v5` names an
-application's hosts as authority, and a deployment shows, records and carries them in its
-`EhosDeployment`. D-135 is amended for #902: only a deployment changes the hosts in force.
+**Current:** steps 1 to 3 are done, and step 4's 4a. 4b, the operator running each application's
+proxy, is in review; locally its cluster test passes. `ehos.yaml/v5` names an application's hosts as
+authority, and a deployment shows, records and carries them in its `EhosDeployment`. D-135 is
+amended for #902: only a deployment changes the hosts in force.
 
 **Next:** 4b, then 4c. Step 5 waits for 4b's variables, step 6 for steps 4 and 5.
 

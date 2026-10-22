@@ -984,43 +984,32 @@ done
 {{- end -}}
 
 {{- /*
-D-125: Squid's configuration. It admits CONNECT to port 443 of the hosts named, matched by name
-with no reverse lookup (`-n`), so an address written as a number is refused; and refuses every
-other request, plain HTTP among them. It caches nothing, writes its log to standard output and
-keeps its pid in /tmp, on a read-only root. Its file descriptors are capped: Squid sizes its tables
-from the container's limit, a million on k3s, which alone would fill its memory limit.
-
-D-135 (#692): it also peeks at the TLS client hello in each tunnel it admits and splices it only when
-the hello names a server and that name is one of the same hosts, so a tunnel opened to a host named
-here cannot carry TLS for another host on the same front end, nor reach the front end's default host
-by naming none; anything else is terminated. `--client-requested` matches the hello's name, not the
-server's certificate, but falls back to the CONNECT line's when the hello names none: the helper
-`ehos.egressProxySniGiven` refuses that case first. Squid hands it the name URL-quoted (`%#`), so a
-name that carries a line break cannot write an answer of its own. A lookup the helper does not
-answer, or answers BH, leaves Squid to splice the tunnel, so it must always answer: it is the
-shell's builtins alone, it takes many lookups at once, its queue is longer than the file descriptors
-Squid may hold, so it cannot fill, and its answers, which depend on the name alone, are kept for an
-hour. Squid peeks only on a port with a certificate, so
-the pod makes one at start; it never shows it to a client whose tunnel it splices, and decrypts no
-tunnel it admits. Once its port peeks, Squid gives a refused CONNECT its error inside TLS, under that
-certificate, rather than a plain 403: a client sees a certificate it does not trust, and the log
-says TCP_DENIED.
+D-125, D-135: Squid's configuration, the same as each application's proxy's, which the operator
+writes (`Ehos.Operator.EgressProxy.config/1`, whose test holds the two equal): each host admitted on
+port 443 alone, by the name in the CONNECT line and by the name the TLS client hello inside the
+tunnel asks for, a hello that names none refused; everything else refused, plain HTTP among it.
+That module's documentation says why each line is there (#692).
 */ -}}
 {{- define "ehos.egressProxyConfig" -}}
 http_port 3128 ssl-bump tls-cert=/tmp/proxy.pem generate-host-certificates=off
-acl allowed_hosts dstdomain -n {{ join " " .hosts }}
-acl allowed_names ssl::server_name --client-requested {{ join " " .hosts }}
-acl https_port port 443
 acl client_hello at_step SslBump1
-external_acl_type sni_given ttl=3600 negative_ttl=3600 children-max=1 concurrency=1000 queue-size=8192 %#ssl::>sni /bin/sh /etc/squid/ehos/sni-given.sh
+external_acl_type sni_given ttl=3600 negative_ttl=3600 cache=1024 children-max=1 concurrency=1000 queue-size=8192 %#ssl::>sni /bin/sh /etc/squid/ehos/sni-given.sh
 acl names_a_server external sni_given
+{{- range $i, $host := .hosts }}
+acl host_{{ add1 $i }} dstdomain -n {{ $host }}
+acl port_{{ add1 $i }} port 443
+acl name_{{ add1 $i }} ssl::server_name --client-requested {{ $host }}
+{{- end }}
 http_access deny !CONNECT
-http_access deny !https_port
-http_access allow CONNECT allowed_hosts
+{{- range $i, $host := .hosts }}
+http_access allow CONNECT host_{{ add1 $i }} port_{{ add1 $i }}
+{{- end }}
 http_access deny all
 ssl_bump peek client_hello
 ssl_bump terminate !names_a_server
-ssl_bump splice allowed_names
+{{- range $i, $host := .hosts }}
+ssl_bump splice host_{{ add1 $i }} port_{{ add1 $i }} name_{{ add1 $i }}
+{{- end }}
 ssl_bump terminate all
 cache deny all
 cache_mem 0
@@ -1029,6 +1018,6 @@ cache_log stdio:/dev/stderr
 pid_filename /tmp/squid.pid
 coredump_dir /tmp
 pinger_enable off
-max_filedescriptors 4096
+max_filedescriptors 1024
 shutdown_lifetime 1 seconds
 {{- end -}}

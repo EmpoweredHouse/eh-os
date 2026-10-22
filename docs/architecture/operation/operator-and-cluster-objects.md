@@ -55,8 +55,8 @@ open part ([G-20](../../ADR.md#g-20)).
   names they send to, and reads their certificates, nothing else
   ([D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).
   In the namespace of the applications' egress proxies, which the chart makes and denies by
-  default, it is to write each proxy, its configuration, its address and its rules, and the pull
-  credential's copy: the namespace and the rights are there, nothing runs in it yet
+  default, it writes each proxy, its configuration, its address and its rules, and the pull
+  credential's copy
   ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [#918](https://github.com/EmpoweredHouse/eh-os/issues/918)).
 
 **Admission policies** in the cluster hold the operator to the namespaces and the kinds of object it
@@ -88,7 +88,7 @@ environment a pod belongs to.
   ([G-1](../../ADR.md#g-1)).
 - **A host outside, by name.** An application names in `ehos.yaml` the hosts outside the
   installation it must reach, as authority, and is to reach them through a proxy of its own in
-  `ehos-egress`, which the chart makes; the proxy itself is decided, not built
+  `ehos-egress`, which the chart makes and the operator fills
   ([reaching a host outside the installation](hosts-outside.md)).
 - **Not by application.** Inside one environment every workload reaches every other.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
