@@ -34,8 +34,11 @@ application may mount.
 
 A deployment also takes its contracts' and process modules' documents, each checked against its
 domain's and kept as a domain's is, while the landscape still joins the domains' alone
-([#884](https://github.com/EmpoweredHouse/eh-os/issues/884)). Nothing draws them in the console
-yet ([the plan](../../plans/inside-an-application.md)).
+([#884](https://github.com/EmpoweredHouse/eh-os/issues/884)). A box's domain, and a contract in
+it, opens on a page of the deployment it is drawn from, where the explorer draws them, and the API
+lists and answers them for `ehosctl`
+([#890](https://github.com/EmpoweredHouse/eh-os/issues/890)); the template's pipeline does not
+send them yet ([the plan](../../plans/inside-an-application.md)).
 
 ## The design
 
@@ -87,8 +90,8 @@ yet ([the plan](../../plans/inside-an-application.md)).
   explorer the application's dashboard uses and none of the log's numbers. Whoever may see the box
   sees what is in it, and the landscape itself still joins only the domains' documents
   ([D-134](../../adr/0134-a-deployment-also-carries-its-contracts-and-process-modules-graph-documents-and-the-console-opens-an-application-s-domain-from-the-landscape-drawn-from-that-deployment.md)).
-  Taking and keeping the documents is built; the page and the route that draw them are not
-  ([#878](https://github.com/EmpoweredHouse/eh-os/issues/878)).
+  Built in EHOS; the template's pipeline does not send the documents yet, and `ehosctl` does not
+  read them yet ([#878](https://github.com/EmpoweredHouse/eh-os/issues/878)).
 - **Where it is drawn.** In the console, by the same component that draws a domain in an
   application's own dashboard, so the two pictures never differ; and as a document through EHOS's
   API, for `ehosctl`.

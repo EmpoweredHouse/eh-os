@@ -41,6 +41,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.DeploymentIdentities
   alias Ehos.Deployments
   alias Ehos.Environments.Templates
+  alias Ehos.Landscape
   alias Ehos.People.Agreements, as: PeopleAgreements
   alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
@@ -144,6 +145,7 @@ defmodule EhosWeb.ApplicationLive do
         history={@history}
         streams={@streams}
         deploy?={@deploy?}
+        graph?={@graph?}
       />
 
       <.sign_in_requests
@@ -388,6 +390,7 @@ defmodule EhosWeb.ApplicationLive do
   attr :history, :map, required: true
   attr :streams, :map, required: true
   attr :deploy?, :boolean, required: true
+  attr :graph?, :boolean, default: false
 
   defp deployments(assigns) do
     ~H"""
@@ -439,6 +442,18 @@ defmodule EhosWeb.ApplicationLive do
           </:item>
           <:item title="State">
             <.state id="in-force-state" state={@history.in_force.deployment.state} />
+          </:item>
+          <%!-- D-134 (#890): what it declares, drawn from the graph documents it carried. --%>
+          <:item :if={@graph?} title="Contracts">
+            <.link
+              id="in-force-graph"
+              navigate={
+                ~p"/applications/#{@application.name}/deployments/#{@history.in_force.deployment.id}/graph"
+              }
+              class="text-accent-ink"
+            >
+              Its contracts, commands, events and queries
+            </.link>
           </:item>
           <%!-- D-105, #802: the promotion that brought it to production. --%>
           <:item :if={@history.in_force.deployment.promotion} title="Promotion">
@@ -846,6 +861,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:tab, nil)
      |> assign(:environment, nil)
      |> assign(:history, nil)
+     |> assign(:graph?, false)
      |> assign(:deploy?, false)
      |> assign(:sign_in, [])
      |> assign(:people, nil)
@@ -1033,6 +1049,11 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:logs?, Telemetry.readable?(scope, application, environment))
       # The list is streamed, and only the rest is kept.
       |> assign(:history, Map.delete(history, :before))
+      # D-134: whether the deployment in force carried graph documents to draw.
+      |> assign(
+        :graph?,
+        history.in_force != nil and Landscape.carried?(history.in_force.deployment.id)
+      )
       |> assign(
         :deploy?,
         Authority.allowed?(

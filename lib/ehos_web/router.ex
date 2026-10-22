@@ -192,6 +192,9 @@ defmodule EhosWeb.Router do
 
       # D-123 (#791): an environment's landscape, for what the caller may see there.
       get "/environments/:name/landscape", LandscapeController, :show
+      # D-134 (#890): what a deployment carried of its graph documents, and one of them.
+      get "/applications/:name/deployments/:id/graph", DeploymentGraphController, :index
+      get "/applications/:name/deployments/:id/graph/:kind/:ref", DeploymentGraphController, :show
 
       get "/environments", EnvironmentController, :index
       post "/environments/:name/bindings", EnvironmentController, :bind
@@ -400,6 +403,8 @@ defmodule EhosWeb.Router do
       live "/applications/:name/promotions/:id", PromotionsLive, :show
       # D-110 (#530): the repositories whose GitHub Actions may deploy its candidates.
       live "/applications/:name/deployment-trusts", DeploymentTrustsLive, :index
+      # D-134 (#890): a deployment's domain, from the graph documents it carried.
+      live "/applications/:name/deployments/:id/graph", DeploymentGraphLive, :show
       live "/promotions", WaitingPromotionsLive, :index
       live "/deploy", DeployLive, :new
       live "/environments", EnvironmentsLive, :index

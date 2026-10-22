@@ -4,7 +4,9 @@ defmodule EhosWeb.LandscapeLive do
   whose document an active deployment carried, empty where it publishes and subscribes to nothing
   (#900), and between the boxes each name a fact is published under, drawn
   by eh_os_contract_graph's canvas from `Ehos.Landscape.of_environment/2`; beside it, what the
-  picture leaves out, and each application named leads to its page.
+  picture leaves out, and each application named leads to its page. A box's domain, and a contract
+  in it, opens on the page of the deployment it is drawn from (`EhosWeb.DeploymentGraphLive`,
+  D-134).
 
   Open to whoever may read the landscape there, as `GET /api/v1/environments/:name/landscape` is
   (`Ehos.Deployments.landscape_environment/2`): someone who holds `ehos.application.deploy` or
@@ -54,6 +56,7 @@ defmodule EhosWeb.LandscapeLive do
               id="landscape-canvas"
               document={@landscape.landscape}
               view={:landscape}
+              link={opener(@landscape.deployments)}
             />
             <p id="landscape-drawn" class="text-sm text-fg-secondary">
               Drawn: <.application_links names={@landscape.drawn} />
@@ -81,6 +84,23 @@ defmodule EhosWeb.LandscapeLive do
       </section>
     </Layouts.app>
     """
+  end
+
+  # D-134 (#890): a box's domain, or a contract in it, opens on the page of the deployment the box
+  # is drawn from.
+  defp opener(deployments) do
+    fn application, module, contract ->
+      case deployments do
+        %{^application => id} -> graph_path(application, id, module, contract)
+        _none -> nil
+      end
+    end
+  end
+
+  defp graph_path(application, id, module, contract) do
+    at = if contract, do: "contract:" <> contract
+    query = Enum.reject([domain: module, at: at], &is_nil(elem(&1, 1)))
+    ~p"/applications/#{application}/deployments/#{id}/graph?#{query}"
   end
 
   attr :names, :list, required: true

@@ -14,7 +14,14 @@ GitHub (`docs/releases.md`).
 - A deployment may carry its contracts' and process modules' graph documents beside its domains',
   up to 512 documents and 32 MiB in all (D-134, #884). Each is refused, with the deployment,
   unless the domain's document it carries names it; the landscape still draws only the domains'.
-  Nothing in the console draws them yet.
+- From an environment's landscape, a box's domain, or a contract in it, opens on a page of the
+  deployment it is drawn from: its contracts and process modules, and from there a contract's
+  commands, events, rules, read models and queries, a unit's lifecycle and a process's stages, as
+  the application's own dashboard draws them, without the log's numbers (D-134, #890). The
+  deployment in force on an application's page links there too, when it carried them. Whoever may see the application
+  there may open it. `GET /api/v1/applications/:name/deployments/:id/graph` lists what a
+  deployment carried and `…/graph/:kind/:ref` answers one document; the landscape's answer names
+  the deployment each box is drawn from.
 - `ehos.yaml/v5` names, in `needs.egress`, the hosts outside the installation an application
   reaches, each by its DNS name and port, 443 when left out; an address, a pattern such as
   `*.example.org`, a name only a network inside answers, such as `*.svc.cluster.local` or

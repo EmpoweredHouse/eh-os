@@ -48,7 +48,7 @@ defmodule EhosWeb.LandscapeControllerTest do
       )
 
     Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: :active])
-    %{administrator: administrator, target: target}
+    %{administrator: administrator, target: target, deployment: deployment}
   end
 
   defp landscape(conn, person, name) do
@@ -75,6 +75,8 @@ defmodule EhosWeb.LandscapeControllerTest do
 
     assert environment == c.target.name
     assert domain["application"] == "ledger"
+    # D-134 (#890): the deployment each box is drawn from, whose documents can be read.
+    assert json_response(conn, 200)["deployments"] == %{"ledger" => c.deployment.id}
   end
 
   test "answers a domain that publishes and subscribes to nothing in the picture, and no quiet domain",
@@ -105,8 +107,13 @@ defmodule EhosWeb.LandscapeControllerTest do
     empty = environment_fixture()
     conn = landscape(c.conn, c.administrator, empty.name)
 
-    assert %{"landscape" => %{"nodes" => %{"domain" => []}}, "beside" => beside} =
-             json_response(conn, 200)
+    assert %{
+             "landscape" => %{"nodes" => %{"domain" => []}},
+             "deployments" => deployments,
+             "beside" => beside
+           } = json_response(conn, 200)
+
+    assert deployments == %{}
 
     assert Enum.all?(Map.values(beside), &(&1 == []))
   end
