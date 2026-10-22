@@ -1,7 +1,7 @@
 defmodule Ehos.Cluster.EhosDeploymentTest do
   # The API server holds an EhosDeployment's hosts to what ehos.yaml/v5 holds them to, so the
   # operator is never given one the governance plane would have refused (D-135). The rule's CEL is
-  # compiled by the API server alone: the cluster test applies it.
+  # compiled by the API server alone: test/cluster/deployment_definition_test.exs applies it.
   use ExUnit.Case, async: true
 
   alias Ehos.Applications.EhosYaml
