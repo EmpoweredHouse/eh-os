@@ -399,6 +399,7 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert {:error, message} = from_release()
       assert message =~ "Install 0.17.0 or later"
+      refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1))
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
     end
 

@@ -105,6 +105,8 @@ defmodule Ehos.Cluster.LocalCaTest do
              {:denied, @policy}
   end
 
+  # Refused for the namespace alone since ehos_platform 0.10.0 (#846); what a certificate may
+  # hold is tried in ehos-addresses below.
   test "an environment's namespace is refused the console's name, another environment's, a deeper one, and a CA",
        %{name: name, managed: managed, tmp_dir: dir} do
     for {manifest, why} <- [
@@ -158,7 +160,31 @@ defmodule Ehos.Cluster.LocalCaTest do
           {labelled(certificate(["ledger.#{name}.ehos.localhost"]), "#{name}.ehos"),
            "a label that is not a DNS label"},
           {labelled(certificate(["ledger.#{name}.ehos.localhost"], %{"isCA" => true}), name),
-           "a CA"}
+           "a CA"},
+          {labelled(
+             certificate(["ledger.#{name}.ehos.localhost"], %{"ipAddresses" => ["10.0.0.1"]}),
+             name
+           ), "an IP address"},
+          {labelled(
+             certificate(["ledger.#{name}.ehos.localhost"], %{"commonName" => "ehos.localhost"}),
+             name
+           ), "the console's name as its common name"},
+          {labelled(
+             certificate(["ledger.#{name}.ehos.localhost"], %{
+               "literalSubject" => "CN=ehos.localhost"
+             }),
+             name
+           ), "a literal subject"},
+          {labelled(
+             certificate(["ledger.#{name}.ehos.localhost"], %{
+               "subject" => %{"organizations" => ["EmpoweredHouse"]}
+             }),
+             name
+           ), "a subject"},
+          {labelled(
+             certificate(["ledger.#{name}.ehos.localhost"], %{"usages" => ["client auth"]}),
+             name
+           ), "client authentication"}
         ] do
       assert admitted("ehos-addresses", manifest, dir) == {:denied, @policy}, why
     end

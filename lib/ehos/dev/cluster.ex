@@ -244,7 +244,7 @@ defmodule Ehos.Dev.Cluster do
   defp find_release(version, token, opts) do
     case Release.find(version, token, Keyword.take(opts, [:req_options])) do
       {:error, :not_a_version} ->
-        {:error, "--from-release takes a version, such as 0.6.0, or newest"}
+        {:error, "--from-release takes a version, such as 0.18.0, or newest"}
 
       result ->
         result
