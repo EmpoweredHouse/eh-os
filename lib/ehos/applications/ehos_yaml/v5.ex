@@ -4,8 +4,8 @@ defmodule Ehos.Applications.EhosYaml.V5 do
   # `priv/schemas/ehos.yaml/v5.json`, frozen once released. What it shares with v4 is read and
   # checked as v4 reads and checks it; a host is held by the schema to the pattern the chart holds
   # the governance plane's proxy's hosts to, so an address or a pattern is refused; beside it are
-  # checked a host on one line, a name no network outside answers, and each host and port once. A v4 file is converted to v5 by `from_v4/1`, which changes
-  # no meaning.
+  # checked a host on one line, a name no network outside answers, and each host and port once.
+  # A v4 file is converted to v5 by `from_v4/1`, which changes no meaning.
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.EhosYaml.{Egress, Schema, V1, V4}
