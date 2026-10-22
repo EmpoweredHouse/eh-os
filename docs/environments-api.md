@@ -52,7 +52,7 @@ names exist, and the record keeps what they gave.
 An environment is `{"name", "type", "application", "template", "expires_at", "quota", "limits",
 "seed_profile"}`:
 all but the first two are null for a production environment, and `expires_at` is when an ephemeral
-one is removed unless it is extended, null for one of no application made before EHOS 0.17 (D-133). `seed_profile` is the seed profile its template named when it
+one is removed unless it is extended, null for one of no application made before EHOS 0.18 that nobody has extended since (D-133). `seed_profile` is the seed profile its template named when it
 was made, which its application's seed is run with (D-98), null when it named none; one made
 before EHOS 0.9 took its template's profile when EHOS was upgraded. `quota` and `limits` are the `ResourceQuota` and `LimitRange`
 its namespace got when it was made: its template's over the installation's (D-98); null for an

@@ -9,6 +9,16 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- An ephemeral environment of no application, which only the release command makes, can now be
+  taken down once something is deployed there (D-133, #827). Whoever holds
+  `ehos.environment.manage` on the whole platform removes it, through the console, the API or
+  `ehosctl env remove`, and the removal withdraws every application's deployments there, each
+  recorded. One the release command makes now expires after the installation's default, or after
+  the hours given as its third argument, and that person extends it with `ehosctl env extend`.
+  Those made before keep no expiry.
+
 ## [0.17.0] - 2026-10-22
 
 ### Changed
@@ -33,13 +43,6 @@ GitHub (`docs/releases.md`).
   nothing, a terminal is neither signed in nor renewed for them, and EHOS's API refuses a
   credential of theirs issued before as `no_console` (403). Remove the binding on the bindings page
   to close the console to someone (#831).
-- An ephemeral environment of no application, which only the release command makes, can now be
-  taken down once something is deployed there (D-133, #827). Whoever holds
-  `ehos.environment.manage` on the whole platform removes it, through the console, the API or
-  `ehosctl env remove`, and the removal withdraws every application's deployments there, each
-  recorded. One the release command makes now expires after the installation's default, or after
-  the hours given as its third argument, and that person extends it with `ehosctl env extend`.
-  Those made before keep no expiry.
 
 ### Fixed
 
