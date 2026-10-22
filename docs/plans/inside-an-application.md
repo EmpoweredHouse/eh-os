@@ -17,17 +17,16 @@ holds the whole of what the plan is for and closes with its last step.
 | 0 · The decision | ☑ | [#878](https://github.com/EmpoweredHouse/eh-os/issues/878); D-134 in [#880](https://github.com/EmpoweredHouse/eh-os/pull/880) |
 | 1 · The package opens a domain from the landscape and writes every document at once | ☑ | EmpoweredHouse/eh-os-contract#404; EmpoweredHouse/eh-os-contract#405, released in v0.9.0 (`eh_os_contract_graph` 0.6.0, `eh_os_contract` 0.9.0) |
 | 2 · A deployment carries its contracts' and process modules' documents | ☑ | [#884](https://github.com/EmpoweredHouse/eh-os/issues/884); [#886](https://github.com/EmpoweredHouse/eh-os/pull/886); follow-up [#885](https://github.com/EmpoweredHouse/eh-os/issues/885), the cost of reading documents at D-134's bounds, the user's to decide |
-| 3 · The template's pipeline writes and sends every document | ◐ | EmpoweredHouse/ehos-tools#402; EmpoweredHouse/ehos-tools#405 in `ehosctl` 0.23.0, EmpoweredHouse/ehos-tools#414; `ehos_app` 0.19.0 waits for an EHOS release with #884 |
-| 4 · The console and `ehosctl` go down into a deployment's domain | ◐ | [#890](https://github.com/EmpoweredHouse/eh-os/issues/890); [#901](https://github.com/EmpoweredHouse/eh-os/pull/901); `ehosctl graph` is EmpoweredHouse/ehos-tools#403; follow-up EmpoweredHouse/eh-os-contract#409 |
+| 3 · The template's pipeline writes and sends every document | ☑ | EmpoweredHouse/ehos-tools#402; EmpoweredHouse/ehos-tools#405 in `ehosctl` 0.23.0, EmpoweredHouse/ehos-tools#414, `ehos_app` 0.19.0 and `ehosctl` 0.24.0 (EmpoweredHouse/ehos-tools#420, EmpoweredHouse/ehos-tools#421, EmpoweredHouse/ehos-tools#423, EmpoweredHouse/ehos-tools#425) |
+| 4 · The console and `ehosctl` go down into a deployment's domain | ☑ | [#890](https://github.com/EmpoweredHouse/eh-os/issues/890); [#901](https://github.com/EmpoweredHouse/eh-os/pull/901), [#927](https://github.com/EmpoweredHouse/eh-os/pull/927), [#929](https://github.com/EmpoweredHouse/eh-os/pull/929); `ehosctl graph` in EmpoweredHouse/ehos-tools#417; follow-ups EmpoweredHouse/eh-os-contract#409 and EmpoweredHouse/eh-os-contract#414 |
 
-**Current:** EHOS takes every document and draws a deployment's domain from the landscape, in
-pull requests #886 and #901, on `main` and not released; the template writes and sends every
-document (`ehosctl` 0.23.0, EmpoweredHouse/ehos-tools#414).
-
-**Next:** a release of EHOS with #884 and #890, which `ehos_app` 0.19.0 waits for, since EHOS
-0.17.0 refuses a contract's document; then `ehos_app` 0.19.0 and an `ehosctl` release with its pin
-and `ehosctl graph` (EmpoweredHouse/ehos-tools#403); then the walk-through on the local cluster
-from a template's deployment, which closes #890 and #878.
+**Current:** the plan is done (22 October 2026). EHOS 0.18.0 takes a deployment's contracts' and
+process modules' documents and draws a deployment's domain from the landscape, `ehos_app` 0.19.0 and
+`ehosctl` 0.24.0 write, send and read them, and the user walked through it on the local cluster.
+What it left: how readily the explorer shows a reader the way down
+(EmpoweredHouse/eh-os-contract#414) and what it holds in memory
+(EmpoweredHouse/eh-os-contract#409), and the cost of reading documents at D-134's bounds,
+the user's to decide (#885), which is not this plan's.
 
 ## Context
 
