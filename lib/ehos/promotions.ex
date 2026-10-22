@@ -615,7 +615,7 @@ defmodule Ehos.Promotions do
          {:ok, parsed} <- parsed(promotion.manifest_version),
          :ok <- secrets_available(scope, promotion, parsed) do
       decided =
-        Audit.decide(scope, "promotion.approve", entry(promotion, @approve), fn ->
+        Audit.decide(scope, "promotion.approve", entry(promotion, @approve, parsed), fn ->
           approved(scope, promotion, parsed, at)
         end)
 
@@ -1700,5 +1700,14 @@ defmodule Ehos.Promotions do
       scope: at(promotion),
       details: %{"promotion_id" => promotion.id}
     ]
+  end
+
+  # D-135: an approval's record names the hosts outside the installation the candidate names.
+  defp entry(promotion, capability, parsed) do
+    Keyword.update!(
+      entry(promotion, capability),
+      :details,
+      &Map.merge(&1, Deployments.egress_details(parsed))
+    )
   end
 end

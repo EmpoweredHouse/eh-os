@@ -673,8 +673,8 @@ defmodule Ehos.DeploymentDecisionsTest do
       {:ok, preview} = Deployments.preview(c.operator, c.target, Jason.encode!(reaching(@hosts)))
 
       assert preview.egress == [
-               %{host: "test.registry.example.org", port: 8443},
-               %{host: "registry.example.org", port: 443}
+               %{host: "registry.example.org", port: 443},
+               %{host: "test.registry.example.org", port: 8443}
              ]
 
       assert preview.diff.egress_added == [
@@ -689,6 +689,12 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert deploy(c.operator, c.target, reaching(@hosts)) == {:error, :forbidden}
       assert [refused] = events(:refused)
       assert refused.details["needs"] == "ehos.application.register"
+
+      # The refusal names the hosts it would have let the workload reach.
+      assert refused.details["egress"] == [
+               "registry.example.org:443",
+               "test.registry.example.org:8443"
+             ]
     end
 
     test "is recorded with its hosts, and its EhosDeployment carries them, sorted", c do
@@ -708,8 +714,8 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert [event] = events(:allowed)
 
       assert event.details["egress"] == [
-               "test.registry.example.org:8443",
-               "registry.example.org:443"
+               "registry.example.org:443",
+               "test.registry.example.org:8443"
              ]
     end
 

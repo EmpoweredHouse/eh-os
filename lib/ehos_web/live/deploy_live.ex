@@ -297,6 +297,8 @@ defmodule EhosWeb.DeployLive do
               {bound}
             <% {:refused, why} -> %>
               <span class="text-error-ink">{why}</span>
+            <% {:not_yet, why} -> %>
+              <span class="text-fg-tertiary">{why}</span>
           <% end %>
         </:col>
       </.table>
@@ -576,13 +578,15 @@ defmodule EhosWeb.DeployLive do
         }
       end
 
+    # Nothing meets a host yet: the proxy is still being built (#883). A host's dots would make
+    # its id no CSS id, so the row is named by its place in the sorted list.
     hosts =
-      for host <- preview.egress do
+      for {host, index} <- Enum.with_index(preview.egress) do
         %{
-          id: "deploy-need-egress-#{host.host}-#{host.port}",
+          id: "deploy-need-egress-#{index}",
           need: "egress",
           asks: "#{host.host}:#{host.port} over TLS",
-          binding: {:bound, "a proxy of its own, which EHOS does not give it yet"}
+          binding: {:not_yet, "nothing yet: EHOS does not give it its proxy yet"}
         }
       end
 

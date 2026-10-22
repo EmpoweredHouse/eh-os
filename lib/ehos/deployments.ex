@@ -224,7 +224,7 @@ defmodule Ehos.Deployments do
       described: Applications.described_diff(from, parsed.authority),
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
-      egress: Enum.map(runtime.egress, &Map.from_struct/1),
+      egress: runtime.egress |> sorted_egress() |> Enum.map(&Map.from_struct/1),
       sign_in: sign_in(environment, application, runtime),
       people: people(environment, application, runtime),
       refusals:
@@ -504,11 +504,13 @@ defmodule Ehos.Deployments do
          {:ok, graph} <- graph(scope, parsed, Keyword.get(opts, :documents, []), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
-        Map.merge(about, %{
+        about
+        |> Map.merge(%{
           "application" => parsed.manifest.application,
           "digest" => parsed.digest,
           "image" => image
         })
+        |> Map.merge(egress_details(parsed))
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
@@ -661,22 +663,14 @@ defmodule Ehos.Deployments do
         {:ok, deployment,
          scope: {:application, application.id, environment.id},
          details:
-           checked
-           |> Map.merge(%{
+           Map.merge(checked, %{
              "deployment_id" => deployment.id,
              "activation" => activation,
              "data" => data && %{"resource" => data.resource, "schema" => data.schema}
-           })
-           |> put_egress(runtime.egress)}
+           })}
       end
     end
   end
-
-  # D-135: the decision names the hosts the deployment lets the workload reach, as `host:port`.
-  defp put_egress(details, []), do: details
-
-  defp put_egress(details, egress),
-    do: Map.put(details, "egress", Enum.map(egress, &"#{&1.host}:#{&1.port}"))
 
   defp checked(nil, _environment), do: {:ok, %{}}
 
@@ -687,6 +681,19 @@ defmodule Ehos.Deployments do
       refused -> refused
     end
   end
+
+  @doc """
+  What the record of a decision on `parsed` says of the hosts outside the installation it names,
+  allowed or refused (D-135): `"egress"`, each `host:port`, sorted, or nothing when it names none.
+  """
+  @spec egress_details(Manifest.parsed()) :: map()
+  def egress_details(%{manifest: %{runtime: %EhosYaml{egress: []}}}), do: %{}
+
+  def egress_details(%{manifest: %{runtime: %EhosYaml{egress: egress}}}),
+    do: %{"egress" => for(host <- sorted_egress(egress), do: "#{host.host}:#{host.port}")}
+
+  # D-135: the hosts are a set, shown in one order wherever they are, as the spec writes them.
+  defp sorted_egress(egress), do: Enum.sort_by(egress, &{&1.host, &1.port})
 
   @doc """
   Decides a production deployment from an approved promotion (D-105), inside the approval's

@@ -207,7 +207,7 @@ defmodule EhosWeb.DeployLiveTest do
     # Step 3 of #883: the needs table shows the host beside the database (#898).
     assert has_element?(
              view,
-             "#deploy-needs [id='deploy-need-egress-registry.example.org-443']",
+             "#deploy-need-egress-0",
              "registry.example.org:443 over TLS"
            )
 
