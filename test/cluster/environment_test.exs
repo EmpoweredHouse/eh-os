@@ -268,7 +268,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
     output =
       release!(~s[Ehos.Release.create_environment("#{name}", "ephemeral")])
 
-    assert output =~ "Created the ephemeral environment #{name}."
+    assert output =~ "Created the ephemeral environment #{name}, expiring at "
     assert await_ready(name)["status"] == "True"
 
     remove!(name)
@@ -292,7 +292,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
         end)
       """)
 
-    assert output =~ "Created the ephemeral environment #{name}."
+    assert output =~ "Created the ephemeral environment #{name}, expiring at "
     assert await_ready(name)["status"] == "True"
 
     remove!(name)

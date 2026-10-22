@@ -64,7 +64,7 @@ environment expires too.
 **What ends it**
 
 1. An expiry, set when the release command makes it, from the installation's default unless the
-   command asks for less; `expire_due/1` takes it down, and whoever holds `ehos.environment.manage`
+   command asks for another; `expire_due/1` takes it down, and whoever holds `ehos.environment.manage`
    extends it.
 2. No expiry: removal alone.
 3. An expiry for the ones that exist too, set by a migration.
@@ -92,7 +92,7 @@ new one, extended with `ehos.environment.manage`** (1). The ones that exist keep
 **Expiry.**
 
 - The release command gives a new ephemeral environment an expiry: the installation's default
-  (D-98, 24 hours) unless it is asked for less.
+  (D-98, 24 hours) unless it asks for another, within the installation's maximum.
 - The governance plane's pass takes it down when it is due, as D-98 says, recorded as
   `environment.expire` at the platform's scope.
 - Whoever holds `ehos.environment.manage` on the whole platform extends it, within the

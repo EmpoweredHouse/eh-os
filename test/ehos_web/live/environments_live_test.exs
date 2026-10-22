@@ -399,9 +399,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert Environments.get_environment_by_name("review-6") == nil
     end
 
+    # D-132: an ephemeral one is taken down whole, so only one of another type is refused for this.
     test "says why removing it was refused", %{conn: conn} do
-      environment = environment_fixture(%{name: "review-9"})
-      version = submit_manifest!(admin())
+      environment = environment_fixture(%{name: "review-9", type: "production"})
+      administrator = admin()
+      conn = log_in_person(conn, administrator)
+      version = submit_manifest!(administrator)
 
       bind_role(
         person_fixture(),

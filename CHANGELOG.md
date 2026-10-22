@@ -22,6 +22,13 @@ GitHub (`docs/releases.md`).
   OpenBao or the log store; and of the cluster's pods only Traefik reaches those listeners, so no
   other pod can name a client of its choosing in the PROXY protocol header the governance plane
   believes (#846, #778).
+- An ephemeral environment of no application, which only the release command makes, can now be
+  taken down once something is deployed there (D-132, #827). Whoever holds
+  `ehos.environment.manage` on the whole platform removes it, through the console, the API or
+  `ehosctl env remove`, and the removal withdraws every application's deployments there, each
+  recorded. One the release command makes now expires after the installation's default, or after
+  the hours given as its third argument, and that person extends it with `ehosctl env extend`.
+  Those made before keep no expiry.
 
 ### Fixed
 

@@ -24,6 +24,10 @@ is what a [promotion](promotion.md) takes to production.
   for, never more than a maximum at once. It may be extended as often as wanted, each time to an
   expiry within that maximum from then. EHOS's own pass takes down each one that expired, under no
   person; an extension made meanwhile wins.
+- **One of no application** is made only by the release command, for an installer, and any
+  application may be deployed there. It expires too, and whoever holds `ehos.environment.manage`
+  on the whole platform extends it or removes it; removing it takes it down whole, withdrawing
+  every application's deployments there ([D-132](../../adr/0132-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md), proposed).
 - **They are counted.** An application may have only a few at once, and the installation a few more;
   the installation sets both numbers.
 - **A pipeline names the ones it makes after its application** ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)), so a name being taken tells

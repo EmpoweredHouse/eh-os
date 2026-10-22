@@ -166,9 +166,10 @@ defmodule EhosWeb.EnvironmentControllerTest do
                "environment.create" |> refused() |> Enum.map(& &1.reason) |> Enum.sort()
     end
 
+    # D-132: an ephemeral one is taken down whole, so only one of another type is refused for this.
     test "refuses removing an environment something still names", c do
-      env = environment_fixture()
-      default_binding_fixture(env, resource_fixture(serves: :non_production))
+      env = environment_fixture(%{type: "production"})
+      default_binding_fixture(env, resource_fixture(serves: :production))
 
       assert %{"error" => "in_use", "message" => "Something still names this environment." <> _} =
                c.conn

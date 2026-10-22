@@ -371,6 +371,26 @@ defmodule Ehos.Environments.EphemeralTest do
                Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
     end
 
+    @tag evidence: "D-132"
+    test "by the release command, expires within the longest life, and production never does" do
+      assert {:error, :expiry_too_long} =
+               Environments.create(Scope.release(), %{
+                 name: "uat",
+                 type: "ephemeral",
+                 expires_in: 169 * 3600
+               })
+
+      assert {:error, :not_ephemeral} =
+               Environments.create(Scope.release(), %{
+                 name: "eu",
+                 type: "production",
+                 expires_in: 3600
+               })
+
+      assert {:ok, %Environment{expires_at: nil}} =
+               Environments.create(Scope.release(), %{name: "eu", type: "production"})
+    end
+
     test "the database refuses an owner on a production environment", c do
       assert_raise Ecto.ConstraintError, ~r/production_is_nobodys/, fn ->
         Repo.insert!(%Environment{
@@ -506,6 +526,34 @@ defmodule Ehos.Environments.EphemeralTest do
 
       production = environment_fixture(%{type: "production"})
       assert {:error, :not_ephemeral} = Environments.extend(c.admin, production, 3600)
+    end
+
+    @tag evidence: "D-132"
+    test "of no application, by whoever holds ehos.environment.manage, giving one that had none an expiry",
+         c do
+      {:ok, uat} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
+      older = Repo.insert!(%Environment{name: "older", type: :ephemeral})
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      operator = Scope.for_person(operator)
+
+      refute Environments.extend?(c.deployer, uat)
+      assert {:error, :forbidden} = Environments.extend(c.deployer, uat, 3600)
+
+      assert Environments.extend?(operator, uat)
+      assert {:ok, extended} = Environments.extend(operator, uat, 72 * 3600)
+
+      assert DateTime.diff(extended.expires_at, DateTime.utc_now()) in (72 * 3600 - 10)..(72 *
+                                                                                            3600)
+
+      assert {:ok, %Environment{expires_at: %DateTime{}}} =
+               Environments.extend(operator, older, nil)
+
+      assert [
+               %Event{outcome: :refused, capability: "ehos.environment.manage"},
+               %Event{outcome: :allowed, application_id: nil},
+               %Event{outcome: :allowed, details: %{"was" => nil}}
+             ] = events("environment.extend")
     end
   end
 

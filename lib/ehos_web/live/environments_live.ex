@@ -419,7 +419,7 @@ defmodule EhosWeb.EnvironmentsLive do
         "<application>-pr-<number>."
 
   def refusal(:not_ephemeral),
-    do: "Only an ephemeral environment that belongs to an application expires and is extended."
+    do: "Only an ephemeral environment expires and is extended."
 
   def refusal(:expiry_too_long),
     do:

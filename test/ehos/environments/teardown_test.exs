@@ -22,7 +22,7 @@ defmodule Ehos.Environments.TeardownTest do
   alias Ehos.Deployments.Cluster, as: DeploymentsCluster
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments
-  alias Ehos.Environments.{ClusterMock, Environment, Expirer, Templates}
+  alias Ehos.Environments.{ClusterMock, Environment, Ephemeral, Expirer, Templates}
   alias Ehos.Resources.Binding
 
   @moduletag evidence: "D-100"
@@ -280,6 +280,119 @@ defmodule Ehos.Environments.TeardownTest do
   end
 
   # #503: a secret names an environment as a binding does.
+  describe "an ephemeral environment of no application" do
+    @describetag evidence: "D-132"
+
+    # One the release command makes, with a deployment in force of each application given.
+    defp shared!(name, versions, attrs \\ %{}) do
+      {:ok, environment} =
+        Environments.create(Scope.release(), Map.merge(%{name: name, type: "ephemeral"}, attrs))
+
+      for version <- versions do
+        Repo.insert!(%Deployment{
+          application_id: version.application_id,
+          environment_id: environment.id,
+          manifest_version_id: version.id,
+          image: "ghcr.io/empoweredhouse/office@" <> @digest,
+          image_digest: @digest,
+          manifest_digest: version.digest,
+          authority_digest: @digest,
+          names: [],
+          object: "object-#{version.application_id}",
+          state: :active,
+          deployed_by_id: version.submitted_by_id
+        })
+      end
+
+      environment
+    end
+
+    defp states(environment),
+      do:
+        Repo.all(
+          from d in Deployment, where: d.environment_id == ^environment.id, select: d.state
+        )
+
+    defp second_version(c),
+      do: submit_manifest!(c.admin.person, rename_manifest(manifest_fixture(), "atlas"))
+
+    test "is taken down whole by whoever holds ehos.environment.manage, every application's deployment withdrawn",
+         c do
+      environment = shared!("uat", [c.version, second_version(c)])
+      stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      # A deployer of one of its applications may not clear the other's.
+      refute Environments.remove?(c.deployer, environment)
+      assert {:error, :forbidden} = Environments.remove(c.deployer, environment, "uat")
+      assert states(environment) == [:active, :active]
+
+      expect(ClusterMock, :delete_environment, fn "uat" -> :ok end)
+      operator = Scope.for_person(operator)
+      assert Environments.remove?(operator, environment)
+
+      assert {:ok, %Environment{removed_at: %DateTime{}}} =
+               Environments.remove(operator, environment, "uat")
+
+      assert states(environment) == [:withdrawn, :withdrawn]
+
+      assert [
+               %Event{outcome: :refused, reason: "forbidden"},
+               %Event{outcome: :allowed, capability: "ehos.environment.manage"} = allowed
+             ] = events("environment.remove")
+
+      assert allowed.application_id == nil
+      assert [_, _] = allowed.details["withdrawn"]
+    end
+
+    test "made by the release command, expires, and is taken down when due", c do
+      environment = shared!("uat", [c.version], %{expires_in: 3600})
+      stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+
+      assert DateTime.diff(environment.expires_at, DateTime.utc_now()) in 3590..3600
+
+      assert [%Event{details: %{"expires_at" => expires_at}}] =
+               Enum.filter(events("environment.create"), &(&1.details["name"] == "uat"))
+
+      assert expires_at == DateTime.to_iso8601(environment.expires_at)
+
+      expect(ClusterMock, :delete_environment, fn "uat" -> :ok end)
+
+      assert [{"uat", {:ok, %Environment{}}}] =
+               Environments.expire_due(DateTime.add(environment.expires_at, 60))
+
+      assert states(environment) == [:withdrawn]
+
+      assert [%Event{outcome: :allowed, via: :governance, application_id: nil} = event] =
+               events("environment.expire")
+
+      assert [_withdrawn] = event.details["withdrawn"]
+    end
+
+    test "gets the installation's default expiry, and one made before it, none, never expires",
+         c do
+      environment = shared!("uat", [])
+      default_hours = Ephemeral.settings().default_hours
+
+      assert_in_delta DateTime.diff(environment.expires_at, DateTime.utc_now()),
+                      default_hours * 3600,
+                      5
+
+      older = Repo.insert!(%Environment{name: "older", type: :ephemeral})
+      _ = shared!("staging", [c.version])
+
+      far = DateTime.add(DateTime.utc_now(), 400 * 24 * 3600)
+      expect(ClusterMock, :delete_environment, 2, fn _name -> :ok end)
+      stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+
+      assert ["staging", "uat"] =
+               far |> Environments.expire_due() |> Enum.map(&elem(&1, 0)) |> Enum.sort()
+
+      assert Environments.get_environment_by_name(older.name)
+    end
+  end
+
   describe "an environment's secrets" do
     @describetag evidence: "D-103"
 
