@@ -191,7 +191,8 @@ if config_env() == :prod and role == :governance do
   config :ehos, EhosWeb.Endpoint,
     url: [host: host, port: url_port, scheme: url_scheme],
     # The exact public origin, scheme included, so a page served over plain HTTP cannot open the
-    # console's socket (D-45's review): sockets are dispatched before EhosWeb.Plugs.ForceSSL.
+    # console's socket (D-45's review), where TLS ends at a proxy in front and plain HTTP is not
+    # redirected (EhosWeb.Endpoint.ForceSSLFirst, #847).
     check_origin: [URI.to_string(%URI{scheme: url_scheme, host: host, port: url_port})],
     http: [
       # Enable IPv6 and bind on all interfaces.

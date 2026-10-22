@@ -1,6 +1,9 @@
 defmodule EhosWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :ehos
 
+  # #847: after `use Phoenix.Endpoint`, so a request over plain HTTP is only redirected, before
+  # Phoenix dispatches the sockets; before Nosniff, which then wraps the redirect too.
+  @before_compile EhosWeb.Endpoint.ForceSSLFirst
   # #794: after `use Phoenix.Endpoint`, so it wraps every answer, the errors Phoenix renders included.
   @before_compile EhosWeb.Endpoint.Nosniff
 
@@ -25,10 +28,6 @@ defmodule EhosWeb.Endpoint do
       max_frame_size: 262_144
     ],
     longpoll: [connect_info: [session: {__MODULE__, :session_options, []}]]
-
-  # Before anything is served: over plain HTTP a request is only redirected, when the governance
-  # plane ends the console's TLS itself (D-117).
-  plug EhosWeb.Plugs.ForceSSL
 
   # Serve at "/" the static files from "priv/static" directory.
   #

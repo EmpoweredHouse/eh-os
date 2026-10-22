@@ -62,6 +62,24 @@ defmodule EhosWeb.EndpointTest do
       assert get_resp_header(conn, "x-content-type-options") == ["nosniff"]
     end
 
+    # #847: the sockets, which Phoenix dispatches before any plug of the endpoint, are redirected too.
+    test "redirects the LiveView socket's WebSocket and long-poll over plain HTTP, serving neither" do
+      Application.put_env(:ehos, EhosWeb.Plugs.ForceSSL, enabled: true)
+      on_exit(fn -> Application.delete_env(:ehos, EhosWeb.Plugs.ForceSSL) end)
+
+      for {method, path, status} <- [
+            {:get, "/live/websocket", 301},
+            {:post, "/live/longpoll", 307},
+            {:get, "/live/longpoll", 301}
+          ] do
+        conn = dispatch(build_conn(), Endpoint, method, path, nil)
+
+        assert conn.status == status, path
+        assert get_resp_header(conn, "location") == ["https://#{Endpoint.host()}#{path}"], path
+        assert get_resp_header(conn, "x-content-type-options") == ["nosniff"], path
+      end
+    end
+
     @tag evidence: "#794"
     test "tells the browser not to sniff an answer: an API's, a page's, a static file's, a socket's" do
       for {path, status} <- [
