@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/stage-16-the-landscape-of-applications.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)
+**Records:** [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)
 
 <!-- /generated -->
 
@@ -86,7 +86,8 @@ application may mount.
   landscape.
 - **What a change breaks.** The landscape holds the names each side declares, not the fields a
   reader uses, so it is not the graph that [dependencies and collisions](dependencies-and-collisions.md)
-  need, and checking a change against it is not designed.
+  need. A promotion's check of its readers reads the same documents, not the landscape, which
+  still only draws ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md), not built yet).
 - **Whether a fact crosses.** It draws a subscription whether or not it is granted or delivered;
   delivery is [how a fact crosses a boundary](fact-delivery.md).
 - **A person's name, once written.** A label in a graph document is free text in the client's
