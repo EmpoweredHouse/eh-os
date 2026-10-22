@@ -16,16 +16,20 @@ holds the whole of what the plan is for and closes with its last step.
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); D-135 in [#887](https://github.com/EmpoweredHouse/eh-os/pull/887), accepted in [#888](https://github.com/EmpoweredHouse/eh-os/pull/888) |
 | 1 · A proxy that checks the name, for the governance plane | ☐ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692) |
-| 2 · `ehos.yaml/v5` names the hosts, as authority | ◐ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889) |
+| 2 · `ehos.yaml/v5` names the hosts, as authority | ☑ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889); [#896](https://github.com/EmpoweredHouse/eh-os/pull/896) |
 | 3 · A deployment decides and records its hosts | ☐ | |
 | 4 · The operator gives an application its proxy | ☐ | |
 | 5 · The template's client uses the proxy | ☐ | |
 | 6 · On a server: the address it leaves from, and the first application | ☐ | |
 
-**Current:** the decision is accepted, as proposed; no step has started.
+**Current:** step 2 is done: `ehos.yaml/v5` names the hosts, `ehos.manifest/v6` carries them, and
+they are authority; nothing reaches them yet. eh-os-contract's part is
+[eh-os-contract#408](https://github.com/EmpoweredHouse/eh-os-contract/issues/408), `ehosctl`'s
+[ehos-tools#407](https://github.com/EmpoweredHouse/ehos-tools/issues/407).
 
-**Next:** steps 1 and 2, which do not depend on each other. Step 3 waits for step 2, step 4 for
-steps 1 and 3, step 5 for step 4's variables, step 6 for steps 4 and 5.
+**Next:** step 1, if not done, and step 3, which no longer waits. Step 4 waits for steps 1 and 3
+and takes [#894](https://github.com/EmpoweredHouse/eh-os/issues/894) (names a search list resolves
+inside the cluster), step 5 for step 4's variables, step 6 for steps 4 and 5.
 
 ## Context
 
