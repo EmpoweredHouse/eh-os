@@ -7,6 +7,8 @@ consulted: [ehos-knowledge architecture/api-gateway.md]
 
 # D-55 · The operator realises an environment as a namespace it creates and labels, and a deployment as a workload pinned to its digest behind a route EHOS assigns; it reads Secrets only in those namespaces, and admission policies confine every write it makes
 
+*Amended by [D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md) (accepted, 22 October 2026, not built yet):* the operator also writes, by a clause of its admission policy, in `ehos-egress`, a namespace the chart makes that is not an environment: a proxy per application and environment that names a host outside the installation, and its rules. The environment-images policy covers that namespace too. In an environment's namespace, the pods of an application that names a host also get a rule of their own, `ehos-egress-<application>`, admitting them to their proxy on 3128, beside the default-deny rules.
+
 *Amended by [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md) (accepted, 19 October
 2026, not built yet):* an application's public address is written in `ehos-addresses`, not its environment's
 namespace, as an Ingress and an `ExternalName` Service naming the address's own Service; the policy

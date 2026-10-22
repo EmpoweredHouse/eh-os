@@ -7,6 +7,8 @@ consulted: [test/apps/ledger/deploy/ledger.yaml; ehos-tools docs/spike.md]
 
 # D-56 · A workload is given, at start, its environment variables, a mounted CA and the database role for its purpose, and nothing that needs the governance plane afterwards
 
+*Amended by [D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md) (accepted, 22 October 2026, not built yet):* the serving container of an application that names a host outside the installation is also given `EHOS_EGRESS_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, naming its proxy and what does not go through it.
+
 *Amended by [D-118](0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md) (accepted, 19 October
 2026):* the `migrate` and `seed` init containers are given no declared secret, a fixed stand-in
 in place of `SECRET_KEY_BASE`, no `PHX_SERVER`, and a `/tmp` of their own; the serving container

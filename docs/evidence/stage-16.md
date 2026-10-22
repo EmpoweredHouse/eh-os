@@ -6,7 +6,8 @@ build, a run, an issue or a pull request.
 **Status: closed** on the merge of this record. The stage's code is released in EHOS 0.14.0 to
 0.17.0: 0.14.0, tag `v0.14.0` on `20a6290f`, carries steps 1 to 6, and 0.17.0, tag `v0.17.0` on
 `00432354`, the closing test and the follow-ups merged before it. What came after 0.17.0 is on
-`main` and carried by the next release: #827, #701 and the landscape's list of applications. The
+`main` and carried by the next release: #827, #701, #847 and the landscape's list of
+applications. The
 template's part is released in `ehos_app` 0.18.0 and `ehosctl` 0.19.0. Each step's record of
 decisions and proof is its issue under the
 [Stage 16 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/14), from step 1's (#691)
@@ -105,8 +106,8 @@ From [ROADMAP.md, Stage 16](../ROADMAP.md#stage-16--the-landscape-of-application
   PR #864).
 - **EHOS kept its own copy of `graph.v1.json`**: it reads the schema from the package it pins, and
   D-123 is amended (#701, PR #877; EmpoweredHouse/eh-os-contract#400, #401, #402).
-- **The console's LiveView socket is served over plain HTTP** before ForceSSL redirects (#847): in
-  review in PR #881 at the time of writing.
+- **The console's LiveView socket was served over plain HTTP** before ForceSSL redirected: it is
+  redirected now, from a wrapper of the endpoint's `call/2` (#847, PR #881).
 - **The landscape's list of applications** had a space before each comma (PR #879).
 
 ## Carried

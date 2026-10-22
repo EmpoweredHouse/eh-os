@@ -7,6 +7,8 @@ consulted: ["#579 and its comment", "the local cluster's RBAC, asked as every se
 
 # D-117 · The ingress controller reads only namespaces of its own and passes the console's address through; cert-manager and CloudNativePG's operator are counted as the platform
 
+*Amended by [D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md) (accepted, 22 October 2026, not built yet):* beside `ehos-addresses`, the chart makes `ehos-egress`, with Helm's managed-by label, a Role for the operator and a policy that refuses every other writer, for the proxies through which applications reach hosts outside the installation.
+
 *Corrected on 19 October 2026, as Emil decided under
 [#579](https://github.com/EmpoweredHouse/eh-os/issues/579):* the console's connections are not
 limited per client at Traefik, whose limit counts by the address a connection comes from, which

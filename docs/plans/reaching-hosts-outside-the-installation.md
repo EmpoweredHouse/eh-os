@@ -1,0 +1,172 @@
+# Reaching hosts outside the installation
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
+and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything
+this plan opens goes under the [Reaching hosts outside the installation milestone](https://github.com/EmpoweredHouse/eh-os/milestone/18).
+It runs beside the stages, as the user decided on 22 October 2026, and builds
+[D-135](../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
+accepted the same day under [#883](https://github.com/EmpoweredHouse/eh-os/issues/883), which
+holds the whole of what the plan is for and closes with its last step.
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 0 · The decision | ☑ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); D-135 in [#887](https://github.com/EmpoweredHouse/eh-os/pull/887), accepted in [#888](https://github.com/EmpoweredHouse/eh-os/pull/888) |
+| 1 · A proxy that checks the name, for the governance plane | ☐ | [#692](https://github.com/EmpoweredHouse/eh-os/issues/692) |
+| 2 · `ehos.yaml/v5` names the hosts, as authority | ☐ | |
+| 3 · A deployment decides and records its hosts | ☐ | |
+| 4 · The operator gives an application its proxy | ☐ | |
+| 5 · The template's client uses the proxy | ☐ | |
+| 6 · On a server: the address it leaves from, and the first application | ☐ | |
+
+**Current:** the decision is accepted, as proposed; no step has started.
+
+**Next:** steps 1 and 2, which do not depend on each other. Step 3 waits for step 2, step 4 for
+steps 1 and 3, step 5 for step 4's variables, step 6 for steps 4 and 5.
+
+## Context
+
+An application cannot reach a service outside the installation, and `ehos.yaml` gives it no way to
+ask. Every environment denies all egress and then admits DNS, the ingress controller, the telemetry
+collector, its own namespace and the application's database (D-55). An application that looks
+companies up in a public register over SOAP and HTTPS has every lookup refused in production, its
+pod's connection to the register's address refused while the same address answers from outside
+the cluster (#883). `docs/ALIGNMENT.md` already lists the gap.
+
+What is there to build on:
+
+- D-125's proxy: Squid in `ehos-system`, admitting `CONNECT` to the hosts the chart names, used by
+  the governance plane through `EHOS_EGRESS_PROXY`, with its cluster test
+  (`test/cluster/governance_egress_test.exs`). It admits a tunnel by the `CONNECT` name alone,
+  which is #692.
+- How `ehos.yaml` grows (D-51): a frozen schema per version, a parser and a conversion from the
+  previous one (`Ehos.Applications.EhosYaml`), and every need marked `:authority` or `:runtime` in
+  `Ehos.Applications.Manifest.V2` (D-52). D-99's `needs.secrets` is the most recent need added
+  end to end, from the schema to the operator.
+- The operator's per-application NetworkPolicies: `Binding.network_policy/1` (egress to the
+  database) and `Workload.network_policy/2` (ingress from the controller).
+
+What D-135 decides: `needs.egress` names hosts and ports in `ehos.yaml/v5`; it is authority, so a
+change needs `ehos.application.register`; each application and environment that names a host gets
+a proxy of its own in a namespace `ehos-egress` the chart makes and the operator writes in by a
+clause of its admission policy, admitting only that
+application's pods; the proxy checks the TLS server name as well as the `CONNECT` name, and the
+governance plane's proxy becomes the same one; the traffic leaves from the server's address.
+
+## Steps
+
+### 1 · A proxy that checks the name, for the governance plane
+
+eh-os. Depends on nothing; closes #692.
+
+- An image EHOS builds from Ubuntu 24.04 LTS with `squid-openssl`, pinned by digest, published
+  with EHOS's own, its base followed by Renovate. Whether the peeking port needs a certificate it
+  never shows, and how one is made at start, is checked first and recorded on #692.
+- The chart's proxy (`governance-egress.yaml`, `ehos.egressProxyConfig`) moves to it: peek at step
+  1, splice when the server name is one of `allowedHosts`, terminate otherwise; the rest of D-125's
+  settings unchanged.
+- A line in `CHANGELOG.md`: the governance plane's proxy is a new image.
+- Done when `governance_egress_test.exs` shows a `CONNECT` to the token host followed by a client
+  hello for another name terminated, the token host still answering, and the chart's tests pass.
+
+### 2 · `ehos.yaml/v5` names the hosts, as authority
+
+eh-os, and eh-os-contract for the schema `eh_os_contract_auth` carries (D-111). Depends on
+nothing.
+
+- `priv/schemas/ehos.yaml/v5.json`: `needs.egress`, a list of `{host, port}`, `host` the chart's
+  host-name pattern, `port` 443 by default; `EhosYaml.V5` with `from_v4`, refusing a duplicate;
+  `@versions` and `@latest`; the manifest versions that take it (`@ehos_yamls`).
+- `egress` marked `:authority` in `Manifest.V2`'s `@needs`, the first such need: the authority
+  form and its digest include it, and both migrations that compute stored versions' digests,
+  `20260929120000` and `20261006000001`, take the new key, as their comments ask; `Manifest.V2`'s
+  comment names both.
+- A line in `CHANGELOG.md`: `ehos.yaml/v5` and its `needs.egress`.
+- `docs/ehos-yaml.md` regenerated (`mix ehos.gen.ehos_yaml_doc`), with what `egress` asks and how
+  the application uses it; the schema served at `/schemas/ehos.yaml/v5.json`; an issue in
+  eh-os-contract for `eh_os_contract_auth` to carry it.
+- Done when a `v5` document with hosts is read and a `v4` one converts to no egress; an address, a
+  pattern or a duplicate is refused with its reason; two manifests differing only in a host have
+  different authority digests.
+
+### 3 · A deployment decides and records its hosts
+
+eh-os, and ehos-tools for `ehosctl`. Depends on step 2.
+
+- `Ehos.Deployments`' preview shows the hosts and what changed from the version in force; a change
+  needs `ehos.application.register` (it changes the authority digest), and a promotion that carries
+  one waits for whoever holds both (D-119). The audit event of the decision names the hosts.
+- `Deployments.Cluster.spec/2` and the `EhosDeployment` CRD carry `egress`, validated as the schema
+  validates it.
+- The console's deploy page and an application version's page list the hosts; the deploy page's
+  needs table (`deploy-needs`), which assumes a database, takes needs of other shapes.
+- `ehosctl`'s deploy preview prints the hosts: an issue or pull request in ehos-tools; a row in
+  `docs/ehosctl.md` only if a route is added.
+- Done when a deployment that adds a host is refused without `ehos.application.register` and
+  recorded with it, and its `EhosDeployment` carries the hosts.
+
+### 4 · The operator gives an application its proxy
+
+eh-os. Depends on steps 1 and 3; waits for Cluster.
+
+- The chart makes `ehos-egress`, as it makes `ehos-addresses` (D-117): Helm's managed-by label,
+  never the operator's, pod security `restricted`, a default-deny rule and none that admits one pod
+  to another; a Role and RoleBinding there for the operator, as `addresses.yaml` makes; the
+  operator's admission policy gains a clause letting it write there only Deployments, ConfigMaps,
+  Services and NetworkPolicies labelled with an environment and an application; a writers policy
+  like `addresses-writers` refuses anyone else but Helm's release; the environment-images policy,
+  which tests the operator's managed-by label, also names this namespace; the proxy's image reaches
+  the operator, pinned by digest, in `EHOS_ENVIRONMENT_SETTINGS`; and, on an installation with a
+  private registry, the chart puts the pull credential in the namespace.
+- For each application and environment whose active deployment names a host: the proxy's Deployment
+  (step 1's image, small fixed requests and limits), its
+  configuration from the hosts, a Service, and a NetworkPolicy admitting in only that application's
+  pods in that environment (`Workload.selector/1`), on 3128, and out only DNS and the declared
+  ports of public addresses, D-125's ranges excepted.
+- The application's pods get `ehos-egress-<application>`, egress to their proxy alone, and
+  `EHOS_EGRESS_PROXY`, `HTTPS_PROXY` and `NO_PROXY` (the cluster's names and EHOS's address).
+- The proxy and its rules go when no active deployment of the application in that environment names
+  a host, and with the environment's teardown (D-100).
+- `docs/architecture/` updated with the `ehos-dev:architecture` skill: the proxy and its namespace
+  as a part, the property in `cross-cutting/properties.md`, `workload-kinds.md`'s egress, the
+  failure in `evidence/when-something-breaks.md`; `docs/ALIGNMENT.md`'s gap narrowed; a line in
+  `CHANGELOG.md`.
+- Done when `test/cluster/application_egress_test.exs` passes on the local cluster and in CI's
+  Cluster job: the named host answers through the proxy; another host is refused with 403; a
+  client hello for another name is terminated; a direct connection on 443 is refused; a second
+  application in the same environment cannot reach the first one's proxy; a deployment that names
+  nothing gets no proxy, and one that stops naming hosts loses it; the operator's write of anything
+  else in `ehos-egress` is refused.
+
+### 5 · The template's client uses the proxy
+
+ehos-tools, an issue there linked from this row; released as a version of `ehos_app`.
+
+- `ehos_app` gives Req's connection the proxy from `EHOS_EGRESS_PROXY` when it is set, verifying
+  TLS against the far end's name, and nothing when it is not; the template's guide says how
+  another client is given it, and that a client ignoring `HTTPS_PROXY` gets a refused connection.
+- Done when a project generated from the template calls a named host through the proxy in step
+  4's cluster test, and the version is released.
+
+### 6 · On a server: the address it leaves from, and the first application
+
+eh-os, with the application of #883. Depends on steps 4 and 5; ends with a release.
+
+- `docs/INSTALLING.md` says an application's traffic leaves from the server's public address, the
+  reserved one on Oracle Cloud (D-124), and that an installation of several nodes gives no single
+  address.
+- EHOS released with steps 1 to 4; the application of #883 names its register's test and
+  production hosts in `ehos.yaml/v5`, deployed and promoted with `ehos.application.register`.
+- Done when, on that installation, a lookup in production reaches the register, a service that
+  echoes the caller's address answers from the application's pod with the reserved address, the
+  evidence is recorded on #883, and #883 closes.
+
+## Not in this plan
+
+- A list of hosts per environment: D-135 leaves it until an application needs one.
+- Protocols other than TLS, and plain HTTP: refused by the proxy.
+- DNS as a way out, for applications as for the governance plane (D-125).
+- An address per application, or one fixed address for an installation of several nodes.
