@@ -101,7 +101,7 @@ defmodule Ehos.Landscape.DocumentTest do
       end
     end
 
-    test "a field holding a value the copy does not know drops the node it is in" do
+    test "a field holding a value the schema does not know drops the node it is in" do
       lending = decoded("lending")
       [entity] = lending["nodes"]["entity"]
 
@@ -115,7 +115,7 @@ defmodule Ehos.Landscape.DocumentTest do
       assert names_only_kept_nodes?(kept.document, lending)
     end
 
-    test "a field's type of a shape the copy does not know drops its node, not the document" do
+    test "a field's type of a shape the schema does not know drops its node, not the document" do
       lending = decoded("lending")
       [money | rest] = lending["nodes"]["value"]
 
@@ -252,7 +252,7 @@ defmodule Ehos.Landscape.DocumentTest do
       assert reason =~ "a domain's"
     end
 
-    test "failing the copy of the schema, with the place of each reason" do
+    test "failing the schema, with the place of each reason" do
       document = put_in(decoded("ledger"), ["nodes", "publication", Access.at(0), "name"], 7)
 
       assert {:error, reasons} = read("ledger", document)
@@ -277,9 +277,10 @@ defmodule Ehos.Landscape.DocumentTest do
     end
 
     test "a domain that only subscribes may name another application's facts" do
-      lending = decoded("lending")
-      assert lending["relations"]["publishes"] == []
-      assert {:ok, _kept} = read("someone-else", lending)
+      # ledger, publishing nothing of its own, still subscribing to billing's and payroll's names.
+      subscriber = put_in(decoded("ledger"), ["relations", "publishes"], [])
+      assert [_ | _] = subscriber["relations"]["subscribed_by"]
+      assert {:ok, _kept} = read("someone-else", subscriber)
     end
 
     test "with at most the reasons a manifest gives, each cut to its length" do
