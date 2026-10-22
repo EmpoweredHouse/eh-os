@@ -15,15 +15,17 @@ holds the whole of what the plan is for and closes with its last step.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#878](https://github.com/EmpoweredHouse/eh-os/issues/878); D-134 in [#880](https://github.com/EmpoweredHouse/eh-os/pull/880) |
-| 1 · The package opens a domain from the landscape and writes every document at once | ☐ | |
-| 2 · A deployment carries its contracts' and process modules' documents | ◐ | [#884](https://github.com/EmpoweredHouse/eh-os/issues/884) |
+| 1 · The package opens a domain from the landscape and writes every document at once | ☑ | EmpoweredHouse/eh-os-contract#404; EmpoweredHouse/eh-os-contract#405, released in v0.9.0 (`eh_os_contract_graph` 0.6.0, `eh_os_contract` 0.9.0) |
+| 2 · A deployment carries its contracts' and process modules' documents | ☑ | [#884](https://github.com/EmpoweredHouse/eh-os/issues/884); [#886](https://github.com/EmpoweredHouse/eh-os/pull/886); follow-up [#885](https://github.com/EmpoweredHouse/eh-os/issues/885), the cost of reading documents at D-134's bounds, the user's to decide |
 | 3 · The template's pipeline writes and sends every document | ☐ | |
 | 4 · The console and `ehosctl` go down into a deployment's domain | ☐ | |
 
-**Current:** steps 1 and 2 are under way, step 1 in eh-os-contract.
+**Current:** steps 1 and 2 are done (22 October 2026): eh-os-contract v0.9.0 opens a domain from
+the landscape, starts the explorer at a place and writes every document in one run, and EHOS takes
+contracts' and process modules' documents with a deployment.
 
-**Next:** steps 1 and 2, which do not depend on each other. Step 3 waits for step 2, step 4 for
-steps 1 and 2.
+**Next:** steps 3 (ehos-tools) and 4 (eh-os, with its `ehosctl` part), which do not depend on each
+other; step 4 starts by moving EHOS's pin to `eh_os_contract_graph` 0.6.0.
 
 ## Context
 
