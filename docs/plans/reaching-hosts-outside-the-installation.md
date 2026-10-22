@@ -24,8 +24,8 @@ holds the whole of what the plan is for and closes with its last step.
 
 **Current:** the decision is accepted, as proposed; no step has started.
 
-**Next:** steps 1 and 2, which do not depend on each other. Step 3 waits for step 2, step 4 for steps 1 and 3, step 5 for
-step 4's variables, step 6 for steps 4 and 5.
+**Next:** steps 1 and 2, which do not depend on each other. Step 3 waits for step 2, step 4 for
+steps 1 and 3, step 5 for step 4's variables, step 6 for steps 4 and 5.
 
 ## Context
 

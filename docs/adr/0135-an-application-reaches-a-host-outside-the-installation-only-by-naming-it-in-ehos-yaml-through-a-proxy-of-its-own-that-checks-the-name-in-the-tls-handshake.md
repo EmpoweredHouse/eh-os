@@ -9,6 +9,7 @@ consulted: ["#883", "#692", D-51, D-52, D-55, D-76, D-81, D-99, D-111, D-117, D-
 
 Amends [D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md), whose authority keys
 under `needs` were only those a contract adds;
+[D-56](0056-what-a-workload-is-given-at-start.md), whose workload is given the proxy's variables;
 [D-55](0055-operator-realises-environments-and-deployments.md) and
 [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md),
 whose operator now also writes in a namespace of proxies the chart makes; and

@@ -7,7 +7,7 @@ consulted: [eh-os-contract PLAN.md, its decision of 29 September 2026 on one gen
 
 # D-52 · At deploy, `eh-os-contract` extends `ehos.yaml` with what the contracts offer into one application manifest, and a deployment records it with the image's digest
 
-*Amended by [D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md) (accepted, 22 October 2026):* `ehos.yaml/v5`'s `needs.egress` is marked `:authority`, the first `ehos.yaml` key that is not `:runtime`: the hosts an application may reach are part of its authority form and digest.
+*Amended by [D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md) (accepted, 22 October 2026, not built yet):* `ehos.yaml/v5`'s `needs.egress` is marked `:authority`, the first `ehos.yaml` key that is not `:runtime`: the hosts an application may reach are part of its authority form and digest.
 
 *Amended by [D-76](0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)
 (accepted, 6 October 2026):* the authority form leaves out a capability's `process` and the

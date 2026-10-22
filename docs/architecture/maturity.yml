@@ -208,7 +208,7 @@ concepts:
     area: authority
     title: Where a permission stops something
     badge: built
-    records: [D-31, D-39, D-43, D-46, D-49, D-50, D-55, D-94, D-99, D-102, D-104, D-112, D-131]
+    records: [D-31, D-39, D-43, D-46, D-49, D-50, D-55, D-94, D-99, D-102, D-104, D-112, D-131, D-135]
     stages: [4, 5, 15]
     gaps: [G-1, G-20, G-21, G-23]
 
@@ -217,7 +217,7 @@ concepts:
     area: operation
     title: What a workload asks for
     badge: built
-    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111]
+    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135]
     stages: [5, 9, 11]
     pulls: [500, 512]
     gaps: [G-1, G-19]
