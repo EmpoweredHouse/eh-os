@@ -681,6 +681,18 @@ jobs:
       # The commit of ehos-ledger Stage 7's closing test runs `ehosctl verify` on (below).
       EHOS_LEDGER_COMMIT: e21697c57e09b48251c46c703cf0c811b78f43b9
     steps:
+      # #862: the cluster's images filled the runner's disk to 93%; the node then stopped OpenBao
+      # starting, pods starting again and the telemetry store taking writes. The toolchains the
+      # runner image brings and this job never uses go first, about 25 GB; of the tool cache only
+      # CodeQL, never what setup-beam puts there. Not jlumbroso/free-disk-space: its last release
+      # is from 2023, and by default it also removes packages with apt, which takes minutes.
+      - name: Free the runner's disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
+          df -h /
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -993,6 +1005,8 @@ jobs:
           kubectl --context k3d-ehos -n ledger-staging logs deploy/ledger --all-containers || true
           kubectl --context k3d-ehos -n ehos-env-production describe pods || true
           kubectl --context k3d-ehos get events -A --sort-by=.metadata.creationTimestamp || true
+          # #862: a node short of disk fails pods in ways that do not name it.
+          df -h /
           kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
 
       - name: Tear it down, leaving nothing

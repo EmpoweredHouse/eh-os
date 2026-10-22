@@ -19,8 +19,10 @@ defmodule Ehos.DeploymentLockTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.DeploymentIdentities
+  alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
-  alias Ehos.Deployments.ClusterMock
+  alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Landscape
   alias Ehos.Landscape.{Document, GraphDocument}
 
@@ -88,6 +90,45 @@ defmodule Ehos.DeploymentLockTest do
     Ehos.Unboxed.run(fn ->
       refute Repo.exists?(
                from g in GraphDocument, where: g.application_id == ^deployment.application_id
+             )
+    end)
+  end
+
+  # #784: the cleanup listed the tables that name an application, and missed some; it now follows
+  # the foreign keys, so a pipeline's trust, which names it, goes with it.
+  @tag evidence: "#784"
+  test "the cleanup removes every row that names the application, a pipeline's trust among them",
+       c do
+    {application_id, trust_id} =
+      Ehos.Unboxed.run(fn ->
+        {:ok, deployment} = Deployments.deploy(c.admin, c.environment, @image, c.first)
+
+        {:ok, trust} =
+          DeploymentIdentities.trust(c.admin, c.name, %{
+            "repository" => "EmpoweredHouse/#{c.name}",
+            "repository_owner_id" => 101,
+            "repository_id" => System.unique_integer([:positive]),
+            "refs" => ["refs/heads/main"]
+          })
+
+        {deployment.application_id, trust.id}
+      end)
+
+    assert :ok = remove_application(c.name)
+
+    Ehos.Unboxed.run(fn ->
+      refute Repo.exists?(
+               from d in DeploymentIdentity, where: d.application_id == ^application_id
+             )
+
+      refute Repo.exists?(from d in Deployment, where: d.application_id == ^application_id)
+      # The trust is a principal too, and goes with it, with the rows that name it.
+      trust = Ecto.UUID.dump!(trust_id)
+      refute Repo.exists?(from p in "principals", where: p.id == ^trust)
+      refute Repo.exists?(from b in "role_bindings", where: b.principal_id == ^trust)
+
+      refute Repo.exists?(
+               from e in "audit_events", where: e.actor_id == ^trust or e.subject_id == ^trust
              )
     end)
   end
