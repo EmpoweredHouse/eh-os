@@ -16,6 +16,11 @@ bounded by the roles in operator.yaml.
 {{- $lease := include "ehos.operatorLease" . -}}
 {{- $data := include "ehos.dataNamespace" . -}}
 {{- $addresses := include "ehos.addressesNamespace" . -}}
+{{- $egress := include "ehos.egressNamespace" . -}}
+{{- /* D-135 (#918): the ranges a proxy's rule leaves out of every public address, as the
+governance plane's proxy's does. */ -}}
+{{- $private := (index (include "ehos.publicAddresses" . | fromYamlArray) 0).ipBlock.except -}}
+{{- $dns := (include "ehos.environmentSettings" . | fromJson).dns -}}
 {{- /* D-117: an address's Ingress carries the installation's class as Traefik's annotation. */ -}}
 {{- $addressAnnotations := deepCopy $ingress.annotations -}}
 {{- if $ingress.className }}
@@ -60,6 +65,15 @@ spec:
       expression: >-
         variables.newLabels[?'ehos.empowered.house/environment'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')
           ? variables.newLabels['ehos.empowered.house/environment'] : ''
+    # D-135 (#918): what a proxy's object in ehos-egress is labelled with, the one it was for a
+    # deletion: its application and environment, each a DNS label.
+    - name: proxyLabels
+      expression: "request.operation == 'DELETE' ? variables.oldLabels : variables.newLabels"
+    - name: proxyLabelled
+      expression: >-
+        variables.proxyLabels[?'app.kubernetes.io/component'].orValue('') == 'egress-proxy' &&
+        variables.proxyLabels[?'ehos.empowered.house/application'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$') &&
+        variables.proxyLabels[?'ehos.empowered.house/environment'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')
   validations:
     # In its own namespace, only what its Role there is for: EHOS objects, its lease and its events.
     # Its ClusterRole lets it create RoleBindings anywhere, so without this it could bind itself
@@ -75,11 +89,20 @@ spec:
           (request.resource.group == '' && request.resource.resource == 'secrets'))) ||
         (request.namespace == {{ $addresses | squote }} && request.?subResource.orValue('') == '' &&
          ((request.resource.group == '' && request.resource.resource == 'services') ||
-          (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses')))
+          (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses'))) ||
+        (request.namespace == {{ $egress | squote }} && request.?subResource.orValue('') == '' &&
+         ((variables.proxyLabelled &&
+           ((request.resource.group == 'apps' && request.resource.resource == 'deployments') ||
+            (request.resource.group == '' && request.resource.resource in ['configmaps', 'services']) ||
+            (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'networkpolicies'))) ||
+          (request.resource.group == '' && request.resource.resource == 'secrets' &&
+           request.name == 'ehos-pull')))
       message: >-
         The operator writes only in the namespaces it made; in its own only EHOS objects, its
         lease and its events; in {{ $data }} only database roles, databases and their
-        passwords' Secrets; and in {{ $addresses }} only Services and Ingresses.
+        passwords' Secrets; in {{ $addresses }} only Services and Ingresses; and in {{ $egress }}
+        only each proxy's Deployment, configuration, Service and rules, labelled with its
+        application and environment, and the pull credential's copy.
       reason: Forbidden
     # Its lease, and no other: CloudNativePG's lease in the same namespace elects the database's
     # primary.
@@ -295,6 +318,44 @@ spec:
         In {{ $data }} the operator creates and deletes only its roles' passwords: Secrets named
         ehos-role-…, labelled as its own.
       reason: Forbidden
+    # D-135 (#918): a proxy's rule in ehos-egress selects that proxy's pods, admits in only its
+    # application's workload in that environment, and out only DNS and public addresses, the
+    # private, shared, link-local and reserved ranges left out: so no proxy reaches inside the
+    # installation, whatever its configuration names.
+    - expression: >-
+        request.namespace != {{ $egress | squote }} ||
+        request.resource.resource != 'networkpolicies' || request.operation == 'DELETE' ||
+        (object.spec.podSelector.?matchLabels.orValue({}) == {
+           'app.kubernetes.io/component': 'egress-proxy',
+           'ehos.empowered.house/application': string(variables.proxyLabels['ehos.empowered.house/application']),
+           'ehos.empowered.house/environment': string(variables.proxyLabels['ehos.empowered.house/environment'])} &&
+         object.spec.?ingress.orValue([]).all(rule,
+           rule.?from.orValue([]).size() > 0 &&
+           rule.from.all(peer,
+             !has(peer.ipBlock) &&
+             peer.?namespaceSelector.?matchLabels.orValue({}) == {
+               'kubernetes.io/metadata.name': 'ehos-env-' + string(variables.proxyLabels['ehos.empowered.house/environment'])} &&
+             peer.?namespaceSelector.?matchExpressions.orValue([]).size() == 0 &&
+             peer.?podSelector.?matchLabels.orValue({}) == {
+               'ehos.empowered.house/application': string(variables.proxyLabels['ehos.empowered.house/application']),
+               'app.kubernetes.io/component': 'workload'} &&
+             peer.?podSelector.?matchExpressions.orValue([]).size() == 0)) &&
+         object.spec.?egress.orValue([]).all(rule,
+           rule.?to.orValue([]).size() > 0 &&
+           rule.to.all(peer,
+             (has(peer.ipBlock) && !has(peer.namespaceSelector) && !has(peer.podSelector) &&
+              peer.ipBlock.cidr == '0.0.0.0/0' &&
+              {{ $private | toJson }}.all(range, range in peer.ipBlock.?except.orValue([]))) ||
+             (!has(peer.ipBlock) &&
+              peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $dns.namespace | squote }}} &&
+              peer.?namespaceSelector.?matchExpressions.orValue([]).size() == 0 &&
+              peer.?podSelector.?matchLabels.orValue({}) == {{ $dns.podLabels | toJson }} &&
+              peer.?podSelector.?matchExpressions.orValue([]).size() == 0))))
+      message: >-
+        A proxy's rule in {{ $egress }} selects that proxy's pods, admits in only its
+        application's workload in its environment, and out only DNS and public addresses
+        (D-135).
+      reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -336,8 +397,10 @@ spec:
         object.spec.?initContainers.orValue([]).map(c, c.image) +
         object.spec.?ephemeralContainers.orValue([]).map(c, c.image)
   validations:
+    # D-135 (#918): the proxies' pods in ehos-egress too, which carries Helm's label, not the
+    # operator's.
     - expression: >-
-        !variables.managed ||
+        !(variables.managed || request.namespace == {{ $egress | squote }}) ||
         variables.images.all(image, image.matches(r'{{ include "ehos.allowedImagesPattern" . }}'))
       message: >-
         A pod in an environment runs only images pinned by digest from
@@ -532,6 +595,9 @@ spec:
 # so each reaches only what the other rules admit, is never deleted or changed. So no pod it makes
 # there reaches outside the installation, whatever it runs. Ingress is not held: a rule admitting
 # connections in sends nothing out. The list is the operator's own settings', from the same values.
+# D-135 (#918): and the application's own proxy in ehos-egress, the one peer through which a
+# workload reaches outside, by the names its proxy admits: the proxy of the application the rule
+# selects, in the rule's own environment.
 {{- $networkPolicy := include "ehos.name" (dict "context" . "component" "environment-network") }}
 {{- $settings := include "ehos.environmentSettings" . | fromJson }}
 {{- $peers := dict }}
@@ -591,6 +657,13 @@ spec:
                   peer.podSelector.?matchLabels.orValue({}).size() == 2 &&
                   peer.podSelector.?matchLabels.orValue({})[?'cnpg.io/podRole'].orValue('') == 'instance' &&
                   peer.podSelector.?matchLabels.orValue({})[?'cnpg.io/cluster'].orValue('') != ''
+                ) ||
+                (
+                  peer.namespaceSelector.?matchLabels.orValue({})[?'kubernetes.io/metadata.name'].orValue('') == {{ $egress | squote }} &&
+                  peer.podSelector.?matchLabels.orValue({}) == {
+                    'app.kubernetes.io/component': 'egress-proxy',
+                    'ehos.empowered.house/application': string(object.spec.podSelector.?matchLabels.orValue({})[?'ehos.empowered.house/application'].orValue('-')),
+                    'ehos.empowered.house/environment': string(namespaceObject.metadata.?labels.orValue({})[?'ehos.empowered.house/environment'].orValue('-'))}
                 )
               )
             ))
@@ -600,9 +673,9 @@ spec:
     - expression: variables.named == true
       message: >-
         The operator's network rules in an environment admit, out, only the environment's own pods,
-        the DNS pods, the ingress controller's, the log collector's and a data resource's
-        instances, each by its labels: never an address block, an empty selector or a rule with no
-        peer (D-136).
+        the DNS pods, the ingress controller's, the log collector's, a data resource's instances and
+        the application's own proxy, each by its labels: never an address block, an empty selector
+        or a rule with no peer (D-136, D-135).
       reason: Forbidden
     - expression: >-
         request.name != 'ehos-default-deny' ||

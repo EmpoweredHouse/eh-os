@@ -127,9 +127,11 @@ eh-os. Depends on steps 1 and 3; waits for Cluster. Three pull requests, in this
   never the operator's, pod security `restricted`, a default-deny rule and none that admits one pod
   to another; a Role and RoleBinding there for the operator; a clause of the operator's admission
   policy letting it write there only Deployments, ConfigMaps, Services and NetworkPolicies labelled
-  with an environment and an application; a writers policy like `addresses-writers` that refuses
-  anyone else but Helm's release; the environment-images policy naming the namespace; and, on an
-  installation with a private registry, the pull credential there.
+  with an environment and an application, a proxy's rule reaching only DNS and public addresses and
+  admitting only its application's workload, and the pull credential's copy, `ehos-pull`, which it
+  writes in 4b as it does in every environment, since the chart cannot copy a Secret; a writers
+  policy like `addresses-writers` that refuses every other service account; and the
+  environment-images policy naming the namespace.
 - D-136's list of the peers the operator may name in an environment gains the proxies' pods in
   `ehos-egress`, as D-136 says it will.
 - Done when the chart's tests hold each of these, and a cluster test shows the operator's write of
