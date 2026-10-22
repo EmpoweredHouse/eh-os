@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-22
-decision-makers: []
+decision-makers: [Emil]
 consulted: ["#910", "#912", D-55, D-93, D-104, D-115, D-125, D-135, "Kubernetes NetworkPolicy semantics (networking.k8s.io/v1)", "ValidatingAdmissionPolicy (admissionregistration.k8s.io/v1)"]
 ---
 
