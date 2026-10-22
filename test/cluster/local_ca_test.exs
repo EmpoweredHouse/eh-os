@@ -1,8 +1,9 @@
 defmodule Ehos.Cluster.LocalCaTest do
   # D-62: the local cluster's CA is behind one ClusterIssuer, which an admission policy confines:
-  # ehos-system may be certified for the console's name, an environment's namespace for its own
-  # environment's names, ehos-addresses for the names of the environment a certificate's label
-  # names (D-117, #828), and nothing else for anything. Each request is made with
+  # ehos-system may be certified for the console's name, ehos-addresses for the names of the
+  # environment a certificate's label names (D-117, #828), and nothing else for anything; an
+  # environment's namespace, where EHOS before 0.16.0 kept applications' addresses, no longer for
+  # its own environment's names either (ehos_platform 0.10.0, #846). Each request is made with
   # --dry-run=server, as the cluster's administrator, so only the policy refuses it.
   use Ehos.ClusterCase, async: true
 
@@ -95,14 +96,17 @@ defmodule Ehos.Cluster.LocalCaTest do
     end
   end
 
-  test "an environment's namespace is certified for its own environment's names", %{
+  test "an environment's namespace is refused even its own environment's names", %{
     name: name,
     managed: managed,
     tmp_dir: dir
   } do
-    assert admitted(managed, certificate(["ledger.#{name}.ehos.localhost"]), dir) == :allowed
+    assert admitted(managed, certificate(["ledger.#{name}.ehos.localhost"]), dir) ==
+             {:denied, @policy}
   end
 
+  # Refused for the namespace alone since ehos_platform 0.10.0 (#846); what a certificate may
+  # hold is tried in ehos-addresses below.
   test "an environment's namespace is refused the console's name, another environment's, a deeper one, and a CA",
        %{name: name, managed: managed, tmp_dir: dir} do
     for {manifest, why} <- [
@@ -156,7 +160,31 @@ defmodule Ehos.Cluster.LocalCaTest do
           {labelled(certificate(["ledger.#{name}.ehos.localhost"]), "#{name}.ehos"),
            "a label that is not a DNS label"},
           {labelled(certificate(["ledger.#{name}.ehos.localhost"], %{"isCA" => true}), name),
-           "a CA"}
+           "a CA"},
+          {labelled(
+             certificate(["ledger.#{name}.ehos.localhost"], %{"ipAddresses" => ["10.0.0.1"]}),
+             name
+           ), "an IP address"},
+          {labelled(
+             certificate(["ledger.#{name}.ehos.localhost"], %{"commonName" => "ehos.localhost"}),
+             name
+           ), "the console's name as its common name"},
+          {labelled(
+             certificate(["ledger.#{name}.ehos.localhost"], %{
+               "literalSubject" => "CN=ehos.localhost"
+             }),
+             name
+           ), "a literal subject"},
+          {labelled(
+             certificate(["ledger.#{name}.ehos.localhost"], %{
+               "subject" => %{"organizations" => ["EmpoweredHouse"]}
+             }),
+             name
+           ), "a subject"},
+          {labelled(
+             certificate(["ledger.#{name}.ehos.localhost"], %{"usages" => ["client auth"]}),
+             name
+           ), "client authentication"}
         ] do
       assert admitted("ehos-addresses", manifest, dir) == {:denied, @policy}, why
     end

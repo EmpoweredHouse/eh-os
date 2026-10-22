@@ -261,9 +261,7 @@ defmodule Ehos.Cluster.LandscapeTest do
   test "the API and ehosctl show each reader the same landscape",
        %{both: both} do
     for {who, shown} <- both do
-      # D-134 (#890): the API names the deployment each box is drawn from, which the released
-      # ehosctl does not print yet (EmpoweredHouse/ehos-tools#403).
-      assert shown.ehosctl == Map.delete(shown.api, "deployments"),
+      assert shown.ehosctl == shown.api,
              "ehosctl landscape --json differs from the API for the #{who}"
 
       drawn =

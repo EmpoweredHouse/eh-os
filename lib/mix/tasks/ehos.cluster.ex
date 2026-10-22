@@ -17,7 +17,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   `Ehos.Dev.Ledger` for `ledger`, which the closing test (`test/cluster/closing_test.exs`) also
   runs itself.
 
-  `--from-release` (`newest` or a version such as `0.6.0`) installs that EHOS release, from GHCR by
+  `--from-release` (`newest` or a version from `0.17.0` on, such as `0.18.0`) installs that EHOS release, from GHCR by
   digest, into the new cluster before the build, so the build's deploy is an upgrade and its
   migrations run over the release's data (D-92). The release is read with `EHOS_RELEASE_TOKEN`,
   else the token the build takes, which must read EmpoweredHouse/eh-os; it is pulled with

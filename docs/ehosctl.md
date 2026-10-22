@@ -62,8 +62,8 @@ words, starting with "None:".
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
 | GET | /api/v1/environments/:name | `ehosctl env show` |
 | GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
-| GET | /api/v1/applications/:name/deployments/:id/graph | EmpoweredHouse/ehos-tools#403, for `ehosctl graph` (D-134) |
-| GET | /api/v1/applications/:name/deployments/:id/graph/:kind/:ref | EmpoweredHouse/ehos-tools#403, for `ehosctl graph` (D-134) |
+| GET | /api/v1/applications/:name/deployments/:id/graph | `ehosctl graph` (D-134) |
+| GET | /api/v1/applications/:name/deployments/:id/graph/:kind/:ref | `ehosctl graph --domain`, `--contract` or `--process` (D-134) |
 | GET | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
 | POST | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
 | GET | /api/v1/environment-templates/:name | EmpoweredHouse/ehos-tools#224 |

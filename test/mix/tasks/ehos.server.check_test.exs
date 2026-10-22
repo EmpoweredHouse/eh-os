@@ -6,7 +6,7 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
 
   alias Mix.Tasks.Ehos.Server.Check
 
-  @variables ~w(EHOSCTL_RELEASE_TOKEN GITHUB_TOKEN)
+  @variables ~w(EHOSCTL_RELEASE_TOKEN GITHUB_TOKEN OCI_USER_OCID)
 
   setup do
     saved = Map.new(@variables, &{&1, System.get_env(&1)})
@@ -29,10 +29,27 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
   test "asks for the token eh-os's releases are read with before anything is downloaded or made" do
     error =
       assert_raise Mix.Error, fn ->
-        Check.run(~w(--version 0.6.0 --provider oci --name nothing-made))
+        Check.run(~w(--version 0.18.0 --provider oci --name nothing-made))
       end
 
     assert error.message =~ "Set GITHUB_TOKEN to a token that reads EmpoweredHouse/eh-os"
+    refute_received {:mix_shell, :info, _summary}
+  end
+
+  # #927's review: the pinned ehosctl's Traefik serves no EHOS before 0.17.0 (#846), and a server
+  # made for one would be wasted.
+  test "refuses a release before 0.17.0 before anything is downloaded, read or made" do
+    # One of Oracle's variables alone would be refused when Oracle's key is written, which comes
+    # after (#927's review).
+    System.put_env("OCI_USER_OCID", "ocid1.user.oc1..example")
+
+    error =
+      assert_raise Mix.Error, fn ->
+        Check.run(~w(--version 0.16.0 --provider oci --upgrade-to 0.18.0 --name nothing-made))
+      end
+
+    assert error.message =~ "Install 0.17.0 or later"
+    refute error.message =~ "GITHUB_TOKEN"
     refute_received {:mix_shell, :info, _summary}
   end
 

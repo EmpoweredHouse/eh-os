@@ -13,19 +13,19 @@ defmodule Ehos.Dev.Ehosctl do
   # The release eh-os's tooling runs, in one place. Moving it to one that pins other versions of
   # OpenTofu, Helm or kubectl moves .tool-versions and the ehos_platform pin with it
   # (test/ehos/dev/pins_test.exs).
-  @version "0.19.0"
+  @version "0.24.0"
 
   # The SHA-256 of each binary of that release, as the release's SHA256SUMS lists them
   # (`<sha256>  <asset>`, a line each), copied from it once it is tagged. SHA256SUMS comes from the
   # same release as the binary, so it says the download is whole, not that it is the build pinned
   # here: a release replaced since is refused. A download is refused while its asset has no line
-  # here. Copied from v0.19.0 on 21 October 2026, the first release with `deploy --graph` and
-  # `landscape`, which Stage 16's closing test runs (#820).
+  # here. Copied from v0.24.0 on 22 October 2026, the first release whose `landscape` prints the
+  # deployment each box is drawn from, as the landscape's closing test compares (D-134, #890).
   @pinned_sha256sums """
-  97838d47930698f2503fc2d336e3b8569e29da976b99fc1fd287a4b48b7f12bc  ehosctl_linux_arm64
-  1cb6b06ccbd53fa2664e8a9e9a45e145a09d40961ee752fcd36d63e903791313  ehosctl_linux_x64
-  5567b4b035156117bcb361f0309a56045c793e5b75318165791f0b9b21c02cac  ehosctl_macos_arm64
-  d98a1795a33fd3cd355585400f3d1494a91d96baa53705177b7e8200b5ca51b6  ehosctl_macos_x64
+  9a71198a43cb75f1fca9a93a7a03f1ebdbad0a17eca7318d826d36c67db94a65  ehosctl_linux_arm64
+  be86a86871590476d1b4090356f1769c185b0450db380a2c6329f56cfd209dd3  ehosctl_linux_x64
+  135a635ac1a360db3375acb614c8f0a47a81572dc3893ff2e06b5b639fc79b1a  ehosctl_macos_arm64
+  a77af7f2221e86a8578d3c23a8372a0c00d4ca0ab4574158d911d9d1dedd2b4e  ehosctl_macos_x64
   """
   @repository "EmpoweredHouse/ehos-tools"
   @api "https://api.github.com/repos/#{@repository}"

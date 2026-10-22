@@ -120,6 +120,8 @@ defmodule Ehos.Dev.ClusterTest do
                # D-117, #828: an ExternalName Service only where EHOS makes one, before Traefik.
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", external_names]},
                {"kubectl", ["--context", "k3d-ehos", "get", "services", "--all-namespaces" | _]},
+               # ehos_platform 0.10.0 makes ehos-addresses, which Traefik reads, before Traefik (#846).
+               {"kubectl", ["--context", "k3d-ehos", "apply", "-f", addresses_namespace]},
                {"helm", ["list", "--namespace", "cnpg-system" | _]},
                {"helm", ["upgrade", "--install", "cnpg", @cnpg | cnpg]},
                {"helm", ["list", "--namespace", "cert-manager" | _]},
@@ -238,6 +240,7 @@ defmodule Ehos.Dev.ClusterTest do
 
       # D-79: rendered for ehos.localhost, as a server's are for its host.
       assert Path.basename(external_names) == "external-names.yaml"
+      assert Path.basename(addresses_namespace) == "addresses-namespace.yaml"
       assert Path.basename(local_ca) == "local-ca.yaml"
       assert Path.basename(coredns_custom) == "coredns-custom.yaml"
       refute local_ca == "deploy/k3d/local-ca.yaml"
@@ -273,7 +276,7 @@ defmodule Ehos.Dev.ClusterTest do
                      String.duplicate("c", 64)
 
     # GitHub's API, as Ehos.Dev.ReleaseTest has it: the newest release and its release.json.
-    defp github_release do
+    defp github_release(version \\ "0.17.0") do
       test = self()
 
       Req.Test.stub(__MODULE__, fn conn ->
@@ -282,7 +285,7 @@ defmodule Ehos.Dev.ClusterTest do
         case conn.request_path do
           "/repos/EmpoweredHouse/eh-os/releases/latest" ->
             Req.Test.json(conn, %{
-              "tag_name" => "v0.6.0",
+              "tag_name" => "v" <> version,
               "assets" => [
                 %{
                   "name" => "release.json",
@@ -295,7 +298,7 @@ defmodule Ehos.Dev.ClusterTest do
             Req.Test.json(conn, %{
               "schema" => "ehos.release/v1",
               "component" => "ehos",
-              "version" => "0.6.0",
+              "version" => version,
               "image" => @release_image,
               "chart" => @release_chart
             })
@@ -343,7 +346,7 @@ defmodule Ehos.Dev.ClusterTest do
       assert ("image.digest=sha256:" <> String.duplicate("6", 64)) in release_install
       assert "imagePullSecrets[0].name=ehos-pull-credential" in release_install
 
-      assert ~s(installed={"chart":"#{@release_chart}","image":"#{@release_image}","version":"0.6.0"}) in release_install
+      assert ~s(installed={"chart":"#{@release_chart}","image":"#{@release_image}","version":"0.17.0"}) in release_install
 
       # The invitation, its link kept out of the output.
       assert [script] =
@@ -387,6 +390,17 @@ defmodule Ehos.Dev.ClusterTest do
       record_calls(exists: false)
       assert {:ok, _message} = from_release()
       assert_received {:github, "/repos/EmpoweredHouse/eh-os/releases/latest", ["Bearer a-token"]}
+    end
+
+    # #890's review: ehos_platform 0.10.0's Traefik reads no route an EHOS before 0.17.0 keeps (#846).
+    test "refuses a release the cluster's Traefik cannot serve, before installing anything" do
+      github_release("0.16.0")
+      calls = record_calls(exists: false)
+
+      assert {:error, message} = from_release()
+      assert message =~ "Install 0.17.0 or later"
+      refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1))
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
     end
 
     test "refuses where kubectl cannot say whether EHOS is installed, before installing anything" do
@@ -976,7 +990,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   # A release's chart, pulled into the directory named, as `helm pull` saves it.
   defp answer("helm", ["pull", _reference, "--destination", dir | _], _, _, _) do
-    File.write!(Path.join(dir, "ehos-0.6.0.tgz"), "")
+    File.write!(Path.join(dir, "ehos-0.17.0.tgz"), "")
     {"Pulled\n", 0}
   end
 
