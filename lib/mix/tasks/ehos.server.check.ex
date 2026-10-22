@@ -149,7 +149,10 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   defp command([], options, opts) do
     key = Keyword.get(options, :ssh_key, "~/.ssh/ehos_#{opts[:name]}")
 
-    with :ok <- given(System.get_env("GITHUB_TOKEN", "")),
+    # The version first: one the pinned ehosctl would refuse to install is refused before anything
+    # is downloaded, read or made.
+    with :ok <- named(opts[:version]),
+         :ok <- given(System.get_env("GITHUB_TOKEN", "")),
          {:ok, binary} <- ehosctl(),
          {:ok, opts} <- releases(opts),
          {:ok, key} <- ServerCheck.ssh_key(key) do
@@ -176,18 +179,17 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   defp releases(opts) do
     token = System.get_env("GITHUB_TOKEN", "")
 
-    with :ok <- named(opts[:version]),
-         {:ok, from} <- release(opts[:version], "--version", token),
-         # The pinned ehosctl refuses to install an EHOS its Traefik cannot serve (#846).
-         :ok <- EhosPlatform.Install.traefik_serves(%{"version" => from.version}),
+    with {:ok, from} <- release(opts[:version], "--version", token),
          {:ok, to} <- upgrade_release(from, opts[:upgrade_to], token) do
       {:ok, Keyword.merge(opts, version: from.version, upgrade_to: to)}
     end
   end
 
+  # A version, and one the pinned ehosctl installs: its Traefik serves no EHOS before 0.17.0
+  # (#846).
   defp named(version) do
     if match?({:ok, _}, Version.parse(version)),
-      do: :ok,
+      do: EhosPlatform.Install.traefik_serves(%{"version" => version}),
       else: {:error, "--version takes the version of a release, such as 0.18.0"}
   end
 

@@ -29,10 +29,23 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
   test "asks for the token eh-os's releases are read with before anything is downloaded or made" do
     error =
       assert_raise Mix.Error, fn ->
-        Check.run(~w(--version 0.6.0 --provider oci --name nothing-made))
+        Check.run(~w(--version 0.18.0 --provider oci --name nothing-made))
       end
 
     assert error.message =~ "Set GITHUB_TOKEN to a token that reads EmpoweredHouse/eh-os"
+    refute_received {:mix_shell, :info, _summary}
+  end
+
+  # #927's review: the pinned ehosctl's Traefik serves no EHOS before 0.17.0 (#846), and a server
+  # made for one would be wasted.
+  test "refuses a release before 0.17.0 before anything is downloaded, read or made" do
+    error =
+      assert_raise Mix.Error, fn ->
+        Check.run(~w(--version 0.16.0 --provider oci --upgrade-to 0.18.0 --name nothing-made))
+      end
+
+    assert error.message =~ "Install 0.17.0 or later"
+    refute error.message =~ "GITHUB_TOKEN"
     refute_received {:mix_shell, :info, _summary}
   end
 
