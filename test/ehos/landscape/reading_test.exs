@@ -86,8 +86,8 @@ defmodule Ehos.Landscape.ReadingTest do
       # Nobody here publishes what ledger subscribes to from payroll.
       assert %{"outside" => true} = publication(landscape, "payroll.run.closed.v1")
 
-      assert %{no_active_deployment: [], no_documents: [], unread_versions: [], quiet_domains: []} =
-               landscape
+      assert %{no_active_deployment: [], no_documents: [], unread_versions: []} = landscape
+      refute Map.has_key?(landscape, :quiet_domains)
     end
 
     # D-134 (#884): a deployment's contracts' documents are kept, and the landscape joins the
@@ -114,8 +114,17 @@ defmodule Ehos.Landscape.ReadingTest do
       assert landscape.no_active_deployment == ["failing"]
       assert landscape.no_documents == ["nodocs"]
       assert landscape.unread_versions == [%{application: "ledger", versions: [2]}]
-      assert landscape.quiet_domains == [%{application: "lending", domain: "lending"}]
       refute "failing" in boxes(landscape)
+    end
+
+    test "draws a domain that publishes and subscribes to nothing as a box of its own", c do
+      active(c, "lending", [graph_fixture("lending")])
+
+      landscape = Landscape.of_environment(c.admin, c.target)
+
+      assert landscape.drawn == ["lending"]
+      assert boxes(landscape) == ["lending"]
+      assert landscape.landscape["nodes"]["contract"] == []
     end
 
     test "keeps nothing it joined, and records nothing", c do
@@ -173,8 +182,7 @@ defmodule Ehos.Landscape.ReadingTest do
       # billing's publication is drawn as ledger declares it, from outside the set.
       assert %{"outside" => true} = publication(landscape, "billing.invoice.issued.v1")
 
-      assert %{no_active_deployment: [], no_documents: [], unread_versions: [], quiet_domains: []} =
-               landscape
+      assert %{no_active_deployment: [], no_documents: [], unread_versions: []} = landscape
 
       said =
         landscape
