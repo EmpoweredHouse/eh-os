@@ -9,8 +9,11 @@ defmodule Ehos.Promotions do
   - `request/4`, by a person who holds `ehos.application.deploy` for the application in that
     production environment. Refused when the candidate is not one, the environment is not a
     production one, or production's decision would be refused today, but for the authority it
-    needs (`Ehos.Deployments.refusals/3`). It keeps the candidate's image and digests, and the
-    version in force in production. One request waits per application there (#649):
+    needs (`Ehos.Deployments.refusals/3`), or when it would stop publishing a name another
+    application there subscribes to (D-132, `Ehos.Landscape.Readers`). With `break:` a reason, it
+    breaks those readers on purpose: it is made, keeps the reason and the applications it breaks,
+    and waits only for someone who may approve their promotions too. It keeps the candidate's image
+    and digests, and the version in force in production. One request waits per application there (#649):
     - the same person asking again for the same candidate, with production as it was, gets the
       request already waiting, and nothing new is made;
     - a request someone else made, still approvable against the version in force, is replaced only
@@ -24,9 +27,11 @@ defmodule Ehos.Promotions do
     decides production's deployment, the decision `Ehos.Deployments.deploy/5` makes, for the
     requester, who is its deployer and must still hold `ehos.application.deploy` there, from the
     same image and manifest (FM-26), against production's names, bindings and secrets (FM-23).
-    It does not check the candidate's contracts against their readers in production, which FM-27
-    asks for and nothing does yet (#725). When that decision is refused, the approval is, and the
-    promotion stays requested.
+    Under that decision's lock, the readers there are checked (D-132, FM-27): a promotion that would
+    stop publishing a name another application there subscribes to is refused as
+    `:would_be_refused`, unless it was asked for as a break on purpose and the approver holds
+    `ehos.release.approve` there for each application it breaks (`:readers_not_held` otherwise).
+    When that decision is refused, the approval is, and the promotion stays requested.
   - `refuse/3`, by a holder of `ehos.release.approve` there, with a reason.
   - `withdraw/2`, by its requester or a holder of `ehos.application.deploy` there. A candidate that
     stops being active withdraws its promotion (`withdraw_with_candidates/2`).
@@ -52,7 +57,8 @@ defmodule Ehos.Promotions do
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments
   alias Ehos.Environments.Environment
-  alias Ehos.Promotions.Promotion
+  alias Ehos.Landscape.Readers, as: ReaderCheck
+  alias Ehos.Promotions.{Promotion, Readers}
   alias Ehos.Repo
   alias Ehos.Secrets
 
@@ -76,6 +82,8 @@ defmodule Ehos.Promotions do
           | :secrets_unavailable
           | :invalid_reason
           | :requester_cannot_deploy
+          | :invalid_break_reason
+          | :readers_not_held
           | {:already_requested, Ecto.UUID.t() | nil}
           | Deployments.refusal()
 
@@ -92,6 +100,11 @@ defmodule Ehos.Promotions do
       "with four eyes, neither the candidate's deployer nor the requester may approve it",
     secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
     invalid_reason: "a refusal's reason is text of 1 to 1024 characters",
+    invalid_break_reason:
+      "the reason for breaking the readers on purpose is text of 1 to 1024 characters",
+    readers_not_held:
+      "the promotion breaks its readers on purpose, and only someone who holds " <>
+        "ehos.release.approve there for each application it breaks may approve it",
     requester_cannot_deploy:
       "the requester no longer holds ehos.application.deploy there, so the promotion cannot be " <>
         "approved; ask for it again",
@@ -99,6 +112,10 @@ defmodule Ehos.Promotions do
       "someone else's promotion of this application waits there; review it, or replace it, which " <>
         "withdraws theirs"
   }
+
+  @doc "Whether `refusal`, one of `{:would_be_refused, refusals}`, is a reader it breaks (D-132)."
+  @spec breaks_readers?(String.t()) :: boolean()
+  defdelegate breaks_readers?(refusal), to: Readers, as: :refusal?
 
   @doc "What a refusal says without its details, for the API and the console."
   @spec summary(term()) :: String.t()
@@ -279,7 +296,11 @@ defmodule Ehos.Promotions do
         :error -> nil
       end
 
-    with {:ok, application} <- application(name),
+    # D-132: a request that breaks its readers on purpose says why.
+    break = Keyword.get(opts, :break)
+
+    with :ok <- break_reason(break),
+         {:ok, application} <- application(name),
          {:ok, environment} <- environment(environment_name),
          {:ok, candidate} <- deployment_of(application, candidate_id),
          {:ok, parsed} <- parsed(candidate.manifest_version) do
@@ -290,7 +311,8 @@ defmodule Ehos.Promotions do
         "environment" => environment.name,
         "candidate_id" => candidate.id,
         "image" => candidate.image,
-        "replace" => replace
+        "replace" => replace,
+        "break_reason" => break
       }
 
       entry = [capability: @deploy, scope: at, details: details]
@@ -304,8 +326,17 @@ defmodule Ehos.Promotions do
                scope,
                entry,
                {application, environment, candidate, parsed, at},
-               replace
+               %{replace: replace, break: break}
              )
+    end
+  end
+
+  defp break_reason(nil), do: :ok
+
+  defp break_reason(reason) do
+    case reason(reason) do
+      {:ok, _reason} -> :ok
+      {:error, :invalid_reason} -> {:error, :invalid_break_reason}
     end
   end
 
@@ -313,13 +344,22 @@ defmodule Ehos.Promotions do
   defp refused_or_decided(
          scope,
          entry,
-         {application, environment, _candidate, parsed, _at} = it,
-         replace
+         {application, environment, candidate, parsed, _at} = it,
+         asked
        ) do
-    case Deployments.refusals(environment, application, parsed) do
-      [] -> scope |> decide_request(entry, it, replace) |> told()
-      refusals -> would_be_refused(scope, entry, refusals)
+    readers = ReaderCheck.check(environment.id, application, candidate)
+
+    case refusals(scope, environment, application, parsed, readers, asked.break) do
+      [] -> scope |> decide_request(entry, it, asked) |> told()
+      refusals -> would_be_refused(scope, entry, refusals, environment, readers)
     end
+  end
+
+  # D-105, D-132: what production would refuse of the deployment, and the readers the promotion
+  # breaks unless it breaks them on purpose.
+  defp refusals(scope, environment, application, parsed, readers, break) do
+    Deployments.refusals(environment, application, parsed) ++
+      if break, do: [], else: Readers.refusals(scope, environment, readers)
   end
 
   defp may_request(scope, application, environment, candidate, at) do
@@ -351,18 +391,18 @@ defmodule Ehos.Promotions do
     end
   end
 
-  defp decide_request(scope, entry, it, replace, again? \\ false)
+  defp decide_request(scope, entry, it, asked, again? \\ false)
 
   defp decide_request(
          scope,
          entry,
          {application, environment, candidate, parsed, at} = it,
-         replace,
+         asked,
          again?
        ) do
     decided =
       Audit.decide(scope, "promotion.request", entry, fn ->
-        requested(scope, {application, environment, candidate, parsed, at}, replace)
+        requested(scope, {application, environment, candidate, parsed, at}, asked)
       end)
 
     case decided do
@@ -372,13 +412,15 @@ defmodule Ehos.Promotions do
       {:error, :already_requested} ->
         case {waiting_there(application, environment), again?} do
           {[waiting | _], _again?} -> {:error, {:already_requested, waiting.id}}
-          {[], false} -> decide_request(scope, entry, it, replace, true)
+          {[], false} -> decide_request(scope, entry, it, asked, true)
           {[], true} -> {:error, {:already_requested, nil}}
         end
 
       # Production changed between the two checks; when it changed back, the record has the reasons.
       {:error, :would_be_refused} ->
-        case Deployments.refusals(environment, application, parsed) do
+        readers = ReaderCheck.check(environment.id, application, candidate)
+
+        case refusals(scope, environment, application, parsed, readers, asked.break) do
           [] -> {:error, :would_be_refused}
           refusals -> {:error, {:would_be_refused, refusals}}
         end
@@ -388,8 +430,12 @@ defmodule Ehos.Promotions do
     end
   end
 
-  defp would_be_refused(scope, entry, refusals) do
-    details = &Map.put(&1, "refusals", refusals)
+  defp would_be_refused(scope, entry, refusals, environment, readers) do
+    details =
+      &Map.merge(&1, %{
+        "refusals" => recorded_refusals(refusals, environment, readers),
+        "readers" => Readers.recorded(scope, environment, readers)
+      })
 
     _ =
       Audit.refused(
@@ -402,7 +448,7 @@ defmodule Ehos.Promotions do
     {:error, {:would_be_refused, refusals}}
   end
 
-  defp requested(scope, {application, environment, candidate, parsed, at}, replace) do
+  defp requested(scope, {application, environment, candidate, parsed, at}, asked) do
     with :ok <- bindings_held(),
          :ok <- person(scope),
          :ok <- allowed(scope, @deploy, at),
@@ -412,27 +458,40 @@ defmodule Ehos.Promotions do
          {:ok, environment} <- current(environment),
          _application = Applications.lock_application(application.id),
          {:ok, candidate} <- candidate(application, candidate.id, :locked),
-         :ok <- would_be_allowed(environment, application, parsed) do
+         readers = ReaderCheck.check(environment.id, application, candidate),
+         :ok <- would_be_allowed(scope, environment, application, parsed, readers, asked.break) do
       in_force = Applications.version_in_force(application, environment)
       waiting = waiting_there(application, environment)
 
-      case Enum.find(waiting, &again?(&1, scope, candidate, in_force && in_force.digest)) do
+      asked = Map.put(asked, :readers, readers)
+
+      case Enum.find(
+             waiting,
+             &(again?(&1, scope, candidate, in_force && in_force.digest) and
+                 same_break?(&1, asked))
+           ) do
         %Promotion{} = same ->
           {:ok, same, details: %{"promotion_id" => same.id, "already_waiting" => true}}
 
         nil ->
-          replacing(scope, {application, environment, candidate}, waiting, in_force, replace)
+          replacing(
+            scope,
+            {application, environment, candidate},
+            waiting,
+            in_force,
+            asked
+          )
       end
     end
   end
 
   # #649: someone else's request that could still be approved is withdrawn only when asked to.
-  defp replacing(scope, it, waiting, in_force, replace) do
+  defp replacing(scope, it, waiting, in_force, asked) do
     others = Enum.filter(waiting, &others?(&1, scope, in_force && in_force.digest))
 
     # One waits at most (`promotions_one_requested_index`): the one the caller was shown.
-    if Enum.all?(others, &(&1.id == replace)),
-      do: new_request(scope, it, waiting, in_force),
+    if Enum.all?(others, &(&1.id == asked.replace)),
+      do: new_request(scope, it, waiting, in_force, asked),
       else: {:error, :already_requested, details: %{"waiting" => Enum.map(others, & &1.id)}}
   end
 
@@ -458,7 +517,7 @@ defmodule Ehos.Promotions do
     promotion.requested_by_id != scope.person.id and promotion.in_force_digest == in_force_digest
   end
 
-  defp new_request(scope, {application, environment, candidate}, waiting, in_force) do
+  defp new_request(scope, {application, environment, candidate}, waiting, in_force, asked) do
     now = DateTime.utc_now()
     ids = Enum.map(waiting, & &1.id)
 
@@ -487,7 +546,10 @@ defmodule Ehos.Promotions do
         authority_digest: candidate.authority_digest,
         in_force_digest: in_force && in_force.digest,
         state: :requested,
-        requested_by_id: scope.person.id
+        requested_by_id: scope.person.id,
+        # D-132: a break on purpose of nothing is an ordinary request.
+        break_reason: broken_on_purpose(asked),
+        breaks_readers: if(asked.break, do: Readers.broken_readers(asked.readers), else: [])
       })
 
     {:ok, promotion,
@@ -495,15 +557,45 @@ defmodule Ehos.Promotions do
        "promotion_id" => promotion.id,
        "candidate_environment" => candidate.environment.name,
        "in_force" => promotion.in_force_digest,
-       "withdrew" => withdrew
+       "withdrew" => withdrew,
+       "readers" => Readers.recorded(scope, environment, asked.readers)
      }}
   end
 
-  defp would_be_allowed(environment, application, parsed) do
-    case Deployments.refusals(environment, application, parsed) do
-      [] -> :ok
-      refusals -> {:error, :would_be_refused, details: %{"refusals" => refusals}}
+  # D-132: a request is the one waiting only when it breaks the same readers for the same reason.
+  defp same_break?(promotion, asked) do
+    reason = broken_on_purpose(asked)
+
+    promotion.break_reason == reason and
+      (is_nil(reason) or promotion.breaks_readers == Readers.broken_readers(asked.readers))
+  end
+
+  defp broken_on_purpose(%{break: nil}), do: nil
+
+  defp broken_on_purpose(%{break: reason, readers: readers}),
+    do: if(Readers.broken_readers(readers) == [], do: nil, else: reason)
+
+  defp would_be_allowed(scope, environment, application, parsed, readers, break) do
+    case refusals(scope, environment, application, parsed, readers, break) do
+      [] ->
+        :ok
+
+      refusals ->
+        {:error, :would_be_refused,
+         details: %{
+           "refusals" => recorded_refusals(refusals, environment, readers),
+           "readers" => Readers.recorded(scope, environment, readers)
+         }}
     end
+  end
+
+  # D-132: the audit record, which a holder of `ehos.audit.read` on the application reads, keeps
+  # the readers' sentences naming none of them; `"readers"` has the ids the person may see.
+  defp recorded_refusals(refusals, environment, readers) do
+    Enum.reject(refusals, &Readers.refusal?/1) ++
+      if Enum.any?(refusals, &Readers.refusal?/1),
+        do: Readers.refusals(nil, environment, readers),
+        else: []
   end
 
   @doc """
@@ -536,9 +628,33 @@ defmodule Ehos.Promotions do
         {:error, :candidate_gone} ->
           withdrawn_gone(promotion)
 
+        {:error, :would_be_refused} ->
+          breaks_readers(scope, promotion)
+
         refused ->
           refused
       end
+    end
+  end
+
+  # D-132: the readers it breaks, said again outside the lock; when production changed back
+  # meanwhile, the record has them.
+  defp breaks_readers(scope, promotion) do
+    outcome =
+      ReaderCheck.check(promotion.environment_id, promotion.application, promotion.candidate)
+
+    # A break on purpose is refused for the readers it did not break when it was asked for.
+    unasked =
+      if promotion.break_reason,
+        do: %{
+          outcome
+          | broken: Enum.reject(outcome.broken, &(&1.reader.id in promotion.breaks_readers))
+        },
+        else: outcome
+
+    case Readers.refusals(scope, promotion.environment, unasked) do
+      [] -> {:error, :would_be_refused}
+      refusals -> {:error, {:would_be_refused, refusals}}
     end
   end
 
@@ -572,7 +688,8 @@ defmodule Ehos.Promotions do
              promotion.image,
              parsed,
              promotion.in_force_digest,
-             candidate
+             candidate,
+             &readers_hold(scope, promotion, candidate, &1)
            ),
          {:ok, approved} <-
            decided(promotion, :approved,
@@ -589,6 +706,37 @@ defmodule Ehos.Promotions do
         })
 
       {:ok, {approved, deployment}, scope: at, details: details}
+    end
+  end
+
+  # D-132: run by the deployment's decision under the environment's lock, so it sees every
+  # deployment decided there before it. A break on purpose is approved only by someone who may
+  # approve the promotions of every application it breaks.
+  defp readers_hold(scope, promotion, candidate, environment) do
+    outcome = ReaderCheck.check(environment.id, promotion.application, candidate)
+    recorded = Readers.recorded(scope, environment, outcome)
+
+    case Readers.broken_readers(outcome) do
+      [] ->
+        {:ok, %{"readers" => recorded}}
+
+      broken ->
+        cond do
+          # A reader the request did not break, and its requester never saw, is not broken under
+          # its reason.
+          is_nil(promotion.break_reason) or broken -- promotion.breaks_readers != [] ->
+            {:error, :would_be_refused,
+             details: %{
+               "refusals" => Readers.refusals(nil, environment, outcome),
+               "readers" => recorded
+             }}
+
+          Readers.approves_each?(scope, environment, broken) ->
+            {:ok, %{"readers" => recorded, "break_reason" => promotion.break_reason}}
+
+          true ->
+            {:error, :readers_not_held, details: %{"readers" => recorded}}
+        end
     end
   end
 
@@ -874,7 +1022,11 @@ defmodule Ehos.Promotions do
     against the version in force when it was asked for (`in_force_digest`), with `diff` and
     `described` as an activation's review shows them, and `register`, whether approving also needs
     `ehos.application.register` there and whether the reader holds it (P-6);
-  - `refusals`, why production's deployment would be refused today, but for authority;
+  - `refusals`, why production's deployment would be refused today, but for authority, the readers
+    it would break among them unless it breaks them on purpose (D-132);
+  - `breaks`, the readers a break on purpose breaks today, and `breaks_held`, whether the reader of
+    the review holds `ehos.release.approve` for each application it breaks;
+  - `readers_said`, what the check of the readers says without refusing;
   - `four_eyes`, the installation's setting, and `self`, whether the reader deployed the candidate
     or asked for the promotion;
   - `approve?` and `withdraw?`, whether the reader may approve or refuse it, and withdraw it;
@@ -948,7 +1100,7 @@ defmodule Ehos.Promotions do
         person != nil and
           (person.id == promotion.requested_by_id or Authority.allowed?(person, @deploy, at))
     }
-    |> Map.merge(if there?, do: production_side(person, promotion, at), else: unseen())
+    |> Map.merge(if there?, do: production_side(scope, promotion, at), else: unseen())
     |> approvable()
   end
 
@@ -971,11 +1123,15 @@ defmodule Ehos.Promotions do
       described: nil,
       register: %{needed: false, held: false},
       refusals: [],
+      readers_said: [],
+      breaks: [],
+      breaks_held: false,
       requester_can_deploy: nil
     }
   end
 
-  defp production_side(person, promotion, at) do
+  defp production_side(scope, promotion, at) do
+    person = person_of(scope)
     application = promotion.application
     environment = promotion.environment
     in_force = Applications.version_in_force(application, environment)
@@ -987,10 +1143,12 @@ defmodule Ehos.Promotions do
     to = ManifestVersion.authority(promotion.manifest_version)
     authority = Applications.authority_change(asked, promotion.authority_digest)
 
+    readers = readers_side(scope, promotion, requested?)
+
     refusals =
       if requested? do
         {:ok, parsed} = parsed(promotion.manifest_version)
-        Deployments.refusals(environment, application, parsed)
+        Deployments.refusals(environment, application, parsed) ++ readers.refused
       else
         []
       end
@@ -1007,10 +1165,42 @@ defmodule Ehos.Promotions do
         held: Authority.allowed?(person, @register, at)
       },
       refusals: refusals,
+      readers_said: readers.said,
+      breaks: readers.breaks,
+      breaks_held: readers.held,
       # Asked only of a promotion that waits: nil once it is decided.
       requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at))
     }
   end
+
+  # D-132: the readers it would break and what the check cannot tell, worked out now for this
+  # reader of the promotion while it waits: refused unless it breaks them on purpose, and then
+  # whether the reader of the review may approve that.
+  defp readers_side(scope, %Promotion{environment: environment} = promotion, requested?) do
+    readers =
+      if requested?,
+        do: ReaderCheck.check(environment.id, promotion.application, promotion.candidate),
+        else: ReaderCheck.none()
+
+    # A break on purpose breaks the readers it named when it was asked for; any other it would
+    # break refuses it, as its approval does.
+    {asked, unasked} =
+      if promotion.break_reason,
+        do: Enum.split_with(readers.broken, &(&1.reader.id in promotion.breaks_readers)),
+        else: {[], readers.broken}
+
+    %{said: said} = Readers.told(scope, environment, readers)
+
+    %{
+      refused: Readers.refusals(scope, environment, %{readers | broken: unasked}),
+      breaks: Readers.refusals(scope, environment, %{readers | broken: asked}),
+      said: said,
+      held: Readers.approves_each?(scope, environment, Readers.broken_readers(readers))
+    }
+  end
+
+  defp person_of(%Scope{person: person}), do: person
+  defp person_of(_scope), do: nil
 
   defp in_force_when_asked(%Promotion{in_force_digest: nil}), do: nil
 
@@ -1024,6 +1214,7 @@ defmodule Ehos.Promotions do
       review.there? and review.approve?,
       review.promotion.state == :requested,
       not (review.self and review.four_eyes),
+      review.breaks == [] or review.breaks_held,
       not review.changed and review.refusals == [],
       review.requester_can_deploy == true and review.candidate_active,
       not review.register.needed or review.register.held
@@ -1058,7 +1249,11 @@ defmodule Ehos.Promotions do
         promotions = query |> without_own(person, four_eyes?()) |> Repo.all()
         in_force = in_force_of(promotions)
         registers = Authority.scopes(person, @register)
-        Enum.filter(promotions, &may_put_in_force?(&1, in_force, registers))
+
+        Enum.filter(
+          promotions,
+          &(may_put_in_force?(&1, in_force, registers) and breaks_held?(&1, held))
+        )
     end
   end
 
@@ -1073,6 +1268,16 @@ defmodule Ehos.Promotions do
     Applications.authority_change(current, promotion.authority_digest) == "unchanged" or
       Enum.any?(registers, &Authority.contains?(&1, at(promotion)))
   end
+
+  # D-132: a break on purpose waits only for someone who may approve the promotions of every
+  # application it broke when it was requested; its approval checks again under the lock.
+  defp breaks_held?(%Promotion{breaks_readers: []}, _held), do: true
+
+  defp breaks_held?(%Promotion{breaks_readers: ids, environment_id: environment_id}, held),
+    do:
+      Enum.all?(ids, fn id ->
+        Enum.any?(held, &Authority.contains?(&1, {:application, id, environment_id}))
+      end)
 
   defp in_force_of([]), do: %{}
 
@@ -1464,7 +1669,8 @@ defmodule Ehos.Promotions do
   # D-105: an approver refuses with their reason, so the requester learns why.
   defp reason(reason) when is_binary(reason) do
     if String.valid?(reason) and String.trim(reason) != "" and
-         String.length(reason) <= @max_reason_length and not String.contains?(reason, <<0>>),
+         length(String.codepoints(reason)) <= @max_reason_length and
+         not String.contains?(reason, <<0>>),
        do: {:ok, reason},
        else: {:error, :invalid_reason}
   end

@@ -170,7 +170,7 @@ From [Part 5](architecture/operation.md).
 | FM-24 | Any principal, including one with every permission, reads a secret back through the console, CLI or API | Sees configured, version and last rotation; never the value |
 | FM-25 | A secret is rotated while a workload is pinned to the previous version | The pinned workload keeps running |
 | FM-26 | A rebuilt artifact with the same version and a different digest is promoted | Refused; promotion moves a digest, not a version |
-| FM-27 | A candidate that passed against Sales v2 is promoted where a reader still depends on Sales v1 | The collision check runs again at promotion and blocks it |
+| FM-27 | A candidate that passed against Sales v2 is promoted where a reader still depends on Sales v1 | The collision check runs again at promotion and blocks it, from the names and versions the applications' graph documents declare ([D-132](adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)) |
 | FM-28 | A workload asks for a kind of infrastructure the environment cannot bind | Deployment refused, not discovered broken at boot |
 | FM-29 | The secret backend is down ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) | Running workloads serve and restart; setting, rotating and deploying a workload that declares a secret wait or are refused with a clear message; nothing reads a value from anywhere else |
 

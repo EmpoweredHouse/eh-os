@@ -53,10 +53,9 @@ withdrawn.
    promotion included, the approver must also hold `ehos.application.register`, and such a
    promotion waits only for someone who holds both
    ([D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). The requester must still be able to deploy.
-   The target, decided and not built yet: the request and the approval are refused when the
-   candidate would stop publishing a name another application there subscribes to, unless the
-   request breaks it on purpose, with a reason; then it waits only for someone who may approve the
-   promotions of both applications ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md),
+   The request and the approval are refused when the candidate would stop publishing a name
+   another application there subscribes to, unless the request breaks it on purpose, with a
+   reason; then it waits only for someone who may approve the promotions of both applications ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md),
    [#725](https://github.com/EmpoweredHouse/eh-os/issues/725)).
 3. **Refused**, with a reason, by the same people; or **withdrawn** by the requester, by anyone who
    may deploy there, or by EHOS when its candidate is no longer running.
@@ -104,9 +103,10 @@ D-105 names how what runs departs from the target, which is D-16's build stage (
 
 - **A promotion trusts the trial, not a verification.** Nothing checks that the running image serves
   what its manifest declares; the approval page says so.
-- **The collision check covers what exists.** Nothing refuses a promotion that leaves a reader on a
-  version no longer published; [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) decides it will
-  ([#725](https://github.com/EmpoweredHouse/eh-os/issues/725)).
+- **The collision check covers names, not fields.** A reader is protected by the names and versions
+  it declares it subscribes to; a field it reads, removed by its publisher, is not checked, and an
+  application whose deployments send no graph documents is neither checked nor protected
+  ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)).
 - **An approval is of a deployment's digest and authority**, not of a version of a contract, which
   has no lifecycle of its own yet ([G-17](../../ADR.md#g-17)).
 - **A rollback takes the full path**, through an ephemeral environment and an approval.
