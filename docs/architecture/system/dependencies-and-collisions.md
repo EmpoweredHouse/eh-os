@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-16](../../ADR.md#d-16), [D-20](../../ADR.md#d-20), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
+**Records:** [D-16](../../ADR.md#d-16), [D-20](../../ADR.md#d-20), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)
 
 **Known gaps:** [G-10](../../ADR.md#g-10), [G-16](../../ADR.md#g-16)
 
@@ -15,10 +15,13 @@ removed, a fact it subscribes to no longer published, a name another already use
 EHOS sees what a change breaks in the applications that depend on it before it is deployed, from a
 graph of who depends on what, and refuses it, naming both sides: [D-16](../../ADR.md#d-16) decides the
 checks, and [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed,
-designs them for published facts. D-20 draws the line between EHOS's two editions
-here: the registry of what exists, and what one application needs, are in the open one; reasoning
-across applications, such as what a change breaks in another, is in the one for an organization
-([D-20](../../ADR.md#d-20)).
+designs them for published facts. At a promotion,
+[D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) refuses a candidate that would stop publishing a name another application in
+that environment subscribes to, read from the graph documents deployments carry, unless someone who
+may approve both sides breaks it on purpose. D-20 draws the line between EHOS's two editions here:
+the registry of what exists, what one application needs, and that guard at a promotion are in the
+open one; reasoning across applications beyond it, a field a reader uses and the impact of a change
+before it is promoted, is in the one for an organization ([D-20](../../ADR.md#d-20)).
 
 What runs today: EHOS checks names, addresses and the names of capabilities and roles when a
 deployment is decided, and again when a promotion is approved. It knows no dependency between
@@ -42,20 +45,26 @@ that arose meanwhile is caught there too ([promotion](../operation/promotion.md)
 ## What stays interim
 
 D-105 names how what runs departs from the target: the collision check at a promotion is production's
-decision as it exists, and C-3 and C-4, a field a reader uses removed and a reader left on a version
-no longer published, need the dependency graph, which does not exist yet ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [G-16](../../ADR.md#g-16)).
+decision as it exists, and nothing refuses C-3 or C-4, a field a reader uses removed and a reader
+left on a version no longer published ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [G-16](../../ADR.md#g-16)).
+[D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) decides C-4 at a promotion, in the open edition: a promotion is refused when
+it would stop publishing a name another application in that environment subscribes to, read from
+the graph documents of the candidate, of its application's deployment in force, and of every
+deployment there of another application in force or on its way; what EHOS cannot tell is said, not
+refused. It is not built yet ([#725](https://github.com/EmpoweredHouse/eh-os/issues/725)); C-3
+stays with D-16's build stage.
 
 ## What the graph would need
 
-- **The edges.** EHOS knows only which applications' pages call which, and the sign-in agreements
-  between them; it records nothing of which fields of a command one application sends to another, and nothing
-  of what is published or subscribed ([how a fact crosses a boundary](fact-delivery.md)). The
-  [landscape](landscape.md), decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md) and not built yet, will hold the names each
-  side declares it publishes facts under and subscribes to, for reading only: not the fields a
-  reader uses.
+- **The edges.** EHOS records nothing of which fields of a command one application sends to
+  another. Of published facts it keeps the names each side declares it publishes under and
+  subscribes to, in the graph documents each deployment carries, which the [landscape](landscape.md)
+  draws ([D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)):
+  names, not the fields a reader uses ([how a fact crosses a boundary](fact-delivery.md)).
 - **Versions that mean something.** A published fact carries its version in its name, and two
-  versions can be published side by side; nothing tracks who still reads the old one, so nothing
-  says when it may stop.
+  versions can be published side by side. Under [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) a promotion that stops
+  publishing a version still subscribed to is refused, so a version may stop once nobody declares
+  it; that is not built yet.
 
 ## Where the detail is
 

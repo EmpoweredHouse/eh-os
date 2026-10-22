@@ -7,6 +7,10 @@ consulted: [D-16, D-20, D-38, D-41, D-52, D-91, D-115, "#602", "#598", "Empowere
 
 # D-123 · EHOS takes each application's domain graph documents with its deployment, and joins them into a landscape when someone reads it, keeping nothing joined
 
+*Amended by [D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) (21 October 2026):* a promotion is refused when it would stop
+publishing a name another application in that environment subscribes to, read from these documents,
+in the open edition. The landscape still only draws; the check reads the same documents.
+
 ## Context and problem statement
 
 eh-os-contract decided, in two amendments of 15 October 2026 to its
