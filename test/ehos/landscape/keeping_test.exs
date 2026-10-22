@@ -142,6 +142,52 @@ defmodule Ehos.Landscape.KeepingTest do
     end
   end
 
+  # D-134 (#884): a domain's contracts' documents, kept as the domain's is.
+  describe "a deployment that brings its contracts' documents" do
+    test "keeps each once with its kind and id, and names only the domain's", c do
+      documents = [
+        ledger_graph(),
+        ledger_contract_graph("ledger.bookkeeping"),
+        ledger_contract_graph("ledger.chart_of_accounts")
+      ]
+
+      assert {:ok, first} = deploy(c, documents)
+      assert {:ok, second} = deploy(c, documents)
+
+      assert [
+               %GraphDocument{kind: "domain", name: nil, domain: "ledger"} = domain,
+               %GraphDocument{kind: "contract", name: "ledger.bookkeeping", domain: "ledger"},
+               %GraphDocument{
+                 kind: "contract",
+                 name: "ledger.chart_of_accounts",
+                 domain: "ledger"
+               }
+             ] = kept = Landscape.documents(first)
+
+      assert Landscape.documents(second) == kept
+      assert Repo.aggregate(GraphDocument, :count) == 3
+
+      named =
+        Repo.all(
+          from n in "graph_document_names",
+            distinct: true,
+            select: type(n.graph_document_id, :binary_id)
+        )
+
+      assert named == [domain.id]
+    end
+
+    test "is refused, recorded, with nothing kept, for a contract its domain does not name", c do
+      assert {:error, [reason]} = deploy(c, [ledger_graph(), ledger_contract_graph("ledger.tax")])
+
+      assert reason =~
+               ~s(graph document 2: the domain "ledger"'s graph document names no contract)
+
+      assert [%Event{details: %{"refusals" => [^reason]}}] = refused()
+      assert nothing_kept?()
+    end
+  end
+
   describe "a deployment refused for its graph documents keeps neither, and is recorded" do
     test "for a second document of version 1 for one domain", c do
       assert {:error, [reason]} = deploy(c, [ledger_graph(), ledger_graph()])

@@ -8,7 +8,8 @@ defmodule EhosWeb.DeploymentController do
 
   With the application's graph documents (D-123, #785), the body is `multipart/form-data`: first a
   part named `manifest`, its bytes as they are, then a part named `graph` for each domain's
-  document, each read under its own limit once the caller is authenticated
+  document and, since D-134, each contract's and process module's, each read under its own limit
+  and all of them under one limit in all, once the caller is authenticated
   (`EhosWeb.Plugs.DeploymentParts`), the parameters checked, the environment found, and the caller
   known to hold `ehos.application.deploy` somewhere that reaches it: until then no part is read,
   and a refusal of a multipart body closes the connection rather than read the rest (#786). A document refused refuses the deployment, recorded, and is
@@ -21,7 +22,7 @@ defmodule EhosWeb.DeploymentController do
   | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force (D-52) |
   | 404 | No environment has that name, or it was removed while the deployment was decided |
   | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (D-105, `POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, or a binding that moved meanwhile; or a later deployment of the application there was decided first, and this one is `superseded` |
-  | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest or a graph document may be, or its headers than theirs (`EhosWeb.Plugs.DeploymentParts`) |
+  | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest or a graph document may be, its graph documents larger than they may be in all, or a part's headers larger than theirs (`EhosWeb.Plugs.DeploymentParts`) |
   | 422 | The environment or the image is missing, the image is not pinned by digest, the manifest or a graph document is refused, with `reasons` as a submission's, or a multipart body does not start with its one `manifest` part, holds a part of another name, or ends before its last part does |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
@@ -70,6 +71,7 @@ defmodule EhosWeb.DeploymentController do
   @parts [
     manifest: Ehos.Applications.max_manifest_bytes(),
     document: Ehos.Landscape.max_document_bytes(),
+    total: Ehos.Landscape.max_total_bytes(),
     most: Ehos.Landscape.max_documents()
   ]
 

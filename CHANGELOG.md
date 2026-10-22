@@ -11,6 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- A deployment may carry its contracts' and process modules' graph documents beside its domains',
+  up to 512 documents and 32 MiB in all (D-134, #884). Each is refused, with the deployment,
+  unless the domain's document it carries names it; the landscape still draws only the domains'.
+  Nothing in the console draws them yet.
 - A promotion is refused, at its request and at its approval, when the candidate would stop
   publishing a name another application in that production environment subscribes to, as their
   graph documents declare it (D-132, #725). Keep publishing the old version beside the new one

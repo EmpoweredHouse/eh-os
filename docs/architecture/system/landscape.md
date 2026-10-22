@@ -32,6 +32,11 @@ reader may see; no pipeline writes or sends them yet
 writes the graph documents and draws them, one application at a time, in the dashboard an
 application may mount.
 
+A deployment also takes its contracts' and process modules' documents, each checked against its
+domain's and kept as a domain's is, while the landscape still joins the domains' alone
+([#884](https://github.com/EmpoweredHouse/eh-os/issues/884)). Nothing draws them in the console
+yet ([the plan](../../plans/inside-an-application.md)).
+
 ## The design
 
 - **What an application gives.** One graph document per domain, written by eh-os-contract from the
@@ -80,7 +85,8 @@ application may mount.
   explorer the application's dashboard uses and none of the log's numbers. Whoever may see the box
   sees what is in it, and the landscape itself still joins only the domains' documents
   ([D-134](../../adr/0134-a-deployment-also-carries-its-contracts-and-process-modules-graph-documents-and-the-console-opens-an-application-s-domain-from-the-landscape-drawn-from-that-deployment.md)).
-  Decided, not built ([#878](https://github.com/EmpoweredHouse/eh-os/issues/878)).
+  Taking and keeping the documents is built; the page and the route that draw them are not
+  ([#878](https://github.com/EmpoweredHouse/eh-os/issues/878)).
 - **Where it is drawn.** In the console, by the same component that draws a domain in an
   application's own dashboard, so the two pictures never differ; and as a document through EHOS's
   API, for `ehosctl`.

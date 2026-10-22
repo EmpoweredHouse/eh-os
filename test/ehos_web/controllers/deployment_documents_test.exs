@@ -134,6 +134,20 @@ defmodule EhosWeb.DeploymentDocumentsTest do
       assert nothing_deployed?()
     end
 
+    # D-134 (#884): each within its own limit, and together past theirs.
+    test "is 413 for documents past their limit in all", c do
+      each = String.duplicate(" ", Landscape.max_document_bytes())
+      count = div(Landscape.max_total_bytes(), Landscape.max_document_bytes()) + 1
+      conn = deploy(c, [{"manifest", File.read!(@v2)} | List.duplicate({"graph", each}, count)])
+
+      assert %{"error" => "too_large", "message" => message} = json_response(conn, 413)
+
+      assert message ==
+               "The graph documents are larger than #{Landscape.max_total_bytes()} bytes in all."
+
+      assert nothing_deployed?()
+    end
+
     # Read in chunks, a part this long is cut off at the limit rather than read whole.
     test "is 413 for a document several times its limit", c do
       large = String.duplicate(" ", 3 * Landscape.max_document_bytes())
