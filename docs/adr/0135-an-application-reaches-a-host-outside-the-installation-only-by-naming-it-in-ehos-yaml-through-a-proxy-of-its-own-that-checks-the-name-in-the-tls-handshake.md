@@ -78,7 +78,8 @@ What makes this a decision rather than a field to add:
 
 ## Decision outcome
 
-Chosen option: **"One proxy per application and environment, in a namespace of proxies"**, because it is the only one that admits an application to its own names and nothing
+Chosen option: **"One proxy per application and environment, in a namespace of proxies"**, because
+it is the only one that admits an application to its own names and nothing
 else without changing the cluster's network. Option 1 admits every host on an address and breaks
 when the address moves. Option 2 needs a credential per application kept in `ehos-system`, which
 the operator may not write (D-55), and admits any application that reads another's credential.
@@ -106,11 +107,16 @@ replaces the network k3s brings, on every installation, as D-125 found.
   (D-117): with Helm's managed-by label, never the operator's, since it is not an environment and
   the operator's label means one to the rules that admit environments to the database, the
   collector and the ingress controller; pod security `restricted`; and a default-deny rule with no
-  rule that admits one pod to another. The operator's admission policy (D-55) gains a clause like
-  the one for `ehos-addresses`: there it writes only Deployments, ConfigMaps, Services and
-  NetworkPolicies, each labelled with an environment and an application. The environment-images
-  policy applies there too, and the operator is given the proxy's image, pinned by digest, in
-  `EHOS_ENVIRONMENT_SETTINGS`. In it, for each application and environment whose deployment names
+  rule that admits one pod to another. As for `ehos-addresses`, the chart also makes there a Role
+  and its RoleBinding giving the operator what it writes, since its ClusterRole only reads; a clause
+  of the operator's admission policy (D-55) that lets it write there only Deployments, ConfigMaps,
+  Services and NetworkPolicies, each labelled with an environment and an application; and a policy
+  that refuses every other writer but Helm's release, as `addresses-writers` does. The
+  environment-images policy, which tests the operator's managed-by label, is widened to this
+  namespace by name. The operator is given the proxy's image, pinned by digest, in
+  `EHOS_ENVIRONMENT_SETTINGS`; where the installation pulls from a private registry, the chart puts
+  the pull credential there itself, since the operator writes no Secret in it. In it, for each
+  application and environment whose deployment names
   a host: a Deployment of one proxy, its configuration, a Service, and a NetworkPolicy that admits,
   in, only the pods of that application in that environment's namespace, by the labels the operator
   gives them (`Workload.selector/1`), on 3128; and, out, the cluster's DNS and the declared ports of
@@ -126,7 +132,8 @@ replaces the network k3s brings, on every installation, as D-125 found.
   tunnel and splices it only when its server name is one of the names admitted for that port, and
   the `CONNECT` line's too; anything else it terminates. It decrypts nothing, caches nothing, writes
   its log to standard output, runs unprivileged on a read-only root with no service account token,
-  as D-125's. EHOS builds the image from Ubuntu 24.04 LTS's `squid-openssl` package (6.14 in `noble-updates` on
+  as D-125's. EHOS builds the image from Ubuntu 24.04 LTS's `squid-openssl` package (6.14 in
+  `noble-updates` on
   22 October 2026), since
   Canonical's `ubuntu/squid` is built with GnuTLS, which cannot peek, and pins it by digest. The
   governance plane's proxy (D-125) is changed to the same image and the same check, which closes

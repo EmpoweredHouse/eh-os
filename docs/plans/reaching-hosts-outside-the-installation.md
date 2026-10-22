@@ -84,7 +84,8 @@ nothing.
   `@versions` and `@latest`; the manifest versions that take it (`@ehos_yamls`).
 - `egress` marked `:authority` in `Manifest.V2`'s `@needs`, the first such need: the authority
   form and its digest include it, and both migrations that compute stored versions' digests,
-  `20260929120000` and `20261006000001`, take the new key, as their comments ask.
+  `20260929120000` and `20261006000001`, take the new key, as their comments ask; `Manifest.V2`'s
+  comment names both.
 - A line in `CHANGELOG.md`: `ehos.yaml/v5` and its `needs.egress`.
 - `docs/ehos-yaml.md` regenerated (`mix ehos.gen.ehos_yaml_doc`), with what `egress` asks and how
   the application uses it; the schema served at `/schemas/ehos.yaml/v5.json`; an issue in
@@ -115,11 +116,15 @@ eh-os. Depends on steps 1 and 3; waits for Cluster.
 
 - The chart makes `ehos-egress`, as it makes `ehos-addresses` (D-117): Helm's managed-by label,
   never the operator's, pod security `restricted`, a default-deny rule and none that admits one pod
-  to another. The operator's admission policy gains a clause letting it write there only
-  Deployments, ConfigMaps, Services and NetworkPolicies labelled with an environment and an
-  application; the environment-images policy covers the namespace; the proxy's image reaches the
-  operator, pinned by digest, in `EHOS_ENVIRONMENT_SETTINGS`.
-- For each application and environment whose active deployment names a host: the proxy's Deployment (step 1's image, small fixed requests and limits), its
+  to another; a Role and RoleBinding there for the operator, as `addresses.yaml` makes; the
+  operator's admission policy gains a clause letting it write there only Deployments, ConfigMaps,
+  Services and NetworkPolicies labelled with an environment and an application; a writers policy
+  like `addresses-writers` refuses anyone else but Helm's release; the environment-images policy,
+  which tests the operator's managed-by label, also names this namespace; the proxy's image reaches
+  the operator, pinned by digest, in `EHOS_ENVIRONMENT_SETTINGS`; and, on an installation with a
+  private registry, the chart puts the pull credential in the namespace.
+- For each application and environment whose active deployment names a host: the proxy's Deployment
+  (step 1's image, small fixed requests and limits), its
   configuration from the hosts, a Service, and a NetworkPolicy admitting in only that application's
   pods in that environment (`Workload.selector/1`), on 3128, and out only DNS and the declared
   ports of public addresses, D-125's ranges excepted.
