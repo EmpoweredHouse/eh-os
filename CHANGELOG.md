@@ -17,6 +17,13 @@ GitHub (`docs/releases.md`).
   built with OpenSSL, inside EHOS's own image, pinned with it; `governance.egress.proxy.imageName`
   is gone. A host it refuses now meets a certificate the client does not trust, where it answered
   403; its log still says `TCP_DENIED`.
+- Code run in the operator can no longer open a connection outside the installation from a pod it
+  makes in an environment (D-136, #912). An admission policy holds every network rule the operator
+  writes there to the peers EHOS names, the environment's own pods, the DNS pods, the ingress
+  controller's, the log collector's and a data resource's instances, never an address; it keeps
+  the environment's `ehos-default-deny`, and no pod runs there until it exists. DNS, the log
+  collector's destination and a new pod's first moment remain, as for every pod; and the operator
+  can still publish a pod at an address and serve what it read (#915).
 
 ## [0.18.0] - 2026-10-22
 
@@ -95,12 +102,6 @@ GitHub (`docs/releases.md`).
   another namespace's pods (#910). Rendered without the cluster, as by Argo CD, the rule admits the
   API server's port on any address unless `dataResources.apiServer` names it; and the operator can
   still reach outside through the objects it writes in an environment (#912).
-- What the operator makes in an environment reaches nothing outside the installation: an admission
-  policy holds every network rule it writes there to the peers EHOS names, the environment's own
-  pods, the DNS pods, the ingress controller's, the log collector's and a data resource's
-  instances, never an address, and keeps the namespace's `ehos-default-deny`, so code run in the
-  operator cannot open a way out through an environment (D-136, #912). DNS and the log collector's
-  destination remain, as for every pod.
 
 ## [0.17.0] - 2026-10-22
 

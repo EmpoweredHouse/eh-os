@@ -11,7 +11,7 @@ tests:
   - it: installs each policy with a binding that denies what it refuses
     asserts:
       - hasDocuments:
-          count: 10
+          count: 12
       - equal:
           path: spec.validationActions
           value: ["Deny"]
@@ -283,3 +283,23 @@ tests:
       - equal:
           path: spec.variables[0].expression
           value: '{"dns-system":[{"app":"resolver","k8s-app":"kube-dns"}],"kube-system":[{"app.kubernetes.io/name":"traefik"}]}'
+
+  - it: refuses an empty set of labels for a named peer, which would name every pod of its namespace
+    set:
+      environments.ingressController.podLabels: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "need labels: an empty selector there"
+
+  # D-136: no pod runs in an environment until its deny-by-default is there, read from the pod's
+  # own namespace.
+  - it: runs no pod in an environment without its ehos-default-deny
+    documentIndex: 11
+    asserts:
+      - isKind:
+          of: ValidatingAdmissionPolicyBinding
+      - equal:
+          path: spec.paramRef
+          value:
+            name: ehos-default-deny
+            parameterNotFoundAction: Deny

@@ -30,8 +30,8 @@ pod reaches only the union of what the other rules admit.
 
 ## Decision drivers
 
-- What the operator reads stays inside the installation even when its code is not the code EHOS
-  ships: the same aim as D-125 for the governance plane, and #910 for the operator's own pods.
+- No pod the operator makes opens a connection outside the installation with what it read, even
+  when its code is not the code EHOS ships: the same aim as D-125 for the governance plane, and #910 for the operator's own pods.
 - Hold the one thing every way out passes through. A pod's image and command are many and change
   with each application; the network rules the operator writes are few and fixed by its code.
 - Enforced by the API server, whatever the operator's code does, as D-55's other policies are.
@@ -48,7 +48,7 @@ pod reaches only the union of what the other rules admit.
 ## Decision outcome
 
 Chosen option: **"1. Admission holds the network rules the operator writes in an environment"**,
-because every way a pod reaches outside passes through those rules, there are few of them, and the
+because every connection a pod opens to an address passes through those rules, there are few of them, and the
 operator's code already writes nothing else.
 
 A ValidatingAdmissionPolicy, beside D-55's, matches the operator's account writing a
@@ -64,7 +64,10 @@ A ValidatingAdmissionPolicy, beside D-55's, matches the operator's account writi
 - **The deny-by-default stays**: the operator may not delete `ehos-default-deny` or change it from
   selecting every pod for both directions with nothing admitted. The namespace's own deletion, by
   Kubernetes' namespace controller, is not the operator's request.
-- **Ingress is not held.** A rule admitting connections in sends nothing out.
+- **No pod runs without it.** A pod is admitted in an environment only once the namespace's
+  `ehos-default-deny` is there, as written: read by the policy from the pod's own namespace, so a
+  namespace the operator makes and leaves without it, or makes again, runs nothing.
+- **Ingress is not held.** A rule admitting connections in opens no connection out.
 
 When D-135's proxies come, the list gains `ehos-egress` and each proxy's pods, the one peer through
 which a workload reaches outside, by the names its proxy admits.
@@ -72,8 +75,9 @@ which a workload reaches outside, by the names its proxy admits.
 ### Consequences
 
 - Good, because no pod the operator makes in an environment, whatever its image, command or
-  variables, reaches an address outside the installation or the cluster's API: #912 is closed for
-  what it writes there.
+  variables, opens a connection to an address outside the installation or the cluster's API, but
+  through DNS, the log collector and a new pod's first moment below: #912 is closed for the network
+  rules it writes there.
 - Good, because the policy holds the operator to what its code already writes: nothing it makes
   today is refused, and the existing cluster tests of environments, workloads and bindings show it.
 - Bad, because each new kind of peer the operator's code makes has to be added to the policy's list
@@ -83,6 +87,10 @@ which a workload reaches outside, by the names its proxy admits.
 - Bad, because two ways out stay: DNS, which every pod reaches and which answers by asking outside,
   and the log collector, which exports to a destination the installation names; and a new pod's
   first moment before its rules hold ([G-23](../ADR.md#g-23)). They are the same for every pod.
+- Bad, because the operator still publishes workloads: it can make an address for a pod it made
+  and serve what it read to whoever asks, with no connection out
+  ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)). Who makes addresses is a decision
+  of its own; this record holds what leaves, not what is served.
 - Bad, because inside the installation the operator still reaches what it reached: every
   application's data, through a pod it makes with a database password it read. This record keeps
   that inside; it does not contain the operator.
@@ -98,7 +106,8 @@ which a workload reaches outside, by the names its proxy admits.
 
 A cluster test, as the operator's account: an environment's rule with an `ipBlock` egress peer, one
 with a rule and no peer, one with an empty `namespaceSelector`, one naming a namespace or pods not on
-the list, deleting `ehos-default-deny` and changing it are each refused, by the policy's own message;
+the list, deleting `ehos-default-deny` and changing it are each refused, and a pod in an
+environment namespace with no `ehos-default-deny` is refused, by the policy's own message;
 the rules the operator makes are accepted, as the cluster tests that make environments, workloads and
 bindings already show. A helm-unittest suite for the list the chart writes. Each refusal is shown to
 pass without the policy first, so the test proves the policy and not another refusal.

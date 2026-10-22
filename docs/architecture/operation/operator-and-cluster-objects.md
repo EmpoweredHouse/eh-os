@@ -89,13 +89,15 @@ environment a pod belongs to.
 - **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
   watches and writes, and OpenBao, which it reads; nothing reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
-  `test/cluster/operator_network_test.exs`). Nor through an environment: admission holds every network
-  rule it writes there to the peers EHOS names, never an address, and keeps the namespace's
-  deny-by-default, so no pod it makes there reaches outside, whatever it runs ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-so-nothing-it-makes-there-reaches-outside-the-installation.md),
-  `test/cluster/environment_network_test.exs`). Whoever ran code in it still has ways out: DNS,
+  `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
+  every network rule it writes there to the peers EHOS names, never an address, keeps the
+  namespace's deny-by-default, and runs no pod there until it exists ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-so-nothing-it-makes-there-reaches-outside-the-installation.md),
+  `test/cluster/environment_network_test.exs`). It can still publish such a pod at an address and
+  serve what it read to whoever asks ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)). Whoever ran code in it still has other ways out: DNS,
   which answers by asking outside, from its pods and from any it makes; the log collector, which
-  exports to the destination the installation names; and the API server's port on any address
-  where the chart was rendered without the cluster (`dataResources.apiServer`).
+  exports to the destination the installation names; a new pod's first moment, below; and the API
+  server's port on any address where the chart was rendered without the cluster
+  (`dataResources.apiServer`).
 - **The governance plane and the ingress controller have rules of their own.** The governance
   plane reaches out to what it names, the internet through its proxy, with the mail relay's port,
   DNS and what the installation adds left open
@@ -124,8 +126,10 @@ environment a pod belongs to.
 - **A compromised operator** reads every secret and every application's database password, in OpenBao and in
   every environment's namespace, and so reads, changes or drops every application's data,
   production's included. It can remove every environment's namespace. Admission holds the network
-  rules it writes in an environment, so it reaches that data only from inside the installation
-  ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-so-nothing-it-makes-there-reaches-outside-the-installation.md)); it does not check what its workloads or jobs there run, nor which password
+  rules it writes in an environment, so no pod it makes there connects outside with that data
+  ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-so-nothing-it-makes-there-reaches-outside-the-installation.md)), though it can publish one at an address
+  ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)); it does not check what its
+  workloads or jobs there run, nor which password
   secret a database role it changes names; the restricted pod security standard and the image rule
   still hold.
 

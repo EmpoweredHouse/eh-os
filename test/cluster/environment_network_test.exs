@@ -136,7 +136,83 @@ defmodule Ehos.Cluster.EnvironmentNetworkTest do
         )
 
       assert apply_as(operator, managed, changed, dir) == {:denied, @policy}
+
+      deny =
+        kubectl!(["-n", managed, "get", "networkpolicy", "ehos-default-deny", "-o", "json"])
+        |> Jason.decode!()
+
+      narrowed = put_in(deny, ["spec", "podSelector"], %{"matchLabels" => %{"a" => "b"}})
+      egress_only = put_in(deny, ["spec", "policyTypes"], ["Egress"])
+
+      assert apply_as(operator, managed, narrowed, dir) == {:denied, @policy}
+      assert apply_as(operator, managed, egress_only, dir) == {:denied, @policy}
     end
+  end
+
+  # A namespace the operator makes and leaves without its deny-by-default, or makes again, runs
+  # nothing: a pod there is refused until the rule is there.
+  test "no pod runs in an environment namespace without its ehos-default-deny", %{
+    operator: operator,
+    tmp_dir: dir
+  } do
+    name = "cluster-test-bare-#{System.unique_integer([:positive])}"
+    bare = "ehos-env-#{name}"
+
+    namespace = %{
+      "apiVersion" => "v1",
+      "kind" => "Namespace",
+      "metadata" => %{
+        "name" => bare,
+        "labels" => %{
+          "app.kubernetes.io/managed-by" => "ehos-operator",
+          "ehos.empowered.house/environment" => name,
+          "pod-security.kubernetes.io/enforce" => "restricted",
+          "pod-security.kubernetes.io/audit" => "restricted",
+          "pod-security.kubernetes.io/warn" => "restricted"
+        }
+      }
+    }
+
+    assert as(operator, ["create", "-f", write!(namespace, dir)]) == :allowed
+    on_exit(fn -> kubectl(["--as", operator, "delete", "namespace", bare, "--wait=false"]) end)
+
+    # EHOS's own image, by digest, which the image rule admits there.
+    ehos_image =
+      kubectl!([
+        "-n",
+        namespace(),
+        "get",
+        "deployment",
+        "ehos-operator",
+        "-o",
+        "jsonpath={.spec.template.spec.containers[0].image}"
+      ])
+      |> last_line()
+
+    pod = %{
+      "apiVersion" => "v1",
+      "kind" => "Pod",
+      "metadata" => %{"name" => "bare"},
+      "spec" => %{
+        "securityContext" => %{
+          "runAsNonRoot" => true,
+          "runAsUser" => 65_534,
+          "seccompProfile" => %{"type" => "RuntimeDefault"}
+        },
+        "containers" => [
+          %{
+            "name" => "bare",
+            "image" => ehos_image,
+            "securityContext" => %{
+              "allowPrivilegeEscalation" => false,
+              "capabilities" => %{"drop" => ["ALL"]}
+            }
+          }
+        ]
+      }
+    }
+
+    assert create_as(operator, bare, pod, dir) == {:denied, "ehos-environment-isolated"}
   end
 
   # A rule selecting every pod, admitting out only to `peers`; nil for a rule with no peer at all.

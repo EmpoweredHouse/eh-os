@@ -537,6 +537,9 @@ spec:
 {{- $peers := dict }}
 {{- range $peer := list $settings.dns $settings.ingressController $settings.telemetry }}
 {{- if $peer }}
+{{- if not $peer.podLabels }}
+{{- fail (printf "the pods named in %s need labels: an empty selector there would let an environment reach every pod of the namespace (D-136)" $peer.namespace) }}
+{{- end }}
 {{- $_ := set $peers $peer.namespace (append (get $peers $peer.namespace | default list) $peer.podLabels) }}
 {{- end }}
 {{- end }}
@@ -624,4 +627,57 @@ metadata:
     app.kubernetes.io/component: operator
 spec:
   policyName: {{ $networkPolicy }}
+  validationActions: ["Deny"]
+---
+# D-136: no pod runs in an environment until its deny-by-default is there, as it is written, so a
+# namespace the operator makes and leaves without it, or makes again, admits no pod whose egress
+# would be open. The rule is read from the pod's own namespace; a pod there with none is refused.
+{{- $isolated := include "ehos.name" (dict "context" . "component" "environment-isolated") }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $isolated }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        app.kubernetes.io/managed-by: ehos-operator
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+        operations: ["CREATE"]
+  validations:
+    - expression: >-
+        params.spec.podSelector.?matchLabels.orValue({}).size() == 0 &&
+        params.spec.podSelector.?matchExpressions.orValue([]).size() == 0 &&
+        params.spec.?policyTypes.orValue([]).size() == 2 &&
+        'Ingress' in params.spec.policyTypes && 'Egress' in params.spec.policyTypes &&
+        params.spec.?ingress.orValue([]).size() == 0 &&
+        params.spec.?egress.orValue([]).size() == 0
+      message: >-
+        A pod runs in an environment only once its ehos-default-deny is there, selecting every pod
+        for both directions with nothing admitted (D-136).
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $isolated }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  policyName: {{ $isolated }}
+  # With no namespace, the rule is the pod's own namespace's.
+  paramRef:
+    name: ehos-default-deny
+    parameterNotFoundAction: Deny
   validationActions: ["Deny"]
