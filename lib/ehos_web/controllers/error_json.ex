@@ -15,6 +15,10 @@ defmodule EhosWeb.ErrorJSON do
   # By default, Phoenix returns the status message from
   # the template name. For example, "404.json" becomes
   # "Not Found".
+  # #895: a request that read a manifest a newer EHOS stored is told so, and may try again.
+  def render("503.json", %{reason: %Ehos.Applications.Manifest.NewerVersion{} = reason}),
+    do: %{errors: %{detail: Exception.message(reason)}}
+
   def render(template, _assigns) do
     %{errors: %{detail: Phoenix.Controller.status_message_from_template(template)}}
   end
