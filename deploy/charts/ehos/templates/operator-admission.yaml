@@ -334,8 +334,8 @@ spec:
     # application's workload in that environment, and out only DNS and public addresses, the
     # private, shared, link-local and reserved ranges left out: so no proxy reaches inside the
     # installation, whatever its configuration names, but the nodes' and the load balancer's own
-# public addresses, which its host list alone keeps it from (#920). Both directions, so a rule
-# leaves none of its pods' traffic to the namespace's deny-by-default alone.
+    # public addresses, which its host list alone keeps it from (#920). Both directions, so a rule
+    # leaves none of its pods' traffic to the namespace's deny-by-default alone.
     - expression: >-
         request.namespace != {{ $egress | squote }} ||
         request.resource.resource != 'networkpolicies' || request.operation == 'DELETE' ||
@@ -373,9 +373,9 @@ spec:
         (D-135).
       reason: Forbidden
     # D-135 (#918): a proxy's Deployment in ehos-egress makes pods labelled as that proxy and only
-    # it, from EHOS's own image, the one this release runs, with no service account token: so no
-    # pod there runs another image, or falls under another proxy's rule, or reaches the cluster's
-    # API.
+    # it, from EHOS's own image, the one this release runs, with no service account token, its
+    # volumes only ConfigMaps and emptyDirs, so none is a projected token either: so no pod there
+    # runs another image, or falls under another proxy's rule, or holds a credential for the API.
     - expression: >-
         request.namespace != {{ $egress | squote }} ||
         request.resource.resource != 'deployments' || request.operation == 'DELETE' ||
@@ -386,12 +386,14 @@ spec:
          object.spec.selector.?matchExpressions.orValue([]).size() == 0 &&
          object.spec.template.metadata.?labels.orValue({}) == object.spec.selector.matchLabels &&
          object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
+         object.spec.template.spec.?volumes.orValue([]).all(volume,
+           has(volume.configMap) || has(volume.emptyDir)) &&
          (object.spec.template.spec.containers +
           object.spec.template.spec.?initContainers.orValue([])).all(container,
             container.image == {{ include "ehos.image" . | squote }}))
       message: >-
         A proxy's Deployment in {{ $egress }} makes pods labelled as that proxy alone, from EHOS's
-        own image, with no service account token (D-135).
+        own image, with no service account token and only ConfigMap and emptyDir volumes (D-135).
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1

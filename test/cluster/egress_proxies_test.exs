@@ -67,7 +67,7 @@ defmodule Ehos.Cluster.EgressProxiesTest do
       end
     end
 
-    test "a proxy's Deployment runs EHOS's image, labels its pods as that proxy alone, and mounts no token",
+    test "a proxy's Deployment runs EHOS's image, labels its pods as that proxy alone, and mounts no token, projected or not",
          %{environment: environment, operator: operator, tmp_dir: dir} do
       image = ehos_image()
       good = deployment(environment, "office", image)
@@ -82,7 +82,16 @@ defmodule Ehos.Cluster.EgressProxiesTest do
               proxy_labels(environment, "billing")
             )
             |> put_in(["spec", "selector", "matchLabels"], proxy_labels(environment, "billing")),
-            put_in(good, ["spec", "template", "spec", "automountServiceAccountToken"], true)
+            put_in(good, ["spec", "template", "spec", "automountServiceAccountToken"], true),
+            good
+            |> put_in(["spec", "template", "spec", "volumes"], [
+              %{
+                "name" => "token",
+                "projected" => %{
+                  "sources" => [%{"serviceAccountToken" => %{"path" => "token"}}]
+                }
+              }
+            ])
           ] do
         assert create_as(operator, @egress, bad, dir) == {:denied, @writes}
       end

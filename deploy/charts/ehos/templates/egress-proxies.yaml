@@ -98,8 +98,8 @@ subjects:
 # As for ehos-addresses (D-117): a service account writes here only as listed, since others may
 # write Deployments, Services or NetworkPolicies anywhere. The operator, whose own policy holds what
 # it writes; the service accounts of kube-system, Kubernetes' own controllers among them, which make
-# each proxy's pods, and on k3s its other components too (#921); and anyone its events. People, the installation's administrator among them, through the installer
-# and Helm, are not bound here. The namespace itself is matched too, so none of those accounts
+# each proxy's pods, and on k3s its other components too (#921); and anyone its events. People,
+# the installation's administrator among them, through the installer and Helm, are not bound here. The namespace itself is matched too, so none of those accounts
 # relabels or deletes it.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy

@@ -153,6 +153,9 @@ eh-os. Depends on steps 1 and 3; waits for Cluster. Three pull requests, in this
   `EHOS_EGRESS_PROXY`, `HTTPS_PROXY` and `NO_PROXY` (the cluster's names and EHOS's address).
 - The proxy and its rules go when no active deployment of the application in that environment names
   a host, and with the environment's teardown (D-100).
+- The proxy's image is `EHOS_IMAGE`, the one 4a's admission holds a proxy's Deployment to; during an
+  upgrade the policy and the operator change apart, so a refused write is retried, never fatal. The
+  operator reads `ehos-pull` by name: its Role there lists no Secrets.
 - #897 is weighed here: the applications' hosts are not EHOS's choice, so a front end lenient about
   a malformed client hello is likelier; it is fixed or left open with that reason.
 - Done when `test/cluster/application_egress_test.exs` passes on the local cluster and in CI's
