@@ -303,3 +303,23 @@ tests:
           value:
             name: ehos-default-deny
             parameterNotFoundAction: Deny
+
+  - it: reads the deny-by-default for every pod made in an environment, by any account
+    documentIndex: 10
+    asserts:
+      - isKind:
+          of: ValidatingAdmissionPolicy
+      - equal:
+          path: spec.paramKind
+          value:
+            apiVersion: networking.k8s.io/v1
+            kind: NetworkPolicy
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups: [""]
+              apiVersions: ["v1"]
+              resources: ["pods"]
+              operations: ["CREATE"]
+      - notExists:
+          path: spec.matchConditions
