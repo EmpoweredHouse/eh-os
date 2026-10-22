@@ -20,12 +20,13 @@ with the security follow-ups it belongs to.
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
 **Current:** step 4 is under way ([#846](https://github.com/EmpoweredHouse/eh-os/issues/846)).
-4a is released as `ehos_platform` 0.9.0 and `ehosctl` 0.22.0; 4b
-([#850](https://github.com/EmpoweredHouse/eh-os/pull/850)) and 4c
-(EmpoweredHouse/ehos-tools#392) are merged, neither released. 4d, `controller_access_test.exs`,
-waits on branch `security/846-controller-access`. Next: EHOS 0.17.0 released and both
-installations upgraded to it with `ehosctl` 0.22.0; only then `ehos_platform` 0.10.0 and `ehosctl`
-0.23.0, which an older EHOS's console would not survive; then 4d pinned and merged.
+4a is released (`ehos_platform` 0.9.0, `ehosctl` 0.22.0); 4b is released as EHOS 0.17.0, which the
+pilot installation runs; 4c (EmpoweredHouse/ehos-tools#392) is merged, not released. It waits on
+the second installation, whose address never left its environment's namespace: its one-CPU node
+cannot schedule the deployment's grants Job (#892). 4d, `controller_access_test.exs`, waits on
+branch `security/846-controller-access` for 4c's release. Next: the second installation fixed, or
+the user's decision to release 4c without it; then `ehos_platform` 0.10.0 and `ehosctl` 0.23.0,
+and 4d pinned and merged.
 
 ## Context
 
