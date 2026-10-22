@@ -73,7 +73,7 @@ records, and EHOS's operator makes what was decided real in the cluster.
 | [A deployment's own identity](operation/deployment-identity.md) | Built |
 | [A deployment and its lifecycle](operation/deployment-lifecycle.md) | Built |
 | [The operator and EHOS's cluster objects](operation/operator-and-cluster-objects.md) | Built |
-| [Reaching a host outside the installation](operation/hosts-outside.md) | Decided |
+| [Reaching a host outside the installation](operation/hosts-outside.md) | Building |
 | [Logs and telemetry](operation/logs-and-telemetry.md) | Built |
 | [Reaching an application's data](operation/data-sessions.md) | Decided |
 | [Certificates inside an installation](operation/certificates.md) | Built |

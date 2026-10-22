@@ -1,5 +1,5 @@
 <!-- title: What reaches into the cluster, and what reaches out of it -->
-<!-- desc: Anyone who reaches the server reaches the ingress controller, which routes to the console's listeners and to each workload's public entries, and through which every workload reaches every public address; a workload reaches its environment's workloads and connects to the resource it is bound to. Out of the installation, the governance plane reaches through its proxy, which checks the name in the request only, and the mail relay's port and DNS directly; a workload is to reach out only through a proxy of its own, decided and not built; and the operator connects directly only to DNS, the cluster's API and OpenBao. -->
+<!-- desc: Anyone who reaches the server reaches the ingress controller, which routes to the console's listeners and to each workload's public entries, and through which every workload reaches every public address; a workload reaches its environment's workloads and connects to the resource it is bound to. Out of the installation, the governance plane reaches through its proxy, which checks the name in the request and in the TLS handshake, and the mail relay's port and DNS directly; a workload reaches out only through a proxy of its own, being built; and the operator connects directly only to DNS, the cluster's API and OpenBao. -->
 <!-- words: governance plane, operator, workload, resource -->
 <!-- technical: Internet, Ingress controller, Egress proxy, Hosts outside -->
 <!-- verbs: reaches, routes, connects -->
@@ -145,11 +145,11 @@
   <text class="name" x="635" y="506" text-anchor="middle">Resource</text>
   <text class="sub" x="635" y="524" text-anchor="middle">the one it is bound to</text>
 
-  <!-- The application's proxy, decided and not built -->
+  <!-- The application's proxy, being built -->
   <rect class="knock" x="780" y="480" width="160" height="64" rx="6"/>
-  <rect id="network-aproxy" class="n-shared m-decided" x="780" y="480" width="160" height="64" rx="6"/>
-  <rect class="tag" x="788" y="486" width="52" height="12" rx="2"/>
-  <text class="tagt" x="814" y="495" text-anchor="middle">DECIDED</text>
+  <rect id="network-aproxy" class="n-shared m-building" x="780" y="480" width="160" height="64" rx="6"/>
+  <rect class="tag" x="788" y="486" width="58" height="12" rx="2"/>
+  <text class="tagt" x="817" y="495" text-anchor="middle">BUILDING</text>
   <text class="name" x="860" y="516" text-anchor="middle">Egress proxy</text>
   <text class="sub" x="860" y="534" text-anchor="middle">an application's own</text>
 
