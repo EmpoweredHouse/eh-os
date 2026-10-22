@@ -10,7 +10,6 @@ defmodule EhosWeb.SecretControllerTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Cluster.SecretStore
-  alias Ehos.Credentials
   alias Ehos.Environments.Templates
   alias Ehos.Repo
 
@@ -31,7 +30,7 @@ defmodule EhosWeb.SecretControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")

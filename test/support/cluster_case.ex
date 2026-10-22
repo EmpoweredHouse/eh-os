@@ -388,7 +388,7 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   Removes the ephemeral environment `name`, of no application, as the release command does, which
-  takes it down whole: every deployment there withdrawn and its data dropped (D-132). A test that
+  takes it down whole: every deployment there withdrawn and its data dropped (D-133). A test that
   made one removes it when it is done, so its copies stop holding the `trial` database's
   connections; one a dead run left expires. Nothing when it is not there.
   """

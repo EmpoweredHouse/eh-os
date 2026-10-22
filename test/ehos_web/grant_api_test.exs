@@ -219,10 +219,11 @@ defmodule EhosWeb.GrantAPITest do
     test "the person's own roles through the API say who gave them, and nothing of a console one",
          context do
       representative = Repo.get!(Person, context.representative)
-      {:ok, %{token: token}} = Credentials.issue(Scope.for_person(representative), :ehos)
+      {:ok, %{token: token}} = ehos_credential(representative)
 
-      assert %{"roles" => [role]} =
-               token |> as() |> get(~p"/api/v1/me/roles") |> json_response(200)
+      %{"roles" => roles} = token |> as() |> get(~p"/api/v1/me/roles") |> json_response(200)
+      # D-131: and ehos.member, which the credential for EHOS's API needed.
+      assert [role] = Enum.reject(roles, &(&1["role"] == "ehos.member"))
 
       assert role["grant"] == %{
                "by" => context.grace.email,
@@ -231,10 +232,10 @@ defmodule EhosWeb.GrantAPITest do
              }
 
       other = Repo.get!(RoleBinding, context.console).principal_id |> then(&Repo.get!(Person, &1))
-      {:ok, %{token: token}} = Credentials.issue(Scope.for_person(other), :ehos)
+      {:ok, %{token: token}} = ehos_credential(other)
 
-      assert %{"roles" => [%{"grant" => nil}]} =
-               token |> as() |> get(~p"/api/v1/me/roles") |> json_response(200)
+      %{"roles" => roles} = token |> as() |> get(~p"/api/v1/me/roles") |> json_response(200)
+      assert [%{"grant" => nil}] = Enum.reject(roles, &(&1["role"] == "ehos.member"))
     end
   end
 
@@ -261,6 +262,8 @@ defmodule EhosWeb.GrantAPITest do
       person = Accounts.get_person_by_email(email)
       assert person.name == "Rita Representative"
       assert bound?(person.id, "office.client", context)
+      # D-131: a process brought them in; nobody let them into the console.
+      refute Ehos.Authority.console?(person)
 
       binding = Repo.get!(RoleBinding, body["role_binding"]["id"])
       assert binding.granted_by_id == context.grace.id
@@ -296,6 +299,7 @@ defmodule EhosWeb.GrantAPITest do
 
       assert body["delivery"] == "none"
       assert body["person"]["id"] == joined.id
+      refute Ehos.Authority.console?(joined)
       assert Repo.get!(Person, joined.id).name == joined.name
       assert bound?(joined.id, "office.client", context)
       refute_received {:email, _}
@@ -504,6 +508,7 @@ defmodule EhosWeb.GrantAPITest do
 
       # The person's own credential on the same route is not counted with what the workload carried
       # for them: it is refused by the grant, not by the limit.
+      Ehos.Authority.bind_member(context.grace)
       {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
 
       assert %{"error" => "forbidden"} =
@@ -513,6 +518,7 @@ defmodule EhosWeb.GrantAPITest do
 
   describe "who may call it" do
     test "a workload's own credential, and a person's own, are refused", context do
+      Ehos.Authority.bind_member(context.grace)
       {:ok, own} = Credentials.issue(Scope.api(context.grace), :ehos)
 
       assert %{"error" => "forbidden"} =

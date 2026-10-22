@@ -104,13 +104,28 @@ defmodule Ehos.Authority do
       name: "ehos.platform_telemetry.read",
       description: "Read EHOS's own logs, at the whole platform",
       stage: 15
+    },
+    # D-131: the console itself, which a person a process brought in through an application never
+    # opens. Every other capability implies it.
+    %{
+      name: "ehos.console.use",
+      description:
+        "Open the console and EHOS's API as oneself: one's own roles, credentials, activity and " <>
+          "terminals",
+      stage: 16
     }
   ]
 
   @capability_names Enum.map(@catalogue, & &1.name)
 
-  # D-80: whoever can invite and disable people can see them.
-  @implied %{"ehos.people.read" => ["ehos.people.manage"]}
+  @console "ehos.console.use"
+
+  # D-80: whoever can invite and disable people can see them. D-131: whoever holds any capability
+  # of EHOS opens its console.
+  @implied %{
+    "ehos.people.read" => ["ehos.people.manage"],
+    @console => @capability_names -- [@console]
+  }
 
   @declared_roles %{
     "ehos.administrator" => @capability_names,
@@ -142,7 +157,9 @@ defmodule Ehos.Authority do
     # someone who deploys.
     "ehos.registrar" => ["ehos.application.register"],
     # D-80: reading the directory without managing it. It holds only at the whole platform.
-    "ehos.people_reader" => ["ehos.people.read"]
+    "ehos.people_reader" => ["ehos.people.read"],
+    # D-131: opening the console, and nothing more: what an invitation binds.
+    "ehos.member" => [@console]
   }
 
   # Each role with what it implies, so every reader of roles/0 sees what allowed?/3 answers.
@@ -165,7 +182,7 @@ defmodule Ehos.Authority do
   ]
 
   # D-80: the roles that hold only at the whole platform, refused anywhere else.
-  @platform_only_roles ["ehos.people_reader"]
+  @platform_only_roles ["ehos.people_reader", "ehos.member"]
 
   # D-105: the roles that approve only in production, refused in one environment that is not
   # production, where they would approve nothing (#554).
@@ -177,6 +194,7 @@ defmodule Ehos.Authority do
                   end)
 
   @administrator "ehos.administrator"
+  @member "ehos.member"
   # D-110: all a deployment identity may ever be allowed.
   @identity_capabilities ["ehos.application.deploy", "ehos.application.register"]
 
@@ -227,6 +245,34 @@ defmodule Ehos.Authority do
 
   def holds_any?(%DeploymentIdentity{} = identity, capabilities),
     do: Enum.any?(capabilities, &(scopes(identity, &1) != []))
+
+  @doc """
+  Whether `principal` may open the console and EHOS's API as themselves (D-131): whether they hold
+  `ehos.console.use`, which `ehos.member` and every other EHOS capability give, at any scope.
+  """
+  @spec console?(principal() | nil) :: boolean()
+  def console?(principal), do: holds_any?(principal, [@console])
+
+  @doc "The role an invitation into the installation binds (D-131)."
+  @spec member_role() :: role()
+  def member_role, do: @member
+
+  @doc """
+  Binds `ehos.member` to `person` at the whole platform, unless they hold it (D-131): what an
+  invitation into the installation does, in the invitation's own decision. The caller holds the
+  bindings' lock (`lock_bindings/0`) in its transaction.
+  """
+  @spec bind_member(Person.t()) :: {:bound, RoleBinding.t()} | :held
+  def bind_member(%Person{id: person_id}) do
+    if Repo.exists?(
+         from b in RoleBinding,
+           where: b.principal_id == ^person_id and b.role == @member and is_nil(b.application_id)
+       ) do
+      :held
+    else
+      {:bound, Repo.insert!(%RoleBinding{principal_id: person_id, role: @member})}
+    end
+  end
 
   @doc "Whether `role` may be bound only at the whole platform (D-80)."
   @spec platform_only?(role()) :: boolean()

@@ -24,7 +24,7 @@ An environment and a resource are named by their name; a binding by its `id`.
 | Reading environments, an environment's bindings, and resources | One of the platform capabilities ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)): `ehos.application.register`, `ehos.application.deploy`, `ehos.release.approve`, `ehos.environment.manage`, `ehos.environment.remove_production`, `ehos.resource.manage`, held anywhere |
 | Creating a production environment | `ehos.environment.manage`, at the whole platform |
 | Removing a production environment | `ehos.environment.remove_production`, at the whole platform, which only `ehos.administrator` holds ([D-100](adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)) |
-| Creating, extending and removing an ephemeral environment | `ehos.application.deploy` on the application it belongs to ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)); one of no application, which only the release command makes, is extended and removed with `ehos.environment.manage` at the whole platform, and its removal withdraws every application's deployments there ([D-132](adr/0132-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md)) |
+| Creating, extending and removing an ephemeral environment | `ehos.application.deploy` on the application it belongs to ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)); one of no application, which only the release command makes, is extended and removed with `ehos.environment.manage` at the whole platform, and its removal withdraws every application's deployments there ([D-133](adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md)) |
 | Creating, changing and removing a template, and naming its resources | `ehos.environment.manage`, at the whole platform |
 | Binding, unbinding, classifying | `ehos.resource.manage`, at the whole platform |
 
@@ -52,7 +52,7 @@ names exist, and the record keeps what they gave.
 An environment is `{"name", "type", "application", "template", "expires_at", "quota", "limits",
 "seed_profile"}`:
 all but the first two are null for a production environment, and `expires_at` is when an ephemeral
-one is removed unless it is extended, null for one of no application made before EHOS 0.17 (D-132). `seed_profile` is the seed profile its template named when it
+one is removed unless it is extended, null for one of no application made before EHOS 0.17 (D-133). `seed_profile` is the seed profile its template named when it
 was made, which its application's seed is run with (D-98), null when it named none; one made
 before EHOS 0.9 took its template's profile when EHOS was upgraded. `quota` and `limits` are the `ResourceQuota` and `LimitRange`
 its namespace got when it was made: its template's over the installation's (D-98); null for an

@@ -89,6 +89,26 @@ defmodule EhosWeb.CredentialsLiveTest do
     refute has_element?(nobody, "option[value='#{c.app}:#{c.staging.id}']")
   end
 
+  @tag evidence: "D-131"
+  test "a page left open issues nothing, an application's included, once the console is closed",
+       c do
+    grace = person_fixture()
+    bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+    view = open(c.conn, grace)
+
+    Repo.delete!(
+      Repo.get_by!(Ehos.Authority.RoleBinding, principal_id: grace.id, role: "ehos.member")
+    )
+
+    render_submit(view, "issue", %{"credential" => %{"audience" => "#{c.app}:#{c.staging.id}"}})
+
+    assert has_element?(view, "#flash-error", "no longer has access to EHOS itself")
+    refute has_element?(view, "#issued-credential")
+
+    assert %Event{reason: "missing_capability", capability: "ehos.console.use"} =
+             Repo.get_by!(Event, action: "credential.issue", actor_id: grace.id)
+  end
+
   @tag evidence: "FM-16"
   test "refuses, and records, a credential where no role bound to the caller grants anything",
        c do

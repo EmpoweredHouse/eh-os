@@ -27,7 +27,7 @@ is what a [promotion](promotion.md) takes to production.
 - **One of no application** is made only by the release command, for an installer, and any
   application may be deployed there. It expires too, and whoever holds `ehos.environment.manage`
   on the whole platform extends it or removes it; removing it takes it down whole, withdrawing
-  every application's deployments there ([D-132](../../adr/0132-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md), proposed).
+  every application's deployments there ([D-133](../../adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md), proposed).
 - **They are counted.** An application may have only a few at once, and the installation a few more;
   the installation sets both numbers.
 - **A pipeline names the ones it makes after its application** ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)), so a name being taken tells

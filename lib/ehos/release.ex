@@ -154,6 +154,8 @@ defmodule Ehos.Release do
         with {:ok, person, token} <- Accounts.invite_person(email),
              {:ok, administrator} <- Authority.bind_first_administrator(person) do
           :ok = record_first_administrator(scope, person, administrator)
+          # D-131: an invitation into the installation opens the console.
+          :ok = Accounts.bind_member(scope, person)
 
           {:ok, {person, token, administrator},
            subject_id: person.id, details: %{"email" => person.email}}
@@ -216,7 +218,7 @@ defmodule Ehos.Release do
   in. It runs where the server does, in the governance pod, since it writes to the cluster as the
   server's service account (D-55, D-58).
 
-  An ephemeral environment made here belongs to no application, and expires (D-132): after the
+  An ephemeral environment made here belongs to no application, and expires (D-133): after the
   installation's default, or after `hours`, within its maximum. Whoever holds
   `ehos.environment.manage` extends it and removes it, which takes it down whole.
 

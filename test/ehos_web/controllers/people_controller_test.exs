@@ -10,7 +10,6 @@ defmodule EhosWeb.PeopleControllerTest do
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Repo
 
   @moduletag evidence: "D-80"
@@ -24,7 +23,7 @@ defmodule EhosWeb.PeopleControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")
@@ -183,6 +182,8 @@ defmodule EhosWeb.PeopleControllerTest do
       assert body["delivery"] == "mailed"
       refute conn.resp_body =~ "log-in"
       assert [%{via: :api}] = rows("person.invite", :allowed)
+      # D-131: an invitation through the API lets the person in, as the console's does.
+      assert Ehos.Authority.console?(Ehos.Accounts.get_person_by_email(email))
     end
 
     test "a reader is refused once, recorded, and nobody is invited, whatever the body", c do

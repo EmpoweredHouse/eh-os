@@ -9,7 +9,7 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
   # (test/support/cluster/deployments.exs). How a deployment moves is the same in production, where
   # only a promotion deploys (D-105). The stalled deployment's manifest is ledger's with a
   # readiness path that never answers. Each run makes `moves-<run>` and removes it when it is done,
-  # which takes it down whole (D-132); one a dead run left expires.
+  # which takes it down whole (D-133); one a dead run left expires.
   #
   # Not async: the image is pulled and migrated, and one rollout waits out its progress deadline.
   use Ehos.ClusterCase, async: false

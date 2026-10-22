@@ -78,7 +78,7 @@ defmodule Ehos.Credentials do
         }
 
   @typedoc "Why a credential is not issued."
-  @type refusal :: :forbidden | :unknown_audience | :no_capability
+  @type refusal :: :forbidden | :unknown_audience | :no_capability | :missing_capability
 
   @typedoc "Why a credential is not accepted."
   @type invalid ::
@@ -256,6 +256,7 @@ defmodule Ehos.Credentials do
       :ok = Authority.lock_bindings(:shared)
 
       with {:ok, person} <- still_signed_in(scope),
+           :ok <- console(person),
            {:ok, target} <- target(audience) do
         issue_decided(person, target)
       end
@@ -267,13 +268,15 @@ defmodule Ehos.Credentials do
   issued to `person`, with nothing recorded: they are not disabled, and a role bound to them there
   grants a capability in the version in force. Sign-in decides with it, or with `capable_at?/2` for
   an audience it has already resolved, who may sign in, before anything is issued (D-64, D-66).
-  For `"ehos"`, EHOS's API, it is whether they are not disabled (D-89).
+  For `"ehos"`, EHOS's API, it is whether they are not disabled and may open the console
+  (D-89, D-131).
   """
   @spec capable?(Person.t(), String.t()) :: boolean()
   # EHOS's API, `"ehos"`: a credential for it carries no capability and is issued to anyone not
-  # disabled; what a call may do is decided at the call (D-33). Only the terminal's sign-in asks
-  # for it (D-89). A caller passing an audience someone else chose must not pass this one.
-  def capable?(%Person{disabled_at: nil}, @ehos), do: true
+  # disabled who may open the console (D-131); what a call may do is decided at the call (D-33).
+  # The console's Credentials page and the terminal (D-89) ask for it. A caller passing an audience
+  # someone else chose must not pass this one.
+  def capable?(%Person{disabled_at: nil} = person, @ehos), do: Ehos.Authority.console?(person)
 
   def capable?(%Person{disabled_at: nil} = person, audience) when is_binary(audience) do
     case audience_target(audience) do
@@ -491,6 +494,14 @@ defmodule Ehos.Credentials do
 
   defp still_signed_in(_scope), do: {:error, :forbidden}
 
+  # D-131: the console's Credentials page issues nothing to whoever may no longer open the console,
+  # a page left open since included.
+  defp console(person) do
+    if Ehos.Authority.console?(person),
+      do: :ok,
+      else: {:error, :missing_capability, subject_id: person.id, capability: "ehos.console.use"}
+  end
+
   defp target(:ehos), do: {:ok, :ehos}
 
   defp target({:application, application_id, environment_id}) do
@@ -511,9 +522,15 @@ defmodule Ehos.Credentials do
 
   defp issue_decided(person, target, extra \\ %{})
 
+  # D-131: EHOS's API as oneself is the console's, decided here under the bindings' lock, for the
+  # console's Credentials page and the terminal's renewal alike.
   defp issue_decided(person, :ehos, extra) do
-    issued = sign(person, @ehos, [], extra)
-    {:ok, issued, subject_id: person.id, details: details(issued)}
+    if capable?(person, @ehos) do
+      issued = sign(person, @ehos, [], extra)
+      {:ok, issued, subject_id: person.id, details: details(issued)}
+    else
+      {:error, :missing_capability, subject_id: person.id, capability: "ehos.console.use"}
+    end
   end
 
   defp issue_decided(person, {application, environment}, extra) do

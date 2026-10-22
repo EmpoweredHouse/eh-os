@@ -295,7 +295,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
       assert Environments.get_environment_by_name("review-8").id == again.id
     end
 
-    # D-132: an ephemeral environment is taken down whole, so these are refused in production.
+    # D-133: an ephemeral environment is taken down whole, so these are refused in production.
     test "is refused while a role binding names it" do
       environment = environment_fixture(%{type: "production"})
       remover = admin()

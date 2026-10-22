@@ -18,10 +18,10 @@ defmodule Ehos.Environments do
       (`Ehos.Environments.Ephemeral`);
     * an ephemeral environment of no application, which only the release command makes (and
       which one made before D-98 is), is extended and removed by whoever holds
-      `ehos.environment.manage` on the whole platform (D-132).
+      `ehos.environment.manage` on the whole platform (D-133).
 
   Removing an ephemeral environment, or its expiry, takes it down whole: every deployment there
-  withdrawn, whichever application it is of (D-100, D-132).
+  withdrawn, whichever application it is of (D-100, D-133).
 
   A person removing an environment confirms it by its name, so none is removed by a stray click
   (D-100).
@@ -104,7 +104,7 @@ defmodule Ehos.Environments do
 
   An ephemeral environment belongs to an application and is made by `create_ephemeral/2` (D-98):
   asked for here, it is refused as `:application_required`, but to the release command, which may
-  still make one that belongs to no application. That one expires (D-132): `expires_in` seconds
+  still make one that belongs to no application. That one expires (D-133): `expires_in` seconds
   from now, as `create_ephemeral/2` takes it, or the installation's default.
   """
   @spec create(Scope.t() | nil, map()) :: {:ok, Environment.t()} | {:error, refusal()}
@@ -334,7 +334,7 @@ defmodule Ehos.Environments do
   Extends an ephemeral environment's life to `expires_in` seconds from now, at most the
   installation's maximum, or its default when nil, as a decision of `scope`, who needs
   `ehos.application.deploy` on its application (D-98), or `ehos.environment.manage` on the whole
-  platform for one that belongs to none (D-132), which an extension gives an expiry if it had none.
+  platform for one that belongs to none (D-133), which an extension gives an expiry if it had none.
   It may be extended again and again; each time its life is counted from then. Refused for a
   production environment (`:not_ephemeral`).
   """
@@ -377,7 +377,7 @@ defmodule Ehos.Environments do
   defp owner(%Environment{application_id: id}),
     do: {:ok, Repo.get!(Ehos.Applications.Application, id)}
 
-  # D-98: a deployer of its application, reaching it; D-132: one of no application, its manager.
+  # D-98: a deployer of its application, reaching it; D-133: one of no application, its manager.
   defp may_extend(scope, %Environment{type: :ephemeral, application_id: nil}),
     do: permitted(scope)
 
@@ -387,7 +387,7 @@ defmodule Ehos.Environments do
          do: reached(scope, environment)
   end
 
-  # D-100, D-132: an ephemeral environment is taken down whole, whichever applications are deployed
+  # D-100, D-133: an ephemeral environment is taken down whole, whichever applications are deployed
   # there; any other is refused while anything names it (D-58).
   defp taken_down_or_unused(%Environment{type: :ephemeral} = environment),
     do: taken_down(environment)
@@ -450,7 +450,7 @@ defmodule Ehos.Environments do
     {:ok,
      %{
        "withdrawn" => withdrawn,
-       # D-132: whose they were, several applications' in an environment of no application.
+       # D-133: whose they were, several applications' in an environment of no application.
        "applications" => rows |> Enum.map(&elem(&1, 1)) |> Enum.uniq() |> Enum.sort(),
        "promotions_withdrawn" => Enum.map(promotions, & &1.id),
        "deleted" => deleted_rows,
@@ -566,7 +566,7 @@ defmodule Ehos.Environments do
   end
 
   @doc """
-  Takes down every ephemeral environment past its expiry (D-98, D-100, D-132), each as its own
+  Takes down every ephemeral environment past its expiry (D-98, D-100, D-133), each as its own
   decision of the governance plane, `environment.expire`, as a person's removal takes one down.
   Returns each one's result, by name. While no governance node runs, nothing expires.
   """
@@ -585,7 +585,7 @@ defmodule Ehos.Environments do
   @doc """
   Takes down `environment` because it has expired, as the governance plane's own decision
   (`Scope.governance/0`), recorded as `environment.expire` in its application's scope, or the
-  platform's for one of no application (D-132). Refused, changing nothing, when it is removed
+  platform's for one of no application (D-133). Refused, changing nothing, when it is removed
   meanwhile, has been extended past `now`, or when the cluster refuses; the next pass tries again.
   """
   @spec expire(Environment.t(), DateTime.t()) :: {:ok, Environment.t()} | {:error, refusal()}
@@ -624,7 +624,7 @@ defmodule Ehos.Environments do
     # Its own paths: the rest of the queue is the poller's.
     _purged = Secrets.purge_environment(removed.name)
     # #805: the promotions of its candidates, withdrawn with them, are told of: of every
-    # application deployed there, in one of no application (D-132).
+    # application deployed there, in one of no application (D-133).
     for application_id <- deployed_applications(removed),
         do: :ok = Ehos.Promotions.decided(application_id)
 
@@ -660,10 +660,10 @@ defmodule Ehos.Environments do
 
   Who may: for a production environment, whoever holds `ehos.environment.remove_production`; for
   an ephemeral one, whoever holds `ehos.application.deploy` on its application, or
-  `ehos.environment.manage` for one that belongs to none (D-132). The release command confirms
+  `ehos.environment.manage` for one that belongs to none (D-133). The release command confirms
   nothing.
 
-  An ephemeral environment is taken down whole (D-100, D-132): every deployment there that may be
+  An ephemeral environment is taken down whole (D-100, D-133): every deployment there that may be
   in force is withdrawn, whichever application it is of, and what names the environment is
   removed with it. Any other is refused while anything names it: a role binding, a version in
   force, a resource binding, a secret or a deployment that may be in force, each removed first by
@@ -740,7 +740,7 @@ defmodule Ehos.Environments do
 
   @doc """
   Whether `scope` may extend `environment`: an ephemeral one, by a deployer of its application, or
-  by whoever holds `ehos.environment.manage` for one of no application (D-132).
+  by whoever holds `ehos.environment.manage` for one of no application (D-133).
   """
   @spec extend?(Scope.t() | nil, Environment.t()) :: boolean()
   def extend?(scope, %Environment{type: :ephemeral} = environment),
@@ -815,7 +815,7 @@ defmodule Ehos.Environments do
       else: :ok
   end
 
-  # D-132: an ephemeral environment of no application expires as one of an application does;
+  # D-133: an ephemeral environment of no application expires as one of an application does;
   # production never does (D-98). An invalid changeset is left for the insert to refuse with its
   # own errors.
   defp expiring(%Ecto.Changeset{valid?: false} = changeset, _expires_in), do: {:ok, changeset}

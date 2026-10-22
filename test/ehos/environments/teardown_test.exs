@@ -280,7 +280,7 @@ defmodule Ehos.Environments.TeardownTest do
   end
 
   describe "an ephemeral environment of no application" do
-    @describetag evidence: "D-132"
+    @describetag evidence: "D-133"
 
     # One the release command makes, with a deployment in force of each application given.
     defp shared!(name, versions, attrs \\ %{}) do

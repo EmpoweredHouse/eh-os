@@ -399,6 +399,7 @@ defmodule Ehos.Accounts do
              {:ok, person, url} <- invitation(delivery, email, magic_link_url_fun),
              {:ok, person} <- named(person, Keyword.get(opts, :name)),
              :ok <- within_inviter(delivery, scope, person) do
+          :ok = bind_member(scope, person)
           {:ok, {person, url}, subject_id: person.id, details: %{"email" => person.email}}
         end
       end)
@@ -407,6 +408,33 @@ defmodule Ehos.Accounts do
     case decided do
       {:ok, {person, url}} -> deliver_invitation(delivery, person, url, inviter(scope))
       {:error, _reason} = refused -> refused
+    end
+  end
+
+  @doc """
+  Binds `ehos.member` to `person`, invited into the installation by `scope`, unless they hold it,
+  and records the binding (D-131): in the invitation's own decision, under the bindings' lock it
+  holds. It ends none of the person's sign-in links, as binding a role to someone who has not joined
+  does (D-47): the invitation's link is made in the same decision.
+  """
+  @spec bind_member(Scope.t(), Person.t()) :: :ok
+  def bind_member(scope, %Person{} = person) do
+    case Authority.bind_member(person) do
+      :held ->
+        :ok
+
+      {:bound, binding} ->
+        _ =
+          Audit.allowed!(scope, "role_binding.bind",
+            subject_id: person.id,
+            details: %{
+              "binding_id" => binding.id,
+              "role" => Authority.member_role(),
+              "invitation" => true
+            }
+          )
+
+        :ok
     end
   end
 

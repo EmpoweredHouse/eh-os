@@ -567,12 +567,21 @@ defmodule Ehos.RoleBindings do
   Whether `holder` could have bound each of `principal`'s bindings themselves, under the rule
   `bind/4` applies: holding `ehos.role_binding.manage` over its scope and, for a platform role,
   every capability it grants there. Acting as `principal` then
-  gives `holder` nothing they could not give themselves (D-47). A binding whose role is gone grants
+  gives `holder` nothing they could not give themselves (D-47). `ehos.member` is left out, since an
+  invitation binds it anyway (D-131). A binding whose role is gone grants
   nothing and asks nothing.
   """
   @spec covers?(Authority.principal() | nil, Authority.principal()) :: boolean()
   def covers?(holder, %{id: principal_id}) do
-    bindings = Repo.all(from b in RoleBinding, where: b.principal_id == ^principal_id)
+    # D-131: `ehos.member` is what an invitation binds anyway, so handing its link over gives the
+    # inviter nothing for it.
+    member = Authority.member_role()
+
+    bindings =
+      Repo.all(
+        from b in RoleBinding, where: b.principal_id == ^principal_id and b.role != ^member
+      )
+
     in_force = in_force_for(bindings)
 
     Enum.all?(bindings, fn binding ->

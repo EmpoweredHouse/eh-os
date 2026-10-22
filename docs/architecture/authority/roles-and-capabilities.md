@@ -72,6 +72,9 @@ every role bound to it there, worked out when a credential is issued, never chos
 resources at all follows from holding one of the platform capabilities that register or deploy an
 application, approve a promotion or run the platform
 ([D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)).
+Who may open the console at all follows from `ehos.console.use`, which `ehos.member` holds alone,
+an invitation binds, and every other EHOS capability implies
+([D-131](../../adr/0131-opening-the-console-is-a-capability-bound-to-everyone-invited-into-the-installation-and-to-no-one-a-process-brought-in-through-an-application.md)).
 
 ## Who may bind
 

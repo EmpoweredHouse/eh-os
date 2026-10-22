@@ -161,7 +161,7 @@ concepts:
     title: Dependencies, versions and collisions
     badge: built
     interim: true
-    records: [D-16, D-20, D-105]
+    records: [D-16, D-20, D-105, D-132]
     stages: [5]
     pulls: [527]
     gaps: [G-10, G-16]
@@ -169,7 +169,7 @@ concepts:
     area: system
     title: The landscape of applications
     badge: building
-    records: [D-123]
+    records: [D-123, D-132]
     plans: [stage-16-the-landscape-of-applications.md]
 
   # Authority
@@ -208,7 +208,7 @@ concepts:
     area: authority
     title: Where a permission stops something
     badge: built
-    records: [D-31, D-39, D-43, D-46, D-49, D-50, D-55, D-94, D-99, D-102, D-104, D-112]
+    records: [D-31, D-39, D-43, D-46, D-49, D-50, D-55, D-94, D-99, D-102, D-104, D-112, D-131]
     stages: [4, 5, 15]
     gaps: [G-1, G-20, G-21, G-23]
 
@@ -257,7 +257,7 @@ concepts:
     title: Promotion to production
     badge: built
     interim: true
-    records: [D-105, D-108, D-119, D-128, D-129]
+    records: [D-105, D-108, D-119, D-128, D-129, D-132]
     stages: [8]
     pulls: [517, 520, 527]
     gaps: [G-16, G-17]

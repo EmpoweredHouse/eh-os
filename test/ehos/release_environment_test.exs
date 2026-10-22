@@ -22,7 +22,7 @@ defmodule Ehos.ReleaseEnvironmentTest do
     assert Environments.get_environment_by_name("production").type == :production
   end
 
-  @tag evidence: "D-132"
+  @tag evidence: "D-133"
   test "an ephemeral environment it makes expires, after the hours it is given" do
     output = capture_io(fn -> Release.print_environment("uat", "ephemeral", 48) end)
 

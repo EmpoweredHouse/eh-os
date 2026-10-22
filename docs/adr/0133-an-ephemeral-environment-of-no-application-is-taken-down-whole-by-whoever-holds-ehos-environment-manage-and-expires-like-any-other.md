@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-132 · An ephemeral environment of no application is taken down whole by whoever holds `ehos.environment.manage`, and expires like any other
+# D-133 · An ephemeral environment of no application is taken down whole by whoever holds `ehos.environment.manage`, and expires like any other
 
 Amends [D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md),
 whose expiry and teardown reach only an ephemeral environment that belongs to an application, and

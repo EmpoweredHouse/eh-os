@@ -343,10 +343,12 @@ defmodule Ehos.AuditTest do
       invite = latest("person.invite")
       assert {invite.via, invite.actor_id, invite.subject_id} == {:release, nil, person.id}
 
-      bind = latest("role_binding.bind")
-
-      assert {bind.via, bind.subject_id, bind.details["role"]} ==
-               {:release, person.id, "ehos.administrator"}
+      # D-131: the first administrator, and the member every invitation makes.
+      assert [{:release, person.id, "ehos.administrator"}, {:release, person.id, "ehos.member"}] ==
+               for(
+                 bind <- events("role_binding.bind"),
+                 do: {bind.via, bind.subject_id, bind.details["role"]}
+               )
     end
   end
 

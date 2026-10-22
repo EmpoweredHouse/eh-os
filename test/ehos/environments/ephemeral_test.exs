@@ -371,7 +371,7 @@ defmodule Ehos.Environments.EphemeralTest do
                Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})
     end
 
-    @tag evidence: "D-132"
+    @tag evidence: "D-133"
     test "by the release command, expires within the longest life, and production never does" do
       assert {:error, :expiry_too_long} =
                Environments.create(Scope.release(), %{
@@ -528,7 +528,7 @@ defmodule Ehos.Environments.EphemeralTest do
       assert {:error, :not_ephemeral} = Environments.extend(c.admin, production, 3600)
     end
 
-    @tag evidence: "D-132"
+    @tag evidence: "D-133"
     test "of no application, by whoever holds ehos.environment.manage, giving one that had none an expiry",
          c do
       {:ok, uat} = Environments.create(Scope.release(), %{name: "uat", type: "ephemeral"})

@@ -25,7 +25,9 @@ defmodule Ehos.CredentialsTest do
     {:ok, _} = Applications.activate(admin, version, staging)
     {:ok, _} = Applications.activate(admin, version, production)
 
+    # D-131: the console's Credentials page is for someone let in, as an invitation lets them in.
     grace = person_fixture()
+    {:bound, _} = Ehos.Authority.bind_member(grace)
     bind_role(grace, @accountant, {:application, version.application_id, staging.id})
 
     %{
@@ -123,6 +125,7 @@ defmodule Ehos.CredentialsTest do
     @tag evidence: "FM-16"
     test "is refused and recorded where no role is bound to the caller", c do
       linus = person_fixture()
+      {:bound, _} = Ehos.Authority.bind_member(linus)
 
       assert {:error, :no_capability} =
                Credentials.issue(Scope.for_person(linus), {:application, c.app, c.staging.id})
@@ -198,7 +201,7 @@ defmodule Ehos.CredentialsTest do
 
   describe "issuing for EHOS's API" do
     test "proves who is calling and carries no capability", c do
-      assert {:ok, issued} = Credentials.issue(Scope.for_person(c.grace), :ehos)
+      assert {:ok, issued} = ehos_credential(c.grace)
       {_header, claims} = claims(issued.token)
 
       assert claims["aud"] == "ehos"
@@ -226,7 +229,7 @@ defmodule Ehos.CredentialsTest do
 
   describe "verifying a credential presented to EHOS" do
     test "accepts one it issued for that audience", c do
-      {:ok, issued} = Credentials.issue(Scope.for_person(c.grace), :ehos)
+      {:ok, issued} = ehos_credential(c.grace)
 
       assert {:ok, %{"sub" => sub}} = Credentials.verify(issued.token, "ehos")
       assert sub == c.grace.id

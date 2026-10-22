@@ -19,7 +19,7 @@
 #   record's event for it, and how many deployments the environment has.
 # - `"states"`, with `ids`: each deployment's state and failure, by id.
 # - `"remove"`, with `environment`: removes it as the release command does, taking it down whole
-#   (D-132), when it is there. Prints whether it was.
+#   (D-133), when it is there. Prints whether it was.
 
 alias Ehos.Accounts.Scope
 alias Ehos.Audit.Event

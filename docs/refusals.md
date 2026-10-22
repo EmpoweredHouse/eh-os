@@ -59,6 +59,7 @@ API's answers for the same reasons take them over. What follows has only a code 
 | `unknown_principal` | Not accepted | This installation does not know who your credential names. Sign in again. |
 | `workload` | Refused | An application's credential may only read the people. |
 | `deployment_identity` | Refused | A pipeline's credential may only make, deploy to and remove its application's ephemeral environments. |
+| `no_console` | Refused | Your account opens its applications, not EHOS itself. Ask someone who manages bindings to bind you ehos.member. |
 | `presented` | Refused | A credential an application exchanged for you may only grant a role its rule lets yours give, through that application. |
 | `revoked` | Not accepted | This pipeline's credential no longer holds: its trust was removed, or the person it acts for was disabled, unlinked from the GitHub account, or lost `ehos.application.deploy`. |
 | `no_capability` | Refused | None of your roles grants anything in that application and environment, so no credential was issued. Ask for a role binding there. |

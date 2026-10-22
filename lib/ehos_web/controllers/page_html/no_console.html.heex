@@ -1,0 +1,31 @@
+<%!-- D-131: someone who may not open the console, in #830's bare style: no console around it, their
+applications and their account, in no console's words. --%>
+<Layouts.app flash={@flash} log_in={false}>
+  <section id="no-console" class="mx-auto flex max-w-md flex-col gap-4">
+    <.header>
+      Your applications
+      <:subtitle>
+        Signed in as {@current_scope.person.email}. This account opens the applications below; it
+        has no access to EHOS itself.
+      </:subtitle>
+    </.header>
+
+    <ul :if={@applications != []} id="applications" class="flex flex-col gap-2">
+      <li :for={application <- @applications}>
+        <a href={application.address} class="underline">{application.name}</a>
+      </li>
+    </ul>
+    <p :if={@applications == []} id="no-applications" class="text-fg-secondary">
+      There is no application you can open yet. Ask whoever gave you access to one.
+    </p>
+
+    <p class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+      <.link id="account-settings" navigate={~p"/people/settings"} class="underline">
+        Your account's settings
+      </.link>
+      <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
+        Log out
+      </.link>
+    </p>
+  </section>
+</Layouts.app>

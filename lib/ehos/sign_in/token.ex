@@ -466,16 +466,23 @@ defmodule Ehos.SignIn.Token do
       # Read again under the lock: a person disabled meanwhile is refused.
       person = Repo.get!(Person, person.id)
 
-      case session_ended(grant.claims["sid"]) || person.disabled_at ||
-             terminal_signed_out(client, grant, person) ||
+      case exchange_stopped(client, grant, person) ||
              Enum.find(audiences, &Credentials.capable?(person, &1)) do
         :ended -> {:error, :session_ended}
         :terminal_signed_out -> {:error, :terminal_signed_out}
+        :without_console -> {:error, :without_console}
         %DateTime{} -> {:error, {:disabled, List.first(audiences)}}
         nil -> {:error, {:no_role, List.first(audiences)}}
         audience -> {:ok, issue_tokens(client, code, grant, person, audience)}
       end
     end)
+  end
+
+  # What stops an exchange whatever its audiences, in the order it is answered.
+  defp exchange_stopped(client, grant, person) do
+    session_ended(grant.claims["sid"]) || person.disabled_at ||
+      terminal_signed_out(client, grant, person) ||
+      (without_console?(client, person) && :without_console)
   end
 
   defp issue_tokens(client, code, grant, person, audience) do
@@ -511,6 +518,9 @@ defmodule Ehos.SignIn.Token do
 
   defp exchanged({:error, :terminal_signed_out}, _client, _person, _resource),
     do: invalid_grant("the person's terminals were signed out after this sign-in; sign in again")
+
+  defp exchanged({:error, :without_console}, client, person, resource),
+    do: refuse_without_console(person, client, resource)
 
   defp exchanged({:error, {:disabled, audience}}, client, person, _resource) do
     :ok = Credentials.record_refusal_for_client(person, audience, client.client_id, :forbidden)
@@ -606,6 +616,9 @@ defmodule Ehos.SignIn.Token do
         person.disabled_at ->
           {:error, :disabled}
 
+        without_console?(client, person) ->
+          {:error, :without_console}
+
         # Committed whatever rotation answers: a revocation it made is kept.
         Credentials.capable?(person, audience) ->
           {:ok, rotated(client, presented, record, person, audience)}
@@ -620,6 +633,9 @@ defmodule Ehos.SignIn.Token do
 
   defp renewal({:ok, {:error, reason}}, _client, _person, _audience, _resource),
     do: invalid_grant(reason)
+
+  defp renewal({:error, :without_console}, client, person, _audience, resource),
+    do: refuse_without_console(person, client, resource)
 
   defp renewal({:error, :disabled}, client, person, audience, _resource) do
     :ok = Credentials.record_refusal_for_client(person, audience, client.client_id, :forbidden)
@@ -715,6 +731,24 @@ defmodule Ehos.SignIn.Token do
       true ->
         refuse_target(person, client, resource)
     end
+  end
+
+  # D-131: the terminal reaches EHOS's API and applications as the console's Credentials page does,
+  # so it is exchanged and renewed only for someone who may open the console, decided under the
+  # bindings' lock: whoever's `ehos.member` was removed since is refused, whatever they name.
+  defp without_console?(%Client{kind: :terminal}, person), do: not Authority.console?(person)
+  defp without_console?(_client, _person), do: false
+
+  # Recorded as the console records it, and answered as a refusal of what was named.
+  defp refuse_without_console(person, client, resource) do
+    _ =
+      Audit.refused(Scope.api(person), "credential.issue", :missing_capability,
+        capability: "ehos.console.use",
+        subject_id: person.id,
+        details: %{"client_id" => client.client_id}
+      )
+
+    refused(resource, "this account may not use EHOS's console or terminal")
   end
 
   # P-4 (#376): an application × environment the person holds no role in is refused as the console

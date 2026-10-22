@@ -23,7 +23,7 @@ defmodule Ehos.AuthorityTest do
     test "every capability is named under ehos. and says the stage whose action it allows" do
       for capability <- Authority.catalogue() do
         assert capability.name =~ ~r/^ehos\.[a-z_]+\.[a-z_]+$/
-        assert capability.stage in 4..15
+        assert capability.stage in 4..16
         assert capability.description != ""
       end
     end
@@ -34,9 +34,10 @@ defmodule Ehos.AuthorityTest do
 
       # Each of these is about people, bindings, the record, the logs or an application's secrets,
       # not the platform's infrastructure (D-103 for the secrets).
+      # D-131: opening the console is not running the platform.
       does_not =
         ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read
-           ehos.telemetry.read ehos.platform_telemetry.read ehos.secret.manage)
+           ehos.telemetry.read ehos.platform_telemetry.read ehos.secret.manage ehos.console.use)
 
       assert Enum.sort(opens ++ does_not) == Enum.sort(Enum.map(Authority.catalogue(), & &1.name))
     end
@@ -54,7 +55,8 @@ defmodule Ehos.AuthorityTest do
 
     @tag evidence: "D-80"
     test "the people reader holds only ehos.people.read, and managing people implies reading them" do
-      assert Authority.roles()["ehos.people_reader"] == ["ehos.people.read"]
+      assert Enum.sort(Authority.roles()["ehos.people_reader"]) ==
+               ["ehos.console.use", "ehos.people.read"]
 
       for {role, capabilities} <- Authority.roles(), "ehos.people.manage" in capabilities do
         manager = Ehos.AccountsFixtures.person_fixture()
@@ -78,6 +80,7 @@ defmodule Ehos.AuthorityTest do
                "ehos.application.deploy",
                "ehos.application.register",
                "ehos.audit.read",
+               "ehos.console.use",
                "ehos.role_binding.manage",
                "ehos.secret.manage",
                "ehos.telemetry.read"
@@ -86,16 +89,25 @@ defmodule Ehos.AuthorityTest do
       assert Enum.sort(roles["ehos.platform_operator"]) == [
                "ehos.application.deploy",
                "ehos.audit.read",
+               "ehos.console.use",
                "ehos.environment.manage",
                "ehos.platform_telemetry.read",
                "ehos.resource.manage"
              ]
 
       # D-102: an application's logs are read through a role bound for that alone.
-      assert roles["ehos.log_reader"] == ["ehos.telemetry.read"]
+      assert Enum.sort(roles["ehos.log_reader"]) == ["ehos.console.use", "ehos.telemetry.read"]
 
       # D-119: registering an application's authority without administering it.
-      assert roles["ehos.registrar"] == ["ehos.application.register"]
+      assert Enum.sort(roles["ehos.registrar"]) ==
+               ["ehos.application.register", "ehos.console.use"]
+
+      # D-131: an invitation's role opens the console and nothing more, and every other capability
+      # implies opening it.
+      assert roles["ehos.member"] == ["ehos.console.use"]
+
+      for {role, capabilities} <- roles,
+          do: assert("ehos.console.use" in capabilities, role)
 
       # D-103: setting an application's secrets is apart from deploying it and running the platform.
       for role <- ~w(ehos.platform_operator ehos.log_reader ehos.people_reader ehos.registrar),

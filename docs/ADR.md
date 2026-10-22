@@ -698,6 +698,12 @@ and is genuinely hard without a registry. The split is confirmed as binding from
 rather than a later packaging exercise, because a registry written without it cannot be divided
 afterwards without a rewrite.
 
+*Amended, 21 October 2026, by [D-132](adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md):* refusing a promotion that would stop publishing
+a name another application in that environment subscribes to, and saying on that promotion which
+names and readers it breaks, is in Community. A specification diff field by field ([C-3](#c-3)),
+impact analysis before a change is promoted, and a view across applications of what changes would
+break stay in Enterprise; "conflict classes" in the table above means those.
+
 Three things the line implies:
 
 - **The plumbing is free; the assurance is paid.** The naive split puts anything involving two

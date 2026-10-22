@@ -267,7 +267,7 @@ defmodule EhosWeb.EnvironmentLive do
     """
   end
 
-  # D-132: an environment of no application may hold applications its remover never deployed.
+  # D-133: an environment of no application may hold applications its remover never deployed.
   defp whose(%{type: :ephemeral, application_id: nil}),
     do:
       ": every application's deployment here is withdrawn and its data dropped, whoever deployed it"

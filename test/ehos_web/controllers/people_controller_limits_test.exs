@@ -8,8 +8,6 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.Scope
-  alias Ehos.Credentials
 
   @moduletag evidence: "D-80"
 
@@ -20,7 +18,7 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")

@@ -11,6 +11,8 @@ defmodule EhosWeb.DiscoveryControllerTest do
   @moduletag evidence: "D-91"
 
   defp as(conn, scope) do
+    # D-131: EHOS's API is for someone let in, as an invitation lets them in.
+    Ehos.Authority.bind_member(scope.person)
     {:ok, %{token: token}} = Credentials.issue(scope, :ehos)
     put_req_header(conn, "authorization", "Bearer #{token}")
   end

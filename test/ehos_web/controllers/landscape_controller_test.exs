@@ -16,7 +16,6 @@ defmodule EhosWeb.LandscapeControllerTest do
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Environments.{Environment, Templates}
@@ -53,7 +52,7 @@ defmodule EhosWeb.LandscapeControllerTest do
   end
 
   defp landscape(conn, person, name) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")

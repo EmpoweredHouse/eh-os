@@ -9,9 +9,7 @@ defmodule EhosWeb.InstallationControllerTest do
   import Ehos.InstallationCluster
   import Mox
 
-  alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Repo
 
   @moduletag evidence: "D-90"
@@ -26,7 +24,7 @@ defmodule EhosWeb.InstallationControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
     put_req_header(conn, "authorization", "Bearer #{token}")
   end
 

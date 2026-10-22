@@ -10,7 +10,20 @@ defmodule EhosWeb.PersonLive.Settings do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+    <%!-- D-131: someone who may not open the console gets their settings bare, with a way back to
+    their applications and out, as on their home page. --%>
+    <Layouts.app
+      flash={@flash}
+      current_scope={if(@console?, do: @current_scope)}
+      navigation={@navigation}
+      log_in={@console?}
+    >
+      <p :if={!@console?} class="flex gap-5 text-sm">
+        <.link id="your-applications" navigate={~p"/"} class="underline">Your applications</.link>
+        <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
+          Log out
+        </.link>
+      </p>
       <div class="text-center">
         <.header>
           Account Settings
@@ -139,6 +152,7 @@ defmodule EhosWeb.PersonLive.Settings do
 
   def mount(_params, _session, socket) do
     person = socket.assigns.current_scope.person
+    socket = assign(socket, :console?, Ehos.Authority.console?(person))
     email_changeset = Accounts.change_person_email(person, %{}, validate_unique: false)
     password_changeset = Accounts.change_person_password(person, %{}, hash_password: false)
 

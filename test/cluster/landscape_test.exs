@@ -26,7 +26,7 @@ defmodule Ehos.Cluster.LandscapeTest do
   # since 3 to 5 change what the environment holds; each test then asserts what it names. New
   # people and a new environment, `landscape-<run>`, every run; the applications `orders` and
   # `dispatch` are kept and registered again. The environment is removed when the run is done,
-  # which takes it down whole (D-132), so its copies stop holding the `trial` database's
+  # which takes it down whole (D-133), so its copies stop holding the `trial` database's
   # connections; one a dead run left expires.
   #
   # What it needs, as test/cluster/ehosctl_test.exs does (Ehos.Ehosctl): EHOSCTL_RELEASE_TOKEN or

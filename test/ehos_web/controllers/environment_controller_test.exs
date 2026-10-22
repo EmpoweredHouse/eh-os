@@ -9,9 +9,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
   import Ehos.ResourcesFixtures
   import Mox
 
-  alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.Credentials
   alias Ehos.Environments.ClusterMock
   alias Ehos.Repo
   alias Ehos.Resources.Binding
@@ -27,7 +25,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
   end
 
   defp as(conn, person) do
-    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    {:ok, %{token: token}} = ehos_credential(person)
 
     conn
     |> put_req_header("authorization", "Bearer #{token}")
@@ -166,7 +164,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
                "environment.create" |> refused() |> Enum.map(& &1.reason) |> Enum.sort()
     end
 
-    # D-132: an ephemeral one is taken down whole, so only one of another type is refused for this.
+    # D-133: an ephemeral one is taken down whole, so only one of another type is refused for this.
     test "refuses removing an environment something still names", c do
       env = environment_fixture(%{type: "production"})
       default_binding_fixture(env, resource_fixture(serves: :production))
