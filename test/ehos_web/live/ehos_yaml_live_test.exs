@@ -225,6 +225,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
     shown = conn |> open() |> paste(file <> hosts) |> text("#check-egress")
     assert shown =~ "registry.example.org:443, test.registry.example.org:8443"
     assert shown =~ "ehos.application.register"
+    assert shown =~ "still refused"
   end
 
   test "an uploaded file is checked as a pasted one is", %{conn: conn} do
