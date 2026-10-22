@@ -52,6 +52,14 @@ defmodule Ehos.DeploymentDecisionsTest do
 
   defp v2, do: @v2 |> File.read!() |> Jason.decode!()
 
+  # v2 with a role that grows, which puts another authority in force (D-52).
+  defp grown, do: update_in(v2(), ["offers", "roles"], &Enum.map(&1, fn role -> grown(role) end))
+
+  defp grown(%{"name" => "ledger.clerk"} = role),
+    do: %{role | "capabilities" => role["capabilities"] ++ ["ledger.flag_entry"]}
+
+  defp grown(role), do: role
+
   defp deploy(scope, environment, document, image \\ @image),
     do: Deployments.deploy(scope, environment, image, Jason.encode!(document))
 
@@ -288,19 +296,31 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     test "for a deployer who may not register, when the manifest puts another authority in force",
          c do
-      grown =
-        update_in(v2(), ["offers", "roles"], fn roles ->
-          for role <- roles do
-            if role["name"] == "ledger.clerk",
-              do: %{role | "capabilities" => role["capabilities"] ++ ["ledger.flag_entry"]},
-              else: role
-          end
-        end)
-
-      assert deploy(c.operator, c.target, grown) == {:error, :forbidden}
+      assert deploy(c.operator, c.target, grown()) == {:error, :forbidden}
 
       assert [event] = events(:refused)
       assert event.details["needs"] == "ehos.application.register"
+      assert deployments() == []
+    end
+
+    # #780: `approver:` is a promotion's; from a caller of deploy/5 it changed whose right to
+    # register was asked. No option deploy/5 does not document is taken, and the refusal names the
+    # option, never its value, which may be a credential's.
+    @tag evidence: "#780"
+    test "for a caller naming an approver, or any option deploy/5 does not take", c do
+      for {key, value} <- [approver: c.admin, carried_from: nil, inforce: "secret-value"] do
+        error =
+          assert_raise ArgumentError, fn ->
+            Deployments.deploy(c.operator, c.target, @image, Jason.encode!(v2()), [
+              {:credential_jti, "secret-jti"},
+              {key, value}
+            ])
+          end
+
+        assert error.message == "deploy/5 takes no [#{inspect(key)}]"
+      end
+
+      assert events(:refused) == []
       assert deployments() == []
     end
 
