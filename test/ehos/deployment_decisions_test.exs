@@ -730,7 +730,12 @@ defmodule Ehos.DeploymentDecisionsTest do
       {:ok, fewer, :created} =
         Applications.submit_manifest(
           c.admin,
-          Jason.encode!(reaching([%{"host" => "registry.example.org"}]))
+          Jason.encode!(
+            reaching([
+              %{"host" => "registry.example.org"},
+              %{"host" => "registry.example.org", "port" => 80}
+            ])
+          )
         )
 
       {:ok, review} = Applications.review(c.admin, application(c), fewer.id, c.target.id)
@@ -741,7 +746,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert refused.reason == "hosts_not_deployed"
 
       # The record names the hosts on each side.
-      assert refused.details["egress"] == ["registry.example.org:443"]
+      assert refused.details["egress"] == ["registry.example.org:80", "registry.example.org:443"]
 
       assert refused.details["deployed"] == [
                "registry.example.org:443",

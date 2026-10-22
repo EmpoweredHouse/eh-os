@@ -290,16 +290,25 @@ defmodule Ehos.Applications do
   # reaching what the version in force no longer names, and a secret rotation, decided from that
   # deployment's spec, would keep them: it is deployed instead. With nothing deployed there,
   # nothing reaches a host. Nil when it keeps them; otherwise the hosts on each side, for the
-  # refusal's record.
+  # refusal's record, in the order the deployment's are given: by host, then by port.
   defp hosts_changed(version, environment) do
-    with deployed when deployed != nil <-
-           Ehos.Deployments.hosts_in_force(version.application_id, environment.id),
-         named = egress_of(ManifestVersion.authority(version)),
-         false <- MapSet.new(named) == MapSet.new(deployed) do
-      %{"egress" => Enum.sort(named), "deployed" => deployed}
-    else
-      _kept -> nil
+    case Ehos.Deployments.hosts_in_force(version.application_id, environment.id) do
+      nil ->
+        nil
+
+      deployed ->
+        named =
+          version |> ManifestVersion.authority() |> egress_of() |> Enum.sort_by(&host_order/1)
+
+        if MapSet.new(named) == MapSet.new(deployed),
+          do: nil,
+          else: %{"egress" => named, "deployed" => deployed}
     end
+  end
+
+  defp host_order(host_port) do
+    [host, port] = String.split(host_port, ":", parts: 2)
+    {host, String.to_integer(port)}
   end
 
   # D-32: what an activation changes is recorded with it, a role's growth included, and what a
