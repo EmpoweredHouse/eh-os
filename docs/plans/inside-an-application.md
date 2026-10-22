@@ -16,11 +16,11 @@ holds the whole of what the plan is for and closes with its last step.
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#878](https://github.com/EmpoweredHouse/eh-os/issues/878); D-134 in [#880](https://github.com/EmpoweredHouse/eh-os/pull/880) |
 | 1 · The package opens a domain from the landscape and writes every document at once | ☐ | |
-| 2 · A deployment carries its contracts' and process modules' documents | ☐ | |
+| 2 · A deployment carries its contracts' and process modules' documents | ◐ | [#884](https://github.com/EmpoweredHouse/eh-os/issues/884) |
 | 3 · The template's pipeline writes and sends every document | ☐ | |
 | 4 · The console and `ehosctl` go down into a deployment's domain | ☐ | |
 
-**Current:** the decision is accepted; no step has started.
+**Current:** steps 1 and 2 are under way, step 1 in eh-os-contract.
 
 **Next:** steps 1 and 2, which do not depend on each other. Step 3 waits for step 2, step 4 for
 steps 1 and 2.
