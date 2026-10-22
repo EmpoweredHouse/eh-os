@@ -29,7 +29,8 @@ landscape has a box for every domain whose document an `active` deployment carri
 only for a domain that publishes or subscribes. A domain with nothing on the wire is an empty box
 saying how many contracts it has, so an application that is not yet joined to another is drawn, and
 the console opens its domain from it (D-134). Such domains are no longer named beside the picture;
-the API's `quiet_domains` stays, always empty, for `ehosctl` 0.23.0 and earlier, which require it.
+the API's `quiet_domains` stays, always empty, since `ehosctl` 0.23.0 and earlier refuse an answer
+without it; they no longer name such an application, and the next `ehosctl` lists it as drawn.
 
 ## Context and problem statement
 

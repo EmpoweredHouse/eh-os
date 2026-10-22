@@ -11,8 +11,8 @@
 A company's applications form one system only where one publishes a fact another subscribes to,
 and nobody sees that system whole from inside any one of them. The **landscape** is the picture of
 it for one environment: a box for each domain there, holding its contracts that publish or
-subscribe, and between the boxes, each name a fact is published under, with an arrow from every contract that publishes it
-and to every contract that subscribes to it.
+subscribe, and between the boxes, each name a fact is published under, with an arrow from every
+contract that publishes it and to every contract that subscribes to it.
 
 EHOS takes each domain's graph document with the application's deployment, joins them when
 someone reads the landscape, and keeps nothing joined
