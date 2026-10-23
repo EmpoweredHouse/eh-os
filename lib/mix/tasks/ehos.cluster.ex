@@ -8,7 +8,8 @@ defmodule Mix.Tasks.Ehos.Cluster do
       $ mix ehos.cluster up --from-release newest   # the same, installing that EHOS release first
       $ mix ehos.cluster deploy   # build the image and install or upgrade EHOS with it
       $ mix ehos.cluster status   # EHOS's pods
-      $ mix ehos.cluster down     # delete the cluster and its registry
+      $ mix ehos.cluster down     # delete the cluster and its registry, once you confirm
+      $ mix ehos.cluster down --yes   # the same, without asking, as CI does
       $ mix ehos.cluster ledger   # build and deploy the closing test's application beside EHOS
 
   When `up` or `deploy` finishes, EHOS answers on https://ehos.localhost, with a certificate
@@ -23,6 +24,10 @@ defmodule Mix.Tasks.Ehos.Cluster do
   else the token the build takes, which must read EmpoweredHouse/eh-os; it is pulled with
   `GHCR_USERNAME` and `GHCR_TOKEN`, a classic token with `read:packages` alone, since it becomes the
   pull credential every environment is given. In CI, all are the job's own token.
+
+  `down` says what would be lost, EHOS's data and every application deployed there with its data,
+  and deletes only when you answer `y`. `--yes` deletes without asking; without it, and with nothing
+  to answer from, as in CI, the cluster is kept and the task fails.
   """
 
   use Mix.Task
@@ -41,23 +46,9 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
   @impl Mix.Task
   def run(args) do
-    {options, args} = OptionParser.parse!(args, strict: [from_release: :string])
+    {options, args} = OptionParser.parse!(args, strict: [from_release: :string, yes: :boolean])
 
-    {module, command} =
-      case {args, options} do
-        {["up"], _options} ->
-          Map.fetch!(@commands, "up")
-
-        {[name], []} when is_map_key(@commands, name) ->
-          Map.fetch!(@commands, name)
-
-        _other ->
-          Mix.raise(
-            "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-              "down | ledger"
-          )
-      end
-
+    {{module, command}, options} = command(args, options)
     progress = fn line -> Mix.shell().info([:cyan, "==> ", :reset, line]) end
 
     case apply(module, command, [[progress: progress] ++ options]) do
@@ -65,4 +56,31 @@ defmodule Mix.Tasks.Ehos.Cluster do
       {:error, message} -> Mix.raise(message)
     end
   end
+
+  # --from-release is up's alone, --yes down's alone. Public for its test.
+  @doc false
+  def command(["up"], options) do
+    if Keyword.has_key?(options, :yes), do: usage()
+    {Map.fetch!(@commands, "up"), options}
+  end
+
+  def command(["down"], yes: true),
+    do: {Map.fetch!(@commands, "down"), [confirm: fn _ -> true end]}
+
+  def command(["down"], options) when options in [[], [yes: false]],
+    do: {Map.fetch!(@commands, "down"), [confirm: &confirm/1]}
+
+  def command([name], []) when is_map_key(@commands, name), do: {Map.fetch!(@commands, name), []}
+  def command(_args, _options), do: usage()
+
+  @spec usage() :: no_return()
+  defp usage do
+    Mix.raise(
+      "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
+        "down [--yes] | ledger"
+    )
+  end
+
+  # Enter, or nothing to read from, keeps the cluster.
+  defp confirm(consequences), do: Mix.shell().yes?(consequences <> " Delete it?", default: :no)
 end

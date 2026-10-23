@@ -5,15 +5,60 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
   alias Mix.Tasks.Ehos.Cluster
 
   test "names the commands it accepts when given none, several or an unknown one" do
-    # --from-release is up's alone.
-    for args <- [[], ["up", "down"], ["start"], ["deploy", "--from-release", "newest"]] do
+    # --from-release is up's alone, --yes down's alone.
+    for args <- [
+          [],
+          ["up", "down"],
+          ["start"],
+          ["deploy", "--from-release", "newest"],
+          ["down", "--from-release", "newest"],
+          ["up", "--yes"],
+          ["status", "--yes"]
+        ] do
       error = assert_raise Mix.Error, fn -> Cluster.run(args) end
 
       assert error.message ==
                "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-                 "down | ledger"
+                 "down [--yes] | ledger"
     end
 
     assert_raise OptionParser.ParseError, fn -> Cluster.run(["up", "--from"]) end
+  end
+
+  describe "down" do
+    setup do
+      Mix.shell(Mix.Shell.Process)
+      on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
+    end
+
+    test "asks before deleting, and keeps the cluster unless the answer is yes" do
+      for args <- [[], ["--no-yes"]], answer <- [true, false] do
+        {{Ehos.Dev.Cluster, :down}, [confirm: confirm]} =
+          Cluster.command(["down"], OptionParser.parse!(args, strict: [yes: :boolean]) |> elem(0))
+
+        send(self(), {:mix_shell_input, :yes?, answer})
+        assert confirm.("This deletes the cluster ehos.") == answer
+        assert_received {:mix_shell, :yes?, ["This deletes the cluster ehos. Delete it?"]}
+      end
+    end
+
+    test "keeps the cluster on Enter, or with nothing to read from" do
+      Mix.shell(Mix.Shell.IO)
+      {_command, [confirm: confirm]} = Cluster.command(["down"], [])
+
+      for input <- ["\n", ""] do
+        ExUnit.CaptureIO.capture_io(input, fn ->
+          refute confirm.("This deletes the cluster ehos.")
+        end)
+      end
+    end
+
+    test "deletes without asking with --yes" do
+      assert {{Ehos.Dev.Cluster, :down}, [confirm: confirm]} =
+               Cluster.command(["down"], yes: true)
+
+      assert confirm.("This deletes the cluster ehos.")
+      refute_received {:mix_shell, :yes?, _message}
+    end
   end
 end

@@ -86,7 +86,7 @@ mix ehos.cluster deploy    # after a change: rebuild the image and upgrade the r
 mix ehos.cluster status    # EHOS's pods
 mix test --only cluster    # the cluster tests, against the running cluster
 mix ehos.cluster ledger    # build and deploy the closing test's application on its own
-mix ehos.cluster down      # delete the cluster and everything in it
+mix ehos.cluster down      # delete the cluster and everything in it, once you answer y (--yes: without asking)
 ```
 
 Building the image fetches `ehos_design` from ehos-tools and `eh_os_contract_graph` from
@@ -255,7 +255,7 @@ in a browser.
 CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
 `main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
 It runs `mix ehos.cluster up --from-release newest`, then `mix test --only cluster`, then
-`mix ehos.cluster down`. Before them it fetches `ledger`'s dependencies with a token from the
+`mix ehos.cluster down --yes`. Before them it fetches `ledger`'s dependencies with a token from the
 `ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
 `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. The same App mints a second token that may read
 `ehos-tools` and `eh-os-contract`, for EHOS's own dependencies and its image, as in every job that

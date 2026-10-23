@@ -23,7 +23,7 @@ defmodule Ehos.Dev.Cluster do
       and that certificate for environments, waiting until everything is ready and the console's
       certificate is issued. When `ehos-system` holds the Secret `ehos-pull-credential`, which the
       developer creates, the chart gives it to environments as their pull credential (D-55);
-    * `down/1` deletes the cluster and its registry;
+    * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
     * `status/1` shows EHOS's pods.
 
   Each returns `{:ok, message}` or `{:error, message}`, where the message says what to do next.
@@ -410,15 +410,71 @@ defmodule Ehos.Dev.Cluster do
     require_cluster(cluster, runner)
   end
 
-  @doc "Deletes the cluster and its registry. Same options as `up/1`."
+  @doc """
+  Deletes the cluster and its registry, once `:confirm` (a function given what would be lost)
+  returns `true`; with no cluster it asks nothing and deletes nothing, and when k3d cannot list its
+  clusters, as with Docker stopped, it says why. Without `:confirm`, a cluster is kept. Otherwise
+  the same options as `up/1`.
+  """
   @spec down(keyword()) :: result()
   def down(opts \\ []) do
     {cluster, runner, progress} = setup(opts)
+    confirm = Keyword.get(opts, :confirm, fn _consequences -> false end)
+
+    case presence(cluster, runner) do
+      :absent ->
+        {:ok, "There is no cluster #{cluster.name}; nothing is deleted"}
+
+      :present ->
+        if confirm.(consequences(cluster)),
+          do: delete(cluster, runner, progress),
+          else:
+            {:error,
+             "The cluster #{cluster.name} is kept. Run `mix ehos.cluster down --yes` to delete " <>
+               "it without being asked"}
+
+      {:error, _message} = error ->
+        error
+    end
+  end
+
+  defp delete(cluster, runner, progress) do
     progress.("Deleting the cluster #{cluster.name}")
 
     with :ok <- run(runner, "k3d", ["cluster", "delete", "--config", @config_file]) do
       {:ok, "The cluster #{cluster.name} and its registry are deleted"}
     end
+  end
+
+  # Whether k3d lists the cluster. Only a list k3d gave says it is not there: with Docker stopped,
+  # `k3d cluster get` also says it found no nodes, while `list` fails.
+  defp presence(cluster, runner) do
+    with {:ok, clusters} <- list(runner) do
+      if Enum.any?(clusters, &match?(%{"name" => name} when name == cluster.name, &1)),
+        do: :present,
+        else: :absent
+    end
+  end
+
+  defp list(runner) do
+    case runner.run("k3d", ["cluster", "list", "--output", "json"]) do
+      {output, 0} -> clusters(output)
+      result -> failure("k3d", result)
+    end
+  end
+
+  defp clusters(output) do
+    case Jason.decode(json(output)) do
+      {:ok, clusters} when is_list(clusters) -> {:ok, clusters}
+      _other -> {:error, "k3d listed its clusters in a form this does not read:\n#{output}"}
+    end
+  end
+
+  defp consequences(cluster) do
+    "This deletes the cluster #{cluster.name} and its registry #{cluster.registry}, and with " <>
+      "them EHOS's database, every application deployed there with its data, and every image " <>
+      "pushed to the registry. They cannot be brought back; `mix ehos.cluster up` starts " <>
+      "again from nothing. Nothing outside this machine is touched."
   end
 
   @doc "Shows EHOS's pods, or says that there is no cluster. Same options as `up/1`."
@@ -757,16 +813,9 @@ defmodule Ehos.Dev.Cluster do
   end
 
   # k3d's own description of the cluster: its load balancer's port mappings name the host's ports.
-  # The runner merges stderr into the output, so the JSON starts at the first line that opens it.
   # Anything else is an error, not a cluster that publishes nothing.
   defp published_ports(output) do
-    json =
-      output
-      |> String.split("\n")
-      |> Enum.drop_while(&(not String.starts_with?(&1, "[")))
-      |> Enum.join("\n")
-
-    with {:ok, [_ | _] = clusters} <- Jason.decode(json),
+    with {:ok, [_ | _] = clusters} <- Jason.decode(json(output)),
          [_ | _] = balancers <-
            for(
              %{"nodes" => nodes} <- clusters,
@@ -784,6 +833,14 @@ defmodule Ehos.Dev.Cluster do
     else
       _unreadable -> :error
     end
+  end
+
+  # The runner merges stderr into the output, so k3d's JSON starts at the first line that opens it.
+  defp json(output) do
+    output
+    |> String.split("\n")
+    |> Enum.drop_while(&(not String.starts_with?(&1, "[")))
+    |> Enum.join("\n")
   end
 
   defp exists?(cluster, runner),
