@@ -7,6 +7,9 @@ consulted: []
 
 # D-84 · `mix ehos.server up` takes the server's size in the provider's own terms, keeps it, and resizes a server in place
 
+*Amended by [D-138](0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md) (23 October 2026):* an installation needs two CPUs to allocate, so
+Oracle's free tier holds one installation of 2 OCPUs, not two of 1 OCPU each.
+
 ## Context and problem statement
 
 [D-77](0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)
