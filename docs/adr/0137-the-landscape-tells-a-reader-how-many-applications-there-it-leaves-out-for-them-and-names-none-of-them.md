@@ -138,7 +138,8 @@ publisher's name and so names the application. That is its own record, supersedi
 
 ## More information
 
-No issue yet; the discussion was in a working session on the console's landscape. Revisit when
+Decided in a working session on the console's landscape; building it is
+[#942](https://github.com/EmpoweredHouse/eh-os/issues/942). Revisit when
 readers ask for access without being able to say what for, or when a promotion's check
 (D-132) is refused for a subscriber the person promoting could not see in the landscape: both are
 the signs, above, that option 3 is needed.
