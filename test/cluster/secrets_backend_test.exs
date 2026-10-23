@@ -328,7 +328,7 @@ defmodule Ehos.Cluster.SecretsBackendTest do
     """
 
     output =
-      kubectl!([
+      kubectl_stdout!([
         "-n",
         namespace(),
         "exec",

@@ -34,7 +34,7 @@ defmodule Ehos.Cluster.GovernanceDatabaseTest do
 
   test "the governance plane cannot change the audit record, nor the schema" do
     output =
-      kubectl!([
+      kubectl_stdout!([
         "--namespace",
         namespace(),
         "exec",

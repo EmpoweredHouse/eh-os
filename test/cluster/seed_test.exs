@@ -149,7 +149,7 @@ defmodule Ehos.Cluster.SeedTest do
       "SELECT CASE WHEN to_regclass('#{c.schema}.seeded') IS NULL THEN 'none' " <>
         "ELSE (SELECT string_agg(profile, ',') FROM #{c.schema}.seeded) END"
 
-    case kubectl([
+    case kubectl_stdout([
            "-n",
            @data,
            "exec",
@@ -163,8 +163,8 @@ defmodule Ehos.Cluster.SeedTest do
            "-tAc",
            query
          ]) do
-      {output, 0} -> if last_line(output) == "none", do: nil, else: last_line(output)
-      {_output, _status} -> nil
+      {output, _stderr, 0} -> if last_line(output) == "none", do: nil, else: last_line(output)
+      {_output, _stderr, _status} -> nil
     end
   end
 
@@ -207,7 +207,7 @@ defmodule Ehos.Cluster.SeedTest do
       )
 
   defp psql!(query) do
-    kubectl!(
+    kubectl_stdout!(
       ["-n", @data, "exec", "#{@instance}-1", "-c", "postgres", "--"] ++
         ["psql", "-d", "apps", "-tAc", query]
     )

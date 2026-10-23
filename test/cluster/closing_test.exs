@@ -245,7 +245,7 @@ defmodule Ehos.Cluster.ClosingTest do
   # Each row as a JSON object, so NULL stays nil and no column is split on a separator.
   defp rows(query) do
     output =
-      kubectl!([
+      kubectl_stdout!([
         "-n",
         Ledger.namespace(),
         "exec",
@@ -262,8 +262,7 @@ defmodule Ehos.Cluster.ClosingTest do
         "SELECT row_to_json(r) FROM (#{query}) r"
       ])
 
-    # kubectl merges its warnings into the output; a row is a line holding a JSON object.
-    for "{" <> _ = line <- String.split(output, "\n", trim: true), do: Jason.decode!(line)
+    for line <- String.split(output, "\n", trim: true), do: Jason.decode!(line)
   end
 
   # The one ledger pod, once no other is left: one still terminating counts until its containers

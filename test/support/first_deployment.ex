@@ -200,7 +200,7 @@ defmodule Ehos.FirstDeployment do
   @spec shared_rows(String.t()) :: [map()]
   def shared_rows(query) do
     output =
-      kubectl!([
+      kubectl_stdout!([
         "-n",
         "ehos-data",
         "exec",
@@ -217,7 +217,6 @@ defmodule Ehos.FirstDeployment do
         "SELECT row_to_json(r) FROM (#{query}) r"
       ])
 
-    # kubectl merges its warnings into the output; a row is a line holding a JSON object.
-    for "{" <> _ = line <- String.split(output, "\n", trim: true), do: Jason.decode!(line)
+    for line <- String.split(output, "\n", trim: true), do: Jason.decode!(line)
   end
 end

@@ -9,7 +9,7 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
   @moduletag timeout: :timer.minutes(3)
 
   defp in_governance!(args) do
-    kubectl!(
+    kubectl_stdout!(
       ["--namespace", namespace(), "exec", "deploy/ehos-governance", "--container", "governance"] ++
         ["--"] ++ args
     )

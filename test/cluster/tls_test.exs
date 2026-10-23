@@ -245,7 +245,7 @@ defmodule Ehos.Cluster.TlsTest do
       ])
 
     output =
-      kubectl!([
+      kubectl_stdout!([
         "-n",
         namespace(),
         "exec",
@@ -258,8 +258,7 @@ defmodule Ehos.Cluster.TlsTest do
         "IO.puts(Ehos.Credentials.issuer())"
       ])
 
-    # kubectl!/1 merges stderr, where the VM may warn; the value is the last line.
-    assert output |> String.split("\n", trim: true) |> List.last() == "https://ehos.localhost"
+    assert String.trim(output) == "https://ehos.localhost"
   end
 
   defp curl_pod(namespace, name, args) do

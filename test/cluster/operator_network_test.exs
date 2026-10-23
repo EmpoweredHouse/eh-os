@@ -8,13 +8,13 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
 
   # `reached` or `blocked`: a TCP connection tried for three seconds.
   defp connect(host, port) do
-    kubectl!(
+    kubectl_stdout!(
       ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
         [
           "--",
           "bash",
           "-c",
-          "if timeout 3 bash -c '< /dev/tcp/#{host}/#{port}' 2>/dev/null; then echo reached; else echo blocked; fi"
+          "if timeout 3 bash -c '< /dev/tcp/#{host}/#{port}'; then echo reached; else echo blocked; fi"
         ]
     )
     |> last_line()
@@ -78,16 +78,16 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
 
   # A DNS question for the API server's name, sent over UDP: an answer of any kind is a reached
   # address. CoreDNS answers it itself, asking no one upstream. `dd` sends it in one datagram:
-  # `printf` writes it in pieces. A refusal makes `head` say so on stderr, which `kubectl!` merges
-  # into the output in any order, so the script's stderr goes nowhere (#930).
+  # `printf` writes it in pieces. A refusal makes `head` say so on stderr, which is why the answer is
+  # read from stdout alone (#930).
   defp ask_over_udp(host) do
-    kubectl!(
+    kubectl_stdout!(
       ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
         [
           "--",
           "bash",
           "-c",
-          "exec 2>/dev/null; exec 3<>/dev/udp/#{host}/53; " <>
+          "exec 3<>/dev/udp/#{host}/53; " <>
             "printf '\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00" <>
             "\\x0akubernetes\\x07default\\x03svc\\x07cluster\\x05local\\x00\\x00\\x01\\x00\\x01' | " <>
             "dd bs=512 count=1 iflag=fullblock status=none >&3; " <>
