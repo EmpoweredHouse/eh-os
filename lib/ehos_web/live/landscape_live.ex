@@ -4,7 +4,8 @@ defmodule EhosWeb.LandscapeLive do
   whose document an active deployment carried, empty where it publishes and subscribes to nothing
   (#900), and between the boxes each name a fact is published under, drawn
   by eh_os_contract_graph's canvas from `Ehos.Landscape.of_environment/2`; beside it, what the
-  picture leaves out, and each application named leads to its page. A box's domain, and a contract
+  picture leaves out, with how many applications running there the reader may not see (D-137), and
+  each application named leads to its page. A box's domain, and a contract
   in it, opens on the page of the deployment it is drawn from (`EhosWeb.DeploymentGraphLive`,
   D-134).
 
@@ -81,10 +82,26 @@ defmodule EhosWeb.LandscapeLive do
           sent graph documents of version {Enum.join(unread.versions, ", ")}, which this EHOS does
           not read; they are drawn once its pipeline deploys again to an EHOS that reads them.
         </p>
+        <%!-- D-137: how many are left out for this reader, and never which. --%>
+        <p :if={@landscape.hidden_applications > 0} id="landscape-hidden">
+          {hidden(@landscape.hidden_applications)}
+          <.link id="landscape-hidden-roles" navigate={~p"/me"}>My roles</.link>
+          lists the ones you hold.
+        </p>
       </section>
     </Layouts.app>
     """
   end
+
+  defp hidden(1),
+    do:
+      "One application running here is not one you may see, so it is neither drawn nor named. " <>
+        "A role from an administrator would show it;"
+
+  defp hidden(count),
+    do:
+      "#{count} applications running here are not ones you may see, so they are neither drawn " <>
+        "nor named. A role from an administrator would show them;"
 
   # D-134 (#890): a box's domain, or a contract in it, opens on the page of the deployment the box
   # is drawn from.
