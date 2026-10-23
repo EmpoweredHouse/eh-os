@@ -47,6 +47,9 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- plug_crypto 2.2.1, from 2.2.0, for EEF-CVE-2026-105963: a LiveView session token of the wrong
+  type, which any client can send when it joins `/live`, made the error it raised carry the
+  installation's secret key base into the log. 2.2.1 refuses such a token as invalid.
 - **Breaking:** the governance plane's egress proxy checks the name a tunnel's TLS asks for as well
   as the name it was opened to, and refuses a tunnel whose TLS names no host, so GitHub's API behind
   the token host's front end is no longer reachable through it (D-135, #692). The proxy is now Squid
