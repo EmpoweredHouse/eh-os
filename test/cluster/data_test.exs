@@ -4,9 +4,12 @@ defmodule Ehos.Cluster.DataTest do
   # only, over TLS, and only EHOS's environment namespaces admitted on 5432.
   use Ehos.ClusterCase, async: true
 
+  alias Ehos.Operator.Binding
+
   @moduletag :tmp_dir
   @moduletag evidence: "D-54"
-  @moduletag timeout: :timer.minutes(3)
+  # An environment made and reconciled, then two probes, each waited for.
+  @moduletag timeout: :timer.minutes(5)
 
   @data "ehos-data"
   @instance "shared"
@@ -108,13 +111,16 @@ defmodule Ehos.Cluster.DataTest do
       ])
       |> last_line()
 
-    # An environment's namespace as the operator makes it, but with no network rules of its own,
-    # so only ehos-data's apply. Only the operator may label one so.
-    environment = environment_namespace!(dir)
+    # An environment the operator makes, with its deny-by-default, without which no pod runs there
+    # (D-136), and the rule the operator would write for an application bound to the instance,
+    # made here as the operator. "reached" needs both that rule out and ehos-data's rule in. The
+    # other namespace has no rules of its own, and its pod carries the same labels, so only
+    # ehos-data's rules, by namespace, refuse it.
+    {environment, labels} = bound_environment!(dir)
     other = namespace!("cluster-test-data-other", %{}, dir)
 
-    assert probe(environment, target, 5432, dir) =~ "reached"
-    assert probe(other, target, 5432, dir) =~ "blocked"
+    assert probe(environment, target, 5432, dir, labels, as: replicaset_controller()) =~ "reached"
+    assert probe(other, target, 5432, dir, labels) =~ "blocked"
   end
 
   # #523, D-108: trial, where candidates' databases live, reaches no pod of shared, production's.
@@ -215,6 +221,36 @@ defmodule Ehos.Cluster.DataTest do
     {output, status} = kubectl(args)
     assert status != 0, "kubectl #{Enum.join(args, " ")} was allowed"
     assert output =~ "Only EHOS's operator"
+  end
+
+  defp bound_environment!(dir) do
+    name = "cluster-test-data-#{System.unique_integer([:positive])}"
+
+    binding = %Binding{
+      application: "ledger",
+      environment: name,
+      resource: @instance,
+      schema: "ledger"
+    }
+
+    namespace = Binding.namespace(binding)
+
+    kubectl!(["-n", namespace(), "apply", "-f", write!(environment(name), dir)])
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosenvironment", name, "--wait=false"])
+    end)
+
+    await("#{namespace}'s ehos-default-deny was not made", 60, fn ->
+      match?(
+        {_output, 0},
+        kubectl(["-n", namespace, "get", "networkpolicy", "ehos-default-deny"])
+      )
+    end)
+
+    rule = write!(Binding.network_policy(binding), dir)
+    kubectl!(["--as", service_account("operator"), "create", "-f", rule])
+    {namespace, %{Binding.application_label() => binding.application}}
   end
 
   defp environment_namespace!(dir) do

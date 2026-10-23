@@ -144,9 +144,12 @@ with the size it had.
 **A second installation in the same account** takes another `--installation`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
 installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the
-whole tenancy, so two free installations take `--ocpus 1 --memory-gb 6` each; on a Pay As You
-Go account, what is beyond that is billed. Two installations in one account have not been run
-yet (#253).
+whole tenancy, which is one installation: EHOS's own pods request about one CPU, so on a server
+with 1 OCPU an application's grants Job and rollouts can wait for good, and `ehosctl install`
+warns of it (#892,
+[D-138](adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)).
+A second installation is billed beyond the free tier on a Pay As You Go account. Two
+installations in one account have not been run yet (#253).
 
 ## 2 · Open the tunnel
 
@@ -641,7 +644,8 @@ it was making, which the console then shows. If even that is lost, every resourc
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
-| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2` on Oracle |
+| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2 --memory-gb 12` on Oracle, since `up` keeps the memory it was given (D-138) |
+| `install` refuses: Traefik's release *still has cluster-wide rights*, or Traefik's service account *may list the Secrets of every namespace* or *may read the Secrets in ehos-system* | Traefik could read the cluster's Secrets, EHOS's signing keys among them: an upgrade of its release failed, or a binding made outside it grants them ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), ehos-tools#429) | `helm history traefik -n ehos-ingress` says why the upgrade failed. A binding outside the release is not named: it is a ClusterRoleBinding, or a RoleBinding in `ehos-system`, whose subjects are `ehos-ingress`'s `traefik` or a group it is in (`system:serviceaccounts`, `system:serviceaccounts:ehos-ingress`, `system:authenticated`); `kubectl get clusterrolebinding -o wide` and `kubectl -n ehos-system get rolebinding -o wide` list them. Remove that one; the RoleBindings in `ehos-ingress` and `ehos-addresses` are Traefik's own, which it needs |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
 
 ## What it does not do yet

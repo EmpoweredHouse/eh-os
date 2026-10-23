@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-13.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-08](../../ADR.md#d-08), [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-124](../../adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md), [D-126](../../adr/0126-a-server-is-made-only-in-the-cloud-the-operator-names-with-no-default-provider.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-139](../../adr/0139-on-aws-and-gcp-the-provider-refuses-deleting-the-server-until-ehosctl-lifts-it-and-oracle-and-ovhcloud-say-they-cannot.md)
+**Records:** [D-08](../../ADR.md#d-08), [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-124](../../adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md), [D-126](../../adr/0126-a-server-is-made-only-in-the-cloud-the-operator-names-with-no-default-provider.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md), [D-139](../../adr/0139-on-aws-and-gcp-the-provider-refuses-deleting-the-server-until-ehosctl-lifts-it-and-oracle-and-ovhcloud-say-they-cannot.md)
 
 <!-- /generated -->
 
@@ -23,6 +23,9 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    Its size is given in the provider's own terms, kept with the installation, and changed in place;
    a change that would replace the server is refused unless asked for
    ([D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md)).
+   An installation needs two CPUs to allocate, so Oracle's free tier holds one; `ehosctl install`
+   and `upgrade` warn below that rather than refuse
+   ([D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)).
    Its public address is a resource of its own, which a server made again keeps and only the
    server's removal releases, since the console's host and whatever outside the installation
    admits it by address depend on it
