@@ -33,6 +33,15 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** on AWS and GCP, the server's module asks the provider to refuse deleting it from its
+  console, its API or its CLI. On GCP that stops a `tofu destroy` run by hand at the server too,
+  after it has removed the firewall rules, until `ehosctl server down`, or `up --replace` replacing
+  the server, lifts the protection, as `ehosctl` 0.25 does: with an older `ehosctl`, `down` on GCP
+  leaves the server running, unreachable and billed, so move to 0.25 before these modules. On AWS,
+  OpenTofu lifts it as it terminates the server. A server made by an earlier release is protected
+  once `ehosctl server up --version` moves it to these modules. Oracle and OVHcloud have no such
+  protection on an instance, and their modules say so
+  ([ehos-tools#430](https://github.com/EmpoweredHouse/ehos-tools/issues/430)).
 - The colour theme moved from the console's top bar to a new System settings page, which the
   account menu opens beside Account settings (until now Settings); someone signed out still finds
   the theme in the top bar.

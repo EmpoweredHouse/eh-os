@@ -118,6 +118,11 @@ resource "oci_core_subnet" "this" {
   freeform_tags     = local.tags
 }
 
+# Oracle has no deletion protection on an instance (ehos-tools#430): the console, the CLI or a
+# `tofu destroy` run by hand removes the server, its boot volume with it, without asking. Only an
+# IAM policy that denies INSTANCE_DELETE to whoever should not remove it guards it, which the
+# tenancy's administrators keep, not this module. `lifecycle { prevent_destroy }` would stop
+# OpenTofu alone, `ehosctl server down` included.
 resource "oci_core_instance" "server" {
   compartment_id      = var.tenancy_ocid
   availability_domain = data.oci_identity_availability_domains.all.availability_domains[var.availability_domain].name

@@ -456,10 +456,25 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
-  every database on it, after asking. It releases the server's address, which the provider
+  every database on it. It releases the server's address, which the provider
   may give to someone else: take it out of whatever admits it first, such as a mail relay's rule or a
   service an application calls ([Deploy an application](#6--deploy-an-application)).
-  There are no backups yet (#249): this cannot be undone.
+  There are no backups yet (#249): this cannot be undone. `down` says all this, with the
+  installation's provider, region and console, and removes nothing until you type the
+  installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
+  `--installation` on the command line, so a script names the server it removes.
+- **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its console,
+  its API or its CLI, to anyone who has not lifted it first; whoever may change the instance may
+  lift it, so it guards against a mistake, not against a person. On GCP it stops a `tofu destroy`
+  run by hand at the server as well, after the destroy has removed the firewall rules, so the server
+  stays but cannot be reached: `ehosctl server down`, and `up --replace` when it replaces the
+  server, lift the protection first, changing nothing else; should they stop after it, they say so,
+  and the next `up` turns it back on. On AWS the module has OpenTofu lift it before it terminates
+  the server, so a `tofu destroy` is not stopped there. A server made by an earlier release is
+  protected once `ehosctl server up --version <this release or later>` moves it to these modules.
+  Oracle and OVHcloud have no such protection on an instance: there, only who may delete instances
+  in the account guards it, such as an Oracle IAM policy that denies `INSTANCE_DELETE`
+  (ehos-tools#430).
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
 - **The address** outlives the server: `up --replace` and another availability domain keep it, and

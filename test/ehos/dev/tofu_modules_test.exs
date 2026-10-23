@@ -27,4 +27,34 @@ defmodule Ehos.Dev.TofuModulesTest do
           do: assert(main =~ ~r/^\s*#{attribute}\s*=\s*var\./m, "#{name}: #{attribute}")
     end
   end
+
+  # ehos-tools#430: a provider whose server `down` lifts the protection from asks the provider for
+  # it from the variable `down` sets false; one without it declares no such variable, which
+  # `down` would set to no effect.
+  test "the providers with deletion protection set it from the variable down lifts" do
+    for name <- Provider.names(), {:ok, provider} = Provider.parse(name) do
+      module = Source.module(@source, name)
+      variables = File.read!(Path.join(module, "variables.tf"))
+      main = File.read!(Path.join(module, "main.tf"))
+
+      if Provider.deletion_protection?(provider) do
+        attribute = Provider.protection_attribute(provider)
+        assert variables =~ ~s(variable "deletion_protection" {), name
+
+        # On by default: a server is made protected unless something says otherwise.
+        assert variables =~
+                 ~r/variable "deletion_protection" \{[^}]*default\s*=\s*true/s,
+               name
+
+        assert main =~ ~r/^\s*#{attribute}\s*=\s*var\.deletion_protection$/m, name
+
+        # Where `down` lifts no protection, OpenTofu's provider must, or a destroy stops at a
+        # server it has taken the address and the rules from (hashicorp/aws's `force_destroy`).
+        unless Provider.lifted_before_removal?(provider),
+          do: assert(main =~ ~r/^\s*force_destroy\s*=\s*true$/m, name)
+      else
+        refute variables =~ "deletion_protection", name
+      end
+    end
+  end
 end

@@ -154,6 +154,16 @@ resource "aws_instance" "server" {
   key_name               = aws_key_pair.operator.key_name
   tags                   = { Name = "ehos-${var.name}" }
 
+  # Termination protection: AWS refuses terminating the server from its console, its API or its
+  # CLI (ehos-tools#430). `force_destroy`, which lives in OpenTofu's state alone, has the provider
+  # turn it off before it terminates the instance; without it the provider would not, and a
+  # destroy would release the Elastic IP and remove the rules, then stop at the server, leaving it
+  # running unreachable. So `ehosctl server down` needs no step of its own on AWS, and a `tofu
+  # destroy` run by hand is not stopped either. The volume goes with the instance and the Elastic
+  # IP is released with it; neither has a protection of its own.
+  disable_api_termination = var.deletion_protection
+  force_destroy           = true
+
   # A public address from the start, so the first boot reaches the internet before the Elastic IP
   # is attached, which replaces it.
   associate_public_ip_address = true
