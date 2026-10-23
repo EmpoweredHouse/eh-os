@@ -40,8 +40,10 @@ its workload the proxy's address and a rule to it alone
 ([`EgressProxy`](../../../lib/ehos/operator/egress_proxy.ex),
 `test/cluster/application_egress_test.exs`). While a stalled rollout's last spec is put back, the
 proxy admits only the hosts both specs name, and an activation that would change the hosts is
-refused ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)). Still to come: the
-application template's client using the proxy, and the address on a server; meanwhile a proxy's rule admits the nodes' own public addresses
+refused ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)). An application made
+from the template gives its Req client the proxy with `EhOsContract.Auth.Egress`, and
+`docs/INSTALLING.md` says which address the traffic leaves from. Still to come: seeing that address
+from a pod on a server; meanwhile a proxy's rule admits the nodes' own public addresses
 ([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)). The rest is the plan's
 ([reaching hosts outside the installation](../../plans/reaching-hosts-outside-the-installation.md)).
 
