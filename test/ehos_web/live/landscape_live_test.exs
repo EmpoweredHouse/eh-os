@@ -109,6 +109,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     hidden = view |> element("#landscape-hidden") |> render()
     assert hidden =~ "One application running here"
     assert hidden =~ "would show it;"
+    refute hidden =~ "would show them"
     assert has_element?(view, "#landscape-hidden #landscape-hidden-roles[href='/me']")
   end
 
@@ -123,6 +124,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     hidden = view |> element("#landscape-hidden") |> render()
     assert hidden =~ "2 applications running here"
     assert hidden =~ "would show them;"
+    refute hidden =~ "would show it"
   end
 
   test "sends away, recorded, a reader who may see nothing there", c do

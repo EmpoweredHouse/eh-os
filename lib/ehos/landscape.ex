@@ -483,7 +483,8 @@ defmodule Ehos.Landscape do
   picture, as are one whose `active` deployment carried no documents and the versions of the format
   each did not read. Every domain whose document was read has a box, whether or not it publishes or
   subscribes to anything (#900). The applications with an `active` deployment there that `scope`
-  may not see are counted, and not named (D-137). Nothing is recorded.
+  may not see are counted, and not named (D-137): those D-98 lets the environment hold, so in an
+  ephemeral environment only its own application. Nothing is recorded.
   """
   @spec of_environment(Scope.t() | nil | {:held, [Ehos.Authority.scope()]}, Environment.t()) ::
           landscape()

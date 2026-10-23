@@ -181,6 +181,8 @@ defmodule EhosWeb.LandscapeControllerTest do
     refute Jason.encode!(beside) =~ "billing"
     refute Map.has_key?(deployments, "billing")
 
+    assert Jason.encode!(landscape) =~ "billing.invoice.issued.v1"
+
     refute landscape
            |> Jason.encode!()
            |> String.replace("billing.invoice.issued.v1", "")
