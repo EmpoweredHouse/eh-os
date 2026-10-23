@@ -130,8 +130,9 @@ refusal that the sum over nodes cannot always justify.
   turns it red (ehos-tools#431).
 - In eh-os, the `GrantsUnschedulable` and `ReclaimUnschedulable` conditions are held by #935's
   tests.
-- `docs/INSTALLING.md` states one free installation of 2 OCPUs
-  ([#948](https://github.com/EmpoweredHouse/eh-os/pull/948)). No test holds that text.
+- `docs/INSTALLING.md` states one free installation of 2 OCPUs from
+  [#948](https://github.com/EmpoweredHouse/eh-os/pull/948) on; until then it still gives D-84's
+  two installations of `--ocpus 1 --memory-gb 6`. No test holds that text.
 
 ## Pros and cons of the options
 
