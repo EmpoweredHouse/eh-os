@@ -95,13 +95,13 @@ defmodule EhosWeb.LandscapeLive do
 
   defp hidden(1),
     do:
-      "One application running here is not one you may see, so it is neither drawn nor named. " <>
+      "One application running here is not one you may see, so it is not drawn. " <>
         "A role from an administrator would show it;"
 
   defp hidden(count),
     do:
-      "#{count} applications running here are not ones you may see, so they are neither drawn " <>
-        "nor named. A role from an administrator would show them;"
+      "#{count} applications running here are not ones you may see, so they are not drawn. " <>
+        "A role from an administrator would show them;"
 
   # D-134 (#890): a box's domain, or a contract in it, opens on the page of the deployment the box
   # is drawn from.
