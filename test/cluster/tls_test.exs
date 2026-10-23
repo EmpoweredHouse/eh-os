@@ -243,6 +243,7 @@ defmodule Ehos.Cluster.TlsTest do
         "-o",
         "jsonpath={.items[0].metadata.name}"
       ])
+      |> last_line()
 
     output =
       kubectl_stdout!([
@@ -258,7 +259,8 @@ defmodule Ehos.Cluster.TlsTest do
         "IO.puts(Ehos.Credentials.issuer())"
       ])
 
-    assert String.trim(output) == "https://ehos.localhost"
+    # The VM may log before it; the value is the last line.
+    assert last_line(output) == "https://ehos.localhost"
   end
 
   defp curl_pod(namespace, name, args) do

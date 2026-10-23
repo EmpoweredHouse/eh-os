@@ -73,7 +73,9 @@ defmodule Ehos.ClusterCase do
   """
   @spec kubectl_stdout([String.t()]) :: {String.t(), String.t(), non_neg_integer()}
   def kubectl_stdout(args) do
-    stderr = Path.join(System.tmp_dir!(), "kubectl-stderr-#{System.unique_integer([:positive])}")
+    # Random, not System.unique_integer/1: parallel test runs share the directory.
+    name = "kubectl-stderr-" <> Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+    stderr = Path.join(System.tmp_dir!(), name)
 
     # System.cmd/3 captures stdout alone or both merged, so the shell sends stderr to a file. The
     # file is the script's $0 and kubectl's arguments are its $@, so none is read as shell.

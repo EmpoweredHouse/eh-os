@@ -20,7 +20,7 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
     in_governance!([
       "bash",
       "-c",
-      "if timeout 3 bash -c '< /dev/tcp/#{host}/#{port}' 2>/dev/null; then echo reached; else echo blocked; fi"
+      "if timeout 3 bash -c '< /dev/tcp/#{host}/#{port}'; then echo reached; else echo blocked; fi"
     ])
     |> last_line()
   end
