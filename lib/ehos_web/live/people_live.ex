@@ -242,9 +242,13 @@ defmodule EhosWeb.PeopleLive do
   # its place is gone.
   @impl true
   def handle_params(params, _uri, socket) do
-    socket = assign(socket, inviting?: false, editing: nil)
+    # Asked again on every patch, not only at mount: a role taken while the page is open no longer
+    # opens a person, whose state a reader is not shown.
+    person = socket.assigns.current_scope.person
+    manager? = Authority.allowed?(person, "ehos.people.manage", :platform)
+    socket = assign(socket, inviting?: false, editing: nil, manager?: manager?)
 
-    case view(params, socket.assigns.manager?) do
+    case view(params, manager?) do
       :inviting ->
         {:noreply,
          socket

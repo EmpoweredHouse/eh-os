@@ -131,6 +131,29 @@ defmodule EhosWeb.PeopleLiveTest do
       assert Enum.take(headers, 3) == ["Email", "Name", "State"]
     end
 
+    # The page's mount reads whether the viewer manages people once; a view of one person asks
+    # again, so one whose role was taken while the list stayed open is not shown a person.
+    test "a manager whose role is taken while the list is open opens no one", %{conn: conn} do
+      administrator = person_fixture()
+      binding = bind_role(administrator, "ehos.administrator")
+      bind_role(administrator, "ehos.people_reader")
+      person = person_fixture()
+      {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people")
+
+      Ehos.Repo.delete!(binding)
+      render_patch(view, ~p"/people?edit=#{person.id}")
+
+      assert_patch(view, ~p"/people")
+      refute has_element?(view, "#name-form-#{person.id}")
+    end
+
+    test "an id that names no one opens no one", %{conn: conn} do
+      {_view, administrator} = administer(conn)
+
+      assert {:error, {:live_redirect, %{to: "/people"}}} =
+               conn |> log_in_person(administrator) |> live(~p"/people?edit=not-a-uuid")
+    end
+
     test "a person who no longer exists is not opened", %{conn: conn} do
       {_view, administrator} = administer(conn)
       conn = log_in_person(conn, administrator)
