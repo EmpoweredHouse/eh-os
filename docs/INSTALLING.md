@@ -597,6 +597,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
+| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2` on Oracle |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
 
 ## What it does not do yet
