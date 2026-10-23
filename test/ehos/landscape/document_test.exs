@@ -65,6 +65,16 @@ defmodule Ehos.Landscape.DocumentTest do
       assert {:ok, %{digest: digest}} = Document.read("ledger", reordered)
       assert digest == kept.digest
     end
+
+    # #963: the library's new name, and its old one, which past deployments' documents keep.
+    test "under either name of the contract library, as one document of one digest" do
+      {:ok, kept} = Document.read("ledger", fixture("ledger"))
+
+      for schema <- ~w(ehos_contract.graph.v1 eh_os_contract.graph.v1) do
+        assert {:ok, renamed} = read("ledger", Map.put(decoded("ledger"), "schema", schema))
+        assert renamed == kept
+      end
+    end
   end
 
   describe "what EHOS does not know is dropped" do
@@ -244,11 +254,13 @@ defmodule Ehos.Landscape.DocumentTest do
 
     test "with a schema not of the format's form" do
       for schema <- ~w(eh_os_contract.graph.v0 eh_os_contract.graph.v01 eh_os_contract.graph.v1.0
-                       eh_os_contract.graph.V2 eh_os_contract.graph.v10000 graph.v1) do
+                       eh_os_contract.graph.V2 eh_os_contract.graph.v10000 graph.v1
+                       ehos_contract.graph.v0 ehos_contract.graph.v10000 ehoscontract.graph.v1
+                       eh-os-contract.graph.v1 xehos_contract.graph.v1) do
         assert {:error, [reason]} = read("ledger", Map.put(decoded("ledger"), "schema", schema)),
                schema
 
-        assert reason =~ "eh_os_contract.graph.v<n>"
+        assert reason =~ "ehos_contract.graph.v<n> (or eh_os_contract.graph.v<n>)"
       end
 
       assert {:error, [reason]} = read("ledger", Map.delete(decoded("ledger"), "schema"))
@@ -316,6 +328,7 @@ defmodule Ehos.Landscape.DocumentTest do
   test "a document of another version of the format is skipped, its number kept" do
     assert {:skipped, 2} = read("ledger", %{"schema" => "eh_os_contract.graph.v2", "kind" => "x"})
     assert {:skipped, 9999} = read("ledger", %{"schema" => "eh_os_contract.graph.v9999"})
+    assert {:skipped, 3} = read("ledger", %{"schema" => "ehos_contract.graph.v3"})
   end
 
   # .claude/review.md: the worst documents the bounds let through are timed, their reasons
