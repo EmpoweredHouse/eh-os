@@ -7,11 +7,6 @@ consulted: []
 
 # D-84 · `mix ehos.server up` takes the server's size in the provider's own terms, keeps it, and resizes a server in place
 
-*Amended on 23 October 2026 ([#892](https://github.com/EmpoweredHouse/eh-os/issues/892)):* two
-installations of 1 OCPU each do not fit Oracle's free tier usefully. EHOS's own pods request about
-one CPU, so on a 1-OCPU server an application's grants Job and rollouts can wait for good; the free
-tier is one installation of 2 OCPUs, and `ehosctl install` warns of a smaller cluster.
-
 ## Context and problem statement
 
 [D-77](0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)
