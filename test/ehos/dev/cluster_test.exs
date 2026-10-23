@@ -782,10 +782,39 @@ defmodule Ehos.Dev.ClusterTest do
                  "without being asked"
     end
 
-    test "asks nothing and deletes nothing when there is no cluster" do
-      expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos"] -> {"", 1} end)
+    test "keeps the cluster when it is given no way to confirm" do
+      expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos"] -> {"", 0} end)
 
-      assert {:ok, "There is no cluster ehos; nothing is deleted"} =
+      assert {:error, "The cluster ehos is kept." <> _hint} =
+               Cluster.down(runner: CommandRunnerMock)
+    end
+
+    test "asks nothing when there is no cluster, and deletes what a failed up may have left" do
+      CommandRunnerMock
+      |> expect(:run, fn "k3d", ["cluster", "get", "ehos"] ->
+        {"FATA[0000] No nodes found for given cluster\n", 1}
+      end)
+      |> expect(:run, fn "k3d", ["cluster", "delete", "--config", "deploy/k3d/ehos.yaml"] ->
+        {"INFO[0000] No nodes found for cluster 'ehos', nothing to delete.\n", 0}
+      end)
+
+      assert {:ok, "There is no cluster ehos; nothing of it is left"} =
+               Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end)
+    end
+
+    test "says why when k3d cannot tell whether the cluster is there, and deletes nothing" do
+      expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos"] ->
+        {"Cannot connect to the Docker daemon at unix:///var/run/docker.sock\n", 1}
+      end)
+
+      assert {:error, message} =
+               Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end)
+
+      assert message =~ "Cannot connect to the Docker daemon"
+
+      expect(CommandRunnerMock, :run, fn "k3d", _args -> {:error, :not_found} end)
+
+      assert {:error, "`k3d` is not installed. Run `mix ehos.doctor` to see what is missing"} =
                Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end)
     end
   end

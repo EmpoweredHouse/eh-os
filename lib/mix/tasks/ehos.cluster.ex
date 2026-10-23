@@ -25,8 +25,8 @@ defmodule Mix.Tasks.Ehos.Cluster do
   `GHCR_USERNAME` and `GHCR_TOKEN`, a classic token with `read:packages` alone, since it becomes the
   pull credential every environment is given. In CI, all are the job's own token.
 
-  `down` says what would be lost, EHOS's data and every application deployed there with its, and
-  deletes only when you answer `y`. `--yes` deletes without asking; without it, and with nothing
+  `down` says what would be lost, EHOS's data and every application deployed there with its data,
+  and deletes only when you answer `y`. `--yes` deletes without asking; without it, and with nothing
   to answer from, as in CI, the cluster is kept and the task fails.
   """
 
@@ -57,19 +57,21 @@ defmodule Mix.Tasks.Ehos.Cluster do
     end
   end
 
-  # --from-release is up's alone, --yes down's alone.
-  defp command(["up"], options) do
+  # --from-release is up's alone, --yes down's alone. Public for its test.
+  @doc false
+  def command(["up"], options) do
     if Keyword.has_key?(options, :yes), do: usage()
     {Map.fetch!(@commands, "up"), options}
   end
 
-  defp command(["down"], []), do: {Map.fetch!(@commands, "down"), [confirm: &confirm/1]}
+  def command(["down"], yes: true),
+    do: {Map.fetch!(@commands, "down"), [confirm: fn _ -> true end]}
 
-  defp command(["down"], yes: yes?),
-    do: {Map.fetch!(@commands, "down"), [confirm: &(yes? or confirm(&1))]}
+  def command(["down"], options) when options in [[], [yes: false]],
+    do: {Map.fetch!(@commands, "down"), [confirm: &confirm/1]}
 
-  defp command([name], []) when is_map_key(@commands, name), do: {Map.fetch!(@commands, name), []}
-  defp command(_args, _options), do: usage()
+  def command([name], []) when is_map_key(@commands, name), do: {Map.fetch!(@commands, name), []}
+  def command(_args, _options), do: usage()
 
   @spec usage() :: no_return()
   defp usage do

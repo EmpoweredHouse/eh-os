@@ -412,29 +412,53 @@ defmodule Ehos.Dev.Cluster do
 
   @doc """
   Deletes the cluster and its registry, once `:confirm` (a function given what would be lost)
-  returns `true`; it is not asked, and nothing is deleted, when there is no cluster. Without
-  `:confirm`, it deletes. Otherwise the same options as `up/1`.
+  returns `true`. With no cluster, nothing of value is left, so it is not asked, and what a failed
+  `up` may have left, such as the registry, is deleted. Without `:confirm`, a cluster is kept.
+  Otherwise the same options as `up/1`.
   """
   @spec down(keyword()) :: result()
   def down(opts \\ []) do
     {cluster, runner, progress} = setup(opts)
-    confirm = Keyword.get(opts, :confirm, fn _consequences -> true end)
+    confirm = Keyword.get(opts, :confirm, fn _consequences -> false end)
 
-    cond do
-      not exists?(cluster, runner) ->
-        {:ok, "There is no cluster #{cluster.name}; nothing is deleted"}
-
-      not confirm.(consequences(cluster)) ->
-        {:error,
-         "The cluster #{cluster.name} is kept. Run `mix ehos.cluster down --yes` to delete it " <>
-           "without being asked"}
-
-      true ->
-        progress.("Deleting the cluster #{cluster.name}")
-
-        with :ok <- run(runner, "k3d", ["cluster", "delete", "--config", @config_file]) do
-          {:ok, "The cluster #{cluster.name} and its registry are deleted"}
+    case presence(cluster, runner) do
+      :absent ->
+        with :ok <- delete(runner) do
+          {:ok, "There is no cluster #{cluster.name}; nothing of it is left"}
         end
+
+      :present ->
+        if confirm.(consequences(cluster)) do
+          progress.("Deleting the cluster #{cluster.name}")
+
+          with :ok <- delete(runner) do
+            {:ok, "The cluster #{cluster.name} and its registry are deleted"}
+          end
+        else
+          {:error,
+           "The cluster #{cluster.name} is kept. Run `mix ehos.cluster down --yes` to delete " <>
+             "it without being asked"}
+        end
+
+      {:error, _message} = error ->
+        error
+    end
+  end
+
+  defp delete(runner), do: run(runner, "k3d", ["cluster", "delete", "--config", @config_file])
+
+  # Whether k3d knows the cluster, telling a cluster it says is not there from k3d failing to ask,
+  # as with Docker stopped: only the first may skip the question.
+  defp presence(cluster, runner) do
+    case runner.run("k3d", ["cluster", "get", cluster.name]) do
+      {_output, 0} ->
+        :present
+
+      {output, _status} = result when is_binary(output) ->
+        if output =~ "No nodes found", do: :absent, else: failure("k3d", result)
+
+      result ->
+        failure("k3d", result)
     end
   end
 
