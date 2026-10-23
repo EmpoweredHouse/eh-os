@@ -77,7 +77,8 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
   end
 
   # A DNS question for the root's name servers, sent over UDP: an answer is a reached address. A
-  # refusal makes `head` say so on stderr, which `kubectl exec` would put after `blocked` (#930).
+  # refusal makes `head` say so on stderr, which `kubectl!` merges into the output in any order, so
+  # the script's stderr goes nowhere (#930).
   defp ask_over_udp(host) do
     kubectl!(
       ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
@@ -85,9 +86,9 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
           "--",
           "bash",
           "-c",
-          "exec 3<>/dev/udp/#{host}/53; " <>
+          "exec 2>/dev/null 3<>/dev/udp/#{host}/53; " <>
             "printf '\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x02\\x00\\x01' >&3; " <>
-            "if timeout 3 head -c 1 <&3 >/dev/null 2>/dev/null; then echo reached; else echo blocked; fi"
+            "if timeout 3 head -c 1 <&3 >/dev/null; then echo reached; else echo blocked; fi"
         ]
     )
     |> last_line()
