@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-10-23
+
 ### Added
 
 - An application whose `ehos.yaml` names hosts outside the installation reaches them through a proxy
