@@ -53,7 +53,8 @@ no mail; how an application reads the answers to its mail until it does is in th
 
 ## Where the detail is
 
-The record, [the people API](../../people-api.md) whose credential it reuses, and
+The record, [the plan that builds it](../../plans/mail-from-applications.md),
+[the people API](../../people-api.md) whose credential it reuses, and
 [how EHOS sends its own mail](../../adr/0036-mail-over-verified-smtp.md).
 
 Part of [Authority](../authority.md).
