@@ -227,8 +227,8 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   @doc """
-  Removes the installation's server when a run made one: `ehosctl server down --yes`, without a
-  question. When nothing was made, no variables were written, it says so and succeeds, so a CI
+  Removes the installation's server when a run made one: `ehosctl server down --installation
+  <name> --yes`, without a question, which `ehosctl` takes only with the name on the command line. When nothing was made, no variables were written, it says so and succeeds, so a CI
   job can run it whatever happened before. Takes `run/1`'s options.
   """
   @spec down(keyword()) :: {:ok, String.t()} | {:error, String.t()}
