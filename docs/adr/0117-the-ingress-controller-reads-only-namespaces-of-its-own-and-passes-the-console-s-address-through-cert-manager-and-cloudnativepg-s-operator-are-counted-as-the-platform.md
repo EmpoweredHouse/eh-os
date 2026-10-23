@@ -242,6 +242,36 @@ What it is:
 
 ### Confirmation
 
+*Amended on 23 October 2026, proposed under
+[#846](https://github.com/EmpoweredHouse/eh-os/issues/846) and waiting for Emil's acceptance:* the
+first bullet below is confirmed by `test/cluster/controller_access_test.exs` as it was written, which
+asks more than the bullet names and allows more of Kubernetes' own controllers. Where the bullet
+differs, read this:
+
+- **The ways to a secret in `ehos-system` it asks about**: listing Secrets, as the bullet says, and
+  also getting or watching one, the signing keys by their name among them; creating or patching a
+  pod, or an object that makes one (a Deployment, ReplicaSet, StatefulSet, DaemonSet, Job or
+  CronJob); exec, attach, port-forward and ephemeral containers in a pod already there; a service
+  account's token; impersonating a service account, user or group; creating or patching a
+  RoleBinding, binding a Role or ClusterRole, or escalating a ClusterRole; and the nodes' proxy,
+  through which the kubelet runs commands in any pod.
+- **Who may take one**: EHOS's own service accounts, cert-manager's controller and cainjector,
+  CloudNativePG's operator and k3s's volume provisioner (until
+  [#631](https://github.com/EmpoweredHouse/eh-os/issues/631)), as the bullet says, and all
+  of Kubernetes' controllers that keep what they make wherever it is: the garbage collector and the
+  namespace and quota controllers, as the bullet says, and also the deployment, ReplicaSet,
+  replication, StatefulSet, DaemonSet, Job and CronJob controllers, the ClusterRole aggregation
+  controller and the persistent volume binder. Each makes pods, or the objects that make them, in
+  every namespace by design, and runs in Kubernetes' controller manager.
+- **One right RBAC gives that admission takes back**: EHOS's operator may create a RoleBinding in any
+  namespace by its ClusterRole, and in `ehos-system` an admission policy refuses it, which
+  `test/cluster/operator_access_test.exs` shows. The API server's answer to RBAC's question cannot
+  show that, so the test leaves that one right out.
+
+What the test cannot see is in
+[#933](https://github.com/EmpoweredHouse/eh-os/issues/933): a right limited to objects of a given
+name, and a controller that runs code for whoever writes the kinds it watches.
+
 To be written, with the implementation:
 
 - **`test/cluster/controller_access_test.exs`**, asking the API server as each service account, as
