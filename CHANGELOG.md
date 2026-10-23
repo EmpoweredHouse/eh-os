@@ -36,6 +36,13 @@ GitHub (`docs/releases.md`).
   `hosts_kept`. The refusal's record names the hosts on each side, and a secret rotation's record
   the hosts it puts in force again.
 
+### Fixed
+
+- A deployment whose grants Job, or reclaim Job, has a pod no node has room for says so, with the
+  scheduler's reason, as `GrantsUnschedulable` or `ReclaimUnschedulable`, where it said only that
+  the Job was running (#892). On a one-CPU server that pod waits for good, and every step after it
+  with it.
+
 ### Security
 
 - **Breaking:** the governance plane's egress proxy checks the name a tunnel's TLS asks for as well

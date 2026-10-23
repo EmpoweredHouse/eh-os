@@ -349,6 +349,29 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                data_ready(run(:reconcile, deployment()))
     end
 
+    # #892: on a node with no CPU to spare, the Job's pod waits for good.
+    test "says why when the scheduler cannot place the grants Job's pod", %{cluster: cluster} do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      grants = Binding.job_name(@binding, settings())
+      unschedulable_pod(cluster, grants)
+
+      assert %{"status" => "False", "reason" => "GrantsUnschedulable", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message ==
+               "The grants Job #{grants} cannot be scheduled: " <>
+                 "0/1 nodes are available: 1 Insufficient cpu."
+
+      # A pod placed, or one the API does not list, is a Job running.
+      update(cluster, "Pod", "ehos-env-production", grants <> "-x", &Map.delete(&1, "status"))
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+
+      stub(KubeMock, :list, fn _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout} end)
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+    end
+
     test "says so when the grants Job failed", %{cluster: cluster} do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
@@ -1549,6 +1572,30 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end)
   end
 
+  # A Job's pod, as the scheduler leaves one it has no node for.
+  defp unschedulable_pod(cluster, job) do
+    put(cluster, %{
+      "apiVersion" => "v1",
+      "kind" => "Pod",
+      "metadata" => %{
+        "name" => job <> "-x",
+        "namespace" => "ehos-env-production",
+        "labels" => %{"batch.kubernetes.io/job-name" => job}
+      },
+      "status" => %{
+        "phase" => "Pending",
+        "conditions" => [
+          %{
+            "type" => "PodScheduled",
+            "status" => "False",
+            "reason" => "Unschedulable",
+            "message" => "0/1 nodes are available: 1 Insufficient cpu."
+          }
+        ]
+      }
+    })
+  end
+
   defp reclaim_job(cluster),
     do: fetch(cluster, "Job", "ehos-env-production", Binding.reclaim_job_name(@binding))
 
@@ -1992,6 +2039,19 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         refute reclaim_job(cluster)
         assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
       end
+    end
+
+    test "a reclaim Job whose pod cannot be scheduled says why", %{cluster: cluster} do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+      scaled_down(cluster)
+      run(:modify, deployment(deleting: true) |> reclaiming())
+      unschedulable_pod(cluster, Binding.reclaim_job_name(@binding))
+
+      assert reclaim_pass() =~
+               "cannot be scheduled: 0/1 nodes are available: 1 Insufficient cpu."
+
+      refute_received {:finalizers, _}
     end
 
     test "a reclaim Job that failed is run again, and the finalizer held", %{cluster: cluster} do

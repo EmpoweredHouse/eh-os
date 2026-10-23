@@ -1287,8 +1287,39 @@ defmodule Ehos.Operator.DeploymentController do
       (status["succeeded"] || 0) > 0 -> {:ok, name}
       failed?(status) and is_nil(granted) -> retried(conn, binding, name)
       failed?(status) -> kept(name)
-      true -> {:error, "Granting", "The grants Job #{name} is running."}
+      true -> running(conn, Binding.namespace(binding), name, {"Granting", "grants"})
     end
+  end
+
+  # #892: a Job's pod the scheduler cannot place, on a node with no CPU to spare for instance,
+  # waits for good, so its status gives the scheduler's reason rather than "running". A pod list
+  # that cannot be read says nothing more.
+  defp running(conn, namespace, name, {reason, job}) do
+    case unscheduled(conn, namespace, name) do
+      nil ->
+        {:error, reason, "The #{job} Job #{name} is running."}
+
+      why ->
+        {:error, "#{String.capitalize(job)}Unschedulable",
+         "The #{job} Job #{name} cannot be scheduled: #{why}"}
+    end
+  end
+
+  defp unscheduled(conn, namespace, name) do
+    case Kube.impl().list(conn, "v1", "Pod", namespace, %{"batch.kubernetes.io/job-name" => name}) do
+      {:ok, pods} -> Enum.find_value(pods, &unscheduled/1)
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp unscheduled(pod) do
+    Enum.find_value(get_in(pod, ["status", "conditions"]) || [], fn
+      %{"type" => "PodScheduled", "status" => "False", "reason" => "Unschedulable"} = condition ->
+        condition["message"] || "no node has room for it."
+
+      _condition ->
+        nil
+    end)
   end
 
   # A binding whose grants once succeeded logs in with its passwords: a Job that fails now, after
@@ -1733,7 +1764,7 @@ defmodule Ehos.Operator.DeploymentController do
              do: {:error, "ReclaimFailed", "The reclaim Job #{name} failed; it runs again."}
 
       true ->
-        {:error, "Reclaiming", "The reclaim Job #{name} is running."}
+        running(conn, namespace, name, {"Reclaiming", "reclaim"})
     end
   end
 
