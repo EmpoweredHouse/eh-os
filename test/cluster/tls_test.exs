@@ -233,7 +233,7 @@ defmodule Ehos.Cluster.TlsTest do
   # release does not start.
   test "EHOS names https://ehos.localhost as the issuer of the credentials it signs" do
     pod =
-      kubectl!([
+      kubectl_stdout!([
         "-n",
         namespace(),
         "get",
@@ -243,7 +243,6 @@ defmodule Ehos.Cluster.TlsTest do
         "-o",
         "jsonpath={.items[0].metadata.name}"
       ])
-      |> last_line()
 
     output =
       kubectl_stdout!([
