@@ -242,8 +242,8 @@ What it is:
 
 ### Confirmation
 
-*Amended on 23 October 2026, proposed under
-[#846](https://github.com/EmpoweredHouse/eh-os/issues/846) and waiting for Emil's acceptance:* the
+*Amended on 23 October 2026, as Emil decided under
+[#846](https://github.com/EmpoweredHouse/eh-os/issues/846):* the
 first bullet below is confirmed by `test/cluster/controller_access_test.exs` as it was written, which
 asks more than the bullet names and allows more of Kubernetes' own controllers. Where the bullet
 differs, read this:
