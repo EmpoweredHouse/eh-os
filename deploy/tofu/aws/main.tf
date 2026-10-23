@@ -154,6 +154,12 @@ resource "aws_instance" "server" {
   key_name               = aws_key_pair.operator.key_name
   tags                   = { Name = "ehos-${var.name}" }
 
+  # Termination protection: AWS refuses terminating the server, from its console, its CLI or a
+  # `tofu destroy` run by hand, until `ehosctl server down` lifts it (ehos-tools#430). The volume
+  # goes with the instance and the Elastic IP is released with it; neither has a protection of its
+  # own.
+  disable_api_termination = var.deletion_protection
+
   # A public address from the start, so the first boot reaches the internet before the Elastic IP
   # is attached, which replaces it.
   associate_public_ip_address = true

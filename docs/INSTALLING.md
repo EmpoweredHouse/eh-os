@@ -428,9 +428,18 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
-  every database on it, after asking. It releases the server's address, which the provider
+  every database on it. It releases the server's address, which the provider
   may give to someone else: take it out of whatever admits it first, such as a mail relay's rule.
-  There are no backups yet (#249): this cannot be undone.
+  There are no backups yet (#249): this cannot be undone. `down` says all this, with the
+  installation's provider, region and console, and removes nothing until you type the
+  installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
+  `--installation` on the command line, so a script names the server it removes.
+- **Deletion protection**: on AWS and GCP the provider refuses deleting the server, from its
+  console, its CLI or a `tofu destroy` run by hand, until `ehosctl server down` lifts the
+  protection; `up --replace` lifts it too when it replaces the server. A server made before this
+  release is protected by its next `up` with this release's modules. Oracle and OVHcloud have no
+  such protection on an instance: there, only who may delete instances in the account guards it,
+  such as an Oracle IAM policy that denies `INSTANCE_DELETE` (ehos-tools#430).
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
 - **The address** outlives the server: `up --replace` and another availability domain keep it, and

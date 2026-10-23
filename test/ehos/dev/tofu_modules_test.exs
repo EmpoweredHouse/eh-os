@@ -27,4 +27,22 @@ defmodule Ehos.Dev.TofuModulesTest do
           do: assert(main =~ ~r/^\s*#{attribute}\s*=\s*var\./m, "#{name}: #{attribute}")
     end
   end
+
+  # ehos-tools#430: a provider whose server `down` lifts the protection from asks the provider for
+  # it from the variable `down` sets false; one without it declares no such variable, which
+  # `down` would set to no effect.
+  test "the providers with deletion protection set it from the variable down lifts" do
+    for name <- Provider.names(), {:ok, provider} = Provider.parse(name) do
+      module = Source.module(@source, name)
+      variables = File.read!(Path.join(module, "variables.tf"))
+      main = File.read!(Path.join(module, "main.tf"))
+
+      if Provider.deletion_protection?(provider) do
+        assert variables =~ ~s(variable "deletion_protection" {), name
+        assert main =~ ~r/^\s*\w+\s*=\s*var\.deletion_protection$/m, name
+      else
+        refute variables =~ "deletion_protection", name
+      end
+    end
+  end
 end

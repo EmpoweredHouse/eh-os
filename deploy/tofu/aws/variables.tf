@@ -90,3 +90,9 @@ variable "state_passphrase" {
     error_message = "The state passphrase is at least 16 characters."
   }
 }
+
+variable "deletion_protection" {
+  description = "Whether AWS refuses deleting the server (ehos-tools#430). Only `ehosctl server down`, and `up --replace` replacing the server, set it false, for the apply that lifts it before they remove the server; nothing else should."
+  type        = bool
+  default     = true
+}
