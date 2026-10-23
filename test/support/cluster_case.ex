@@ -64,6 +64,54 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
+  Runs `kubectl` against the cluster with `args`, returning its stdout and its stderr apart, and its
+  exit status.
+
+  A command run with `kubectl exec` writes its stderr through kubectl's, and `kubectl/1` merges the
+  two in whatever order they arrive: an error can land after the answer (#930, #959). Read what a
+  command prints in a pod with this, or with `kubectl_stdout!/1`.
+  """
+  @spec kubectl_stdout([String.t()]) :: {String.t(), String.t(), non_neg_integer()}
+  def kubectl_stdout(args) do
+    # Random, not System.unique_integer/1: parallel test runs share the directory.
+    name = "kubectl-stderr-" <> Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+    stderr = Path.join(System.tmp_dir!(), name)
+
+    # System.cmd/3 captures stdout alone or both merged, so the shell sends stderr to a file. The
+    # file is the script's $0 and kubectl's arguments are its $@, so none is read as shell.
+    try do
+      {stdout, status} =
+        System.cmd("sh", [
+          "-c",
+          ~s(exec kubectl "$@" 2>"$0"),
+          stderr,
+          "--context",
+          Cluster.context(cluster()) | args
+        ])
+
+      {stdout, File.read!(stderr), status}
+    after
+      File.rm(stderr)
+    end
+  end
+
+  @doc """
+  Runs `kubectl` and returns its stdout alone, failing the test with its stderr too when it fails.
+  """
+  @spec kubectl_stdout!([String.t()]) :: String.t()
+  def kubectl_stdout!(args) do
+    case kubectl_stdout(args) do
+      {stdout, _stderr, 0} ->
+        stdout
+
+      {stdout, stderr, status} ->
+        ExUnit.Assertions.flunk(
+          "kubectl #{Enum.join(args, " ")} exited #{status}:\n#{stdout}\nstderr:\n#{stderr}"
+        )
+    end
+  end
+
+  @doc """
   Asks the API server to create `manifest` in `namespace` as `user`, without creating it.
 
   Returns `:allowed`, `{:forbidden, message}` when authorization refuses `user`, `{:denied,
@@ -578,7 +626,13 @@ defmodule Ehos.ClusterCase do
   @spec replicaset_controller() :: String.t()
   def replicaset_controller, do: "system:serviceaccount:kube-system:replicaset-controller"
 
-  @doc "The last line of kubectl's output, after any warnings it merged in; empty when none."
+  @doc """
+  The last line of `output`; empty when none.
+
+  In `kubectl!/1`'s output it comes after kubectl's own warnings, which kubectl writes first. What
+  a command run with `kubectl exec` writes to stderr may come after it, so read that command's
+  answer from `kubectl_stdout!/1`.
+  """
   @spec last_line(String.t()) :: String.t()
   def last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
 end

@@ -63,7 +63,7 @@ defmodule Ehos.Cluster.UpgradeTest do
     assert build_values["image"]["repository"] =~ "k3d-ehos-registry.localhost"
 
     output =
-      kubectl!([
+      kubectl_stdout!([
         "--namespace",
         namespace(),
         "exec",

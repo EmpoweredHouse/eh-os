@@ -31,7 +31,7 @@ defmodule Ehos.Cluster.DataTest do
 
   # As the instance's own superuser, over its local socket, which CloudNativePG keeps for itself.
   defp sql!(query) do
-    kubectl!([
+    kubectl_stdout!([
       "-n",
       @data,
       "exec",

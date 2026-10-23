@@ -121,7 +121,7 @@ defmodule Ehos.Cluster.TeardownTest do
       "SELECT (SELECT count(*) FROM pg_namespace WHERE nspname = '#{c.schema}') || ',' || " <>
         "(SELECT count(*) FROM pg_roles WHERE rolname IN ('#{c.schema}_owner', '#{c.schema}_app'))"
 
-    kubectl!([
+    kubectl_stdout!([
       "-n",
       @data,
       "exec",

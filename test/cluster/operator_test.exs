@@ -69,7 +69,7 @@ defmodule Ehos.Cluster.OperatorTest do
   defp sockets(protocols) do
     paths = for protocol <- protocols, do: "/proc/net/" <> protocol
 
-    kubectl!(["-n", namespace(), "exec", "deploy/ehos-operator", "--", "cat" | paths])
+    kubectl_stdout!(["-n", namespace(), "exec", "deploy/ehos-operator", "--", "cat" | paths])
     |> String.split("\n", trim: true)
     |> Enum.map(&String.split/1)
   end
