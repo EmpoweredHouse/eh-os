@@ -41,8 +41,8 @@ take each of these, for which environment, and what EHOS checks when the mail is
 3. **A withdrawn agreement stops the next message** ([FM-20](../TESTING.md#authority)), as
    [D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)'s
    reading does.
-4. **The application writes its own message.** That covers its subject, its words and its HTML, not
-   only text inside EHOS's layout.
+4. **The application writes its own message.** That covers its subject, its words, its HTML and
+   its attachments, not only text inside EHOS's layout.
 5. **What was sent can be traced** to the application and the environment, without the audit
    record keeping what the message said or an address no person in EHOS was given
    ([D-46](0046-audit-records-own-account-links-and-api-refusals.md)).
@@ -97,44 +97,61 @@ writes its own message (driver 4), which option 3 does not allow.
    - At `external`, a recipient may also be an address, `{"address": "client@example.org"}`.
    - If any recipient is outside the level, the whole call is refused before anything is sent. The
      refusal says which recipient and why.
-5. **The message is the application's own.** It has a `subject`, a required `text` and an optional
-   `html`.
+5. **The message is the application's own.** It has a `subject`, a required `text`, an optional
+   `html` and optional `attachments`.
    - Every message has a plain-text part, as D-122 requires of EHOS's own mail. When the
      application gives no HTML, the text is the only part.
    - EHOS cleans the HTML with `html_sanitize_ex` (1.5.6 on hex.pm). Scripts, forms, frames, event
      attributes and `javascript:` addresses are removed. Links, images, tables and inline styles,
-     which mail clients render, are kept.
-   - There are no attachments. The application links to what it holds instead.
-   - A subject longer than 255 characters, or a message over 512 KB, is refused.
-6. **Who the message is from.**
+     which mail clients render, are kept, and so are `cid:` references to inline attachments.
+   - A subject longer than 255 characters, or text and HTML together over 512 KB, is refused.
+6. **Attachments travel in the call.** Each attachment has a `filename`, a `content_type` and its
+   content in base64. With `inline: true` and a `content_id`, it is shown inside the HTML instead,
+   as an image referenced by `cid:`. Swoosh's `Swoosh.Attachment` carries both kinds, from data, to
+   the SMTP adapter EHOS already uses.
+   - The attachments of one message may hold 10 MB together once decoded. The limit is a chart value,
+     since the company's relay sets its own, and Exchange's default is lower than Google's.
+     The endpoint's parser leaves `POST /api/mail` to a parser of its own that reads a body large
+     enough for it, while every other route keeps `Plug.Parsers`' default of 8 MB.
+   - A file name is reduced to its last path segment. A file whose name ends in an executable or
+     script extension (`.exe`, `.bat`, `.cmd`, `.com`, `.js`, `.jse`, `.vbs`, `.vbe`, `.wsf`,
+     `.scr`, `.msi`, `.ps1`, `.jar`, `.lnk` and the like, a list kept in code after the one Google
+     Workspace documents), or whose content type says it is one, is refused. So is an encrypted
+     archive, which no one on the way can look into.
+   - EHOS scans nothing for malware. The company's relay does that if it scans, as it already does
+     for mail sent from people's own mailboxes.
+   - The same attachments go to every recipient of the call, each in a message of its own.
+7. **Who the message is from.**
    - The address is always [D-36](0036-mail-over-verified-smtp.md)'s `MAIL_FROM`, which the
      company's relay is configured to send. The display name is the application's name.
    - The application may give a `reply_to`: a person's id at `internal`, or also an address at
      `external`.
    - Each message carries `X-EHOS-Application` and `X-EHOS-Environment` headers, so the relay's
      log, which the company keeps, names who sent it.
-7. **EHOS hands the message to the relay within the call and keeps no queue.** The answer says, per
+8. **EHOS hands the message to the relay within the call and keeps no queue.** The answer says, per
    recipient, whether the relay accepted the message.
    - A relay that refuses a message, or cannot be reached, is reported with D-36's reason, and the
      application decides whether to try again.
    - An installation without SMTP answers `503` with `mail_disabled`, as D-36's login page does, so
      an application can say so rather than claim a message was sent.
-8. **Limits and record.**
+9. **Limits and record.**
    - `POST /api/mail` is rate-limited per workload. It uses Hammer, as D-80's people API does,
      with a limit per minute and per day. Both are chart values with defaults.
    - Each call is recorded in the audit record, sent or refused, with the application, the
      environment, the level and the number of recipients. Internal recipients are recorded by their
-     ids. External ones are recorded only by their domains.
-   - The record never keeps the subject, the body, or an external address (D-46).
-9. **Where a person sees it.**
-   - The console's Installation page lists the requests and agreements beside the mail settings
-     ([#658](https://github.com/EmpoweredHouse/eh-os/issues/658)), with agree, change and withdraw
-     for `ehos.mail.manage`.
-   - The application's environment tab shows the request and its state.
-   - `ehosctl` gets the same actions, with their rows in [docs/ehosctl.md](../ehosctl.md).
-   - The client lives beside D-81's, in `eh_os_contract_auth` in
-     [eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract). `ehos_app` uses it, so an
-     application does not write OAuth or call the API by hand.
+     ids. External ones are recorded only by their domains. Attachments are recorded by their
+     number, content types and total size.
+   - The record never keeps the subject, the body, an attachment's name or content, or an external
+     address (D-46).
+10. **Where a person sees it.**
+    - The console's Installation page lists the requests and agreements beside the mail settings
+      ([#658](https://github.com/EmpoweredHouse/eh-os/issues/658)), with agree, change and withdraw
+      for `ehos.mail.manage`.
+    - The application's environment tab shows the request and its state.
+    - `ehosctl` gets the same actions, with their rows in [docs/ehosctl.md](../ehosctl.md).
+    - The client lives beside D-81's, in `eh_os_contract_auth` in
+      [eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract). `ehos_app` uses it, so an
+      application does not write OAuth or call the API by hand.
 
 ### Consequences
 
@@ -150,6 +167,13 @@ writes its own message (driver 4), which option 3 does not allow.
   per environment, and can be withdrawn at once. Each message is in the audit record and in the
   relay's log under the application's name, and the rate limit bounds how much can leave before
   someone notices.
+- Bad, because attachments make that way out wider, and a file sent under the company's address
+  may carry malware an application was given. Mitigation: executables, scripts and encrypted
+  archives are refused, the size is bounded, and the company's relay scans what it scans for its
+  people's own mail. EHOS does not scan, so a company that wants it adds it at the relay.
+- Bad, because a call with attachments is up to about 14 MB of JSON, held in EHOS's memory while it
+  is sent. Mitigation: the size and the rate are bounded per workload, and only this route reads
+  such a body.
 - Bad, because the application's HTML goes out under the same address as EHOS's sign-in links, so
   an application could send a message that looks like one of EHOS's. Mitigation: the display name is
   the application's, and the headers name the application. If that is not enough, the next step is
@@ -179,7 +203,12 @@ writes its own message (driver 4), which option 3 does not allow.
 - Each recipient gets a message of its own, with no other recipient's address in it.
 - HTML with a script, a form, an event attribute or a `javascript:` link arrives without them. A
   message without HTML arrives as text alone.
-- The audit record of a sent call holds no subject, no body and no external address.
+- An attachment is delivered with its name and content type, an inline one is shown where the HTML
+  references it, and each recipient's message carries the same attachments.
+- An executable, a script, an encrypted archive, a name with a path and attachments over the limit
+  are each refused, and nothing is sent.
+- The audit record of a sent call holds no subject, no body, no attachment's name and no external
+  address.
 - An installation without SMTP answers `mail_disabled`, and the rate limit refuses the call past it.
 - An environment removed and created again under the same name does not inherit the agreement.
 
@@ -189,8 +218,8 @@ writes its own message (driver 4), which option 3 does not allow.
 
 - Good, because both decisions are explicit, per environment, and can be withdrawn at once.
 - Good, because the relay and its credentials stay in one place, and EHOS checks every recipient.
-- Bad, because EHOS is on the path of every message, and takes on HTML cleaning, limits and a new
-  capability.
+- Bad, because EHOS is on the path of every message and every attachment, and takes on HTML
+  cleaning, attachment checks, limits and a new capability.
 
 ### The application sends through a provider's HTTPS API
 
@@ -210,7 +239,8 @@ writes its own message (driver 4), which option 3 does not allow.
 ## More information
 
 No issue yet. Decided in conversation with the user on 23 October 2026, who asked for the
-application's own content and for writing inside and outside the company to be granted apart.
+application's own content, with attachments, and for writing inside and outside the company to be
+granted apart.
 
 Builds on D-81, whose workload principal, credential and agreement this record reuses for mail, and
 on D-36, whose relay it shares. These change with it once it is accepted:
@@ -221,5 +251,5 @@ on D-36, whose relay it shares. These change with it once it is accepted:
 - The authority page under `docs/architecture/` gets the new grant.
 - [P-7](../TESTING.md#a1-the-nine-properties)'s exceptions name mail.
 
-Revisit when an application needs attachments, a sending address of its own, or volume that calls
-for a queue. Revisit as well when messages that look like EHOS's own become a real problem.
+Revisit when an application needs attachments larger than a relay takes, a sending address of its
+own, or volume that calls for a queue. Revisit as well when messages that look like EHOS's own become a real problem.
