@@ -349,7 +349,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                data_ready(run(:reconcile, deployment()))
     end
 
-    # #892: on a node with no CPU to spare, the Job's pod waits for good.
+    # #892: on a node with no CPU to spare, the Job's pod waits until the Job's deadline.
     test "says why when the scheduler cannot place the grants Job's pod", %{cluster: cluster} do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
@@ -364,12 +364,80 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                "The grants Job #{grants} cannot be scheduled: " <>
                  "0/1 nodes are available: 1 Insufficient cpu."
 
-      # A pod placed, or one the API does not list, is a Job running.
+      # A pod placed, or a pod list the API refuses, is a Job running.
       update(cluster, "Pod", "ehos-env-production", grants <> "-x", &Map.delete(&1, "status"))
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
 
+      unschedulable_pod(cluster, grants)
       stub(KubeMock, :list, fn _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout} end)
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+    end
+
+    test "reads only the grants Job's own pods, and none once one is ready", %{cluster: cluster} do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      grants = Binding.job_name(@binding, settings())
+      unschedulable_pod(cluster, grants)
+
+      # One of an earlier Job of the same name, being deleted, or under another uid.
+      update(cluster, "Pod", "ehos-env-production", grants <> "-x", fn pod ->
+        put_in(pod, ["metadata", "deletionTimestamp"], "2026-10-23T08:00:00Z")
+      end)
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+
+      unschedulable_pod(cluster, grants)
+
+      update(cluster, "Pod", "ehos-env-production", grants <> "-x", fn pod ->
+        put_in(pod, ["metadata", "labels", "batch.kubernetes.io/controller-uid"], "earlier")
+      end)
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+
+      unschedulable_pod(cluster, grants)
+
+      update(
+        cluster,
+        "Job",
+        "ehos-env-production",
+        grants,
+        &put_in(&1, ["status"], %{"ready" => 1})
+      )
+
+      stub(KubeMock, :list, fn _conn, "v1", "Pod", _namespace, _labels -> flunk("listed") end)
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+    end
+
+    test "says the deadline, not the logs, when a granted binding's Job ran out of time", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      grants = Binding.job_name(@binding, settings())
+
+      # Granted before, by the Job of an earlier image.
+      earlier =
+        put_in(deployment(), ["status"], %{"grantsJob" => "ehos-grants-ledger-0123456789"})
+
+      failed = fn reason ->
+        update(cluster, "Job", "ehos-env-production", grants, fn job ->
+          Map.put(job, "status", %{
+            "conditions" => [%{"type" => "Failed", "status" => "True", "reason" => reason}]
+          })
+        end)
+
+        data_ready(run(:reconcile, earlier))
+      end
+
+      assert %{"reason" => "GrantsFailed", "message" => message} = failed.("DeadlineExceeded")
+
+      assert message =~
+               "did not finish within its deadline; its pod may never have been scheduled"
+
+      assert %{"reason" => "GrantsFailed", "message" => message} = failed.("BackoffLimitExceeded")
+      assert message =~ "failed; its logs say why"
     end
 
     test "says so when the grants Job failed", %{cluster: cluster} do
@@ -1572,15 +1640,22 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end)
   end
 
-  # A Job's pod, as the scheduler leaves one it has no node for.
+  # A Job's pod, as the scheduler leaves one it has no node for, and the Job's selector, as the
+  # API server sets it, by the Job's uid.
   defp unschedulable_pod(cluster, job) do
+    selector = %{"batch.kubernetes.io/controller-uid" => "uid-" <> job}
+
+    update(cluster, "Job", "ehos-env-production", job, fn found ->
+      found |> put_in(["spec", "selector"], %{"matchLabels" => selector}) |> Map.delete("status")
+    end)
+
     put(cluster, %{
       "apiVersion" => "v1",
       "kind" => "Pod",
       "metadata" => %{
         "name" => job <> "-x",
         "namespace" => "ehos-env-production",
-        "labels" => %{"batch.kubernetes.io/job-name" => job}
+        "labels" => Map.put(selector, "batch.kubernetes.io/job-name", job)
       },
       "status" => %{
         "phase" => "Pending",
@@ -2047,9 +2122,16 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       scaled_down(cluster)
       run(:modify, deployment(deleting: true) |> reclaiming())
       unschedulable_pod(cluster, Binding.reclaim_job_name(@binding))
+      # The status the pass before this one wrote.
+      assert_received {:status_applied, "ledger-production", _starting}
 
       assert reclaim_pass() =~
                "cannot be scheduled: 0/1 nodes are available: 1 Insufficient cpu."
+
+      assert_received {:status_applied, "ledger-production", status}
+
+      assert %{"reason" => "ReclaimUnschedulable"} =
+               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
 
       refute_received {:finalizers, _}
     end

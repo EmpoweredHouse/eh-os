@@ -40,8 +40,9 @@ GitHub (`docs/releases.md`).
 
 - A deployment whose grants Job, or reclaim Job, has a pod no node has room for says so, with the
   scheduler's reason, as `GrantsUnschedulable` or `ReclaimUnschedulable`, where it said only that
-  the Job was running (#892). On a one-CPU server that pod waits for good, and every step after it
-  with it.
+  the Job was running (#892). On a one-CPU server that pod waits until the Job's ten minutes run out,
+  and every step after it waits too. A grants Job that ran out of them says so, rather than that its
+  logs say why.
 
 ### Security
 

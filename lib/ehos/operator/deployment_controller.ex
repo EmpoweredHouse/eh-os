@@ -1272,7 +1272,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     case Kube.impl().get(conn, "batch/v1", "Job", namespace, name) do
       {:error, :not_found} -> started(Kube.impl().create(conn, job), name)
-      {:ok, found} -> job_state(conn, binding, found["status"] || %{}, name, granted)
+      {:ok, found} -> job_state(conn, binding, found, name, granted)
       {:error, reason} -> {:error, "GrantsNotStarted", describe(reason)}
     end
   end
@@ -1282,33 +1282,42 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp started({:error, reason}, _name), do: {:error, "GrantsNotStarted", describe(reason)}
 
-  defp job_state(conn, binding, status, name, granted) do
+  defp job_state(conn, binding, job, name, granted) do
+    status = job["status"] || %{}
+
     cond do
       (status["succeeded"] || 0) > 0 -> {:ok, name}
       failed?(status) and is_nil(granted) -> retried(conn, binding, name)
-      failed?(status) -> kept(name)
-      true -> running(conn, Binding.namespace(binding), name, {"Granting", "grants"})
+      failed?(status) -> kept(name, status)
+      true -> running(conn, job, {"Granting", "GrantsUnschedulable", "grants"})
     end
   end
 
   # #892: a Job's pod the scheduler cannot place, on a node with no CPU to spare for instance,
-  # waits for good, so its status gives the scheduler's reason rather than "running". A pod list
-  # that cannot be read says nothing more.
-  defp running(conn, namespace, name, {reason, job}) do
-    case unscheduled(conn, namespace, name) do
-      nil ->
-        {:error, reason, "The #{job} Job #{name} is running."}
+  # waits until the Job's deadline, so its status gives the scheduler's reason rather than
+  # "running". A pod that is ready, or a pod list that cannot be read, says nothing more.
+  defp running(conn, job, {reason, unschedulable, kind}) do
+    name = job["metadata"]["name"]
 
-      why ->
-        {:error, "#{String.capitalize(job)}Unschedulable",
-         "The #{job} Job #{name} cannot be scheduled: #{why}"}
+    case unscheduled(conn, job) do
+      nil -> {:error, reason, "The #{kind} Job #{name} is running."}
+      why -> {:error, unschedulable, "The #{kind} Job #{name} cannot be scheduled: #{why}"}
     end
   end
 
-  defp unscheduled(conn, namespace, name) do
-    case Kube.impl().list(conn, "v1", "Pod", namespace, %{"batch.kubernetes.io/job-name" => name}) do
-      {:ok, pods} -> Enum.find_value(pods, &unscheduled/1)
-      {:error, _reason} -> nil
+  # The Job's own pods, by its selector, which names its uid: not a pod of an earlier Job of the
+  # same name still being deleted.
+  defp unscheduled(conn, job) do
+    selector = get_in(job, ["spec", "selector", "matchLabels"]) || %{}
+
+    with true <- ((job["status"] || %{})["ready"] || 0) == 0,
+         {:ok, pods} <-
+           Kube.impl().list(conn, "v1", "Pod", job["metadata"]["namespace"], selector) do
+      pods
+      |> Enum.reject(&get_in(&1, ["metadata", "deletionTimestamp"]))
+      |> Enum.find_value(&unscheduled/1)
+    else
+      _ready_or_unread -> nil
     end
   end
 
@@ -1325,9 +1334,25 @@ defmodule Ehos.Operator.DeploymentController do
   # A binding whose grants once succeeded logs in with its passwords: a Job that fails now, after
   # an upgrade of EHOS's image for instance, is kept with its logs, and the passwords with it. Its
   # TTL removes it in an hour, and the next pass runs it again.
-  defp kept(name) do
+  # One that ran out of its deadline may never have run (#892): its logs may be empty, and the
+  # namespace's events say whether the scheduler placed its pod.
+  defp kept(name, status) do
+    why =
+      if deadline_exceeded?(status),
+        do:
+          "did not finish within its deadline; its pod may never have been scheduled, as the " <>
+            "namespace's events say",
+        else: "failed; its logs say why"
+
     {:error, "GrantsFailed",
-     "The grants Job #{name} failed; its logs say why. It runs again once its TTL removes it."}
+     "The grants Job #{name} #{why}. It runs again once its TTL removes it."}
+  end
+
+  defp deadline_exceeded?(status) do
+    Enum.any?(
+      status["conditions"] || [],
+      &(&1["type"] == "Failed" and &1["status"] == "True" and &1["reason"] == "DeadlineExceeded")
+    )
   end
 
   # A binding that never logged in: its Job ran out of its retries and its deadline, and a password
@@ -1738,7 +1763,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     case Kube.impl().get(conn, "batch/v1", "Job", namespace, name) do
       {:error, :not_found} -> reclaim_started(conn, binding, settings, name)
-      {:ok, job} -> reclaim_state(conn, namespace, name, job["status"] || %{})
+      {:ok, job} -> reclaim_state(conn, job, namespace, name)
       {:error, reason} -> {:error, "NotReclaimed", "Job #{name}: #{describe(reason)}"}
     end
   end
@@ -1753,7 +1778,9 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  defp reclaim_state(conn, namespace, name, status) do
+  defp reclaim_state(conn, job, namespace, name) do
+    status = job["status"] || %{}
+
     cond do
       (status["succeeded"] || 0) > 0 ->
         :ok
@@ -1764,7 +1791,7 @@ defmodule Ehos.Operator.DeploymentController do
              do: {:error, "ReclaimFailed", "The reclaim Job #{name} failed; it runs again."}
 
       true ->
-        running(conn, namespace, name, {"Reclaiming", "reclaim"})
+        running(conn, job, {"Reclaiming", "ReclaimUnschedulable", "reclaim"})
     end
   end
 
