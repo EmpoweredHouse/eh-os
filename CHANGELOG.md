@@ -14,7 +14,7 @@ GitHub (`docs/releases.md`).
 - A deployment's graph document may name its format `ehos_contract.graph.v1`, as the contract
   library writes it once it is renamed from `eh_os_contract` to `ehos_contract` (#963). EHOS still
   takes `eh_os_contract.graph.v1`, and keeps a document under either name as one document of one
-  digest.
+  digest until EHOS moves to the renamed package, whose schema names the format by its new name.
 
 ## [0.19.0] - 2026-10-23
 

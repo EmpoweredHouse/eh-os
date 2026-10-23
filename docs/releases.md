@@ -138,7 +138,8 @@ and still do through 0.5, each call they accept answered with a `deprecation` he
 and logged with who made it; 0.6 removes them. A
 page's `link` to the next one names its `/api/v1` path, whichever path the page was asked at.
 `ehos.credential` and `eh_os_contract.api` carry theirs only in releases. A graph document names
-its own, `eh_os_contract.graph.v1`, and changes only by addition: a reader of `/v1` reads every
+its own, `ehos_contract.graph.v1`, or `eh_os_contract.graph.v1` under the contract library's earlier
+name, which EHOS takes as well (#963), and changes only by addition: a reader of `/v1` reads every
 later one by ignoring what it does not know, a key, a kind or a value added since. EHOS will skip
 a graph document of another version and keep the deployment it came with (D-123, not built yet).
 
