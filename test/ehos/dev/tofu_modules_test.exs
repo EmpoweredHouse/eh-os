@@ -40,6 +40,12 @@ defmodule Ehos.Dev.TofuModulesTest do
       if Provider.deletion_protection?(provider) do
         attribute = Provider.protection_attribute(provider)
         assert variables =~ ~s(variable "deletion_protection" {), name
+
+        # On by default: a server is made protected unless something says otherwise.
+        assert variables =~
+                 ~r/variable "deletion_protection" \{[^}]*default\s*=\s*true/s,
+               name
+
         assert main =~ ~r/^\s*#{attribute}\s*=\s*var\.deletion_protection$/m, name
 
         # Where `down` lifts no protection, OpenTofu's provider must, or a destroy stops at a

@@ -26,12 +26,14 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
-- On AWS and GCP, the server's module asks the provider to refuse deleting it from its console, its
-  API or its CLI. On GCP that stops a `tofu destroy` run by hand at the server too, until `ehosctl
-  server down` lifts the protection, as `ehosctl` 0.25 does: an older `ehosctl` cannot remove a
-  server on GCP these modules protect. On AWS, OpenTofu lifts it as it terminates the server. A server made by an earlier release is protected once `ehosctl server up --version`
-  moves it to these modules. Oracle and OVHcloud have no such protection on an instance, and their
-  modules say so
+- **Breaking:** on AWS and GCP, the server's module asks the provider to refuse deleting it from its
+  console, its API or its CLI. On GCP that stops a `tofu destroy` run by hand at the server too,
+  after it has removed the firewall rules, until `ehosctl server down`, or `up --replace` replacing
+  the server, lifts the protection, as `ehosctl` 0.25 does: with an older `ehosctl`, `down` on GCP
+  leaves the server running, unreachable and billed, so move to 0.25 before these modules. On AWS,
+  OpenTofu lifts it as it terminates the server. A server made by an earlier release is protected
+  once `ehosctl server up --version` moves it to these modules. Oracle and OVHcloud have no such
+  protection on an instance, and their modules say so
   ([ehos-tools#430](https://github.com/EmpoweredHouse/ehos-tools/issues/430)).
 - The page of a deployment's domain says how to go down: click a contract, then Open this contract,
   then a unit for its lifecycle, and is titled by the domain and its application; the contracts
