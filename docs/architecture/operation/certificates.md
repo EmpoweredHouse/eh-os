@@ -30,11 +30,13 @@ The installation's own authority is constrained by name: it may sign only names 
 installation's own, and no address by number. A policy in the cluster narrows it again: the console's
 name only in EHOS's own namespace, and an application's address under its environment's name,
 in the namespace that holds every environment's addresses, for the environment the address's labels
-name ([D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md),
-[#828](https://github.com/EmpoweredHouse/eh-os/issues/828)). There what ties a name to its
-environment is a label, which only EHOS's operator writes, on a route admission checks; the
-environment's own namespace stays admitted for an address made before. Each address gets a
-certificate of its own, which goes with its route.
+name; no other namespace, once the installation's installer is upgraded to it, before which an
+environment's own namespace stays admitted for an address made there
+([`local-ca.yaml`](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos_platform-v0.10.0/packages/ehos_platform/priv/manifests/local-ca.yaml),
+[D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md),
+[#828](https://github.com/EmpoweredHouse/eh-os/issues/828), [#846](https://github.com/EmpoweredHouse/eh-os/issues/846)). There what ties a name to its environment is a label, which only EHOS's
+operator writes, on a route admission checks. Each address gets a certificate of its own, which
+goes with its route.
 
 ## Connections to a database
 

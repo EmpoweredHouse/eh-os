@@ -45,10 +45,12 @@ workload, these can read it:
 - **the installation administrator**, with the cluster's own access, and whoever holds a backup of the
   cluster's store with its key.
 
-- **controllers that read every secret in the cluster**: the ingress controller (EHOS's, or k3s's
-  on a server made from a release before 0.15.0, [#823](https://github.com/EmpoweredHouse/eh-os/issues/823)),
-  cert-manager and CloudNativePG's operator
-  ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)).
+- **controllers that read every secret in the cluster**: cert-manager and CloudNativePG's
+  operator, which [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md) counts as the platform
+  ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)); and an ingress controller not yet confined to its own namespace and the addresses':
+  k3s's, on a server made from a release before 0.15.0 until it is switched ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823)), or EHOS's
+  on an installation not yet upgraded to confine it, or whose upgrade of it did not complete ([#846](https://github.com/EmpoweredHouse/eh-os/issues/846)). EHOS's, confined, reads no secret
+  in an environment's namespace (`test/cluster/controller_access_test.exs`).
 
 EHOS's own jobs that grant the runtime role its rights and drop an ephemeral environment's data are
 given the owner role's password.
