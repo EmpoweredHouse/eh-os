@@ -750,14 +750,43 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "down/1" do
-    test "deletes the cluster and the registry created with it" do
-      expect(CommandRunnerMock, :run, fn "k3d",
-                                         ["cluster", "delete", "--config", "deploy/k3d/ehos.yaml"] ->
+    test "deletes the cluster and the registry created with it, once confirmed" do
+      CommandRunnerMock
+      |> expect(:run, fn "k3d", ["cluster", "get", "ehos"] -> {"", 0} end)
+      |> expect(:run, fn "k3d", ["cluster", "delete", "--config", "deploy/k3d/ehos.yaml"] ->
         {"", 0}
       end)
 
+      confirm = fn consequences ->
+        send(self(), {:asked, consequences})
+        true
+      end
+
       assert {:ok, "The cluster ehos and its registry are deleted"} =
-               Cluster.down(runner: CommandRunnerMock)
+               Cluster.down(runner: CommandRunnerMock, confirm: confirm)
+
+      assert_received {:asked, consequences}
+      assert consequences =~ "the cluster ehos and its registry k3d-ehos-registry.localhost"
+      assert consequences =~ "every application deployed there with its data"
+      assert consequences =~ "Nothing outside this machine is touched"
+    end
+
+    test "keeps the cluster when the deletion is not confirmed" do
+      expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos"] -> {"", 0} end)
+
+      assert {:error, message} =
+               Cluster.down(runner: CommandRunnerMock, confirm: fn _consequences -> false end)
+
+      assert message ==
+               "The cluster ehos is kept. Run `mix ehos.cluster down --yes` to delete it " <>
+                 "without being asked"
+    end
+
+    test "asks nothing and deletes nothing when there is no cluster" do
+      expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos"] -> {"", 1} end)
+
+      assert {:ok, "There is no cluster ehos; nothing is deleted"} =
+               Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end)
     end
   end
 

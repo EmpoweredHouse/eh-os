@@ -23,7 +23,7 @@ defmodule Ehos.Dev.Cluster do
       and that certificate for environments, waiting until everything is ready and the console's
       certificate is issued. When `ehos-system` holds the Secret `ehos-pull-credential`, which the
       developer creates, the chart gives it to environments as their pull credential (D-55);
-    * `down/1` deletes the cluster and its registry;
+    * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
     * `status/1` shows EHOS's pods.
 
   Each returns `{:ok, message}` or `{:error, message}`, where the message says what to do next.
@@ -410,15 +410,39 @@ defmodule Ehos.Dev.Cluster do
     require_cluster(cluster, runner)
   end
 
-  @doc "Deletes the cluster and its registry. Same options as `up/1`."
+  @doc """
+  Deletes the cluster and its registry, once `:confirm` (a function given what would be lost)
+  returns `true`; it is not asked, and nothing is deleted, when there is no cluster. Without
+  `:confirm`, it deletes. Otherwise the same options as `up/1`.
+  """
   @spec down(keyword()) :: result()
   def down(opts \\ []) do
     {cluster, runner, progress} = setup(opts)
-    progress.("Deleting the cluster #{cluster.name}")
+    confirm = Keyword.get(opts, :confirm, fn _consequences -> true end)
 
-    with :ok <- run(runner, "k3d", ["cluster", "delete", "--config", @config_file]) do
-      {:ok, "The cluster #{cluster.name} and its registry are deleted"}
+    cond do
+      not exists?(cluster, runner) ->
+        {:ok, "There is no cluster #{cluster.name}; nothing is deleted"}
+
+      not confirm.(consequences(cluster)) ->
+        {:error,
+         "The cluster #{cluster.name} is kept. Run `mix ehos.cluster down --yes` to delete it " <>
+           "without being asked"}
+
+      true ->
+        progress.("Deleting the cluster #{cluster.name}")
+
+        with :ok <- run(runner, "k3d", ["cluster", "delete", "--config", @config_file]) do
+          {:ok, "The cluster #{cluster.name} and its registry are deleted"}
+        end
     end
+  end
+
+  defp consequences(cluster) do
+    "This deletes the cluster #{cluster.name} and its registry #{cluster.registry}, and with " <>
+      "them EHOS's database, every application deployed there with its data, and every image " <>
+      "pushed to the registry. They cannot be brought back; `mix ehos.cluster up` starts " <>
+      "again from nothing. Nothing outside this machine is touched."
   end
 
   @doc "Shows EHOS's pods, or says that there is no cluster. Same options as `up/1`."

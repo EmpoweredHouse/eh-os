@@ -1023,6 +1023,6 @@ jobs:
 
       - name: Tear it down, leaving nothing
         run: |
-          mix ehos.cluster down
+          mix ehos.cluster down --yes
           test -z "$(docker ps --all --quiet --filter name=k3d-ehos)"
           if kubectl config get-contexts k3d-ehos; then exit 1; fi
