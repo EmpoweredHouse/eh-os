@@ -141,6 +141,12 @@ defmodule Ehos.Dev.ClusterTest do
                   "--field-manager=ehos-installer" | _
                 ]},
                {"helm", ["upgrade", "--install", "traefik" | _]},
+               # ehos-tools#429: refused while Traefik's release has a cluster-wide role, or while
+               # the API server lets its service account read the cluster's Secrets.
+               {"kubectl",
+                ["--context", "k3d-ehos", "get", "clusterrole,clusterrolebinding" | _]},
+               {"kubectl", ["--context", "k3d-ehos", "auth", "can-i", "list" | _]},
+               {"kubectl", ["--context", "k3d-ehos", "auth", "can-i", "get" | _]},
                {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _before]},
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", local_ca]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_ca]},
@@ -1074,6 +1080,9 @@ defmodule Ehos.Dev.ClusterTest do
 
   defp answer("kubectl", [_, _, "get", "helmchart" | _], _, _, _),
     do: {"traefik traefik-crd", 0}
+
+  # As the API server answers for a Traefik confined to its namespaces (ehos-tools#429).
+  defp answer("kubectl", [_, _, "auth", "can-i" | _], _, _, _), do: {"no", 1}
 
   # Traefik's chart, unpacked with one of its CRDs.
   defp answer("helm", ["pull", _reference, "--untar", "--untardir", dir | _], _, _, _) do

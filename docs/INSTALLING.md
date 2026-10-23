@@ -144,9 +144,10 @@ with the size it had.
 **A second installation in the same account** takes another `--installation`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
 installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the
-whole tenancy, so two free installations take `--ocpus 1 --memory-gb 6` each; on a Pay As You
-Go account, what is beyond that is billed. Two installations in one account have not been run
-yet (#253).
+whole tenancy, which is one installation: EHOS's own pods request about one CPU, so on a server
+with 1 OCPU an application's grants Job and rollouts can wait for good, and `ehosctl install`
+warns of it (#892). A second installation is billed beyond the free tier, on a Pay As You Go
+account. Two installations in one account have not been run yet (#253).
 
 ## 2 · Open the tunnel
 
@@ -598,6 +599,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
 | A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2` on Oracle |
+| `install` refuses: Traefik's release *still has cluster-wide rights*, or its service account *may list the Secrets* | Traefik could read the cluster's Secrets, EHOS's signing keys among them: an upgrade of its release failed, or a binding made outside it grants them ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), ehos-tools#429) | `helm history traefik -n ehos-ingress` says why the upgrade failed; remove the binding the message names |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
 
 ## What it does not do yet
