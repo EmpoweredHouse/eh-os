@@ -430,9 +430,10 @@ defmodule EhosWeb.PeopleLive do
   # D-39: an event without an id, as a crafted one can be, changes nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
-  # The person changed, in the list and on their own view if it is theirs that is open.
+  # The person changed: on their own view if it is theirs that is open, which the list, read again
+  # on the way back, does not need; in the list otherwise.
   defp show_person(%{assigns: %{editing: %Person{id: id}}} = socket, %Person{id: id} = person),
-    do: socket |> assign(:editing, person) |> stream_insert(:people, person)
+    do: assign(socket, :editing, person)
 
   defp show_person(socket, person), do: stream_insert(socket, :people, person)
 

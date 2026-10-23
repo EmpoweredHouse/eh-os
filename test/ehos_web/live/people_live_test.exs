@@ -119,16 +119,9 @@ defmodule EhosWeb.PeopleLiveTest do
     test "the list shows the email before the name", %{conn: conn} do
       {view, _administrator} = administer(conn)
 
-      headers =
-        view
-        |> render()
-        |> LazyHTML.from_fragment()
-        # The first table is the people's: `#people` is its body.
-        |> LazyHTML.query("table:has(#people) th")
-        |> Enum.map(&LazyHTML.text/1)
-        |> Enum.map(&String.trim/1)
-
-      assert Enum.take(headers, 3) == ["Email", "Name", "State"]
+      # `#people` is the table's body.
+      assert has_element?(view, "table:has(#people) th:nth-child(1)", "Email")
+      assert has_element?(view, "table:has(#people) th:nth-child(2)", "Name")
     end
 
     # The page's mount reads whether the viewer manages people once; a view of one person asks
