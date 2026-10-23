@@ -100,10 +100,10 @@ defmodule Ehos.MixProject do
   # Type `mix help deps` for examples and options.
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
   # by the commit of its tag, `ehos_platform-v0.11.0`, whose Traefik reads only `ehos-ingress` and
-  # `ehos-addresses` and serves an EHOS from 0.17.0 on (#846); an install takes back what was changed
-  # by hand on its releases and refuses while the API server lets Traefik read the cluster's Secrets
-  # (ehos-tools#429), and a server with less than two CPUs is warned of (#892). `EHOS_PLATFORM_PATH=<an ehos-tools checkout>`
-  # takes it from there instead, for what runs on this machine: the tests and `mix ehos.cluster`.
+  # `ehos-addresses` and serves an EHOS from 0.17.0 on (#846), and whose install refuses while
+  # Traefik may read the cluster's Secrets (ehos-tools#429); ehosctl 0.25.0 is built from the same
+  # commit (Ehos.Dev.Ehosctl). `EHOS_PLATFORM_PATH=<an ehos-tools checkout>` takes it from there
+  # instead, for what runs on this machine: the tests and `mix ehos.cluster`.
   # The image is built with the pin, so a change to the package that eh-os's code must follow is
   # released and pinned before the image builds with it, and CI tests the package as pinned;
   # mix.lock and the pin agree (test/ehos/dev/pins_test.exs).
