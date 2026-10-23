@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-23
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-77, D-84, "#892", "#253", "ehos-tools#431"]
 ---
 
@@ -68,10 +68,10 @@ reviewed.
 
 ## Decision outcome
 
-Chosen option: **"Two CPUs per installation, warned of"**. It tells the operator, in the command
-they run, before anything stalls, and it refuses nothing. Option 4 comes closest: it stops a new
-installation that is too small, at the cost of a flag and a refusal that the sum over nodes cannot
-always justify.
+Chosen option: **"Two CPUs per installation, warned of"**, accepted by Emil on 23 October 2026.
+It tells the operator, in the command they run, before anything stalls, and it refuses nothing.
+Option 4 comes closest: it stops a new installation that is too small, at the cost of a flag and a
+refusal that the sum over nodes cannot always justify.
 
 - An installation is sized at 2 CPUs or more. On Oracle's Always Free tier that is the whole
   tenancy: one installation of `--ocpus 2 --memory-gb 12`, which is also `up`'s default. A
@@ -130,9 +130,8 @@ always justify.
   turns it red (ehos-tools#431).
 - In eh-os, the `GrantsUnschedulable` and `ReclaimUnschedulable` conditions are held by #935's
   tests.
-- `docs/INSTALLING.md` states one free installation of 2 OCPUs once
-  [#948](https://github.com/EmpoweredHouse/eh-os/pull/948),
-  which waits for this record, is merged. No test holds that text.
+- `docs/INSTALLING.md` states one free installation of 2 OCPUs
+  ([#948](https://github.com/EmpoweredHouse/eh-os/pull/948)). No test holds that text.
 
 ## Pros and cons of the options
 
@@ -186,12 +185,9 @@ always justify.
 ## More information
 
 Decided under [#892](https://github.com/EmpoweredHouse/eh-os/issues/892): #935 is the "say why"
-half and [ehos-tools#431](https://github.com/EmpoweredHouse/ehos-tools/pull/431) the "make room" half. `docs/INSTALLING.md` follows this
-record in [#948](https://github.com/EmpoweredHouse/eh-os/pull/948), which waits for this record's acceptance. ehos-tools'
-`docs/golden-path.md` already follows it, from ehos-tools#431.
-
-Once this record is accepted, D-84 gets one line under its title pointing here, and its row in the
-index says "amended by D-138".
+half and [ehos-tools#431](https://github.com/EmpoweredHouse/ehos-tools/pull/431) the "make room" half.
+`docs/INSTALLING.md` follows this record in [#948](https://github.com/EmpoweredHouse/eh-os/pull/948), and ehos-tools'
+`docs/golden-path.md` in ehos-tools#431. D-84 points here from under its title and in the index.
 
 Revisit when EHOS's own requests change by more than a few hundred millicores (#952), when memory
 is checked ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)), or when a server under 2 CPUs is shown to run an application's
