@@ -4,6 +4,8 @@ defmodule Ehos.Cluster.DataTest do
   # only, over TLS, and only EHOS's environment namespaces admitted on 5432.
   use Ehos.ClusterCase, async: true
 
+  alias Ehos.Operator.Binding
+
   @moduletag :tmp_dir
   @moduletag evidence: "D-54"
   @moduletag timeout: :timer.minutes(3)
@@ -108,12 +110,13 @@ defmodule Ehos.Cluster.DataTest do
       ])
       |> last_line()
 
-    # An environment's namespace as the operator makes it, but with no network rules of its own,
-    # so only ehos-data's apply. Only the operator may label one so.
-    environment = environment_namespace!(dir)
+    # An environment the operator makes, with its deny-by-default, without which no pod runs there
+    # (D-136), and the rule it writes for an application bound to the instance. The other
+    # namespace has no rules of its own, so only ehos-data's refuse it.
+    {environment, labels} = bound_environment!(dir)
     other = namespace!("cluster-test-data-other", %{}, dir)
 
-    assert probe(environment, target, 5432, dir) =~ "reached"
+    assert probe(environment, target, 5432, dir, labels, as: replicaset_controller()) =~ "reached"
     assert probe(other, target, 5432, dir) =~ "blocked"
   end
 
@@ -215,6 +218,35 @@ defmodule Ehos.Cluster.DataTest do
     {output, status} = kubectl(args)
     assert status != 0, "kubectl #{Enum.join(args, " ")} was allowed"
     assert output =~ "Only EHOS's operator"
+  end
+
+  defp bound_environment!(dir) do
+    name = "cluster-test-data-#{System.unique_integer([:positive])}"
+    namespace = "ehos-env-" <> name
+
+    kubectl!(["-n", namespace(), "apply", "-f", write!(environment(name), dir)])
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosenvironment", name, "--wait=false"])
+    end)
+
+    await("#{namespace}'s ehos-default-deny was not made", 60, fn ->
+      match?(
+        {_output, 0},
+        kubectl(["-n", namespace, "get", "networkpolicy", "ehos-default-deny"])
+      )
+    end)
+
+    binding = %Binding{
+      application: "ledger",
+      environment: name,
+      resource: @instance,
+      schema: "ledger"
+    }
+
+    rule = write!(Binding.network_policy(binding), dir)
+    kubectl!(["--as", service_account("operator"), "create", "-f", rule])
+    {namespace, %{Binding.application_label() => binding.application}}
   end
 
   defp environment_namespace!(dir) do
