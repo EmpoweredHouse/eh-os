@@ -19,7 +19,7 @@ holds the whole of what the plan is for and closes with its last step.
 | 2 · `ehos.yaml/v5` names the hosts, as authority | ☑ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889); [#896](https://github.com/EmpoweredHouse/eh-os/pull/896) |
 | 3 · A deployment decides and records its hosts | ☑ | [#898](https://github.com/EmpoweredHouse/eh-os/issues/898); [#904](https://github.com/EmpoweredHouse/eh-os/pull/904) |
 | 4 · The operator gives an application its proxy | ☑ | [#918](https://github.com/EmpoweredHouse/eh-os/issues/918); 4a in [#922](https://github.com/EmpoweredHouse/eh-os/pull/922), 4b in [#928](https://github.com/EmpoweredHouse/eh-os/pull/928), 4c in [#932](https://github.com/EmpoweredHouse/eh-os/pull/932) |
-| 5 · The template's client uses the proxy | ◐ | [EmpoweredHouse/eh-os-contract#415](https://github.com/EmpoweredHouse/eh-os-contract/issues/415), [EmpoweredHouse/ehos-tools#427](https://github.com/EmpoweredHouse/ehos-tools/issues/427) |
+| 5 · The template's client uses the proxy | ◐ | [EmpoweredHouse/eh-os-contract#415](https://github.com/EmpoweredHouse/eh-os-contract/issues/415), plugin in [EmpoweredHouse/eh-os-contract#417](https://github.com/EmpoweredHouse/eh-os-contract/pull/417); [EmpoweredHouse/ehos-tools#427](https://github.com/EmpoweredHouse/ehos-tools/issues/427) |
 | 6 · On a server: the address it leaves from, and the first application | ☐ | |
 
 **Current:** steps 1 to 4 are done: each application that names hosts outside the installation gets
@@ -27,8 +27,8 @@ a proxy of its own in `ehos-egress`, which reaches those hosts alone. `ehos.yaml
 as authority, a deployment shows, records and carries them, and only a deployment changes them: an
 activation that would is refused (#902).
 
-**Next:** step 5 is under way: the plugin in eh-os-contract, then the template's guide and pin in
-ehos-tools after its release; then step 6, after a release of EHOS.
+**Next:** step 5's plugin is merged in eh-os-contract; a release of it (with `ehos.manifest/v6`)
+comes next, then the template's guide and pin in ehos-tools; then step 6, after a release of EHOS.
 
 ## Context
 
