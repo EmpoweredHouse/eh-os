@@ -18,14 +18,30 @@ GitHub (`docs/releases.md`).
   given `EHOS_EGRESS_PROXY`, `HTTPS_PROXY` and `NO_PROXY`; a client that ignores them still reaches
   nothing outside. While a stalled rollout's last spec is put back, the proxy admits only the hosts
   both specs name. The governance plane's proxy admits each of its hosts on 443 the same way.
+  On a server of one node the traffic leaves from the server's public address, shared by every
+  application there; `docs/INSTALLING.md` says when to give it to a service that admits its callers
+  by address, and when to take it back.
 - The chart makes `ehos-egress`, the namespace where each application that names a host outside the
-  installation is to get a proxy of its own (D-135, #918). It denies everything by default, and
+  installation gets a proxy of its own (D-135, #918). It denies everything by default, and
   admission lets no service account but EHOS's operator and kube-system's, Kubernetes' own
   controllers among them, write there; the operator writes only a proxy's labelled objects, whose
-  rules reach only DNS and public addresses. Nothing runs in it yet.
+  rules reach only DNS and public addresses.
+- An environment's landscape says how many applications running there it leaves out for its reader,
+  and names none of them (D-137, #942): the console's page says it beside the picture, with a link
+  to My roles, and `GET /api/v1/environments/:name/landscape` answers it as
+  `beside.hidden_applications`.
 
 ### Changed
 
+- **Breaking:** on AWS and GCP, the server's module asks the provider to refuse deleting it from its
+  console, its API or its CLI. On GCP that stops a `tofu destroy` run by hand at the server too,
+  after it has removed the firewall rules, until `ehosctl server down`, or `up --replace` replacing
+  the server, lifts the protection, as `ehosctl` 0.25 does: with an older `ehosctl`, `down` on GCP
+  leaves the server running, unreachable and billed, so move to 0.25 before these modules. On AWS,
+  OpenTofu lifts it as it terminates the server. A server made by an earlier release is protected
+  once `ehosctl server up --version` moves it to these modules. Oracle and OVHcloud have no such
+  protection on an instance, and their modules say so
+  ([ehos-tools#430](https://github.com/EmpoweredHouse/ehos-tools/issues/430)).
 - The colour theme moved from the console's top bar to a new System settings page, which the
   account menu opens beside Account settings (until now Settings); someone signed out still finds
   the theme in the top bar.

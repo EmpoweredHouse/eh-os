@@ -141,12 +141,12 @@ defmodule Ehos.Dev.ClusterTest do
                   "--field-manager=ehos-installer" | _
                 ]},
                {"helm", ["upgrade", "--install", "traefik" | _]},
-               # ehos-tools#429: refused while Traefik's release has a cluster-wide role, or while
-               # the API server lets its service account read the cluster's Secrets.
+               # ehos_platform 0.11.0 (ehos-tools#429): Traefik's release has no cluster-wide
+               # rights, and nothing else lets it list the cluster's Secrets or read EHOS's.
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "clusterrole,clusterrolebinding" | _]},
-               {"kubectl", ["--context", "k3d-ehos", "auth", "can-i", "list" | _]},
-               {"kubectl", ["--context", "k3d-ehos", "auth", "can-i", "get" | _]},
+               {"kubectl", ["--context", "k3d-ehos", "auth", "can-i", "list", "secrets" | _]},
+               {"kubectl", ["--context", "k3d-ehos", "auth", "can-i", "get", "secrets" | _]},
                {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _before]},
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", local_ca]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_ca]},
@@ -1064,6 +1064,10 @@ defmodule Ehos.Dev.ClusterTest do
     {"Pulled\n", 0}
   end
 
+  # ehos_platform 0.11.0 (ehos-tools#429): Traefik is denied the cluster's Secrets, as
+  # `kubectl auth can-i` says with a `no` and exit 1.
+  defp answer("kubectl", [_, _, "auth", "can-i" | _], _, _, _), do: {"no\n", 1}
+
   defp answer("k3d", ["cluster", "get" | _], exists?, _push, _installed?),
     do: if(exists?, do: {"", 0}, else: {"not found", 1})
 
@@ -1080,9 +1084,6 @@ defmodule Ehos.Dev.ClusterTest do
 
   defp answer("kubectl", [_, _, "get", "helmchart" | _], _, _, _),
     do: {"traefik traefik-crd", 0}
-
-  # As the API server answers for a Traefik confined to its namespaces (ehos-tools#429).
-  defp answer("kubectl", [_, _, "auth", "can-i" | _], _, _, _), do: {"no", 1}
 
   # Traefik's chart, unpacked with one of its CRDs.
   defp answer("helm", ["pull", _reference, "--untar", "--untardir", dir | _], _, _, _) do

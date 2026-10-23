@@ -19,9 +19,9 @@ defmodule Ehos.Dev.Ehosctl do
   # (`<sha256>  <asset>`, a line each), copied from it once it is tagged. SHA256SUMS comes from the
   # same release as the binary, so it says the download is whole, not that it is the build pinned
   # here: a release replaced since is refused. A download is refused while its asset has no line
-  # here. Copied from v0.25.0 on 23 October 2026, built from ehos_platform 0.11.0's commit, whose
-  # install refuses a Traefik that may read Secrets and warns of a cluster with less than two
-  # CPUs (ehos-tools#429, #892).
+  # here. Copied from v0.25.0 on 23 October 2026, the first release whose `server down` lifts the
+  # deletion protection this checkout's GCP module turns on (ehos-tools#430), as the server check's
+  # `down` needs.
   @pinned_sha256sums """
   06d6f7e03613d1ff93e3b0421a2dd27f99e6e1ac8d153f324e23b9267bceeb76  ehosctl_linux_arm64
   a73dbd75c8aecd88f2317b808b6833cab61ce681aab5df1e00612c5b2f0a9403  ehosctl_linux_x64

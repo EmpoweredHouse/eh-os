@@ -146,8 +146,10 @@ pair and files are its own, and its tunnel takes the first port from 16443 that 
 installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the
 whole tenancy, which is one installation: EHOS's own pods request about one CPU, so on a server
 with 1 OCPU an application's grants Job and rollouts can wait for good, and `ehosctl install`
-warns of it (#892). A second installation is billed beyond the free tier, on a Pay As You Go
-account. Two installations in one account have not been run yet (#253).
+warns of it (#892,
+[D-138](adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)).
+A second installation is billed beyond the free tier on a Pay As You Go account. Two
+installations in one account have not been run yet (#253).
 
 ## 2 · Open the tunnel
 
@@ -348,6 +350,34 @@ that alone, on the application in production. Until then, **Promotions** does no
 promotion as waiting for them; the application's own promotions page still shows it, and its
 review says what is missing.
 
+**Hosts outside the installation.** An application reaches nothing outside the installation but
+the hosts its `ehos.yaml` names in `needs.egress` ([`ehos.yaml`](ehos-yaml.md#the-fields-of-ehosyamlv5)),
+each through a proxy of its own. A deployment that adds, removes or changes one needs
+`ehos.application.register` as well as `ehos.application.deploy` in its environment, so bind
+`ehos.registrar` on the application in the ephemeral environment too to whoever deploys there;
+a promotion that does needs it as above.
+
+On a server of one node, the traffic leaves from the server's public address, which
+`ehosctl server status` names: the reserved address on Oracle
+([D-124](adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md);
+one made before EHOS 0.11.0 moves once, "The address" under [Looking after it](#looking-after-it)),
+the Elastic IP on AWS, the static address on GCP and the floating IP on OVHcloud, each kept until
+`down`. No pod has been seen leaving from it on a server yet; #883 will show it. A service that
+admits its callers by address, such as one that binds an API key to it, can be given it, with two
+cautions:
+
+- **It is the installation's address, not the application's.** Every application on the server
+  that names a host, and EHOS itself, leaves from it, so a service that admits it admits them all.
+  Keep the key that service gives the application in that application's secrets alone, and take the
+  address as a second check, never as the caller's identity.
+- **It goes with the server.** Note each service you give it to. Before `ehosctl server down`, which
+  releases it to the provider and so to anyone, take it out of each. When the server is made again,
+  or its address moves, take the old one out of each at once and give each the new one.
+
+An installation of several nodes gives no single address: a proxy's connections leave through
+whichever node it runs on, so give no service one node's address there
+([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+
 **1 · Register the application.** In the console, **Applications**, upload the manifest file; or
 `ehosctl apps register` with the same file.
 
@@ -429,9 +459,25 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
-  every database on it, once the installation's name is typed (ehosctl 0.25.0 on). It releases the server's address, which the provider
-  may give to someone else: take it out of whatever admits it first, such as a mail relay's rule.
-  There are no backups yet (#249): this cannot be undone.
+  every database on it. It releases the server's address, which the provider
+  may give to someone else: take it out of whatever admits it first, such as a mail relay's rule or a
+  service an application calls ([Deploy an application](#6--deploy-an-application)).
+  There are no backups yet (#249): this cannot be undone. `down` says all this, with the
+  installation's provider, region and console, and removes nothing until you type the
+  installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
+  `--installation` on the command line, so a script names the server it removes.
+- **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its console,
+  its API or its CLI, to anyone who has not lifted it first; whoever may change the instance may
+  lift it, so it guards against a mistake, not against a person. On GCP it stops a `tofu destroy`
+  run by hand at the server as well, after the destroy has removed the firewall rules, so the server
+  stays but cannot be reached: `ehosctl server down`, and `up --replace` when it replaces the
+  server, lift the protection first, changing nothing else; should they stop after it, they say so,
+  and the next `up` turns it back on. On AWS the module has OpenTofu lift it before it terminates
+  the server, so a `tofu destroy` is not stopped there. A server made by an earlier release is
+  protected once `ehosctl server up --version <this release or later>` moves it to these modules.
+  Oracle and OVHcloud have no such protection on an instance: there, only who may delete instances
+  in the account guards it, such as an Oracle IAM policy that denies `INSTANCE_DELETE`
+  (ehos-tools#430).
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
 - **The address** outlives the server: `up --replace` and another availability domain keep it, and
@@ -598,7 +644,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
-| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2` on Oracle |
+| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2 --memory-gb 12` on Oracle, since `up` keeps the memory it was given (D-138) |
 | `install` refuses: Traefik's release *still has cluster-wide rights*, or Traefik's service account *may list the Secrets of every namespace* or *may read the Secrets in ehos-system* | Traefik could read the cluster's Secrets, EHOS's signing keys among them: an upgrade of its release failed, or a binding made outside it grants them ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), ehos-tools#429) | `helm history traefik -n ehos-ingress` says why the upgrade failed. A binding outside the release is not named: it is a ClusterRoleBinding, or a RoleBinding in `ehos-system`, whose subjects are `ehos-ingress`'s `traefik` or a group it is in (`system:serviceaccounts`, `system:serviceaccounts:ehos-ingress`, `system:authenticated`); `kubectl get clusterrolebinding -o wide` and `kubectl -n ehos-system get rolebinding -o wide` list them. Remove that one; the RoleBindings in `ehos-ingress` and `ehos-addresses` are Traefik's own, which it needs |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
 

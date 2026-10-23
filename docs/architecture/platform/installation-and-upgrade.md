@@ -27,6 +27,12 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    server's removal releases, since the console's host and whatever outside the installation
    admits it by address depend on it
    ([D-124](../../adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)).
+   On AWS and GCP the provider refuses deleting the server from its console, API or CLI, and on GCP
+   OpenTofu's destroy too, until `ehosctl server down`, or `up --replace` replacing the server,
+   lifts that protection; `down` first asks for the installation's name, unless `--yes` comes with
+   `--installation` on the command line. On AWS the module has OpenTofu lift it as it terminates the
+   server. Oracle and OVHcloud have no such protection on an instance
+   ([ehos-tools#430](https://github.com/EmpoweredHouse/ehos-tools/issues/430)).
    The modules come from the release of EHOS being installed.
 2. **EHOS.** It is installed into a cluster from the workstation, by the same code that installs it
    on a developer's laptop

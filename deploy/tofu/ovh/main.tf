@@ -144,6 +144,11 @@ resource "openstack_compute_keypair_v2" "operator" {
   public_key = var.ssh_public_key
 }
 
+# OVHcloud's OpenStack provider has no deletion protection on an instance (ehos-tools#430): the
+# Control Panel, the openstack CLI or a `tofu destroy` run by hand removes the server without
+# asking. Nova's server lock (`openstack server lock`) refuses deleting it, but the provider cannot
+# set or lift it, so `ehosctl server down` could not remove a locked server. `lifecycle
+# { prevent_destroy }` would stop OpenTofu alone, `down` included.
 resource "openstack_compute_instance_v2" "server" {
   name = "ehos-${var.name}"
 
