@@ -273,7 +273,9 @@ defmodule Ehos.Landscape.ReadingTest do
       landscape = Landscape.of_environment(Scope.for_person(reader), environment)
       assert boxes(landscape) == []
       assert landscape.no_active_deployment == []
-      # ledger's own, which billing's reader may not see.
+      # ledger's own, which billing's reader may not see. Only a direct call gets here:
+      # landscape_environment/2 refuses this reader the environment, so through the console and
+      # the API the count in an ephemeral environment is always nought.
       assert landscape.hidden_applications == 1
     end
   end

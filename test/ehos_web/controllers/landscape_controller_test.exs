@@ -149,6 +149,44 @@ defmodule EhosWeb.LandscapeControllerTest do
     refute response(conn, 200) =~ "lending"
   end
 
+  # D-137 adds no name beyond the one D-123 lets through: a hidden publisher is counted, and named
+  # only in the name a visible application subscribes to, never beside the picture.
+  test "counts a hidden publisher a visible application subscribes to, and names it only there",
+       c do
+    manifest = @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2("billing")
+
+    {:ok, billing} =
+      Deployments.deploy(
+        Scope.for_person(c.administrator),
+        c.target,
+        @image,
+        Jason.encode!(manifest),
+        documents: [graph_fixture("billing")]
+      )
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^billing.id), set: [state: :active])
+
+    reader = person_fixture()
+
+    bind_role(
+      reader,
+      "ehos.application_administrator",
+      {:application, c.deployment.application_id}
+    )
+
+    assert %{"beside" => beside, "landscape" => landscape, "deployments" => deployments} =
+             json_response(landscape(c.conn, reader, c.target.name), 200)
+
+    assert beside["hidden_applications"] == 1
+    refute Jason.encode!(beside) =~ "billing"
+    refute Map.has_key?(deployments, "billing")
+
+    refute landscape
+           |> Jason.encode!()
+           |> String.replace("billing.invoice.issued.v1", "")
+           |> String.contains?("billing")
+  end
+
   # #791's review: an empty picture and a 404 told anyone which names were environments.
   test "is 403, recorded, to someone who may see no application there, named or not", c do
     stranger = person_fixture()

@@ -146,3 +146,8 @@ Decided in a working session on the console's landscape; building it is
 readers ask for access without being able to say what for, or when a promotion's check
 (D-132) is refused for a subscriber the person promoting could not see in the landscape: both are
 the signs, above, that option 3 is needed.
+
+Clarified on 23 October 2026, under #942, after the review of
+[#943](https://github.com/EmpoweredHouse/eh-os/pull/943): a decision driver, a consequence and the
+Confirmation now say that the count adds no name beyond the one D-123 already lets through, a name a
+visible application subscribes to. The decision is unchanged.

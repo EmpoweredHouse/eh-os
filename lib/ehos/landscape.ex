@@ -21,6 +21,7 @@ defmodule Ehos.Landscape do
   alias Ehos.Applications.Application
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Landscape.{Document, GraphDocument, Names}
   alias Ehos.Repo
@@ -509,22 +510,25 @@ defmodule Ehos.Landscape do
 
     visible
     |> drawn(deployed, environment_id)
-    |> Map.put(:hidden_applications, hidden(environment, visible))
+    |> Map.put(:hidden_applications, hidden(environment, Map.keys(deployed) -- visible))
   end
 
-  # D-137: how many applications run there that the reader may not see, by the rule that decides
-  # the boxes, so not one D-98 keeps out of another application's ephemeral environment.
-  defp hidden(%Environment{id: environment_id} = environment, visible) do
-    running =
-      from d in Deployment,
-        where:
-          d.environment_id == ^environment_id and d.state == :active and
-            d.application_id not in type(^visible, {:array, :binary_id}),
-        select: count(d.application_id, :distinct)
+  # D-137: how many of the applications deployed there that the reader may not see are running
+  # there, by the rule that decides the boxes, so not one D-98 keeps out of another application's
+  # ephemeral environment.
+  defp hidden(environment, unseen) do
+    case Enum.filter(unseen, &Environments.of_application?(environment, &1)) do
+      [] ->
+        0
 
-    case environment.application_id do
-      nil -> Repo.one(running)
-      owner -> Repo.one(from d in running, where: d.application_id == ^owner)
+      candidates ->
+        Repo.one(
+          from d in Deployment,
+            where:
+              d.environment_id == ^environment.id and d.state == :active and
+                d.application_id in type(^candidates, {:array, :binary_id}),
+            select: count(d.application_id, :distinct)
+        )
     end
   end
 

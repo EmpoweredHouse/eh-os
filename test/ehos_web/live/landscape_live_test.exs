@@ -106,7 +106,9 @@ defmodule EhosWeb.LandscapeLiveTest do
     refute said =~ "failing"
 
     # D-137: billing runs here and is counted; failing has no active deployment, so it is not.
-    assert view |> element("#landscape-hidden") |> render() =~ "One application running here"
+    hidden = view |> element("#landscape-hidden") |> render()
+    assert hidden =~ "One application running here"
+    assert hidden =~ "would show it;"
     assert has_element?(view, "#landscape-hidden #landscape-hidden-roles[href='/me']")
   end
 
@@ -118,7 +120,9 @@ defmodule EhosWeb.LandscapeLiveTest do
     {:ok, view, _html} = open(c.conn, reader, c.target)
 
     assert has_element?(view, "#landscape-empty")
-    assert view |> element("#landscape-hidden") |> render() =~ "2 applications running here"
+    hidden = view |> element("#landscape-hidden") |> render()
+    assert hidden =~ "2 applications running here"
+    assert hidden =~ "would show them;"
   end
 
   test "sends away, recorded, a reader who may see nothing there", c do
