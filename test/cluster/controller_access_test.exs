@@ -52,8 +52,10 @@ defmodule Ehos.Cluster.ControllerAccessTest do
     {"create", "pods", [subresource: "attach"]},
     {"create", "pods", [subresource: "portforward"]},
     {"patch", "pods", [subresource: "ephemeralcontainers"]},
+    {"update", "pods", [subresource: "ephemeralcontainers"]},
     {"create", "deployments.apps", []},
     {"patch", "deployments.apps", []},
+    {"update", "deployments.apps", []},
     {"create", "replicasets.apps", []},
     {"create", "statefulsets.apps", []},
     {"create", "daemonsets.apps", []},
@@ -61,10 +63,15 @@ defmodule Ehos.Cluster.ControllerAccessTest do
     {"create", "cronjobs.batch", []},
     {"create", "serviceaccounts", [subresource: "token"]},
     {"impersonate", "serviceaccounts", []},
+    {"impersonate", "users", []},
+    {"impersonate", "groups", []},
     {"create", "rolebindings.rbac.authorization.k8s.io", []},
+    {"patch", "rolebindings.rbac.authorization.k8s.io", []},
+    {"bind", "roles.rbac.authorization.k8s.io", []},
     {"bind", "clusterroles.rbac.authorization.k8s.io", []},
     {"escalate", "clusterroles.rbac.authorization.k8s.io", []},
-    {"get", "nodes", [subresource: "proxy"]}
+    {"get", "nodes", [subresource: "proxy"]},
+    {"create", "nodes", [subresource: "proxy"]}
   ]
 
   # EHOS's operator may create a RoleBinding in any namespace, of its own role, by its ClusterRole;
@@ -98,6 +105,19 @@ defmodule Ehos.Cluster.ControllerAccessTest do
     %{env_namespace: env_namespace}
   end
 
+  # The API server's answer, yes or no; anything else fails the test, since a question left
+  # unanswered would read as a refusal and hide a way in.
+  defp answer!(user, verb, resource, namespace, opts \\ []) do
+    subresource = for s <- List.wrap(opts[:subresource]), do: "--subresource=" <> s
+    args = ["auth", "can-i", verb, resource, "--as", user, "-n", namespace | subresource]
+
+    case kubectl(args) |> elem(0) |> String.split("\n", trim: true) |> List.last() do
+      "yes" -> true
+      "no" -> false
+      other -> flunk("kubectl #{Enum.join(args, " ")} answered #{inspect(other)}")
+    end
+  end
+
   # Each question asked at once, a few at a time: one kubectl each.
   defp all_true(questions) do
     questions
@@ -126,7 +146,7 @@ defmodule Ehos.Cluster.ControllerAccessTest do
         all_true(
           for ns <- namespaces,
               verb <- ["get", "list", "watch"],
-              do: {{verb, ns}, fn -> can_i?(@traefik, verb, "secrets", ns) end}
+              do: {{verb, ns}, fn -> answer!(@traefik, verb, "secrets", ns) end}
         )
 
       assert reading == [], "Traefik may read Secrets in: #{inspect(reading)}"
@@ -165,7 +185,7 @@ defmodule Ehos.Cluster.ControllerAccessTest do
           for account <- accounts,
               {verb, resource, opts} = way <- @ways,
               {account, way} not in @held_by_admission,
-              do: {account, fn -> can_i?(account, verb, resource, namespace(), opts) end}
+              do: {account, fn -> answer!(account, verb, resource, namespace(), opts) end}
         )
         |> MapSet.new()
 

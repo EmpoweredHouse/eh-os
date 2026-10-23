@@ -150,7 +150,10 @@ writes to OpenBao or adds to the logs.
   every secret in the cluster, the key that signs credentials included; D-117 counts them as the
   platform ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)). Of the cluster's service accounts, only they, Kubernetes' own
   controllers and k3s's volume provisioner ([#631](https://github.com/EmpoweredHouse/eh-os/issues/631)) have a way to the secrets in EHOS's
-  namespace: reading one, running code there or as one of its accounts, or binding a role there.
+  namespace that the cluster test asks of each: reading one, running code there or as one of its
+  accounts, or binding a role there. A right limited to named objects, or one a controller acts on
+  for whoever writes its own kind of object, is not asked
+  ([#933](https://github.com/EmpoweredHouse/eh-os/issues/933)).
   EHOS's operator may bind its own role in any namespace, and admission refuses it in EHOS's
   ([the operator](../operation/operator-and-cluster-objects.md)). No `helm-` account holds the
   cluster's administration, as k3s's installer's did on a server whose Traefik is not yet switched
