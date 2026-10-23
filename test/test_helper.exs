@@ -60,7 +60,10 @@ ExUnit.configure(exclude: [:cluster, :known_defect])
 # Stage 7's closing test downloads ehosctl's release with the token in EHOSCTL_RELEASE_TOKEN: it is
 # taken out of the environment here, before any test starts a process that would inherit it.
 :ok = Ehos.Ehosctl.take_release_token()
-ExUnit.start()
+# #960: a message a test waits for (assert_receive, assert_patch, assert_redirect) waits a second,
+# not ExUnit's 100 ms: on a machine running several suites at once, a LiveView's answer to a
+# broadcast took longer. A test that gets it is no slower; refute_receive keeps its own 100 ms.
+ExUnit.start(assert_receive_timeout: 1_000)
 Ecto.Adapters.SQL.Sandbox.mode(Ehos.Repo, :manual)
 # #771: an async test inserting a shared fixture's application outside its group fails.
 Ehos.ApplicationGroups.attach()
