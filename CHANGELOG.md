@@ -18,6 +18,8 @@ GitHub (`docs/releases.md`).
   given `EHOS_EGRESS_PROXY`, `HTTPS_PROXY` and `NO_PROXY`; a client that ignores them still reaches
   nothing outside. While a stalled rollout's last spec is put back, the proxy admits only the hosts
   both specs name. The governance plane's proxy admits each of its hosts on 443 the same way.
+  The traffic leaves from the server's public address, which `docs/INSTALLING.md` says how to give
+  to a service that admits its callers by address.
 - The chart makes `ehos-egress`, the namespace where each application that names a host outside the
   installation is to get a proxy of its own (D-135, #918). It denies everything by default, and
   admission lets no service account but EHOS's operator and kube-system's, Kubernetes' own

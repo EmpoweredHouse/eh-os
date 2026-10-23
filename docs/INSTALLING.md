@@ -347,6 +347,18 @@ that alone, on the application in production. Until then, **Promotions** does no
 promotion as waiting for them; the application's own promotions page still shows it, and its
 review says what is missing.
 
+**Hosts outside the installation.** An application reaches nothing outside the installation but
+the hosts its `ehos.yaml` names in `needs.egress` (`docs/ehos-yaml.md`), each through a proxy of
+its own, and adding or changing one needs `ehos.application.register` as well, like its roles. Its
+traffic leaves from the server's public address: on Oracle the reserved one, which outlives the
+server until `down`
+([D-124](adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md)),
+the Elastic IP on AWS, the static address on GCP and the floating IP on OVHcloud. Give that
+address to a service that admits its callers by address, such as an API key bound to it, and
+`ehosctl server status` names it. An installation of several nodes gives no single address: a
+proxy's connections leave through whichever node it runs on
+([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+
 **1 · Register the application.** In the console, **Applications**, upload the manifest file; or
 `ehosctl apps register` with the same file.
 
