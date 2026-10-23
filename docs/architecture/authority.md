@@ -33,7 +33,8 @@ asking EHOS again.
   there names ([D-112](../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)), and changes to role bindings are made one at a time
   ([D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)).
 - **Machines are principals too, with narrow reach.** An application acting as itself reads only
-  the people directory, and carries a signed-in person's credential only for that person to grant
+  the people directory, and will send mail only as far as an agreement for its environment allows
+  ([D-140](../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)), and carries a signed-in person's credential only for that person to grant
   or revoke under their grant rule; a pipeline deploys only to its application's ephemeral environments.
   Neither can be bound a role.
 - **What EHOS decides is recorded.** Every change, allowed or refused, and the reads it refuses,
@@ -63,6 +64,7 @@ refusal happens and what none of them covers.
 | [Credentials and the keys that sign them](authority/credentials-and-keys.md) | Built |
 | [Signing in to an application](authority/application-sign-in.md) | Built |
 | [The people directory](authority/people-directory.md) | Built |
+| [Mail an application sends](authority/application-mail.md) | Decided |
 | [Where a permission stops something](authority/enforcement-points.md) | Built |
 
 <!-- /generated -->

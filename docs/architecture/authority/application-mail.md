@@ -1,0 +1,59 @@
+# Mail an application sends
+
+<!-- generated: concept application-mail -->
+
+**Maturity:** [Decided](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md) ([what it means](../glossary.md#how-real-a-part-is))
+
+**Records:** [D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)
+
+<!-- /generated -->
+
+An application sends mail through EHOS as itself, over the company's own relay, as far as an
+agreement for its environment allows
+([D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)).
+Writing to the company's people and writing to anyone are two decisions, each made apart.
+
+## Two levels, agreed per environment
+
+- An application asks in `ehos.yaml` for `internal`, to people in EHOS's directory by their id, or
+  `external`, to any address as well. It may also name the domains where it receives the answers.
+- Someone who holds `ehos.mail.manage` at the platform agrees, for one environment, at a level no
+  wider than the one asked for. The agreement can be withdrawn, and the next message is then
+  refused. A new environment, such as a preview, has none.
+- The workload calls EHOS's API with the credential it reads the people directory with
+  ([the people directory](people-directory.md)). Its authority comes from the agreement, decided at
+  each call, and never from a role.
+
+## What leaves
+
+- The message is the application's own: its subject, its text, its HTML with scripts and forms
+  removed, and attachments up to a bounded size, with executables, scripts and encrypted archives
+  refused.
+- Each recipient gets a message of its own, from the installation's sending address under the
+  application's name. At `internal` the application never learns an address.
+- The audit record names the application, the environment and the recipients, and keeps no
+  content, no file name and no external address.
+
+## What it does not protect against
+
+- **An application agreed `external`** can send out whatever it holds, to anyone, under the
+  company's address. The agreement, the rate limit and the record bound and show it. They do not
+  prevent it.
+- **Malware in an attachment** an application was given is not scanned for by EHOS, only by the
+  company's relay if it scans.
+- **A message that looks like EHOS's own** can be written by an application, since both leave from
+  the same address. Only the display name and the headers tell them apart.
+
+## What runs today
+
+None of this is built. EHOS sends only its own mail: sign-in links, address changes and invitations
+([the people directory](people-directory.md)). An application that sends mail today does so through
+a provider's HTTPS API named in its `ehos.yaml`, which EHOS neither sees nor decides. EHOS receives
+no mail; how an application reads the answers to its mail until it does is in the record.
+
+## Where the detail is
+
+The record, [the people API](../../people-api.md) whose credential it reuses, and
+[how EHOS sends its own mail](../../adr/0036-mail-over-verified-smtp.md).
+
+Part of [Authority](../authority.md).
