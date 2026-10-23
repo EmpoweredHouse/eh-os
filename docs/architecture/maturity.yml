@@ -205,6 +205,11 @@ concepts:
     badge: built
     records: [D-36, D-80, D-81, D-82, D-122]
     stages: [11]
+  application-mail:
+    area: authority
+    title: Mail an application sends
+    badge: decided
+    records: [D-140]
   enforcement-points:
     area: authority
     title: Where a permission stops something

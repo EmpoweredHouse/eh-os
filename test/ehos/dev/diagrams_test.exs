@@ -752,7 +752,9 @@ defmodule Ehos.Dev.DiagramsTest do
 
       assert map_size(badges) == map_size(concepts)
       assert Enum.map(alone, &elem(&1, 0)) == ~w(binding administrator template agreement)
-      assert {"agreement", ["sign-in agreement", "people agreement", "the agreement"]} in alone
+
+      assert {"agreement",
+              ["sign-in agreement", "people agreement", "mail agreement", "the agreement"]} in alone
     end
   end
 
