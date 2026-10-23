@@ -74,7 +74,9 @@ pipeline writes and sends every document with `ehos_app` 0.19.0 and `ehosctl` 0.
   environment, and no contract of any other. A name a visible application subscribes to is drawn
   as that application declares it, as coming from outside when its publisher is hidden; since EHOS
   keeps no name that does not begin with its publisher's name and a dot, the reader learns which
-  application publishes it, as the subscribing application's own document already says.
+  application publishes it, as the subscribing application's own document already says. Of the
+  other applications running there the reader learns only how many there are
+  ([D-137](../../adr/0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md)).
 - **What it leaves out, said beside it.** A domain with nothing published or subscribed has a box
   all the same, empty and saying how many contracts it has, so an application that sent its
   domain's document is drawn and its domain can be opened from it
@@ -82,7 +84,10 @@ pipeline writes and sends every document with `ehos_app` 0.19.0 and `ehosctl` 0.
   deployment there has no box. Beside the picture, the console names the applications the reader
   may see that have no `active` deployment there, those whose `active` deployment sent no
   documents, and those whose `active` deployment carries documents of a version EHOS did not read
-  when they were submitted, with the version, so none is mistaken for another.
+  when they were submitted, with the version, so none is mistaken for another. It also says how
+  many applications with an `active` deployment there the reader may not see, naming none, so a
+  picture of a part is not taken for the whole, and points to the reader's roles; the API answers
+  it as `beside.hidden_applications`, and `ehosctl landscape` shows it.
 - **Going down into an application.** A deployment also carries its contracts' and process
   modules' graph documents, each named by its domain's, read, refused and kept as a domain's is,
   at most 512 documents and 32 MiB in all. From a box, the console opens the application's domain

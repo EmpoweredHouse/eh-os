@@ -23,6 +23,10 @@ GitHub (`docs/releases.md`).
   admission lets no service account but EHOS's operator and kube-system's, Kubernetes' own
   controllers among them, write there; the operator writes only a proxy's labelled objects, whose
   rules reach only DNS and public addresses. Nothing runs in it yet.
+- An environment's landscape says how many applications running there it leaves out for its reader,
+  and names none of them (D-137, #942): the console's page says it beside the picture, with a link
+  to My roles, and `GET /api/v1/environments/:name/landscape` answers it as
+  `beside.hidden_applications`.
 
 ### Changed
 
