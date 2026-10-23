@@ -34,7 +34,8 @@ says of them.
 - The reader is told when the picture is not the whole environment, so they know to ask for
   access and do not take a part for the whole.
 - Nothing of an application the reader may not see is named: not the application, not a domain,
-  not a fact published under it. D-123's rule holds for names.
+  not a fact published under it, beyond the one name D-123 already lets through, a name a visible
+  application subscribes to, which begins with its publisher's. D-123's rule holds for names.
 - The same answer from the console, from `GET /api/v1/environments/:name/landscape` and from
   `ehosctl landscape`.
 - A change that EHOS can make alone, now, to find out whether readers act on it, without changing
@@ -77,7 +78,8 @@ publisher's name and so names the application. That is its own record, supersedi
 
 - Good, because a reader sees that the picture is partial, and how partial, and can ask an
   administrator for the role that would show them more.
-- Good, because no name of an application, a domain or a fact the reader may not see is shown.
+- Good, because no name of an application, a domain or a fact the reader may not see is shown
+  that D-123 did not already show.
 - Good, because it is EHOS's alone: no change to eh-os-contract's graph format or canvas.
 - Bad, because the count is information D-123 did not give: a reader learns how many applications
   run in an environment they partly see, and, by reading it again, when one comes or goes. It is
@@ -95,9 +97,10 @@ publisher's name and so names the application. That is its own record, supersedi
 - `Ehos.Landscape.ReadingTest`: for a reader who may see some of
   an environment's applications, `of_environment/2` counts those with an `active` deployment there
   that they may not see, does not count one with none, and the answer holds no name of the hidden
-  ones.
+  ones but one a visible application subscribes to.
 - `EhosWeb.LandscapeControllerTest`: the API's answer carries `beside.hidden_applications`, and no
-  name of a hidden application anywhere in its body.
+  name of a hidden application anywhere in its body, for one no visible application subscribes to
+  (a name one subscribes to is drawn as D-123 says).
 - `EhosWeb.LandscapeLiveTest`: the console's page says how many are left out, and says nothing of
   them when there are none.
 - [TESTING.md](../TESTING.md), stage 16's row, "a reader shown no box, contract or name of an
@@ -143,3 +146,8 @@ Decided in a working session on the console's landscape; building it is
 readers ask for access without being able to say what for, or when a promotion's check
 (D-132) is refused for a subscriber the person promoting could not see in the landscape: both are
 the signs, above, that option 3 is needed.
+
+Clarified on 23 October 2026, under #942, after the review of
+[#943](https://github.com/EmpoweredHouse/eh-os/pull/943): a decision driver, a consequence and the
+Confirmation now say that the count adds no name beyond the one D-123 already lets through, a name a
+visible application subscribes to. The decision is unchanged.

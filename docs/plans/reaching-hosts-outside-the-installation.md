@@ -19,17 +19,20 @@ holds the whole of what the plan is for and closes with its last step.
 | 2 · `ehos.yaml/v5` names the hosts, as authority | ☑ | [#889](https://github.com/EmpoweredHouse/eh-os/issues/889); [#896](https://github.com/EmpoweredHouse/eh-os/pull/896) |
 | 3 · A deployment decides and records its hosts | ☑ | [#898](https://github.com/EmpoweredHouse/eh-os/issues/898); [#904](https://github.com/EmpoweredHouse/eh-os/pull/904) |
 | 4 · The operator gives an application its proxy | ☑ | [#918](https://github.com/EmpoweredHouse/eh-os/issues/918); 4a in [#922](https://github.com/EmpoweredHouse/eh-os/pull/922), 4b in [#928](https://github.com/EmpoweredHouse/eh-os/pull/928), 4c in [#932](https://github.com/EmpoweredHouse/eh-os/pull/932) |
-| 5 · The template's client uses the proxy | ◐ | [EmpoweredHouse/eh-os-contract#415](https://github.com/EmpoweredHouse/eh-os-contract/issues/415), plugin in [EmpoweredHouse/eh-os-contract#417](https://github.com/EmpoweredHouse/eh-os-contract/pull/417), released in v0.9.1; [EmpoweredHouse/ehos-tools#427](https://github.com/EmpoweredHouse/ehos-tools/issues/427), pin and guide in [EmpoweredHouse/ehos-tools#433](https://github.com/EmpoweredHouse/ehos-tools/pull/433) |
-| 6 · On a server: the address it leaves from, and the first application | ☐ | |
+| 5 · The template's client uses the proxy | ☑ | [EmpoweredHouse/eh-os-contract#415](https://github.com/EmpoweredHouse/eh-os-contract/issues/415), plugin in [EmpoweredHouse/eh-os-contract#417](https://github.com/EmpoweredHouse/eh-os-contract/pull/417), released in v0.9.1; [EmpoweredHouse/ehos-tools#427](https://github.com/EmpoweredHouse/ehos-tools/issues/427), pin and guide in [EmpoweredHouse/ehos-tools#433](https://github.com/EmpoweredHouse/ehos-tools/pull/433), `ehos_app` 0.20.0 in [EmpoweredHouse/ehos-tools#436](https://github.com/EmpoweredHouse/ehos-tools/pull/436), `ehosctl` 0.26.0 in [EmpoweredHouse/ehos-tools#439](https://github.com/EmpoweredHouse/ehos-tools/pull/439) and [EmpoweredHouse/ehos-tools#442](https://github.com/EmpoweredHouse/ehos-tools/pull/442), released |
+| 6 · On a server: the address it leaves from, and the first application | ◐ | [#883](https://github.com/EmpoweredHouse/eh-os/issues/883); the address in `docs/INSTALLING.md` in [#950](https://github.com/EmpoweredHouse/eh-os/pull/950) |
 
-**Current:** steps 1 to 4 are done: each application that names hosts outside the installation gets
+**Current:** steps 1 to 5 are done: each application that names hosts outside the installation gets
 a proxy of its own in `ehos-egress`, which reaches those hosts alone. `ehos.yaml/v5` names the hosts
-as authority, a deployment shows, records and carries them, and only a deployment changes them: an
-activation that would is refused (#902).
+as authority, a deployment shows, records and carries them, and only a deployment changes them (#902).
+A project `ehosctl` 0.26.0 creates, from `ehos_app` 0.20.0, calls them through
+`EhOsContract.Auth.Egress` in `eh_os_contract_auth` 0.6.0, which takes the proxy from
+`EHOS_EGRESS_PROXY`.
 
-**Next:** step 5's plugin is released in eh-os-contract v0.9.1, and `ehos_app` pins it on
-ehos-tools' `main` (#433, merged); releases of `ehos_app` and then `ehosctl`, which pins it, finish
-the step; then step 6, after a release of EHOS.
+**Next:** step 6, whose guide text is merged (#950): `docs/INSTALLING.md` says which address an
+application's traffic leaves from. Then a release of EHOS 0.19.0, which waits on the decision
+in #923; then the application of #883 names its register's hosts, and a lookup is shown from
+production.
 
 ## Context
 

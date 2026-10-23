@@ -75,6 +75,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert has_element?(view, "#landscape-drawn #landscape-application-billing")
     assert has_element?(view, "#landscape-no-active #landscape-application-failing")
     refute has_element?(view, "#landscape-empty")
+    refute has_element?(view, "#landscape-hidden")
 
     # Names are listed as a sentence lists them: no space before a comma.
     drawn =
@@ -103,6 +104,27 @@ defmodule EhosWeb.LandscapeLiveTest do
     said = view |> render() |> String.replace("billing.invoice.issued.v1", "")
     refute said =~ "billing"
     refute said =~ "failing"
+
+    # D-137: billing runs here and is counted; failing has no active deployment, so it is not.
+    hidden = view |> element("#landscape-hidden") |> render()
+    assert hidden =~ "One application running here"
+    assert hidden =~ "would show it;"
+    refute hidden =~ "would show them"
+    assert has_element?(view, "#landscape-hidden #landscape-hidden-roles[href='/me']")
+  end
+
+  test "says how many it leaves out where it draws nothing for its reader", c do
+    elsewhere = deploy(c, "nodocs", [], :active)
+    reader = person_fixture()
+    bind_role(reader, "ehos.application_administrator", {:application, elsewhere.application_id})
+
+    {:ok, view, _html} = open(c.conn, reader, c.target)
+
+    assert has_element?(view, "#landscape-empty")
+    hidden = view |> element("#landscape-hidden") |> render()
+    assert hidden =~ "2 applications running here"
+    assert hidden =~ "would show them;"
+    refute hidden =~ "would show it"
   end
 
   test "sends away, recorded, a reader who may see nothing there", c do
