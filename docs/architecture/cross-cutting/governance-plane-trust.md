@@ -148,10 +148,13 @@ writes to OpenBao or adds to the logs.
   ([the operator](../operation/operator-and-cluster-objects.md)).
 - **Two controllers the installation brings**, cert-manager and CloudNativePG's operator, read
   every secret in the cluster, the key that signs credentials included; D-117 counts them as the
-  platform ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)). Beside EHOS's own service accounts, only they, Kubernetes' own controllers
-  and k3s's volume provisioner ([#631](https://github.com/EmpoweredHouse/eh-os/issues/631)) may list secrets, make pods or run commands in EHOS's
-  namespace, and no account k3s's installer made holds the cluster's administration
-  (`test/cluster/controller_access_test.exs`).
+  platform ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)). Of the cluster's service accounts, only they, Kubernetes' own
+  controllers and k3s's volume provisioner ([#631](https://github.com/EmpoweredHouse/eh-os/issues/631)) have a way to the secrets in EHOS's
+  namespace: reading one, running code there or as one of its accounts, or binding a role there.
+  EHOS's operator may bind its own role in any namespace, and admission refuses it in EHOS's
+  ([the operator](../operation/operator-and-cluster-objects.md)). No `helm-` account holds the
+  cluster's administration, as k3s's installer's did on a server whose Traefik is not yet switched
+  ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823), `test/cluster/controller_access_test.exs`).
 - **The ingress controller** EHOS installs reads only its own namespace and the addresses': the
   addresses' routes and their certificates' keys, and no secret in EHOS's namespace, an
   environment's or `kube-system`, so not the key that signs credentials
@@ -165,7 +168,7 @@ writes to OpenBao or adds to the logs.
   ([D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).
   Where it is not yet confined it reads every secret, the console's key included: k3s's, on a
   server made from a release before 0.15.0 until it is switched ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823)), and EHOS's on an
-  installation not yet upgraded to confine it ([#846](https://github.com/EmpoweredHouse/eh-os/issues/846)).
+  installation not yet upgraded to confine it, or whose upgrade of it did not complete ([#846](https://github.com/EmpoweredHouse/eh-os/issues/846)).
 - **The installation administrator** reaches everything with the cluster's own access, and can
   sign in from the server as any person not disabled: only the invitation is recorded, under no
   principal, and what they then do is recorded as that person

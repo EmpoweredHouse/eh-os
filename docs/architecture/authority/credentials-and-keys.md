@@ -46,7 +46,7 @@ secret of the cluster, so whoever may read the cluster's secrets in EHOS's names
 the installation administrator, with the cluster's own access, and cert-manager and CloudNativePG's
 operator, which read every secret in the cluster, among them ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)). EHOS's ingress controller
 reads none there (`test/cluster/controller_access_test.exs`, [#846](https://github.com/EmpoweredHouse/eh-os/issues/846)), unless it is k3s's on a
-server not yet switched ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823)), or EHOS's on an installation not yet upgraded to confine it.
+server not yet switched ([#823](https://github.com/EmpoweredHouse/eh-os/issues/823)), or EHOS's on an installation not yet upgraded to confine it, or whose upgrade of it did not complete.
 
 EHOS publishes the public half of each key it holds, and a description of what it issues, at
 addresses an application reads from EHOS's own origin ([D-44](../../adr/0044-issuer-publishes-credential-metadata.md)). The trust anchor is that
@@ -89,7 +89,8 @@ at once instead, as the chart's README says
 - **A workload principal** proves itself with a private key of its own, which the operator makes
   for it and gives to its serving container; the governance plane knows only the public half; the
   operator, the installation administrator, and cert-manager and CloudNativePG's operator, which
-  read every secret in the cluster, can read the private one ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)), and so can any image deployed for the
+  read every secret in the cluster, as does an ingress controller not yet confined, can read the
+  private one ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)), and so can any image deployed for the
   application in that environment.
 - **A deployment identity** presents a token GitHub Actions signed for its run.
 
