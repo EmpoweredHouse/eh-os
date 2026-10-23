@@ -154,10 +154,11 @@ resource "aws_instance" "server" {
   key_name               = aws_key_pair.operator.key_name
   tags                   = { Name = "ehos-${var.name}" }
 
-  # Termination protection: AWS refuses terminating the server, from its console, its CLI or a
-  # `tofu destroy` run by hand, until `ehosctl server down` lifts it (ehos-tools#430). The volume
-  # goes with the instance and the Elastic IP is released with it; neither has a protection of its
-  # own.
+  # Termination protection: AWS refuses terminating the server from its console, its API or its
+  # CLI (ehos-tools#430). OpenTofu's AWS provider turns it off itself before it terminates an
+  # instance, so `ehosctl server down` needs no step of its own, and neither does a `tofu destroy`
+  # run by hand, which this does not stop. The volume goes with the instance and the Elastic IP is
+  # released with it; neither has a protection of its own.
   disable_api_termination = var.deletion_protection
 
   # A public address from the start, so the first boot reaches the internet before the Elastic IP

@@ -434,12 +434,15 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   installation's provider, region and console, and removes nothing until you type the
   installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
   `--installation` on the command line, so a script names the server it removes.
-- **Deletion protection**: on AWS and GCP the provider refuses deleting the server, from its
-  console, its CLI or a `tofu destroy` run by hand, until `ehosctl server down` lifts the
-  protection; `up --replace` lifts it too when it replaces the server. A server made before this
-  release is protected by its next `up` with this release's modules. Oracle and OVHcloud have no
-  such protection on an instance: there, only who may delete instances in the account guards it,
-  such as an Oracle IAM policy that denies `INSTANCE_DELETE` (ehos-tools#430).
+- **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its
+  console, its API or its CLI. On GCP that refuses a `tofu destroy` run by hand as well, so
+  `ehosctl server down`, and `up --replace` when it replaces the server, lift the protection first,
+  changing nothing else; should they stop after it, they say so, and the next `up` turns it back
+  on. AWS's OpenTofu provider lifts termination protection itself, so on AWS a `tofu destroy` is not
+  stopped. A server made by an earlier release is protected once `ehosctl server up --version
+  <this release or later>` moves it to these modules. Oracle and OVHcloud have no such protection on
+  an instance: there, only who may delete instances in the account guards it, such as an Oracle
+  IAM policy that denies `INSTANCE_DELETE` (ehos-tools#430).
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
 - **The address** outlives the server: `up --replace` and another availability domain keep it, and

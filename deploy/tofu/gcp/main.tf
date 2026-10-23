@@ -93,8 +93,10 @@ resource "google_compute_instance" "server" {
   allow_stopping_for_update = true
 
   # Compute Engine refuses deleting the server, from its console, gcloud or a `tofu destroy` run by
-  # hand, until `ehosctl server down` lifts it (ehos-tools#430). The disk goes with the instance;
-  # the static address has no protection of its own.
+  # hand, until `ehosctl server down`, or `up --replace` replacing it, lifts it with an apply that
+  # changes nothing else (ehos-tools#430). A `tofu destroy` by hand still removes what does not
+  # depend on the server before it is refused on the server. The disk goes with the instance; the
+  # static address has no protection of its own.
   deletion_protection = var.deletion_protection
 
   boot_disk {

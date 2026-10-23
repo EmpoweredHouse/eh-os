@@ -38,8 +38,9 @@ defmodule Ehos.Dev.TofuModulesTest do
       main = File.read!(Path.join(module, "main.tf"))
 
       if Provider.deletion_protection?(provider) do
+        attribute = Provider.protection_attribute(provider)
         assert variables =~ ~s(variable "deletion_protection" {), name
-        assert main =~ ~r/^\s*\w+\s*=\s*var\.deletion_protection$/m, name
+        assert main =~ ~r/^\s*#{attribute}\s*=\s*var\.deletion_protection$/m, name
       else
         refute variables =~ "deletion_protection", name
       end

@@ -92,7 +92,7 @@ variable "state_passphrase" {
 }
 
 variable "deletion_protection" {
-  description = "Whether AWS refuses deleting the server (ehos-tools#430). Only `ehosctl server down`, and `up --replace` replacing the server, set it false, for the apply that lifts it before they remove the server; nothing else should."
+  description = "Whether AWS refuses terminating the server from its console, API or CLI (ehos-tools#430). OpenTofu's provider turns it off itself before it terminates the server, so nothing sets this false."
   type        = bool
   default     = true
 }
