@@ -8,7 +8,8 @@ defmodule Ehos.Cluster.DataTest do
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-54"
-  @moduletag timeout: :timer.minutes(3)
+  # An environment made and reconciled, then two probes, each waited for.
+  @moduletag timeout: :timer.minutes(5)
 
   @data "ehos-data"
   @instance "shared"
@@ -111,13 +112,15 @@ defmodule Ehos.Cluster.DataTest do
       |> last_line()
 
     # An environment the operator makes, with its deny-by-default, without which no pod runs there
-    # (D-136), and the rule it writes for an application bound to the instance. The other
-    # namespace has no rules of its own, so only ehos-data's refuse it.
+    # (D-136), and the rule the operator would write for an application bound to the instance,
+    # made here as the operator. "reached" needs both that rule out and ehos-data's rule in. The
+    # other namespace has no rules of its own, and its pod carries the same labels, so only
+    # ehos-data's rules, by namespace, refuse it.
     {environment, labels} = bound_environment!(dir)
     other = namespace!("cluster-test-data-other", %{}, dir)
 
     assert probe(environment, target, 5432, dir, labels, as: replicaset_controller()) =~ "reached"
-    assert probe(other, target, 5432, dir) =~ "blocked"
+    assert probe(other, target, 5432, dir, labels) =~ "blocked"
   end
 
   # #523, D-108: trial, where candidates' databases live, reaches no pod of shared, production's.
@@ -222,7 +225,15 @@ defmodule Ehos.Cluster.DataTest do
 
   defp bound_environment!(dir) do
     name = "cluster-test-data-#{System.unique_integer([:positive])}"
-    namespace = "ehos-env-" <> name
+
+    binding = %Binding{
+      application: "ledger",
+      environment: name,
+      resource: @instance,
+      schema: "ledger"
+    }
+
+    namespace = Binding.namespace(binding)
 
     kubectl!(["-n", namespace(), "apply", "-f", write!(environment(name), dir)])
 
@@ -236,13 +247,6 @@ defmodule Ehos.Cluster.DataTest do
         kubectl(["-n", namespace, "get", "networkpolicy", "ehos-default-deny"])
       )
     end)
-
-    binding = %Binding{
-      application: "ledger",
-      environment: name,
-      resource: @instance,
-      schema: "ledger"
-    }
 
     rule = write!(Binding.network_policy(binding), dir)
     kubectl!(["--as", service_account("operator"), "create", "-f", rule])
