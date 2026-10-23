@@ -13,9 +13,11 @@ defmodule Ehos.Landscape.Document do
      in a list, `max_keys/0` keys in an object and `max_values/0` lists and objects in all, and,
      once its version and kind are known, `max_entry_values/0` values of every kind in one node,
      relation or scenario;
-  4. reads its version from `schema`, `eh_os_contract.graph.v<n>` with `<n>` from 1 to 9999 in
-     ASCII digits and no leading zero, and skips any version but 1, refusing what is not of that
-     form;
+  4. reads its version from `schema`, `ehos_contract.graph.v<n>`, or `eh_os_contract.graph.v<n>`
+     under the library's earlier name, with `<n>` from 1 to 9999 in ASCII digits and no leading
+     zero, and skips any version but 1, refusing what is not of that form; a document of version 1
+     is read under the name the schema EHOS pins gives it, whichever the application wrote, so
+     a document keeps one digest across the rename;
   5. refuses a document of version 1 that is not a domain's, a contract's or a process module's,
      and reads each against its own definition in the schema;
   6. drops what the format's schema, as the `eh_os_contract_graph` EHOS pins carries it
@@ -89,7 +91,13 @@ defmodule Ehos.Landscape.Document do
   @max_reasons 50
   @max_reason_length 256
 
-  @version ~r/\Aeh_os_contract\.graph\.v([1-9][0-9]{0,3})\z/
+  # #963: the contract library is renamed from eh_os_contract to ehos_contract. An application
+  # publishes under the name its release writes, and EHOS takes both for good: the documents of
+  # past deployments keep the old one.
+  @version ~r/\A(?:ehos_contract|eh_os_contract)\.graph\.v([1-9][0-9]{0,3})\z/
+  # The name the pinned schema holds every document of version 1 to, one for all three kinds.
+  [name] = Enum.uniq(for {_kind, form} <- @forms, do: form.root["properties"]["schema"]["const"])
+  @name name
 
   # What failed inside a value is reported there; these report it again at every value around it.
   # A oneOf is kept: what failed in its branches is not a unit of its own.
@@ -161,6 +169,7 @@ defmodule Ehos.Landscape.Document do
          :ok <- storable(decoded),
          :ok <- within_bounds(decoded),
          {:ok, 1} <- version(decoded),
+         decoded = Map.put(decoded, "schema", @name),
          {:ok, kind, form} <- form(decoded),
          :ok <- entries_within_bounds(decoded, form),
          {:ok, kept} <- prune_document(decoded, form),
@@ -250,14 +259,14 @@ defmodule Ehos.Landscape.Document do
       nil ->
         {:error,
          [
-           "schema is #{inspect(schema)}; a graph document names eh_os_contract.graph.v<n>, " <>
-             "<n> from 1 to 9999"
+           "schema is #{inspect(schema)}; a graph document names ehos_contract.graph.v<n> " <>
+             "(or eh_os_contract.graph.v<n>), <n> from 1 to 9999"
          ]}
     end
   end
 
   defp version(_decoded),
-    do: {:error, ["the graph document names no schema, eh_os_contract.graph.v<n>"]}
+    do: {:error, ["the graph document names no schema, ehos_contract.graph.v<n>"]}
 
   defp form(%{"kind" => kind}) when is_map_key(@forms, kind), do: {:ok, kind, @forms[kind]}
 
