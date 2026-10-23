@@ -18,6 +18,13 @@ defmodule EhosWeb.SystemSettingsLive do
       log_in={@console?}
       theme_toggle={false}
     >
+      <%!-- As on the account's settings, a way back to their applications and out. --%>
+      <p :if={!@console?} class="flex gap-5 text-sm">
+        <.link id="your-applications" navigate={~p"/"} class="underline">Your applications</.link>
+        <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
+          Log out
+        </.link>
+      </p>
       <.header>
         System settings
         <:subtitle>
@@ -39,6 +46,7 @@ defmodule EhosWeb.SystemSettingsLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, :console?, Ehos.Authority.console?(socket.assigns.current_scope.person))}
+    console? = Ehos.Authority.console?(socket.assigns.current_scope.person)
+    {:ok, assign(socket, console?: console?, page_title: "System settings")}
   end
 end
