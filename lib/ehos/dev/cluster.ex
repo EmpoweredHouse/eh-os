@@ -449,20 +449,24 @@ defmodule Ehos.Dev.Cluster do
   # Whether k3d lists the cluster. Only a list k3d gave says it is not there: with Docker stopped,
   # `k3d cluster get` also says it found no nodes, while `list` fails.
   defp presence(cluster, runner) do
+    with {:ok, clusters} <- list(runner) do
+      if Enum.any?(clusters, &match?(%{"name" => name} when name == cluster.name, &1)),
+        do: :present,
+        else: :absent
+    end
+  end
+
+  defp list(runner) do
     case runner.run("k3d", ["cluster", "list", "--output", "json"]) do
-      {output, 0} ->
-        case Jason.decode(json(output)) do
-          {:ok, clusters} when is_list(clusters) ->
-            if Enum.any?(clusters, &match?(%{"name" => name} when name == cluster.name, &1)),
-              do: :present,
-              else: :absent
+      {output, 0} -> clusters(output)
+      result -> failure("k3d", result)
+    end
+  end
 
-          _other ->
-            {:error, "k3d listed its clusters in a form this does not read:\n#{output}"}
-        end
-
-      result ->
-        failure("k3d", result)
+  defp clusters(output) do
+    case Jason.decode(json(output)) do
+      {:ok, clusters} when is_list(clusters) -> {:ok, clusters}
+      _other -> {:error, "k3d listed its clusters in a form this does not read:\n#{output}"}
     end
   end
 
