@@ -101,7 +101,8 @@ writes its own message (driver 4), which option 3 does not allow.
 4. **Recipients.** A call names up to 50 recipients, and each gets a message of its own, so no
    recipient sees another's address.
    - At `internal`, a recipient is a person's id in EHOS's directory, `{"person": "<id>"}`. EHOS
-     looks up the address itself, and the application never sees it. A disabled person, or an id
+     looks up the address itself, and the mail API never returns it. An application that also reads
+     the people directory under D-81 sees the addresses there. A disabled person, or an id
      that names no one, is refused.
    - At `external`, a recipient may also be an address, `{"address": "client@example.org"}`.
    - If any recipient is outside the level, the whole call is refused before anything is sent. The
@@ -180,8 +181,8 @@ writes its own message (driver 4), which option 3 does not allow.
 - Good, because the company decides in one place, per environment and per level, which
   applications may write to its people and which to anyone. It can narrow or withdraw that decision
   at once.
-- Good, because an application at `internal` never learns an address, and can reach no one outside
-  the company whatever its code does.
+- Good, because an application at `internal` can reach no one outside the company whatever its code
+  does, and learns no address through mail.
 - Good, because the relay's credentials and TLS stay in EHOS's configuration. A company running
   Exchange or Google Workspace configures them once.
 - Bad, because an application at `external` can send out whatever it holds, to anyone, under the
