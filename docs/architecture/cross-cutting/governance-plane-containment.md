@@ -63,8 +63,8 @@ Each piece closes one path, and only together do they contain it:
 - **Every log**, which it reads by design.
 - **Mail from EHOS's address**, since the mail server is something it uses: to any recipient,
   seen in the relay's own log.
-- **What the others reach.** The operator, the controllers that read every secret in the cluster,
-  and the installation administrator are untouched by all of the above
+- **What the others reach.** The operator, cert-manager and CloudNativePG's operator, which read
+  every secret in the cluster, and the installation administrator are untouched by all of the above
   ([its trust boundary](governance-plane-trust.md#others-who-reach-as-far)).
 
 ## What it costs
