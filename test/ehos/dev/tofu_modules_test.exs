@@ -41,6 +41,11 @@ defmodule Ehos.Dev.TofuModulesTest do
         attribute = Provider.protection_attribute(provider)
         assert variables =~ ~s(variable "deletion_protection" {), name
         assert main =~ ~r/^\s*#{attribute}\s*=\s*var\.deletion_protection$/m, name
+
+        # Where `down` lifts no protection, OpenTofu's provider must, or a destroy stops at a
+        # server it has taken the address and the rules from (hashicorp/aws's `force_destroy`).
+        unless Provider.lifted_before_removal?(provider),
+          do: assert(main =~ ~r/^\s*force_destroy\s*=\s*true$/m, name)
       else
         refute variables =~ "deletion_protection", name
       end

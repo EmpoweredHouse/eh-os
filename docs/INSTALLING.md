@@ -435,11 +435,13 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
   `--installation` on the command line, so a script names the server it removes.
 - **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its
-  console, its API or its CLI. On GCP that refuses a `tofu destroy` run by hand as well, so
-  `ehosctl server down`, and `up --replace` when it replaces the server, lift the protection first,
-  changing nothing else; should they stop after it, they say so, and the next `up` turns it back
-  on. AWS's OpenTofu provider lifts termination protection itself, so on AWS a `tofu destroy` is not
-  stopped. A server made by an earlier release is protected once `ehosctl server up --version
+  console, its API or its CLI, to anyone who has not lifted it first; whoever may change the
+  instance may lift it, so it guards against a mistake, not against a person. On GCP it stops a
+  `tofu destroy` run by hand at the server as well, after the destroy has removed the firewall
+  rules, so the server stays but cannot be reached: `ehosctl server down`, and `up --replace` when
+  it replaces the server, lift the protection first, changing nothing else; should they stop after
+  it, they say so, and the next `up` turns it back on. On AWS the module has OpenTofu lift it before
+  it terminates the server, so a `tofu destroy` is not stopped there. A server made by an earlier release is protected once `ehosctl server up --version
   <this release or later>` moves it to these modules. Oracle and OVHcloud have no such protection on
   an instance: there, only who may delete instances in the account guards it, such as an Oracle
   IAM policy that denies `INSTANCE_DELETE` (ehos-tools#430).

@@ -92,7 +92,7 @@ variable "state_passphrase" {
 }
 
 variable "deletion_protection" {
-  description = "Whether AWS refuses terminating the server from its console, API or CLI (ehos-tools#430). OpenTofu's provider turns it off itself before it terminates the server, so nothing sets this false."
+  description = "Whether AWS refuses terminating the server from its console, API or CLI (ehos-tools#430). The instance's `force_destroy` has OpenTofu's provider turn it off before it terminates the server, so nothing sets this false."
   type        = bool
   default     = true
 }
