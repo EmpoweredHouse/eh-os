@@ -37,7 +37,7 @@ The server's size stays the operator's choice (D-84). What EHOS still has to set
 what size it tells an operator an installation needs, and what `ehosctl install` does on a cluster
 smaller than that.
 
-This record is written after the fact. ehos-tools#431 (ehos_platform 0.11.0, ehosctl 0.25.0)
+This record is written after the fact. [ehos-tools#431](https://github.com/EmpoweredHouse/ehos-tools/pull/431) (ehos_platform 0.11.0, ehosctl 0.25.0)
 already warns below two CPUs, and ehos-tools' golden path already says one free installation. The
 record states what they implement, and the options they passed over, so that the choice can be
 reviewed.
@@ -75,7 +75,8 @@ always justify.
 
 - An installation is sized at 2 CPUs or more. On Oracle's Always Free tier that is the whole
   tenancy: one installation of `--ocpus 2 --memory-gb 12`, which is also `up`'s default. A
-  second installation in the same tenancy is billed beyond the free tier.
+  second installation in the same tenancy is billed beyond the free tier on a Pay As You Go
+  tenancy, and refused on one that is not.
 - `ehosctl install` and `upgrade` ([ehos-tools#431](https://github.com/EmpoweredHouse/ehos-tools/pull/431))
   add up the CPU the cluster's nodes have to allocate. Below 2000m they print a warning naming
   #892 and the command that gives the server 2 OCPUs, and go on.
@@ -83,7 +84,9 @@ always justify.
   the scheduler's reason ([#935](https://github.com/EmpoweredHouse/eh-os/pull/935)). The warning
   comes before a stall; the status says why if one happens anyway.
 - The fix for a server too small is `ehosctl server up --ocpus 2 --memory-gb 12` on Oracle. `up`
-  keeps a size it was given (D-84), so `--ocpus 2` alone leaves a 6 GB server at 6 GB.
+  keeps a size it was given (D-84), so `--ocpus 2` alone leaves a 6 GB server at 6 GB. The
+  warning ehos_platform 0.11.0 prints, and `docs/INSTALLING.md`'s troubleshooting row, name only
+  `--ocpus 2` until [ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446).
 - This amends D-84 in both places that say two installations share a free tenancy. The rest of
   D-84 is unchanged: the size is given in the provider's own terms, kept, and changed in place.
 
@@ -100,10 +103,13 @@ always justify.
   fit: two 1-CPU nodes pass with 2000m and can still stall. Mitigation: #935's status. EHOS's own
   servers are one node each (D-77).
 - Bad, because whoever followed D-84's advice runs two 1-OCPU installations in one tenancy, and the
-  fix takes that tenancy past its free 2 OCPUs. Mitigation: take one installation down
-  (`ehosctl server down`) or move it to another tenancy or provider before resizing the other. On a
-  Pay As You Go tenancy, otherwise, the second 2-OCPU server is billed. If the resize is refused
-  after the server has stopped, `up` with the size it had starts it again (D-84).
+  fix takes that tenancy past its free 2 OCPUs. Mitigation: move one installation to another
+  tenancy or provider before resizing the other. `ehosctl server down` removes a server with its
+  disk and every database on it, and there are no backups yet
+  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)), so it is for an installation
+  whose data nobody needs. On a Pay As You Go tenancy, otherwise, the second 2-OCPU server is
+  billed. A resize refused after the server has stopped leaves it stopped: start it from the
+  provider's console, or run `up` again with the size it had (`docs/INSTALLING.md`).
 - Bad, because a free Oracle tenancy no longer holds a test beside a trial, which was
   [#253](https://github.com/EmpoweredHouse/eh-os/issues/253)'s reason for sizes. Mitigation: AWS,
   GCP and OVHcloud size each server apart, and a second Oracle server is billed only for what is
@@ -111,7 +117,7 @@ always justify.
 - Bad, because the 2000m is set in ehos-tools while what it stands for, the chart's requests, is set
   in eh-os, and nothing holds them together (#952).
 - Bad, because memory is not checked: `--ocpus 2 --memory-gb 2` passes, and memory, unlike CPU,
-  cannot be squeezed (ehos-tools#446). Every provider's default size has enough.
+  cannot be squeezed ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)). Every provider's default size has enough.
 - Neutral: 2000m is a floor, not a comfortable size. EHOS and k3s's add-ons request about 860m; the
   rest is shared by applications, their Jobs, a rollout's second pod, and k3s's own control plane,
   which k3s runs without reserving CPU for it. A kubelet that reserves CPU would bring a 2-CPU
@@ -124,7 +130,8 @@ always justify.
   turns it red (ehos-tools#431).
 - In eh-os, the `GrantsUnschedulable` and `ReclaimUnschedulable` conditions are held by #935's
   tests.
-- `docs/INSTALLING.md` states one free installation of 2 OCPUs once EmpoweredHouse/eh-os#948,
+- `docs/INSTALLING.md` states one free installation of 2 OCPUs once
+  [#948](https://github.com/EmpoweredHouse/eh-os/pull/948),
   which waits for this record, is merged. No test holds that text.
 
 ## Pros and cons of the options
@@ -179,13 +186,13 @@ always justify.
 ## More information
 
 Decided under [#892](https://github.com/EmpoweredHouse/eh-os/issues/892): #935 is the "say why"
-half and ehos-tools#431 the "make room" half. `docs/INSTALLING.md` follows this record in
-EmpoweredHouse/eh-os#948, which waits for this record's acceptance. ehos-tools'
+half and [ehos-tools#431](https://github.com/EmpoweredHouse/ehos-tools/pull/431) the "make room" half. `docs/INSTALLING.md` follows this
+record in [#948](https://github.com/EmpoweredHouse/eh-os/pull/948), which waits for this record's acceptance. ehos-tools'
 `docs/golden-path.md` already follows it, from ehos-tools#431.
 
 Once this record is accepted, D-84 gets one line under its title pointing here, and its row in the
 index says "amended by D-138".
 
 Revisit when EHOS's own requests change by more than a few hundred millicores (#952), when memory
-is checked (ehos-tools#446), or when a server under 2 CPUs is shown to run an application's
+is checked ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)), or when a server under 2 CPUs is shown to run an application's
 deployment through grants and a rollout.
