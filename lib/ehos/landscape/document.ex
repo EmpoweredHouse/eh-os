@@ -17,7 +17,8 @@ defmodule Ehos.Landscape.Document do
      under the library's earlier name, with `<n>` from 1 to 9999 in ASCII digits and no leading
      zero, and skips any version but 1, refusing what is not of that form; a document of version 1
      is read under the name the schema EHOS pins gives it, whichever the application wrote, so
-     a document keeps one digest across the rename;
+     both spellings of one document keep one digest while that pin stands (moving the pin to a
+     schema of the other name changes every document's digest once);
   5. refuses a document of version 1 that is not a domain's, a contract's or a process module's,
      and reads each against its own definition in the schema;
   6. drops what the format's schema, as the `eh_os_contract_graph` EHOS pins carries it
@@ -96,7 +97,10 @@ defmodule Ehos.Landscape.Document do
   # past deployments keep the old one.
   @version ~r/\A(?:ehos_contract|eh_os_contract)\.graph\.v([1-9][0-9]{0,3})\z/
   # The name the pinned schema holds every document of version 1 to, one for all three kinds.
+  # A pinned schema that names it other than by one `const` fails the build, rather than refusing
+  # every document.
   [name] = Enum.uniq(for {_kind, form} <- @forms, do: form.root["properties"]["schema"]["const"])
+  true = is_binary(name)
   @name name
 
   # What failed inside a value is reported there; these report it again at every value around it.
