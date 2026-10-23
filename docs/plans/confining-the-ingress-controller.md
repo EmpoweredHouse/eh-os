@@ -16,17 +16,17 @@ with the security follow-ups it belongs to.
 | 2 · EHOS installs its own Traefik, in `ehos-ingress` | ☑ merged 2026-10-21 | [#762](https://github.com/EmpoweredHouse/eh-os/issues/762); [#783](https://github.com/EmpoweredHouse/eh-os/pull/783); EmpoweredHouse/ehos-tools#358, EmpoweredHouse/ehos-tools#359 (`ehos_platform` 0.6.0) |
 | 2b · Servers made and switched without k3s's Traefik | ☑ merged 2026-10-21 | [#823](https://github.com/EmpoweredHouse/eh-os/issues/823); [#825](https://github.com/EmpoweredHouse/eh-os/pull/825) (EHOS 0.15.0); EmpoweredHouse/ehos-tools#378, EmpoweredHouse/ehos-tools#379, EmpoweredHouse/ehos-tools#380 (`ehosctl` 0.20.0, `ehos_platform` 0.7.0) |
 | 3 · Applications' addresses in `ehos-addresses` | ☑ merged 2026-10-21 | [#828](https://github.com/EmpoweredHouse/eh-os/issues/828); [#829](https://github.com/EmpoweredHouse/eh-os/pull/829), [#833](https://github.com/EmpoweredHouse/eh-os/pull/833) (EHOS 0.16.0); EmpoweredHouse/ehos-tools#382, EmpoweredHouse/ehos-tools#383, EmpoweredHouse/ehos-tools#385 (`ehos_platform` 0.8.0, `ehosctl` 0.21.0) |
-| 4 · Traefik reads only its two namespaces | ◐ | [#846](https://github.com/EmpoweredHouse/eh-os/issues/846); [#850](https://github.com/EmpoweredHouse/eh-os/pull/850); EmpoweredHouse/ehos-tools#388, EmpoweredHouse/ehos-tools#389 (`ehos_platform` 0.9.0, `ehosctl` 0.22.0), EmpoweredHouse/ehos-tools#392 |
+| 4 · Traefik reads only its two namespaces | ◐ | [#846](https://github.com/EmpoweredHouse/eh-os/issues/846); [#850](https://github.com/EmpoweredHouse/eh-os/pull/850); EmpoweredHouse/ehos-tools#388, EmpoweredHouse/ehos-tools#389 (`ehos_platform` 0.9.0, `ehosctl` 0.22.0), EmpoweredHouse/ehos-tools#392 (`ehos_platform` 0.10.0, `ehosctl` 0.23.0); [#934](https://github.com/EmpoweredHouse/eh-os/pull/934) |
 | 5 · Upgrade an installation made the old way, and the pages | ☐ | — |
 
-**Current:** step 4 is under way ([#846](https://github.com/EmpoweredHouse/eh-os/issues/846)).
-4a is released (`ehos_platform` 0.9.0, `ehosctl` 0.22.0); 4b is released as EHOS 0.17.0, which the
-pilot installation runs; 4c (EmpoweredHouse/ehos-tools#392) is merged, not released. It waits on
-the second installation, whose address never left its environment's namespace: its one-CPU node
-cannot schedule the deployment's grants Job (#892). 4d, `controller_access_test.exs`, waits on
-branch `security/846-controller-access` for 4c's release. Next: the second installation fixed, or
-the user's decision to release 4c without it; then `ehos_platform` 0.10.0 and `ehosctl` 0.23.0,
-and 4d pinned and merged.
+**Current:** step 4 is closing ([#846](https://github.com/EmpoweredHouse/eh-os/issues/846)).
+4a, 4b and 4c are released: `ehos_platform` 0.10.0 and `ehosctl` 0.23.0 install a Traefik that
+reads only its two namespaces, and eh-os pins them (#890). The pilot installation runs EHOS 0.17.0
+or later. 4d, the controller access test and the pages, is
+[#934](https://github.com/EmpoweredHouse/eh-os/pull/934). The second installation's address is
+still in its environment's namespace, since its one-CPU node cannot schedule a grants Job (#892):
+it must not be upgraded with `ehosctl` 0.23.0 or later until that is fixed. Next: #934 merged,
+then step 5.
 
 ## Context
 
