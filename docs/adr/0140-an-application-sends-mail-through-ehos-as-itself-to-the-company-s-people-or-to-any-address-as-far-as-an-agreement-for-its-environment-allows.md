@@ -66,10 +66,19 @@ application may write to its people or to anyone (drivers 1–3). EHOS checks ev
 that agreement, and the relay stays configured in one place (driver 6). The application still
 writes its own message (driver 4), which option 3 does not allow.
 
-1. **`ehos.yaml/v6` adds `needs.mail`**, either `internal` or `external`. A new key means a new
+1. **`ehos.yaml/v6` adds `needs.mail`**, a `level`, either `internal` or `external`, and an
+   optional list of `reply_domains`, such as
+   `needs.mail: {level: internal, reply_domains: [reply.office.example]}`. A new key means a new
    version ([docs/ehos-yaml.md](../ehos-yaml.md)), and v5 and earlier convert to v6 without it.
    `external` includes `internal`. `needs.mail` is runtime, in the manifest's `ehos_yaml` and so in
    its digest, and not in the authority form, as D-81's `needs.people` is.
+   - `reply_domains` are the domains where the application receives the answers to its mail, such
+     as an address that names one of its tasks. Each is a DNS name in lowercase, with no pattern,
+     as D-135's hosts are.
+   - They are part of what is asked. The request shows them, and the agreement covers exactly the
+     domains it was given for. A deployment that names a domain the agreement does not cover sends
+     at its level, but with no reply address in that domain, until someone agrees again. A domain
+     dropped from the deployment in force is refused at once.
 2. **Someone holding `ehos.mail.manage` at the platform agrees, for one environment, at a level no
    wider than the one asked for.** `ehos.mail.manage` is a new capability. It holds only at the
    platform, and `ehos.administrator` holds it, as it holds every capability. No other built-in
@@ -124,12 +133,25 @@ writes its own message (driver 4), which option 3 does not allow.
 7. **Who the message is from.**
    - The address is always [D-36](0036-mail-over-verified-smtp.md)'s `MAIL_FROM`, which the
      company's relay is configured to send. The display name is the application's name.
-   - The application may give a `reply_to`: a person's id at `internal`, or also an address at
-     `external`.
+   - The application may give a `reply_to`. At `internal` it is a person's id, or an address in
+     one of the agreed `reply_domains`. At `external` it may be any address. A reply domain opens
+     no new way out: whoever answers writes the reply, to an address the agreement already shows.
+   - The application may give `in_reply_to` and `references`, so that a mail program threads one
+     task's messages together and a reply carries the thread back. Each is a list of message ids
+     in RFC 5322's syntax, at most 20 of them, and carries nothing but ids the application or EHOS
+     made.
    - Each message carries `X-EHOS-Application` and `X-EHOS-Environment` headers, so the relay's
      log, which the company keeps, names who sent it.
 8. **EHOS hands the message to the relay within the call and keeps no queue.** The answer says, per
-   recipient, whether the relay accepted the message.
+   recipient, whether the relay accepted the message, and gives two ways to tie later facts to it.
+   - `message_id` is the `Message-ID` EHOS gave the message, under `MAIL_FROM`'s domain. It is
+     returned from the first version of the API, so that tracking bounces later breaks no
+     application.
+   - `relay_response` is the relay's final answer, as the relay wrote it. `Swoosh.Adapters.SMTP`
+     returns it as text, and Exchange, Google and Postfix write their queue ids differently, so EHOS
+     passes it on and parses nothing out of it.
+   - A message the relay accepted can still bounce. The bounce goes to `MAIL_FROM`, which EHOS does
+     not read, so the answer never says "delivered".
    - A relay that refuses a message, or cannot be reached, is reported with D-36's reason, and the
      application decides whether to try again.
    - An installation without SMTP answers `503` with `mail_disabled`, as D-36's login page does, so
@@ -187,8 +209,14 @@ writes its own message (driver 4), which option 3 does not allow.
   application's to retry. Mitigation: the call has a timeout, and the answer says per recipient what
   happened. A queue would be a new dependency, and EHOS does not need one until applications send in
   volume.
+- Bad, because an application cannot learn from EHOS that a message bounced or was delivered, only
+  that the relay accepted it. Mitigation: the answer carries the `Message-ID` and the relay's
+  response, so an application can keep a delivery log now and tie later facts to it. Reading what
+  comes back to `MAIL_FROM` is a later decision, with incoming mail.
 - Neutral: an application with `needs.mail` and no agreement runs, and its mail is refused with the
   reason, as D-81's reading is.
+- Neutral: D-140 is about sending only. Mail coming in is the application's own, as "More
+  information" says.
 
 ### Confirmation
 
@@ -210,6 +238,10 @@ writes its own message (driver 4), which option 3 does not allow.
 - The audit record of a sent call holds no subject, no body, no attachment's name and no external
   address.
 - An installation without SMTP answers `mail_disabled`, and the rate limit refuses the call past it.
+- At `internal`, a `reply_to` in an agreed reply domain is sent, and one in any other domain is
+  refused. A reply domain the deployment adds is not used until it is agreed.
+- The answer gives each recipient's `message_id` and `relay_response`, and the message carries that
+  `Message-ID` and the `In-Reply-To` and `References` the application gave.
 - An environment removed and created again under the same name does not inherit the agreement.
 
 ## Pros and cons of the options
@@ -241,6 +273,9 @@ writes its own message (driver 4), which option 3 does not allow.
 No issue yet. Decided in conversation with the user on 23 October 2026, who asked for the
 application's own content, with attachments, and for writing inside and outside the company to be
 granted apart.
+Reply domains, the message ids in the answer and the paragraph on mail coming in came from a use
+case on [#967](https://github.com/EmpoweredHouse/eh-os/pull/967): a comment on a task that mails
+the other side, whose answer lands back in the task.
 
 Builds on D-81, whose workload principal, credential and agreement this record reuses for mail, and
 on D-36, whose relay it shares. These change with it once it is accepted:
@@ -251,5 +286,22 @@ on D-36, whose relay it shares. These change with it once it is accepted:
 - The authority page under `docs/architecture/` gets the new grant.
 - [P-7](../TESTING.md#a1-the-nine-properties)'s exceptions name mail.
 
+**Mail coming in.** EHOS receives no mail, and D-140 does not change that. Until it does, an
+application that reads the answers to its mail does it this way:
+
+- It points the MX record of one of its `reply_domains` at a mail provider's inbound routing.
+- It pulls the stored messages from the provider's HTTPS API, through its own egress proxy, with
+  the provider's host named under `needs.egress`
+  ([D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md))
+  and the provider's key kept as its secret. Some providers keep inbound messages for a few days for
+  exactly this.
+
+A webhook from the provider is not the way. It would be a public route that carries no credential
+EHOS issued, while every command an application serves arrives with one. Whoever agrees a reply
+domain should know that the replies are read there.
+
 Revisit when an application needs attachments larger than a relay takes, a sending address of its
-own, or volume that calls for a queue. Revisit as well when messages that look like EHOS's own become a real problem.
+own, or volume that calls for a queue. Revisit as well when messages that look like EHOS's own
+become a real problem. Revisit too when an application needs to know that a message bounced or was
+delivered, or when EHOS should receive mail itself. That is one later record, which reads what comes
+back to `MAIL_FROM` and replaces the inbound pull above.
