@@ -27,8 +27,9 @@ a proxy of its own in `ehos-egress`, which reaches those hosts alone. `ehos.yaml
 as authority, a deployment shows, records and carries them, and only a deployment changes them: an
 activation that would is refused (#902).
 
-**Next:** step 5's plugin is released in eh-os-contract v0.9.1, and ehos-tools#433 pins it in
-`ehos_app`; then releases of `ehos_app` and `ehosctl`, and step 6, after a release of EHOS.
+**Next:** step 5's plugin is released in eh-os-contract v0.9.1, and `ehos_app` pins it on
+ehos-tools' `main` (#433, merged); releases of `ehos_app` and then `ehosctl`, which pins it, finish
+the step; then step 6, after a release of EHOS.
 
 ## Context
 
