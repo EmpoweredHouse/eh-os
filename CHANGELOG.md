@@ -26,6 +26,9 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- The colour theme moved from the console's top bar to a new System settings page, which the
+  account menu opens beside Account settings (until now Settings); someone signed out still finds
+  the theme in the top bar.
 - The page of a deployment's domain says how to go down: click a contract, then Open this contract,
   then a unit for its lifecycle, and is titled by the domain and its application; the contracts
   the deployment did not carry are named as not drawn (#890).

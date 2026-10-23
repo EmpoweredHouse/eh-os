@@ -4,13 +4,14 @@ defmodule EhosWeb.AuthorizeTest do
 
   @moduletag evidence: "D-31"
 
-  # The pages that need no capability: signing in, a person's own account, roles, credentials,
-  # activity (D-82) and GitHub accounts (D-110), and checking an ehos.yaml, which decides nothing
-  # (D-51).
+  # The pages that need no capability: signing in, a person's own account, the console's settings
+  # in their browser, roles, credentials, activity (D-82) and GitHub accounts (D-110), and checking
+  # an ehos.yaml, which decides nothing (D-51).
   @no_capability [
     EhosWeb.PersonLive.Login,
     EhosWeb.PersonLive.Confirmation,
     EhosWeb.PersonLive.Settings,
+    EhosWeb.SystemSettingsLive,
     EhosWeb.MyRolesLive,
     EhosWeb.MyActivityLive,
     EhosWeb.GitHubAccountsLive,

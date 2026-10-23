@@ -1,0 +1,44 @@
+defmodule EhosWeb.SystemSettingsLive do
+  @moduledoc """
+  The settings of the console in this browser, apart from the account's (`PersonLive.Settings`):
+  for now the colour theme, which `priv/static/js/theme.js` keeps in `localStorage`, so it follows
+  the browser rather than the person. It needs no capability; as on the account's settings, someone
+  who may not open the console gets it bare (D-131).
+  """
+
+  use EhosWeb, :live_view
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app
+      flash={@flash}
+      current_scope={if(@console?, do: @current_scope)}
+      navigation={@navigation}
+      log_in={@console?}
+      theme_toggle={false}
+    >
+      <.header>
+        System settings
+        <:subtitle>
+          How the console looks in this browser. These settings stay on this device and do not
+          follow your account.
+        </:subtitle>
+      </.header>
+
+      <.section id="theme" title="Theme">
+        <:description>
+          The console's colours: your system's, light or dark. Your system's follows it as it
+          changes.
+        </:description>
+        <Layouts.theme_toggle />
+      </.section>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    {:ok, assign(socket, :console?, Ehos.Authority.console?(socket.assigns.current_scope.person))}
+  end
+end
