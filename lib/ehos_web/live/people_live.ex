@@ -221,13 +221,10 @@ defmodule EhosWeb.PeopleLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    # EhosWeb.Authorize has let only a holder of ehos.people.read this far.
-    scope = socket.assigns.current_scope
-
+    # EhosWeb.Authorize has let only a holder of ehos.people.read this far; whether they manage
+    # people is asked on every patch (handle_params/3).
     {:ok,
      socket
-     # Only what is shown follows it: every action asks again.
-     |> assign(:manager?, Authority.allowed?(scope.person, "ehos.people.manage", :platform))
      |> assign(:editing, nil)
      |> assign(:name_form, to_form(%{"name" => ""}, as: :person))
      |> assign(:invite_form, invite_form())
@@ -430,12 +427,15 @@ defmodule EhosWeb.PeopleLive do
   # D-39: an event without an id, as a crafted one can be, changes nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
-  # The person changed: on their own view if it is theirs that is open, which the list, read again
-  # on the way back, does not need; in the list otherwise.
+  # The person changed: on their own view if it is theirs that is open, and in the list only while
+  # it is shown, since it is read again on the way back to it.
   defp show_person(%{assigns: %{editing: %Person{id: id}}} = socket, %Person{id: id} = person),
     do: assign(socket, :editing, person)
 
-  defp show_person(socket, person), do: stream_insert(socket, :people, person)
+  defp show_person(%{assigns: %{editing: nil, inviting?: false}} = socket, person),
+    do: stream_insert(socket, :people, person)
+
+  defp show_person(socket, _person), do: socket
 
   defp name_form(person), do: to_form(%{"name" => person.name || ""}, as: :person)
 

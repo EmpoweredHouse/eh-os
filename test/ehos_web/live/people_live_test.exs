@@ -122,6 +122,7 @@ defmodule EhosWeb.PeopleLiveTest do
       # `#people` is the table's body.
       assert has_element?(view, "table:has(#people) th:nth-child(1)", "Email")
       assert has_element?(view, "table:has(#people) th:nth-child(2)", "Name")
+      assert has_element?(view, "table:has(#people) th:nth-child(3)", "State")
     end
 
     # The page's mount reads whether the viewer manages people once; a view of one person asks
