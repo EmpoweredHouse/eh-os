@@ -29,6 +29,9 @@ GitHub (`docs/releases.md`).
 - The colour theme moved from the console's top bar to a new System settings page, which the
   account menu opens beside Account settings (until now Settings); someone signed out still finds
   the theme in the top bar.
+- The People page lists the email before the name, and a people manager edits someone on a view of
+  their own, opened by Edit on their row: their name, then signing out their terminals and
+  disabling or re-enabling them, in place of the row's Rename, Sign out terminals and Disable.
 - The page of a deployment's domain says how to go down: click a contract, then Open this contract,
   then a unit for its lifecycle, and is titled by the domain and its application; the contracts
   the deployment did not carry are named as not drawn (#890).

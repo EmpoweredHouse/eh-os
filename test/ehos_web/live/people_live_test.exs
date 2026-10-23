@@ -21,6 +21,12 @@ defmodule EhosWeb.PeopleLiveTest do
     {view, administrator}
   end
 
+  # One person's view, opened from their row.
+  defp edit(view, person) do
+    view |> element("#edit-#{person.id}") |> render_click()
+    view
+  end
+
   test "someone who holds ehos.people.manage sees everyone, invited or joined", %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -57,12 +63,14 @@ defmodule EhosWeb.PeopleLiveTest do
       assert has_element?(view, "#people-#{named.id}", "Ada")
       assert has_element?(view, "#people-#{named.id}", named.email)
       refute has_element?(view, "#invite-form")
-      refute has_element?(view, "#rename-#{named.id}")
-      refute has_element?(view, "#disable-#{named.id}")
+      refute has_element?(view, "#edit-#{named.id}")
 
-      # The invitation's address takes a reader to the list's (#688).
+      # The invitation's address, and a person's, take a reader to the list's (#688).
       assert {:error, {:live_redirect, %{to: "/people"}}} =
                conn |> log_in_person(reader) |> live(~p"/people?new")
+
+      assert {:error, {:live_redirect, %{to: "/people"}}} =
+               conn |> log_in_person(reader) |> live(~p"/people?edit=#{named.id}")
     end
 
     test "is refused when the events are sent anyway", %{conn: conn} do
@@ -83,7 +91,7 @@ defmodule EhosWeb.PeopleLiveTest do
     test "an event without an id, or with one that is not text, changes nothing", %{conn: conn} do
       {view, _administrator} = administer(conn)
 
-      for event <- ["rename", "disable", "enable", "edit_name"] do
+      for event <- ["rename", "disable", "enable", "sign_out_terminals"] do
         render_hook(view, event, %{})
         render_hook(view, event, %{"id" => %{"a" => "b"}})
       end
@@ -95,39 +103,42 @@ defmodule EhosWeb.PeopleLiveTest do
   describe "renaming" do
     @describetag evidence: "D-80"
 
-    test "a manager renames someone in the list", %{conn: conn} do
+    test "a manager renames someone on their own view, and is back at the list", %{conn: conn} do
       person = person_fixture()
       {view, _administrator} = administer(conn)
 
-      view |> element("#rename-#{person.id}") |> render_click()
+      view = edit(view, person)
+      refute has_element?(view, "#people")
       view |> form("#name-form-#{person.id}", person: %{name: "Grace Hopper"}) |> render_submit()
 
+      assert_patch(view, ~p"/people")
       assert has_element?(view, "#people-#{person.id}", "Grace Hopper")
       assert Accounts.get_person!(person.id).name == "Grace Hopper"
     end
 
-    test "only one row's form is open at a time", %{conn: conn} do
-      ada = person_fixture()
-      grace = person_fixture()
+    test "the list shows the email before the name", %{conn: conn} do
       {view, _administrator} = administer(conn)
 
-      view |> element("#rename-#{ada.id}") |> render_click()
-      view |> element("#rename-#{grace.id}") |> render_click()
+      headers =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        # The first table is the people's: `#people` is its body.
+        |> LazyHTML.query("table:has(#people) th")
+        |> Enum.map(&LazyHTML.text/1)
+        |> Enum.map(&String.trim/1)
 
-      refute has_element?(view, "#name-form-#{ada.id}")
-      assert has_element?(view, "#rename-#{ada.id}")
-      assert has_element?(view, "#name-form-#{grace.id}")
+      assert Enum.take(headers, 3) == ["Email", "Name", "State"]
     end
 
-    test "a reader's crafted event opens no form", %{conn: conn} do
-      reader = person_fixture()
-      bind_role(reader, "ehos.people_reader")
-      person = person_fixture()
-      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+    test "a person who no longer exists is not opened", %{conn: conn} do
+      {_view, administrator} = administer(conn)
+      conn = log_in_person(conn, administrator)
 
-      render_hook(view, "edit_name", %{"id" => person.id})
+      assert {:error, {:live_redirect, %{to: "/people", flash: %{"error" => error}}}} =
+               live(conn, ~p"/people?edit=#{Ecto.UUID.generate()}")
 
-      refute has_element?(view, "#name-form-#{person.id}")
+      assert error =~ "no longer exists"
     end
 
     test "a manager names the person at invitation", %{conn: conn} do
@@ -226,11 +237,12 @@ defmodule EhosWeb.PeopleLiveTest do
       issued = terminal_sign_in_fixture(person)
       {view, _administrator} = administer(conn)
 
+      view = edit(view, person)
       view |> element("#sign-out-terminals-#{person.id}") |> render_click()
 
       assert render(view) =~ "Every terminal of #{person.email} is signed out."
       assert RefreshStore.get(Secret.hash(issued.token)) == :error
-      refute has_element?(view, "#people-#{person.id}", "disabled")
+      refute Person.disabled?(Accounts.get_person!(person.id))
     end
 
     test "a reader's crafted event signs nobody out", %{conn: conn} do
@@ -257,7 +269,6 @@ defmodule EhosWeb.PeopleLiveTest do
       view |> render_hook("disable", %{"id" => person.id})
 
       assert has_element?(view, "#people-#{person.id}", "disabled")
-      assert has_element?(view, "#enable-#{person.id}")
       assert_receive %Phoenix.Socket.Broadcast{event: "disconnect"}
       assert Accounts.get_person_by_session_token(session) == nil
       assert Ehos.Repo.all_by(PersonToken, person_id: person.id) == []
@@ -268,7 +279,7 @@ defmodule EhosWeb.PeopleLiveTest do
       {view, _administrator} = administer(conn)
       signed_in = log_in_person(build_conn(), person)
 
-      view |> element("#disable-#{person.id}") |> render_click()
+      view |> edit(person) |> element("#disable-#{person.id}") |> render_click()
 
       assert {:error, {:redirect, %{to: "/people/log-in"}}} =
                live(signed_in, ~p"/people/settings")
@@ -277,18 +288,20 @@ defmodule EhosWeb.PeopleLiveTest do
     test "re-enabling lets them sign in again", %{conn: conn} do
       person = person_fixture()
       {view, _administrator} = administer(conn)
-      view |> element("#disable-#{person.id}") |> render_click()
+      view |> edit(person) |> element("#disable-#{person.id}") |> render_click()
 
       view |> element("#enable-#{person.id}") |> render_click()
 
-      assert has_element?(view, "#people-#{person.id}", "joined")
+      assert has_element?(view, "#sign-out-terminals-#{person.id}")
       refute Person.disabled?(Accounts.get_person!(person.id))
     end
 
-    test "offers nothing on one's own row, and refuses disabling oneself", %{conn: conn} do
+    test "offers no sign-in on one's own view, and refuses disabling oneself", %{conn: conn} do
       {view, administrator} = administer(conn)
 
-      refute has_element?(view, "#disable-#{administrator.id}")
+      view = edit(view, administrator)
+      assert has_element?(view, "#name-form-#{administrator.id}")
+      refute has_element?(view, "#sign-in")
       html = render_hook(view, "disable", %{"id" => administrator.id})
 
       assert html =~ "You cannot disable yourself."
