@@ -22,7 +22,7 @@ GitHub (`docs/releases.md`).
   application there; `docs/INSTALLING.md` says when to give it to a service that admits its callers
   by address, and when to take it back.
 - The chart makes `ehos-egress`, the namespace where each application that names a host outside the
-  installation is to get a proxy of its own (D-135, #918). It denies everything by default, and
+  installation gets a proxy of its own (D-135, #918). It denies everything by default, and
   admission lets no service account but EHOS's operator and kube-system's, Kubernetes' own
   controllers among them, write there; the operator writes only a proxy's labelled objects, whose
   rules reach only DNS and public addresses.

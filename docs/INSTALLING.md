@@ -349,28 +349,31 @@ review says what is missing.
 
 **Hosts outside the installation.** An application reaches nothing outside the installation but
 the hosts its `ehos.yaml` names in `needs.egress` ([`ehos.yaml`](ehos-yaml.md#the-fields-of-ehosyamlv5)),
-each through a proxy of its own. A deployment or a promotion that adds, removes or changes one
-needs `ehos.application.register` as well as `ehos.application.deploy`, in the ephemeral
-environment as in production: bind `ehos.registrar` there too to whoever deploys it.
+each through a proxy of its own. A deployment that adds, removes or changes one needs
+`ehos.application.register` as well as `ehos.application.deploy` in its environment, so bind
+`ehos.registrar` on the application in the ephemeral environment too to whoever deploys there;
+a promotion that does needs it as above.
 
-On a server of one node, its traffic leaves from the server's public address, which
-`ehosctl server status` names: the reserved address on Oracle, the Elastic IP on AWS, the static
-address on GCP and the floating IP on OVHcloud, each kept until `down`
+On a server of one node, the traffic leaves from the server's public address, which
+`ehosctl server status` names: the reserved address on Oracle
 ([D-124](adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md);
-an Oracle server made before EHOS 0.11.0 moves once: "The address", under [Looking after it](#looking-after-it)).
-It has been seen only on Oracle so far (#883). A service that admits its callers by address,
-such as one that binds an API key to it, can be given it, with three cautions:
+one made before EHOS 0.11.0 moves once, "The address" under [Looking after it](#looking-after-it)),
+the Elastic IP on AWS, the static address on GCP and the floating IP on OVHcloud, each kept until
+`down`. No pod has been seen leaving from it on a server yet; #883 will show it. A service that
+admits its callers by address, such as one that binds an API key to it, can be given it, with two
+cautions:
 
 - **It is the installation's address, not the application's.** Every application on the server
   that names a host, and EHOS itself, leaves from it, so a service that admits it admits them all.
   Keep the key that service gives the application in that application's secrets alone, and take the
   address as a second check, never as the caller's identity.
 - **It goes with the server.** Note each service you give it to. Before `ehosctl server down`, which
-  releases it to the provider and so to anyone, take it out of each; after the server is made again
-  or its address moves, give each the new one.
-- **Several nodes give no single address**: a proxy's connections leave through whichever node it
-  runs on, so give no service one node's address there
-  ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+  releases it to the provider and so to anyone, take it out of each. When the server is made again,
+  or its address moves, take the old one out of each at once and give each the new one.
+
+An installation of several nodes gives no single address: a proxy's connections leave through
+whichever node it runs on, so give no service one node's address there
+([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 
 **1 · Register the application.** In the console, **Applications**, upload the manifest file; or
 `ehosctl apps register` with the same file.
@@ -454,8 +457,8 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
   every database on it, after asking. It releases the server's address, which the provider
-  may give to someone else: take it out of whatever admits it first, such as a mail relay's rule or a service an application
-  calls ([Hosts outside the installation](#6--deploy-an-application)).
+  may give to someone else: take it out of whatever admits it first, such as a mail relay's rule or a
+  service an application calls ([Deploy an application](#6--deploy-an-application)).
   There are no backups yet (#249): this cannot be undone.
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.

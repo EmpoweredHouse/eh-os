@@ -43,7 +43,7 @@ proxy admits only the hosts both specs name, and an activation that would change
 refused ([#902](https://github.com/EmpoweredHouse/eh-os/issues/902)). An application made
 from the template gives its Req client the proxy with `EhOsContract.Auth.Egress`, and
 `docs/INSTALLING.md` says which address the traffic leaves from. Still to come: seeing that address
-from a pod on a server; meanwhile a proxy's rule admits the nodes' own public addresses
+from a pod on a server. Meanwhile a proxy's rule admits the nodes' own public addresses
 ([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)). The rest is the plan's
 ([reaching hosts outside the installation](../../plans/reaching-hosts-outside-the-installation.md)).
 
