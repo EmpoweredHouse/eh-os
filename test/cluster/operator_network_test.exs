@@ -76,7 +76,8 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
     assert connect(coredns, 53) == "reached"
   end
 
-  # A DNS question for the root's name servers, sent over UDP: an answer is a reached address.
+  # A DNS question for the root's name servers, sent over UDP: an answer is a reached address. A
+  # refusal makes `head` say so on stderr, which `kubectl exec` would put after `blocked` (#930).
   test "no address outside over UDP, DNS asked of 1.1.1.1 directly included" do
     output =
       kubectl!(
@@ -87,7 +88,7 @@ defmodule Ehos.Cluster.OperatorNetworkTest do
             "-c",
             "exec 3<>/dev/udp/1.1.1.1/53; " <>
               "printf '\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x02\\x00\\x01' >&3; " <>
-              "if timeout 3 head -c 1 <&3 >/dev/null; then echo reached; else echo blocked; fi"
+              "if timeout 3 head -c 1 <&3 >/dev/null 2>/dev/null; then echo reached; else echo blocked; fi"
           ]
       )
 
