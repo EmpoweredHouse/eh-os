@@ -459,8 +459,8 @@ defmodule Ehos.Landscape do
   @typedoc """
   An environment's landscape, as the console draws it: the joined document, the applications with
   a box, the deployment each is drawn from (D-134), and what the picture leaves out (D-123), each
-  list ordered by application. `/api/v1` answers it without `drawn`, which the document itself
-  says.
+  list ordered by application, with how many applications running there the reader may not see
+  (D-137). `/api/v1` answers it without `drawn`, which the document itself says.
   """
   @type landscape :: %{
           landscape: map(),
@@ -468,7 +468,8 @@ defmodule Ehos.Landscape do
           deployments: %{String.t() => Ecto.UUID.t()},
           no_active_deployment: [String.t()],
           no_documents: [String.t()],
-          unread_versions: [%{application: String.t(), versions: [pos_integer()]}]
+          unread_versions: [%{application: String.t(), versions: [pos_integer()]}],
+          hidden_applications: non_neg_integer()
         }
 
   @doc """
@@ -480,7 +481,8 @@ defmodule Ehos.Landscape do
   there, so not from one being rolled out or one that failed; one with none is named beside the
   picture, as are one whose `active` deployment carried no documents and the versions of the format
   each did not read. Every domain whose document was read has a box, whether or not it publishes or
-  subscribes to anything (#900). Nothing is recorded.
+  subscribes to anything (#900). The applications with an `active` deployment there that `scope`
+  may not see are counted, and not named (D-137). Nothing is recorded.
   """
   @spec of_environment(Scope.t() | nil | {:held, [Ehos.Authority.scope()]}, Environment.t()) ::
           landscape()
@@ -503,10 +505,27 @@ defmodule Ehos.Landscape do
       )
       |> Map.new()
 
-    deployed
-    |> Map.keys()
-    |> then(&Deployments.visible_applications(scope, environment, &1))
+    visible = Deployments.visible_applications(scope, environment, Map.keys(deployed))
+
+    visible
     |> drawn(deployed, environment_id)
+    |> Map.put(:hidden_applications, hidden(environment, visible))
+  end
+
+  # D-137: how many applications run there that the reader may not see, by the rule that decides
+  # the boxes, so not one D-98 keeps out of another application's ephemeral environment.
+  defp hidden(%Environment{id: environment_id} = environment, visible) do
+    running =
+      from d in Deployment,
+        where:
+          d.environment_id == ^environment_id and d.state == :active and
+            d.application_id not in type(^visible, {:array, :binary_id}),
+        select: count(d.application_id, :distinct)
+
+    case environment.application_id do
+      nil -> Repo.one(running)
+      owner -> Repo.one(from d in running, where: d.application_id == ^owner)
+    end
   end
 
   defp drawn([], _deployed, _environment_id), do: landscape([], [], %{})

@@ -194,12 +194,45 @@ defmodule Ehos.Landscape.ReadingTest do
       refute said =~ "nodocs"
     end
 
+    # D-137: the applications running there that the reader may not see are counted, and named
+    # nowhere; one with no active deployment there is not counted.
+    test "a reader is told how many applications running there they may not see, and not which",
+         c do
+      ledger = active(c, "ledger", [ledger_graph()])
+      active(c, "lending", [graph_fixture("lending")])
+      active(c, "nodocs", [])
+      deploy(c, "failing", []) |> moved(:failed)
+
+      assert Landscape.of_environment(c.admin, c.target).hidden_applications == 0
+
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, ledger.application_id})
+      landscape = Landscape.of_environment(Scope.for_person(reader), c.target)
+
+      assert boxes(landscape) == ["ledger"]
+      assert landscape.hidden_applications == 2
+
+      said = Jason.encode!(landscape)
+      refute said =~ "lending"
+      refute said =~ "nodocs"
+      refute said =~ "failing"
+    end
+
+    test "an application with several active deployments there is counted once", c do
+      active(c, "ledger", [ledger_graph()])
+      active(c, "ledger", [ledger_graph()])
+
+      landscape = Landscape.of_environment(Scope.for_person(person_fixture()), c.target)
+      assert landscape.hidden_applications == 1
+    end
+
     test "a reader who may see no application there sees an empty picture", c do
       active(c, "ledger", [ledger_graph()])
       landscape = Landscape.of_environment(Scope.for_person(person_fixture()), c.target)
 
       assert boxes(landscape) == []
       assert landscape.no_active_deployment == []
+      assert landscape.hidden_applications == 1
     end
 
     # D-98, #647: an ephemeral environment holds nothing of an application but its own, even for a
@@ -224,7 +257,10 @@ defmodule Ehos.Landscape.ReadingTest do
       )
 
       environment = Repo.reload!(c.target)
-      assert boxes(Landscape.of_environment(c.admin, environment)) == ["ledger"]
+      everything = Landscape.of_environment(c.admin, environment)
+      assert boxes(everything) == ["ledger"]
+      # D-137: billing's deployment there is not of the environment, so it is not counted either.
+      assert everything.hidden_applications == 0
 
       reader = person_fixture()
 
@@ -237,6 +273,8 @@ defmodule Ehos.Landscape.ReadingTest do
       landscape = Landscape.of_environment(Scope.for_person(reader), environment)
       assert boxes(landscape) == []
       assert landscape.no_active_deployment == []
+      # ledger's own, which billing's reader may not see.
+      assert landscape.hidden_applications == 1
     end
   end
 

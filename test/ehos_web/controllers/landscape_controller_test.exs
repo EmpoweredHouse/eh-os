@@ -69,6 +69,7 @@ defmodule EhosWeb.LandscapeControllerTest do
                "no_active_deployment" => [],
                "no_documents" => [],
                "unread_versions" => [%{"application" => "ledger", "versions" => [2]}],
+               "hidden_applications" => 0,
                "quiet_domains" => []
              }
            } = json_response(conn, 200)
@@ -115,7 +116,37 @@ defmodule EhosWeb.LandscapeControllerTest do
 
     assert deployments == %{}
 
-    assert Enum.all?(Map.values(beside), &(&1 == []))
+    assert {0, lists} = Map.pop(beside, "hidden_applications")
+    assert Enum.all?(Map.values(lists), &(&1 == []))
+  end
+
+  # D-137: how many applications running there the caller may not see, and none of their names.
+  test "answers how many applications there it leaves out for the caller, and names none", c do
+    manifest = @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2("lending")
+
+    {:ok, lending} =
+      Deployments.deploy(
+        Scope.for_person(c.administrator),
+        c.target,
+        @image,
+        Jason.encode!(manifest),
+        documents: [graph_fixture("lending")]
+      )
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^lending.id), set: [state: :active])
+
+    reader = person_fixture()
+
+    bind_role(
+      reader,
+      "ehos.application_administrator",
+      {:application, c.deployment.application_id}
+    )
+
+    conn = landscape(c.conn, reader, c.target.name)
+
+    assert %{"beside" => %{"hidden_applications" => 1}} = json_response(conn, 200)
+    refute response(conn, 200) =~ "lending"
   end
 
   # #791's review: an empty picture and a 404 told anyone which names were environments.
