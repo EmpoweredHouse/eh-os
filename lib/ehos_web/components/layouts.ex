@@ -1,8 +1,9 @@
 defmodule EhosWeb.Layouts do
   @moduledoc """
   The console's shell, after Shugyo's (D-42): a sidebar with the pages the signed-in person may open
-  and their account at its foot, and a top bar with the colour theme. Someone signed out sees only
-  the name, the theme and a way to log in.
+  and their account at its foot, whose menu leads to the account's settings and the system's, where
+  the colour theme is. Someone signed out sees only the name, the theme and a way to log in, in a
+  top bar.
   """
   use EhosWeb, :html
 
@@ -39,6 +40,10 @@ defmodule EhosWeb.Layouts do
   attr :log_in, :boolean,
     default: true,
     doc: "whether someone signed out is offered to log in: not on the pages that log in (#832)"
+
+  attr :theme_toggle, :boolean,
+    default: true,
+    doc: "whether someone signed out finds the theme in the top bar: not on a page that holds it"
 
   slot :inner_block, required: true
 
@@ -104,7 +109,7 @@ defmodule EhosWeb.Layouts do
             >
               Log in
             </.link>
-            <.theme_toggle />
+            <.theme_toggle :if={!@person and @theme_toggle} />
           </div>
         </header>
 
@@ -179,7 +184,14 @@ defmodule EhosWeb.Layouts do
           navigate={~p"/people/settings"}
           class="flex items-center gap-2.5 rounded-sm px-2.25 py-2.25 text-[13px] text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg"
         >
-          <.icon name="hero-adjustments-horizontal" class="size-4 text-fg-tertiary" /> Settings
+          <.icon name="hero-user-circle" class="size-4 text-fg-tertiary" /> Account settings
+        </.link>
+        <.link
+          id="nav-system-settings"
+          navigate={~p"/system/settings"}
+          class="flex items-center gap-2.5 rounded-sm px-2.25 py-2.25 text-[13px] text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg"
+        >
+          <.icon name="hero-adjustments-horizontal" class="size-4 text-fg-tertiary" /> System settings
         </.link>
         <.link
           id="log-out"

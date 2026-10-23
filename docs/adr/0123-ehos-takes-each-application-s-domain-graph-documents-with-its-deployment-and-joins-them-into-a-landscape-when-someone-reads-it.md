@@ -32,6 +32,10 @@ the console opens its domain from it (D-134). Such domains are no longer named b
 the API's `quiet_domains` stays, always empty, since `ehosctl` 0.23.0 and earlier refuse an answer
 without it; they no longer name such an application, and the next `ehosctl` lists it as drawn.
 
+*Amended by [D-137](0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md) (23 October 2026):* beside the picture,
+the landscape says how many applications with an `active` deployment in that environment the reader
+may not see, and still names none of them.
+
 ## Context and problem statement
 
 eh-os-contract decided, in two amendments of 15 October 2026 to its

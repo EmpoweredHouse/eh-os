@@ -1,7 +1,8 @@
 defmodule EhosWeb.PeopleLive do
   @moduledoc """
-  The installation's people, invited or joined, and disabled for a people manager, and, at `?new`
-  in the list's place, the invitation of new ones (D-35).
+  The installation's people, invited or joined, and disabled for a people manager, and, in the
+  list's place, the invitation of new ones at `?new` (D-35) and one person's name, terminals and
+  sign-in at `?edit=<id>`.
   Seeing them needs `ehos.people.read`, which `ehos.people.manage` implies (D-80); inviting,
   renaming, disabling and re-enabling need `ehos.people.manage` (D-31), and are shown only to its
   holders.
@@ -28,7 +29,7 @@ defmodule EhosWeb.PeopleLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header :if={not @inviting?}>
+      <.header :if={not @inviting? and is_nil(@editing)}>
         People
         <:subtitle>
           The people of this installation: who has been invited and who has joined, and for a
@@ -72,70 +73,95 @@ defmodule EhosWeb.PeopleLive do
         <code class="block break-all font-mono text-xs text-fg">{@invitation_link.url}</code>
       </.notice>
 
-      <.table :if={not @inviting?} id="people" rows={@streams.people}>
-        <:col :let={{_id, person}} label="Name">
-          <%= if @editing == person.id do %>
-            <.form
-              for={@name_form}
-              id={"name-form-#{person.id}"}
-              phx-submit="rename"
-              phx-value-id={person.id}
-            >
-              <.input field={@name_form[:name]} type="text" label="Name" />
-              <.button variant="primary" id={"save-name-#{person.id}"}>Save</.button>
-            </.form>
-          <% else %>
-            {person.name}
-          <% end %>
-        </:col>
+      <.edit_person
+        :if={@editing}
+        person={@editing}
+        name_form={@name_form}
+        self?={@editing.id == @current_scope.person.id}
+      />
+
+      <.table :if={not @inviting? and is_nil(@editing)} id="people" rows={@streams.people}>
         <:col :let={{_id, person}} label="Email">{person.email}</:col>
+        <:col :let={{_id, person}} label="Name">{person.name}</:col>
         <:col :let={{_id, person}} label="State">{state(person)}</:col>
         <:action :let={{_id, person}}>
-          <.link
-            :if={@manager? and @editing != person.id}
-            id={"rename-#{person.id}"}
-            phx-click="edit_name"
-            phx-value-id={person.id}
-          >
-            Rename
+          <.link :if={@manager?} id={"edit-#{person.id}"} patch={~p"/people?edit=#{person.id}"}>
+            Edit
           </.link>
-        </:action>
-        <:action :let={{_id, person}}>
-          <%= cond do %>
-            <% not @manager? -> %>
-            <% person.id == @current_scope.person.id -> %>
-            <% Person.disabled?(person) -> %>
-              <.link id={"enable-#{person.id}"} phx-click="enable" phx-value-id={person.id}>
-                Re-enable
-              </.link>
-            <% true -> %>
-              <%!-- D-89: a person's terminals signed out, without disabling them. --%>
-              <.link
-                id={"sign-out-terminals-#{person.id}"}
-                phx-click="sign_out_terminals"
-                phx-value-id={person.id}
-                data-confirm={"Sign out every terminal of #{person.email}? Their commands stop within ten minutes."}
-              >
-                Sign out terminals
-              </.link>
-              <.link
-                id={"disable-#{person.id}"}
-                phx-click="disable"
-                phx-value-id={person.id}
-                data-confirm={"Disable #{person.email}? Their sessions end now."}
-              >
-                Disable
-              </.link>
-          <% end %>
         </:action>
         <:empty>No one is listed within your scope.</:empty>
       </.table>
 
       <.reading_requests
-        :if={not @inviting? and @manager? and @reading != []}
+        :if={not @inviting? and is_nil(@editing) and @manager? and @reading != []}
         requests={@reading}
       />
     </Layouts.app>
+    """
+  end
+
+  attr :person, Person, required: true
+  attr :name_form, Phoenix.HTML.Form, required: true
+  attr :self?, :boolean, required: true
+
+  # One person, for a people manager: their name, then their terminals and their sign-in. One's own
+  # sign-in is not offered: disabling oneself is refused.
+  defp edit_person(assigns) do
+    ~H"""
+    <.header>
+      {@person.email}
+      <:subtitle>
+        {String.capitalize(state(@person))}.
+        <.link id="back-to-people" patch={~p"/people"} class="underline">Back to the people</.link>
+      </:subtitle>
+    </.header>
+
+    <.form
+      for={@name_form}
+      id={"name-form-#{@person.id}"}
+      phx-submit="rename"
+      phx-value-id={@person.id}
+      class="max-w-md"
+    >
+      <.input field={@name_form[:name]} type="text" label="Name" />
+      <.button variant="primary" phx-disable-with="Saving..." id={"save-name-#{@person.id}"}>
+        Save
+      </.button>
+    </.form>
+
+    <.section :if={not @self?} id="sign-in" title="Sign-in">
+      <:description>
+        Signing out their terminals stops their commands within ten minutes, and they can sign in
+        again. Disabling them ends every session at once, open pages included, until a people
+        manager re-enables them.
+      </:description>
+      <div class="flex flex-wrap gap-3">
+        <%= if Person.disabled?(@person) do %>
+          <.button id={"enable-#{@person.id}"} phx-click="enable" phx-value-id={@person.id}>
+            Re-enable
+          </.button>
+        <% else %>
+          <%!-- D-89: a person's terminals signed out, without disabling them. --%>
+          <.button
+            id={"sign-out-terminals-#{@person.id}"}
+            phx-click="sign_out_terminals"
+            phx-value-id={@person.id}
+            data-confirm={"Sign out every terminal of #{@person.email}? Their commands stop within ten minutes."}
+          >
+            Sign out terminals
+          </.button>
+          <.button
+            variant="danger"
+            id={"disable-#{@person.id}"}
+            phx-click="disable"
+            phx-value-id={@person.id}
+            data-confirm={"Disable #{@person.email}? Their sessions end now."}
+          >
+            Disable
+          </.button>
+        <% end %>
+      </div>
+    </.section>
     """
   end
 
@@ -195,13 +221,10 @@ defmodule EhosWeb.PeopleLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    # EhosWeb.Authorize has let only a holder of ehos.people.read this far.
-    scope = socket.assigns.current_scope
-
+    # EhosWeb.Authorize has let only a holder of ehos.people.read this far; whether they manage
+    # people is asked on every patch (handle_params/3).
     {:ok,
      socket
-     # Only what is shown follows it: every action asks again.
-     |> assign(:manager?, Authority.allowed?(scope.person, "ehos.people.manage", :platform))
      |> assign(:editing, nil)
      |> assign(:name_form, to_form(%{"name" => ""}, as: :person))
      |> assign(:invite_form, invite_form())
@@ -211,33 +234,57 @@ defmodule EhosWeb.PeopleLive do
      |> stream(:people, [])}
   end
 
-  # `?new` opens the invitation in place of the list, for a people manager. The list is read
-  # whenever it is shown: what was streamed to it while the form stood in its place is gone.
+  # `?new` opens the invitation, and `?edit=<id>` one person, in place of the list, for a people
+  # manager. The list is read whenever it is shown: what was streamed to it while a form stood in
+  # its place is gone.
   @impl true
   def handle_params(params, _uri, socket) do
-    inviting? = Map.has_key?(params, "new") and socket.assigns.manager?
-    title = if inviting?, do: "Invite someone", else: "People"
-    socket = assign(socket, inviting?: inviting?, page_title: title)
+    # Asked again on every patch, not only at mount: a role taken while the page is open no longer
+    # opens a person, whose state a reader is not shown.
+    person = socket.assigns.current_scope.person
+    manager? = Authority.allowed?(person, "ehos.people.manage", :platform)
+    socket = assign(socket, inviting?: false, editing: nil, manager?: manager?)
 
-    cond do
-      inviting? ->
-        {:noreply, assign(socket, invite_form: invite_form(), invitation_link: nil)}
+    case view(params, manager?) do
+      :inviting ->
+        {:noreply,
+         socket
+         |> assign(inviting?: true, page_title: "Invite someone", invitation_link: nil)
+         |> assign(:invite_form, invite_form())}
 
-      # #688: the form's address, for someone it is not offered to, is the list's.
-      Map.has_key?(params, "new") ->
+      {:editing, %Person{} = person} ->
+        {:noreply,
+         socket
+         |> assign(editing: person, page_title: person.email)
+         |> assign(:name_form, name_form(person))}
+
+      {:editing, nil} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "That person no longer exists.")
+         |> push_patch(to: ~p"/people")}
+
+      # #688: a form's address, for someone it is not offered to, is the list's.
+      :refused ->
         {:noreply, push_patch(socket, to: ~p"/people")}
 
-      true ->
+      :list ->
         {:ok, people} = Accounts.list_people(socket.assigns.current_scope)
 
         # The link was shown once, on the form: it is not kept for the list.
         {:noreply,
          socket
-         |> assign(editing: nil, invitation_link: nil)
+         |> assign(page_title: "People", invitation_link: nil)
          |> assign_reading()
          |> stream(:people, people, reset: true)}
     end
   end
+
+  defp view(%{"new" => _}, true), do: :inviting
+  defp view(%{"edit" => id}, true), do: {:editing, Accounts.get_person(id)}
+  defp view(%{"new" => _}, false), do: :refused
+  defp view(%{"edit" => _}, false), do: :refused
+  defp view(_params, _manager?), do: :list
 
   # Only a manager is shown the requests; agreeing asks again.
   defp assign_reading(socket) do
@@ -288,22 +335,6 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  # Only a manager opens the form; saving it asks again.
-  def handle_event("edit_name", %{"id" => id}, %{assigns: %{manager?: true}} = socket) do
-    case Accounts.get_person(id) do
-      %Person{} = person ->
-        {:noreply,
-         socket
-         |> close_name_form()
-         |> assign(:editing, person.id)
-         |> assign(:name_form, to_form(%{"name" => person.name || ""}, as: :person))
-         |> stream_insert(:people, person)}
-
-      nil ->
-        {:noreply, put_flash(socket, :error, "That person no longer exists.")}
-    end
-  end
-
   def handle_event("rename", %{"id" => id} = params, socket) do
     # D-39: only a string reaches the decision; anything else is refused as an invalid name.
     name =
@@ -316,9 +347,8 @@ defmodule EhosWeb.PeopleLive do
          {:ok, person} <- Accounts.rename_person(socket.assigns.current_scope, person, name) do
       {:noreply,
        socket
-       |> assign(:editing, nil)
-       |> stream_insert(:people, person)
-       |> put_flash(:info, "#{person.email} is renamed.")}
+       |> put_flash(:info, "#{person.email} is renamed.")
+       |> push_patch(to: ~p"/people")}
     else
       nil ->
         {:noreply, put_flash(socket, :error, "That person no longer exists.")}
@@ -328,9 +358,7 @@ defmodule EhosWeb.PeopleLive do
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply,
-         socket
-         |> assign(:name_form, to_form(%{changeset | action: :update}, as: :person))
-         |> stream_insert(:people, changeset.data)}
+         assign(socket, :name_form, to_form(%{changeset | action: :update}, as: :person))}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason, nil))}
@@ -344,7 +372,7 @@ defmodule EhosWeb.PeopleLive do
 
       {:noreply,
        socket
-       |> stream_insert(:people, person)
+       |> show_person(person)
        |> put_flash(:info, "#{person.email} is disabled.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
@@ -367,7 +395,7 @@ defmodule EhosWeb.PeopleLive do
          {:ok, person} <- Accounts.enable_person(socket.assigns.current_scope, person) do
       {:noreply,
        socket
-       |> stream_insert(:people, person)
+       |> show_person(person)
        |> put_flash(:info, "#{person.email} can sign in again.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
@@ -399,17 +427,17 @@ defmodule EhosWeb.PeopleLive do
   # D-39: an event without an id, as a crafted one can be, changes nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
-  # The row whose form was open is drawn again without it, so only one is ever open.
-  defp close_name_form(%{assigns: %{editing: nil}} = socket), do: socket
+  # The person changed: on their own view if it is theirs that is open, and in the list only while
+  # it is shown, since it is read again on the way back to it.
+  defp show_person(%{assigns: %{editing: %Person{id: id}}} = socket, %Person{id: id} = person),
+    do: assign(socket, :editing, person)
 
-  defp close_name_form(%{assigns: %{editing: id}} = socket) do
-    socket = assign(socket, :editing, nil)
+  defp show_person(%{assigns: %{editing: nil, inviting?: false}} = socket, person),
+    do: stream_insert(socket, :people, person)
 
-    case Accounts.get_person(id) do
-      %Person{} = person -> stream_insert(socket, :people, person)
-      nil -> socket
-    end
-  end
+  defp show_person(socket, _person), do: socket
+
+  defp name_form(person), do: to_form(%{"name" => person.name || ""}, as: :person)
 
   defp invite_form, do: to_form(%{"email" => "", "name" => ""}, as: :invitation)
 

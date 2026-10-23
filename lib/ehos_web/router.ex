@@ -374,7 +374,8 @@ defmodule EhosWeb.Router do
   scope "/", EhosWeb do
     pipe_through [:browser, :require_authenticated_person]
 
-    # D-131: a person's own account, whether or not they may open the console.
+    # D-131: a person's own account, and the console's settings in their browser, whether or not
+    # they may open the console.
     live_session :account,
       on_mount: [
         EhosWeb.StorableText,
@@ -383,6 +384,7 @@ defmodule EhosWeb.Router do
       ] do
       live "/people/settings", PersonLive.Settings, :edit
       live "/people/settings/confirm-email/:token", PersonLive.Settings, :confirm_email
+      live "/system/settings", SystemSettingsLive, :index
     end
 
     # D-131: the console, for whoever holds `ehos.console.use`.
