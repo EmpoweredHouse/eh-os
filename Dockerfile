@@ -71,23 +71,19 @@ RUN mix deps.compile
 # response's headers GitHub's release redirect passes since 23 October 2026, so every build that did
 # not have this layer cached failed. curl fetches it instead, for the architecture being built,
 # checked against the release's own sha256sums.txt, into the path the package looks in; its
-# `tailwind.install --if-missing` then finds it and downloads nothing. The version and the path are
-# the package's own, read from the configuration.
-ARG TARGETARCH
+# `tailwind.install --if-missing` then finds it and downloads nothing. The version, the target and
+# the path are the package's own. sha256sum fails on an empty check file, so a missing line refuses
+# the build rather than passing it.
 RUN version="$(mix run --no-start --no-compile -e 'IO.write(Tailwind.configured_version())')" \
+  && target="$(mix run --no-start --no-compile -e 'IO.write(Tailwind.configured_target())')" \
   && bin="$(mix run --no-start --no-compile -e 'IO.write(Tailwind.bin_path())')" \
-  && case "$TARGETARCH" in \
-       amd64) target=linux-x64 ;; \
-       arm64) target=linux-arm64 ;; \
-       *) echo "no Tailwind executable for $TARGETARCH" >&2; exit 1 ;; \
-     esac \
   && base="https://github.com/tailwindlabs/tailwindcss/releases/download/v${version}" \
   && mkdir -p "$(dirname "$bin")" \
-  && curl -fsSL --retry 3 -o "$bin" "$base/tailwindcss-$target" \
-  && curl -fsSL --retry 3 "$base/sha256sums.txt" \
-     | grep " ./tailwindcss-$target\$" \
-     | sed "s# ./tailwindcss-$target\$# $bin#" \
-     | sha256sum -c - \
+  && curl -fsSL --retry 3 --retry-all-errors -o "$bin" "$base/tailwindcss-$target" \
+  && curl -fsSL --retry 3 --retry-all-errors -o /tmp/tailwind.sums "$base/sha256sums.txt" \
+  && sed -n "s# ./tailwindcss-$target\$# $bin#p" /tmp/tailwind.sums > /tmp/tailwind.check \
+  && sha256sum -c /tmp/tailwind.check \
+  && rm /tmp/tailwind.sums /tmp/tailwind.check \
   && chmod +x "$bin"
 
 RUN mix assets.setup
