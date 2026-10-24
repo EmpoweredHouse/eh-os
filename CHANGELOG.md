@@ -15,7 +15,8 @@ GitHub (`docs/releases.md`).
   relay, by its name or by an address it resolves to, and says that an application reaching a relay
   which admits the server by its address can send as anyone in the company's domain, around its
   mail agreement. The preview's `egress` entries carry `mail_relay`. Nothing is refused for it: a
-  relay user is what closes it (D-141, #984).
+  relay that requires a user, and no longer admits the server by its address, is what closes it
+  (D-141, #984).
 
 ## [0.20.0] - 2026-10-24
 

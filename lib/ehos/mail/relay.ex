@@ -8,8 +8,8 @@ defmodule Ehos.Mail.Relay do
   that reaches the relay sends as anyone in the company's domain, around its mail agreement
   (D-140). EHOS cannot prove a sender from the network: this marks the host in the deployment's
   review for the person who approves it, and refuses nothing. A name that resolves elsewhere now
-  and to the relay later is not marked; a relay user, with which the relay proves EHOS itself,
-  closes that.
+  and to the relay later is not marked; a relay that requires a user, with which it proves EHOS
+  itself, and no longer admits the server by its address closes that.
   """
 
   # A deployment's review waits for this at most once per name and record type.

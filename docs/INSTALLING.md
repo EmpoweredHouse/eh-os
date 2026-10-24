@@ -243,8 +243,9 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     application's own connection included: an application that names the relay's host under
     `needs.egress` sends through it as anyone in the company's domain, around its mail agreement
     (#984). Where applications other than the company's own run, give EHOS a relay user and
-    password instead, and never approve a deployment whose `needs.egress` names the relay's
-    host.
+    password, have the relay require it rather than admit the server by its address, and never
+    approve a deployment whose `needs.egress` names the relay's host
+    ([D-141](adr/0141-ehos-asks-an-installation-to-authenticate-to-its-mail-relay-and-a-deployment-s-review-says-when-a-host-it-reaches-is-that-relay-rather-than-refusing-it.md)).
   - EHOS reaches the server directly, on its port, which its network rule opens to every public
     address, since a relay such as Google's publishes none of its own; the chart's
     `governance.egress.smtp.cidrs` narrows it to the server's addresses where they are known, and

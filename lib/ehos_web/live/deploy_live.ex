@@ -258,7 +258,7 @@ defmodule EhosWeb.DeployLive do
 
       <%!-- D-141: a host that is the installation's mail relay, which the approver should know. --%>
       <.notice :if={relay_hosts(@pending.preview) != []} id="deploy-mail-relay">
-        {Enum.join(relay_hosts(@pending.preview), ", ")} is this installation's mail server. Where it admits the server by its address, {@pending.preview.application} can send through it as anyone in the company's domain, around its mail agreement and the audit record. Approve it only if that is meant; a relay user closes it.
+        {relay_said(relay_hosts(@pending.preview))} this installation's mail server. Where it admits the server by its address, {@pending.preview.application} can send through it as anyone in the company's domain, around its mail agreement and the audit record. Approve it only if that is meant; only a relay that requires a user, and no longer admits the server by its address, closes it.
       </.notice>
 
       <.notice :if={@pending.preview.mail || @pending.preview.mail_in_force} id="deploy-mail">
@@ -608,6 +608,9 @@ defmodule EhosWeb.DeployLive do
 
   # D-140: what the deployment asks of mail, against the deployments in force there, which the
   # authority digest does not show. A mail agreement bounds what is sent whatever is asked.
+  defp relay_said([host]), do: "#{host} is"
+  defp relay_said(hosts), do: Enum.join(hosts, ", ") <> " are"
+
   defp relay_hosts(preview),
     do: for(%{mail_relay: true} = host <- preview.egress, do: "#{host.host}:#{host.port}")
 

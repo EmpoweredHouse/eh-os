@@ -47,8 +47,8 @@ Writing to the company's people and writing to anyone are two decisions, each ma
 - **A relay that admits the server by its address** admits an application's own connection too:
   one that names the relay's host among the hosts it reaches
   ([`needs.egress`](../../ehos-yaml.md)) sends through it as anyone in the company's
-  domain, around the mail agreement, the limit and the audit record. A relay user, with which the
-  relay proves EHOS itself, closes it; without one, the deployment's review marks a host that is
+  domain, around the mail agreement, the limit and the audit record. A relay that requires a user, with
+  which it proves EHOS itself, and no longer admits the server by its address closes it; without one, the deployment's review marks a host that is
   the relay by name or by its address, and the person who approves it decides
   ([D-141](../../adr/0141-ehos-asks-an-installation-to-authenticate-to-its-mail-relay-and-a-deployment-s-review-says-when-a-host-it-reaches-is-that-relay-rather-than-refusing-it.md)).
 

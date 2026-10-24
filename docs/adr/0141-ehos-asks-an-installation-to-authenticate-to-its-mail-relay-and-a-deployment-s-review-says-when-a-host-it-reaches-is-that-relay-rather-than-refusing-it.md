@@ -56,7 +56,8 @@ of step 5 of the plan "Mail from applications" found this
 
 Chosen options: **4, "authenticate to the relay", with 3, "say it in the review", beside it**.
 
-4 closes the gap where it can be closed: the relay checks a password only EHOS holds, in a Secret
+4 closes the gap where it can be closed, once the relay requires the user and no longer admits the
+server by its address: the relay checks a password only EHOS holds, in a Secret
 the governance plane alone mounts, and no rule about names or addresses matters then. 3 makes the
 case that remains, an installation whose relay admits by address, visible to the person who already
 decides, without promising what EHOS cannot keep. 1 and 2 are set aside: a name of the application's
@@ -64,8 +65,8 @@ own with a CNAME to the relay gets past 1, and 2 both misses and refuses wrongly
 answers from a shared pool.
 
 - **`ehosctl install` and `upgrade`**, given an SMTP server without `--smtp-username`, say that a
-  relay admitting the server by its address admits every application on it, and that a relay user
-  closes it. They warn and go on: the installation administrator chooses
+  relay admitting the server by its address admits every application on it, and that a relay that
+  requires a user, and no longer admits the server by its address, closes it. They warn and go on: the installation administrator chooses
   ([D-138](0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)
   warns rather than refuses for the same reason). The change is ehos-tools'.
 - **A deployment's review**, in the console and in the preview's answer, marks each `needs.egress`
@@ -78,15 +79,16 @@ answers from a shared pool.
 
 ### Consequences
 
-- Good, because the one check that proves a sender is the relay's, and an installation that
-  authenticates closes the gap whatever names or addresses an application uses.
+- Good, because the one check that proves a sender is the relay's, and an installation whose relay
+  requires a user, and admits nothing by address, closes the gap whatever names or addresses an
+  application uses. Giving EHOS a user while the relay still admits by address does not.
 - Good, because no deployment is refused for a reason that may not hold, and none breaks.
 - Good, because the approver sees, in the review they already read, what approving the host gives.
 - Bad, because an installation whose relay admits by address keeps the gap until it moves to a
-  relay user. Mitigation: `ehosctl` says so at every install and upgrade, the docs say so, and the
+  relay that requires a user. Mitigation: `ehosctl` says so at every install and upgrade, the docs say so, and the
   review marks the host.
 - Bad, because the review's mark can be avoided by a name that resolves elsewhere at the check and
-  to the relay later. Mitigation: it is a mark, never a guarantee; a relay user is the closure.
+  to the relay later. Mitigation: it is a mark, never a guarantee; a relay that requires a user is the closure.
 - Bad, because on Google Workspace a relay user is a licensed account, which the company chose to
   avoid on 19 October 2026 for installations that run only its own applications.
 - Neutral: EHOS cannot know how a relay other than its own admits; a provider the company admits by
