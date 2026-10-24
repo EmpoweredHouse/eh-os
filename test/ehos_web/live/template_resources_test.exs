@@ -2,6 +2,7 @@ defmodule EhosWeb.TemplateResourcesTest do
   # #986: a template's limits as the console's fields, and back.
   use ExUnit.Case, async: true
 
+  alias Ehos.Cluster.Quota
   alias EhosWeb.TemplateResources
 
   test "every kind the limits take has a field, in the order the API server holds them" do
@@ -9,7 +10,7 @@ defmodule EhosWeb.TemplateResourcesTest do
              ~w(min defaultRequest default max)
 
     assert Enum.sort(Enum.map(TemplateResources.kinds(), &elem(&1, 0))) ==
-             Enum.sort(Ehos.Cluster.Quota.kinds())
+             Enum.sort(Quota.kinds())
   end
 
   test "limits read as fields are given back as they were" do
