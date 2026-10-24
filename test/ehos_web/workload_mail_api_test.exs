@@ -224,6 +224,14 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
     assert_email_sent(fn email -> assert hd(email.attachments).data == data end)
 
+    # Without a workload's credential the route reads no more than any other, so a caller who
+    # holds none does not make a node read the larger body.
+    assert_error_sent 413, fn ->
+      build_conn()
+      |> put_req_header("content-type", "application/json")
+      |> post(~p"/api/v1/mail", Jason.encode!(body))
+    end
+
     {:ok, %{token: person}} = ehos_credential(c.administrator)
 
     assert_error_sent 413, fn ->

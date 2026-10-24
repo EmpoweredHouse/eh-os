@@ -8,7 +8,8 @@ defmodule Ehos.Mail.Scrubber do
   - Kept: text formatting, headings, paragraphs, lists, quotes, code, tables with the layout
     attributes mail is still written with (`align`, `bgcolor`, `border`, `cellpadding`, …), links to
     `http`, `https` and `mailto`, images from `http`, `https` and `cid:` (an inline attachment), and
-    inline `style` attributes, whose CSS is scrubbed too.
+    inline `style` attributes, whose CSS `html_sanitize_ex` scrubs: an attribute named with a tag's
+    others would pass its value as it is, so `style` is named only by the macro that scrubs it.
   - Removed: every other element, a `<style>` element included, since mail programs keep inline
     styles and many drop a stylesheet; event attributes; any other address scheme, `javascript:`
     and `data:` among them; comments and CDATA sections.
@@ -20,42 +21,41 @@ defmodule Ehos.Mail.Scrubber do
   strip_comments()
 
   allow_tag_with_uri_attributes("a", ["href"], ["http", "https", "mailto"])
-  allow_tag_with_these_attributes("a", ["name", "title", "style"])
+  allow_tag_with_these_attributes("a", ["name", "title"])
 
   allow_tag_with_uri_attributes("img", ["src"], ["http", "https", "cid"])
-  allow_tag_with_these_attributes("img", ["width", "height", "alt", "title", "border", "style"])
+  allow_tag_with_these_attributes("img", ["width", "height", "alt", "title", "border"])
 
-  allow_tag_with_these_attributes("b", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("i", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("em", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("strong", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("u", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("s", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("small", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("sub", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("sup", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("br", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("hr", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("p", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("div", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("span", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("blockquote", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("pre", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("code", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("h1", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("h2", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("h3", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("h4", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("h5", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("h6", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("ul", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("ol", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("li", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("center", ["style", "align", "color", "face", "size"])
-  allow_tag_with_these_attributes("font", ["style", "align", "color", "face", "size"])
+  allow_tag_with_these_attributes("b", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("i", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("em", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("strong", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("u", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("s", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("small", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("sub", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("sup", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("br", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("hr", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("p", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("div", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("span", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("blockquote", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("pre", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("code", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("h1", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("h2", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("h3", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("h4", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("h5", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("h6", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("ul", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("ol", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("li", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("center", ["align", "color", "face", "size"])
+  allow_tag_with_these_attributes("font", ["align", "color", "face", "size"])
 
   allow_tag_with_these_attributes("table", [
-    "style",
     "align",
     "valign",
     "width",
@@ -69,7 +69,6 @@ defmodule Ehos.Mail.Scrubber do
   ])
 
   allow_tag_with_these_attributes("thead", [
-    "style",
     "align",
     "valign",
     "width",
@@ -83,7 +82,6 @@ defmodule Ehos.Mail.Scrubber do
   ])
 
   allow_tag_with_these_attributes("tbody", [
-    "style",
     "align",
     "valign",
     "width",
@@ -97,7 +95,6 @@ defmodule Ehos.Mail.Scrubber do
   ])
 
   allow_tag_with_these_attributes("tfoot", [
-    "style",
     "align",
     "valign",
     "width",
@@ -111,7 +108,6 @@ defmodule Ehos.Mail.Scrubber do
   ])
 
   allow_tag_with_these_attributes("tr", [
-    "style",
     "align",
     "valign",
     "width",
@@ -125,7 +121,6 @@ defmodule Ehos.Mail.Scrubber do
   ])
 
   allow_tag_with_these_attributes("td", [
-    "style",
     "align",
     "valign",
     "width",
@@ -139,7 +134,6 @@ defmodule Ehos.Mail.Scrubber do
   ])
 
   allow_tag_with_these_attributes("th", [
-    "style",
     "align",
     "valign",
     "width",

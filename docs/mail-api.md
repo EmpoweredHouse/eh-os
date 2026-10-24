@@ -45,11 +45,18 @@ Content-Type: application/json
 | `in_reply_to`, `references` | Optional: at most 20 message ids each, `<id@domain>`, so a mail program threads the messages |
 | `attachments` | Optional: at most 20 files, 10 MB together once decoded, each with its `filename`, cut to its last path segment, its `content_type` and its `content` in base64. One with `"inline": true` and a `content_id` is an image the HTML shows as `<img src="cid:<content_id>">`. Every recipient's message carries the same files |
 
-An attachment is refused when it is an executable or a script, by its extension (the list Google
-Workspace refuses: `.exe`, `.bat`, `.js`, `.vbs`, `.msi`, `.ps1`, `.jar`, `.lnk` and the like), its
-content type or its first bytes; a ZIP archive with an encrypted entry; and a 7z or RAR archive,
-which EHOS cannot look into. EHOS scans nothing for malware: the company's relay does, if it scans.
-The route reads a body past the 8 MB every other route reads, up to what these files take in base64.
+An attachment is refused when it is:
+
+- an executable or a script, by its extension (the list Google Workspace refuses: `.exe`, `.bat`,
+  `.js`, `.vbs`, `.msi`, `.ps1`, `.jar`, `.lnk` and the like, final dots and spaces ignored), its
+  content type, or its first bytes (a Windows, Linux or macOS program, or a `#!` script);
+- a message (`message/…`), whose parts EHOS does not check;
+- a ZIP archive with an encrypted entry or an entry named as a program, or a 7z or RAR archive,
+  which EHOS cannot look into.
+
+An inline file needs `html` that shows it. EHOS scans nothing for malware: the company's relay
+does, if it scans. With a workload's credential, the route reads a body past the 8 MB every other
+route reads, up to what these files take in base64.
 
 Every message comes from the installation's sending address (`MAIL_FROM`) under the application's
 name, with a `Message-ID` under that address's domain and the headers `X-EHOS-Application` and
@@ -63,8 +70,10 @@ The answer is 200 `{"messages": [...]}`, one per recipient in the order given:
 
 - `relay_response` is the relay's last answer as it wrote it, which names its queue id in its own
   words; EHOS parses nothing out of it, and it is null where the relay said nothing.
-- `sent: false` comes with `reason`: the relay did not take the message, and the others were still
-  sent. Trying that one again is the application's choice.
+- `sent: false` comes with `reason`: the relay did not take the message, did not answer within 30
+  seconds, or the call's two minutes had passed before its turn. The others were still tried.
+  Trying that one again is the application's choice. A call cut off on the way, by a proxy's
+  timeout, may have sent some messages already, so a retry can send them twice.
 - `sent: true` means the relay took the message, not that it was delivered: a bounce goes to
   `MAIL_FROM`, which EHOS does not read. Keep `message_id` to tie what you learn later to it.
 

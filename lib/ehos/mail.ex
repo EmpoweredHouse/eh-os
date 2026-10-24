@@ -72,11 +72,19 @@ defmodule Ehos.Mail do
   @messages_per_day 1000
   @day_ms 86_400_000
 
-  # An address as a person writes one: no space, angle bracket, quote or separator in it, and a
-  # domain of DNS labels ending in letters. Mail programs take more; a workload sends no more.
-  @address ~r/\A[^@\s<>()\[\]\\,;:"]{1,64}@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/i
-  # A message id as RFC 5322 writes it, without the obsolete forms.
-  @message_id ~r/\A<[^<>\s@]{1,200}@[^<>\s@]{1,200}>\z/
+  # An address as a person writes one: a local part of RFC 5322's atom characters and dots, ASCII
+  # alone, and a domain of DNS labels ending in letters. Mail programs take more; a workload sends
+  # no more.
+  @address ~r/\A[A-Za-z0-9!#$%&'*+\/=?^_`{|}~.-]{1,64}@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/i
+  # A message id as RFC 5322 writes it, without the obsolete forms: printable ASCII but `<`, `>`
+  # and `@` on each side of its `@`.
+  @message_id ~r/\A<[\x21-\x3b\x3d\x3f\x41-\x7e]{1,200}@[\x21-\x3b\x3d\x3f\x41-\x7e]{1,200}>\z/
+  # A header line is at most 998 characters (RFC 5322 §2.1.1); `References: ` and its ids fit in one.
+  @max_ids_length 980
+  # How long the relay has for each message, and for all of a call's: past either, the message is
+  # not sent, and said so, rather than holding the request while the relay is slow.
+  @send_timeout_ms 30_000
+  @send_budget_ms 120_000
 
   @typedoc "What one recipient came to: sent, its id and the relay's answer, or why not."
   @type result :: %{
@@ -115,6 +123,8 @@ defmodule Ehos.Mail do
          {:ok, message} <- read(params, attachment_bytes()),
          {:ok, recipients, reply_to} <- within(message, reach),
          :ok <- counted(workload, length(recipients)) do
+      # Each message is tried apart, and one that fails or raises is said not sent, so what was
+      # sent is always answered and recorded.
       results = deliver(workload, message, recipients, reply_to)
 
       details =
@@ -184,7 +194,8 @@ defmodule Ehos.Mail do
         body_reasons(params["text"], params["html"]) ++
         ids_reasons("in_reply_to", params["in_reply_to"]) ++
         ids_reasons("references", params["references"]) ++
-        attachment_reasons
+        attachment_reasons ++
+        inline_reasons(attachments, params["html"])
 
     case reasons do
       [] ->
@@ -194,7 +205,7 @@ defmodule Ehos.Mail do
            reply_to: reply_to,
            subject: params["subject"],
            text: params["text"],
-           html: params["html"] && clean(params["html"]),
+           html: html(params["html"]),
            in_reply_to: params["in_reply_to"] || [],
            references: params["references"] || [],
            attachments: attachments
@@ -270,22 +281,40 @@ defmodule Ehos.Mail do
 
   defp body_reasons(text, html) do
     cond do
-      not is_binary(text) or text == "" ->
-        ["text: is required, the message as plain text"]
+      not is_binary(text) or text == "" -> ["text: is required, the message as plain text"]
+      not (is_nil(html) or is_binary(html)) -> ["html: must be a string"]
+      true -> encoding_reasons(text, html || "")
+    end
+  end
 
-      not (is_nil(html) or is_binary(html)) ->
-        ["html: must be a string"]
-
-      not String.valid?(text) or (is_binary(html) and not String.valid?(html)) ->
+  defp encoding_reasons(text, html) do
+    cond do
+      not (String.valid?(text) and String.valid?(html)) ->
         ["text, html: must be UTF-8"]
 
-      byte_size(text) + byte_size(html || "") > @max_body ->
+      byte_size(text) + byte_size(html) > @max_body ->
         ["text, html: must be at most #{div(@max_body, 1024)} KB together"]
 
       true ->
         []
     end
   end
+
+  # D-140: an inline file is shown by the HTML; a message without it would carry a file no one
+  # sees, since a mail program shows inline parts only in the HTML.
+  defp inline_reasons(attachments, html) do
+    if Enum.any?(attachments, & &1.inline) and html(html) == nil,
+      do: ["attachments: an inline file needs html that shows it"],
+      else: []
+  end
+
+  # Empty HTML, or HTML that cleans down to nothing, is none: the text is the message.
+  defp html(html) when is_binary(html) do
+    cleaned = clean(html)
+    if String.trim(cleaned) == "", do: nil, else: cleaned
+  end
+
+  defp html(_none), do: nil
 
   defp attachments(nil, _bytes), do: {[], []}
 
@@ -322,91 +351,150 @@ defmodule Ehos.Mail do
     type = String.downcase(type)
     inline = Map.get(given, "inline", false)
     cid = given["content_id"]
-
     decoded = Base.decode64(content, ignore: :whitespace)
 
-    reasons =
-      [
-        (name == "" or String.length(name) > 255 or String.match?(name, ~r/[\x00-\x1f\x7f"]/)) &&
-          "#{path}.filename: must be a file's name of at most 255 characters, with no quote",
-        not Regex.match?(
-          ~r/\A[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\z/,
-          type
-        ) &&
-          "#{path}.content_type: must be a type such as application/pdf",
-        decoded == :error && "#{path}.content: must be the file in base64",
-        not is_boolean(inline) && "#{path}.inline: must be true or false",
-        (inline == true and
-           not (is_binary(cid) and
-                  Regex.match?(~r/\A[A-Za-z0-9._%+-]{1,100}(@[A-Za-z0-9.-]{1,100})?\z/, cid))) &&
-          "#{path}.content_id: an inline file needs an id its HTML names as cid:<id>"
-      ]
-      |> Enum.filter(&is_binary/1)
-
-    case {reasons, decoded} do
-      {[], {:ok, data}} ->
-        case refused_file(name, type, data) do
-          nil ->
-            {:ok,
-             %{filename: name, content_type: type, data: data, inline: inline == true, cid: cid}}
-
-          why ->
-            {:error, ["#{path}: #{why}"]}
-        end
-
-      {reasons, _decoded} ->
-        {:error, reasons}
+    case {attachment_reasons(path, name, type, decoded, inline, cid), decoded} do
+      {[], {:ok, data}} -> checked_file(path, name, type, data, inline, cid)
+      {reasons, _decoded} -> {:error, reasons}
     end
   end
 
   defp read_attachment(_given, path),
     do: {:error, ["#{path}: must name its filename, content_type and content"]}
 
-  # D-140: a program or a script, by any of its signs, and an archive no one on the way can look
-  # into: a ZIP with an encrypted entry, or a 7z or RAR, which EHOS does not open.
-  defp refused_file(name, type, data) do
-    extension = name |> Path.extname() |> String.trim_leading(".") |> String.downcase()
+  defp attachment_reasons(path, name, type, decoded, inline, cid) do
+    [
+      name_reason(path, name),
+      type_reason(path, type),
+      decoded == :error && "#{path}.content: must be the file in base64",
+      not is_boolean(inline) && "#{path}.inline: must be true or false",
+      (inline == true and not content_id?(cid)) &&
+        "#{path}.content_id: an inline file needs an id its HTML names as cid:<id>"
+    ]
+    |> Enum.filter(&is_binary/1)
+  end
 
+  # A name goes into a MIME header: one line, no quote.
+  defp name_reason(path, name) do
+    if name == "" or String.length(name) > 255 or String.match?(name, ~r/[\x00-\x1f\x7f"]/),
+      do: "#{path}.filename: must be a file's name of at most 255 characters, with no quote"
+  end
+
+  defp type_reason(path, type) do
+    unless Regex.match?(
+             ~r/\A[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\z/,
+             type
+           ),
+           do: "#{path}.content_type: must be a type such as application/pdf"
+  end
+
+  defp content_id?(cid),
+    do:
+      is_binary(cid) and
+        Regex.match?(~r/\A[A-Za-z0-9._%+-]{1,100}(@[A-Za-z0-9.-]{1,100})?\z/, cid)
+
+  defp checked_file(path, name, type, data, inline, cid) do
+    case refused_file(name, type, data) do
+      nil ->
+        {:ok, %{filename: name, content_type: type, data: data, inline: inline == true, cid: cid}}
+
+      why ->
+        {:error, ["#{path}: #{why}"]}
+    end
+  end
+
+  # D-140: a program or a script, by any of its signs; a message, whose parts EHOS does not check;
+  # and an archive no one on the way can look into, or one holding a program: a ZIP whose entries
+  # are encrypted or named as programs, or a 7z or RAR, which EHOS does not open. Windows drops a
+  # name's final dots and spaces when it saves the file, so they are dropped here too.
+  defp refused_file(name, type, data) do
     cond do
-      extension in @executables or type in @executable_types ->
+      executable?(name) or type in @executable_types ->
         "is an executable or a script, which EHOS does not send"
 
-      String.starts_with?(data, ["MZ", "\x7fELF", "\xCA\xFE\xBA\xBE", "\xCF\xFA\xED\xFE"]) ->
-        "is a program, whatever its name, which EHOS does not send"
+      String.starts_with?(data, ["MZ", "\x7fELF", "\xCA\xFE\xBA\xBE", "\xCF\xFA\xED\xFE", "#!"]) ->
+        "is a program or a script, whatever its name, which EHOS does not send"
 
-      extension in ~w(7z rar) or String.starts_with?(data, ["7z\xBC\xAF\x27\x1C", "Rar!\x1A\x07"]) ->
+      String.starts_with?(type, "message/") ->
+        "is a message, whose parts EHOS does not check"
+
+      extension(name) in ~w(7z rar) or
+          String.starts_with?(data, ["7z\xBC\xAF\x27\x1C", "Rar!\x1A\x07"]) ->
         "is a 7z or RAR archive, which EHOS cannot look into"
 
-      encrypted_zip?(data) ->
-        "is an archive with an encrypted file, which no one on the way can look into"
+      String.starts_with?(data, "PK\x03\x04") ->
+        zip_refusal(data)
 
       true ->
         nil
     end
   end
 
-  # Each local file header of a ZIP: its signature, then the version, then the flags, whose first
-  # bit says the entry is encrypted (APPNOTE 4.4.4).
-  defp encrypted_zip?(data) do
-    data
-    |> :binary.matches("PK\x03\x04")
-    |> Enum.any?(fn {at, _length} ->
-      case data do
-        <<_::binary-size(^at), "PK", 3, 4, _version::16, flags::little-16, _rest::binary>> ->
-          Bitwise.band(flags, 1) == 1
+  defp extension(name) do
+    name
+    |> String.replace(~r/[. ]+\z/, "")
+    |> Path.extname()
+    |> String.trim_leading(".")
+    |> String.downcase()
+  end
 
-        _short ->
-          false
-      end
-    end)
+  defp executable?(name), do: extension(name) in @executables
+
+  # Each local file header of a ZIP (APPNOTE 4.3.7): its signature, the version, the flags, whose
+  # first bit says the entry is encrypted (4.4.4), and its name, at offset 30, of the length at 26.
+  # Found one after the other, so a header inside a compressed entry may be read as one too, which
+  # refuses a file rather than sending one.
+  defp zip_refusal(data), do: zip_refusal(data, 0)
+
+  defp zip_refusal(data, from) when from < byte_size(data) do
+    case :binary.match(data, "PK\x03\x04", scope: {from, byte_size(data) - from}) do
+      {at, _length} ->
+        case zip_entry(data, at) do
+          :encrypted ->
+            "is an archive with an encrypted file, which no one on the way can look into"
+
+          :program ->
+            "is an archive holding an executable or a script, which EHOS does not send"
+
+          :fine ->
+            zip_refusal(data, at + 4)
+        end
+
+      :nomatch ->
+        nil
+    end
+  end
+
+  defp zip_refusal(_data, _from), do: nil
+
+  defp zip_entry(data, at) do
+    case data do
+      <<_::binary-size(^at), "PK", 3, 4, _version::16, flags::little-16, _::binary-size(18),
+        name_length::little-16, _extra::little-16, name::binary-size(name_length), _::binary>> ->
+        cond do
+          Bitwise.band(flags, 1) == 1 -> :encrypted
+          executable?(name) -> :program
+          true -> :fine
+        end
+
+      _short ->
+        :fine
+    end
   end
 
   defp ids_reasons(_key, nil), do: []
 
   defp ids_reasons(key, ids) when is_list(ids) and length(ids) <= @max_ids do
-    if Enum.all?(ids, &(is_binary(&1) and Regex.match?(@message_id, &1))),
-      do: [],
-      else: ["#{key}: must be message ids such as <id@example.org>"]
+    cond do
+      not Enum.all?(ids, &(is_binary(&1) and Regex.match?(@message_id, &1))) ->
+        ["#{key}: must be message ids such as <id@example.org>"]
+
+      ids |> Enum.join(" ") |> byte_size() > @max_ids_length ->
+        ["#{key}: must fit in one header line, #{@max_ids_length} characters"]
+
+      true ->
+        []
+    end
   end
 
   defp ids_reasons(key, _ids), do: ["#{key}: must list at most #{@max_ids} message ids"]
@@ -506,13 +594,16 @@ defmodule Ehos.Mail do
       |> Map.get(:mail_messages, %{limit: @messages_per_day})
       |> Map.new()
 
-    case Ehos.RateLimit.hit("mail_messages:#{id}", @day_ms, limit, messages) do
-      {:allow, _count} ->
-        :ok
+    # Hammer counts a refused hit too, so a call past the limit is refused before it is counted,
+    # and the messages left in the day stay for a smaller call.
+    key = "mail_messages:#{id}"
 
-      {:deny, _retry_after_ms} ->
-        {:error, :too_many_messages,
-         ["this workload has sent the #{limit} messages a day it may send"]}
+    if Ehos.RateLimit.get(key, @day_ms) + messages > limit do
+      {:error, :too_many_messages,
+       ["this workload may send #{limit} messages a day, and this call would pass it"]}
+    else
+      {_allowed_or_raced, _count} = Ehos.RateLimit.hit(key, @day_ms, limit, messages)
+      :ok
     end
   end
 
@@ -521,6 +612,8 @@ defmodule Ehos.Mail do
     environment = Repo.get!(Environment, workload.environment_id)
     {_name, sender} = Mailer.from()
     domain = sender |> String.split("@") |> List.last()
+
+    deadline = System.monotonic_time(:millisecond) + @send_budget_ms
 
     for {{kind, value} = _recipient, address} <- recipients do
       message_id = "<#{Ecto.UUID.generate()}@#{domain}>"
@@ -541,17 +634,56 @@ defmodule Ehos.Mail do
 
       to = %{Atom.to_string(kind) => value}
 
-      case Mailer.deliver(email) do
+      case sent(email, deadline) do
         {:ok, receipt} ->
           %{to: to, sent: true, message_id: message_id, relay_response: relay(receipt)}
 
-        # D-36: the relay's reason is logged without the recipient, as for EHOS's own mail.
         {:error, reason} ->
-          Logger.error("could not send an application's mail: #{inspect(reason, limit: 5)}")
-          %{to: to, sent: false, message_id: message_id, reason: "the relay did not take it"}
+          %{to: to, sent: false, message_id: message_id, reason: reason}
       end
     end
   end
+
+  # One message, in a task of its own bounded by what is left of the call's time: a relay that is
+  # slow, refuses or makes the client raise leaves this message unsent, said so, and the others
+  # tried. D-36: what the relay said is logged by its kind alone, never its text, which may name the
+  # recipient.
+  defp sent(email, deadline) do
+    case deadline - System.monotonic_time(:millisecond) do
+      left when left <= 0 ->
+        {:error, "not tried: the relay took the call's time"}
+
+      left ->
+        task =
+          Task.async(fn ->
+            try do
+              Mailer.deliver(email)
+            rescue
+              exception -> {:error, {:raised, exception.__struct__}}
+            catch
+              :exit, _reason -> {:error, :exited}
+            end
+          end)
+
+        case Task.yield(task, min(left, @send_timeout_ms)) || Task.shutdown(task, :brutal_kill) do
+          {:ok, {:ok, receipt}} ->
+            {:ok, receipt}
+
+          {:ok, {:error, reason}} ->
+            Logger.error("could not send an application's mail: #{kind(reason)}")
+            {:error, "the relay did not take it"}
+
+          _late ->
+            Logger.error("could not send an application's mail: the relay did not answer in time")
+            {:error, "the relay did not answer in time"}
+        end
+    end
+  end
+
+  defp kind({:raised, module}), do: "raised #{inspect(module)}"
+  defp kind({kind, _detail}) when is_atom(kind), do: Atom.to_string(kind)
+  defp kind(reason) when is_atom(reason), do: Atom.to_string(reason)
+  defp kind(_reason), do: "refused"
 
   defp threaded(email, %{in_reply_to: in_reply_to, references: references}) do
     email

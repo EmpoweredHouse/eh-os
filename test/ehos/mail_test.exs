@@ -271,7 +271,7 @@ defmodule Ehos.MailTest do
     agree(c, :internal)
 
     html = """
-    <p style="color:red" onclick="steal()">Hi <a href="javascript:steal()">bad</a> <a href="https://a.example.org/x">ok</a></p>
+    <p style="color:red;background:url(javascript:steal());width:expression(steal())" onclick="steal()">Hi <a href="javascript:steal()">bad</a> <a href="https://a.example.org/x">ok</a></p>
     <script>steal()</script><style>p{color:blue}</style>
     <form action="https://evil.example.org"><input name="password"></form>
     <iframe src="https://evil.example.org"></iframe>
@@ -289,18 +289,20 @@ defmodule Ehos.MailTest do
             "onclick",
             "javascript:",
             "<script",
-            "steal()",
+            ">steal()",
             "p{color",
             "<form",
             "<input",
             "<iframe",
-            "data:"
+            "data:",
+            "expression",
+            "url("
           ] do
         refute html =~ gone, gone
       end
 
       for kept <- [
-            ~s(style="color:red"),
+            ~s(style="color: red;),
             ~s(href="https://a.example.org/x"),
             ~s(bgcolor="#ffffff"),
             ~s(cellpadding="4"),
@@ -355,8 +357,10 @@ defmodule Ehos.MailTest do
         )
 
     # A ZIP's local file header: signature, version, flags (bit 0: encrypted), and the rest zeroed.
-    defp zip(flags),
-      do: <<"PK", 3, 4, 20::little-16, flags::little-16>> <> :binary.copy(<<0>>, 22)
+    defp zip(flags, name \\ ""),
+      do:
+        <<"PK", 3, 4, 20::little-16, flags::little-16>> <>
+          :binary.copy(<<0>>, 18) <> <<byte_size(name)::little-16, 0::little-16>> <> name
 
     test "go with each message, an inline one where the HTML shows it, and are recorded by type and size",
          c do
@@ -411,6 +415,15 @@ defmodule Ehos.MailTest do
             {file("box.7z", "application/octet-stream", "data"), "7z or RAR"},
             {file("box.bin", "application/octet-stream", "Rar!\x1A\x07\x00"), "7z or RAR"},
             {file("box.zip", "application/zip", zip(0) <> zip(1)), "encrypted"},
+            {file("box.zip", "application/zip", zip(0, "notes.txt") <> zip(0, "tools/run.JS")),
+             "holding an executable"},
+            {file("payload.js. ", "text/plain", "x"), "an executable or a script"},
+            {file("notes.txt", "text/plain", "#!/bin/sh\nrm -rf ~"), "a program or a script"},
+            {file("tool.bin", "application/octet-stream", "\x7fELF\x02"), "a program"},
+            {file("box.bin", "application/octet-stream", "7z\xBC\xAF\x27\x1C\x00"), "7z or RAR"},
+            {file("fwd.eml", "message/rfc822", "Subject: x"), "a message"},
+            {file("x.png", "image/png", "x", %{"inline" => true, "content_id" => "x"}),
+             "needs html"},
             {file("x.png", "image/png", "x", %{"inline" => true}), "content_id"},
             {%{"filename" => "a.pdf", "content_type" => "pdf", "content" => "!!"},
              "content_type"},
@@ -423,10 +436,17 @@ defmodule Ehos.MailTest do
         assert reason =~ said, reason
       end
 
+      # A ZIP with no encrypted entry and no program in it goes, and so does a PDF that happens to
+      # hold a ZIP's signature: only a file that is a ZIP is read as one.
       assert {:ok, _} =
                Mail.send_mail(
                  c.scope,
-                 message(to, %{"attachments" => [file("box.zip", "application/zip", zip(0))]})
+                 message(to, %{
+                   "attachments" => [
+                     file("box.zip", "application/zip", zip(0, "notes.txt")),
+                     file("a.pdf", "application/pdf", "%PDF" <> zip(1, "x.exe"))
+                   ]
+                 })
                )
 
       assert_email_sent()
@@ -454,6 +474,77 @@ defmodule Ehos.MailTest do
 
       assert_no_email_sent()
     end
+  end
+
+  test "drops HTML that cleans to nothing, and refuses an id list past one header line", c do
+    agree(c, :internal)
+    to = [%{"person" => c.reader.id}]
+
+    assert {:ok, _} = Mail.send_mail(c.scope, message(to, %{"html" => "<script>x()</script>  "}))
+    assert_email_sent(fn email -> assert email.html_body == nil end)
+
+    ids = for i <- 1..20, do: "<#{String.duplicate("a", 60)}#{i}@reply.office.example.org>"
+
+    assert {:error, :invalid, ["references: must fit in one header line, 980 characters"]} =
+             Mail.send_mail(c.scope, message(to, %{"references" => ids}))
+
+    assert {:error, :invalid, ["to[0].address: " <> _]} =
+             Mail.send_mail(c.scope, message([%{"address" => "a\x01b@example.org"}]))
+  end
+
+  defmodule RefusingRelay do
+    @moduledoc false
+    use Swoosh.Adapter
+
+    @impl true
+    def deliver(%{to: [{_, "refused@example.org"}]}, _config),
+      do: {:error, {:permanent_failure, "550 <refused@example.org>"}}
+
+    def deliver(_email, _config), do: {:ok, "250 2.0.0 OK queued as ABC123\r\n"}
+  end
+
+  test "says per recipient what the relay did, and logs no address", c do
+    agree(c, :external)
+    config = Elixir.Application.fetch_env!(:ehos, Ehos.Mailer)
+    Elixir.Application.put_env(:ehos, Ehos.Mailer, adapter: RefusingRelay)
+    on_exit(fn -> Elixir.Application.put_env(:ehos, Ehos.Mailer, config) end)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:ok, [taken, refused]} =
+                 Mail.send_mail(
+                   c.scope,
+                   message([
+                     %{"address" => "taken@example.org"},
+                     %{"address" => "refused@example.org"}
+                   ])
+                 )
+
+        assert %{sent: true, relay_response: "250 2.0.0 OK queued as ABC123"} = taken
+        assert %{sent: false, reason: "the relay did not take it"} = refused
+      end)
+
+    assert log =~ "permanent_failure"
+    refute log =~ "refused@example.org"
+    assert [%{details: %{"sent" => 1, "recipients" => 2}}] = events(:allowed)
+  end
+
+  test "a call past the day's limit is refused without using up what is left", c do
+    agree(c, :internal)
+    limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
+
+    Elixir.Application.put_env(
+      :ehos,
+      :rate_limits,
+      Map.put(Map.new(limits), :mail_messages, %{limit: 3})
+    )
+
+    on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
+
+    two = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
+    assert {:ok, _} = Mail.send_mail(c.scope, message(two))
+    assert {:error, :too_many_messages, _} = Mail.send_mail(c.scope, message(two))
+    assert {:ok, _} = Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
   end
 
   test "refuses past the day's limit, and while the installation sends no mail", c do
