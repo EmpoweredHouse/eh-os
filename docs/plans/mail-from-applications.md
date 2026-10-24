@@ -18,27 +18,24 @@ accepted that day in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967).
 | 1 · `ehos.yaml/v6` asks for mail | ☑ | [#969](https://github.com/EmpoweredHouse/eh-os/issues/969); [#971](https://github.com/EmpoweredHouse/eh-os/pull/971) |
 | 2 · Someone agrees, per environment | ☑ | [#972](https://github.com/EmpoweredHouse/eh-os/issues/972); [#975](https://github.com/EmpoweredHouse/eh-os/pull/975) |
 | 3 · `POST /api/mail` sends | ☑ | [#976](https://github.com/EmpoweredHouse/eh-os/issues/976); [#977](https://github.com/EmpoweredHouse/eh-os/pull/977) |
-| 4 · The client, `ehosctl` and the template | ◐ | [#979](https://github.com/EmpoweredHouse/eh-os/issues/979); [EmpoweredHouse/eh-os-contract#437](https://github.com/EmpoweredHouse/eh-os-contract/pull/437), [EmpoweredHouse/ehos-tools#458](https://github.com/EmpoweredHouse/ehos-tools/pull/458), [#981](https://github.com/EmpoweredHouse/eh-os/pull/981) |
+| 4 · The client, `ehosctl` and the template | ☑ | [#979](https://github.com/EmpoweredHouse/eh-os/issues/979); [EmpoweredHouse/eh-os-contract#437](https://github.com/EmpoweredHouse/eh-os-contract/pull/437), [#438](https://github.com/EmpoweredHouse/eh-os-contract/pull/438); [EmpoweredHouse/ehos-tools#458](https://github.com/EmpoweredHouse/ehos-tools/pull/458), [#461](https://github.com/EmpoweredHouse/ehos-tools/pull/461), [#463](https://github.com/EmpoweredHouse/ehos-tools/pull/463); [#981](https://github.com/EmpoweredHouse/eh-os/pull/981) |
 | 5 · On a server: the company's relay, both levels | ☐ | |
 
-**Current:** steps 1 to 3 are done; step 4 is under way
-([#979](https://github.com/EmpoweredHouse/eh-os/issues/979)).
+**Current:** steps 1 to 4 are done and released.
 
-- Merged: the client, `EhOsContract.Auth.Mail.deliver/1`, sharing the workload's credential with
-  the people client (EmpoweredHouse/eh-os-contract#437), and `ehosctl`'s review of the mail asked
-  for and `ehosctl mail agreements | agree | withdraw` (EmpoweredHouse/ehos-tools#458).
-- [#981](https://github.com/EmpoweredHouse/eh-os/pull/981) names the commands in `docs/ehosctl.md`.
-- Follow-up: [#980](https://github.com/EmpoweredHouse/eh-os/issues/980), a large message under a
-  credential EHOS no longer accepts gets 413, not 401.
+- EHOS 0.20.0 carries steps 1 to 3.
+- eh-os-contract 0.10.0 carries the client, `EhOsContract.Auth.Mail.deliver/1`, and
+  `ehos.yaml/v6` with `ehos.manifest/v7`.
+- `ehos_app` 0.21.0 pins it, and its generated ARCHITECTURE.md says how an application asks for
+  mail, sends it and reads the answers.
+- `ehosctl` 0.27.0 creates from that `ehos_app`, shows the mail a deployment asks for, and agrees
+  to it or withdraws it.
+- Follow-ups: [#980](https://github.com/EmpoweredHouse/eh-os/issues/980), a large message under a
+  credential EHOS no longer accepts gets 413, not 401; EmpoweredHouse/ehos-tools#460, a generated
+  project that asks for mail or the people without `sign_in` is configured to sign people in.
 
-**Next:** the rest of step 4 waits on releases, the user's call:
-
-- EHOS 0.20.0, with steps 1 to 3, so that eh-os-contract copies `ehos.yaml/v6`
-  (EmpoweredHouse/eh-os-contract#429);
-- eh-os-contract with the client and the schema; then `ehos_app` pins it and its guide says how to
-  ask for mail; then `ehosctl`.
-
-Then step 5 tries it on a server with a real relay.
+**Next:** step 5, on a server with a real relay: an application agreed `internal`, then
+`external`, an attachment, and a withdrawal that refuses the next message.
 
 ## Context
 
