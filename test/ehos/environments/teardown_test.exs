@@ -109,11 +109,24 @@ defmodule Ehos.Environments.TeardownTest do
       agreed_by_id: c.admin.person.id
     })
 
+    Repo.insert!(%Ehos.Mail.Agreement{
+      application_id: c.application.id,
+      environment_id: environment.id,
+      level: :internal,
+      agreed_by_id: c.admin.person.id
+    })
+
     {environment, object}
   end
 
   defp named(environment) do
-    for schema <- [VersionInForce, RoleBinding, Binding, Ehos.People.Agreement],
+    for schema <- [
+          VersionInForce,
+          RoleBinding,
+          Binding,
+          Ehos.People.Agreement,
+          Ehos.Mail.Agreement
+        ],
         Repo.exists?(from r in schema, where: r.environment_id == ^environment.id),
         do: schema
   end
@@ -177,7 +190,8 @@ defmodule Ehos.Environments.TeardownTest do
       assert details["deleted"] == %{
                "versions_in_force" => 1,
                "role_bindings" => 1,
-               "people_agreements" => 1
+               "people_agreements" => 1,
+               "mail_agreements" => 1
              }
 
       assert [_withdrawn] = details["withdrawn"]
@@ -247,7 +261,7 @@ defmodule Ehos.Environments.TeardownTest do
       assert {:error, :cluster_refused} = Environments.remove(c.deployer, environment, "pr-2")
 
       assert Environments.get_environment_by_name("pr-2")
-      assert length(named(environment)) == 4
+      assert length(named(environment)) == 5
       refute Repo.exists?(from d in Deployment, where: d.state == :withdrawn)
     end
 

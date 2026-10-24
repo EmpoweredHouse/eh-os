@@ -68,7 +68,7 @@ defmodule Ehos.SignIn.ClientTest do
     assert terminal.jwks == %{"keys" => []}
     assert is_nil(terminal.redirect_uri) and is_nil(terminal.own)
     assert terminal.resources == %{}
-    refute Client.reads_people?(terminal)
+    refute Client.calls_as_itself?(terminal)
   end
 
   test "a loopback redirect has a port, the path /callback, and nothing after it" do

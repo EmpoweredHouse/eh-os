@@ -397,7 +397,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
              {nil, nil, %{}}
 
     refute Client.signs_in?(client)
-    assert Client.reads_people?(client)
+    assert Client.calls_as_itself?(client)
   end
 
   @tag evidence: "D-81"
@@ -419,7 +419,32 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
     assert client.grant_types == ["authorization_code", "refresh_token", "client_credentials"]
     assert client.workload == {deployment.application_id, deployment.environment_id}
     assert client.redirect_uri =~ "/auth/ehos/callback"
-    assert Client.signs_in?(client) and Client.reads_people?(client)
+    assert Client.signs_in?(client) and Client.calls_as_itself?(client)
+  end
+
+  # D-140: a workload that only sends mail calls EHOS's API as itself, as one that reads the people.
+  @tag evidence: "D-140"
+  test "a deployment that only sends mail is a client of client_credentials alone, once its key is reported",
+       c do
+    {_private, public} = key()
+
+    mail =
+      manifest(nil)
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+      |> put_in(["needs", "mail"], %{"level" => "internal"})
+      |> Jason.encode!()
+
+    deployment = deploy(c, mail)
+    assert FromDeployments.fetch(client_id(c)) == :error
+
+    reconcile(reported(deployment, public))
+
+    assert {:ok, %Client{} = client} = FromDeployments.fetch(client_id(c))
+    assert client.grant_types == ["client_credentials"]
+    assert client.workload == {deployment.application_id, deployment.environment_id}
+    refute Client.signs_in?(client)
+    assert Client.calls_as_itself?(client)
   end
 
   test "a client_id that names no application in an environment is none" do

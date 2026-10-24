@@ -37,7 +37,10 @@ grant_type=client_credentials
   any other is `invalid_target`, and any `scope` is `invalid_scope`.
 - The answer is `{"access_token", "token_type": "Bearer", "expires_in": 600}`: no refresh token and
   no ID token. Keep it for its ten minutes and take another with a new assertion.
-- A client whose deployment does not ask for the people is `unauthorized_client`; at most 60
+- A client whose deployment asks neither for the people nor to send mail
+  ([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md))
+  is `unauthorized_client`. A credential a workload took for mail reads nobody without a people
+  agreement, since reading is decided at each call; at most 60
   `client_credentials` requests a minute from one client, then 429 `slow_down`. A person's exchange
   for a grant is counted apart, against that person; only one whose subject token does not verify
   as the client's own sign-in got it is counted here ([the grants API](grants-api.md)).

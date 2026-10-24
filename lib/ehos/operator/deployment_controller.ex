@@ -22,7 +22,8 @@ defmodule Ehos.Operator.DeploymentController do
 
   Once the data is in place, so a migration never runs before the grants, it applies what
   `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; for a workload that
-  signs people in (its spec has `signIn`, D-69) or reads the people (`people: read`, D-81), its
+  signs people in (its spec has `signIn`, D-69), reads the people (`people: read`, D-81) or
+  sends mail (`mail`, D-140), its
   client key's Secret, made once too, whose
   public half it reports as `clientKey` (D-68), or `SignInKeyInvalid` when the Secret holds no
   such key; a `Service` per entry the deployment serves; an `Ingress` per public one; the rule

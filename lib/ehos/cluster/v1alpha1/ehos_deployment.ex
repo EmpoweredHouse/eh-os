@@ -277,6 +277,32 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           "Present when the manifest's needs.people asks to read the company's people (D-81): " <>
             "the workload is given a client key to identify itself to EHOS with, as for signIn."
       },
+      mail: %{
+        type: :object,
+        description:
+          "Present when the manifest's needs.mail asks to send mail through EHOS (D-140): the " <>
+            "workload is given a client key to identify itself to EHOS with, as for people.",
+        required: ["level"],
+        properties: %{
+          level: %{type: :string, enum: ["internal", "external"]},
+          replyDomains: %{
+            type: :array,
+            maxItems: 8,
+            "x-kubernetes-list-type": :set,
+            items: %{
+              type: :string,
+              maxLength: 253,
+              pattern: @host,
+              "x-kubernetes-validations": [
+                %{
+                  rule: "!self.matches('\\\\.(#{Enum.join(@inside, "|")})$')",
+                  message: "A reply domain is never a name no mail from outside reaches (D-140)."
+                }
+              ]
+            }
+          }
+        }
+      },
       health: %{
         type: :object,
         required: ["port", "ready", "live"],

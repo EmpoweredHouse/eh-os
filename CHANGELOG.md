@@ -22,6 +22,12 @@ GitHub (`docs/releases.md`).
   in the console and in its preview's `mail`, shows what it asks, and the `ehos.yaml` check shows
   it. Nothing is sent yet: the agreement and the sending come next.
 
+- `ehos.mail.manage`, held by the administrator: agreeing, per environment, how far an
+  application may send mail through EHOS, to the company's people or to any address, and for which
+  of its reply domains (D-140, #972). A deployment that asks for mail carries it to the cluster, its
+  workload becomes a principal and is given a client key, and it may take a credential with OAuth's
+  client credentials grant, as one that reads the people does. Nothing is sent yet.
+
 ## [0.19.0] - 2026-10-23
 
 ### Added

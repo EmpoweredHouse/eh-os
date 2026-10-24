@@ -1198,8 +1198,8 @@ defmodule Ehos.Deployments do
   # D-65: the spec its object is written with is kept, its own id in it, so that the poller writes
   # again exactly what was decided.
   #
-  # D-81: the first deployment there that asks to read the people makes its workload a principal,
-  # which the record of a people manager's agreement for it names.
+  # D-81, D-140: the first deployment there that asks to read the people or to send mail makes its
+  # workload a principal, which the record of an agreement for it names.
   #
   # D-123: a deployment keeps the graph documents it brought, or a promotion's those of the
   # candidate it is made from, and names the versions either skipped.
@@ -1209,7 +1209,10 @@ defmodule Ehos.Deployments do
     [_repository, digest] = String.split(image, "@", parts: 2)
     spec = Cluster.spec(objects, id)
 
-    _workload = if spec["people"] == "read", do: Workloads.ensure!(application.id, environment.id)
+    _workload =
+      if spec["people"] == "read" or is_map(spec["mail"]),
+        do: Workloads.ensure!(application.id, environment.id)
+
     graph = Keyword.get(opts, :graph, Landscape.none())
     from = Keyword.get(opts, :carried_from)
 

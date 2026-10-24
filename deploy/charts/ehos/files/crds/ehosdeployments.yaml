@@ -123,6 +123,28 @@ spec:
                   maxLength: 255
                   pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$
                   type: string
+                mail:
+                  description: "Present when the manifest's needs.mail asks to send mail through EHOS (D-140): the workload is given a client key to identify itself to EHOS with, as for people."
+                  properties:
+                    level:
+                      enum:
+                        - internal
+                        - external
+                      type: string
+                    replyDomains:
+                      items:
+                        maxLength: 253
+                        pattern: ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$
+                        type: string
+                        x-kubernetes-validations:
+                          - message: A reply domain is never a name no mail from outside reaches (D-140).
+                            rule: "!self.matches('\\\\.(local|localhost|localdomain|internal|intranet|private|svc|arpa|invalid|test|example|onion|alt|home|corp|lan)$')"
+                      maxItems: 8
+                      type: array
+                      x-kubernetes-list-type: set
+                  required:
+                    - level
+                  type: object
                 migrate:
                   description: The command and its arguments that migrate the schema, as its owner.
                   items:
@@ -418,6 +440,28 @@ spec:
                       maxLength: 255
                       pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$
                       type: string
+                    mail:
+                      description: "Present when the manifest's needs.mail asks to send mail through EHOS (D-140): the workload is given a client key to identify itself to EHOS with, as for people."
+                      properties:
+                        level:
+                          enum:
+                            - internal
+                            - external
+                          type: string
+                        replyDomains:
+                          items:
+                            maxLength: 253
+                            pattern: ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$
+                            type: string
+                            x-kubernetes-validations:
+                              - message: A reply domain is never a name no mail from outside reaches (D-140).
+                                rule: "!self.matches('\\\\.(local|localhost|localdomain|internal|intranet|private|svc|arpa|invalid|test|example|onion|alt|home|corp|lan)$')"
+                          maxItems: 8
+                          type: array
+                          x-kubernetes-list-type: set
+                      required:
+                        - level
+                      type: object
                     migrate:
                       description: The command and its arguments that migrate the schema, as its owner.
                       items:

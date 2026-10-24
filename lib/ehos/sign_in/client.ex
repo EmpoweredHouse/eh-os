@@ -1,8 +1,8 @@
 defmodule Ehos.SignIn.Client do
   @moduledoc """
   A client of EHOS's provider: one workload in one environment that signs people in (D-64), as
-  its manifest declares `sign_in` (D-69), or reads the people as itself, as it asks
-  `needs.people: read` (D-81), or both.
+  its manifest declares `sign_in` (D-69), or calls EHOS's API as itself, as it asks
+  `needs.people: read` (D-81) or `needs.mail` (D-140), or both.
 
   - `client_id` is `<application>/<environment>` (`Ehos.Operator.Workload.client_id/1`);
   - `redirect_uri` is the one address a sign-in returns to, `https://<address EHOS assigned the
@@ -211,10 +211,13 @@ defmodule Ehos.SignIn.Client do
   @spec signs_in?(t()) :: boolean()
   def signs_in?(%__MODULE__{grant_types: grant_types}), do: "authorization_code" in grant_types
 
-  @doc "Whether the client's workload reads the people as itself: it asks for them (D-81)."
-  @spec reads_people?(t()) :: boolean()
-  def reads_people?(%__MODULE__{grant_types: grant_types, workload: {_, _}}),
+  @doc """
+  Whether the client's workload calls EHOS's API as itself: it asks to read the people (D-81) or to
+  send mail (D-140). What each call may do is decided at the call, by its agreement.
+  """
+  @spec calls_as_itself?(t()) :: boolean()
+  def calls_as_itself?(%__MODULE__{grant_types: grant_types, workload: {_, _}}),
     do: "client_credentials" in grant_types
 
-  def reads_people?(%__MODULE__{}), do: false
+  def calls_as_itself?(%__MODULE__{}), do: false
 end

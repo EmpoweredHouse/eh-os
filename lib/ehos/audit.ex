@@ -114,6 +114,9 @@ defmodule Ehos.Audit do
     "people.agree" => "Agree that an application may read the company's people in an environment",
     "people.withdraw" =>
       "Withdraw an agreement that an application may read the company's people",
+    "mail.agree" =>
+      "Agree how far an application may send mail through EHOS in an environment, or change it",
+    "mail.withdraw" => "Withdraw an agreement that an application may send mail through EHOS",
     "deployment_identity.trust" =>
       "Trust GitHub Actions in a repository to deploy an application's candidates",
     "deployment_identity.untrust" => "Remove an application's trust of a GitHub repository",

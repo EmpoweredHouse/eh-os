@@ -57,7 +57,8 @@ defmodule Ehos.SignIn.Clients.Deployments do
           a.name == ^application and e.name == ^environment and is_nil(e.removed_at) and
             d.state == :active and not is_nil(d.client_key) and
             (fragment("jsonb_typeof(?->'signIn') = 'object'", d.spec) or
-               fragment("?->>'people' = 'read'", d.spec)),
+               fragment("?->>'people' = 'read'", d.spec) or
+               fragment("jsonb_typeof(?->'mail') = 'object'", d.spec)),
         order_by: [desc: d.inserted_at, desc: d.id],
         limit: 1
     )
@@ -73,7 +74,8 @@ defmodule Ehos.SignIn.Clients.Deployments do
 
   defp client(application, environment, key, deployment) do
     own = "#{application}/#{environment}"
-    reads? = deployment.spec["people"] == "read"
+    # D-81, D-140: a workload that reads the people or sends mail calls EHOS's API as itself.
+    reads? = deployment.spec["people"] == "read" or is_map(deployment.spec["mail"])
 
     client = %Client{
       client_id: own,

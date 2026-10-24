@@ -332,6 +332,21 @@ defmodule Ehos.Operator.WorkloadTest do
                Workload.from_deployment(%{"spec" => spec(%{"people" => "write"})})
     end
 
+    @tag evidence: "D-140"
+    test "give a workload that sends mail its identity and key, and refuse a mail with no level" do
+      for level <- ~w(internal external) do
+        deployment = deployment(%{"mail" => %{"level" => level}})
+
+        assert %{"EHOS_CLIENT_ID" => "ledger/production"} = variables(container(deployment))
+        assert Enum.any?(pod(deployment)["volumes"], &(&1["name"] == "sign-in-key"))
+      end
+
+      for mail <- [%{}, %{"level" => "everyone"}, "internal"] do
+        assert {:error, _reason, _message} =
+                 Workload.from_deployment(%{"spec" => spec(%{"mail" => mail})})
+      end
+    end
+
     test "name a client and mount its key only for a workload whose spec signs people in (D-68, D-69)" do
       deployment = deployment(%{"signIn" => %{"applications" => []}})
 

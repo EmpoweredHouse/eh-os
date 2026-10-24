@@ -23,8 +23,8 @@ defmodule Ehos.Operator.Workload do
     * `EHOS_SIGN_IN_ABSOLUTE` and `EHOS_SIGN_IN_IDLE`, how long a sign-in to an application lasts
       on this installation, in seconds (D-113);
     * when its spec has `signIn`, because its manifest declares `sign_in`, so it is a client of
-      sign-in (D-64, D-69), or `people: read`, because its manifest's `needs` asks to read the
-      people (D-81), its client key: an Ed25519 key pair generated once and kept in the
+      sign-in (D-64, D-69), or `people: read` or `mail`, because its manifest's `needs` asks to
+      read the people (D-81) or to send mail (D-140), its client key: an Ed25519 key pair generated once and kept in the
       namespace, the private JWK mounted into the serving container, whose public half the
       operator reports in the deployment's status, and, with `signIn` only, the addresses of the
       other applications its pages call, `EHOS_SIGN_IN_APPLICATIONS` (D-68);
@@ -61,7 +61,8 @@ defmodule Ehos.Operator.Workload do
   @egress_host ~r/\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/
 
   @enforce_keys [:application, :environment, :image, :serves, :health, :migrate, :binding]
-  defstruct @enforce_keys ++ [sign_in: nil, people: nil, seed: nil, secrets: [], egress: []]
+  defstruct @enforce_keys ++
+              [sign_in: nil, people: nil, mail: nil, seed: nil, secrets: [], egress: []]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
   @type serve :: %{name: String.t(), port: 1024..65_535, public: boolean()}
@@ -111,6 +112,7 @@ defmodule Ehos.Operator.Workload do
           binding: Binding.t() | nil,
           sign_in: sign_in() | nil,
           people: :read | nil,
+          mail: :internal | :external | nil,
           seed: seed() | nil,
           secrets: [secret()],
           egress: [egress()]
@@ -158,6 +160,7 @@ defmodule Ehos.Operator.Workload do
          {:ok, seed} <- seed(spec["seed"], binding),
          {:ok, sign_in} <- sign_in(spec["signIn"], application, serves),
          {:ok, people} <- people(spec["people"]),
+         {:ok, mail} <- mail(spec["mail"]),
          {:ok, secrets} <- secrets(spec["secrets"], application, environment),
          {:ok, egress} <- egress(spec["egress"]),
          :ok <- proxied_apart(secrets, egress) do
@@ -172,6 +175,7 @@ defmodule Ehos.Operator.Workload do
          binding: binding,
          sign_in: sign_in,
          people: people,
+         mail: mail,
          seed: seed,
          secrets: secrets,
          egress: egress
@@ -276,6 +280,12 @@ defmodule Ehos.Operator.Workload do
   defp people(nil), do: {:ok, nil}
   defp people("read"), do: {:ok, :read}
   defp people(_other), do: invalid("The deployment's people is not read.")
+
+  # D-140: the level it asks to send mail at; the operator needs no more of it than that it asks.
+  defp mail(nil), do: {:ok, nil}
+  defp mail(%{"level" => "internal"}), do: {:ok, :internal}
+  defp mail(%{"level" => "external"}), do: {:ok, :external}
+  defp mail(_other), do: invalid("The deployment's mail names no level, internal or external.")
 
   defp spec_names(%{"application" => application, "environment" => environment}) do
     if Ehos.Cluster.application_name?(application) and matches?(environment, @environment_pattern),
@@ -593,11 +603,12 @@ defmodule Ehos.Operator.Workload do
   def signs_in?(%__MODULE__{sign_in: sign_in}), do: sign_in != nil
 
   @doc """
-  Whether the workload has a client key (D-68): it signs people in, or it reads the people, which
-  it does as itself with that key (D-81, D-69 extended).
+  Whether the workload has a client key (D-68): it signs people in, or it reads the people or
+  sends mail, which it does as itself with that key (D-81, D-140, D-69 extended).
   """
   @spec client?(t()) :: boolean()
-  def client?(%__MODULE__{people: people} = workload), do: signs_in?(workload) or people == :read
+  def client?(%__MODULE__{people: people, mail: mail} = workload),
+    do: signs_in?(workload) or people == :read or mail != nil
 
   @doc "The workload's client identifier (D-64): `<application>/<environment>`."
   @spec client_id(names()) :: String.t()
