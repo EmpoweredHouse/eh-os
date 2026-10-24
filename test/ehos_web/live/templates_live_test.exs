@@ -486,9 +486,9 @@ defmodule EhosWeb.TemplatesLiveTest do
          %{conn: conn, alpha: alpha} do
       # The platform operator deploys everywhere, so lists every application's, and manages none.
       {:ok, page, _html} = live(conn, ~p"/templates/standard")
-      assert has_element?(page, "#template-secrets-alpha986", "2")
-      assert has_element?(page, "#template-secrets-beta986", "1")
-      refute has_element?(page, "#template-secrets-alpha986 a")
+      assert has_element?(page, "#template-secrets-app-alpha986", "2")
+      assert has_element?(page, "#template-secrets-app-beta986", "1")
+      refute has_element?(page, "#template-secrets-app-alpha986 a")
       refute has_element?(page, "#template-secrets-others")
       refute has_element?(page, "#template-remove")
 
@@ -499,10 +499,10 @@ defmodule EhosWeb.TemplatesLiveTest do
 
       assert has_element?(
                page,
-               ~s(#template-secrets-alpha986 a[href="/applications/alpha986?tab=template-defaults"])
+               ~s(#template-secrets-app-alpha986 a[href="/applications/alpha986?tab=template-defaults"])
              )
 
-      refute has_element?(page, "#template-secrets-beta986")
+      refute has_element?(page, "#template-secrets-app-beta986")
       assert has_element?(page, "#template-secrets-others", "1 application")
 
       # Someone who may list neither sees only how many keep them.
@@ -511,6 +511,14 @@ defmodule EhosWeb.TemplatesLiveTest do
 
       refute has_element?(page, "#template-secret-applications")
       assert has_element?(page, "#template-secrets-others", "2 applications")
+    end
+
+    test "an application named as the section's own lines keeps a row of its own",
+         %{conn: conn, template: template} do
+      keep_default(Repo.insert!(%Application{name: "others"}), template, "api_key")
+      {:ok, page, _html} = live(conn, ~p"/templates/standard")
+      assert has_element?(page, "#template-secrets-app-others", "1")
+      refute has_element?(page, "#template-secrets-others")
     end
 
     test "none kept is said so", %{conn: conn, operator: operator} do

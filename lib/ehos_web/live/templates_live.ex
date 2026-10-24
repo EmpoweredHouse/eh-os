@@ -259,7 +259,7 @@ defmodule EhosWeb.TemplatesLive do
             :if={@secrets.listed != []}
             id="template-secret-applications"
             rows={@secrets.listed}
-            row_id={&"template-secrets-#{&1.application.name}"}
+            row_id={&"template-secrets-app-#{&1.application.name}"}
           >
             <:col :let={kept} label="Application">
               <.link
