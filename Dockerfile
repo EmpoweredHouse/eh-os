@@ -31,7 +31,7 @@ FROM ${BUILDER_IMAGE} AS builder
 
 # install build dependencies
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends build-essential git \
+  && apt-get install -y --no-install-recommends build-essential git curl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
 # prepare build dir
@@ -66,6 +66,29 @@ RUN mkdir config
 # to be re-compiled.
 COPY config/config.exs config/${MIX_ENV}.exs config/
 RUN mix deps.compile
+
+# #973: the tailwind package downloads its executable with Erlang's :httpc, whose 10 KiB limit on a
+# response's headers GitHub's release redirect passes since 23 October 2026, so every build that did
+# not have this layer cached failed. curl fetches it instead, for the architecture being built,
+# checked against the release's own sha256sums.txt, into the path the package looks in; its
+# `tailwind.install --if-missing` then finds it and downloads nothing. The version and the path are
+# the package's own, read from the configuration.
+ARG TARGETARCH
+RUN version="$(mix run --no-start --no-compile -e 'IO.write(Tailwind.configured_version())')" \
+  && bin="$(mix run --no-start --no-compile -e 'IO.write(Tailwind.bin_path())')" \
+  && case "$TARGETARCH" in \
+       amd64) target=linux-x64 ;; \
+       arm64) target=linux-arm64 ;; \
+       *) echo "no Tailwind executable for $TARGETARCH" >&2; exit 1 ;; \
+     esac \
+  && base="https://github.com/tailwindlabs/tailwindcss/releases/download/v${version}" \
+  && mkdir -p "$(dirname "$bin")" \
+  && curl -fsSL --retry 3 -o "$bin" "$base/tailwindcss-$target" \
+  && curl -fsSL --retry 3 "$base/sha256sums.txt" \
+     | grep " ./tailwindcss-$target\$" \
+     | sed "s# ./tailwindcss-$target\$# $bin#" \
+     | sha256sum -c - \
+  && chmod +x "$bin"
 
 RUN mix assets.setup
 
