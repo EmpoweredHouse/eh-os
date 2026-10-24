@@ -210,7 +210,7 @@ defmodule EhosWeb.DeployLiveTest do
     notice = view |> element("#deploy-mail") |> render()
     assert notice =~ "to any address, with replies to a.example.org, b.example.org"
     assert notice =~ "#{c.target.name} included"
-    assert notice =~ "does not send an application&#39;s mail yet"
+    assert notice =~ "and EHOS does not send an application"
   end
 
   # D-135: hosts outside the installation are authority, so the review names those added and

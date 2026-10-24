@@ -904,6 +904,18 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
 
     @tag evidence: "D-140"
+    test "what mail asks is said one way, its reply domains sorted as the manifest digest sorts them" do
+      assert EhosYaml.Mail.asked(%EhosYaml.Mail{level: :internal}) ==
+               "send mail through EHOS to people in EHOS's directory only"
+
+      assert EhosYaml.Mail.asked(%EhosYaml.Mail{
+               level: :external,
+               reply_domains: ~w(b.example.org a.example.org)
+             }) ==
+               "send mail through EHOS to any address, with replies to a.example.org, b.example.org"
+    end
+
+    @tag evidence: "D-140"
     test "mail names a level, and each reply domain is a DNS name mail from outside reaches, once" do
       base = %{
         "schema" => "ehos.yaml/v6",
