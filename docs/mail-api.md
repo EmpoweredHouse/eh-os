@@ -26,7 +26,12 @@ Content-Type: application/json
   "html": "<p>Open it <a href=\"https://office.example.org/d/42\">here</a>.</p>",
   "reply_to": {"address": "t-42@reply.office.example.org"},
   "in_reply_to": ["<t-42-1@reply.office.example.org>"],
-  "references": ["<t-42-1@reply.office.example.org>"]
+  "references": ["<t-42-1@reply.office.example.org>"],
+  "attachments": [
+    {"filename": "approval.pdf", "content_type": "application/pdf", "content": "JVBERi0xLjcK…"},
+    {"filename": "logo.png", "content_type": "image/png", "content": "iVBORw0KGgo…",
+     "inline": true, "content_id": "logo"}
+  ]
 }
 ```
 
@@ -38,6 +43,13 @@ Content-Type: application/json
 | `html` | Optional. Cleaned before it is sent: scripts, stylesheets, forms, frames, event attributes and addresses but `http`, `https`, `mailto` and an image's `cid:` are removed; formatting, tables, links, images and inline styles are kept. `text` and `html` together are at most 512 KB |
 | `reply_to` | Optional: a person, an address in a reply domain the agreement covers, or under `external` any address |
 | `in_reply_to`, `references` | Optional: at most 20 message ids each, `<id@domain>`, so a mail program threads the messages |
+| `attachments` | Optional: at most 20 files, 10 MB together once decoded, each with its `filename`, cut to its last path segment, its `content_type` and its `content` in base64. One with `"inline": true` and a `content_id` is an image the HTML shows as `<img src="cid:<content_id>">`. Every recipient's message carries the same files |
+
+An attachment is refused when it is an executable or a script, by its extension (the list Google
+Workspace refuses: `.exe`, `.bat`, `.js`, `.vbs`, `.msi`, `.ps1`, `.jar`, `.lnk` and the like), its
+content type or its first bytes; a ZIP archive with an encrypted entry; and a 7z or RAR archive,
+which EHOS cannot look into. EHOS scans nothing for malware: the company's relay does, if it scans.
+The route reads a body past the 8 MB every other route reads, up to what these files take in base64.
 
 Every message comes from the installation's sending address (`MAIL_FROM`) under the application's
 name, with a `Message-ID` under that address's domain and the headers `X-EHOS-Application` and
@@ -66,7 +78,7 @@ about, such as `to[1].address`:
   active deployment asks for no mail;
 - 403 `beyond_agreement`: a recipient or the reply address the agreement does not allow, a person
   disabled, or an id that names no one;
-- 422 `invalid`: the message is not one, every reason at once;
+- 422 `invalid`: the message is not one, an attachment included, every reason at once;
 - 429 `too_many_calls` past 60 calls a minute, and `too_many_messages` past 1000 messages a day,
   counted per workload on each node of the governance plane;
 - 503 `mail_disabled`: the installation sends no mail.
@@ -74,8 +86,9 @@ about, such as `to[1].address`:
 ## What is recorded
 
 Every call, sent or refused, is `mail.send` in the audit record, under the workload: the level, how
-many recipients, people by their ids, addresses by their domain only, and how many the relay took.
-Never the subject, a body, a reply address or an address.
+many recipients, people by their ids, addresses by their domain only, how many attachments, their
+types and their size together, and how many the relay took. Never the subject, a body, a reply
+address, an address, or a file's name or content.
 
 ## Mail coming in
 

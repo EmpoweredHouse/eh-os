@@ -41,7 +41,9 @@ GitHub (`docs/releases.md`).
   one message to each recipient, from `MAIL_FROM` under the application's name; its own subject, text
   and cleaned HTML, a reply address and the ids it answers (D-140, #976). The answer gives each
   recipient's `message_id` and the relay's response. At most 60 calls a minute and 1000 messages a
-  day per workload; every call is recorded without its content. Attachments come next.
+  day per workload; every call is recorded without its content. Up to 20 attachments, 10 MB together,
+  inline ones shown in the HTML by `cid:`; executables, scripts, encrypted ZIP entries and 7z or RAR
+  archives are refused, and only this route reads a body past 8 MB.
 
 ## [0.19.0] - 2026-10-23
 

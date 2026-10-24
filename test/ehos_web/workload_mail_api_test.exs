@@ -204,6 +204,36 @@ defmodule EhosWeb.WorkloadMailAPITest do
              Repo.all(from e in Event, where: e.action == "mail.send" and e.outcome == :refused)
   end
 
+  test "reads a message past the parsers' 8 MB here, and nowhere else", c do
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+    data = :binary.copy("0123456789", 700_000)
+
+    body =
+      Map.put(body(c), "attachments", [
+        %{
+          "filename" => "big.txt",
+          "content_type" => "text/plain",
+          "content" => Base.encode64(data)
+        }
+      ])
+
+    assert byte_size(Jason.encode!(body)) > 8_000_000
+
+    assert %{"messages" => [%{"sent" => true}]} =
+             c |> credential() |> send_mail(body) |> json_response(200)
+
+    assert_email_sent(fn email -> assert hd(email.attachments).data == data end)
+
+    {:ok, %{token: person}} = ehos_credential(c.administrator)
+
+    assert_error_sent 413, fn ->
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{person}")
+      |> put_req_header("content-type", "application/json")
+      |> post(~p"/api/v1/people", Jason.encode!(body))
+    end
+  end
+
   test "answers mail_disabled while the installation sends no mail", c do
     {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
     mail = Elixir.Application.fetch_env!(:ehos, :mail)

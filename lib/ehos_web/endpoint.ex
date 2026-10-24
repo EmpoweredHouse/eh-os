@@ -93,9 +93,11 @@ defmodule EhosWeb.Endpoint do
   # kept as it was sent, so a repeated parameter, which the parser would read as its last value,
   # is refused. #168: what the parsers refuse there, and EhosWeb.StorableText, is answered in
   # OAuth's JSON.
+  # D-140: EhosWeb.Plugs.Parsers reads a message's attachments, at POST /api/v1/mail alone, past
+  # the parsers' 8 MB.
   plug EhosWeb.Plugs.OAuthRefusals,
     plug:
-      {Plug.Parsers,
+      {EhosWeb.Plugs.Parsers,
        parsers: [:urlencoded, :multipart, :json],
        pass: ["*/*"],
        json_decoder: Phoenix.json_library(),

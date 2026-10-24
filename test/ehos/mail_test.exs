@@ -346,6 +346,116 @@ defmodule Ehos.MailTest do
     assert_no_email_sent()
   end
 
+  describe "attachments" do
+    defp file(name, type, data, extra \\ %{}),
+      do:
+        Map.merge(
+          %{"filename" => name, "content_type" => type, "content" => Base.encode64(data)},
+          extra
+        )
+
+    # A ZIP's local file header: signature, version, flags (bit 0: encrypted), and the rest zeroed.
+    defp zip(flags),
+      do: <<"PK", 3, 4, 20::little-16, flags::little-16>> <> :binary.copy(<<0>>, 22)
+
+    test "go with each message, an inline one where the HTML shows it, and are recorded by type and size",
+         c do
+      agree(c, :internal)
+
+      assert {:ok, [%{sent: true}]} =
+               Mail.send_mail(
+                 c.scope,
+                 message([%{"person" => c.reader.id}], %{
+                   "html" => ~s(<p>Logo: <img src="cid:logo"></p>),
+                   "attachments" => [
+                     file("../../etc/report.pdf", "Application/PDF", "%PDF-1.7 report"),
+                     file("logo.png", "image/png", <<137, 80, 78, 71>>, %{
+                       "inline" => true,
+                       "content_id" => "logo"
+                     })
+                   ]
+                 })
+               )
+
+      assert_email_sent(fn email ->
+        assert [report, logo] = email.attachments
+
+        assert {report.filename, report.content_type, report.type} ==
+                 {"report.pdf", "application/pdf", :attachment}
+
+        assert report.data == "%PDF-1.7 report"
+        assert {logo.type, logo.cid} == {:inline, "logo"}
+        assert email.html_body =~ ~s(src="cid:logo")
+      end)
+
+      assert [event] = events(:allowed)
+
+      assert Map.take(event.details, ~w(attachments attachment_types attachment_bytes)) == %{
+               "attachments" => 2,
+               "attachment_types" => ["application/pdf", "image/png"],
+               "attachment_bytes" => 19
+             }
+
+      refute inspect(event.details) =~ "report"
+    end
+
+    test "refuses an executable, a program by its bytes, an encrypted or unopenable archive, and a file that is not one",
+         c do
+      agree(c, :internal)
+      to = [%{"person" => c.reader.id}]
+
+      for {attachment, said} <- [
+            {file("setup.EXE", "application/octet-stream", "data"), "an executable or a script"},
+            {file("run.txt", "application/x-sh", "echo"), "an executable or a script"},
+            {file("invoice.pdf", "application/pdf", "MZ\x90\x00"), "a program"},
+            {file("box.7z", "application/octet-stream", "data"), "7z or RAR"},
+            {file("box.bin", "application/octet-stream", "Rar!\x1A\x07\x00"), "7z or RAR"},
+            {file("box.zip", "application/zip", zip(0) <> zip(1)), "encrypted"},
+            {file("x.png", "image/png", "x", %{"inline" => true}), "content_id"},
+            {%{"filename" => "a.pdf", "content_type" => "pdf", "content" => "!!"},
+             "content_type"},
+            {%{"filename" => "a.pdf"}, "must name its filename"}
+          ] do
+        assert {:error, :invalid, [reason | _]} =
+                 Mail.send_mail(c.scope, message(to, %{"attachments" => [attachment]})),
+               said
+
+        assert reason =~ said, reason
+      end
+
+      assert {:ok, _} =
+               Mail.send_mail(
+                 c.scope,
+                 message(to, %{"attachments" => [file("box.zip", "application/zip", zip(0))]})
+               )
+
+      assert_email_sent()
+      assert_no_email_sent()
+    end
+
+    test "are at most 10 MB together, or what the installation sets", c do
+      agree(c, :internal)
+      limit = Elixir.Application.get_env(:ehos, :mail_attachment_bytes)
+      Elixir.Application.put_env(:ehos, :mail_attachment_bytes, 8)
+
+      on_exit(fn ->
+        if limit,
+          do: Elixir.Application.put_env(:ehos, :mail_attachment_bytes, limit),
+          else: Elixir.Application.delete_env(:ehos, :mail_attachment_bytes)
+      end)
+
+      files = [file("a.txt", "text/plain", "12345"), file("b.txt", "text/plain", "6789")]
+
+      assert {:error, :invalid, ["attachments: must be at most 0 MB together"]} =
+               Mail.send_mail(
+                 c.scope,
+                 message([%{"person" => c.reader.id}], %{"attachments" => files})
+               )
+
+      assert_no_email_sent()
+    end
+  end
+
   test "refuses past the day's limit, and while the installation sends no mail", c do
     agree(c, :internal)
     limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})

@@ -10,7 +10,12 @@ defmodule Ehos.Mail do
   2. reads the message, refusing every reason at once (`:invalid`): at most 50 recipients, each a
      person's id or an address; a subject of at most 255 characters on one line; a text; an HTML
      part, cleaned by `Ehos.Mail.Scrubber`; text and HTML together at most 512 KB; a reply address;
-     and the ids of the messages it answers, at most 20 of each;
+     the ids of the messages it answers, at most 20 of each; and at most 20 attachments, 10 MB
+     together once decoded (`:ehos, :mail_attachment_bytes` may set another), each a file name cut
+     to its last path segment, a content type and its content in base64, inline with a content id
+     for an image the HTML shows; an executable or a script, by its name, its type or its first
+     bytes, a ZIP archive with an encrypted entry, and a 7z or RAR archive, which EHOS cannot look
+     into, are refused;
   3. holds it to the level in force (`:beyond_agreement`): at `internal` every recipient and a
      reply address are people in EHOS's directory, or a reply address is in an agreed reply domain;
      a person disabled, or an id that names no one, is refused at any level. Nothing is sent when
@@ -22,8 +27,9 @@ defmodule Ehos.Mail do
      `message_id`, and the relay's own answer as it wrote it.
 
   Every call is recorded as `mail.send`, sent or refused, with the level, how many recipients,
-  people by their ids and the domains of addresses, and how many the relay took: never the
-  subject, a body, a reply address or an address (D-46).
+  people by their ids and the domains of addresses, how many attachments, their types and size,
+  and how many the relay took: never the subject, a body, a reply address, an address or a file's
+  name or content (D-46).
   """
 
   import Ecto.Query, only: [from: 2]
@@ -45,6 +51,21 @@ defmodule Ehos.Mail do
   @max_subject 255
   @max_body 512 * 1024
   @max_ids 20
+  @max_attachments 20
+  @attachment_bytes 10 * 1024 * 1024
+
+  # The extensions Google Workspace refuses as executables and scripts, and the content types and
+  # first bytes that say a file is one: a program sent under the company's address is refused,
+  # whatever the relay would do with it.
+  @executables ~w(ade adp apk appx appxbundle bat cab chm cmd com cpl diagcab diagcfg diagpack dll
+                  dmg ex ex_ exe hta img ins iso isp jar jnlp js jse lib lnk mde msc msi msix
+                  msixbundle msp mst nsh pif ps1 scr sct shb sys vb vbe vbs vhd vxd wsc wsf wsh xll)
+  @executable_types ~w(application/x-msdownload application/x-msdos-program application/x-ms-installer
+                       application/x-msi application/vnd.microsoft.portable-executable
+                       application/x-executable application/x-sh application/x-bat
+                       application/javascript application/x-javascript text/javascript
+                       application/java-archive application/vnd.android.package-archive
+                       application/x-apple-diskimage application/x-iso9660-image application/hta)
 
   # D-140: how many messages a workload may send in a day, counted on each node as every limit is
   # (`Ehos.RateLimit`); `:ehos, :rate_limits, :mail_messages` may set another.
@@ -91,17 +112,17 @@ defmodule Ehos.Mail do
 
     with :ok <- mailing(),
          {:ok, reach} <- agreed(workload),
-         {:ok, message} <- read(params),
+         {:ok, message} <- read(params, attachment_bytes()),
          {:ok, recipients, reply_to} <- within(message, reach),
          :ok <- counted(workload, length(recipients)) do
       results = deliver(workload, message, recipients, reply_to)
 
-      _event =
-        Audit.allowed!(
-          scope,
-          "mail.send",
-          Keyword.put(entry, :details, recorded(reach.level, recipients, results))
-        )
+      details =
+        reach.level
+        |> recorded(recipients, results)
+        |> Map.merge(attachments_recorded(message.attachments))
+
+      _event = Audit.allowed!(scope, "mail.send", Keyword.put(entry, :details, details))
 
       {:ok, results}
     else
@@ -140,10 +161,21 @@ defmodule Ehos.Mail do
     end
   end
 
+  @doc """
+  The most bytes `POST /api/v1/mail` reads (`EhosWeb.Plugs.Parsers`): the attachments in base64,
+  text and HTML as JSON may escape them, and room for the rest.
+  """
+  @spec max_body_bytes() :: pos_integer()
+  def max_body_bytes, do: div(attachment_bytes() * 4, 3) + 6 * @max_body + 1024 * 1024
+
+  defp attachment_bytes,
+    do: Elixir.Application.get_env(:ehos, :mail_attachment_bytes, @attachment_bytes)
+
   # What the message asks, every reason it is refused for at once.
-  defp read(params) do
+  defp read(params, attachment_bytes) do
     {to, to_reasons} = recipients(params["to"])
     {reply_to, reply_reasons} = reply_to(params["reply_to"])
+    {attachments, attachment_reasons} = attachments(params["attachments"], attachment_bytes)
 
     reasons =
       to_reasons ++
@@ -151,7 +183,8 @@ defmodule Ehos.Mail do
         subject_reasons(params["subject"]) ++
         body_reasons(params["text"], params["html"]) ++
         ids_reasons("in_reply_to", params["in_reply_to"]) ++
-        ids_reasons("references", params["references"])
+        ids_reasons("references", params["references"]) ++
+        attachment_reasons
 
     case reasons do
       [] ->
@@ -163,7 +196,8 @@ defmodule Ehos.Mail do
            text: params["text"],
            html: params["html"] && clean(params["html"]),
            in_reply_to: params["in_reply_to"] || [],
-           references: params["references"] || []
+           references: params["references"] || [],
+           attachments: attachments
          }}
 
       reasons ->
@@ -251,6 +285,120 @@ defmodule Ehos.Mail do
       true ->
         []
     end
+  end
+
+  defp attachments(nil, _bytes), do: {[], []}
+
+  defp attachments(attachments, bytes)
+       when is_list(attachments) and length(attachments) <= @max_attachments do
+    {read, reasons} =
+      attachments
+      |> Enum.with_index()
+      |> Enum.map(fn {attachment, index} ->
+        read_attachment(attachment, "attachments[#{index}]")
+      end)
+      |> Enum.reduce({[], []}, fn
+        {:ok, attachment}, {ok, reasons} -> {[attachment | ok], reasons}
+        {:error, more}, {ok, reasons} -> {ok, reasons ++ more}
+      end)
+
+    total = read |> Enum.map(&byte_size(&1.data)) |> Enum.sum()
+
+    if total > bytes,
+      do:
+        {[], reasons ++ ["attachments: must be at most #{div(bytes, 1024 * 1024)} MB together"]},
+      else: {Enum.reverse(read), reasons}
+  end
+
+  defp attachments(_attachments, _bytes),
+    do: {[], ["attachments: must list at most #{@max_attachments} files"]}
+
+  defp read_attachment(
+         %{"filename" => name, "content_type" => type, "content" => content} = given,
+         path
+       )
+       when is_binary(name) and is_binary(type) and is_binary(content) do
+    name = name |> String.split(["/", "\\"]) |> List.last() |> String.trim()
+    type = String.downcase(type)
+    inline = Map.get(given, "inline", false)
+    cid = given["content_id"]
+
+    decoded = Base.decode64(content, ignore: :whitespace)
+
+    reasons =
+      [
+        (name == "" or String.length(name) > 255 or String.match?(name, ~r/[\x00-\x1f\x7f"]/)) &&
+          "#{path}.filename: must be a file's name of at most 255 characters, with no quote",
+        not Regex.match?(
+          ~r/\A[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\z/,
+          type
+        ) &&
+          "#{path}.content_type: must be a type such as application/pdf",
+        decoded == :error && "#{path}.content: must be the file in base64",
+        not is_boolean(inline) && "#{path}.inline: must be true or false",
+        (inline == true and
+           not (is_binary(cid) and
+                  Regex.match?(~r/\A[A-Za-z0-9._%+-]{1,100}(@[A-Za-z0-9.-]{1,100})?\z/, cid))) &&
+          "#{path}.content_id: an inline file needs an id its HTML names as cid:<id>"
+      ]
+      |> Enum.filter(&is_binary/1)
+
+    case {reasons, decoded} do
+      {[], {:ok, data}} ->
+        case refused_file(name, type, data) do
+          nil ->
+            {:ok,
+             %{filename: name, content_type: type, data: data, inline: inline == true, cid: cid}}
+
+          why ->
+            {:error, ["#{path}: #{why}"]}
+        end
+
+      {reasons, _decoded} ->
+        {:error, reasons}
+    end
+  end
+
+  defp read_attachment(_given, path),
+    do: {:error, ["#{path}: must name its filename, content_type and content"]}
+
+  # D-140: a program or a script, by any of its signs, and an archive no one on the way can look
+  # into: a ZIP with an encrypted entry, or a 7z or RAR, which EHOS does not open.
+  defp refused_file(name, type, data) do
+    extension = name |> Path.extname() |> String.trim_leading(".") |> String.downcase()
+
+    cond do
+      extension in @executables or type in @executable_types ->
+        "is an executable or a script, which EHOS does not send"
+
+      String.starts_with?(data, ["MZ", "\x7fELF", "\xCA\xFE\xBA\xBE", "\xCF\xFA\xED\xFE"]) ->
+        "is a program, whatever its name, which EHOS does not send"
+
+      extension in ~w(7z rar) or String.starts_with?(data, ["7z\xBC\xAF\x27\x1C", "Rar!\x1A\x07"]) ->
+        "is a 7z or RAR archive, which EHOS cannot look into"
+
+      encrypted_zip?(data) ->
+        "is an archive with an encrypted file, which no one on the way can look into"
+
+      true ->
+        nil
+    end
+  end
+
+  # Each local file header of a ZIP: its signature, then the version, then the flags, whose first
+  # bit says the entry is encrypted (APPNOTE 4.4.4).
+  defp encrypted_zip?(data) do
+    data
+    |> :binary.matches("PK\x03\x04")
+    |> Enum.any?(fn {at, _length} ->
+      case data do
+        <<_::binary-size(^at), "PK", 3, 4, _version::16, flags::little-16, _rest::binary>> ->
+          Bitwise.band(flags, 1) == 1
+
+        _short ->
+          false
+      end
+    end)
   end
 
   defp ids_reasons(_key, nil), do: []
@@ -389,6 +537,7 @@ defmodule Ehos.Mail do
         |> header("X-EHOS-Application", application.name)
         |> header("X-EHOS-Environment", environment.name)
         |> threaded(message)
+        |> attached(message.attachments)
 
       to = %{Atom.to_string(kind) => value}
 
@@ -414,9 +563,37 @@ defmodule Ehos.Mail do
     )
   end
 
+  # Swoosh puts each attachment before the ones it has, so they are given last first, and the
+  # message keeps the order the application gave.
+  defp attached(email, attachments) do
+    attachments
+    |> Enum.reverse()
+    |> Enum.reduce(email, fn attachment, email ->
+      attachment(
+        email,
+        Swoosh.Attachment.new({:data, attachment.data},
+          filename: attachment.filename,
+          content_type: attachment.content_type,
+          type: if(attachment.inline, do: :inline, else: :attachment),
+          cid: attachment.cid
+        )
+      )
+    end)
+  end
+
   # The SMTP adapter answers with the relay's last line; another adapter, as in tests, with none.
   defp relay(receipt) when is_binary(receipt), do: String.trim(receipt)
   defp relay(_receipt), do: nil
+
+  # D-46: how many files, of which types, and how large together; never a name or what is in one.
+  defp attachments_recorded([]), do: %{}
+
+  defp attachments_recorded(attachments),
+    do: %{
+      "attachments" => length(attachments),
+      "attachment_types" => attachments |> Enum.map(& &1.content_type) |> Enum.uniq(),
+      "attachment_bytes" => attachments |> Enum.map(&byte_size(&1.data)) |> Enum.sum()
+    }
 
   # D-46: people by their ids, addresses by their domains only, and how many were taken.
   defp recorded(level, recipients, results) do
