@@ -100,6 +100,7 @@ words, starting with "None:".
 | POST | /api/v1/role-bindings | `ehosctl role-bindings bind` |
 | DELETE | /api/v1/role-bindings/:id | `ehosctl role-bindings unbind` |
 | GET | /api/v1/role-bindings/principals | `ehosctl role-bindings bind`, to find whom a name means |
+| POST | /api/v1/mail | None: an application's workload calls it with its own credential, never a person or `ehosctl` ([mail-api.md](mail-api.md), D-140) |
 | POST | /api/v1/role-bindings/grants | None: an application's workload calls it with a person's credential it exchanged, never `ehosctl` ([grants-api.md](grants-api.md), D-112) |
 | DELETE | /api/v1/role-bindings/grants/:person/:role | None: as the grant ([grants-api.md](grants-api.md), D-112) |
 
@@ -154,6 +155,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | page.open | None: opening a page of the console |
 | mail.agree | `POST /api/v1/applications/:name/environments/:environment/mail` |
 | mail.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/mail` |
+| mail.send | `POST /api/v1/mail` |
 | people.agree | `POST /api/v1/applications/:name/environments/:environment/people` |
 | people.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/people` |
 | person.disable | `POST /api/v1/people/:id/disable` |

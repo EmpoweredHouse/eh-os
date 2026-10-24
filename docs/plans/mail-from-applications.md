@@ -17,7 +17,7 @@ accepted that day in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967).
 | 0 · The decision | ☑ | D-140 in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967) |
 | 1 · `ehos.yaml/v6` asks for mail | ☑ | [#969](https://github.com/EmpoweredHouse/eh-os/issues/969); [#971](https://github.com/EmpoweredHouse/eh-os/pull/971) |
 | 2 · Someone agrees, per environment | ☑ | [#972](https://github.com/EmpoweredHouse/eh-os/issues/972); [#975](https://github.com/EmpoweredHouse/eh-os/pull/975) |
-| 3 · `POST /api/mail` sends | ☐ | |
+| 3 · `POST /api/mail` sends | ◐ | [#976](https://github.com/EmpoweredHouse/eh-os/issues/976); [#977](https://github.com/EmpoweredHouse/eh-os/pull/977) |
 | 4 · The client, `ehosctl` and the template | ☐ | |
 | 5 · On a server: the company's relay, both levels | ☐ | |
 

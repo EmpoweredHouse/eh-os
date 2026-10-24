@@ -120,6 +120,14 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.DeprecatedAPI
   end
 
+  # D-140: sending mail takes an application's workload alone, while its mail agreement holds: at
+  # most 60 calls a minute, each up to 50 messages, and a day's messages counted in Ehos.Mail.
+  pipeline :api_sending_mail do
+    plug :accepts, ["json"]
+    plug EhosWeb.Plugs.APIAuth, workloads: true
+    plug EhosWeb.Plugs.RateLimit, name: :mail_api, limit: 60, window_ms: 60_000
+  end
+
   # D-112: granting and revoking a role under a rule, and only these, admit a person's credential
   # their application's workload presented; no other route does.
   pipeline :grants_api do
@@ -338,6 +346,14 @@ defmodule EhosWeb.Router do
       # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
       delete "/:id/terminals", PeopleController, :sign_out_terminals
     end
+  end
+
+  # D-140: an application's workload sending mail, only under the versioned path, which is the only
+  # one since 0.5.
+  scope "/api/v1", EhosWeb do
+    pipe_through :api_sending_mail
+
+    post "/mail", MailController, :create
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development

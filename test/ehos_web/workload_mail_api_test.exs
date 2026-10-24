@@ -1,0 +1,254 @@
+defmodule EhosWeb.WorkloadMailAPITest do
+  # D-140's Confirmation, through the endpoint: an application's workload takes a credential of its
+  # own with the client credentials grant and sends mail with it while its mail agreement holds;
+  # a person's credential is refused there, and every refusal says why. Not alongside other tests:
+  # one turns mail off in the application's environment.
+  use EhosWeb.ConnCase, async: false
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+  import Swoosh.TestAssertions
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Mail.Agreements
+  alias Ehos.Operator.Workload, as: OperatorWorkload
+  alias Ehos.Repo
+  alias Ehos.SignIn.Clients.Deployments, as: FromDeployments
+  alias Ehos.SignIn.{ClientsMock, Token}
+
+  @moduletag evidence: "D-140"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+
+  setup :verify_on_exit!
+
+  setup %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+
+    stub(ClientsMock, :fetch, &FromDeployments.fetch/1)
+
+    document =
+      @v2
+      |> File.read!()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+      |> put_in(["needs", "mail"], %{"level" => "internal"})
+      |> Jason.encode!()
+
+    {private, public} = key()
+    {:ok, deployment} = Deployments.deploy(admin, target, @image, document)
+    reconcile(deployment, public)
+    ledger = Repo.preload(deployment, :application).application
+
+    %{
+      conn: conn,
+      admin: admin,
+      administrator: administrator,
+      target: target,
+      ledger: ledger,
+      private: private,
+      public: public,
+      client_id: "ledger/#{target.name}"
+    }
+  end
+
+  # A key as the operator makes it: its private JWK, and the public half it reports.
+  defp key do
+    {:ok, workload} =
+      OperatorWorkload.from_deployment(%{
+        "spec" => %{
+          "application" => "ledger",
+          "environment" => "production",
+          "image" => @image,
+          "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
+          "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"},
+          "mail" => %{"level" => "internal"}
+        }
+      })
+
+    json = OperatorWorkload.sign_in_key(workload)["stringData"]["client.jwk"]
+    {:ok, public} = OperatorWorkload.public_key(json)
+    {Jason.decode!(json), public}
+  end
+
+  # The operator's status: available, running its digest, with the key; the poller makes it active.
+  defp reconcile(%Deployment{} = deployment, public) do
+    Deployments.reconcile(
+      %{
+        deployment.object => %{
+          "metadata" => %{"name" => deployment.object, "generation" => 1},
+          "spec" => deployment.spec,
+          "status" => %{
+            "deployment" => deployment.id,
+            "image" => deployment.image_digest,
+            "clientKey" => public,
+            "conditions" => [
+              %{"type" => "Available", "status" => "True", "reason" => "Available"},
+              %{"type" => "Progressing", "status" => "True", "reason" => "Done", "message" => "."}
+            ]
+          }
+        }
+      },
+      pending_after: 30_000
+    )
+  end
+
+  defp assertion(c, jwk \\ nil) do
+    claims = %{
+      "iss" => c.client_id,
+      "sub" => c.client_id,
+      "aud" => Credentials.issuer() <> Token.path(),
+      "jti" => Ecto.UUID.generate(),
+      "iat" => System.os_time(:second),
+      "exp" => System.os_time(:second) + 60
+    }
+
+    jwk = jwk || c.private
+
+    {_modules, token} =
+      jwk
+      |> JOSE.JWK.from_map()
+      |> JOSE.JWT.sign(%{"alg" => "Ed25519", "kid" => jwk["kid"]}, claims)
+      |> JOSE.JWS.compact()
+
+    token
+  end
+
+  defp token_request(c, extra \\ %{}) do
+    form =
+      Map.merge(
+        %{
+          "grant_type" => "client_credentials",
+          "client_assertion_type" => @assertion_type,
+          "client_assertion" => assertion(c)
+        },
+        extra
+      )
+
+    c.conn
+    |> put_req_header("content-type", "application/x-www-form-urlencoded")
+    |> post(~p"/oauth/token", URI.encode_query(form))
+  end
+
+  defp credential(c) do
+    body = c |> token_request() |> json_response(200)
+    body["access_token"]
+  end
+
+  defp send_mail(token, body) do
+    build_conn()
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> put_req_header("content-type", "application/json")
+    |> post(~p"/api/v1/mail", Jason.encode!(body))
+  end
+
+  defp body(c),
+    do: %{"to" => [%{"person" => c.administrator.id}], "subject" => "Hello", "text" => "Hello."}
+
+  test "sends while agreed, and refuses at once after a withdrawal", c do
+    token = credential(c)
+
+    assert %{"error" => "not_agreed", "reasons" => [_]} =
+             token |> send_mail(body(c)) |> json_response(403)
+
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+
+    assert %{"messages" => [%{"sent" => true, "message_id" => "<" <> _, "to" => to}]} =
+             token |> send_mail(body(c)) |> json_response(200)
+
+    assert to == %{"person" => c.administrator.id}
+    assert_email_sent(to: [{"", c.administrator.email}])
+
+    {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.target.id)
+    assert %{"error" => "not_agreed"} = token |> send_mail(body(c)) |> json_response(403)
+    assert_no_email_sent()
+  end
+
+  test "refuses a person's credential, and a message beyond the agreement or not one", c do
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+    {:ok, %{token: person}} = ehos_credential(c.administrator)
+
+    assert %{"error" => "forbidden"} = person |> send_mail(body(c)) |> json_response(403)
+
+    token = credential(c)
+
+    assert %{"error" => "beyond_agreement", "reasons" => ["to[0].address: " <> _]} =
+             token
+             |> send_mail(%{body(c) | "to" => [%{"address" => "client@example.org"}]})
+             |> json_response(403)
+
+    assert %{"error" => "invalid", "reasons" => reasons} =
+             token |> send_mail(%{"to" => []}) |> json_response(422)
+
+    assert "to: must list from 1 to 50 recipients" in reasons
+    assert_no_email_sent()
+
+    assert [_, _, _] =
+             Repo.all(from e in Event, where: e.action == "mail.send" and e.outcome == :refused)
+  end
+
+  test "reads a message past the parsers' 8 MB here, and nowhere else", c do
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+    data = :binary.copy("0123456789", 700_000)
+
+    body =
+      Map.put(body(c), "attachments", [
+        %{
+          "filename" => "big.txt",
+          "content_type" => "text/plain",
+          "content" => Base.encode64(data)
+        }
+      ])
+
+    assert byte_size(Jason.encode!(body)) > 8_000_000
+
+    assert %{"messages" => [%{"sent" => true}]} =
+             c |> credential() |> send_mail(body) |> json_response(200)
+
+    assert_email_sent(fn email -> assert hd(email.attachments).data == data end)
+
+    # Without a workload's credential the route reads no more than any other, so a caller who
+    # holds none does not make a node read the larger body.
+    assert_error_sent 413, fn ->
+      build_conn()
+      |> put_req_header("content-type", "application/json")
+      |> post(~p"/api/v1/mail", Jason.encode!(body))
+    end
+
+    {:ok, %{token: person}} = ehos_credential(c.administrator)
+
+    assert_error_sent 413, fn ->
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{person}")
+      |> put_req_header("content-type", "application/json")
+      |> post(~p"/api/v1/people", Jason.encode!(body))
+    end
+  end
+
+  test "answers mail_disabled while the installation sends no mail", c do
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+    mail = Elixir.Application.fetch_env!(:ehos, :mail)
+    Elixir.Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
+    on_exit(fn -> Elixir.Application.put_env(:ehos, :mail, mail) end)
+
+    assert %{"error" => "mail_disabled"} =
+             c |> credential() |> send_mail(body(c)) |> json_response(503)
+  end
+end

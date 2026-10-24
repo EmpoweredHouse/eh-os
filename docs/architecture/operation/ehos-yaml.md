@@ -82,10 +82,6 @@ decoded inside a manifest.
   refused, and the application template's client does not use it yet ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
   [reaching a host outside the installation](hosts-outside.md)).
 
-- **Mail is read and shown, and nothing sends it yet.** `ehos.yaml/v6` asks for it and a
-  deployment's review shows what it asks, but no mail agreement can be given and EHOS sends no
-  application's mail ([the mail an application sends](../authority/application-mail.md)).
-
 ## Where the detail is
 
 The keys and their versions: [ehos-yaml.md](../../ehos-yaml.md). The application manifest that

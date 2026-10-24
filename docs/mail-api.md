@@ -1,0 +1,106 @@
+# The mail API
+
+An application's server sends mail through EHOS as itself
+([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)),
+over the installation's relay, as far as its mail agreement there allows. Its `ehos.yaml/v6` asks for
+it in `needs.mail`, and someone who holds `ehos.mail.manage` agrees, per environment, on the
+Installation page or through [the agreements API](agreements-api.md).
+
+## The credential
+
+The workload takes a credential with OAuth's client credentials grant, proving itself with the key
+EHOS gave it, exactly as for reading the people ([people-api.md](people-api.md#an-application-reading-the-people)).
+A person's credential is refused here, whatever its roles.
+
+## Sending
+
+```http
+POST /api/v1/mail
+Authorization: Bearer <the workload's credential>
+Content-Type: application/json
+
+{
+  "to": [{"person": "6f1c…"}, {"address": "client@example.org"}],
+  "subject": "A document waits for your approval",
+  "text": "Open it at https://office.example.org/d/42.",
+  "html": "<p>Open it <a href=\"https://office.example.org/d/42\">here</a>.</p>",
+  "reply_to": {"address": "t-42@reply.office.example.org"},
+  "in_reply_to": ["<t-42-1@reply.office.example.org>"],
+  "references": ["<t-42-1@reply.office.example.org>"],
+  "attachments": [
+    {"filename": "approval.pdf", "content_type": "application/pdf", "content": "JVBERi0xLjcK…"},
+    {"filename": "logo.png", "content_type": "image/png", "content": "iVBORw0KGgo…",
+     "inline": true, "content_id": "logo"}
+  ]
+}
+```
+
+| Key | What it is |
+| --- | --- |
+| `to` | 1 to 50 recipients, each `{"person": id}`, a person in EHOS's directory not disabled, whose address EHOS looks up and never returns, or `{"address": …}`, only under an `external` agreement. Each gets a message of its own |
+| `subject` | 1 to 255 characters on one line |
+| `text` | The message as plain text; required |
+| `html` | Optional. Cleaned before it is sent: scripts, stylesheets, forms, frames, event attributes and addresses but `http`, `https`, `mailto` and an image's `cid:` are removed; formatting, tables, links, images and inline styles are kept. `text` and `html` together are at most 512 KB |
+| `reply_to` | Optional: a person, an address in a reply domain the agreement covers, or under `external` any address |
+| `in_reply_to`, `references` | Optional: at most 20 message ids each, `<id@domain>`, so a mail program threads the messages |
+| `attachments` | Optional: at most 20 files, 10 MB together once decoded, each with its `filename`, cut to its last path segment and holding no quote or semicolon, its `content_type` and its `content` in base64. One with `"inline": true` and a `content_id` is an image the HTML shows as `<img src="cid:<content_id>">`. Every recipient's message carries the same files |
+
+An attachment is refused when it is:
+
+- an executable or a script, by its extension (the list Google Workspace refuses: `.exe`, `.bat`,
+  `.js`, `.vbs`, `.msi`, `.ps1`, `.jar`, `.lnk` and the like, final dots and spaces ignored), its
+  content type, or its first bytes (a Windows, Linux or macOS program, or a `#!` script);
+- a message (`message/…`), whose parts EHOS does not check;
+- a ZIP archive with an encrypted entry or an entry named as a program, or a 7z or RAR archive,
+  which EHOS cannot look into.
+
+An inline file needs `html` that shows it. EHOS scans nothing for malware: the company's relay
+does, if it scans. With a workload's credential, the route reads a body past the 8 MB every other
+route reads, up to what these files take in base64.
+
+Every message comes from the installation's sending address (`MAIL_FROM`) under the application's
+name, with a `Message-ID` under that address's domain and the headers `X-EHOS-Application` and
+`X-EHOS-Environment`, which the relay's own log keeps.
+
+The answer is 200 `{"messages": [...]}`, one per recipient in the order given:
+
+```json
+{"to": {"person": "6f1c…"}, "sent": true, "message_id": "<…@office.example.org>", "relay_response": "2.0.0 OK …"}
+```
+
+- `relay_response` is the relay's last answer as it wrote it, which names its queue id in its own
+  words; EHOS parses nothing out of it, and it is null where the relay said nothing.
+- `sent: false` comes with `reason`: the relay did not take the message, did not answer within 30
+  seconds, or the call's two minutes had passed before its turn. The others were still tried.
+  Trying that one again is the application's choice. A call cut off on the way, by a proxy's
+  timeout, may have sent some messages already, so a retry can send them twice.
+- `sent: true` means the relay took the message, not that it was delivered: a bounce goes to
+  `MAIL_FROM`, which EHOS does not read. Keep `message_id` to tie what you learn later to it.
+
+## Refusals
+
+A refusal sends nothing and is `{"error", "message", "reasons"}`, each reason naming the value it is
+about, such as `to[1].address`:
+
+- 403 `forbidden`: a person's credential;
+- 403 `not_agreed`: no mail agreement is in force for the application in this environment, or its
+  active deployment asks for no mail;
+- 403 `beyond_agreement`: a recipient or the reply address the agreement does not allow, a person
+  disabled, or an id that names no one;
+- 422 `invalid`: the message is not one, an attachment included, every reason at once;
+- 429 `too_many_calls` past 60 calls a minute, and `too_many_messages` when a call would pass 1000
+  messages a day, counted per workload on each node of the governance plane, so calls made at once
+  may pass it by what each of them sends;
+- 503 `mail_disabled`: the installation sends no mail.
+
+## What is recorded
+
+Every call, sent or refused, is `mail.send` in the audit record, under the workload: the level, how
+many recipients, people by their ids, addresses by their domain only, how many attachments, their
+types and their size together, and how many the relay took. Never the subject, a body, a reply
+address, an address, or a file's name or content.
+
+## Mail coming in
+
+EHOS receives no mail. How an application reads the answers sent to its reply domains is in D-140's
+"More information".

@@ -602,8 +602,7 @@ defmodule EhosWeb.DeployLive do
   defp none_or(names), do: Enum.join(names, ", ")
 
   # D-140: what the deployment asks of mail, against the deployments in force there, which the
-  # authority digest does not show. A mail agreement bounds what is sent whatever is asked, and
-  # nothing sends an application's mail yet (step 3 of the plan).
+  # authority digest does not show. A mail agreement bounds what is sent whatever is asked.
   defp mail_said(%{mail: nil, mail_in_force: in_force, environment: environment}) do
     "This deployment asks to send no mail: the deployment in force in #{environment.name} asks " <>
       "to #{Mail.asked(struct!(Mail, in_force))}, so the workload stops sending."
@@ -611,8 +610,8 @@ defmodule EhosWeb.DeployLive do
 
   defp mail_said(%{mail: mail, mail_in_force: nil, environment: environment}) do
     "This deployment asks to #{Mail.asked(struct!(Mail, mail))}. Someone who holds " <>
-      "ehos.mail.manage agrees in #{environment.name}, on the Installation page, and EHOS does " <>
-      "not send an application's mail yet."
+      "ehos.mail.manage agrees in #{environment.name}, on the Installation page, and the workload " <>
+      "sends only as far as that agreement allows."
   end
 
   defp mail_said(%{mail: mail, mail_in_force: in_force, environment: environment}) do
@@ -631,8 +630,7 @@ defmodule EhosWeb.DeployLive do
       end
 
     "This deployment asks to #{Mail.asked(struct!(Mail, mail))}: #{said}. What is sent stays " <>
-      "within the mail agreement in #{environment.name}, and EHOS does not send an " <>
-      "application's mail yet."
+      "within the mail agreement in #{environment.name}."
   end
 
   defp level_change(:internal, :external),

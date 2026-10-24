@@ -42,6 +42,7 @@ defmodule Ehos do
       Installation,
       Landscape,
       Mailer,
+      Mail,
       Mail.Agreement,
       Mail.Agreements,
       People.Agreement,

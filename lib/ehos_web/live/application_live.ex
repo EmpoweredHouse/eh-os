@@ -848,7 +848,7 @@ defmodule EhosWeb.ApplicationLive do
     <.section id="mail-sending" title="Mail" explained="mail-sending-why">
       <:description>
         <%= if @request.asks do %>
-          {@application.name} asks to {Mail.asked(struct!(Mail, @request.asks))} in {@environment.name}. It sends only as far as a mail agreement allows, given on the Installation page, and only while its deployment here still asks. EHOS does not send an application's mail yet.
+          {@application.name} asks to {Mail.asked(struct!(Mail, @request.asks))} in {@environment.name}. It sends only as far as a mail agreement allows, given on the Installation page, and only while its deployment here still asks.
         <% else %>
           {@application.name} no longer asks to send mail in {@environment.name}, so it sends none. The mail agreement holds for a later deployment that asks again, until it is withdrawn on the Installation page.
         <% end %>

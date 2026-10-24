@@ -20,13 +20,13 @@ GitHub (`docs/releases.md`).
   EHOS, at `level: internal`, to people in EHOS's directory only, or `external`, to any address as
   well, with the `reply_domains` where it receives the answers (D-140, #969). A deployment's review,
   in the console and in its preview's `mail`, shows what it asks, and the `ehos.yaml` check shows
-  it. Nothing is sent yet: the agreement and the sending come next.
+  it.
 
 - `ehos.mail.manage`, held by the administrator: agreeing, per environment, how far an
   application may send mail through EHOS, to the company's people or to any address, and for which
   of its reply domains (D-140, #972). A deployment that asks for mail carries it to the cluster, its
   workload becomes a principal and is given a client key, and it may take a credential with OAuth's
-  client credentials grant, as one that reads the people does. Nothing is sent yet.
+  client credentials grant, as one that reads the people does.
 
 - The Installation page lists, for someone who holds `ehos.mail.manage`, the applications asking to
   send mail in each environment, to agree as asked or to the company's people only, and to withdraw
@@ -35,6 +35,16 @@ GitHub (`docs/releases.md`).
   shows its request and its agreement, and a deployment's review says what it widens, narrows, adds
   or stops of mail against the deployment in force, in the console and in its preview's
   `mail_in_force`.
+
+- `POST /api/v1/mail`: an application's workload sends mail through EHOS, as far as its mail
+  agreement allows: to people in EHOS's directory by their id, and under `external` to any address;
+  one message to each recipient, from `MAIL_FROM` under the application's name; its own subject, text
+  and cleaned HTML, a reply address and the ids it answers (D-140, #976). The answer gives each
+  recipient's `message_id` and the relay's response. At most 60 calls a minute and 1000 messages a
+  day per workload; every call is recorded without its content. Up to 20 attachments, 10 MB together,
+  inline ones shown in the HTML by `cid:`; executables and scripts, by name, type or first bytes,
+  attached messages, ZIP archives with an encrypted or executable entry, and 7z or RAR archives are
+  refused, and only this route, with a workload's credential, reads a body past 8 MB.
 
 ## [0.19.0] - 2026-10-23
 
