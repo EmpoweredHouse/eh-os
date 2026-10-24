@@ -63,8 +63,8 @@ not recorded, as the page's is not.
 
 ## Mail (D-140)
 
-Each call needs `ehos.mail.manage` at the platform. `ehosctl`'s commands for them are
-[EmpoweredHouse/ehos-tools#454](https://github.com/EmpoweredHouse/ehos-tools/issues/454).
+Each call needs `ehos.mail.manage` at the platform. `ehosctl mail agreements`, `mail agree` and
+`mail withdraw` make them.
 
 | Call | Answer |
 | --- | --- |
