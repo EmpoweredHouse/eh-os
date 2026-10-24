@@ -15,16 +15,22 @@ accepted that day in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967).
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-140 in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967) |
-| 1 · `ehos.yaml/v6` asks for mail | ◐ | [#969](https://github.com/EmpoweredHouse/eh-os/issues/969) |
+| 1 · `ehos.yaml/v6` asks for mail | ☑ | [#969](https://github.com/EmpoweredHouse/eh-os/issues/969); [#971](https://github.com/EmpoweredHouse/eh-os/pull/971) |
 | 2 · Someone agrees, per environment | ☐ | |
 | 3 · `POST /api/mail` sends | ☐ | |
 | 4 · The client, `ehosctl` and the template | ☐ | |
 | 5 · On a server: the company's relay, both levels | ☐ | |
 
-**Current:** the decision is recorded, and nothing of it is built. EHOS sends only its own mail.
+**Current:** step 1 is done: `ehos.yaml/v6` asks for mail in `needs.mail`, `ehos.manifest/v7`
+takes it, and a deployment's review and the `ehos.yaml` check show what it asks. Nothing is agreed or
+sent yet. Its other repositories' parts are open:
+[EmpoweredHouse/eh-os-contract#429](https://github.com/EmpoweredHouse/eh-os-contract/issues/429)
+(the schema and manifest v7) and
+[EmpoweredHouse/ehos-tools#452](https://github.com/EmpoweredHouse/ehos-tools/issues/452)
+(`ehosctl deploy`'s review).
 
-**Next:** step 1, whose issue is open: `ehos.yaml/v6` and `needs.mail`, read, converted and shown on
-a deployment.
+**Next:** step 2: `ehos.mail.manage`, the mail agreement per environment, and `mail` in the cluster
+spec with the workload's client key. Its issue is opened when it starts.
 
 ## Context
 
