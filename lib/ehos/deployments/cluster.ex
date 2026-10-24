@@ -106,6 +106,7 @@ defmodule Ehos.Deployments.Cluster do
     |> put_data(deployment.data, runtime.database, deployment.seed)
     |> put_sign_in(runtime.sign_in)
     |> put_people(runtime.people)
+    |> put_mail(runtime.mail)
     |> put_egress(runtime.egress)
     |> put_secrets(Map.get(deployment, :secrets, []))
   end
@@ -144,6 +145,16 @@ defmodule Ehos.Deployments.Cluster do
   # D-81: the workload asks to read the people; the operator gives it a client key for it.
   defp put_people(spec, nil), do: spec
   defp put_people(spec, :read), do: Map.put(spec, "people", "read")
+
+  # D-140: the mail the workload asks to send; the operator gives it a client key for it, and it
+  # sends only as far as a mail agreement allows (`Ehos.Mail.Agreements.sending/2`).
+  defp put_mail(spec, nil), do: spec
+
+  defp put_mail(spec, %EhosYaml.Mail{level: level, reply_domains: domains}) do
+    mail = %{"level" => Atom.to_string(level)}
+    mail = if domains == [], do: mail, else: Map.put(mail, "replyDomains", Enum.sort(domains))
+    Map.put(spec, "mail", mail)
+  end
 
   defp put_sign_in(spec, nil), do: spec
 

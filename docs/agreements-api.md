@@ -1,14 +1,17 @@
 # The agreements API
 
-Two things EHOS lets an application ask for are given only when someone agrees:
+Three things EHOS lets an application ask for are given only when someone agrees:
 
 - **its pages getting credentials for another application** in an environment, which that other
   application's side agrees to
   ([D-70](adr/0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md));
 - **its workload reading the company's people** in an environment, which a people manager agrees
-  to (D-81).
+  to (D-81);
+- **its workload sending mail through EHOS** in an environment, to the company's people only or to
+  any address, which someone who holds `ehos.mail.manage` agrees to
+  ([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)).
 
-These calls do what the application's environment tab and the people page do, through the same
+These calls do what the application's environment tab, the people page and the Installation page do, through the same
 functions, with the same checks and the same audit record (P-4). `ehosctl` is to be built on them
 ([EmpoweredHouse/ehos-tools#110](https://github.com/EmpoweredHouse/ehos-tools/issues/110)). Added
 by Stage 7's step 14 ([#374](https://github.com/EmpoweredHouse/eh-os/issues/374)).
@@ -57,3 +60,25 @@ no application's or no environment's not removed, an ephemeral environment of an
 409 `not_requested` when no deployment of the application in force there asks. Each is recorded as
 `people.agree` or `people.withdraw`, allowed or refused, as on the people page; a refused listing is
 not recorded, as the page's is not.
+
+## Mail (D-140)
+
+Each call needs `ehos.mail.manage` at the platform. `ehosctl`'s commands for them are
+[EmpoweredHouse/ehos-tools#454](https://github.com/EmpoweredHouse/ehos-tools/issues/454).
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/mail-agreements` | 200 `{"requests": [{"application", "environment", "asks", "agreed", "agreed_at", "by"}]}`: each application asking to send mail in an environment not removed, and each agreement given. `asks` is `{"level", "reply_domains"}`, the widest the deployments in force there ask, or null when none does; `agreed` is the agreement's `{"level", "reply_domains"}`, or null; `agreed_at` is when it was last given or changed |
+| `POST /api/v1/applications/:name/environments/:environment/mail` | Body `{"level": "internal" \| "external", "reply_domains": [...]}`, `reply_domains` empty when left out. 200 `{"application", "environment", "agreed": true, "level", "reply_domains"}`; given again, the agreement is changed to these, and recorded again |
+| `DELETE /api/v1/applications/:name/environments/:environment/mail` | 200 `{…, "agreed": false, "level": null, "reply_domains": []}`; the workload's next message is refused |
+
+What the workload sends is at the lower of the level agreed and the level its active deployment
+asks, with replies only to the domains both name, decided at each call: a later deployment that asks
+more is held to the agreement, and one that asks less sends less.
+
+Refusals: 403 `forbidden`, decided before any name is looked up; 404 `not_found` as for the people;
+409 `not_requested` when no deployment of the application in force there asks, `wider_than_asked`
+for `external` when it asks only `internal`, `domain_not_asked` for a reply domain it does not name;
+422 `invalid` for a level that is none, or reply domains that are not a list of at most 8 names.
+Each is recorded as `mail.agree` or `mail.withdraw`, allowed or refused, with the level and domains
+asked for; a refused listing is not recorded, as the page's is not.

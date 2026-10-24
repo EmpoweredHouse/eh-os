@@ -185,7 +185,7 @@ defmodule Ehos.SignIn.Token do
   @grant_types ["authorization_code", "refresh_token", "client_credentials"]
 
   # D-81: a client uses only the grants its deployment allows: the code and its renewal when it
-  # signs people in, the client credentials grant when it reads the people.
+  # signs people in, the client credentials grant when it reads the people or sends mail (D-140).
   defp grant(client, grant_type, params) when grant_type in @grant_types do
     cond do
       not allowed_grant?(client, grant_type) ->
@@ -207,7 +207,7 @@ defmodule Ehos.SignIn.Token do
       {:error, 400, "unsupported_grant_type",
        "authorization_code, refresh_token or client_credentials"}
 
-  defp allowed_grant?(client, "client_credentials"), do: Client.reads_people?(client)
+  defp allowed_grant?(client, "client_credentials"), do: Client.calls_as_itself?(client)
   defp allowed_grant?(client, grant_type), do: grant_type in client.grant_types
 
   # attesto signs ID tokens only under an https issuer (RFC 8414 §2), as a release has. Refused

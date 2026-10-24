@@ -36,12 +36,14 @@ defmodule EhosWeb.ApplicationLive do
   import EhosWeb.SourceComponents
 
   alias Ehos.Applications
+  alias Ehos.Applications.EhosYaml.Mail
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
   alias Ehos.DeploymentIdentities
   alias Ehos.Deployments
   alias Ehos.Environments.Templates
   alias Ehos.Landscape
+  alias Ehos.Mail.Agreements, as: MailAgreements
   alias Ehos.People.Agreements, as: PeopleAgreements
   alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
@@ -176,6 +178,13 @@ defmodule EhosWeb.ApplicationLive do
         application={@application}
         environment={@environment}
         request={@people}
+      />
+
+      <.mail_sending
+        :if={is_nil(@setting) and is_binary(@tab) and @mail}
+        application={@application}
+        environment={@environment}
+        request={@mail}
       />
 
       <.default_form
@@ -828,6 +837,36 @@ defmodule EhosWeb.ApplicationLive do
     """
   end
 
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
+  attr :request, :map, required: true
+
+  # D-140: the request and its state; someone who holds ehos.mail.manage agrees on the Installation
+  # page, not here.
+  defp mail_sending(assigns) do
+    ~H"""
+    <.section id="mail-sending" title="Mail" explained="mail-sending-why">
+      <:description>
+        <%= if @request.asks do %>
+          {@application.name} asks to {Mail.asked(struct!(Mail, @request.asks))} in {@environment.name}. It sends only as far as a mail agreement allows, given on the Installation page, and only while its deployment here still asks. EHOS does not send an application's mail yet.
+        <% else %>
+          {@application.name} no longer asks to send mail in {@environment.name}, so it sends none. The mail agreement holds for a later deployment that asks again, until it is withdrawn on the Installation page.
+        <% end %>
+      </:description>
+      <p id="mail-sending-state" class="text-sm">
+        <%= if @request.agreement do %>
+          <.badge kind={:accent}>agreed: {@request.agreement.level}</.badge>
+          <span class="text-fg-tertiary">
+            {at(@request.agreement.updated_at)}{if @request.by, do: " by #{@request.by}"}
+          </span>
+        <% else %>
+          <.badge kind={:neutral}>asks, not agreed</.badge>
+        <% end %>
+      </p>
+    </.section>
+    """
+  end
+
   attr :id, :string, required: true
   attr :state, :atom, required: true
 
@@ -874,6 +913,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:deploy?, false)
      |> assign(:sign_in, [])
      |> assign(:people, nil)
+     |> assign(:mail, nil)
      |> assign(:secrets, nil)
      |> assign(:secrets_manage?, false)
      |> assign(:secret_form, empty_secret_form())
@@ -1047,10 +1087,12 @@ defmodule EhosWeb.ApplicationLive do
 
     with {:ok, history} <- Deployments.history(scope, application, environment),
          {:ok, sign_in} <- Agreements.requests(scope, application, environment),
-         {:ok, people} <- PeopleAgreements.status(scope, application, environment) do
+         {:ok, people} <- PeopleAgreements.status(scope, application, environment),
+         {:ok, mail} <- MailAgreements.status(scope, application, environment) do
       socket
       |> assign(:sign_in, sign_in)
       |> assign(:people, people)
+      |> assign(:mail, mail)
       |> assign_secrets(application, environment)
       |> assign(:tab, environment.id)
       |> assign(:environment, environment)

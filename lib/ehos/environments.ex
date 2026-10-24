@@ -440,6 +440,7 @@ defmodule Ehos.Environments do
             role_bindings: RoleBinding,
             sign_in_agreements: Ehos.SignIn.Agreement,
             people_agreements: Ehos.People.Agreement,
+            mail_agreements: Ehos.Mail.Agreement,
             secrets: Secret
           ],
           {count, _} = Repo.delete_all(from r in schema, where: r.environment_id == ^id),

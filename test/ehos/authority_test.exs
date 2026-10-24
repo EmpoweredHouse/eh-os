@@ -37,7 +37,8 @@ defmodule Ehos.AuthorityTest do
       # D-131: opening the console is not running the platform.
       does_not =
         ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read
-           ehos.telemetry.read ehos.platform_telemetry.read ehos.secret.manage ehos.console.use)
+           ehos.telemetry.read ehos.platform_telemetry.read ehos.secret.manage ehos.console.use
+           ehos.mail.manage)
 
       assert Enum.sort(opens ++ does_not) == Enum.sort(Enum.map(Authority.catalogue(), & &1.name))
     end

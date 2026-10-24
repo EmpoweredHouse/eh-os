@@ -70,11 +70,19 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       |> Map.merge(%{"schema" => "ehos.manifest/v3", "ehos_yaml" => "ehos.yaml/v3"})
       |> then(&if(opts[:people], do: put_in(&1, ["needs", "people"], "read"), else: &1))
       |> then(&if(opts[:sign_in], do: Map.put(&1, "sign_in", %{}), else: &1))
+      |> then(&if(opts[:mail], do: mailing(&1, opts[:mail]), else: &1))
       |> Jason.encode!()
 
     image = Keyword.get(opts, :image, @image)
     {:ok, deployment} = Deployments.deploy(admin, environment, image, document)
     deployment
+  end
+
+  # D-140: an ehos.manifest/v7 that asks to send mail.
+  defp mailing(document, mail) do
+    document
+    |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+    |> put_in(["needs", "mail"], mail)
   end
 
   # A key as the operator makes it: its private JWK, and the public half it reports.
@@ -307,6 +315,30 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
 
       workload = Workloads.get(c.ledger.id, c.target.id)
       assert Enum.all?(events("person.read", :refused), &(&1.actor_id == workload.id))
+    end
+
+    # D-140: a workload that only sends mail takes a credential with the same grant, and reads
+    # nobody with it, even with a people agreement still recorded from an earlier deployment.
+    @tag evidence: "D-140"
+    test "is refused to a workload that only sends mail, whatever agreement is left", c do
+      {:ok, _} = agree(c)
+      later = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+
+      mailing =
+        deploy(c.admin, c.target,
+          people: false,
+          mail: %{"level" => "internal"},
+          image: later
+        )
+
+      reconcile(mailing, c.public)
+      token = credential(c)
+
+      assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
+
+      assert c
+             |> api(token, :get, ~p"/api/v1/people/#{c.admin.person.id}")
+             |> json_response(403)
     end
 
     test "reads them at the old paths too, through 0.5, and is refused elsewhere there", c do

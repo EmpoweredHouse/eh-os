@@ -105,6 +105,16 @@ defmodule Ehos.Authority do
       description: "Read EHOS's own logs, at the whole platform",
       stage: 15
     },
+    # D-140: how far an application may send mail through EHOS, per environment. Mail to any
+    # address is a way out for whatever the application holds, so only the administrator holds it.
+    # The plan that builds it runs beside the stages, after Stage 16.
+    %{
+      name: "ehos.mail.manage",
+      description:
+        "Agree, change and withdraw how far an application may send mail through EHOS in an " <>
+          "environment: to the company's people, or to any address",
+      stage: 16
+    },
     # D-131: the console itself, which a person a process brought in through an application never
     # opens. Every other capability implies it.
     %{

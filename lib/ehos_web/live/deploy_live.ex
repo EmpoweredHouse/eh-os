@@ -256,8 +256,8 @@ defmodule EhosWeb.DeployLive do
         <% end %>
       </.notice>
 
-      <.notice :if={@pending.preview.mail} id="deploy-mail">
-        {mail_asked(@pending.preview)}
+      <.notice :if={@pending.preview.mail || @pending.preview.mail_in_force} id="deploy-mail">
+        {mail_said(@pending.preview)}
       </.notice>
 
       <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">
@@ -601,11 +601,48 @@ defmodule EhosWeb.DeployLive do
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")
 
-  # D-140: what the deployment asks of mail. Nothing gives the agreement or sends yet (#969), so
-  # the review says what it asks and no more.
-  defp mail_asked(%{mail: mail, environment: environment}) do
+  # D-140: what the deployment asks of mail, against the deployments in force there, which the
+  # authority digest does not show. A mail agreement bounds what is sent whatever is asked, and
+  # nothing sends an application's mail yet (step 3 of the plan).
+  defp mail_said(%{mail: nil, mail_in_force: in_force, environment: environment}) do
+    "This deployment asks to send no mail: the deployment in force in #{environment.name} asks " <>
+      "to #{Mail.asked(struct!(Mail, in_force))}, so the workload stops sending."
+  end
+
+  defp mail_said(%{mail: mail, mail_in_force: nil, environment: environment}) do
     "This deployment asks to #{Mail.asked(struct!(Mail, mail))}. Someone who holds " <>
-      "ehos.mail.manage will agree per environment, #{environment.name} included, and EHOS does " <>
+      "ehos.mail.manage agrees in #{environment.name}, on the Installation page, and EHOS does " <>
       "not send an application's mail yet."
   end
+
+  defp mail_said(%{mail: mail, mail_in_force: in_force, environment: environment}) do
+    changes =
+      [
+        level_change(in_force.level, mail.level),
+        domains_change("adds replies to", mail.reply_domains -- in_force.reply_domains),
+        domains_change("drops replies to", in_force.reply_domains -- mail.reply_domains)
+      ]
+      |> Enum.reject(&is_nil/1)
+
+    said =
+      case changes do
+        [] -> "as the deployment in force there does"
+        changes -> Enum.join(changes, "; ")
+      end
+
+    "This deployment asks to #{Mail.asked(struct!(Mail, mail))}: #{said}. What is sent stays " <>
+      "within the mail agreement in #{environment.name}, and EHOS does not send an " <>
+      "application's mail yet."
+  end
+
+  defp level_change(:internal, :external),
+    do: "wider than the deployment in force, which writes to people in EHOS's directory only"
+
+  defp level_change(:external, :internal),
+    do: "narrower than the deployment in force, which writes to any address"
+
+  defp level_change(_same, _level), do: nil
+
+  defp domains_change(_verb, []), do: nil
+  defp domains_change(verb, domains), do: "#{verb} #{Enum.join(Enum.sort(domains), ", ")}"
 end

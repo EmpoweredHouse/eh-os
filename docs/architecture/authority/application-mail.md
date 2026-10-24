@@ -48,8 +48,10 @@ Writing to the company's people and writing to anyone are two decisions, each ma
 ## What runs today
 
 EHOS reads the request: `ehos.yaml/v6` asks for mail, and a deployment's review shows the level and
-the reply domains it asks for. Nothing else is built. No mail agreement can be given, and EHOS sends
-only its own mail: sign-in links, address changes and invitations
+the reply domains it asks for, and what it changes against the deployment in force. Such a
+deployment makes the workload principal and gives it its client key. Someone who holds
+`ehos.mail.manage` gives, changes and withdraws a mail agreement on the Installation page or
+through EHOS's API, and the application's environment tab shows it. Nothing sends yet. EHOS sends only its own mail: sign-in links, address changes and invitations
 ([the people directory](people-directory.md)). An application that sends mail today does so through
 a provider's HTTPS API named in its `ehos.yaml`, which EHOS neither sees nor decides. EHOS receives
 no mail; how an application reads the answers to its mail until it does is in the record.
