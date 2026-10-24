@@ -228,6 +228,16 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     Settings made by hand with Helm are not kept or dropped without a word: `--smtp-host` and
     `--mail-from` replace them.
   - They are the chart's `governance.mail.from` and `governance.mail.smtp`.
+  - **Applications' mail** (EHOS 0.20.0 and later,
+    [D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md))
+    leaves through the same server and from the same `--mail-from`, under the application's name,
+    with the headers `X-EHOS-Application` and `X-EHOS-Environment`, which the relay's own log keeps.
+    It needs nothing more of the relay than EHOS's own mail does, with one exception: an application
+    agreed `external` writes to addresses outside the company, so a relay that admits only the
+    company's own recipients refuses those. A Google Workspace relay that admits the server by its
+    address sends to both. Nothing is sent until someone who holds `ehos.mail.manage` agrees, per
+    application and environment, on the Installation page or with `ehosctl mail agree`
+    ([the agreements API](agreements-api.md#mail-d-140)).
   - EHOS reaches the server directly, on its port, which its network rule opens to every public
     address, since a relay such as Google's publishes none of its own; the chart's
     `governance.egress.smtp.cidrs` narrows it to the server's addresses where they are known, and

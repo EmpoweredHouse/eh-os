@@ -2,7 +2,7 @@
 
 <!-- generated: concept application-mail -->
 
-**Maturity:** [Building](../../plans/mail-from-applications.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/977) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)
 
@@ -52,7 +52,11 @@ the reply domains it asks for, and what it changes against the deployment in for
 deployment makes the workload principal and gives it its client key. Someone who holds
 `ehos.mail.manage` gives, changes and withdraws a mail agreement on the Installation page or
 through EHOS's API, and the application's environment tab shows it. The workload sends through
-`POST /api/v1/mail`, attachments included ([the mail API](../../mail-api.md)). EHOS sends its own
+`POST /api/v1/mail`, attachments included ([the mail API](../../mail-api.md)), from EHOS 0.20.0.
+On a server sending through a company's relay, an application agreed `internal` mailed a person
+with an attachment and was refused an address; agreed `external`, it mailed the address; and after
+the agreement was withdrawn, its next message was refused, each call in the audit record
+([#982](https://github.com/EmpoweredHouse/eh-os/issues/982)). EHOS sends its own
 mail, sign-in links, address changes and invitations ([the people directory](people-directory.md)),
 and an application's under its mail agreement. An application may still send through a provider of
 its own, over a host its `ehos.yaml` names under `needs.egress`: EHOS reviews that host as any
