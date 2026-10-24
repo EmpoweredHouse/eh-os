@@ -60,7 +60,8 @@ route reads, up to what these files take in base64.
 
 Every message comes from the installation's sending address (`MAIL_FROM`) under the application's
 name, with a `Message-ID` under that address's domain and the headers `X-EHOS-Application` and
-`X-EHOS-Environment`, which the received message carries and a relay may keep in its log.
+`X-EHOS-Environment`, which EHOS adds before the relay takes the message; whether the relay keeps
+them in its own log is the relay's.
 
 The answer is 200 `{"messages": [...]}`, one per recipient in the order given:
 
