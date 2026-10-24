@@ -76,9 +76,9 @@ defmodule Ehos.Mail do
   # alone, and a domain of DNS labels ending in letters. Mail programs take more; a workload sends
   # no more.
   @address ~r/\A[A-Za-z0-9!#$%&'*+\/=?^_`{|}~.-]{1,64}@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/i
-  # A message id as RFC 5322 writes it, without the obsolete forms: printable ASCII but `<`, `>`
-  # and `@` on each side of its `@`.
-  @message_id ~r/\A<[\x21-\x3b\x3d\x3f\x41-\x7e]{1,200}@[\x21-\x3b\x3d\x3f\x41-\x7e]{1,200}>\z/
+  # A message id as RFC 5322 writes it, without the obsolete forms: dot-atom text on each side of
+  # its `@`.
+  @message_id ~r/\A<[A-Za-z0-9!#$%&'*+\/=?^_`{|}~.-]{1,200}@[A-Za-z0-9!#$%&'*+\/=?^_`{|}~.-]{1,200}>\z/
   # A header line is at most 998 characters (RFC 5322 §2.1.1); `References: ` and its ids fit in one.
   @max_ids_length 980
   # How long the relay has for each message, and for all of a call's: past either, the message is
@@ -422,7 +422,7 @@ defmodule Ehos.Mail do
           String.starts_with?(data, ["7z\xBC\xAF\x27\x1C", "Rar!\x1A\x07"]) ->
         "is a 7z or RAR archive, which EHOS cannot look into"
 
-      String.starts_with?(data, "PK\x03\x04") ->
+      zip?(name, type, data) ->
         zip_refusal(data)
 
       true ->
@@ -440,10 +440,24 @@ defmodule Ehos.Mail do
 
   defp executable?(name), do: extension(name) in @executables
 
+  # A file is read as a ZIP when it starts as one, is named or typed as one, or ends with a ZIP's
+  # central directory, which is how extractors find an archive with bytes in front of it.
+  defp zip?(name, type, data) do
+    String.starts_with?(data, "PK\x03\x04") or extension(name) == "zip" or
+      type in ~w(application/zip application/x-zip-compressed) or
+      :binary.match(data, "PK\x05\x06", scope: tail(data, 65_557)) != :nomatch
+  end
+
+  defp tail(data, bytes) do
+    from = max(byte_size(data) - bytes, 0)
+    {from, byte_size(data) - from}
+  end
+
   # Each local file header of a ZIP (APPNOTE 4.3.7): its signature, the version, the flags, whose
   # first bit says the entry is encrypted (4.4.4), and its name, at offset 30, of the length at 26.
-  # Found one after the other, so a header inside a compressed entry may be read as one too, which
-  # refuses a file rather than sending one.
+  # Found one after the other, from past the last one's name, so a crafted file of headers costs
+  # one look at each; a header inside a compressed entry may be read as one too, which refuses a
+  # file rather than sending one. Only a name's last bytes are read, where its extension is.
   defp zip_refusal(data), do: zip_refusal(data, 0)
 
   defp zip_refusal(data, from) when from < byte_size(data) do
@@ -456,8 +470,8 @@ defmodule Ehos.Mail do
           :program ->
             "is an archive holding an executable or a script, which EHOS does not send"
 
-          :fine ->
-            zip_refusal(data, at + 4)
+          {:fine, next} ->
+            zip_refusal(data, next)
         end
 
       :nomatch ->
@@ -470,15 +484,18 @@ defmodule Ehos.Mail do
   defp zip_entry(data, at) do
     case data do
       <<_::binary-size(^at), "PK", 3, 4, _version::16, flags::little-16, _::binary-size(18),
-        name_length::little-16, _extra::little-16, name::binary-size(name_length), _::binary>> ->
+        name_length::little-16, extra_length::little-16, name::binary-size(name_length),
+        _::binary>> ->
+        last = binary_part(name, max(name_length - 32, 0), min(name_length, 32))
+
         cond do
           Bitwise.band(flags, 1) == 1 -> :encrypted
-          executable?(name) -> :program
-          true -> :fine
+          executable?(last) -> :program
+          true -> {:fine, at + 30 + name_length + extra_length}
         end
 
       _short ->
-        :fine
+        {:fine, at + 4}
     end
   end
 
@@ -661,7 +678,7 @@ defmodule Ehos.Mail do
             rescue
               exception -> {:error, {:raised, exception.__struct__}}
             catch
-              :exit, _reason -> {:error, :exited}
+              kind, _reason -> {:error, kind}
             end
           end)
 

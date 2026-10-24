@@ -88,8 +88,9 @@ about, such as `to[1].address`:
 - 403 `beyond_agreement`: a recipient or the reply address the agreement does not allow, a person
   disabled, or an id that names no one;
 - 422 `invalid`: the message is not one, an attachment included, every reason at once;
-- 429 `too_many_calls` past 60 calls a minute, and `too_many_messages` past 1000 messages a day,
-  counted per workload on each node of the governance plane;
+- 429 `too_many_calls` past 60 calls a minute, and `too_many_messages` when a call would pass 1000
+  messages a day, counted per workload on each node of the governance plane, so calls made at once
+  may pass it by what each of them sends;
 - 503 `mail_disabled`: the installation sends no mail.
 
 ## What is recorded

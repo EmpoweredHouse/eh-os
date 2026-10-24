@@ -52,6 +52,9 @@ defmodule EhosWeb.DiscoveryControllerTest do
     assert Enum.sort(routes) == Enum.sort(v1)
   end
 
+  # Routes added after 0.5, which never had an old path to keep.
+  @v1_only [{:post, "/api/v1/mail"}]
+
   test "every route of /api/v1 still answers at its old path, through 0.5" do
     old =
       for route <- Phoenix.Router.routes(EhosWeb.Router),
@@ -62,9 +65,11 @@ defmodule EhosWeb.DiscoveryControllerTest do
     v1 =
       for route <- Phoenix.Router.routes(EhosWeb.Router),
           String.starts_with?(route.path, "/api/v1/"),
+          {route.verb, route.path} not in @v1_only,
           do: {route.verb, route.path}
 
     assert Enum.sort(old) == Enum.sort(v1)
+    refute Enum.any?(old, &(&1 in @v1_only))
   end
 
   test "an old path answers as its /api/v1 route does, and says it is deprecated", %{conn: conn} do

@@ -147,6 +147,8 @@ defmodule Ehos.Mail.Scrubber do
   ])
 
   allow_tags_with_style_attributes([
+    "br",
+    "hr",
     "a",
     "img",
     "b",

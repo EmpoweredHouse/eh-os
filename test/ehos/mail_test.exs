@@ -276,7 +276,7 @@ defmodule Ehos.MailTest do
     <form action="https://evil.example.org"><input name="password"></form>
     <iframe src="https://evil.example.org"></iframe>
     <table cellpadding="4"><tr><td bgcolor="#ffffff">cell</td></tr></table>
-    <img src="cid:logo"><img src="data:image/png;base64,AAAA">
+    <img src="cid:logo"><img src="data:image/png;base64,AAAA"><hr style="border-top:1px solid #cccccc">
     """
 
     assert {:ok, _} =
@@ -306,7 +306,8 @@ defmodule Ehos.MailTest do
             ~s(href="https://a.example.org/x"),
             ~s(bgcolor="#ffffff"),
             ~s(cellpadding="4"),
-            ~s(src="cid:logo")
+            ~s(src="cid:logo"),
+            ~s(<hr style="border-top: 1px solid #cccccc")
           ] do
         assert html =~ kept, kept
       end
@@ -422,6 +423,12 @@ defmodule Ehos.MailTest do
             {file("tool.bin", "application/octet-stream", "\x7fELF\x02"), "a program"},
             {file("box.bin", "application/octet-stream", "7z\xBC\xAF\x27\x1C\x00"), "7z or RAR"},
             {file("fwd.eml", "message/rfc822", "Subject: x"), "a message"},
+            # Bytes in front of a ZIP: extractors find it by its central directory at the end.
+            {file(
+               "box.bin",
+               "application/octet-stream",
+               "x" <> zip(1) <> "PK\x05\x06" <> :binary.copy(<<0>>, 18)
+             ), "encrypted"},
             {file("x.png", "image/png", "x", %{"inline" => true, "content_id" => "x"}),
              "needs html"},
             {file("x.png", "image/png", "x", %{"inline" => true}), "content_id"},
@@ -437,7 +444,7 @@ defmodule Ehos.MailTest do
       end
 
       # A ZIP with no encrypted entry and no program in it goes, and so does a PDF that happens to
-      # hold a ZIP's signature: only a file that is a ZIP is read as one.
+      # hold a ZIP's local header: only a file that is a ZIP is read as one.
       assert {:ok, _} =
                Mail.send_mail(
                  c.scope,
@@ -451,6 +458,25 @@ defmodule Ehos.MailTest do
 
       assert_email_sent()
       assert_no_email_sent()
+    end
+
+    test "a ZIP of crafted headers is read once over, not once a header", c do
+      agree(c, :internal)
+      unit = <<"PK", 3, 4>> <> :binary.copy(<<0>>, 22) <> <<255, 255>>
+      data = :binary.copy(unit, div(10 * 1024 * 1024, byte_size(unit)) - 1)
+
+      {microseconds, result} =
+        :timer.tc(fn ->
+          Mail.send_mail(
+            c.scope,
+            message([%{"person" => c.reader.id}], %{
+              "attachments" => [file("box.zip", "application/zip", data)]
+            })
+          )
+        end)
+
+      assert {:ok, _} = result
+      assert microseconds < 2_000_000
     end
 
     test "are at most 10 MB together, or what the installation sets", c do
@@ -497,6 +523,8 @@ defmodule Ehos.MailTest do
     use Swoosh.Adapter
 
     @impl true
+    def deliver(%{to: [{_, "thrown@example.org"}]}, _config), do: throw(:relay)
+
     def deliver(%{to: [{_, "refused@example.org"}]}, _config),
       do: {:error, {:permanent_failure, "550 <refused@example.org>"}}
 
@@ -511,22 +539,24 @@ defmodule Ehos.MailTest do
 
     log =
       ExUnit.CaptureLog.capture_log(fn ->
-        assert {:ok, [taken, refused]} =
+        assert {:ok, [taken, refused, thrown]} =
                  Mail.send_mail(
                    c.scope,
                    message([
                      %{"address" => "taken@example.org"},
-                     %{"address" => "refused@example.org"}
+                     %{"address" => "refused@example.org"},
+                     %{"address" => "thrown@example.org"}
                    ])
                  )
 
         assert %{sent: true, relay_response: "250 2.0.0 OK queued as ABC123"} = taken
         assert %{sent: false, reason: "the relay did not take it"} = refused
+        assert %{sent: false} = thrown
       end)
 
     assert log =~ "permanent_failure"
     refute log =~ "refused@example.org"
-    assert [%{details: %{"sent" => 1, "recipients" => 2}}] = events(:allowed)
+    assert [%{details: %{"sent" => 1, "recipients" => 3}}] = events(:allowed)
   end
 
   test "a call past the day's limit is refused without using up what is left", c do
