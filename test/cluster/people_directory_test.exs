@@ -254,7 +254,9 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
           {verb, String.replace_prefix(path, "/api/v1/", "/api/")} not in [
             {:get, "/api/people"},
             {:get, "/api/people/:id"},
-            {:get, "/api/v1"}
+            {:get, "/api/v1"},
+            # D-140: sending mail admits a workload too, decided by its mail agreement.
+            {:post, "/api/mail"}
           ],
           do: {verb, String.replace(path, ":id", id)}
 
