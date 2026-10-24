@@ -43,7 +43,7 @@ Content-Type: application/json
 | `html` | Optional. Cleaned before it is sent: scripts, stylesheets, forms, frames, event attributes and addresses but `http`, `https`, `mailto` and an image's `cid:` are removed; formatting, tables, links, images and inline styles are kept. `text` and `html` together are at most 512 KB |
 | `reply_to` | Optional: a person, an address in a reply domain the agreement covers, or under `external` any address |
 | `in_reply_to`, `references` | Optional: at most 20 message ids each, `<id@domain>`, so a mail program threads the messages |
-| `attachments` | Optional: at most 20 files, 10 MB together once decoded, each with its `filename`, cut to its last path segment, its `content_type` and its `content` in base64. One with `"inline": true` and a `content_id` is an image the HTML shows as `<img src="cid:<content_id>">`. Every recipient's message carries the same files |
+| `attachments` | Optional: at most 20 files, 10 MB together once decoded, each with its `filename`, cut to its last path segment and holding no quote or semicolon, its `content_type` and its `content` in base64. One with `"inline": true` and a `content_id` is an image the HTML shows as `<img src="cid:<content_id>">`. Every recipient's message carries the same files |
 
 An attachment is refused when it is:
 

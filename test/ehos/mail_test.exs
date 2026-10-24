@@ -423,6 +423,8 @@ defmodule Ehos.MailTest do
             {file("tool.bin", "application/octet-stream", "\x7fELF\x02"), "a program"},
             {file("box.bin", "application/octet-stream", "7z\xBC\xAF\x27\x1C\x00"), "7z or RAR"},
             {file("fwd.eml", "message/rfc822", "Subject: x"), "a message"},
+            # A semicolon would end the name's MIME parameter and start another.
+            {file("a;filename=run.exe;x=.pdf", "application/pdf", "x"), "no quote or semicolon"},
             # Bytes in front of a ZIP: extractors find it by its central directory at the end.
             {file(
                "box.bin",

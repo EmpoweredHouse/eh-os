@@ -374,10 +374,13 @@ defmodule Ehos.Mail do
     |> Enum.filter(&is_binary/1)
   end
 
-  # A name goes into a MIME header: one line, no quote.
+  # A name goes into a MIME header, as a parameter the SMTP adapter quotes without escaping: one
+  # line, and no quote or semicolon, which would end it and start another, such as a second
+  # filename a mail program shows instead.
   defp name_reason(path, name) do
-    if name == "" or String.length(name) > 255 or String.match?(name, ~r/[\x00-\x1f\x7f"]/),
-      do: "#{path}.filename: must be a file's name of at most 255 characters, with no quote"
+    if name == "" or String.length(name) > 255 or String.match?(name, ~r/[\x00-\x1f\x7f";]/),
+      do:
+        "#{path}.filename: must be a file's name of at most 255 characters, with no quote or semicolon"
   end
 
   defp type_reason(path, type) do
