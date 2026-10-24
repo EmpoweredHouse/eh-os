@@ -177,7 +177,7 @@ defmodule EhosWeb.AgreementController do
           application: name,
           environment: environment_name,
           agreed: action == "agree",
-          level: action == "agree" && agreement.level,
+          level: if(action == "agree", do: agreement.level),
           reply_domains: if(action == "agree", do: agreement.reply_domains, else: [])
         })
 

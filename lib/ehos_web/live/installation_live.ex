@@ -314,8 +314,11 @@ defmodule EhosWeb.InstallationLive do
       ) do
     scope = socket.assigns.current_scope
 
+    {:ok, requests} =
+      with {:error, :forbidden} <- MailAgreements.requests(scope), do: {:ok, []}
+
     domains =
-      Enum.find_value(socket.assigns.mail_requests || [], [], fn request ->
+      Enum.find_value(requests, [], fn request ->
         (request.application.id == application and request.environment.id == environment and
            request.asks) && request.asks.reply_domains
       end)

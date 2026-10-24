@@ -85,6 +85,15 @@ defmodule EhosWeb.MailAgreementLiveTest do
       view |> element("#mail-withdraw-#{key(c)}") |> render_click()
       assert agreement(c) == nil
       assert render(view) =~ "the next message is refused"
+
+      # A crafted level beyond what is asked is refused by the decision, as the API's is.
+      render_hook(view, "mail_agree", %{
+        "application" => c.ledger.id,
+        "environment" => c.target.id,
+        "level" => "everyone"
+      })
+
+      assert agreement(c) == nil
     end
 
     test "is not shown to someone without ehos.mail.manage, and a crafted event is refused", c do
@@ -168,7 +177,7 @@ defmodule EhosWeb.MailAgreementLiveTest do
 
       assert by == c.administrator.email
 
-      assert %{"agreed" => false} =
+      assert %{"agreed" => false, "level" => nil, "reply_domains" => []} =
                build_conn() |> call(c.administrator, :delete, path) |> json_response(200)
     end
 

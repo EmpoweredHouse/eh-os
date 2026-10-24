@@ -70,7 +70,7 @@ Each call needs `ehos.mail.manage` at the platform. `ehosctl`'s commands for the
 | --- | --- |
 | `GET /api/v1/mail-agreements` | 200 `{"requests": [{"application", "environment", "asks", "agreed", "agreed_at", "by"}]}`: each application asking to send mail in an environment not removed, and each agreement given. `asks` is `{"level", "reply_domains"}`, the widest the deployments in force there ask, or null when none does; `agreed` is the agreement's `{"level", "reply_domains"}`, or null; `agreed_at` is when it was last given or changed |
 | `POST /api/v1/applications/:name/environments/:environment/mail` | Body `{"level": "internal" \| "external", "reply_domains": [...]}`, `reply_domains` empty when left out. 200 `{"application", "environment", "agreed": true, "level", "reply_domains"}`; given again, the agreement is changed to these, and recorded again |
-| `DELETE /api/v1/applications/:name/environments/:environment/mail` | 200 `{…, "agreed": false}`; the workload's next message is refused |
+| `DELETE /api/v1/applications/:name/environments/:environment/mail` | 200 `{…, "agreed": false, "level": null, "reply_domains": []}`; the workload's next message is refused |
 
 What the workload sends is at the lower of the level agreed and the level its active deployment
 asks, with replies only to the domains both name, decided at each call: a later deployment that asks

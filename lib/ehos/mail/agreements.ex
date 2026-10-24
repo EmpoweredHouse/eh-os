@@ -196,9 +196,10 @@ defmodule Ehos.Mail.Agreements do
     level = level(Map.get(agreed, :level))
     domains = domains(Map.get(agreed, :reply_domains, []))
 
+    # Recorded allowed or refused, so each domain is cut as any text a caller gives is (D-46).
     details = %{
       "level" => level && Atom.to_string(level),
-      "reply_domains" => domains || []
+      "reply_domains" => Enum.map(domains || [], &Audit.given/1)
     }
 
     decide(scope, "mail.agree", application_id, environment_id, details, fn application,
@@ -312,7 +313,8 @@ defmodule Ehos.Mail.Agreements do
   @doc """
   What the deployments of `application` in force in `environment` ask of mail, the widest of
   them, or nil when none asks: what a deployment's review compares its own request with, and what
-  an agreement may cover.
+  an agreement may cover. It checks no authority: its caller has, as `Ehos.Deployments.preview/3`
+  has checked `ehos.application.deploy`.
   """
   @spec asked(Application.t(), Environment.t()) :: reach() | nil
   def asked(%Application{} = application, %Environment{} = environment) do
@@ -383,18 +385,15 @@ defmodule Ehos.Mail.Agreements do
         on: d.application_id == g.application_id and d.environment_id == g.environment_id,
         where:
           g.application_id == ^application_id and g.environment_id == ^environment_id and
-            is_nil(e.removed_at) and d.state == :active and
-            fragment("jsonb_typeof(?->'mail') = 'object'", d.spec),
+            is_nil(e.removed_at) and d.state == :active,
         select: {g, d.spec},
-        # One deployment is active there; the newest decides should two ever be.
+        # One deployment is active there; the newest decides should two ever be, whether or not
+        # it asks, so an older one's request never outlives it.
         order_by: [desc: d.inserted_at, desc: d.id],
         limit: 1
     )
     |> case do
-      nil ->
-        :none
-
-      {agreement, spec} ->
+      {agreement, %{"mail" => %{}} = spec} ->
         asks = reach(spec)
 
         {:ok,
@@ -402,6 +401,9 @@ defmodule Ehos.Mail.Agreements do
            level: narrowest(asks.level, agreement.level),
            reply_domains: Enum.filter(agreement.reply_domains, &(&1 in asks.reply_domains))
          }}
+
+      _none_or_not_asked ->
+        :none
     end
   end
 

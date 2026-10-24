@@ -258,6 +258,25 @@ defmodule Ehos.Mail.AgreementsTest do
       assert {:ok, [%{asks: nil, agreement: %Agreement{}}]} = Agreements.requests(c.admin)
     end
 
+    test "is decided by the newest active deployment, even one that asks for no mail", c do
+      older = deploy(c, @external)
+      activate(older)
+      {:ok, _} = agree(c, :external)
+
+      # Two active at once, which activation never leaves: the newer, asking nothing, decides.
+      newer = deploy(c, nil, @later)
+
+      Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id == ^newer.id),
+        set: [state: :active]
+      )
+
+      Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id == ^older.id),
+        set: [state: :active]
+      )
+
+      assert Agreements.sending(ledger().id, c.target.id) == :none
+    end
+
     test "a domain the deployment adds is not in force until someone agrees to it", c do
       c |> deploy(@internal) |> activate()
       {:ok, _} = agree(c, :internal, ~w(reply.office.example.org))

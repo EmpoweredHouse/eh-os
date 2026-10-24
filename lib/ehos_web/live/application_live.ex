@@ -36,13 +36,13 @@ defmodule EhosWeb.ApplicationLive do
   import EhosWeb.SourceComponents
 
   alias Ehos.Applications
+  alias Ehos.Applications.EhosYaml.Mail
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
   alias Ehos.DeploymentIdentities
   alias Ehos.Deployments
   alias Ehos.Environments.Templates
   alias Ehos.Landscape
-  alias Ehos.Applications.EhosYaml.Mail
   alias Ehos.Mail.Agreements, as: MailAgreements
   alias Ehos.People.Agreements, as: PeopleAgreements
   alias Ehos.Secrets
