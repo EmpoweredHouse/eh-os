@@ -44,6 +44,10 @@ Writing to the company's people and writing to anyone are two decisions, each ma
   company's relay if it scans.
 - **A message that looks like EHOS's own** can be written by an application, since both leave from
   the same address. Only the display name and the headers tell them apart.
+- **A relay that admits the server by its address** admits an application's own connection too:
+  one that names the relay's host under `needs.egress` sends through it as anyone in the company's
+  domain, around the mail agreement, the limit and the audit record. Only the review of the host
+  stands in the way ([#984](https://github.com/EmpoweredHouse/eh-os/issues/984)).
 
 ## What runs today
 
@@ -52,7 +56,7 @@ the reply domains it asks for, and what it changes against the deployment in for
 deployment makes the workload principal and gives it its client key. Someone who holds
 `ehos.mail.manage` gives, changes and withdraws a mail agreement on the Installation page or
 through EHOS's API, and the application's environment tab shows it. The workload sends through
-`POST /api/v1/mail`, attachments included ([the mail API](../../mail-api.md)), from EHOS 0.20.0.
+`POST /api/v1/mail`, attachments included ([the mail API](../../mail-api.md)).
 On a server sending through a company's relay, an application agreed `internal` mailed a person
 with an attachment and was refused an address; agreed `external`, it mailed the address; and after
 the agreement was withdrawn, its next message was refused, each call in the audit record
@@ -65,7 +69,7 @@ application reads the answers to its mail until it does is in the record.
 
 ## Where the detail is
 
-The record, [the plan that builds it](../../plans/mail-from-applications.md),
+The record, [the plan that built it](../../plans/mail-from-applications.md),
 [the people API](../../people-api.md) whose credential it reuses, and
 [how EHOS sends its own mail](../../adr/0036-mail-over-verified-smtp.md).
 

@@ -231,13 +231,19 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   - **Applications' mail** (EHOS 0.20.0 and later,
     [D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md))
     leaves through the same server and from the same `--mail-from`, under the application's name,
-    with the headers `X-EHOS-Application` and `X-EHOS-Environment`, which the relay's own log keeps.
-    It needs nothing more of the relay than EHOS's own mail does, with one exception: an application
-    agreed `external` writes to addresses outside the company, so a relay that admits only the
-    company's own recipients refuses those. A Google Workspace relay that admits the server by its
-    address sends to both. Nothing is sent until someone who holds `ehos.mail.manage` agrees, per
-    application and environment, on the Installation page or with `ehosctl mail agree`
-    ([the agreements API](agreements-api.md#mail-d-140)).
+    with the headers `X-EHOS-Application` and `X-EHOS-Environment` in the message. Nothing is sent
+    until someone who holds `ehos.mail.manage` at the platform agrees, per application and
+    environment, on the Installation page or with `ehosctl mail agree` (`ehosctl` 0.27 and later,
+    [the agreements API](agreements-api.md#mail-d-140)). Where a relay admits only the company's own
+    recipients, it refuses what an application agreed `external` writes to anyone else; a Google
+    Workspace relay that admits the server by its address sends to both. An application agreed
+    `external` can send what it holds to anyone under the company's address
+    ([what that does not protect against](architecture/authority/application-mail.md#what-it-does-not-protect-against)).
+  - **A relay that admits the server by its address** admits whatever leaves from it, an
+    application's own connection included: an application that names the relay's host under
+    `needs.egress` sends through it as anyone in the company's domain, around its mail agreement
+    (#984). Where applications other than the company's own run, give EHOS a relay user and
+    password instead, and never agree a `needs.egress` host that is the relay's.
   - EHOS reaches the server directly, on its port, which its network rule opens to every public
     address, since a relay such as Google's publishes none of its own; the chart's
     `governance.egress.smtp.cidrs` narrows it to the server's addresses where they are known, and
