@@ -133,20 +133,30 @@ defmodule EhosWeb.TemplatesLive do
               label="Seed profile (empty: none)"
               autocomplete="off"
             />
-            <.input
-              field={@general_form[:default]}
-              id="template-default-input"
-              type="checkbox"
-              label="The installation's default"
-            />
-            <.button variant="primary" id="template-general-button">Save</.button>
+            <.button variant="primary" id="template-general-button">Save the seed profile</.button>
           </.form>
           <.list :if={not @manage?}>
             <:item title="Seed profile">
               <span id="template-seed-profile-text">{@template.seed_profile || "None"}</span>
             </:item>
-            <:item title="Default">{if @template.default, do: "Yes", else: "No"}</:item>
           </.list>
+          <%!-- The default moves only to a template, never away from all of them: one taken back
+               from another by a form loaded before it moved, or none left, is nobody's choice. --%>
+          <div id="template-default-state" class="flex items-center gap-4 text-sm">
+            <span :if={@template.default}>
+              It is the installation's default. Another template becomes the default in its place.
+            </span>
+            <span :if={not @template.default}>It is not the installation's default.</span>
+            <.button
+              :if={@manage? and not @template.default}
+              id="template-make-default"
+              class="btn btn-secondary btn-sm"
+              phx-click="make_default"
+              phx-value-template={@template.name}
+            >
+              Make it the default
+            </.button>
+          </div>
         </.section>
 
         <.section id="template-resource-bindings" title="Resources">
@@ -587,7 +597,7 @@ defmodule EhosWeb.TemplatesLive do
 
   def handle_event("general", %{"general" => %{} = params}, socket) do
     with_template(socket, "environment_template.update", params, fn template ->
-      changes = Map.take(params, ["seed_profile", "default"])
+      changes = Map.take(params, ["seed_profile"])
 
       Templates.update(socket.assigns.current_scope, template, changes)
       |> said(socket, &"#{&1.name} is saved.")
@@ -778,9 +788,7 @@ defmodule EhosWeb.TemplatesLive do
         |> assign(:secrets, Secrets.on_template(socket.assigns.current_scope, template))
         |> assign(
           :general_form,
-          to_form(%{"seed_profile" => template.seed_profile, "default" => template.default},
-            as: :general
-          )
+          to_form(%{"seed_profile" => template.seed_profile}, as: :general)
         )
     end
   end

@@ -107,35 +107,55 @@ defmodule EhosWeb.TemplatesLiveTest do
     assert Templates.list_templates() == []
   end
 
-  test "changes the seed profile and the default on the template's page, and says a profile that is not a word",
+  test "changes the seed profile and makes the template the default on its page, and says a profile that is not a word",
        %{conn: conn, operator: operator} do
     {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
     {:ok, page, _html} = live(conn, ~p"/templates/standard")
 
     page
-    |> form("#template-general-form", general: %{seed_profile: "demo_small", default: "true"})
+    |> form("#template-general-form", general: %{seed_profile: "demo_small"})
     |> render_submit()
 
     assert has_element?(page, "#flash-info", "standard is saved.")
-    assert has_element?(page, "#template-default")
-
-    assert %{seed_profile: "demo_small", default: true} =
-             Templates.get_template_by_name("standard")
+    assert %{seed_profile: "demo_small"} = Templates.get_template_by_name("standard")
 
     page
-    |> form("#template-general-form", general: %{seed_profile: "Not A Word", default: "false"})
+    |> form("#template-general-form", general: %{seed_profile: "Not A Word"})
     |> render_submit()
 
     assert has_element?(page, "#flash-error", "Its seed profile: must be lowercase letters")
     assert %{seed_profile: "demo_small"} = Templates.get_template_by_name("standard")
 
-    # Emptied, it has none, and it is no longer the default.
+    # Emptied, it has none.
+    page |> form("#template-general-form", general: %{seed_profile: ""}) |> render_submit()
+    assert %{seed_profile: nil} = Templates.get_template_by_name("standard")
+
+    refute has_element?(page, "#template-default")
+    page |> element("#template-make-default") |> render_click()
+    assert has_element?(page, "#template-default")
+    refute has_element?(page, "#template-make-default")
+    assert %{default: true} = Templates.get_template_by_name("standard")
+  end
+
+  test "saving the seed profile leaves the default where it is, though it moved after the page opened",
+       %{conn: conn, operator: operator} do
+    {:ok, _standard} = Templates.create(operator, %{"name" => "standard", "default" => true})
+    {:ok, other} = Templates.create(operator, %{"name" => "other"})
+    {:ok, page, _html} = live(conn, ~p"/templates/standard")
+
+    {:ok, _other} = Templates.update(operator, other, %{"default" => true})
+
     page
-    |> form("#template-general-form", general: %{seed_profile: "", default: "false"})
+    |> form("#template-general-form", general: %{seed_profile: "demo"})
     |> render_submit()
 
-    assert %{seed_profile: nil, default: false} = Templates.get_template_by_name("standard")
-    refute has_element?(page, "#template-default")
+    # A crafted form's default is not the form's, and is left out too.
+    render_hook(page, "general", %{
+      "general" => %{"template" => "standard", "seed_profile" => "demo", "default" => "true"}
+    })
+
+    assert %{default: false, seed_profile: "demo"} = Templates.get_template_by_name("standard")
+    assert %{default: true} = Templates.get_template_by_name("other")
   end
 
   test "a resource refused while the template is created leaves it made, and its page says why",
