@@ -70,8 +70,9 @@ answers from a shared pool.
   ([D-138](0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)
   warns rather than refuses for the same reason). The change is ehos-tools'.
 - **A deployment's review**, in the console and in the preview's answer, marks each `needs.egress`
-  entry whose name is the installation's SMTP host, or resolves at the deployment's check to one of
-  that host's addresses. It says this is the installation's mail server, and that an application
+  entry whose name is the installation's SMTP host, whose aliases lead to it, or that resolves,
+  when the review is made, to one of that host's addresses. A promotion's review, the way to
+  production, marks a host it adds the same way. It says this is the installation's mail server, and that an application
   reaching it can send as anyone in the company's domain, around its mail agreement. What the
   deployment is refused does not change.
 - **`docs/INSTALLING.md`** recommends a relay user wherever applications other than the company's
@@ -91,6 +92,10 @@ answers from a shared pool.
   to the relay later. Mitigation: it is a mark, never a guarantee; a relay that requires a user is the closure.
 - Bad, because on Google Workspace a relay user is a licensed account, which the company chose to
   avoid on 19 October 2026 for installations that run only its own applications.
+- Neutral: the governance plane now resolves names an application's author chooses, through the
+  cluster's DNS, when a review is made: at most the relay and the 32 hosts a manifest may name,
+  each with a bounded wait. Nothing comes back to the author but whether a host is marked, and
+  D-125 already lets the cluster's DNS reach the internet.
 - Neutral: EHOS cannot know how a relay other than its own admits; a provider the company admits by
   address elsewhere is the company's to judge.
 

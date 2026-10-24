@@ -11,6 +11,8 @@ defmodule Ehos.Mail.RelayTest do
   defp lookup(~c"smtp-relay.example.com", :a), do: [{192, 0, 2, 10}]
   defp lookup(~c"alias.example.org", :a), do: [{192, 0, 2, 10}]
   defp lookup(~c"registry.example.org", :a), do: [{198, 51, 100, 7}]
+  # An alias whose chain names the relay, answered from another address of the relay's pool.
+  defp lookup(~c"chain.example.org", :a), do: [~c"smtp-relay.example.com.", {192, 0, 2, 99}]
   defp lookup(_name, _type), do: []
 
   defp mark(hosts, opts \\ []),
@@ -27,6 +29,15 @@ defmodule Ehos.Mail.RelayTest do
   test "marks a name that resolves to one of the relay's addresses" do
     assert [%{host: "alias.example.org", mail_relay: true}] =
              mark([%{host: "alias.example.org", port: 465}])
+  end
+
+  test "marks a name whose aliases lead to the relay, whatever address it is answered from" do
+    assert [%{mail_relay: true}] = mark([%{host: "chain.example.org", port: 465}])
+  end
+
+  test "takes a relay given as an address as that address" do
+    assert [%{host: "alias.example.org", mail_relay: true}] =
+             mark([%{host: "alias.example.org", port: 465}], relay: "192.0.2.10")
   end
 
   test "leaves another host unmarked, and a name that resolves to nothing" do

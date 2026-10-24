@@ -606,13 +606,15 @@ defmodule EhosWeb.DeployLive do
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")
 
-  # D-140: what the deployment asks of mail, against the deployments in force there, which the
-  # authority digest does not show. A mail agreement bounds what is sent whatever is asked.
+  # D-141: the hosts it reaches that are the installation's mail relay.
   defp relay_said([host]), do: "#{host} is"
   defp relay_said(hosts), do: Enum.join(hosts, ", ") <> " are"
 
   defp relay_hosts(preview),
     do: for(%{mail_relay: true} = host <- preview.egress, do: "#{host.host}:#{host.port}")
+
+  # D-140: what the deployment asks of mail, against the deployments in force there, which the
+  # authority digest does not show. A mail agreement bounds what is sent whatever is asked.
 
   defp mail_said(%{mail: nil, mail_in_force: in_force, environment: environment}) do
     "This deployment asks to send no mail: the deployment in force in #{environment.name} asks " <>

@@ -600,6 +600,11 @@ defmodule EhosWeb.PromotionsLive do
         </:item>
       </.list>
 
+      <%!-- D-141: a host it adds that is the installation's mail relay, which the approver should know. --%>
+      <.notice :if={@review.mail_relay != []} id="promotion-mail-relay">
+        {relay_said(@review.mail_relay)} this installation's mail server. Where it admits the server by its address, {@review.promotion.application.name} can send through it as anyone in the company's domain, around its mail agreement and the audit record. Approve it only if that is meant; only a relay that requires a user, and no longer admits the server by its address, closes it.
+      </.notice>
+
       <p :if={not @review.there?} id="production-unseen" class="text-sm text-fg-tertiary">
         What it changes in {@review.promotion.environment.name} is shown to those who act there.
       </p>
@@ -1153,4 +1158,7 @@ defmodule EhosWeb.PromotionsLive do
     sentence = Promotions.summary(reason)
     String.capitalize(String.first(sentence)) <> String.slice(sentence, 1..-1//1) <> "."
   end
+
+  defp relay_said([host]), do: "#{host} is"
+  defp relay_said(hosts), do: Enum.join(hosts, ", ") <> " are"
 end

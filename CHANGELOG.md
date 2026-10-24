@@ -11,10 +11,13 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
-- A deployment's review marks a host outside the installation that is the installation's mail
-  relay, by its name or by an address it resolves to, and says that an application reaching a relay
+- A deployment's and a promotion's review mark a host outside the installation that is the
+  installation's mail relay, by its name, the aliases it leads through or an address it resolves
+  to, and says that an application reaching a relay
   which admits the server by its address can send as anyone in the company's domain, around its
-  mail agreement. The preview's `egress` entries carry `mail_relay`. Nothing is refused for it: a
+  mail agreement. The preview's `egress` entries carry `mail_relay`, and a promotion's review `mail_relay`, the
+  hosts it adds that are the relay; an unmarked host was not found to be the relay, which does not
+  prove it is not. Nothing is refused for it: a
   relay that requires a user, and no longer admits the server by its address, is what closes it
   (D-141, #984).
 

@@ -116,6 +116,8 @@ defmodule EhosWeb.PromotionController do
       source: promotion.candidate.source,
       addresses: review.addresses,
       diff: review.diff && Applications.json_diff(review.diff),
+      # D-141: the added hosts that are the installation's mail relay.
+      mail_relay: review.mail_relay,
       described: review.described
     }
   end
