@@ -248,6 +248,7 @@ defmodule EhosWeb.DeploymentController do
       egress: preview.egress,
       sign_in: preview.sign_in,
       people: preview.people,
+      mail: preview.mail,
       refusals: preview.refusals
     }
   end

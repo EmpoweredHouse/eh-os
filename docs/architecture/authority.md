@@ -64,7 +64,7 @@ refusal happens and what none of them covers.
 | [Credentials and the keys that sign them](authority/credentials-and-keys.md) | Built |
 | [Signing in to an application](authority/application-sign-in.md) | Built |
 | [The people directory](authority/people-directory.md) | Built |
-| [Mail an application sends](authority/application-mail.md) | Decided |
+| [Mail an application sends](authority/application-mail.md) | Building |
 | [Where a permission stops something](authority/enforcement-points.md) | Built |
 
 <!-- /generated -->

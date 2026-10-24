@@ -13,10 +13,11 @@ generator writes against, and what EHOS checks. The rules for the digest are in
 from its `ehos.yaml`, in the application's CI (`mix eh_os_contract.manifest`). A manifest written by
 hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
-All six versions are accepted. A v1 registers an application as it always has; a v2 or later can
+All seven versions are accepted. A v1 registers an application as it always has; a v2 or later can
 also be deployed, since a v1 says nothing about the workload. A v3 is a v2 that may carry an
 `ehos.yaml/v3`, a v4 one that may carry an `ehos.yaml/v4`, a v5 a v4 whose roles may say which
-other roles they may grant, and a v6 a v5 that may carry an `ehos.yaml/v5`.
+other roles they may grant, a v6 a v5 that may carry an `ehos.yaml/v5`, and a v7 a v6 that may carry
+an `ehos.yaml/v6`.
 
 ## Submitting one
 
@@ -277,6 +278,20 @@ sorted by host and port, a set, and each is kept as written; in the authority fo
 with its port, 443 when the document gives none, so the order of the hosts and a port of 443
 written out change neither digest's authority.
 
+## `ehos.manifest/v7`
+
+`ehos.manifest/v6` with one difference: `ehos_yaml` may also be `"ehos.yaml/v6"`, whose `needs`
+may hold `mail`, the mail the workload asks to send through EHOS, with its level and the domains
+where it receives the answers
+([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md),
+[docs/ehos-yaml.md](ehos-yaml.md)). Every field, check and rule of v6 holds for v7 as written
+above, `schema` aside, which is `"ehos.manifest/v7"`. An `ehos.manifest/v2` to `v6` naming
+`ehos.yaml/v6` is refused, for the same reason as above: none ever read a request for mail.
+
+`needs.mail` is not part of the authority form, as `needs.people` is not: the sending waits for
+someone who holds `ehos.mail.manage` to agree, per environment, so asking widens nothing. In the
+manifest digest the reply domains are sorted, a set, so their order makes no new version.
+
 ## The digests
 
 EHOS computes both digests of a version itself and never takes one from the document.
@@ -291,7 +306,8 @@ The **manifest digest** covers the whole document
 3. Sort `capabilities`, `roles` and `contracts` by `name`, and sort the strings in each role's
    `capabilities` and `may_grant` and each capability's `principals`. In v2 the first two are under `offers`, and
    `serves` is sorted by `name` too, `sign_in.applications`, a set, is sorted, and so is
-   `needs.egress`, by `host` and then `port`, 443 when it is left out. `migrate` is a
+   `needs.egress`, by `host` and then `port`, 443 when it is left out, and in v7
+   `needs.mail.reply_domains`, a set, by name. `migrate` is a
    command and its arguments, so its order is kept. Nothing else is sorted, and `ehos.yaml`'s keys
    are otherwise kept as written, with no default filled in.
 4. Serialise the result with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785). v2's only numbers

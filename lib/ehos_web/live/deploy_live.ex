@@ -25,6 +25,7 @@ defmodule EhosWeb.DeployLive do
   import EhosWeb.CapabilityComponents
 
   alias Ehos.Applications
+  alias Ehos.Applications.EhosYaml.Mail
   alias Ehos.Deployments
 
   @impl true
@@ -253,6 +254,10 @@ defmodule EhosWeb.DeployLive do
             It reads the company's people, as the deployment in force there does, once someone who
             manages people agrees.
         <% end %>
+      </.notice>
+
+      <.notice :if={@pending.preview.mail} id="deploy-mail">
+        {mail_asked(@pending.preview)}
       </.notice>
 
       <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">
@@ -595,4 +600,12 @@ defmodule EhosWeb.DeployLive do
 
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")
+
+  # D-140: what the deployment asks of mail. Nothing gives the agreement or sends yet (#969), so
+  # the review says what it asks and no more.
+  defp mail_asked(%{mail: mail, environment: environment}) do
+    "This deployment asks to #{Mail.asked(struct!(Mail, mail))}. Someone who holds " <>
+      "ehos.mail.manage will agree per environment, #{environment.name} included, and EHOS does " <>
+      "not send an application's mail yet."
+  end
 end

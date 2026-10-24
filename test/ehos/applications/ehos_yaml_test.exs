@@ -430,59 +430,80 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
 
     @tag evidence: "D-81"
-    test "a v2 file is the same file in v3, which reads nobody, and on to v5" do
+    test "a v2 file is the same file in v3, which reads nobody, and on to v6" do
       v2 = %{"schema" => "ehos.yaml/v2", "sign_in" => %{}}
-      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v5"}}
+      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v6"}}
       assert EhosYaml.V3.from_v2(v2) == %{v2 | "schema" => "ehos.yaml/v3"}
     end
 
     @tag evidence: "D-98"
-    test "a v3 file is the same file in v4, which seeds nothing, and on to v5" do
+    test "a v3 file is the same file in v4, which seeds nothing, and on to v6" do
       v3 = %{"schema" => "ehos.yaml/v3", "needs" => %{"people" => "read"}}
-      assert EhosYaml.converted(v3) == {:ok, %{v3 | "schema" => "ehos.yaml/v5"}}
+      assert EhosYaml.converted(v3) == {:ok, %{v3 | "schema" => "ehos.yaml/v6"}}
       assert EhosYaml.V4.from_v3(v3) == %{v3 | "schema" => "ehos.yaml/v4"}
     end
 
     @tag evidence: "D-135"
-    test "a v4 file is the same file in v5, which reaches no host, and a v5 file is kept as it is" do
+    test "a v4 file is the same file in v5, which reaches no host, and on to v6" do
       v4 = %{
         "schema" => "ehos.yaml/v4",
         "needs" => %{"database" => %{"engine" => "postgres", "seed" => ["/app/bin/seed"]}},
         "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
       }
 
-      assert {:ok, v5} = EhosYaml.converted(v4)
-      assert v5 == %{v4 | "schema" => "ehos.yaml/v5"}
-      assert {:ok, %EhosYaml{version: "ehos.yaml/v5", egress: []}} = EhosYaml.read(v5)
-      assert {:ok, %EhosYaml{egress: []}} = EhosYaml.read(v4)
+      assert EhosYaml.V5.from_v4(v4) == %{v4 | "schema" => "ehos.yaml/v5"}
 
-      assert EhosYaml.converted(v5) == {:ok, v5}
-      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v6"}) == :error
+      assert {:ok, %EhosYaml{version: "ehos.yaml/v5", egress: []}} =
+               EhosYaml.read(%{v4 | "schema" => "ehos.yaml/v5"})
+
+      assert {:ok, %EhosYaml{egress: []}} = EhosYaml.read(v4)
+      assert EhosYaml.converted(v4) == {:ok, %{v4 | "schema" => "ehos.yaml/v6"}}
+    end
+
+    @tag evidence: "D-140"
+    test "a v5 file is the same file in v6, which sends no mail, and a v6 file is kept as it is" do
+      v5 = %{
+        "schema" => "ehos.yaml/v5",
+        "needs" => %{"egress" => [%{"host" => "registry.example.org"}]},
+        "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+      }
+
+      assert {:ok, v6} = EhosYaml.converted(v5)
+      assert v6 == %{v5 | "schema" => "ehos.yaml/v6"}
+
+      assert {:ok, %EhosYaml{version: "ehos.yaml/v6", mail: nil, egress: [_host]}} =
+               EhosYaml.read(v6)
+
+      assert {:ok, %EhosYaml{mail: nil}} = EhosYaml.read(v5)
+
+      assert EhosYaml.converted(v6) == {:ok, v6}
+      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v7"}) == :error
       assert EhosYaml.converted("not a document") == :error
     end
   end
 
   describe "versions" do
-    test "v1 to v5, the newest" do
+    test "v1 to v6, the newest" do
       assert EhosYaml.versions() == [
                "ehos.yaml/v1",
                "ehos.yaml/v2",
                "ehos.yaml/v3",
                "ehos.yaml/v4",
-               "ehos.yaml/v5"
+               "ehos.yaml/v5",
+               "ehos.yaml/v6"
              ]
 
-      assert EhosYaml.latest() == "ehos.yaml/v5"
+      assert EhosYaml.latest() == "ehos.yaml/v6"
     end
 
     test "each version's schema is the file the release carries, byte for byte" do
-      for version <- ~w(v1 v2 v3 v4 v5) do
+      for version <- ~w(v1 v2 v3 v4 v5 v6) do
         assert EhosYaml.schema_document("ehos.yaml/" <> version) ==
                  {:ok, File.read!("priv/schemas/ehos.yaml/#{version}.json")}
       end
 
-      assert EhosYaml.schema_document("ehos.yaml/v6") == :error
-      assert EhosYaml.schema("ehos.yaml/v6") == :error
+      assert EhosYaml.schema_document("ehos.yaml/v7") == :error
+      assert EhosYaml.schema("ehos.yaml/v7") == :error
     end
 
     test "every schema in priv/schemas/ehos.yaml is a version EHOS accepts, named by its title" do
@@ -538,7 +559,7 @@ defmodule Ehos.Applications.EhosYamlTest do
       for version <- EhosYaml.versions() do
         {:ok, schema} = EhosYaml.schema(version)
         keys = schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
-        assert keys -- ~w(database people secrets egress) == [], version
+        assert keys -- ~w(database people secrets egress mail) == [], version
       end
     end
 
@@ -836,6 +857,132 @@ defmodule Ehos.Applications.EhosYamlTest do
 
       assert {:error, [%{path: "needs.egress", message: "must list at most 32 hosts"}]} =
                EhosYaml.read(many)
+    end
+
+    @tag evidence: "D-140"
+    test "a v6 file's mail is read with its level and reply domains, shown, its manifest an ehos.manifest/v7, and v5 has no such key" do
+      base = %{"health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}}
+
+      v6 =
+        Map.merge(base, %{
+          "schema" => "ehos.yaml/v6",
+          "needs" => %{
+            "mail" => %{"level" => "internal", "reply_domains" => ["reply.office.example.org"]}
+          }
+        })
+
+      assert {:ok, %EhosYaml{mail: mail} = model} = EhosYaml.read(v6)
+
+      assert mail == %EhosYaml.Mail{
+               level: :internal,
+               reply_domains: ["reply.office.example.org"]
+             }
+
+      assert EhosYaml.to_map(model)["needs"]["mail"] == %{
+               "level" => "internal",
+               "reply_domains" => ["reply.office.example.org"]
+             }
+
+      assert {"schema", "ehos.manifest/v7, in place of ehos.yaml/v6"} in EhosYaml.manifest_additions(
+               model
+             )
+
+      external = put_in(v6, ["needs", "mail"], %{"level" => "external"})
+
+      assert {:ok, %EhosYaml{mail: %EhosYaml.Mail{level: :external, reply_domains: []}}} =
+               EhosYaml.read(external)
+
+      assert {:ok, %EhosYaml{mail: nil} = none} =
+               EhosYaml.read(Map.put(base, "schema", "ehos.yaml/v6"))
+
+      assert EhosYaml.to_map(none)["needs"]["mail"] == nil
+
+      v5 = Map.put(v6, "schema", "ehos.yaml/v5")
+      assert {:error, [%{path: "needs.mail"}]} = EhosYaml.read(v5)
+      {:ok, v5_model} = EhosYaml.read(Map.put(base, "schema", "ehos.yaml/v5"))
+      refute Map.has_key?(EhosYaml.to_map(v5_model)["needs"], "mail")
+    end
+
+    @tag evidence: "D-140"
+    test "what mail asks is said one way, its reply domains sorted as the manifest digest sorts them" do
+      assert EhosYaml.Mail.asked(%EhosYaml.Mail{level: :internal}) ==
+               "send mail through EHOS to people in EHOS's directory only"
+
+      assert EhosYaml.Mail.asked(%EhosYaml.Mail{
+               level: :external,
+               reply_domains: ~w(b.example.org a.example.org)
+             }) ==
+               "send mail through EHOS to any address, with replies to a.example.org, b.example.org"
+    end
+
+    @tag evidence: "D-140"
+    test "mail names a level, and each reply domain is a DNS name mail from outside reaches, once" do
+      base = %{
+        "schema" => "ehos.yaml/v6",
+        "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+      }
+
+      mail = fn mail -> EhosYaml.read(Map.put(base, "needs", %{"mail" => mail})) end
+
+      for value <- [%{}, %{"level" => "everyone"}, %{"level" => true}, "internal", ["internal"]] do
+        assert {:error, [%{path: "needs.mail" <> _} | _]} = mail.(value), inspect(value)
+      end
+
+      assert {:error, [%{path: "needs.mail.level", message: "must be internal, to people" <> _}]} =
+               mail.(%{"level" => "everyone"})
+
+      assert {:error, [%{path: "needs.mail.level", message: "is required"}]} = mail.(%{})
+
+      assert {:error, [%{path: "needs.mail.sender"}]} =
+               mail.(%{"level" => "internal", "sender" => "office@example.org"})
+
+      for domain <- [
+            "203.0.113.7",
+            "*.office.example.org",
+            "Reply.Office.example.org",
+            "reply.office.example.org.",
+            "-reply.example.org",
+            "reply@office.example.org",
+            String.duplicate("a", 64) <> ".example.org",
+            "reply.office.example.org\n"
+          ] do
+        assert {:error,
+                [
+                  %{
+                    path: "needs.mail.reply_domains[0]",
+                    message: "must be a domain's DNS name" <> _
+                  }
+                ]} = mail.(%{"level" => "internal", "reply_domains" => [domain]}),
+               inspect(domain)
+      end
+
+      for domain <- ["reply.office.local", "replies.corp", "reply.example", "mail.internal"] do
+        assert {:error,
+                [%{path: "needs.mail.reply_domains[0]", message: "is a name under " <> reason}]} =
+                 mail.(%{"level" => "external", "reply_domains" => [domain]}),
+               domain
+
+        assert reason =~ "no mail from outside reaches it"
+      end
+
+      assert {:error,
+              [
+                %{
+                  path: "needs.mail.reply_domains[2]",
+                  message: "is also needs.mail.reply_domains[0]"
+                }
+              ]} =
+               mail.(%{
+                 "level" => "internal",
+                 "reply_domains" => ~w(a.example.org b.example.org a.example.org)
+               })
+
+      assert {:error,
+              [%{path: "needs.mail.reply_domains", message: "must list at most 8 domains"}]} =
+               mail.(%{
+                 "level" => "internal",
+                 "reply_domains" => for(i <- 1..9, do: "r#{i}.example.org")
+               })
     end
 
     test "the generator adds the application only when the file names none", %{model: model} do

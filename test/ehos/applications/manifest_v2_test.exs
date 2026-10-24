@@ -569,8 +569,8 @@ defmodule Ehos.Applications.ManifestV2Test do
 
     test "a document whose schema names no version is read as v1, and told every version" do
       assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
-                "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6") in refused(
-               Map.put(fixture(), "schema", "ehos.manifest/v7")
+                "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6 or ehos.manifest/v7") in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v8")
              )
     end
   end
@@ -1025,6 +1025,82 @@ defmodule Ehos.Applications.ManifestV2Test do
       refute explicit.digest == implicit.digest
       assert explicit.authority_digest == implicit.authority_digest
       assert Manifest.authority_form(Jason.decode!(written.canonical)) == written.authority
+    end
+  end
+
+  describe "ehos.manifest/v7 (D-140)" do
+    @describetag evidence: "D-140"
+
+    defp v7(fixture),
+      do: Map.merge(fixture, %{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+
+    defp mailing(fixture, mail), do: put_in(fixture, ["needs", "mail"], mail)
+
+    @internal %{"level" => "internal", "reply_domains" => ["reply.office.example.org"]}
+
+    test "takes an ehos.yaml/v6 with needs.mail, which v2 to v6 refuse" do
+      assert {:ok, parsed} = parse(v7(mailing(fixture(), @internal)))
+      assert parsed.manifest.runtime.version == "ehos.yaml/v6"
+
+      assert parsed.manifest.runtime.mail == %EhosYaml.Mail{
+               level: :internal,
+               reply_domains: ["reply.office.example.org"]
+             }
+
+      for schema <- ~w(ehos.manifest/v2 ehos.manifest/v3 ehos.manifest/v4 ehos.manifest/v5
+                       ehos.manifest/v6) do
+        document =
+          fixture()
+          |> mailing(@internal)
+          |> Map.put("schema", schema)
+          |> Map.put("ehos_yaml", "ehos.yaml/v6")
+
+        assert [message] = refused(document), schema
+        assert message =~ "ehos_yaml: must be a version of ehos.yaml #{schema} takes"
+      end
+
+      older =
+        fixture()
+        |> mailing(@internal)
+        |> Map.put("schema", "ehos.manifest/v7")
+        |> Map.put("ehos_yaml", "ehos.yaml/v5")
+
+      assert Enum.any?(refused(older), &(&1 =~ "mail"))
+    end
+
+    test "mail is not authority: a level or a domain changes the manifest digest and not the authority digest" do
+      {:ok, none} = parse(v7(fixture()))
+      {:ok, internal} = parse(v7(mailing(fixture(), @internal)))
+      {:ok, external} = parse(v7(mailing(fixture(), %{@internal | "level" => "external"})))
+
+      {:ok, other_domain} =
+        parse(v7(mailing(fixture(), %{@internal | "reply_domains" => ["r.example.org"]})))
+
+      digests = Enum.map([none, internal, external, other_domain], & &1.digest)
+      assert digests == Enum.uniq(digests)
+
+      assert [none.authority_digest] ==
+               Enum.uniq(Enum.map([internal, external, other_domain], & &1.authority_digest))
+
+      refute Map.has_key?(internal.authority, "needs")
+    end
+
+    test "the reply domains are a set: their order makes no new version" do
+      {:ok, ab} =
+        parse(
+          v7(
+            mailing(fixture(), %{@internal | "reply_domains" => ~w(a.example.org b.example.org)})
+          )
+        )
+
+      {:ok, ba} =
+        parse(
+          v7(
+            mailing(fixture(), %{@internal | "reply_domains" => ~w(b.example.org a.example.org)})
+          )
+        )
+
+      assert ab.digest == ba.digest
     end
   end
 end
