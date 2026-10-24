@@ -255,6 +255,10 @@ defmodule EhosWeb.DeployLive do
         <% end %>
       </.notice>
 
+      <.notice :if={@pending.preview.mail} id="deploy-mail">
+        {mail_asked(@pending.preview)}
+      </.notice>
+
       <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">
         <.notice :if={@pending.preview.sign_in.adds} id="deploy-sign-in-added">
           This deployment signs people in to {@pending.preview.application} through EHOS: its
@@ -595,4 +599,22 @@ defmodule EhosWeb.DeployLive do
 
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")
+
+  # D-140: what the deployment asks of mail. The sending waits for an agreement in the environment.
+  defp mail_asked(%{mail: mail, environment: environment}) do
+    whom =
+      case mail.level do
+        :internal -> "to people in EHOS's directory only"
+        :external -> "to any address"
+      end
+
+    replies =
+      case mail.reply_domains do
+        [] -> ""
+        domains -> ", with replies to #{Enum.join(domains, ", ")}"
+      end
+
+    "This deployment asks to send mail through EHOS #{whom}#{replies}. It sends only once " <>
+      "someone who holds ehos.mail.manage agrees in #{environment.name}."
+  end
 end

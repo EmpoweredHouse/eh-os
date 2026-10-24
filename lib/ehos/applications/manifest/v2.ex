@@ -1,6 +1,6 @@
 defmodule Ehos.Applications.Manifest.V2 do
   @moduledoc """
-  An application manifest `ehos.manifest/v2` to `v6`: an `ehos.yaml` that
+  An application manifest `ehos.manifest/v2` to `v7`: an `ehos.yaml` that
   `eh-os-contract` has extended with what the application's contracts offer (D-52). Every key of
   that `ehos.yaml` but `schema` is at the same path, and `ehos_yaml` names the version it was
   written in. They differ only there: v2's `ehos_yaml` is `ehos.yaml/v1` or `/v2`, v3's may also
@@ -8,7 +8,8 @@ defmodule Ehos.Applications.Manifest.V2 do
   `needs.database.seed` (D-98) and `needs.secrets` (D-99), so that a manifest EHOS accepted keeps the meaning it had when a
   later `ehos.yaml` arrives. v5 takes the `ehos.yaml` versions v4 does, and is the first in which
   a role may say which of the manifest's other roles it may grant (D-112); v6's `ehos_yaml` may
-  also be `ehos.yaml/v5`, with `needs.egress` (D-135).
+  also be `ehos.yaml/v5`, with `needs.egress` (D-135), and v7's `ehos.yaml/v6`, with `needs.mail`
+  (D-140).
 
   `offers` is validated as v1's capabilities and roles are, except that a capability may be a query or a recording (D-73). `needs`, `serves`, `health` and, from
   `ehos.yaml/v2`, `sign_in` are validated as an `ehos.yaml` of the version `ehos_yaml` names, by
@@ -33,7 +34,9 @@ defmodule Ehos.Applications.Manifest.V2 do
     "ehos.manifest/v3" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3),
     "ehos.manifest/v4" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4),
     "ehos.manifest/v5" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4),
-    "ehos.manifest/v6" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4 ehos.yaml/v5)
+    "ehos.manifest/v6" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4 ehos.yaml/v5),
+    "ehos.manifest/v7" =>
+      ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4 ehos.yaml/v5 ehos.yaml/v6)
   }
   @ehos_yaml_keys ~w(needs serves health sign_in)
 
@@ -49,6 +52,9 @@ defmodule Ehos.Applications.Manifest.V2 do
   @needs %{
     "database" => :runtime,
     "people" => :runtime,
+    # D-140: asking to send mail widens nothing until someone who holds `ehos.mail.manage`
+    # agrees, per environment, as reading the people waits for a people manager.
+    "mail" => :runtime,
     "secrets" => :runtime,
     "egress" => :authority
   }

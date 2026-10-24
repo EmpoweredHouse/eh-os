@@ -312,6 +312,26 @@ defmodule EhosWeb.DeploymentControllerTest do
       assert Ehos.Applications.get_application_by_name(application) == nil
     end
 
+    @tag evidence: "D-140"
+    test "says the mail the manifest asks to send, null for none", c do
+      assert %{"mail" => nil} =
+               c.conn
+               |> preview(c.administrator, %{environment: c.target.name})
+               |> json_response(200)
+
+      mailing =
+        File.read!(@v2)
+        |> Jason.decode!()
+        |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+        |> put_in(["needs", "mail"], %{"level" => "internal"})
+        |> Jason.encode!()
+
+      assert %{"mail" => %{"level" => "internal", "reply_domains" => []}} =
+               c.conn
+               |> preview(c.administrator, %{environment: c.target.name}, mailing)
+               |> json_response(200)
+    end
+
     @tag evidence: "D-135"
     test "lists the hosts outside the installation the manifest names, empty for none", c do
       assert %{"egress" => []} =

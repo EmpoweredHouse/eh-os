@@ -182,6 +182,36 @@ defmodule EhosWeb.DeployLiveTest do
            )
   end
 
+  # D-140: the review says what mail the deployment asks to send, which waits for an agreement.
+  @tag evidence: "D-140"
+  test "says the mail the deployment asks to send, and nothing for one that asks none", c do
+    cluster_takes_it()
+
+    mailing = fn mail ->
+      v2()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+      |> then(&if(mail, do: put_in(&1, ["needs", "mail"], mail), else: &1))
+      |> Jason.encode!()
+    end
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.target, %{image: @image, manifest: mailing.(nil)})
+    refute has_element?(view, "#deploy-mail")
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    preview(view, c.target, %{
+      image: @image,
+      manifest:
+        mailing.(%{"level" => "external", "reply_domains" => ["reply.office.example.org"]})
+    })
+
+    notice = view |> element("#deploy-mail") |> render()
+    assert notice =~ "to any address, with replies to reply.office.example.org"
+    assert notice =~ "ehos.mail.manage agrees in #{c.target.name}"
+  end
+
   # D-135: hosts outside the installation are authority, so the review names those added and
   # removed against the version in force.
   @tag evidence: "D-135"

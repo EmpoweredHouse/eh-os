@@ -16,6 +16,12 @@ GitHub (`docs/releases.md`).
   takes `eh_os_contract.graph.v1`, and keeps a document under either name as one document of one
   digest until EHOS moves to the renamed package, whose schema names the format by its new name.
 
+- `ehos.yaml/v6` and `ehos.manifest/v7`: a workload may ask in `needs.mail` to send mail through
+  EHOS, at `level: internal`, to people in EHOS's directory only, or `external`, to any address as
+  well, with the `reply_domains` where it receives the answers (D-140, #969). A deployment's review,
+  in the console and in its preview's `mail`, shows what it asks, and the `ehos.yaml` check shows
+  it. Nothing is sent yet: the agreement and the sending come next.
+
 ## [0.19.0] - 2026-10-23
 
 ### Added

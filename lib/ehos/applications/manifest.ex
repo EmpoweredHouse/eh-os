@@ -10,8 +10,8 @@ defmodule Ehos.Applications.Manifest do
 
   1. the lists that are sets of declarations are sorted by name, and so are the strings in a
      role's capabilities and grant rule and a capability's principals. In v2 they are under `offers`, `serves` is
-     sorted by name too, `needs.egress` by host and port, and `migrate` keeps its order, since it
-     is a command and its arguments;
+     sorted by name too, `needs.egress` by host and port, `needs.mail.reply_domains` by name, and
+     `migrate` keeps its order, since it is a command and its arguments;
   2. the result is serialised with RFC 8785;
   3. the manifest digest is `sha256:` and the lowercase hex SHA-256 of those bytes;
   4. the authority digest is the same of the authority form (`authority_form/1`), which is built
@@ -265,7 +265,8 @@ defmodule Ehos.Applications.Manifest do
   The canonical form of a valid manifest before serialisation (D-38, D-52): string keys, absent
   optional fields left out, and every set of declarations sorted. `ehos.yaml`'s keys in v2 are
   kept as written, but for `serves`, sorted by name, `needs.egress`, a set, sorted by host and port
-  (D-135), and an empty `needs` or `serves`, left out.
+  (D-135), `needs.mail.reply_domains`, a set, sorted (D-140), and an empty `needs` or `serves`,
+  left out.
   `sign_in` is kept even when empty, since its presence is what signs people in (D-69); its
   `applications`, a set, are sorted, and an empty list left out.
   """
@@ -287,7 +288,7 @@ defmodule Ehos.Applications.Manifest do
       "contracts",
       manifest.contracts |> Enum.sort_by(& &1.name) |> Enum.map(&contract_map/1)
     )
-    |> put_present("needs", sort_egress(manifest.needs))
+    |> put_present("needs", manifest.needs |> sort_egress() |> sort_reply_domains())
     |> put_present("serves", manifest.serves && Enum.sort_by(manifest.serves, & &1["name"]))
     |> put_sign_in(manifest.sign_in)
   end
@@ -313,6 +314,12 @@ defmodule Ehos.Applications.Manifest do
     do: %{needs | "egress" => Enum.sort_by(egress, &{&1["host"], egress_port(&1)})}
 
   defp sort_egress(needs), do: needs
+
+  # D-140: the reply domains are a set, each once, so their order makes no new version either.
+  defp sort_reply_domains(%{"mail" => %{"reply_domains" => [_ | _] = domains} = mail} = needs),
+    do: %{needs | "mail" => %{mail | "reply_domains" => Enum.sort(domains)}}
+
+  defp sort_reply_domains(needs), do: needs
 
   # D-69: `sign_in: {}` means something, so it is not left out as an empty object is.
   defp put_sign_in(map, nil), do: map

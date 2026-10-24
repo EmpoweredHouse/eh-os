@@ -20,8 +20,9 @@ defmodule Ehos.Applications.EhosYaml do
 
   A refusal lists every reason with the path of the value it is about and the line it is on.
 
-  `ehos.yaml/v1` to `ehos.yaml/v5` exist; v2 adds `sign_in` (D-69), v3 `needs.people` (D-81),
-  v4 `needs.database.seed` (D-98) and `needs.secrets` (D-99), v5 `needs.egress` (D-135). Each later version adds a
+  `ehos.yaml/v1` to `ehos.yaml/v6` exist; v2 adds `sign_in` (D-69), v3 `needs.people` (D-81),
+  v4 `needs.database.seed` (D-98) and `needs.secrets` (D-99), v5 `needs.egress` (D-135), v6
+  `needs.mail` (D-140). Each later version adds a
   schema, a parser and a conversion from the one before it, which changes no meaning (D-51):
   `converted/1` gives a document of an older version in the newest.
   """
@@ -30,6 +31,7 @@ defmodule Ehos.Applications.EhosYaml do
     Database,
     Egress,
     Health,
+    Mail,
     Path,
     Secret,
     Serve,
@@ -39,6 +41,7 @@ defmodule Ehos.Applications.EhosYaml do
     V3,
     V4,
     V5,
+    V6,
     Yaml
   }
 
@@ -52,6 +55,7 @@ defmodule Ehos.Applications.EhosYaml do
     :health,
     :sign_in,
     :people,
+    :mail,
     serves: [],
     secrets: [],
     egress: []
@@ -60,8 +64,8 @@ defmodule Ehos.Applications.EhosYaml do
   @typedoc """
   A file as EHOS reads it: the version it was written in, the application it names, if any, the
   database it needs, if any, what it serves, where it is probed, whether it signs people in,
-  whether it reads the people (`:read`, D-81), the secrets it is given (D-99), and the hosts
-  outside the installation it reaches (D-135).
+  whether it reads the people (`:read`, D-81), the secrets it is given (D-99), the hosts
+  outside the installation it reaches (D-135), and the mail it asks to send (D-140).
   """
   @type t :: %__MODULE__{
           version: String.t(),
@@ -71,6 +75,7 @@ defmodule Ehos.Applications.EhosYaml do
           health: Health.t(),
           sign_in: SignIn.t() | nil,
           people: :read | nil,
+          mail: Mail.t() | nil,
           secrets: [Secret.t()],
           egress: [Egress.t()]
         }
@@ -86,9 +91,10 @@ defmodule Ehos.Applications.EhosYaml do
     "ehos.yaml/v2" => V2,
     "ehos.yaml/v3" => V3,
     "ehos.yaml/v4" => V4,
-    "ehos.yaml/v5" => V5
+    "ehos.yaml/v5" => V5,
+    "ehos.yaml/v6" => V6
   }
-  @latest "ehos.yaml/v5"
+  @latest "ehos.yaml/v6"
   @max_bytes 65_536
   @max_errors 50
   @max_length 256
@@ -174,6 +180,7 @@ defmodule Ehos.Applications.EhosYaml do
   def converted(%{"schema" => "ehos.yaml/v2"} = document), do: converted(V3.from_v2(document))
   def converted(%{"schema" => "ehos.yaml/v3"} = document), do: converted(V4.from_v3(document))
   def converted(%{"schema" => "ehos.yaml/v4"} = document), do: converted(V5.from_v4(document))
+  def converted(%{"schema" => "ehos.yaml/v5"} = document), do: converted(V6.from_v5(document))
   def converted(%{"schema" => @latest} = document), do: {:ok, document}
   def converted(_document), do: :error
 
@@ -205,18 +212,22 @@ defmodule Ehos.Applications.EhosYaml do
   end
 
   # Every key the version's needs has, as the file gives it or nil: database as a mapping of the
-  # keys the version's database has, people as its one value, secrets and egress as lists,
-  # empty for none.
+  # keys the version's database has, people as its one value, mail as its level and reply domains,
+  # secrets and egress as lists, empty for none.
   defp needs(model) do
     for key <- need_keys(model.version), into: %{} do
       case key do
         "database" -> {key, model.database && database(model.database, model.version)}
         "people" -> {key, model.people && Atom.to_string(model.people)}
+        "mail" -> {key, model.mail && mail(model.mail)}
         "secrets" -> {key, Enum.map(model.secrets, &Map.from_struct/1)}
         "egress" -> {key, Enum.map(model.egress, &Map.from_struct/1)}
       end
     end
   end
+
+  defp mail(%Mail{level: level, reply_domains: domains}),
+    do: %{"level" => Atom.to_string(level), "reply_domains" => domains}
 
   defp database(%Database{} = database, version) do
     keys = version |> database_keys() |> Enum.map(&String.to_existing_atom/1)
@@ -230,6 +241,10 @@ defmodule Ehos.Applications.EhosYaml do
   @doc "Whether `version` has `needs.egress` (D-135)."
   @spec needs_egress?(String.t()) :: boolean()
   def needs_egress?(version), do: "egress" in need_keys(version)
+
+  @doc "Whether `version` has `needs.mail` (D-140)."
+  @spec needs_mail?(String.t()) :: boolean()
+  def needs_mail?(version), do: "mail" in need_keys(version)
 
   @doc "Whether `version` has `needs.people` (D-81)."
   @spec needs_people?(String.t()) :: boolean()

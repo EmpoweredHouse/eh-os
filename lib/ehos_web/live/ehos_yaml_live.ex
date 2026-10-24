@@ -170,6 +170,9 @@ defmodule EhosWeb.EhosYamlLive do
       <:item :if={EhosYaml.needs_egress?(@model.version)} title="needs.egress">
         <span id="check-egress">{egress(@model.egress)}</span>
       </:item>
+      <:item :if={EhosYaml.needs_mail?(@model.version)} title="needs.mail">
+        <span id="check-mail">{mail(@model.mail)}</span>
+      </:item>
       <:item title="sign_in">
         <span id="check-sign-in">{sign_in(@model.sign_in)}</span>
       </:item>
@@ -280,6 +283,27 @@ defmodule EhosWeb.EhosYamlLive do
     do:
       "It reads the company's people as itself, once someone who manages people agrees, and is " <>
         "given the key it identifies itself with."
+
+  # D-140: asking sends nothing until someone who holds ehos.mail.manage agrees, and EHOS does not
+  # send an application's mail yet, so the page says what the workload asks.
+  defp mail(nil), do: "None: the workload sends no mail through EHOS."
+
+  defp mail(mail) do
+    whom =
+      case mail.level do
+        :internal -> "to people in EHOS's directory only"
+        :external -> "to any address"
+      end
+
+    replies =
+      case mail.reply_domains do
+        [] -> ""
+        domains -> ", with replies to #{Enum.join(domains, ", ")}"
+      end
+
+    "Asks to send mail #{whom}#{replies}. Someone who holds ehos.mail.manage agrees per " <>
+      "environment, and EHOS does not send an application's mail yet."
+  end
 
   # D-69: whether its pages sign people in through EHOS, and for which other applications.
   defp sign_in(nil), do: "None: its pages sign nobody in through EHOS."

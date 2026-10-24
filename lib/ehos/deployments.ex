@@ -84,6 +84,9 @@ defmodule Ehos.Deployments do
     they do, `%{removes: true}` when it does not ask and one of them does, and nil when neither.
     The authority digest does not show it, so it is said here; the reading itself waits for a
     people manager (D-81);
+  - `mail`, the mail the manifest asks to send, nil when it asks none: its level and the domains
+    where it receives the answers (D-140). Like `people`, the authority digest does not show it;
+    the sending waits for someone who holds `ehos.mail.manage` to agree;
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
   @type preview :: %{
@@ -106,6 +109,7 @@ defmodule Ehos.Deployments do
             }
             | nil,
           people: %{adds: boolean()} | %{removes: true} | nil,
+          mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           refusals: [String.t()]
         }
 
@@ -227,6 +231,7 @@ defmodule Ehos.Deployments do
       egress: runtime.egress |> sorted_egress() |> Enum.map(&Map.from_struct/1),
       sign_in: sign_in(environment, application, runtime),
       people: people(environment, application, runtime),
+      mail: runtime.mail && Map.from_struct(runtime.mail),
       refusals:
         refusals(environment, application, parsed, needs) ++
           if(register_needed and not register_held,

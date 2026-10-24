@@ -228,6 +228,30 @@ defmodule EhosWeb.EhosYamlLiveTest do
     assert shown =~ "still refused"
   end
 
+  # D-140: the mail the workload asks to send, which waits for an agreement and is not sent yet.
+  @tag evidence: "D-140"
+  test "a v6 file shows the mail it asks to send, and v5 has no such row", %{conn: conn} do
+    file = """
+    schema: ehos.yaml/v6
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert conn |> open() |> paste(file) |> text("#check-mail") =~ "sends no mail"
+
+    v5 = String.replace(file, "ehos.yaml/v6", "ehos.yaml/v5")
+    refute conn |> open() |> paste(v5) |> has_element?("#check-mail")
+
+    mail = "needs:\n  mail:\n    level: internal\n    reply_domains: [reply.office.example.org]\n"
+
+    shown = conn |> open() |> paste(file <> mail) |> text("#check-mail")
+    assert shown =~ "to people in EHOS's directory only, with replies to reply.office.example.org"
+    assert shown =~ "ehos.mail.manage"
+    assert shown =~ "does not send an application's mail yet"
+  end
+
   test "an uploaded file is checked as a pasted one is", %{conn: conn} do
     view = open(conn)
 

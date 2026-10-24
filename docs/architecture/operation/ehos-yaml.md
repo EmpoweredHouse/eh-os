@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-11.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)
+**Records:** [D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), [D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-19](../../ADR.md#g-19)
 
@@ -22,6 +22,8 @@ it, does not belong here; that comes from its contract, through the application 
 - **What it serves**: each entry a port, and whether it is public; and how its health is checked.
 - **Whether people sign in to it**, and which other applications' pages it calls.
 - **Whether it reads the people directory.**
+- **Whether it sends mail**, to the company's people only or to anyone, and the domains where it
+  receives the answers.
 - **A seed**, the command that fills an ephemeral environment's data.
 - **The hosts outside the installation it reaches**, by name, each with its port. Unlike every
   other need, they are authority: whoever may change what the application may do decides them.
@@ -43,6 +45,7 @@ application manifest, keeping every key and its value, and the deployment carrie
 | What it serves | An address under the installation's own name for each entry, reachable from outside only when the entry is public ([the operator](operator-and-cluster-objects.md)) | Its names or address would be too long, or are another application's |
 | People signing in | A client EHOS registers for it; pages of another application only once that application's side agrees, in a sign-in agreement ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)) | No public entry `web` serves its pages, or it names itself |
 | Reading the people directory | A workload principal EHOS makes for it, which reads only while a people agreement stands ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | — |
+| Sending mail | A workload principal that sends only while a mail agreement stands, at a level no wider than it allows and with reply addresses only in the domains it covers ([D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)) | A level or a domain the format does not take: a domain is never an address, a pattern or a name no mail from outside reaches |
 | A seed | Run in an ephemeral environment only, after the migrations ([ephemeral environments](ephemeral-environments.md)) | Never: elsewhere EHOS leaves it out, and the operator refuses a deployment that carries one |
 | Hosts outside the installation | A proxy of the application's own that admits those names and no other, checking each in the TLS handshake ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)); a change to the list is a change of authority, which needs the right to register the application | A host is an address or a pattern, or is named twice; a deployment that changes the list, without that right |
 
@@ -78,6 +81,10 @@ decoded inside a manifest.
   application a proxy of its own that admits them; a client that ignores the proxy it is given is
   refused, and the application template's client does not use it yet ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
   [reaching a host outside the installation](hosts-outside.md)).
+
+- **Mail is read and shown, and nothing sends it yet.** `ehos.yaml/v6` asks for it and a
+  deployment's review shows what it asks, but no mail agreement can be given and EHOS sends no
+  application's mail ([the mail an application sends](../authority/application-mail.md)).
 
 ## Where the detail is
 

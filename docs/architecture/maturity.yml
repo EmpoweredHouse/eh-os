@@ -223,7 +223,7 @@ concepts:
     area: operation
     title: What a workload asks for
     badge: built
-    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135]
+    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135, D-140]
     stages: [5, 9, 11]
     pulls: [500, 512]
     gaps: [G-1, G-19]

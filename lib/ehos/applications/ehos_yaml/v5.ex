@@ -46,13 +46,33 @@ defmodule Ehos.Applications.EhosYaml.V5 do
   @spec read(term()) :: {:ok, EhosYaml.t()} | {:error, [Schema.error()]}
   def read(data) do
     with {:ok, valid} <- Schema.validate(data, @root, @schema, @words) do
-      model = model(valid)
+      model = model(valid, @version)
 
-      case V4.beside_the_schema(valid, model) ++ outside(model) ++ each_host_once(model) do
+      case beside_the_schema(valid, model) do
         [] -> {:ok, model}
         errors -> {:error, errors}
       end
     end
+  end
+
+  @doc false
+  # What v6 says of the values it shares with v5.
+  @spec words() :: map()
+  def words, do: @words
+
+  @doc false
+  # The rules beside the schema v6 shares with v5.
+  @spec beside_the_schema(map(), EhosYaml.t()) :: [Schema.error()]
+  def beside_the_schema(valid, model),
+    do: V4.beside_the_schema(valid, model) ++ outside(model) ++ each_host_once(model)
+
+  @doc false
+  # Whether `name` is under a name no network outside the installation answers: what it is under,
+  # or nil. v6's reply domains are held to the same names.
+  @spec inside_name(String.t()) :: String.t() | nil
+  def inside_name(name) do
+    top = name |> String.split(".") |> List.last()
+    if top in @inside, do: top
   end
 
   @doc """
@@ -64,8 +84,11 @@ defmodule Ehos.Applications.EhosYaml.V5 do
   def from_v4(%{"schema" => "ehos.yaml/v4"} = document),
     do: Map.put(document, "schema", @version)
 
-  defp model(valid) do
-    model = V4.model(valid, @version)
+  @doc false
+  # v5's model, under `version`: v6 reads what it shares with v5 as v5 does.
+  @spec model(map(), String.t()) :: EhosYaml.t()
+  def model(valid, version) do
+    model = V4.model(valid, version)
 
     egress =
       for entry <- get_in(valid, ["needs", "egress"]) || [],
@@ -77,8 +100,8 @@ defmodule Ehos.Applications.EhosYaml.V5 do
   # A name no network outside the installation answers is refused.
   defp outside(model) do
     for {%Egress{host: host}, index} <- Enum.with_index(model.egress),
-        top = host |> String.split(".") |> List.last(),
-        top in @inside,
+        top = inside_name(host),
+        top != nil,
         do:
           V1.error(
             ["needs", "egress", index, "host"],
