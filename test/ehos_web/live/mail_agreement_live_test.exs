@@ -96,6 +96,29 @@ defmodule EhosWeb.MailAgreementLiveTest do
       assert agreement(c) == nil
     end
 
+    test "agrees as asked when clicked, not as the page was drawn", c do
+      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
+
+      # A later deployment, in force too, names another reply domain after the page is drawn.
+      document =
+        @v2
+        |> File.read!()
+        |> Jason.decode!()
+        |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+        |> put_in(["needs", "mail"], %{
+          "level" => "external",
+          "reply_domains" => ["reply.office.example.org", "clients.example.org"]
+        })
+        |> Jason.encode!()
+
+      later = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+      {:ok, _} = Deployments.deploy(c.admin, c.target, later, document)
+
+      view |> element("#mail-agree-#{key(c)}") |> render_click()
+
+      assert %{reply_domains: ["clients.example.org", "reply.office.example.org"]} = agreement(c)
+    end
+
     test "is not shown to someone without ehos.mail.manage, and a crafted event is refused", c do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")

@@ -181,6 +181,30 @@ defmodule Ehos.Mail.AgreementsTest do
     assert Enum.all?(refused, &(&1.outcome == :refused and &1.reason == "forbidden"))
   end
 
+  test "an allowed decision records its domains whole, a refused one cut", c do
+    long = String.duplicate("r", 60) <> "." <> String.duplicate("s", 30) <> ".example.org"
+
+    deploy(c, %{"level" => "internal", "reply_domains" => [long]})
+    {:ok, _} = agree(c, :internal, [long])
+    {:ok, _} = Agreements.withdraw(c.admin, ledger().id, c.target.id)
+
+    assert [%{details: %{"reply_domains" => [^long]}}] = events("mail.agree")
+
+    assert [%{details: %{"level" => "internal", "reply_domains" => [^long]}}] =
+             events("mail.withdraw")
+
+    assert {:error, :forbidden} =
+             Agreements.agree(c.operator, ledger().id, c.target.id, %{
+               level: :internal,
+               reply_domains: [long]
+             })
+
+    assert [_allowed, %{outcome: :refused, details: %{"reply_domains" => [cut]}}] =
+             events("mail.agree")
+
+    assert String.length(cut) < String.length(long)
+  end
+
   test "only a level and domains a deployment in force asks are agreed to", c do
     deploy(c, nil)
     assert agree(c, :internal) == {:error, :not_requested}

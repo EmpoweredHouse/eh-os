@@ -196,7 +196,8 @@ defmodule Ehos.Mail.Agreements do
     level = level(Map.get(agreed, :level))
     domains = domains(Map.get(agreed, :reply_domains, []))
 
-    # Recorded allowed or refused, so each domain is cut as any text a caller gives is (D-46).
+    # What a refusal records, so each domain is cut as any text a caller gives is (D-46); an allowed
+    # decision records the agreement's own, which are checked, whole (`decide/6`).
     details = %{
       "level" => level && Atom.to_string(level),
       "reply_domains" => Enum.map(domains || [], &Audit.given/1)
@@ -262,10 +263,9 @@ defmodule Ehos.Mail.Agreements do
         {:ok, value,
          subject_id: workload && workload.id,
          details:
-           Map.merge(asked, %{
-             "application" => application.name,
-             "environment" => environment.name
-           })}
+           asked
+           |> Map.merge(%{"application" => application.name, "environment" => environment.name})
+           |> Map.merge(agreed(value))}
       else
         :not_found -> {:error, :not_found}
         refused -> refused
@@ -284,6 +284,11 @@ defmodule Ehos.Mail.Agreements do
 
   defp at({application_id, environment_id}), do: {:application, application_id, environment_id}
   defp at(nil), do: :platform
+
+  # The agreement given, changed or withdrawn, as it is kept: its domains are among those asked, so
+  # whole.
+  defp agreed(%Agreement{level: level, reply_domains: domains}),
+    do: %{"level" => Atom.to_string(level), "reply_domains" => domains}
 
   defp details(application_id, environment_id),
     do: %{
