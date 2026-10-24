@@ -15,7 +15,13 @@ config :ehos, Ehos.Repo,
   port: 5434,
   database: "ehos_test#{System.get_env("MIX_TEST_PARTITION")}",
   pool: Ecto.Adapters.SQL.Sandbox,
-  pool_size: System.schedulers_online() * 2
+  pool_size: System.schedulers_online() * 2,
+  # #960: a test's processes share its sandboxed connection, and a LiveView's query waits for the
+  # test's. DBConnection's defaults drop a wait between 100 ms and about a second, and on a machine
+  # running several suites at once a page crashed so, 195 ms in. Here a wait is dropped once it
+  # passes two seconds, checked each second: still soon enough to show a deadlock.
+  queue_target: 1_000,
+  queue_interval: 1_000
 
 # We don't run a server during test. If one is required,
 # you can enable the server option below.
