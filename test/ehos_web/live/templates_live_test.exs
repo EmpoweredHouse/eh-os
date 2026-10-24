@@ -224,6 +224,16 @@ defmodule EhosWeb.TemplatesLiveTest do
     refute has_element?(page, "#template-remove")
     refute has_element?(page, "#template-unbind-postgres")
 
+    # A crafted change or save of theirs never shows them limits the template does not hold.
+    for event <- ["resources_change", "resources"] do
+      render_hook(page, event, %{
+        "resources" => %{"template" => "standard", "limits" => %{"memory" => %{"max" => "99Gi"}}}
+      })
+    end
+
+    assert has_element?(page, "#template-limits-fields-memory-max-text", "1Gi")
+    assert has_element?(page, "#template-limits-fields-memory-whose", "the installation's")
+
     # Creating one leads back to the list.
     assert {:error, {:live_redirect, %{to: "/templates"}}} = live(viewer_conn, ~p"/templates/new")
   end
@@ -299,6 +309,8 @@ defmodule EhosWeb.TemplatesLiveTest do
     {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
     {:ok, page, _html} = live(conn, ~p"/templates/standard")
     render_hook(page, "resources_change", %{"resources" => %{"limits" => "text"}})
+    render_hook(page, "resources_change", %{"other" => "text"})
+    refute has_element?(page, "#flash-error")
     render_hook(page, "resources_change", %{"resources" => %{"limits" => %{"cpu" => "1"}}})
     assert has_element?(page, "#template-limits-fields-cpu-whose", "the installation's")
   end
@@ -431,6 +443,35 @@ defmodule EhosWeb.TemplatesLiveTest do
     assert has_element?(page, "#flash-error", "Its quota: pods is more than the ceiling's 20.")
     assert Templates.get_template_by_name("large").quota == nil
 
+    # Saved, a field shows what is stored, not the text typed for it.
+    page
+    |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => " 1Gi "}}})
+    |> render_change()
+
+    page
+    |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => " 1Gi "}}})
+    |> render_submit()
+
+    assert has_element?(page, "#flash-info", "large's quota and limits are saved.")
+    assert has_element?(page, "#template-limits-fields-memory-max[value='1Gi']")
+
+    # Saved again as it is stored, too.
+    page
+    |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => " 1Gi "}}})
+    |> render_change()
+
+    page
+    |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => " 1Gi "}}})
+    |> render_submit()
+
+    assert has_element?(page, "#template-limits-fields-memory-max[value='1Gi']")
+
+    page
+    |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => ""}}})
+    |> render_submit()
+
+    assert Templates.get_template_by_name("large").limits == nil
+
     # What was typed in the limits stays while the save is refused.
     page
     |> form("#template-resources-form",
@@ -452,7 +493,7 @@ defmodule EhosWeb.TemplatesLiveTest do
       Templates.create(operator, %{"name" => "items", "limits" => [item, item]})
 
     {:ok, page, _html} = live(conn, ~p"/templates/items")
-    assert has_element?(page, "#template-limits-items", "2 items")
+    assert has_element?(page, "#template-limits-items", "only the API sets")
     refute has_element?(page, "#template-limits-fields")
 
     page

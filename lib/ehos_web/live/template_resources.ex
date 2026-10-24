@@ -24,6 +24,9 @@ defmodule EhosWeb.TemplateResources do
   # In the order the API server holds them, min ≤ defaultRequest ≤ default ≤ max; a kind
   # `Ehos.Cluster.Quota` takes that is not named here comes after them, by its own name.
   @order ~w(min defaultRequest default max)
+  @kinds for kind <- @order ++ (Quota.kinds() -- @order),
+             kind in Quota.kinds(),
+             do: {kind, Map.get(@kind_labels, kind, kind)}
 
   @doc "A quota key as a person reads it: `requests.cpu` is \"CPU requested\"."
   @spec label(String.t()) :: String.t()
@@ -49,11 +52,7 @@ defmodule EhosWeb.TemplateResources do
 
   @doc "The kinds a container's limits give, each with its label, in the order they are held."
   @spec kinds() :: [{String.t(), String.t()}]
-  def kinds do
-    for kind <- @order ++ (Quota.kinds() -- @order),
-        kind in Quota.kinds(),
-        do: {kind, Map.get(@kind_labels, kind, kind)}
-  end
+  def kinds, do: @kinds
 
   @doc "The resources a container's limits name."
   @spec resources() :: [String.t()]
@@ -94,9 +93,12 @@ defmodule EhosWeb.TemplateResources do
   @spec installation_fields(Quota.limits()) :: %{String.t() => %{String.t() => String.t()}}
   def installation_fields(limits) do
     for %{"type" => "Container"} = item <- limits,
-        %{} = shown <- [fields([item])],
+        {kind, _label} <- @kinds,
+        %{} = given <- [item[kind]],
+        {resource, value} <- given,
+        resource in resources(),
         reduce: %{} do
-      fields -> Map.merge(fields, shown, fn _resource, a, b -> Map.merge(a, b) end)
+      fields -> Map.update(fields, resource, %{kind => value}, &Map.put(&1, kind, value))
     end
   end
 

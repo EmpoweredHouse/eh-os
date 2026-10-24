@@ -25,6 +25,18 @@ defmodule EhosWeb.TemplateResourcesTest do
     assert TemplateResources.given(TemplateResources.fields(nil)) == nil
   end
 
+  test "the installation's limits show what the fields have of them, whatever else they name" do
+    installation = [
+      %{
+        "type" => "Container",
+        "max" => %{"memory" => "1Gi", "nvidia.com/gpu" => "1"},
+        "maxLimitRequestRatio" => %{"cpu" => "2"}
+      }
+    ]
+
+    assert TemplateResources.installation_fields(installation) == %{"memory" => %{"max" => "1Gi"}}
+  end
+
   test "limits the fields cannot hold whole have none, so a save from them drops nothing" do
     item = %{"type" => "Container", "max" => %{"memory" => "1Gi"}}
 

@@ -574,7 +574,8 @@ defmodule Ehos.Secrets do
           select: {a, count(s.id)}
       )
 
-    # The reader's grants read once, not once for each application.
+    # The reader's grants read once, not once for each application: `listable?/3` and
+    # `manageable?/3` at `{:application, id}`, as `Ehos.Authority.scopes/2` holds them.
     managed = Authority.scopes(principal(scope), @manage)
     listing = managed ++ Authority.scopes(principal(scope), @deploy)
 

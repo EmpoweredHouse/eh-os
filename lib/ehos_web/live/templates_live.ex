@@ -239,8 +239,8 @@ defmodule EhosWeb.TemplatesLive do
             />
             <div :if={@limits_fields == :items} id="template-limits-items" class="space-y-2">
               <p class="text-sm">
-                Its limits are {length(@template.limits)} items, which only the API gives. Saving
-                here keeps them.
+                Its limits give what these fields cannot show, which only the API sets. They are
+                shown as they are, and saving here keeps them.
               </p>
               <pre class="overflow-x-auto rounded-lg border border-line-faint bg-surface-1 p-3 font-mono text-[12px]">{Jason.encode!(@template.limits, pretty: true)}</pre>
             </div>
@@ -621,14 +621,26 @@ defmodule EhosWeb.TemplatesLive do
   def handle_event("resources_change", %{"resources" => %{} = params}, socket),
     do: {:noreply, keep_typed(socket, params)}
 
+  def handle_event("resources_change", _params, socket), do: {:noreply, socket}
+
   def handle_event("resources", %{"resources" => %{} = params}, socket) do
     socket = keep_typed(socket, params)
 
     with_template(socket, "environment_template.update", params, fn template ->
       changes = params |> resources_given() |> Map.take(["quota", "limits"])
 
-      Templates.update(socket.assigns.current_scope, template, changes)
-      |> said(socket, &"#{&1.name}'s quota and limits are saved.")
+      case Templates.update(socket.assigns.current_scope, template, changes) do
+        # Saved, the fields show what is stored, not the text typed for it.
+        {:ok, _template} = saved ->
+          said(
+            saved,
+            assign(socket, :limits_fields, :stored),
+            &"#{&1.name}'s quota and limits are saved."
+          )
+
+        refused ->
+          said(refused, socket, & &1.name)
+      end
     end)
   end
 
@@ -746,7 +758,11 @@ defmodule EhosWeb.TemplatesLive do
 
   defp quota_given(other), do: other
 
-  defp keep_typed(%{assigns: %{limits_fields: fields}} = socket, %{"limits" => %{} = limits})
+  # Only for whoever may change them: anyone else's view shows the stored limits alone.
+  defp keep_typed(
+         %{assigns: %{limits_fields: fields, manage?: true}} = socket,
+         %{"limits" => %{} = limits}
+       )
        when fields != :items,
        do: assign(socket, :limits_fields, typed(limits))
 
@@ -825,7 +841,7 @@ defmodule EhosWeb.TemplatesLive do
          %{template: %Template{id: id, limits: limits}, limits_fields: typed},
          template
        )
-       when id == template.id and limits == template.limits,
+       when id == template.id and limits == template.limits and typed != :stored,
        do: typed
 
   defp limits_fields(_assigns, template), do: TemplateResources.fields(template.limits)
