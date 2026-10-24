@@ -356,7 +356,9 @@ defmodule EhosWeb.DeploymentControllerTest do
         |> Jason.encode!()
 
       assert %{
-               "egress" => [%{"host" => "registry.example.org", "port" => 8443}],
+               "egress" => [
+                 %{"host" => "registry.example.org", "port" => 8443, "mail_relay" => false}
+               ],
                "diff" => %{"egress_added" => ["registry.example.org:8443"]}
              } =
                c.conn
