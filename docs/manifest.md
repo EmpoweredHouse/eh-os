@@ -306,7 +306,8 @@ The **manifest digest** covers the whole document
 3. Sort `capabilities`, `roles` and `contracts` by `name`, and sort the strings in each role's
    `capabilities` and `may_grant` and each capability's `principals`. In v2 the first two are under `offers`, and
    `serves` is sorted by `name` too, `sign_in.applications`, a set, is sorted, and so is
-   `needs.egress`, by `host` and then `port`, 443 when it is left out. `migrate` is a
+   `needs.egress`, by `host` and then `port`, 443 when it is left out, and in v7
+   `needs.mail.reply_domains`, a set, by name. `migrate` is a
    command and its arguments, so its order is kept. Nothing else is sorted, and `ehos.yaml`'s keys
    are otherwise kept as written, with no default filled in.
 4. Serialise the result with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785). v2's only numbers
