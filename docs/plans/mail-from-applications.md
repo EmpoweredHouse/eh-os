@@ -19,24 +19,24 @@ accepted that day in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967).
 | 2 · Someone agrees, per environment | ☑ | [#972](https://github.com/EmpoweredHouse/eh-os/issues/972); [#975](https://github.com/EmpoweredHouse/eh-os/pull/975) |
 | 3 · `POST /api/mail` sends | ☑ | [#976](https://github.com/EmpoweredHouse/eh-os/issues/976); [#977](https://github.com/EmpoweredHouse/eh-os/pull/977) |
 | 4 · The client, `ehosctl` and the template | ☑ | [#979](https://github.com/EmpoweredHouse/eh-os/issues/979); [EmpoweredHouse/eh-os-contract#437](https://github.com/EmpoweredHouse/eh-os-contract/pull/437), [#438](https://github.com/EmpoweredHouse/eh-os-contract/pull/438); [EmpoweredHouse/ehos-tools#458](https://github.com/EmpoweredHouse/ehos-tools/pull/458), [#461](https://github.com/EmpoweredHouse/ehos-tools/pull/461), [#463](https://github.com/EmpoweredHouse/ehos-tools/pull/463); [#981](https://github.com/EmpoweredHouse/eh-os/pull/981) |
-| 5 · On a server: the company's relay, both levels | ◐ | [#982](https://github.com/EmpoweredHouse/eh-os/issues/982) |
+| 5 · On a server: the company's relay, both levels | ☑ | [#982](https://github.com/EmpoweredHouse/eh-os/issues/982); [#985](https://github.com/EmpoweredHouse/eh-os/pull/985), [#987](https://github.com/EmpoweredHouse/eh-os/pull/987) |
 
-**Current:** steps 1 to 4 are done and released.
+**Current:** every step is done. On a trial installation sending through the company's relay,
+an application agreed `internal` mailed a person with an attachment and was refused an address.
+Agreed `external`, it mailed the address. After the withdrawal, its next message was refused, and
+each call was in the audit record ([#982](https://github.com/EmpoweredHouse/eh-os/issues/982)).
+`application-mail.md` is Built.
 
-- EHOS 0.20.0 carries steps 1 to 3.
-- eh-os-contract 0.10.0 carries the client, `EhOsContract.Auth.Mail.deliver/1`, and
-  `ehos.yaml/v6` with `ehos.manifest/v7`.
-- `ehos_app` 0.21.0 pins it, and its generated ARCHITECTURE.md says how an application asks for
-  mail, sends it and reads the answers.
-- `ehosctl` 0.27.0 creates from that `ehos_app`, shows the mail a deployment asks for, and agrees
-  to it or withdraws it.
-- Follow-ups: [#980](https://github.com/EmpoweredHouse/eh-os/issues/980), a large message under a
-  credential EHOS no longer accepts gets 413, not 401; EmpoweredHouse/ehos-tools#460, a generated
-  project that asks for mail or the people without `sign_in` is configured to sign people in.
+**Next:** the follow-ups under the milestone, then the plan closes with it:
 
-**Next:** step 5 ([#982](https://github.com/EmpoweredHouse/eh-os/issues/982)), on a trial server
-with the company's relay: `tryout` agreed `internal`, then `external`, an attachment, and a
-withdrawal that refuses the next message.
+- [#984](https://github.com/EmpoweredHouse/eh-os/issues/984): an application that names an
+  IP-admitted relay under `needs.egress` sends around its agreement;
+- [#980](https://github.com/EmpoweredHouse/eh-os/issues/980): 413 instead of 401 after a key
+  rotation;
+- [#974](https://github.com/EmpoweredHouse/eh-os/issues/974): refused people reads, each
+  recorded;
+- in ehos-tools, EmpoweredHouse/ehos-tools#466 (a project's image cannot fetch Tailwind) and
+  EmpoweredHouse/ehos-tools#460 (sign-in turned on by mail or people alone).
 
 ## Context
 
