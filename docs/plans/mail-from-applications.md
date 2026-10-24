@@ -19,7 +19,7 @@ accepted that day in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967).
 | 2 · Someone agrees, per environment | ☑ | [#972](https://github.com/EmpoweredHouse/eh-os/issues/972); [#975](https://github.com/EmpoweredHouse/eh-os/pull/975) |
 | 3 · `POST /api/mail` sends | ☑ | [#976](https://github.com/EmpoweredHouse/eh-os/issues/976); [#977](https://github.com/EmpoweredHouse/eh-os/pull/977) |
 | 4 · The client, `ehosctl` and the template | ☑ | [#979](https://github.com/EmpoweredHouse/eh-os/issues/979); [EmpoweredHouse/eh-os-contract#437](https://github.com/EmpoweredHouse/eh-os-contract/pull/437), [#438](https://github.com/EmpoweredHouse/eh-os-contract/pull/438); [EmpoweredHouse/ehos-tools#458](https://github.com/EmpoweredHouse/ehos-tools/pull/458), [#461](https://github.com/EmpoweredHouse/ehos-tools/pull/461), [#463](https://github.com/EmpoweredHouse/ehos-tools/pull/463); [#981](https://github.com/EmpoweredHouse/eh-os/pull/981) |
-| 5 · On a server: the company's relay, both levels | ☐ | |
+| 5 · On a server: the company's relay, both levels | ◐ | [#982](https://github.com/EmpoweredHouse/eh-os/issues/982) |
 
 **Current:** steps 1 to 4 are done and released.
 
@@ -34,8 +34,9 @@ accepted that day in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967).
   credential EHOS no longer accepts gets 413, not 401; EmpoweredHouse/ehos-tools#460, a generated
   project that asks for mail or the people without `sign_in` is configured to sign people in.
 
-**Next:** step 5, on a server with a real relay: an application agreed `internal`, then
-`external`, an attachment, and a withdrawal that refuses the next message.
+**Next:** step 5 ([#982](https://github.com/EmpoweredHouse/eh-os/issues/982)), on a trial server
+with the company's relay: `tryout` agreed `internal`, then `external`, an attachment, and a
+withdrawal that refuses the next message.
 
 ## Context
 
@@ -166,16 +167,29 @@ eh-os-contract and ehos-tools, with one issue here that links theirs. Depends on
 
 ### 5 · On a server: the company's relay, both levels
 
-eh-os. Depends on steps 3 and 4. Ends with a release.
+eh-os, with `tryout`, the trial application `ehosctl init` made. Depends on step 4, whose releases
+it installs: EHOS 0.20.0, `ehosctl` 0.27.0 and `ehos_app` 0.21.0.
 
-- EHOS released with steps 1 to 3. An application on an installation with a real relay asks for
-  `internal` and is agreed it, mails a person with an attachment, and is refused an address. It is
-  then agreed `external`, mails an address, and is refused the next message after the agreement is
-  withdrawn.
-- `docs/INSTALLING.md` says what applications' mail needs of the relay, the same `MAIL_FROM`, and
-  where the agreements are.
-- `application-mail.md` becomes Built, with the evidence on the step's issue.
-- Done when each of those is shown on the installation and recorded on the step's issue.
+- **The installation.** A trial server on Oracle, made and installed with `ehosctl` 0.27.0, sending
+  through the company's relay: the Google Workspace SMTP relay, which admits the server by its
+  reserved address, from the installation's `MAIL_FROM`.
+- **The application.** `tryout` moves to `ehos_app` 0.21.0. Its `ehos.yaml/v6` asks for mail at
+  `external` with one reply domain. It gets a function that sends a message through
+  `EhOsContract.Auth.Mail.deliver/1`, run in its workload over `kubectl exec`, so that the check
+  adds no page to the application.
+- **The check**, each recorded on the step's issue:
+  - agreed `internal`, a person in EHOS's directory gets a message with an attachment, under the
+    application's name, with the `X-EHOS-Application` and `X-EHOS-Environment` headers;
+  - an address is refused (`beyond_agreement`), and nothing is sent;
+  - agreed `external`, the address gets its message;
+  - after the agreement is withdrawn, the next message is refused (`not_agreed`);
+  - each call is in the audit record, with no content and no address.
+- **The documents.** `docs/INSTALLING.md` says what applications' mail needs of the relay: the same
+  `MAIL_FROM`, and recipients outside the company where an application is agreed `external`. It
+  also says where the agreements are made. `application-mail.md` becomes Built, citing the step's
+  issue. They reach an installation with the next release of EHOS.
+- Done when each of those is shown on the installation and recorded on the step's issue, and the
+  trial server is removed.
 
 ## Not in this plan
 
