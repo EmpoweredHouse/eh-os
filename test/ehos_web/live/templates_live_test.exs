@@ -410,6 +410,18 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     assert has_element?(page, "#flash-error", "Its quota: pods is more than the ceiling's 20.")
     assert Templates.get_template_by_name("large").quota == nil
+
+    # What was typed in the limits stays while the save is refused.
+    page
+    |> form("#template-resources-form",
+      resources: %{quota: %{"pods" => "21"}, limits: %{"memory" => %{"max" => "2Gi"}}}
+    )
+    |> render_submit()
+
+    assert has_element?(page, "#flash-error", "pods is more than the ceiling's 20.")
+    assert has_element?(page, "#template-limits-fields-memory-max[value='2Gi']")
+    assert has_element?(page, "#template-limits-fields-memory-whose", "its own")
+    assert Templates.get_template_by_name("large").limits == nil
   end
 
   test "limits of more than one item are shown as they are, and saving the quota keeps them",

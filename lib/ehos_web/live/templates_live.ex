@@ -618,14 +618,12 @@ defmodule EhosWeb.TemplatesLive do
   end
 
   # Whose each resource's limits are follows what is typed, before it is saved.
-  def handle_event("resources_change", %{"resources" => %{"limits" => %{} = limits}}, socket)
-      when socket.assigns.limits_fields != :items do
-    {:noreply, assign(socket, :limits_fields, typed(limits))}
-  end
-
-  def handle_event("resources_change", _params, socket), do: {:noreply, socket}
+  def handle_event("resources_change", %{"resources" => %{} = params}, socket),
+    do: {:noreply, keep_typed(socket, params)}
 
   def handle_event("resources", %{"resources" => %{} = params}, socket) do
+    socket = keep_typed(socket, params)
+
     with_template(socket, "environment_template.update", params, fn template ->
       changes = params |> resources_given() |> Map.take(["quota", "limits"])
 
@@ -745,6 +743,12 @@ defmodule EhosWeb.TemplatesLive do
 
   defp quota_given(other), do: other
 
+  defp keep_typed(%{assigns: %{limits_fields: fields}} = socket, %{"limits" => %{} = limits})
+       when fields != :items,
+       do: assign(socket, :limits_fields, typed(limits))
+
+  defp keep_typed(socket, _params), do: socket
+
   # The limits' fields as typed, only text kept, for whose each resource is.
   defp typed(limits) do
     for {resource, %{} = kinds} <- limits, into: %{} do
@@ -784,7 +788,7 @@ defmodule EhosWeb.TemplatesLive do
       template ->
         socket
         |> assign(:template, template)
-        |> assign(:limits_fields, TemplateResources.fields(template.limits))
+        |> assign(:limits_fields, limits_fields(socket.assigns, template))
         |> assign(:secrets, Secrets.on_template(socket.assigns.current_scope, template))
         |> assign(
           :general_form,
@@ -800,6 +804,17 @@ defmodule EhosWeb.TemplatesLive do
     |> assign(:in_use, Secrets.applications_by_template())
     |> stream(:templates, Templates.list_templates(), reset: true)
   end
+
+  # The limits' fields as typed while the template's limits are as they were, so a save refused,
+  # or another section saved, keeps what is being typed; its stored limits once they changed.
+  defp limits_fields(
+         %{template: %Template{id: id, limits: limits}, limits_fields: typed},
+         template
+       )
+       when id == template.id and limits == template.limits,
+       do: typed
+
+  defp limits_fields(_assigns, template), do: TemplateResources.fields(template.limits)
 
   @doc false
   @spec refusal(atom() | Ecto.Changeset.t()) :: String.t()
