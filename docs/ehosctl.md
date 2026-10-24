@@ -149,6 +149,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |
 | manifest.submit | `POST /api/v1/applications/manifests` |
 | page.open | None: opening a page of the console |
+| mail.agree | EmpoweredHouse/eh-os#972 adds its route and its `ehosctl` command |
+| mail.withdraw | EmpoweredHouse/eh-os#972 adds its route and its `ehosctl` command |
 | people.agree | `POST /api/v1/applications/:name/environments/:environment/people` |
 | people.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/people` |
 | person.disable | `POST /api/v1/people/:id/disable` |

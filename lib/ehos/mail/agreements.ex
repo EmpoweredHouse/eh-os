@@ -380,7 +380,10 @@ defmodule Ehos.Mail.Agreements do
           g.application_id == ^application_id and g.environment_id == ^environment_id and
             is_nil(e.removed_at) and d.state == :active and
             fragment("jsonb_typeof(?->'mail') = 'object'", d.spec),
-        select: {g, d.spec}
+        select: {g, d.spec},
+        # One deployment is active there; the newest decides should two ever be.
+        order_by: [desc: d.inserted_at, desc: d.id],
+        limit: 1
     )
     |> case do
       nil ->
