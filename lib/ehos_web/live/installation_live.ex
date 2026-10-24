@@ -6,6 +6,9 @@ defmodule EhosWeb.InstallationLive do
   against its quota. `ehosctl installation` reads the same, from the same function,
   `Ehos.Installation.read/1`.
 
+  Someone who holds `ehos.mail.manage` also sees the applications that ask to send mail, and
+  agrees how far each may, per environment, or withdraws it (D-140, #972).
+
   Whoever holds a platform capability at any scope may see it, as the environments (D-82). The
   cluster is read once the page is connected and every 15 seconds while it is open, about as often
   as metrics-server reads the nodes, in a task, so a slow cluster never holds the page up.
@@ -14,7 +17,9 @@ defmodule EhosWeb.InstallationLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
+  alias Ehos.Applications.EhosYaml.Mail
   alias Ehos.Installation
+  alias Ehos.Mail.Agreements, as: MailAgreements
 
   # How often the cluster is read again while the page is open.
   @refresh_ms 15_000
@@ -186,9 +191,89 @@ defmodule EhosWeb.InstallationLive do
           </:empty>
         </.table>
       </.section>
+
+      <.mail_requests :if={@mail_requests != nil} requests={@mail_requests} />
     </Layouts.app>
     """
   end
+
+  attr :requests, :list, required: true
+
+  # D-140: an agreement is given only to what an application asks, and listed until it is
+  # withdrawn. Agreeing to some of its reply domains only is done through EHOS's API.
+  defp mail_requests(assigns) do
+    ~H"""
+    <.section id="mail-requests" title="Applications sending mail">
+      <:description>
+        These applications ask to send mail through EHOS, in one environment each, to the
+        company's people only or to any address. One sends only as far as the mail agreement here
+        allows, and only while its deployment there still asks. EHOS does not send an
+        application's mail yet.
+      </:description>
+
+      <.table id="mail" rows={@requests} row_id={&"mail-#{key(&1)}"}>
+        <:col :let={request} label="Application">
+          <span class="font-mono">{request.application.name}</span>
+        </:col>
+        <:col :let={request} label="Environment">{request.environment.name}</:col>
+        <:col :let={request} label="Asks">
+          {if request.asks, do: asked(request.asks), else: "No longer asks"}
+        </:col>
+        <:col :let={request} label="Agreement">
+          <%= if request.agreement do %>
+            <.badge kind={:accent}>{request.agreement.level}</.badge>
+            <span class="mt-1 block text-fg-tertiary">
+              {agreed(request.agreement)}{if request.by, do: ", by #{request.by}"}
+            </span>
+          <% else %>
+            <.badge kind={:neutral}>not agreed</.badge>
+          <% end %>
+        </:col>
+        <:col :let={request} label="">
+          <div class="flex flex-wrap gap-2">
+            <.button
+              :if={request.asks}
+              id={"mail-agree-#{key(request)}"}
+              phx-click="mail_agree"
+              phx-value-application={request.application.id}
+              phx-value-environment={request.environment.id}
+              phx-value-level={request.asks.level}
+            >
+              Agree as asked
+            </.button>
+            <.button
+              :if={request.asks && request.asks.level == :external}
+              id={"mail-agree-internal-#{key(request)}"}
+              phx-click="mail_agree"
+              phx-value-application={request.application.id}
+              phx-value-environment={request.environment.id}
+              phx-value-level="internal"
+            >
+              Agree to people only
+            </.button>
+            <.button
+              :if={request.agreement}
+              id={"mail-withdraw-#{key(request)}"}
+              phx-click="mail_withdraw"
+              phx-value-application={request.application.id}
+              phx-value-environment={request.environment.id}
+            >
+              Withdraw
+            </.button>
+          </div>
+        </:col>
+      </.table>
+    </.section>
+    """
+  end
+
+  # By ids: names joined with a hyphen can be the same for two pairs.
+  defp key(request), do: "#{request.application.id}-#{request.environment.id}"
+
+  defp asked(asks), do: String.capitalize(Mail.asked(struct!(Mail, asks)))
+
+  defp agreed(%{level: level, reply_domains: domains}),
+    do: Mail.asked(%Mail{level: level, reply_domains: domains})
 
   @impl true
   def mount(_params, _session, socket) do
@@ -205,8 +290,90 @@ defmodule EhosWeb.InstallationLive do
        dom_id: &"application_#{&1.environment}_#{&1.application}"
      )
      |> present(:pending)
+     |> assign_mail()
      |> ask()}
   end
+
+  # Only someone who holds ehos.mail.manage at the platform is shown the requests; agreeing asks
+  # again.
+  defp assign_mail(socket) do
+    case MailAgreements.requests(socket.assigns.current_scope) do
+      {:ok, requests} -> assign(socket, :mail_requests, requests)
+      {:error, :forbidden} -> assign(socket, :mail_requests, nil)
+    end
+  end
+
+  # D-140: agreeing as asked takes the level shown and every reply domain asked; to people only,
+  # the domains too. What the deployments in force ask is read again, so a request that changed
+  # since the page was drawn is decided against what it asks now.
+  @impl true
+  def handle_event(
+        "mail_agree",
+        %{"application" => application, "environment" => environment} = params,
+        socket
+      ) do
+    scope = socket.assigns.current_scope
+
+    domains =
+      Enum.find_value(socket.assigns.mail_requests || [], [], fn request ->
+        (request.application.id == application and request.environment.id == environment and
+           request.asks) && request.asks.reply_domains
+      end)
+
+    decided(
+      socket,
+      MailAgreements.agree(scope, application, environment, %{
+        level: params["level"],
+        reply_domains: domains
+      }),
+      "The mail agreement is given."
+    )
+  end
+
+  def handle_event(
+        "mail_withdraw",
+        %{"application" => application, "environment" => environment},
+        socket
+      ) do
+    result = MailAgreements.withdraw(socket.assigns.current_scope, application, environment)
+    decided(socket, result, "The mail agreement is withdrawn: the next message is refused.")
+  end
+
+  # D-39: an event without its ids, as a crafted one can be, changes nothing.
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp decided(socket, result, done) do
+    socket = assign_mail(socket)
+
+    case result do
+      {:ok, _agreement} -> {:noreply, put_flash(socket, :info, done)}
+      {:error, reason} -> {:noreply, put_flash(socket, :error, mail_refusal(reason))}
+    end
+  end
+
+  @doc """
+  What the Installation page says of a refused mail agreement, its change or its withdrawal
+  (D-140), which EHOS's API says too (`EhosWeb.AgreementController`).
+  """
+  @spec mail_refusal(atom()) :: String.t()
+  def mail_refusal(:forbidden),
+    do: "Agreeing how far an application may send mail needs ehos.mail.manage."
+
+  def mail_refusal(:not_found),
+    do: "That application, environment or agreement no longer exists."
+
+  def mail_refusal(:not_requested),
+    do: "That application no longer asks to send mail there."
+
+  def mail_refusal(:wider_than_asked),
+    do:
+      "That application asks to write to the company's people only, so no wider agreement is given."
+
+  def mail_refusal(:domain_not_asked),
+    do: "That application does not name every one of those reply domains there."
+
+  def mail_refusal(:invalid),
+    do: "A mail agreement names a level, internal or external, and at most 8 reply domains."
 
   @impl true
   def handle_info(:refresh, socket), do: {:noreply, ask(socket)}

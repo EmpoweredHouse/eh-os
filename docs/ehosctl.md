@@ -49,6 +49,8 @@ words, starting with "None:".
 | DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in withdraw` |
 | POST | /api/v1/applications/:name/environments/:environment/people | `ehosctl people agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/people | `ehosctl people withdraw` |
+| POST | /api/v1/applications/:name/environments/:environment/mail | EmpoweredHouse/ehos-tools#454 |
+| DELETE | /api/v1/applications/:name/environments/:environment/mail | EmpoweredHouse/ehos-tools#454 |
 | POST | /api/v1/applications/:name/versions/:digest/activate | `ehosctl apps activate` |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review`; `ehosctl apps activate`, for the version it replaces |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
@@ -82,6 +84,7 @@ words, starting with "None:".
 | GET | /api/v1/me/terminals | `ehosctl terminals` |
 | DELETE | /api/v1/me/terminals/:id | `ehosctl terminals sign-out` |
 | GET | /api/v1/people-agreements | `ehosctl people agreements` |
+| GET | /api/v1/mail-agreements | EmpoweredHouse/ehos-tools#454 |
 | GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |
 | POST | /api/v1/people | `ehosctl people invite` |
 | GET | /api/v1/people/:id | `ehosctl people show` |
@@ -149,8 +152,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |
 | manifest.submit | `POST /api/v1/applications/manifests` |
 | page.open | None: opening a page of the console |
-| mail.agree | EmpoweredHouse/eh-os#972 adds its route and its `ehosctl` command |
-| mail.withdraw | EmpoweredHouse/eh-os#972 adds its route and its `ehosctl` command |
+| mail.agree | `POST /api/v1/applications/:name/environments/:environment/mail` |
+| mail.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/mail` |
 | people.agree | `POST /api/v1/applications/:name/environments/:environment/people` |
 | people.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/people` |
 | person.disable | `POST /api/v1/people/:id/disable` |

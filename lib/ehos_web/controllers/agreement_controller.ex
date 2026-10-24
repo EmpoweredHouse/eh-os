@@ -13,11 +13,19 @@ defmodule EhosWeb.AgreementController do
   - **The people** (D-81): that an application's workload may read the company's people in an
     environment, as the people page agrees. Listed with `GET /api/v1/people-agreements`, agreed with
     `POST` and withdrawn with `DELETE` on `/api/v1/applications/:name/environments/:environment/people`,
-    for someone who holds `ehos.people.manage` at the platform (`Ehos.People.Agreements`).
+    for someone who holds `ehos.people.manage` at the platform (`Ehos.People.Agreements`);
+  - **Mail** (D-140): how far an application's workload may send mail through EHOS in an
+    environment, as the Installation page agrees. Listed with `GET /api/v1/mail-agreements`, agreed
+    or changed with `POST` and withdrawn with `DELETE` on
+    `/api/v1/applications/:name/environments/:environment/mail`, for someone who holds
+    `ehos.mail.manage` at the platform (`Ehos.Mail.Agreements`). `POST`'s body is `level`,
+    `internal` or `external`, and `reply_domains`, a list, empty when left out.
 
   An application and an environment are named by their names. A refusal answers
   `{"error", "message"}` with `docs/refusals.md`'s code and the console's own sentence: 403
-  `forbidden`, 404 `not_found`, 409 `not_requested` when no deployment in force asks. Nothing is
+  `forbidden`, 404 `not_found`, 409 `not_requested` when no deployment in force asks, and for mail
+  409 `wider_than_asked` or `domain_not_asked` beyond what it asks and 422 `invalid` for a level or
+  domains that are none. Nothing is
   looked up before the caller is checked: a people agreement is decided, and recorded, by the
   context from the first step, as the people page's is; a sign-in name that is none is refused as
   one that exists, but for someone who may deploy across the platform, who hears 404.
@@ -30,9 +38,11 @@ defmodule EhosWeb.AgreementController do
   alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.Environments
+  alias Ehos.Mail.Agreements, as: Mail
   alias Ehos.People.Agreements, as: People
   alias Ehos.SignIn.Agreements, as: SignIn
   alias EhosWeb.ApplicationLive
+  alias EhosWeb.InstallationLive
   alias EhosWeb.PeopleLive
 
   @doc "Each application whose pages ask for the application there, or are agreed to."
@@ -131,6 +141,51 @@ defmodule EhosWeb.AgreementController do
     end
   end
 
+  @doc "Each application asking to send mail in an environment, or agreed to."
+  def mail_requests(conn, _params) do
+    case Mail.requests(conn.assigns.current_scope) do
+      {:ok, requests} ->
+        json(conn, %{requests: Enum.map(requests, &mail_request/1)})
+
+      {:error, :forbidden} ->
+        refuse(conn, :forbidden, :forbidden, InstallationLive.mail_refusal(:forbidden))
+    end
+  end
+
+  @doc "Agrees how far the application's workload may send mail there, or changes it."
+  def mail_agree(conn, params) do
+    agreed = %{level: params["level"], reply_domains: Map.get(params, "reply_domains", [])}
+    mail_decide(conn, params, "agree", &Mail.agree(&1, &2, &3, agreed))
+  end
+
+  @doc "Withdraws that agreement."
+  def mail_withdraw(conn, params), do: mail_decide(conn, params, "withdraw", &Mail.withdraw/3)
+
+  # As for the people, the decision is the context's from the first step, which checks
+  # `ehos.mail.manage` before it looks anything up and records every refusal.
+  defp mail_decide(conn, %{"name" => name, "environment" => environment_name}, action, decide) do
+    application = Applications.get_application_by_name(name)
+    environment = its_environment(application, environment_name)
+
+    case decide.(
+           conn.assigns.current_scope,
+           (application && application.id) || name,
+           (environment && environment.id) || environment_name
+         ) do
+      {:ok, agreement} ->
+        json(conn, %{
+          application: name,
+          environment: environment_name,
+          agreed: action == "agree",
+          level: action == "agree" && agreement.level,
+          reply_domains: if(action == "agree", do: agreement.reply_domains, else: [])
+        })
+
+      {:error, reason} ->
+        refused(conn, reason, InstallationLive.mail_refusal(reason))
+    end
+  end
+
   # The application and the environment the path names. One that is none, or was removed, is 404
   # only for someone who may deploy across the platform; anyone else is refused as for one that
   # exists, with the same sentence, so a name is not learnt by trying it (as `Applications.named/2`
@@ -183,12 +238,31 @@ defmodule EhosWeb.AgreementController do
   defp refused(conn, :not_requested, message),
     do: refuse(conn, :conflict, :not_requested, message)
 
+  defp refused(conn, reason, message) when reason in [:wider_than_asked, :domain_not_asked],
+    do: refuse(conn, :conflict, reason, message)
+
+  defp refused(conn, :invalid, message),
+    do: refuse(conn, :unprocessable_entity, :invalid, message)
+
   defp sign_in_request(request) do
     %{
       client: request.client,
       asks: request.asks,
       agreed: request.agreement != nil,
       agreed_at: request.agreement && request.agreement.inserted_at,
+      by: request.by
+    }
+  end
+
+  defp mail_request(request) do
+    agreement = request.agreement
+
+    %{
+      application: request.application.name,
+      environment: request.environment.name,
+      asks: request.asks,
+      agreed: agreement && %{level: agreement.level, reply_domains: agreement.reply_domains},
+      agreed_at: agreement && agreement.updated_at,
       by: request.by
     }
   end

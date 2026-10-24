@@ -26,6 +26,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Landscape
+  alias Ehos.Mail.Agreements, as: MailAgreements
   alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.Secrets
@@ -85,7 +86,9 @@ defmodule Ehos.Deployments do
     The authority digest does not show it, so it is said here; the reading itself waits for a
     people manager (D-81);
   - `mail`, the mail the manifest asks to send, nil when it asks none: its level and the domains
-    where it receives the answers, sorted (D-140). Like `people`, the authority digest does not show it;
+    where it receives the answers, sorted (D-140); and `mail_in_force`, what the deployments in
+    force there ask, the widest of them, nil when none does or the application is new, so the
+    review says what the deployment widens, narrows, adds or stops. Like `people`, the authority digest does not show it;
     the sending waits for someone who holds `ehos.mail.manage` to agree;
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
@@ -110,6 +113,7 @@ defmodule Ehos.Deployments do
             | nil,
           people: %{adds: boolean()} | %{removes: true} | nil,
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
+          mail_in_force: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           refusals: [String.t()]
         }
 
@@ -231,6 +235,7 @@ defmodule Ehos.Deployments do
       egress: runtime.egress |> sorted_egress() |> Enum.map(&Map.from_struct/1),
       sign_in: sign_in(environment, application, runtime),
       people: people(environment, application, runtime),
+      mail_in_force: application && MailAgreements.asked(application, environment),
       mail:
         runtime.mail &&
           %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},

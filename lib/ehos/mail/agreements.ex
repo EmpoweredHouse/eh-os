@@ -309,8 +309,13 @@ defmodule Ehos.Mail.Agreements do
 
   defp domains(_other), do: nil
 
-  # What the deployments of the application in force there ask, the widest of them, or nil.
-  defp asked(application, environment) do
+  @doc """
+  What the deployments of `application` in force in `environment` ask of mail, the widest of
+  them, or nil when none asks: what a deployment's review compares its own request with, and what
+  an agreement may cover.
+  """
+  @spec asked(Application.t(), Environment.t()) :: reach() | nil
+  def asked(%Application{} = application, %Environment{} = environment) do
     Repo.all(
       from d in Deployment,
         where:

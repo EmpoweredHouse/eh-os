@@ -1,0 +1,216 @@
+defmodule EhosWeb.MailAgreementLiveTest do
+  # D-140 in the console and EHOS's API: the Installation page lists the applications asking to
+  # send mail, where someone who holds ehos.mail.manage agrees, to all asked or to the company's
+  # people only, and withdraws; the application's tab of an environment shows the request and its
+  # state, and offers no action; the API agrees, changes and withdraws as the page does, and its
+  # refusals say what the page says.
+  use EhosWeb.ConnCase, async: true, group: :ledger_application
+
+  import Ecto.Query
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.ClusterMock
+  alias Ehos.Mail.Agreements
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-140"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+
+    document =
+      @v2
+      |> File.read!()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+      |> put_in(["needs", "mail"], %{
+        "level" => "external",
+        "reply_domains" => ["reply.office.example.org"]
+      })
+      |> Jason.encode!()
+
+    {:ok, _} = Deployments.deploy(Scope.for_person(administrator), target, @image, document)
+
+    %{
+      conn: conn,
+      administrator: administrator,
+      admin: Scope.for_person(administrator),
+      target: target,
+      ledger: Applications.get_application_by_name("ledger")
+    }
+  end
+
+  defp key(c), do: "#{c.ledger.id}-#{c.target.id}"
+
+  defp agreement(c) do
+    {:ok, [request]} = Agreements.requests(c.admin)
+    request.agreement
+  end
+
+  describe "the Installation page" do
+    test "someone who holds ehos.mail.manage agrees as asked, to people only, and withdraws", c do
+      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
+
+      assert has_element?(view, "#mail-#{key(c)}", "to any address")
+      assert has_element?(view, "#mail-#{key(c)}", "not agreed")
+      assert has_element?(view, "#mail-requests-explained", "These applications ask")
+
+      view |> element("#mail-agree-#{key(c)}") |> render_click()
+      assert %{level: :external, reply_domains: ["reply.office.example.org"]} = agreement(c)
+      assert has_element?(view, "#mail-#{key(c)}", c.administrator.email)
+
+      view |> element("#mail-agree-internal-#{key(c)}") |> render_click()
+      assert %{level: :internal, reply_domains: ["reply.office.example.org"]} = agreement(c)
+
+      view |> element("#mail-withdraw-#{key(c)}") |> render_click()
+      assert agreement(c) == nil
+      assert render(view) =~ "the next message is refused"
+    end
+
+    test "is not shown to someone without ehos.mail.manage, and a crafted event is refused", c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/installation")
+
+      refute has_element?(view, "#mail-requests")
+
+      render_hook(view, "mail_agree", %{
+        "application" => c.ledger.id,
+        "environment" => c.target.id,
+        "level" => "external"
+      })
+
+      assert agreement(c) == nil
+
+      assert [%{outcome: :refused, reason: "forbidden"}] =
+               Repo.all(from e in Event, where: e.action == "mail.agree")
+    end
+  end
+
+  test "the application's tab shows the request and its state, and offers no action", c do
+    tab = ~p"/applications/ledger?environment=#{c.target.name}"
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
+
+    assert has_element?(view, "#mail-sending-state", "asks, not agreed")
+    assert has_element?(view, "#mail-sending-why", "to any address")
+    refute has_element?(view, "#mail-sending button")
+
+    {:ok, _} =
+      Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
+    assert has_element?(view, "#mail-sending-state", "agreed: internal")
+  end
+
+  describe "EHOS's API" do
+    defp call(conn, person, method, path, body \\ nil) do
+      {:ok, %{token: token}} = ehos_credential(person)
+
+      conn
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> dispatch(@endpoint, method, path, body && Jason.encode!(body))
+    end
+
+    test "lists a request, agrees to it, changes it and withdraws it, as the page does", c do
+      path = "/api/v1/applications/ledger/environments/#{c.target.name}/mail"
+
+      assert %{
+               "requests" => [
+                 %{
+                   "application" => "ledger",
+                   "asks" => %{"level" => "external", "reply_domains" => [_]},
+                   "agreed" => nil
+                 }
+               ]
+             } =
+               c.conn
+               |> call(c.administrator, :get, "/api/v1/mail-agreements")
+               |> json_response(200)
+
+      assert %{"agreed" => true, "level" => "internal", "reply_domains" => []} =
+               build_conn()
+               |> call(c.administrator, :post, path, %{"level" => "internal"})
+               |> json_response(200)
+
+      assert %{"level" => "external", "reply_domains" => ["reply.office.example.org"]} =
+               build_conn()
+               |> call(c.administrator, :post, path, %{
+                 "level" => "external",
+                 "reply_domains" => ["reply.office.example.org"]
+               })
+               |> json_response(200)
+
+      assert %{"requests" => [%{"agreed" => %{"level" => "external"}, "by" => by}]} =
+               build_conn()
+               |> call(c.administrator, :get, "/api/v1/mail-agreements")
+               |> json_response(200)
+
+      assert by == c.administrator.email
+
+      assert %{"agreed" => false} =
+               build_conn() |> call(c.administrator, :delete, path) |> json_response(200)
+    end
+
+    test "refuses as the page does, each refusal with its code", c do
+      path = "/api/v1/applications/ledger/environments/#{c.target.name}/mail"
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      assert %{"error" => "forbidden", "message" => "Agreeing how far" <> _} =
+               c.conn
+               |> call(operator, :post, path, %{"level" => "internal"})
+               |> json_response(403)
+
+      assert %{"error" => "forbidden"} =
+               build_conn()
+               |> call(operator, :get, "/api/v1/mail-agreements")
+               |> json_response(403)
+
+      for {body, status, code} <- [
+            {%{"level" => "everyone"}, 422, "invalid"},
+            {%{"level" => "internal", "reply_domains" => "a.example.org"}, 422, "invalid"},
+            {%{"level" => "internal", "reply_domains" => ["other.example.org"]}, 409,
+             "domain_not_asked"}
+          ] do
+        assert %{"error" => ^code} =
+                 build_conn()
+                 |> call(c.administrator, :post, path, body)
+                 |> json_response(status)
+      end
+
+      assert %{"error" => "not_found"} =
+               build_conn() |> call(c.administrator, :delete, path) |> json_response(404)
+
+      assert %{"error" => "not_found"} =
+               build_conn()
+               |> call(
+                 c.administrator,
+                 :post,
+                 "/api/v1/applications/none/environments/#{c.target.name}/mail",
+                 %{"level" => "internal"}
+               )
+               |> json_response(404)
+    end
+  end
+end

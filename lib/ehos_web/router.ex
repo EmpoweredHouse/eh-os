@@ -248,6 +248,17 @@ defmodule EhosWeb.Router do
              AgreementController,
              :people_withdraw
 
+      # D-140: how far an application may send mail through EHOS, per environment.
+      get "/mail-agreements", AgreementController, :mail_requests
+
+      post "/applications/:name/environments/:environment/mail",
+           AgreementController,
+           :mail_agree
+
+      delete "/applications/:name/environments/:environment/mail",
+             AgreementController,
+             :mail_withdraw
+
       # D-110 (#530): the GitHub accounts people claimed, confirmed by a people manager.
       get "/github-accounts", GitHubAccountController, :waiting
       post "/github-accounts/:id/confirm", GitHubAccountController, :confirm

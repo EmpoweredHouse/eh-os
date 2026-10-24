@@ -28,6 +28,14 @@ GitHub (`docs/releases.md`).
   workload becomes a principal and is given a client key, and it may take a credential with OAuth's
   client credentials grant, as one that reads the people does. Nothing is sent yet.
 
+- The Installation page lists, for someone who holds `ehos.mail.manage`, the applications asking to
+  send mail in each environment, to agree as asked or to the company's people only, and to withdraw
+  (D-140, #972). EHOS's API does the same: `GET /api/v1/mail-agreements`, and `POST` and `DELETE`
+  on `/api/v1/applications/:name/environments/:environment/mail`. An application's environment tab
+  shows its request and its agreement, and a deployment's review says what it widens, narrows, adds
+  or stops of mail against the deployment in force, in the console and in its preview's
+  `mail_in_force`.
+
 ## [0.19.0] - 2026-10-23
 
 ### Added

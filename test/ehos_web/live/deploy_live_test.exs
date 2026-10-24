@@ -209,8 +209,47 @@ defmodule EhosWeb.DeployLiveTest do
 
     notice = view |> element("#deploy-mail") |> render()
     assert notice =~ "to any address, with replies to a.example.org, b.example.org"
-    assert notice =~ "#{c.target.name} included"
+    assert notice =~ "agrees in #{c.target.name}, on the Installation page"
     assert notice =~ "and EHOS does not send an application"
+  end
+
+  # D-140: the review says what the deployment changes of mail against the deployment in force,
+  # which the authority digest does not show.
+  @tag evidence: "D-140"
+  test "says what the deployment widens, narrows, adds and stops of mail", c do
+    cluster_takes_it()
+
+    mailing = fn mail, image ->
+      document =
+        v2()
+        |> Jason.decode!()
+        |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+        |> then(&if(mail, do: put_in(&1, ["needs", "mail"], mail), else: &1))
+        |> Jason.encode!()
+
+      {document, image}
+    end
+
+    {in_force, _} =
+      mailing.(%{"level" => "internal", "reply_domains" => ~w(a.example.org)}, @image)
+
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, in_force)
+
+    said = fn mail ->
+      {document, _} = mailing.(mail, @image)
+      {:ok, view, _html} = live(c.conn, ~p"/deploy")
+      preview(view, c.target, %{image: @image, manifest: document})
+      view |> element("#deploy-mail") |> render()
+    end
+
+    wider = said.(%{"level" => "external", "reply_domains" => ~w(b.example.org)})
+    assert wider =~ "wider than the deployment in force"
+    assert wider =~ "adds replies to b.example.org; drops replies to a.example.org"
+
+    assert said.(%{"level" => "internal", "reply_domains" => ~w(a.example.org)}) =~
+             "as the deployment in force there does"
+
+    assert said.(nil) =~ "asks to send no mail"
   end
 
   # D-135: hosts outside the installation are authority, so the review names those added and
