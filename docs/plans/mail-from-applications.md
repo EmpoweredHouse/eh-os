@@ -18,10 +18,10 @@ accepted that day in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967).
 | 1 · `ehos.yaml/v6` asks for mail | ☑ | [#969](https://github.com/EmpoweredHouse/eh-os/issues/969); [#971](https://github.com/EmpoweredHouse/eh-os/pull/971) |
 | 2 · Someone agrees, per environment | ☑ | [#972](https://github.com/EmpoweredHouse/eh-os/issues/972); [#975](https://github.com/EmpoweredHouse/eh-os/pull/975) |
 | 3 · `POST /api/mail` sends | ☑ | [#976](https://github.com/EmpoweredHouse/eh-os/issues/976); [#977](https://github.com/EmpoweredHouse/eh-os/pull/977) |
-| 4 · The client, `ehosctl` and the template | ☐ | |
+| 4 · The client, `ehosctl` and the template | ◐ | [#979](https://github.com/EmpoweredHouse/eh-os/issues/979) |
 | 5 · On a server: the company's relay, both levels | ☐ | |
 
-**Current:** steps 1 to 3 are done.
+**Current:** steps 1 to 3 are done; step 4 has started ([#979](https://github.com/EmpoweredHouse/eh-os/issues/979)).
 
 - An application asks for mail in `ehos.yaml/v6`.
 - Someone who holds `ehos.mail.manage` agrees per environment, on the Installation page or through
@@ -155,16 +155,21 @@ eh-os. Depends on step 2. Two pull requests: the message without attachments, th
 
 ### 4 · The client, `ehosctl` and the template
 
-eh-os-contract, then ehos-tools, an issue in each linked from this row. Depends on step 3.
+eh-os-contract and ehos-tools, with one issue here that links theirs. Depends on step 3.
 
-- `eh_os_contract_auth` sends mail with the workload's credential, which it already takes for the
-  people directory, and returns the answer per recipient.
-- `ehosctl` gets the agreement's commands from step 2's ehos-tools issue, if they were not released
-  with it.
-- `ehos_app` pins the release that carries the client. The template's guide says how to ask for
-  mail, what each level allows, and how an application reads the answers sent to its reply domain,
-  as D-140's "More information" says.
-- Done when the client's tests send through a stubbed EHOS and both packages are released.
+- **eh-os-contract.** `eh_os_contract_auth` sends mail through `POST /api/v1/mail` with the
+  workload's credential, the one it already takes for the people directory, and returns the answer
+  per recipient (EmpoweredHouse/eh-os-contract#436). The schema copy and `ehos.manifest/v7` (EmpoweredHouse/eh-os-contract#429) wait for
+  an EHOS release that carries `ehos.yaml/v6`, since the library copies only a released schema
+  (D-111).
+- **ehos-tools.** `ehosctl deploy`'s review shows the mail asked for (EmpoweredHouse/ehos-tools#452),
+  and `ehosctl mail agreements | agree | withdraw` drives step 2's routes
+  (EmpoweredHouse/ehos-tools#454). `ehos_app` pins the eh-os-contract release with the client. The
+  template's guide says how to ask for mail, what each level allows, and how an application reads
+  the answers sent to its reply domain, as D-140's "More information" says.
+- **eh-os.** `docs/ehosctl.md`'s rows for the mail agreement routes name the commands.
+- Done when the client's tests send through a stubbed EHOS, `ehosctl`'s tests drive the routes, and
+  the packages are released. The releases are the user's call.
 
 ### 5 · On a server: the company's relay, both levels
 
