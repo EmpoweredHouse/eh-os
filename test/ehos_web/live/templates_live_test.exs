@@ -176,6 +176,26 @@ defmodule EhosWeb.TemplatesLiveTest do
     refute has_element?(page, "#template-binding-postgres")
   end
 
+  test "a crafted creation binds only the kinds the form offers, each to a resource of that kind",
+       %{conn: conn} do
+    _trials = resource_fixture(name: "trials", serves: :non_production)
+    {:ok, new, _html} = live(conn, ~p"/templates/new")
+
+    render_hook(new, "create", %{
+      "template" => %{
+        "name" => "crafted",
+        "resources" => Map.new(1..50, &{"kind#{&1}", "trials"})
+      }
+    })
+
+    assert %{bindings: []} = Templates.get_template_by_name("crafted")
+
+    assert Repo.aggregate(
+             from(e in Event, where: e.action == "environment_template.bind"),
+             :count
+           ) == 0
+  end
+
   test "someone who may only see the templates reads a template's page and gets no form",
        %{conn: conn, operator: operator} do
     {:ok, template} =

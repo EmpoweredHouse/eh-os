@@ -671,13 +671,15 @@ defmodule EhosWeb.TemplatesLive do
     do: {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
 
   # Each resource chosen bound in turn; the first refused stops the rest, and is said.
+  # Only the kinds the form offers are read, one resource each, so a crafted form makes no more
+  # decisions than there are kinds of need, nor names a resource for a kind it is not.
   defp put_bindings(socket, template, chosen) do
     scope = socket.assigns.current_scope
 
     refused =
-      chosen
-      |> Enum.sort()
-      |> Enum.find_value(fn {_kind, name} -> bind_refused(scope, template, name) end)
+      Enum.find_value(socket.assigns.bindable_by_kind, fn {kind, _resources} ->
+        if name = chosen[kind], do: bind_refused(scope, template, kind, name)
+      end)
 
     if refused,
       do:
@@ -689,14 +691,15 @@ defmodule EhosWeb.TemplatesLive do
       else: put_flash(socket, :info, "Created #{template.name}.")
   end
 
-  # Why the resource named `name` was not bound to `template`, or nil when it was.
-  defp bind_refused(scope, template, name) do
-    with %Resources.Resource{} = resource <-
+  # Why the resource named `name` was not bound to `template` for `kind`, or nil when it was.
+  defp bind_refused(scope, template, kind, name) do
+    with %Resources.Resource{kind: ^kind} = resource <-
            Resources.get_resource_by_name(name) || "That resource is not registered.",
          {:ok, _binding} <- Templates.bind(scope, template, resource) do
       nil
     else
       {:error, reason} -> refusal(reason)
+      %Resources.Resource{} -> "#{name} is not a #{kind} resource."
       not_registered -> not_registered
     end
   end
@@ -750,10 +753,21 @@ defmodule EhosWeb.TemplatesLive do
   defp keep_typed(socket, _params), do: socket
 
   # The limits' fields as typed, only text kept, for whose each resource is.
+  # Only the resources and kinds the form has are kept, so a crafted change holds no more.
   defp typed(limits) do
-    for {resource, %{} = kinds} <- limits, into: %{} do
-      {resource, for({kind, value} when is_binary(value) <- kinds, into: %{}, do: {kind, value})}
+    for resource <- TemplateResources.resources(),
+        %{} = kinds <- [limits[resource]],
+        into: %{} do
+      {resource, typed_kinds(kinds)}
     end
+  end
+
+  defp typed_kinds(kinds) do
+    for {kind, _label} <- TemplateResources.kinds(),
+        value = kinds[kind],
+        is_binary(value),
+        into: %{},
+        do: {kind, value}
   end
 
   # A field shows what was typed back, and nothing a crafted request sent that is not text.
