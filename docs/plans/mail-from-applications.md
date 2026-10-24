@@ -75,6 +75,11 @@ eh-os, and ehos-tools for `ehosctl`. Depends on step 1.
   one asked for and the reply domains it covers. It is keyed by ids and recorded when given,
   changed or withdrawn. `sending/2` answers, at each call, the level and the domains in force: the
   lower of what is asked and what is agreed, and only the domains both name.
+- A deployment's review says what it changes of mail against the deployment in force: mail asked
+  for or no longer, a level widened or narrowed, reply domains added or removed. Step 1's review
+  shows only what is asked.
+- The cluster spec and the `EhosDeployment` CRD carry `mail`, and the operator gives the workload
+  its client key, as it does for `people` (#969's decision).
 - A client whose deployment asks for mail is given the `client_credentials` grant, as one that asks
   for people is (D-81, point 5).
 - The console:

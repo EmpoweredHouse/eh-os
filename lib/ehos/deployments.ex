@@ -85,7 +85,7 @@ defmodule Ehos.Deployments do
     The authority digest does not show it, so it is said here; the reading itself waits for a
     people manager (D-81);
   - `mail`, the mail the manifest asks to send, nil when it asks none: its level and the domains
-    where it receives the answers (D-140). Like `people`, the authority digest does not show it;
+    where it receives the answers, sorted (D-140). Like `people`, the authority digest does not show it;
     the sending waits for someone who holds `ehos.mail.manage` to agree;
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
@@ -231,7 +231,9 @@ defmodule Ehos.Deployments do
       egress: runtime.egress |> sorted_egress() |> Enum.map(&Map.from_struct/1),
       sign_in: sign_in(environment, application, runtime),
       people: people(environment, application, runtime),
-      mail: runtime.mail && Map.from_struct(runtime.mail),
+      mail:
+        runtime.mail &&
+          %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
       refusals:
         refusals(environment, application, parsed, needs) ++
           if(register_needed and not register_held,

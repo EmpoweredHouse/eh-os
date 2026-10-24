@@ -204,12 +204,13 @@ defmodule EhosWeb.DeployLiveTest do
     preview(view, c.target, %{
       image: @image,
       manifest:
-        mailing.(%{"level" => "external", "reply_domains" => ["reply.office.example.org"]})
+        mailing.(%{"level" => "external", "reply_domains" => ~w(b.example.org a.example.org)})
     })
 
     notice = view |> element("#deploy-mail") |> render()
-    assert notice =~ "to any address, with replies to reply.office.example.org"
-    assert notice =~ "ehos.mail.manage agrees in #{c.target.name}"
+    assert notice =~ "to any address, with replies to a.example.org, b.example.org"
+    assert notice =~ "#{c.target.name} included"
+    assert notice =~ "does not send an application&#39;s mail yet"
   end
 
   # D-135: hosts outside the installation are authority, so the review names those added and

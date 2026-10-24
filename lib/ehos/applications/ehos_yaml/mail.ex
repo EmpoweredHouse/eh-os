@@ -11,4 +11,23 @@ defmodule Ehos.Applications.EhosYaml.Mail do
 
   @type level :: :internal | :external
   @type t :: %__MODULE__{level: level(), reply_domains: [String.t()]}
+
+  @doc """
+  What the workload asks, as the console says it: whom it writes to and, when it names any, where
+  the answers go, its domains sorted, as the manifest digest sorts them. The check page and the
+  deploy page say it alike.
+  """
+  @spec asked(t()) :: String.t()
+  def asked(%__MODULE__{level: level, reply_domains: domains}) do
+    replies =
+      case Enum.sort(domains) do
+        [] -> ""
+        sorted -> ", with replies to #{Enum.join(sorted, ", ")}"
+      end
+
+    "send mail through EHOS #{whom(level)}#{replies}"
+  end
+
+  defp whom(:internal), do: "to people in EHOS's directory only"
+  defp whom(:external), do: "to any address"
 end

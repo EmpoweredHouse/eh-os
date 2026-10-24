@@ -94,7 +94,7 @@
           }
         },
         "mail": {
-          "description": "Present when the workload sends mail through EHOS's API, by itself, over the company's mail relay (D-140). The sending waits until someone who holds `ehos.mail.manage` agrees, for each environment, at a level no wider than `level`, and the workload is given the key it identifies itself with, whether or not it signs people in.",
+          "description": "Present when the workload sends mail through EHOS's API, by itself, over the company's mail relay (D-140). The sending waits until someone who holds `ehos.mail.manage` agrees, for each environment, at a level no wider than `level`.",
           "type": "object",
           "additionalProperties": false,
           "required": [

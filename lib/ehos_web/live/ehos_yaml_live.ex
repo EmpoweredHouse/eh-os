@@ -15,6 +15,7 @@ defmodule EhosWeb.EhosYamlLive do
 
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
+  alias Ehos.Applications.EhosYaml.Mail
 
   @impl true
   def render(assigns) do
@@ -289,20 +290,8 @@ defmodule EhosWeb.EhosYamlLive do
   defp mail(nil), do: "None: the workload sends no mail through EHOS."
 
   defp mail(mail) do
-    whom =
-      case mail.level do
-        :internal -> "to people in EHOS's directory only"
-        :external -> "to any address"
-      end
-
-    replies =
-      case mail.reply_domains do
-        [] -> ""
-        domains -> ", with replies to #{Enum.join(domains, ", ")}"
-      end
-
-    "Asks to send mail #{whom}#{replies}. Someone who holds ehos.mail.manage agrees per " <>
-      "environment, and EHOS does not send an application's mail yet."
+    "Asks to #{Mail.asked(mail)}. Someone who holds ehos.mail.manage agrees per environment, " <>
+      "and EHOS does not send an application's mail yet."
   end
 
   # D-69: whether its pages sign people in through EHOS, and for which other applications.

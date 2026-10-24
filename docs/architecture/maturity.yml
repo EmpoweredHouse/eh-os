@@ -208,8 +208,9 @@ concepts:
   application-mail:
     area: authority
     title: Mail an application sends
-    badge: decided
+    badge: building
     records: [D-140]
+    plans: [mail-from-applications.md]
   enforcement-points:
     area: authority
     title: Where a permission stops something

@@ -323,10 +323,19 @@ defmodule EhosWeb.DeploymentControllerTest do
         File.read!(@v2)
         |> Jason.decode!()
         |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
-        |> put_in(["needs", "mail"], %{"level" => "internal"})
+        |> put_in(["needs", "mail"], %{
+          "level" => "internal",
+          "reply_domains" => ~w(b.example.org a.example.org)
+        })
         |> Jason.encode!()
 
-      assert %{"mail" => %{"level" => "internal", "reply_domains" => []}} =
+      # Sorted, as the manifest digest sorts them, so one version reads one way.
+      assert %{
+               "mail" => %{
+                 "level" => "internal",
+                 "reply_domains" => ~w(a.example.org b.example.org)
+               }
+             } =
                c.conn
                |> preview(c.administrator, %{environment: c.target.name}, mailing)
                |> json_response(200)

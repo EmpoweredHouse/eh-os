@@ -215,16 +215,14 @@ defmodule Ehos.Applications.EhosYaml do
   # keys the version's database has, people as its one value, mail as its level and reply domains,
   # secrets and egress as lists, empty for none.
   defp needs(model) do
-    for key <- need_keys(model.version), into: %{} do
-      case key do
-        "database" -> {key, model.database && database(model.database, model.version)}
-        "people" -> {key, model.people && Atom.to_string(model.people)}
-        "mail" -> {key, model.mail && mail(model.mail)}
-        "secrets" -> {key, Enum.map(model.secrets, &Map.from_struct/1)}
-        "egress" -> {key, Enum.map(model.egress, &Map.from_struct/1)}
-      end
-    end
+    for key <- need_keys(model.version), into: %{}, do: {key, need(key, model)}
   end
+
+  defp need("database", model), do: model.database && database(model.database, model.version)
+  defp need("people", model), do: model.people && Atom.to_string(model.people)
+  defp need("mail", model), do: model.mail && mail(model.mail)
+  defp need("secrets", model), do: Enum.map(model.secrets, &Map.from_struct/1)
+  defp need("egress", model), do: Enum.map(model.egress, &Map.from_struct/1)
 
   defp mail(%Mail{level: level, reply_domains: domains}),
     do: %{"level" => Atom.to_string(level), "reply_domains" => domains}
