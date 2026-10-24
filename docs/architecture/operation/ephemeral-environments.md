@@ -78,8 +78,6 @@ the environment template's defaults among them ([secrets](secrets.md)).
 - **A real application cannot send a seed yet.** eh-os-contract's generator does not write the
   version of the application manifest that carries one
   ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).
-- **`ehosctl` cannot keep environment templates yet**; the console and EHOS's API can
-  ([EmpoweredHouse/ehos-tools#224](https://github.com/EmpoweredHouse/ehos-tools/issues/224)).
 
 ## Where the detail is
 
