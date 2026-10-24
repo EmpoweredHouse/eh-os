@@ -574,13 +574,20 @@ defmodule Ehos.Secrets do
           select: {a, count(s.id)}
       )
 
-    {listed, others} =
-      Enum.split_with(kept, fn {app, _count} -> listable?(scope, app, :application) end)
+    # The reader's grants read once, not once for each application.
+    managed = Authority.scopes(principal(scope), @manage)
+    listing = managed ++ Authority.scopes(principal(scope), @deploy)
+
+    within? = fn held, app ->
+      Enum.any?(held, &Authority.contains?(&1, {:application, app.id}))
+    end
+
+    {listed, others} = Enum.split_with(kept, fn {app, _count} -> within?.(listing, app) end)
 
     %{
       listed:
         for {app, count} <- listed do
-          %{application: app, secrets: count, manageable?: manageable?(scope, app, :application)}
+          %{application: app, secrets: count, manageable?: within?.(managed, app)}
         end,
       others: length(others)
     }
