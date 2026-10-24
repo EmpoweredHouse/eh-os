@@ -52,10 +52,12 @@ the reply domains it asks for, and what it changes against the deployment in for
 deployment makes the workload principal and gives it its client key. Someone who holds
 `ehos.mail.manage` gives, changes and withdraws a mail agreement on the Installation page or
 through EHOS's API, and the application's environment tab shows it. The workload sends through
-`POST /api/v1/mail`, attachments included ([the mail API](../../mail-api.md)). EHOS sends only its own mail: sign-in links, address changes and invitations
-([the people directory](people-directory.md)). An application that sends mail today does so through
-a provider's HTTPS API named in its `ehos.yaml`, which EHOS neither sees nor decides. EHOS receives
-no mail; how an application reads the answers to its mail until it does is in the record.
+`POST /api/v1/mail`, attachments included ([the mail API](../../mail-api.md)). EHOS sends its own
+mail, sign-in links, address changes and invitations ([the people directory](people-directory.md)),
+and an application's under its mail agreement. An application may still send through a provider of
+its own, over a host its `ehos.yaml` names under `needs.egress`: EHOS reviews that host as any
+other, and neither sees nor decides the mail sent through it. EHOS receives no mail; how an
+application reads the answers to its mail until it does is in the record.
 
 ## Where the detail is
 
