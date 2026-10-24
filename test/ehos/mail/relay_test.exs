@@ -35,6 +35,35 @@ defmodule Ehos.Mail.RelayTest do
     assert [%{mail_relay: true}] = mark([%{host: "chain.example.org", port: 465}])
   end
 
+  # The relay may itself be an alias of a provider's pool, which the application names directly.
+  test "marks a host that is a name the relay's aliases lead through" do
+    lookup = fn
+      ~c"smtp.company.example", :a -> [~c"pool.provider.example.", {203, 0, 113, 1}]
+      ~c"pool.provider.example", :a -> [{203, 0, 113, 2}]
+      _name, _type -> []
+    end
+
+    assert [%{mail_relay: true}] =
+             Relay.mark([%{host: "pool.provider.example", port: 465}],
+               relay: "smtp.company.example",
+               lookup: lookup
+             )
+  end
+
+  # The names are an application author's: forty that answer slowly take about one's time.
+  test "looks every name up at once" do
+    hosts = for n <- 1..40, do: %{host: "slow#{n}.example.org", port: 443}
+
+    slow = fn _name, _type ->
+      Process.sleep(300)
+      []
+    end
+
+    {micros, marked} = :timer.tc(fn -> Relay.mark(hosts, relay: @relay, lookup: slow) end)
+    assert Enum.all?(marked, &(&1.mail_relay == false))
+    assert micros < 1_500_000
+  end
+
   test "takes a relay given as an address as that address" do
     assert [%{host: "alias.example.org", mail_relay: true}] =
              mark([%{host: "alias.example.org", port: 465}], relay: "192.0.2.10")

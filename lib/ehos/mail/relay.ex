@@ -44,17 +44,13 @@ defmodule Ehos.Mail.Relay do
         relay = normal(relay)
         names = hosts |> Enum.map(&normal(&1.host)) |> Enum.uniq()
         resolved = resolve([relay | names], lookup)
-        relay_addresses = resolved |> Map.fetch!(relay) |> MapSet.filter(&is_tuple/1)
+        # The relay is its name, every alias it leads through and every address it answers from.
+        relay_known = resolved |> Map.fetch!(relay) |> MapSet.put(relay)
 
         Enum.map(hosts, fn host ->
           name = normal(host.host)
-          answers = Map.fetch!(resolved, name)
-
-          relay? =
-            name == relay or MapSet.member?(answers, relay) or
-              not MapSet.disjoint?(relay_addresses, answers)
-
-          Map.put(host, :mail_relay, relay?)
+          known = resolved |> Map.fetch!(name) |> MapSet.put(name)
+          Map.put(host, :mail_relay, not MapSet.disjoint?(relay_known, known))
         end)
     end
   end
@@ -81,36 +77,45 @@ defmodule Ehos.Mail.Relay do
 
   defp normal(name), do: name |> String.downcase() |> String.trim_trailing(".")
 
-  # Every address each name resolves to, IPv4 and IPv6, and every alias on the way, as a name, the
-  # names at once; nothing for a name that resolves to nothing or not in time. A relay given as an
-  # address is that address.
+  # Every address each name resolves to, IPv4 and IPv6, and every alias on the way, as a name:
+  # every name's two lookups at once, so the whole takes about one lookup's time; nothing for a
+  # name that resolves to nothing or not in time. A name given as an address is that address.
   defp resolve(names, lookup) do
-    names
-    |> Enum.uniq()
-    |> Task.async_stream(&{&1, addresses(&1, lookup)},
-      timeout: 2 * @lookup_timeout + 500,
+    names = Enum.uniq(names)
+    named = Enum.reject(names, &match?({:ok, _}, parse(&1)))
+    queries = for name <- named, type <- [:a, :aaaa], do: {name, type}
+
+    resolved =
+      Map.new(names, fn name ->
+        case parse(name) do
+          {:ok, address} -> {name, MapSet.new([address])}
+          _not_an_address -> {name, MapSet.new()}
+        end
+      end)
+
+    queries
+    |> Task.async_stream(
+      fn {name, type} -> {name, lookup.(String.to_charlist(name), type)} end,
+      max_concurrency: max(length(queries), 1),
+      timeout: @lookup_timeout + 500,
       on_timeout: :kill_task,
       ordered: false
     )
-    |> Enum.reduce(Map.new(names, &{&1, MapSet.new()}), fn
-      {:ok, {name, addresses}}, resolved -> Map.put(resolved, name, addresses)
-      {:exit, _reason}, resolved -> resolved
+    |> Enum.reduce(resolved, fn
+      {:ok, {name, answers}}, resolved ->
+        Map.update!(
+          resolved,
+          name,
+          &Enum.into(Enum.map(answers, fn answer -> known(answer) end), &1)
+        )
+
+      {:exit, _reason}, resolved ->
+        resolved
     end)
   end
 
-  defp addresses(name, lookup) do
-    charlist = String.to_charlist(name)
+  defp parse(name), do: name |> String.to_charlist() |> :inet.parse_address()
 
-    case :inet.parse_address(charlist) do
-      {:ok, address} ->
-        MapSet.new([address])
-
-      {:error, _} ->
-        (lookup.(charlist, :a) ++ lookup.(charlist, :aaaa))
-        |> MapSet.new(fn
-          address when is_tuple(address) -> address
-          alias_name -> alias_name |> to_string() |> normal()
-        end)
-    end
-  end
+  defp known(address) when is_tuple(address), do: address
+  defp known(alias_name), do: alias_name |> to_string() |> normal()
 end
