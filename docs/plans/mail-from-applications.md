@@ -16,21 +16,27 @@ accepted that day in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967).
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-140 in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967) |
 | 1 · `ehos.yaml/v6` asks for mail | ☑ | [#969](https://github.com/EmpoweredHouse/eh-os/issues/969); [#971](https://github.com/EmpoweredHouse/eh-os/pull/971) |
-| 2 · Someone agrees, per environment | ◐ | [#972](https://github.com/EmpoweredHouse/eh-os/issues/972) |
+| 2 · Someone agrees, per environment | ☑ | [#972](https://github.com/EmpoweredHouse/eh-os/issues/972); [#975](https://github.com/EmpoweredHouse/eh-os/pull/975) |
 | 3 · `POST /api/mail` sends | ☐ | |
 | 4 · The client, `ehosctl` and the template | ☐ | |
 | 5 · On a server: the company's relay, both levels | ☐ | |
 
-**Current:** step 1 is done: `ehos.yaml/v6` asks for mail in `needs.mail`, `ehos.manifest/v7`
-takes it, and a deployment's review and the `ehos.yaml` check show what it asks. Nothing is agreed or
-sent yet. Its other repositories' parts are open:
-[EmpoweredHouse/eh-os-contract#429](https://github.com/EmpoweredHouse/eh-os-contract/issues/429)
-(the schema and manifest v7) and
-[EmpoweredHouse/ehos-tools#452](https://github.com/EmpoweredHouse/ehos-tools/issues/452)
-(`ehosctl deploy`'s review).
+**Current:** steps 1 and 2 are done.
 
-**Next:** step 2: `ehos.mail.manage`, the mail agreement per environment, and `mail` in the cluster
-spec with the workload's client key. Its issue is opened when it starts.
+- An application asks for mail in `ehos.yaml/v6`.
+- Someone who holds `ehos.mail.manage` agrees per environment, on the Installation page or through
+  EHOS's API, to the company's people only or to any address, and for which reply domains.
+- A workload that asks gets its client key and the `client_credentials` grant.
+- Nothing is sent yet.
+- Cluster has not passed on step 2, which touches what it installs: every Cluster run fails before
+  testing on the Tailwind download
+  ([#973](https://github.com/EmpoweredHouse/eh-os/issues/973)), and the user merged #975 meanwhile.
+- Open in other repositories:
+  [EmpoweredHouse/eh-os-contract#429](https://github.com/EmpoweredHouse/eh-os-contract/issues/429),
+  [EmpoweredHouse/ehos-tools#452](https://github.com/EmpoweredHouse/ehos-tools/issues/452),
+  [EmpoweredHouse/ehos-tools#454](https://github.com/EmpoweredHouse/ehos-tools/issues/454).
+
+**Next:** step 3, `POST /api/mail`: the message without attachments first, then attachments.
 
 ## Context
 
