@@ -249,7 +249,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
     shown = conn |> open() |> paste(file <> mail) |> text("#check-mail")
     assert shown =~ "to people in EHOS's directory only, with replies to reply.office.example.org"
     assert shown =~ "ehos.mail.manage"
-    assert shown =~ "does not send an application's mail yet"
+    assert shown =~ "sends only as far as that agreement allows"
   end
 
   test "an uploaded file is checked as a pasted one is", %{conn: conn} do

@@ -285,13 +285,13 @@ defmodule EhosWeb.EhosYamlLive do
       "It reads the company's people as itself, once someone who manages people agrees, and is " <>
         "given the key it identifies itself with."
 
-  # D-140: asking sends nothing until someone who holds ehos.mail.manage agrees, and EHOS does not
-  # send an application's mail yet, so the page says what the workload asks.
+  # D-140: asking sends nothing until someone who holds ehos.mail.manage agrees, so the page says
+  # what the workload asks.
   defp mail(nil), do: "None: the workload sends no mail through EHOS."
 
   defp mail(mail) do
     "Asks to #{Mail.asked(mail)}. Someone who holds ehos.mail.manage agrees per environment, " <>
-      "and EHOS does not send an application's mail yet."
+      "and it sends only as far as that agreement allows."
   end
 
   # D-69: whether its pages sign people in through EHOS, and for which other applications.

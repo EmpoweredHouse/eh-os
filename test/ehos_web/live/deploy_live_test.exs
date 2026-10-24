@@ -210,7 +210,7 @@ defmodule EhosWeb.DeployLiveTest do
     notice = view |> element("#deploy-mail") |> render()
     assert notice =~ "to any address, with replies to a.example.org, b.example.org"
     assert notice =~ "agrees in #{c.target.name}, on the Installation page"
-    assert notice =~ "and EHOS does not send an application"
+    assert notice =~ "sends only as far as that agreement allows"
   end
 
   # D-140: the review says what the deployment changes of mail against the deployment in force,

@@ -207,8 +207,7 @@ defmodule EhosWeb.InstallationLive do
       <:description>
         These applications ask to send mail through EHOS, in one environment each, to the
         company's people only or to any address. One sends only as far as the mail agreement here
-        allows, and only while its deployment there still asks. EHOS does not send an
-        application's mail yet.
+        allows, and only while its deployment there still asks.
       </:description>
 
       <.table id="mail" rows={@requests} row_id={&"mail-#{key(&1)}"}>
