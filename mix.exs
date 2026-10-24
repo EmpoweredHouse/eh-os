@@ -170,6 +170,9 @@ defmodule Ehos.MixProject do
       # D-122: the HTML of EHOS's mail is written in HEEx, and premailex moves its stylesheet into
       # inline styles, reading the HTML with Floki, which is plain Elixir.
       {:premailex, "~> 1.0"},
+      # D-140: an application's own HTML is cleaned before EHOS sends it: scripts, forms, frames,
+      # event attributes and javascript: links removed, what mail clients render kept.
+      {:html_sanitize_ex, "~> 1.5"},
       {:floki, "~> 0.38"},
       {:req, "~> 0.5"},
       # D-80: the people API is rate-limited per principal, in memory on each node.

@@ -313,7 +313,8 @@ defmodule EhosWeb.Plugs.APIAuth do
   defp message(:unknown_principal),
     do: "This installation does not know who your credential names. Sign in again."
 
-  defp message(:workload), do: "An application's credential may only read the people."
+  defp message(:workload),
+    do: "An application's credential may only read the people and send mail."
 
   defp message(:no_console),
     do:

@@ -262,7 +262,10 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
     for {verb, path} <- routes do
       assert match?(
-               %{status: 403, detail: "An application's credential may only read the people."},
+               %{
+                 status: 403,
+                 detail: "An application's credential may only read the people and send mail."
+               },
                api(token, verb, path)
              ),
              "#{verb} #{path} did not refuse the workload as a workload"

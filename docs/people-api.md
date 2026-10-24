@@ -47,7 +47,8 @@ grant_type=client_credentials
 
 The credential reads `GET /api/v1/people` and `GET /api/v1/people/:id`, as a holder of `ehos.people.read`
 does, and nothing else: it is never listed the disabled, though it reads one by id as a reader
-does; every other call of EHOS's API answers it 403,
+does; every other call of EHOS's API but sending mail under a mail agreement
+([mail-api.md](mail-api.md)) answers it 403,
 and both reads answer 403 unless the agreement holds and the deployment there still asks, which is
 checked at each call. A withdrawal refuses the very next call, with a credential already issued.
 

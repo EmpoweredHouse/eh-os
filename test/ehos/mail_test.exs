@@ -1,0 +1,371 @@
+defmodule Ehos.MailTest do
+  # D-140: an application's workload sends mail through EHOS as far as its mail agreement allows:
+  # to people only at internal, to any address at external; one message to each recipient, from
+  # MAIL_FROM under the application's name, its own HTML cleaned; nothing sent when anything is
+  # refused; every call recorded without its content. Not async: one test turns mail off, and one
+  # sets the day's limit, in the application's environment.
+  use Ehos.DataCase, async: false
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+  import Swoosh.TestAssertions
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.ClusterMock
+  alias Ehos.Mail
+  alias Ehos.Mail.Agreements
+  alias Ehos.Workloads
+
+  @moduletag evidence: "D-140"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+
+    document =
+      @v2
+      |> File.read!()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v7", "ehos_yaml" => "ehos.yaml/v6"})
+      |> put_in(["needs", "mail"], %{
+        "level" => "external",
+        "reply_domains" => ["reply.office.example.org"]
+      })
+      |> Jason.encode!()
+
+    {:ok, deployment} = Deployments.deploy(admin, target, @image, document)
+    activate(deployment)
+    ledger = Applications.get_application_by_name("ledger")
+    workload = Workloads.get(ledger.id, target.id)
+
+    %{
+      admin: admin,
+      administrator: administrator,
+      target: target,
+      ledger: ledger,
+      scope: Scope.workload(workload),
+      workload: workload,
+      reader: person_fixture()
+    }
+  end
+
+  defp activate(deployment) do
+    Deployments.reconcile(
+      %{
+        deployment.object => %{
+          "metadata" => %{"name" => deployment.object, "generation" => 1},
+          "spec" => deployment.spec,
+          "status" => %{
+            "deployment" => deployment.id,
+            "image" => deployment.image_digest,
+            "conditions" => [
+              %{"type" => "Available", "status" => "True", "reason" => "Available"},
+              %{"type" => "Progressing", "status" => "True", "reason" => "Done", "message" => "."}
+            ]
+          }
+        }
+      },
+      pending_after: 30_000
+    )
+  end
+
+  defp agree(c, level, domains \\ ["reply.office.example.org"]) do
+    {:ok, _} =
+      Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: level, reply_domains: domains})
+  end
+
+  defp message(to, extra \\ %{}) do
+    Map.merge(
+      %{"to" => to, "subject" => "A document waits for you", "text" => "Please look."},
+      extra
+    )
+  end
+
+  defp events(outcome),
+    do:
+      Repo.all(
+        from e in Event,
+          where: e.action == "mail.send" and e.outcome == ^outcome,
+          order_by: e.occurred_at
+      )
+
+  test "is refused, and recorded, before agreement and after a withdrawal", c do
+    assert {:error, :not_agreed, _} =
+             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+
+    agree(c, :internal)
+    assert {:ok, [%{sent: true}]} = Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+
+    {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.target.id)
+
+    assert {:error, :not_agreed, _} =
+             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+
+    assert [%{reason: "not_agreed"}, %{reason: "not_agreed"}] = events(:refused)
+  end
+
+  test "is refused to a person, even one who holds every capability", c do
+    agree(c, :external)
+
+    assert {:error, :forbidden, _} =
+             Mail.send_mail(c.admin, message([%{"person" => c.reader.id}]))
+
+    assert {:error, :forbidden, _} = Mail.send_mail(nil, message([%{"person" => c.reader.id}]))
+    assert_no_email_sent()
+  end
+
+  test "sends each recipient a message of its own, from MAIL_FROM under the application's name",
+       c do
+    agree(c, :external)
+    other = person_fixture()
+
+    assert {:ok, [first, second, third]} =
+             Mail.send_mail(
+               c.scope,
+               message(
+                 [
+                   %{"person" => c.reader.id},
+                   %{"person" => other.id},
+                   %{"address" => "client@Clients.Example.org"}
+                 ],
+                 %{"html" => "<p>Please <b>look</b>.</p>"}
+               )
+             )
+
+    assert first.to == %{"person" => c.reader.id}
+    assert third.to == %{"address" => "client@clients.example.org"}
+    assert Enum.all?([first, second, third], & &1.sent)
+    assert first.message_id =~ ~r/\A<[0-9a-f-]{36}@localhost>\z/
+    assert length(Enum.uniq([first.message_id, second.message_id, third.message_id])) == 3
+
+    for address <- [c.reader.email, other.email, "client@clients.example.org"] do
+      assert_email_sent(fn email ->
+        assert email.to == [{"", address}]
+        assert email.from == {"ledger", "ehos@localhost"}
+        assert email.subject == "A document waits for you"
+        assert email.text_body == "Please look."
+        assert email.html_body == "<p>Please <b>look</b>.</p>"
+        assert email.headers["X-EHOS-Application"] == "ledger"
+        assert email.headers["X-EHOS-Environment"] == c.target.name
+        assert email.headers["Message-ID"] =~ "@localhost>"
+      end)
+    end
+
+    assert [event] = events(:allowed)
+    assert event.subject_id == c.workload.id
+    assert {event.application_id, event.environment_id} == {c.ledger.id, c.target.id}
+
+    assert event.details == %{
+             "level" => "external",
+             "recipients" => 3,
+             "people" => [c.reader.id, other.id],
+             "domains" => ["clients.example.org"],
+             "sent" => 3
+           }
+
+    # D-46: neither the subject, a body nor an address is recorded.
+    refute inspect(event.details) =~ "document"
+    refute inspect(event.details) =~ c.reader.email
+  end
+
+  test "at internal, refuses an address, a disabled person and an id that names no one, and sends nothing",
+       c do
+    agree(c, :internal)
+    disabled = person_fixture()
+
+    Repo.update_all(from(p in Ehos.Accounts.Person, where: p.id == ^disabled.id),
+      set: [disabled_at: DateTime.utc_now(:second)]
+    )
+
+    assert {:error, :beyond_agreement, reasons} =
+             Mail.send_mail(
+               c.scope,
+               message([
+                 %{"person" => c.reader.id},
+                 %{"address" => "client@clients.example.org"},
+                 %{"person" => disabled.id},
+                 %{"person" => Ecto.UUID.generate()}
+               ])
+             )
+
+    assert [
+             "to[1].address: the mail agreement allows people in EHOS's directory only",
+             "to[2].person: " <> _,
+             "to[3].person: " <> _
+           ] = reasons
+
+    assert_no_email_sent()
+    assert [%{reason: "beyond_agreement"}] = events(:refused)
+  end
+
+  test "a reply goes to a person, an agreed reply domain, or at external anywhere", c do
+    agree(c, :internal)
+    to = [%{"person" => c.reader.id}]
+
+    assert {:ok, _} =
+             Mail.send_mail(
+               c.scope,
+               message(to, %{"reply_to" => %{"address" => "t-1@reply.office.example.org"}})
+             )
+
+    assert_email_sent(fn email ->
+      assert email.reply_to == {"", "t-1@reply.office.example.org"}
+    end)
+
+    assert {:ok, _} =
+             Mail.send_mail(c.scope, message(to, %{"reply_to" => %{"person" => c.reader.id}}))
+
+    assert_email_sent(fn email -> assert email.reply_to == {"", c.reader.email} end)
+
+    assert {:error, :beyond_agreement, ["reply_to.address: " <> _]} =
+             Mail.send_mail(
+               c.scope,
+               message(to, %{"reply_to" => %{"address" => "x@elsewhere.example.org"}})
+             )
+
+    agree(c, :external)
+
+    assert {:ok, _} =
+             Mail.send_mail(
+               c.scope,
+               message(to, %{"reply_to" => %{"address" => "x@elsewhere.example.org"}})
+             )
+  end
+
+  test "threads a message by the ids it answers", c do
+    agree(c, :internal)
+
+    assert {:ok, _} =
+             Mail.send_mail(
+               c.scope,
+               message([%{"person" => c.reader.id}], %{
+                 "in_reply_to" => ["<t-1@reply.office.example.org>"],
+                 "references" => ["<a@x.example.org>", "<b@x.example.org>"]
+               })
+             )
+
+    assert_email_sent(fn email ->
+      assert email.headers["In-Reply-To"] == "<t-1@reply.office.example.org>"
+      assert email.headers["References"] == "<a@x.example.org> <b@x.example.org>"
+    end)
+  end
+
+  test "cleans the HTML of what runs, submits or embeds, and keeps what mail renders", c do
+    agree(c, :internal)
+
+    html = """
+    <p style="color:red" onclick="steal()">Hi <a href="javascript:steal()">bad</a> <a href="https://a.example.org/x">ok</a></p>
+    <script>steal()</script><style>p{color:blue}</style>
+    <form action="https://evil.example.org"><input name="password"></form>
+    <iframe src="https://evil.example.org"></iframe>
+    <table cellpadding="4"><tr><td bgcolor="#ffffff">cell</td></tr></table>
+    <img src="cid:logo"><img src="data:image/png;base64,AAAA">
+    """
+
+    assert {:ok, _} =
+             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}], %{"html" => html}))
+
+    assert_email_sent(fn email ->
+      html = email.html_body
+
+      for gone <- [
+            "onclick",
+            "javascript:",
+            "<script",
+            "steal()",
+            "p{color",
+            "<form",
+            "<input",
+            "<iframe",
+            "data:"
+          ] do
+        refute html =~ gone, gone
+      end
+
+      for kept <- [
+            ~s(style="color:red"),
+            ~s(href="https://a.example.org/x"),
+            ~s(bgcolor="#ffffff"),
+            ~s(cellpadding="4"),
+            ~s(src="cid:logo")
+          ] do
+        assert html =~ kept, kept
+      end
+    end)
+  end
+
+  test "refuses a message that is not one, every reason at once", c do
+    agree(c, :external)
+
+    assert {:error, :invalid, reasons} =
+             Mail.send_mail(c.scope, %{
+               "to" => [
+                 %{"address" => "not an address"},
+                 %{"person" => "x"},
+                 %{"person" => c.reader.id, "address" => "a@b.org"}
+               ],
+               "subject" => "Two\r\nBcc: someone@example.org",
+               "html" => 1,
+               "in_reply_to" => ["no angle brackets"]
+             })
+
+    assert Enum.any?(reasons, &String.starts_with?(&1, "to[0].address"))
+    assert Enum.any?(reasons, &String.starts_with?(&1, "to[1]"))
+    assert Enum.any?(reasons, &String.starts_with?(&1, "to[2]"))
+    assert "subject: must be one line, with no control character" in reasons
+    assert Enum.any?(reasons, &String.starts_with?(&1, "text:"))
+    assert Enum.any?(reasons, &String.starts_with?(&1, "in_reply_to:"))
+
+    many = for i <- 1..51, do: %{"address" => "r#{i}@example.org"}
+
+    assert {:error, :invalid, ["to: must list from 1 to 50 recipients"]} =
+             Mail.send_mail(c.scope, message(many))
+
+    big = String.duplicate("a", 512 * 1024 + 1)
+
+    assert {:error, :invalid, ["text, html: must be at most 512 KB together"]} =
+             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}], %{"text" => big}))
+
+    assert_no_email_sent()
+  end
+
+  test "refuses past the day's limit, and while the installation sends no mail", c do
+    agree(c, :internal)
+    limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
+
+    Elixir.Application.put_env(
+      :ehos,
+      :rate_limits,
+      Map.put(Map.new(limits), :mail_messages, %{limit: 2})
+    )
+
+    on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
+
+    to = [%{"person" => c.reader.id}, %{"person" => c.administrator.id}]
+    assert {:ok, _} = Mail.send_mail(c.scope, message(to))
+    assert {:error, :too_many_messages, _} = Mail.send_mail(c.scope, message(to))
+
+    mail = Elixir.Application.fetch_env!(:ehos, :mail)
+    Elixir.Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
+    on_exit(fn -> Elixir.Application.put_env(:ehos, :mail, mail) end)
+
+    assert {:error, :mail_disabled, _} = Mail.send_mail(c.scope, message(to))
+  end
+end

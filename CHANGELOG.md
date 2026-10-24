@@ -36,6 +36,13 @@ GitHub (`docs/releases.md`).
   or stops of mail against the deployment in force, in the console and in its preview's
   `mail_in_force`.
 
+- `POST /api/v1/mail`: an application's workload sends mail through EHOS, as far as its mail
+  agreement allows: to people in EHOS's directory by their id, and under `external` to any address;
+  one message to each recipient, from `MAIL_FROM` under the application's name; its own subject, text
+  and cleaned HTML, a reply address and the ids it answers (D-140, #976). The answer gives each
+  recipient's `message_id` and the relay's response. At most 60 calls a minute and 1000 messages a
+  day per workload; every call is recorded without its content. Attachments come next.
+
 ## [0.19.0] - 2026-10-23
 
 ### Added
