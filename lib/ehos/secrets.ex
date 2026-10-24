@@ -523,11 +523,67 @@ defmodule Ehos.Secrets do
   def manageable?(scope, %Application{id: id}, :application),
     do: Authority.allowed?(principal(scope), @manage, {:application, id})
 
-  @doc "Whether `scope` may see which secrets `application` has in `environment`."
-  @spec listable?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
-  def listable?(scope, %Application{id: id}, %Environment{id: environment_id}) do
-    at = {:application, id, environment_id}
-    Enum.any?([@manage, @deploy], &Authority.allowed?(principal(scope), &1, at))
+  @doc """
+  Whether `scope` may see which secrets `application` has in `environment`, or, given
+  `:application`, as its templates' defaults.
+  """
+  @spec listable?(Scope.t() | nil, Application.t(), Environment.t() | :application) :: boolean()
+  def listable?(scope, %Application{id: id}, %Environment{id: environment_id}),
+    do: holds_either?(scope, {:application, id, environment_id})
+
+  def listable?(scope, %Application{id: id}, :application),
+    do: holds_either?(scope, {:application, id})
+
+  defp holds_either?(scope, at),
+    do: Enum.any?([@manage, @deploy], &Authority.allowed?(principal(scope), &1, at))
+
+  @doc """
+  How many applications keep secret defaults on each template that has any, by the template's id
+  (#986): a template they are kept on cannot be removed until they are deleted.
+  """
+  @spec applications_by_template() :: %{Ecto.UUID.t() => pos_integer()}
+  def applications_by_template do
+    Repo.all(
+      from s in Secret,
+        where: not is_nil(s.template_id),
+        group_by: s.template_id,
+        select: {s.template_id, count(s.application_id, :distinct)}
+    )
+    |> Map.new()
+  end
+
+  @doc """
+  The applications keeping secret defaults on `template` (#986), in the order of their name: each
+  `scope` may list the secrets of (`listable?/3`), with how many it keeps there and whether `scope`
+  may manage them; and how many others do, which are not named (D-82). Never a secret's name.
+  """
+  @spec on_template(Scope.t() | nil, Template.t()) :: %{
+          listed: [
+            %{application: Application.t(), secrets: pos_integer(), manageable?: boolean()}
+          ],
+          others: non_neg_integer()
+        }
+  def on_template(scope, %Template{id: id}) do
+    kept =
+      Repo.all(
+        from s in Secret,
+          join: a in assoc(s, :application),
+          where: s.template_id == ^id,
+          group_by: a.id,
+          order_by: a.name,
+          select: {a, count(s.id)}
+      )
+
+    {listed, others} =
+      Enum.split_with(kept, fn {app, _count} -> listable?(scope, app, :application) end)
+
+    %{
+      listed:
+        for {app, count} <- listed do
+          %{application: app, secrets: count, manageable?: manageable?(scope, app, :application)}
+        end,
+      others: length(others)
+    }
   end
 
   @doc "Why a value is refused, for a person."
