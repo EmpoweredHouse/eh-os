@@ -73,12 +73,18 @@ defmodule EhosWeb.Plugs.APIAuth do
       %Workload{} = workload when admits.workloads ->
         {:ok, Scope.workload(workload)}
 
+      # Bounded as a presented credential's refusals are, by the credential and the workload.
       %Workload{} = workload ->
         _ =
-          Audit.refused(Scope.workload(workload), "api.call", :forbidden,
-            subject_id: workload.id,
-            details: request(conn, claims)
-          )
+          if Audit.recordable?([
+               "api_refused:credential:#{claims["jti"]}",
+               "api_refused:workload:#{workload.id}"
+             ]) do
+            Audit.refused(Scope.workload(workload), "api.call", :forbidden,
+              subject_id: workload.id,
+              details: request(conn, claims)
+            )
+          end
 
         {:error, :workload}
 
@@ -137,12 +143,12 @@ defmodule EhosWeb.Plugs.APIAuth do
     end
   end
 
-  defp recordable?(claims, identity) do
-    Enum.all?(
-      ["api_refused:credential:#{claims["jti"]}", "api_refused:identity:#{identity.id}"],
-      &match?({:allow, _count}, Ehos.RateLimit.hit(&1, 60_000, 60))
-    )
-  end
+  defp recordable?(claims, identity),
+    do:
+      Audit.recordable?([
+        "api_refused:credential:#{claims["jti"]}",
+        "api_refused:identity:#{identity.id}"
+      ])
 
   defp claimed_person(claims) do
     case Ecto.UUID.cast(claims["ehos_on_behalf_of"]) do
@@ -178,13 +184,10 @@ defmodule EhosWeb.Plugs.APIAuth do
   # unrecorded, so a workload looping on a route it may not call cannot fill the record.
   defp refused_presented(conn, claims, scope, reason) do
     _ =
-      if Enum.all?(
-           [
-             "api_refused:credential:#{claims["jti"]}",
-             "api_refused:workload:#{scope.workload.id}"
-           ],
-           &match?({:allow, _count}, Ehos.RateLimit.hit(&1, 60_000, 60))
-         ) do
+      if Audit.recordable?([
+           "api_refused:credential:#{claims["jti"]}",
+           "api_refused:workload:#{scope.workload.id}"
+         ]) do
         _ =
           Audit.refused(scope, "api.call", reason,
             scope: {:application, scope.workload.application_id, scope.workload.environment_id},
@@ -244,10 +247,7 @@ defmodule EhosWeb.Plugs.APIAuth do
 
       # At most 60 rows a minute of one credential, as a pipeline's refusals; past them the call is
       # refused all the same, unrecorded, so a credential looping cannot fill the record.
-      match?(
-        {:allow, _count},
-        Ehos.RateLimit.hit("api_refused:credential:#{claims["jti"]}", 60_000, 60)
-      ) ->
+      Audit.recordable?(["api_refused:credential:#{claims["jti"]}"]) ->
         _ =
           Audit.refused(Scope.api(person), "api.call", :missing_capability,
             capability: "ehos.console.use",

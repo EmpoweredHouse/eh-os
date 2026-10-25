@@ -135,4 +135,7 @@ Every invitation, rename, disabling and enabling, and every signing out of their
 not recorded. A request that is not well formed is answered 422 and recorded nowhere.
 
 An application's workload is recorded as itself: each credential it takes (`credential.issue`), each
-read refused to it, and each call it makes outside reading the people (`api.call`, refused).
+read refused to it, and each call it makes outside reading the people (`api.call`, refused). Its
+refusals, of both kinds together, are rows up to 60 a minute, and its calls outside reading the
+people up to 60 of one credential too; past them it is refused all the same, unrecorded, so a
+workload looping on what it may not do cannot fill the record (#974).

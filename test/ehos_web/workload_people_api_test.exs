@@ -341,6 +341,27 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
              |> json_response(403)
     end
 
+    # #974: a workload looping on a read it may not make is refused each time, and recorded up to
+    # the bound of its refused calls, which opens again once the window has passed.
+    test "is refused each time, but recorded only up to the bound in a window", c do
+      limits = Application.get_env(:ehos, :rate_limits, %{})
+      Application.put_env(:ehos, :rate_limits, %{refusals: %{limit: 2, window_ms: 500}})
+      on_exit(fn -> Application.put_env(:ehos, :rate_limits, limits) end)
+
+      token = credential(c)
+      person = c.admin.person
+
+      for path <- [~p"/api/v1/people", ~p"/api/v1/people/#{person.id}", ~p"/api/v1/people"] do
+        assert c |> api(token, :get, path) |> json_response(403)
+      end
+
+      assert [_, _] = events("person.read", :refused)
+
+      Process.sleep(600)
+      assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
+      assert [_, _, _] = events("person.read", :refused)
+    end
+
     test "reads them at the old paths too, through 0.5, and is refused elsewhere there", c do
       token = credential(c)
       {:ok, _} = agree(c)
