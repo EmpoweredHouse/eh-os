@@ -138,8 +138,10 @@ needs:
 
 - `cpu` is a Kubernetes quantity of CPU. It becomes the container's request, and no CPU limit is
   set, as today: a workload that needs more is slowed down, never killed.
-- `memory` is a quantity of bytes. It becomes both the request and the limit. A workload is never
-  OOM-killed below what it asked for, and never holds memory the quota did not count.
+- `memory` is a quantity of bytes. It becomes both the request and the limit, so the quota counts
+  the workload's peak and the workload never holds memory the quota did not count. Its own limit
+  never kills it below what it asked for. A node short of memory can still evict it or kill it,
+  as it can any pod, and priority (below) decides who goes first.
 - Either key may be left out, and that resource then takes the environment's `LimitRange` default,
   as every container does today.
 - The schema checks that each value is a quantity of at most 20 characters, and nothing more. How
@@ -162,35 +164,47 @@ what the cluster reports:
 - **What it adds up.**
   - The steady state: one copy of every application's workload in force in that environment, the
     new version in place of the one it replaces.
-  - Room for one rollout: the extra copy of the largest of those workloads, since a rollout runs
-    the old and the new copy together (`maxUnavailable: 0`, `maxSurge: 1`). An environment that
-    keeps this room can roll out any one of its workloads, the new one, a secret's rotation, or a
-    restart the chart causes.
-  - The Job that grants the runtime role its schema, when this deployment runs one. It finishes
-    before the rollout starts, so the larger of it and the rollout's extra copy is counted, at the
-    Job's own fixed requests.
+  - Room for one rollout: one extra copy, the larger of the largest workload in that steady state
+    and the copy this deployment replaces, since a rollout runs the old and the new copy together
+    (`maxUnavailable: 0`, `maxSurge: 1`). An environment that keeps this room can roll out any one
+    of its workloads at a time: the new one, a secret's rotation, or one restart.
+  - The Job that grants the runtime role its schema. The operator runs it for a new or changed
+    binding, and again after an upgrade of EHOS, before the workload's rollout starts, beside the
+    copy running now. It asks for 50m of CPU and 128 MiB, with a 256 MiB limit, and the
+    `LimitRange`'s default for `ephemeral-storage`. The larger of it and the rollout's extra copy
+    is counted.
 
-  The total must be within the environment's quota (below).
+  The total must be within the environment's quota (below), taken at the lower of what was set
+  and the chart's ceiling now, key by key, as the operator applies it. A ceiling lowered under an
+  environment narrows what its next deployment may use at once.
 - **Defaults.** A workload that names no `needs.compute`, or leaves a key out, counts at the
-  `LimitRange`'s defaults, exactly as Kubernetes will give it. `ephemeral-storage` always does.
-- **Its numbers.** The governance plane keeps each deployment's resolved numbers in its row when it
-  records it, so the check sums rows and decodes no manifest.
-- **One at a time.** The check and the write it allows happen in one transaction, under a lock on
-  the environment's row. Two deployments, or a deployment and a change of the quota, are then
-  decided one after the other, never both against the same old total.
+  environment's `LimitRange` defaults in force when the check runs, since Kubernetes gives them to
+  its pods at their next start. `ephemeral-storage` always does.
+- **Its numbers.** The governance plane keeps each deployment's own `needs.compute` in its row when
+  it records it, and resolves the defaults when it checks, so the check sums rows and decodes no
+  manifest.
+- **One at a time.** The check and the write it allows happen in one transaction, under the
+  advisory lock on the environment's id that every deployment, rotation and promotion already takes.
+  A change of the quota takes the same lock. Two such decisions are then made one after the other,
+  never both against the same old total. Their rollouts can still overlap in the cluster (below).
 - **One container.** Each value must be within the `LimitRange`'s `max`.
 - **A refusal.** A deployment that does not fit is refused and recorded (FM-21). The reason names
   the resource, how much is needed, how much is left, and whose quota it is: the environment's own,
   its template's, or the chart's.
 - **A promotion** to production
   ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md))
-  is checked the same way, against production's quota, when its deployment is written.
+  is checked the same way, against production's quota, when it is decided.
 - **A rotation** of a secret (`deployment.rotate`) adds nothing to the steady state, and the room
-  for a rollout is kept for it. It is never refused for room, so a secret is never left unrotated.
+  for a rollout is kept for it. It is never refused for room. Under a quota narrowed or clamped
+  below what is deployed, it is decided and recorded, and its new pod may then wait on Kubernetes'
+  quota, as D-65 has a stalled rollout keep the copy that serves.
 - **The review** of a deployment shows what it asks for and whether it fits.
 
 This check refuses early and says why. Kubernetes' quota stays what actually enforces it, and
-catches what the check cannot see, such as a pod left over from an earlier version. The operator
+catches what the check cannot see: a pod left over from an earlier version, or rollouts that
+overlap in the cluster, such as two applications deployed seconds apart, `rotate_lagging` moving
+several at once, or a change of the chart or an upgrade of EHOS that restarts every workload. Those
+may wait on Kubernetes' quota until the one before them is done. The operator
 also parses the compute values in an `EhosDeployment`'s spec (`Ehos.Cluster.Quantity`), and refuses
 a spec whose values are not quantities, as it does a quota.
 
@@ -206,22 +220,24 @@ a spec whose values are not quantities, as it does a quota.
   may only narrow the chart's. Raising it is a `helm upgrade` by whoever runs the server, who knows
   how much the server holds. The governance plane is given `environments.quota`,
   `environments.limits` and `environments.ceiling`, as it is given the ephemeral ones.
-- **The record.** Each change is one decision, `environment.set_quota`, recorded with what it was
+- **The record.** Each change is one decision, `environment_quota.set`, recorded with what it was
   and what it became. Clearing it returns the environment to the chart's values.
 - **Where it goes.** The governance plane writes it into the environment's `EhosEnvironment` spec.
   The operator applies it, and holds it to `environments.ceiling` as a second check. It no longer
-  refuses a quota in a spec that is not ephemeral, only one above that ceiling.
-- **The ceiling lowered.** When the chart lowers a ceiling below what an environment was given,
-  the operator applies each key at the lower of the two, and reports the environment's quota as
-  clamped in its status. Lowering the ceiling then takes effect at once, as whoever runs an
-  overloaded server needs it to. The same holds for `environments.ephemeral.ceiling`, which amends
-  D-98: there the operator refused the object (`QuotaRefused`) and the namespace kept what it had.
-  The operator still refuses a spec that names a key the ceiling does not bound, or a value that is
-  not a quantity.
+  refuses a quota in a spec that is not ephemeral.
+- **Above the ceiling.** The operator cannot tell a ceiling lowered under a spec from a spec
+  written too high, and treats both alike: it applies each key at the lower of the spec and the
+  ceiling, holds the limits' `max` and defaults to that clamped quota, and reports the quota as
+  clamped in the environment's status. Lowering the ceiling then takes effect at once, as whoever
+  runs an overloaded server needs it to. The same holds for `environments.ephemeral.ceiling`, which
+  amends D-98: there the operator refused the object (`QuotaRefused`) and the namespace kept what it
+  had. A key the ceiling does not bound is kept, as today, since it only narrows the namespace. The
+  operator still refuses a value that is not a quantity.
 - **Narrowing.** A quota may be lowered below what the workloads deployed there need, and the
   administrator keeps the last word. Their running pods are not stopped. The decision records which
   workloads no longer fit their next rollout, and the console, the API and `ehosctl` show them.
-  Their next deployment is refused until the quota or their request changes.
+  Their next deployment is refused until the quota or their request changes. A rotation is not,
+  as above.
 - **The ephemeral ceiling's default** stays `environments.quota`, the chart's own, not
   `environments.ceiling`.
 
@@ -238,6 +254,9 @@ environments' quotas together may promise more than the node has (below). EHOS's
 databases, OpenBao and the ingress controller get a `PriorityClass` above every workload's, and an
 ephemeral environment's workloads one below production's. When memory runs short, the scheduler
 then places EHOS before any application, and production before a trial, also after a node restarts.
+It does so by preemption, as Kubernetes does by default: a pending pod of EHOS evicts a running
+workload, and a pending production pod a running trial. That is meant. A trial gives way to
+production, and an application to the platform it runs on.
 
 **What a compromised governance plane gains.** It can set any environment's quota within the chart's
 ceiling, down to nothing, so that no pod there starts again. It could already withdraw every
@@ -268,8 +287,8 @@ holds: the governance plane writes the `EhosEnvironment`, and the operator write
   - Mitigation: the move is adding one key. A v6 file keeps working with the defaults.
 - **No burst of memory.** Memory as both request and limit means a workload whose memory spikes
   asks for its peak, and the quota reserves the peak.
-  - Mitigation: that is the price of never being OOM-killed below what was asked for. A separate
-    limit can be a key added in a later version, if an application needs one.
+  - Mitigation: that is the price of a limit that never kills a workload below what it asked for.
+    A separate limit can be a key added in a later version, if an application needs one.
 - **One size for the migration.** The migration and the seed cannot ask for more than the serving
   container.
   - Mitigation: a key added later, when a migration needs it.
@@ -322,12 +341,15 @@ holds: the governance plane writes the `EhosEnvironment`, and the operator write
   is written.
 - **An environment's own quota.**
   - It is set, changed and cleared through the console, the API and `ehosctl`, each recorded as
-    `environment.set_quota`, and a refusal through any of them leaves the same row (P-4, FM-21).
+    `environment_quota.set`, and a refusal through any of them leaves the same row (P-4, FM-21).
   - It is refused above `environments.ceiling`. Lowered below what its deployed workloads need, it
     is taken, and the decision names those workloads.
   - The operator applies a spec within the ceiling. With the ceiling lowered under it, it applies
     the ceiling's values and reports the quota clamped, for a production and an ephemeral
     environment alike.
+- **A lowered ceiling.** After the chart lowers a ceiling under an environment's quota, a
+  deployment that fits the quota as set but not the ceiling is refused, and the reason names the
+  ceiling.
 - **One at a time.** Two deployments to one environment, each fitting alone and not together, are
   decided one after the other: one is written and the other refused.
 - **Priority.** On a cluster, EHOS's own pods carry the higher `PriorityClass`, and a production
