@@ -86,16 +86,26 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
   @tag evidence: "D-90"
   test "the governance plane's service account may list nodes, quotas and metrics, and only list",
        %{governance: governance, tmp_dir: dir} do
+    # The governance plane lists each with no namespace (Ehos.Installation.Cluster.Kubernetes), as
+    # it is authorized, so a binding in a namespace could not answer for it; quotas and pod metrics,
+    # in a namespace, are asked about there too.
     usage =
-      for resource <- ~w(nodes resourcequotas nodes.metrics.k8s.io pods.metrics.k8s.io),
-          namespace <- [namespace(), "default"],
-          verb <- ~w(list get watch create update patch delete),
+      for {resource, namespaces} <- [
+            {"nodes", [""]},
+            {"nodes.metrics.k8s.io", [""]},
+            {"resourcequotas", ["", namespace(), "default"]},
+            {"pods.metrics.k8s.io", ["", namespace(), "default"]}
+          ],
+          namespace <- namespaces,
+          verb <- ~w(list get watch create update patch delete deletecollection),
           do: {verb, resource, namespace}
 
     for {{verb, resource, namespace}, allowed} <- can_i_each(governance, usage, dir) do
+      where = if namespace == "", do: "cluster-wide", else: "in #{namespace}"
+
       assert allowed == (verb == "list"),
              "the governance plane may#{if allowed, do: "", else: " not"} #{verb} #{resource} " <>
-               "in #{namespace}"
+               where
     end
 
     beyond =

@@ -233,7 +233,8 @@ defmodule Ehos.ClusterCase do
 
   A subresource is named with `subresource:`. Written as `resource/status`, kubectl would read
   `status` as the name of an object instead. For a resource of no namespace, such as nodes,
-  `namespace` is ignored, and the warning kubectl prints about it before its answer is skipped.
+  kubectl still asks in `namespace`, where a RoleBinding may answer yes for a request the API
+  server refuses. The warning kubectl prints then, before its answer, is skipped.
   """
   @spec can_i?(String.t(), String.t(), String.t(), String.t(), keyword()) :: boolean()
   def can_i?(user, verb, resource, namespace, opts \\ []) do
@@ -255,7 +256,9 @@ defmodule Ehos.ClusterCase do
   Unlike `kubectl auth can-i`, nothing looks the resource up: one outside the core API group is
   named with its group, `nodes.metrics.k8s.io`, or the review asks about a core resource of that
   name, which no one holds, and is refused. The namespace is asked about as given, as kubectl
-  asks it also for a resource of no namespace.
+  asks it also for a resource of no namespace. Give `""` where the real request names no
+  namespace, as that request is authorized without one: for a resource of no namespace, such as
+  nodes, and for a list of a namespaced resource across all namespaces.
   """
   @spec can_i_each(String.t(), [check], Path.t()) :: [{check, boolean()}]
         when check:
