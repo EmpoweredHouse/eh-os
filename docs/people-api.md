@@ -134,10 +134,9 @@ Every invitation, rename, disabling and enabling, and every signing out of their
 (`sign_in.revoke`), allowed or refused, and every refused read, with `via: api`. An allowed read is
 not recorded. A request that is not well formed is answered 422 and recorded nowhere.
 
-An application's workload is recorded as itself: each credential it takes (`credential.issue`), each
-read refused to it, and each call it makes outside reading the people (`api.call`, refused). Its
+An application's workload is recorded as itself: each credential it takes (`credential.issue`), the
+reads refused to it, and the calls it makes outside reading the people (`api.call`, refused). Its
 refused reads are rows up to 60 a minute, and its refused calls up to 60 a minute of one
-credential and 60 of all its refused calls, a person's credential it presented included, each on
-each node of the governance plane; past them it is refused all the same, unrecorded, so a workload
-looping on what it may not do cannot fill the record (#974). A person's own refused reads are each
-recorded.
+credential and 60 of all its credentials', counted apart, each on each node of the governance
+plane; past them it is refused all the same, unrecorded, so a workload looping on what it may not
+do cannot fill the record (#974). A person's own refused reads are each recorded.

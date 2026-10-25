@@ -259,12 +259,13 @@ defmodule Ehos.Audit do
   end
 
   @doc """
-  Counts a refusal a caller can repeat at will, as a credential calling EHOS's API can, and says
-  whether it is to be a row: at most 60 a minute of each of `keys`, each naming what the refusal is
-  counted against, a credential or a principal, on each node (`Ehos.RateLimit`). Past them the
-  caller is refused all the same, unrecorded, so one looping on what it may not do cannot fill the
-  record. Ask once for each refusal: each call counts. The window opens at the first refusal it
-  counts; `:ehos, :rate_limits, :refusals` may set another limit or window.
+  Whether a refusal a caller can repeat at will, as a credential calling EHOS's API can, is to be a
+  row: at most 60 a minute of each of `keys`, each naming what the refusal is counted against, a
+  credential or a principal, on each node (`Ehos.RateLimit`). Past them the caller is refused all
+  the same, unrecorded, so one looping on what it may not do cannot fill the record. The refusal is
+  counted against the keys in turn, up to the first past its bound, so ask once for each refusal.
+  The window opens at the first refusal a key counts; `:ehos, :rate_limits, :refusals` may set
+  another limit or window.
   """
   @spec recordable?([String.t()]) :: boolean()
   def recordable?(keys) do

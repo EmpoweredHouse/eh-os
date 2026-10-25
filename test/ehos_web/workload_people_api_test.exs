@@ -359,7 +359,12 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
 
       assert [_, _] = events("person.read", :refused)
 
-      for _ <- 1..3, do: assert(c |> api(token, :get, ~p"/api/v1/me/roles") |> json_response(403))
+      # Its calls elsewhere, with one credential and then another, are bounded by the workload.
+      other = credential(c)
+
+      for token <- [token, other, other],
+          do: assert(c |> api(token, :get, ~p"/api/v1/me/roles") |> json_response(403))
+
       assert [_, _] = events("api.call", :refused)
 
       reader = Scope.for_person(person_fixture())

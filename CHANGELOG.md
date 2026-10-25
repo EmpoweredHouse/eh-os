@@ -26,8 +26,9 @@ GitHub (`docs/releases.md`).
   where each refused read was a row: a workload looping on a read it may not make, as any that asks
   to send mail can now try, filled the audit record by up to the people API's 600 calls a minute.
   Its own credential refused on any other route is bounded as a person's credential it presents
-  already was, 60 a minute of one credential and 60 of the workload's. Past the bound it is refused
-  all the same, unrecorded. A person's own refused reads are each recorded, as before (#974).
+  already was, at most 60 rows a minute of one credential and 60 of all the workload's, counted
+  apart from the presented ones. Past the bound it is refused all the same, unrecorded. A person's
+  own refused reads are each recorded, as before (#974).
 
 - `POST /api/v1/mail` answers a body past 8 MB under a credential that does not verify, or none,
   401 with its challenge, where it answered 413: a workload whose credential EHOS no
