@@ -56,7 +56,9 @@ An attachment is refused when it is:
 
 An inline file needs `html` that shows it. EHOS scans nothing for malware: the company's relay
 does, if it scans. With a workload's credential, the route reads a body past the 8 MB every other
-route reads, up to what these files take in base64.
+route reads, up to what these files take in base64. A body past 8 MB under a credential that does not
+verify, or none, is answered 401, not 413, so a workload whose credential EHOS no longer takes, as
+after its keys rotate, takes a new one and sends again.
 
 Every message comes from the installation's sending address (`MAIL_FROM`) under the application's
 name, with a `Message-ID` under that address's domain and the headers `X-EHOS-Application` and
