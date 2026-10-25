@@ -23,9 +23,9 @@ GitHub (`docs/releases.md`).
 ### Fixed
 
 - The `ehos.yaml` check and the deploy page no longer say that an application's hosts outside the
-  installation are still refused: the check says the workload reaches them through a proxy of its
-  own in each environment once deployed, and the deploy page's needs table binds each host to that
-  proxy (D-135, #970).
+  installation are still refused: the check says that in each environment it is deployed to the
+  workload is given a proxy of its own, through which a client that uses it reaches them, and the
+  deploy page's needs table binds each host to that proxy (D-135, #970).
 - `POST /api/v1/mail` answers a body past 8 MB under a credential that does not verify, or none,
   401 with its challenge, where it answered 413: a workload whose credential EHOS no
   longer takes, as after its keys rotate, was told its message was too large instead of to take a

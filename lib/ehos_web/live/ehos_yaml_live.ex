@@ -327,7 +327,8 @@ defmodule EhosWeb.EhosYamlLive do
 
     "Asks to reach #{hosts} over TLS, and no other host outside the installation. In each " <>
       "environment it is deployed to, the workload is given a proxy of its own, through which " <>
-      "a client that uses it (HTTPS_PROXY) reaches them at a public address. " <>
+      "a client that uses it (EHOS_EGRESS_PROXY or HTTPS_PROXY) reaches them at a public " <>
+      "address. " <>
       "A change to the list needs ehos.application.register."
   end
 
