@@ -53,7 +53,8 @@ Nobody but a workload reaches an application's database today, and that is by de
   ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
 - **Who can reach the instance**: each instance's network rules admit the environment namespaces on
   5432 and CloudNativePG's operator; `pg_hba` admits application roles to the `apps` database only,
-  over TLS. The governance plane cannot reach it.
+  over TLS. The governance plane cannot reach it today; D-143 has it reach every instance on 5432
+  for a session's tunnel, from step 5.
 - **So a person's only way in** is a kubeconfig: read the Secret, `kubectl port-forward`.
   [D-87](../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
   calls that the platform plane, outside the product and not offered by it, and says reaching an
