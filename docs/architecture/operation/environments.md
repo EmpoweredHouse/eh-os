@@ -2,9 +2,9 @@
 
 <!-- generated: concept environments -->
 
-**Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-101](../../adr/0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md)
+**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-101](../../adr/0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md), [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)
 
 **Known gaps:** [G-22](../../ADR.md#g-22)
 
@@ -34,6 +34,9 @@ There is no third type: no permanent staging environment.
   writes past its own share is evicted alone; ephemeral environments are counted, but nothing
   bounds how many production ones there are
   ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)).
+  A production environment's quota and limits are the chart's, the same for every one. Decided,
+  not built yet: each may be given its own through EHOS, within a ceiling the chart sets, and each
+  change recorded ([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
 
 What does not keep them apart: every environment reaches every address the installation serves
 publicly, through the ingress controller
