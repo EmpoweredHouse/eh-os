@@ -30,12 +30,11 @@ each call was in the audit record ([#982](https://github.com/EmpoweredHouse/eh-o
 [#984](https://github.com/EmpoweredHouse/eh-os/issues/984) is done: under
 [D-141](../adr/0141-ehos-asks-an-installation-to-authenticate-to-its-mail-relay-and-a-deployment-s-review-says-when-a-host-it-reaches-is-that-relay-rather-than-refusing-it.md),
 the reviews of a deployment and a promotion mark a host that is the mail relay, and `ehosctl` warns
-of a relay with no user.
+of a relay with no user. [#980](https://github.com/EmpoweredHouse/eh-os/issues/980) is done too: a
+large message under a credential EHOS no longer accepts gets 401, so the client renews it.
 
 **Next:** the follow-ups under the milestone, then the plan closes with it:
 
-- [#980](https://github.com/EmpoweredHouse/eh-os/issues/980): 413 instead of 401 after a key
-  rotation;
 - [#974](https://github.com/EmpoweredHouse/eh-os/issues/974): refused people reads, each
   recorded;
 - in ehos-tools, EmpoweredHouse/ehos-tools#466 (a project's image cannot fetch Tailwind) and
