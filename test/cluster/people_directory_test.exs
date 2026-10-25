@@ -214,6 +214,20 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   defp refusals(token),
     do: governance_eval!(@script, @marker, action: "refusals", workload_id: subject(token))
 
+  # The workload's refused calls are rows up to 60 in a window that opens at the first it counts,
+  # and lasts a minute (D-145). A run on the same cluster less than a minute after another finds
+  # part of it spent, so this waits until the window the latest refused call fell in has closed:
+  # it opened no later than that call.
+  defp await_refused_calls_window(token) do
+    case governance_eval!(@script, @marker,
+           action: "refused_call_age",
+           workload_id: subject(token)
+         ) do
+      %{"age_ms" => age} when is_integer(age) and age < 61_000 -> Process.sleep(61_000 - age)
+      _none_or_old -> :ok
+    end
+  end
+
   @tag evidence: "FM-20"
   test "the workload reads the people only while a people manager agrees, each refusal recorded",
        %{key: key} = context do
@@ -246,6 +260,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     on_exit(fn -> decide("withdraw", context) end)
 
     token = credential(key)
+    await_refused_calls_window(token)
     before = refusals(token)
     id = Ecto.UUID.generate()
 
@@ -274,8 +289,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     end
 
     # Recorded up to 60 a minute of the workload's on its one governance node, the rest refused
-    # unrecorded (#974): more routes than that are called here within the minute. Run again on the
-    # same cluster within a minute, it finds the workload's minute partly spent, and fewer rows.
+    # unrecorded (#974, D-145): more routes than that are called here within the minute.
     recorded = Map.get(refusals(token), "api.call", 0) - Map.get(before, "api.call", 0)
     assert recorded == min(length(routes), 60)
 
