@@ -13,13 +13,19 @@ GitHub (`docs/releases.md`).
 
 - A deployment's and a promotion's review mark a host outside the installation that is the
   installation's mail relay, by its name, the aliases it leads through or an address it resolves
-  to, and say that an application reaching a relay
-  which admits the server by its address can send as anyone in the company's domain, around its
-  mail agreement. The preview's `egress` entries carry `mail_relay`, and a promotion's review `mail_relay`, the
-  hosts it adds that are the relay; an unmarked host was not found to be the relay, which does not
-  prove it is not. Nothing is refused for it: a
-  relay that requires a user, and no longer admits the server by its address, is what closes it
-  (D-141, #984).
+  to, and say that an application reaching a relay which admits the server by its address can send
+  as anyone in the company's domain, around its mail agreement. The preview's `egress` entries
+  carry `mail_relay`, and a promotion's review `mail_relay`, the hosts it adds that are the relay;
+  an unmarked host was not found to be the relay, which does not prove it is not. Nothing is
+  refused for it: a relay that requires a user, and no longer admits the server by its address, is
+  what closes it (D-141, #984).
+
+### Fixed
+
+- `POST /api/v1/mail` answers a body past 8 MB under a credential that does not verify, or none,
+  401 with its challenge, where it answered 413: a workload whose credential EHOS no
+  longer takes, as after its keys rotate, was told its message was too large instead of to take a
+  new credential (#980).
 
 ## [0.20.0] - 2026-10-24
 
