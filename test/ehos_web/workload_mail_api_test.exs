@@ -237,6 +237,8 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
       assert %{"error" => _} = json_response(conn, 401)
       assert [~s(Bearer realm="ehos") <> _] = get_resp_header(conn, "www-authenticate")
+      # Over HTTP/1 the parser read part of the body, so the connection ends with this answer.
+      assert get_resp_header(conn, "connection") == ["close"]
     end
 
     {:ok, %{token: person}} = ehos_credential(c.administrator)

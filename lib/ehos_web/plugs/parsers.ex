@@ -19,7 +19,7 @@ defmodule EhosWeb.Plugs.Parsers do
   alias Ehos.Credentials
   alias Ehos.Workloads
   alias Ehos.Workloads.Workload
-  alias EhosWeb.Plugs.APIAuth
+  alias EhosWeb.Plugs.{APIAuth, OAuthRefusals}
 
   @mail ["api", "v1", "mail"]
 
@@ -48,7 +48,11 @@ defmodule EhosWeb.Plugs.Parsers do
         try do
           Plug.Parsers.call(conn, default)
         rescue
-          Plug.Parsers.RequestTooLargeError -> APIAuth.unauthorized(conn, reason)
+          # The parser read part of the body, which this connection does not know of: over HTTP/1
+          # it is closed, as OAuthRefusals closes its own, so nothing left of it is read as the
+          # next request.
+          Plug.Parsers.RequestTooLargeError ->
+            conn |> OAuthRefusals.close() |> APIAuth.unauthorized(reason)
         end
     end
   end

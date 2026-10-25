@@ -78,7 +78,11 @@ defmodule EhosWeb.Plugs.OAuthRefusals do
     |> Plug.Conn.halt()
   end
 
-  defp close(conn) do
+  @doc false
+  # Over HTTP/1, ends the connection after this answer: the parser read part of a body the
+  # connection does not know of. `EhosWeb.Plugs.Parsers` answers a body too large with it too.
+  @spec close(Plug.Conn.t()) :: Plug.Conn.t()
+  def close(conn) do
     if Plug.Conn.get_http_protocol(conn) in [:"HTTP/1.0", :"HTTP/1.1"],
       do: Plug.Conn.put_resp_header(conn, "connection", "close"),
       else: conn
