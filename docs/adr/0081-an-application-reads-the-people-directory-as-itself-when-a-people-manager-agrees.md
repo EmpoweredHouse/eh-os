@@ -133,8 +133,8 @@ people manager, for one environment (drivers 2 and 3).
 
 - A workload's credential before agreement, after withdrawal, or from another environment is
   refused at `GET /api/people`, each refusal recorded (P-6, [FM-21](../TESTING.md#authority)), up
-  to 60 a minute of the workload's on each node, as amended by
-  [D-145](0145-a-refusal-a-credential-can-repeat-at-will-is-recorded-up-to-60-a-minute-of-the-credential-and-of-its-principal-and-past-that-is-refused-unrecorded.md) (proposed).
+  to 60 rows a minute of all the workload's refused reads, on each node, as amended by
+  [D-145](0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md) (proposed).
 - After a withdrawal, the next call with a credential already issued is refused (FM-20, at once for
   a workload's EHOS grant).
 - A workload's credential is refused at every write of D-80 and at every other `/api` call.
