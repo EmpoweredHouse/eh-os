@@ -1002,6 +1002,13 @@ defmodule Ehos.Operator.WorkloadTest do
       end
     end
 
+    test "memory of at least 16Mi is taken, at the floor itself too" do
+      for memory <- ~w(16Mi 16384Ki 17M) do
+        [container] = pod(deployment(%{"compute" => %{"memory" => memory}}))["containers"]
+        assert container["resources"]["limits"] == %{"memory" => memory}, memory
+      end
+    end
+
     test "without compute, no container names its resources, as before ehos.yaml/v7" do
       deployment = deployment(%{"seed" => %{"command" => ["/app/bin/seed"]}})
       for container <- containers(deployment), do: refute(Map.has_key?(container, "resources"))
@@ -1016,6 +1023,7 @@ defmodule Ehos.Operator.WorkloadTest do
             %{"cpu" => "0"},
             %{"memory" => "0Mi"},
             %{"memory" => "8Mi"},
+            %{"memory" => "16383Ki"},
             %{"memory" => "512"},
             %{"memory" => "1.5Gi"},
             %{"cpu" => "1e3"},

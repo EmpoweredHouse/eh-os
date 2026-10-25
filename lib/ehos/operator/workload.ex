@@ -155,8 +155,11 @@ defmodule Ehos.Operator.Workload do
   @data_ca_dir "/etc/ehos/data-ca"
   # D-143: the least memory a workload may ask for, as `ehos.yaml/v7` holds it: 16Mi; and the
   # forms the definition holds CPU and memory to.
-  @memory_floor 16 * 1024 * 1024
-  @compute_patterns Ehos.Cluster.V1Alpha1.EhosDeployment.compute_patterns()
+  @memory_floor Ehos.Cluster.V1Alpha1.EhosDeployment.memory_floor()
+  @compute_patterns Map.new(
+                      Ehos.Cluster.V1Alpha1.EhosDeployment.compute_patterns(),
+                      fn {key, pattern} -> {key, Regex.compile!(pattern)} end
+                    )
 
   # #576: what the migration and the seed are given as `SECRET_KEY_BASE`, the same everywhere and
   # no key: the configuration `phx.new` writes raises at boot without one, and they seal nothing.
@@ -333,7 +336,7 @@ defmodule Ehos.Operator.Workload do
   defp amount(nil, _key, _parse, _least), do: {:ok, nil}
 
   defp amount(text, key, parse, least) when is_binary(text) and byte_size(text) <= 20 do
-    with true <- Regex.match?(~r/#{Map.fetch!(@compute_patterns, key)}/, text),
+    with true <- Regex.match?(Map.fetch!(@compute_patterns, key), text),
          {:ok, amount} when amount >= least <- parse.(text) do
       {:ok, text}
     else

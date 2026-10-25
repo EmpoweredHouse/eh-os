@@ -199,10 +199,11 @@ the path of the value, such as `serves[0].port: must be an integer from 1024 to 
 **Which keys of `needs` are authority.** Every key a manifest accepts under `needs` is marked in
 EHOS's definition of v2 (`Ehos.Applications.Manifest.V2`): it either asks the environment for
 something to run with, or names a capability or a subscription, which puts it in the authority form
-below. `ehos.yaml`'s own keys are all of the first kind. A key the contract adds is marked before
-EHOS accepts it; a subscription to another application's facts, if
-[D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) is accepted, would be the first of
-the second kind. D-41 calls it `consumes`, and eh-os-contract, since 0.3.0, `subscribe`. A test fails while a key of any `ehos.yaml`
+below. `ehos.yaml`'s own keys are of the first kind but `egress`, the first of the second kind
+([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+A key the contract adds is marked before EHOS accepts it, as a subscription to another
+application's facts would be, if [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)
+is accepted. D-41 calls it `consumes`, and eh-os-contract, since 0.3.0, `subscribe`. A test fails while a key of any `ehos.yaml`
 version is unmarked.
 
 | Key of `needs` | Comes from | In the authority form |

@@ -85,6 +85,14 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   @spec compute_patterns() :: %{cpu: String.t(), memory: String.t()}
   def compute_patterns, do: %{cpu: @cpu, memory: @memory}
 
+  @doc """
+  The least memory a workload may ask for, in bytes: 16Mi (D-143). A container given less cannot
+  start: the runtime refuses a limit below a few mebibytes, and a release needs far more.
+  `ehos.yaml/v7` and the operator both hold `compute.memory` to it.
+  """
+  @spec memory_floor() :: pos_integer()
+  def memory_floor, do: 16 * 1024 * 1024
+
   @impl true
   def manifest do
     struct!(defaults(),

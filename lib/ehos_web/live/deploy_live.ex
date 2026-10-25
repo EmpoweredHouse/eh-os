@@ -617,7 +617,7 @@ defmodule EhosWeb.DeployLive do
     "Its containers #{Compute.asked(struct!(Compute, compute))}. EHOS does not yet check this " <>
       "against #{environment.name}'s quota: the cluster refuses a pod over the quota or the " <>
       "most one container may have there, and one that fits them but no server waits. Either " <>
-      "way the rollout is reported stalled, and the version running now keeps serving."
+      "way the rollout is reported stalled, and the version running now, if any, keeps serving."
   end
 
   # D-141: the hosts it reaches that are the installation's mail relay.

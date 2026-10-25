@@ -70,11 +70,11 @@ needs:
     memory: 1Gi   # requested, and the most it may use
 ```
 
-- `cpu` is each container's request: `250m` is a quarter of a core, `1` or `1.5` whole cores. No
-  CPU limit is set, so a workload that needs more is slowed down when the node is busy, and never
+- `cpu` is each container's request: `250m` is a quarter of a core, `1` or `1.5` whole cores. EHOS
+  sets no CPU limit, so a workload that needs more is slowed down when the node is busy, and never
   stopped for it.
 - `memory` is both the request and the limit: a whole number of bytes with a suffix, `768Mi` or
-  `1Gi`. The environment's quota counts the workload's peak, and its own limit never stops it
+  `1Gi`, of at least 16Mi. The environment's quota counts the workload's peak, and its own limit never stops it
   below what it asked for. A workload that uses more is stopped and started again.
 - Either key may be left out, and takes the environment's default.
 - The serving container, the migration and the seed all ask for the same.
@@ -82,7 +82,7 @@ needs:
 What the workload asks for counts against its environment's quota, which an administrator sets.
 The cluster refuses a pod over its environment's quota, or over the most one container may have
 there, and one that fits them but no server waits. Either way the rollout is reported stalled, and
-the version running before keeps serving. EHOS will refuse such a deployment before it reaches the
+the version running before, if any, keeps serving. EHOS will refuse such a deployment before it reaches the
 cluster once [step 2 of the plan](plans/workload-compute-and-environment-quota.md) is built.
 
 EHOS sets no CPU limit, but an environment whose limits name a default or a most for `cpu` gives

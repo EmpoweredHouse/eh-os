@@ -10,6 +10,7 @@ defmodule Ehos.Applications.EhosYaml.V7 do
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.EhosYaml.{Compute, Schema, V1, V6}
   alias Ehos.Cluster.Quantity
+  alias Ehos.Cluster.V1Alpha1.EhosDeployment
 
   @version "ehos.yaml/v7"
   @file_path Path.expand("../../../../priv/schemas/ehos.yaml/v7.json", __DIR__)
@@ -28,14 +29,9 @@ defmodule Ehos.Applications.EhosYaml.V7 do
                "characters: 512Mi or 1Gi"
          })
 
-  # A container given less memory than this cannot start: the runtime refuses a limit below a few
-  # mebibytes, and a release needs far more. A file meaning 512Mi that writes 512 is refused here,
-  # rather than its workload killed at every start.
-  @memory_floor 16 * 1024 * 1024
-
-  @doc "The least memory `needs.compute.memory` may ask for, in bytes: 16Mi."
-  @spec memory_floor() :: pos_integer()
-  def memory_floor, do: @memory_floor
+  # A file meaning 512Mi that writes 512 is refused here, rather than its workload killed at every
+  # start.
+  @memory_floor EhosDeployment.memory_floor()
 
   @doc "The schema's file, byte for byte as the release carries it."
   @spec document() :: String.t()

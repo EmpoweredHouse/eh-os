@@ -242,7 +242,7 @@ defmodule EhosWeb.DeployLiveTest do
     assert notice =~ "ask for 250m of CPU and 1Gi of memory"
     assert notice =~ "the most each may use"
     assert notice =~ "refuses a pod over the quota"
-    assert notice =~ "the version running now keeps serving"
+    assert notice =~ "the version running now, if any, keeps serving"
     assert notice =~ "against #{c.target.name}&#39;s quota"
   end
 
