@@ -341,6 +341,26 @@ defmodule EhosWeb.DeploymentControllerTest do
                |> json_response(200)
     end
 
+    @tag evidence: "D-143"
+    test "says the CPU and memory the manifest asks for, null for none", c do
+      assert %{"compute" => nil} =
+               c.conn
+               |> preview(c.administrator, %{environment: c.target.name})
+               |> json_response(200)
+
+      computing =
+        File.read!(@v2)
+        |> Jason.decode!()
+        |> Map.merge(%{"schema" => "ehos.manifest/v8", "ehos_yaml" => "ehos.yaml/v7"})
+        |> put_in(["needs", "compute"], %{"memory" => "1Gi"})
+        |> Jason.encode!()
+
+      assert %{"compute" => %{"cpu" => nil, "memory" => "1Gi"}} =
+               c.conn
+               |> preview(c.administrator, %{environment: c.target.name}, computing)
+               |> json_response(200)
+    end
+
     @tag evidence: "D-135"
     test "lists the hosts outside the installation the manifest names, empty for none", c do
       assert %{"egress" => []} =

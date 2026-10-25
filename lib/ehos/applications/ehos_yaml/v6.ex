@@ -38,14 +38,25 @@ defmodule Ehos.Applications.EhosYaml.V6 do
   @spec read(term()) :: {:ok, EhosYaml.t()} | {:error, [Schema.error()]}
   def read(data) do
     with {:ok, valid} <- Schema.validate(data, @root, @schema, @words) do
-      model = model(valid)
+      model = model(valid, @version)
 
-      case V5.beside_the_schema(valid, model) ++ reachable(model) ++ each_domain_once(model) do
+      case beside_the_schema(valid, model) do
         [] -> {:ok, model}
         errors -> {:error, errors}
       end
     end
   end
+
+  @doc false
+  # What v7 says of the values it shares with v6.
+  @spec words() :: map()
+  def words, do: @words
+
+  @doc false
+  # The rules beside the schema v7 shares with v6.
+  @spec beside_the_schema(map(), EhosYaml.t()) :: [Schema.error()]
+  def beside_the_schema(valid, model),
+    do: V5.beside_the_schema(valid, model) ++ reachable(model) ++ each_domain_once(model)
 
   @doc """
   A v5 document as v6 (D-51): the same keys with the same values, `schema` naming v6. v5 has no
@@ -55,8 +66,11 @@ defmodule Ehos.Applications.EhosYaml.V6 do
   def from_v5(%{"schema" => "ehos.yaml/v5"} = document),
     do: Map.put(document, "schema", @version)
 
-  defp model(valid) do
-    model = V5.model(valid, @version)
+  @doc false
+  # v6's model, under `version`: v7 reads what it shares with v6 as v6 does.
+  @spec model(map(), String.t()) :: EhosYaml.t()
+  def model(valid, version) do
+    model = V5.model(valid, version)
 
     mail =
       case get_in(valid, ["needs", "mail"]) do

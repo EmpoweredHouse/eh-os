@@ -1,1 +1,1 @@
-{"schema": "ehos.yaml/v6", "serves": [{"name": "web", "port": 4000}], "health": {"port": 4001, "ready": "/health/ready", "live": "/health/live"}}
+{"schema": "ehos.yaml/v7", "serves": [{"name": "web", "port": 4000}], "health": {"port": 4001, "ready": "/health/ready", "live": "/health/live"}}

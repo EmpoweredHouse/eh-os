@@ -1,4 +1,4 @@
-# The application manifest, `ehos.manifest/v1` to `v6`
+# The application manifest, `ehos.manifest/v1` to `v8`
 
 An application tells EHOS what it offers in an application manifest: its capabilities, which are
 its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
@@ -13,11 +13,11 @@ generator writes against, and what EHOS checks. The rules for the digest are in
 from its `ehos.yaml`, in the application's CI (`mix eh_os_contract.manifest`). A manifest written by
 hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
-All seven versions are accepted. A v1 registers an application as it always has; a v2 or later can
+All eight versions are accepted. A v1 registers an application as it always has; a v2 or later can
 also be deployed, since a v1 says nothing about the workload. A v3 is a v2 that may carry an
 `ehos.yaml/v3`, a v4 one that may carry an `ehos.yaml/v4`, a v5 a v4 whose roles may say which
-other roles they may grant, a v6 a v5 that may carry an `ehos.yaml/v5`, and a v7 a v6 that may carry
-an `ehos.yaml/v6`.
+other roles they may grant, a v6 a v5 that may carry an `ehos.yaml/v5`, a v7 a v6 that may carry
+an `ehos.yaml/v6`, and a v8 a v7 that may carry an `ehos.yaml/v7`.
 
 ## Submitting one
 
@@ -199,16 +199,21 @@ the path of the value, such as `serves[0].port: must be an integer from 1024 to 
 **Which keys of `needs` are authority.** Every key a manifest accepts under `needs` is marked in
 EHOS's definition of v2 (`Ehos.Applications.Manifest.V2`): it either asks the environment for
 something to run with, or names a capability or a subscription, which puts it in the authority form
-below. `ehos.yaml`'s own keys are all of the first kind. A key the contract adds is marked before
-EHOS accepts it; a subscription to another application's facts, if
-[D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) is accepted, would be the first of
-the second kind. D-41 calls it `consumes`, and eh-os-contract, since 0.3.0, `subscribe`. A test fails while a key of any `ehos.yaml`
+below. `ehos.yaml`'s own keys are of the first kind but `egress`, the first of the second kind
+([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+A key the contract adds is marked before EHOS accepts it, as a subscription to another
+application's facts would be, if [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)
+is accepted. D-41 calls it `consumes`, and eh-os-contract, since 0.3.0, `subscribe`. A test fails while a key of any `ehos.yaml`
 version is unmarked.
 
 | Key of `needs` | Comes from | In the authority form |
 | --- | --- | --- |
 | `database` | `ehos.yaml` | no |
 | `people` | `ehos.yaml/v3` ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | no: a people manager agrees to it on its own |
+| `secrets` | `ehos.yaml/v4` ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) | no: people set each value per environment |
+| `egress` | `ehos.yaml/v5` ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)) | yes: a host is somewhere the application may send data |
+| `mail` | `ehos.yaml/v6` ([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)) | no: someone who holds `ehos.mail.manage` agrees to it per environment |
+| `compute` | `ehos.yaml/v7` ([D-143](adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)) | no: its environment's quota bounds it |
 
 ## `ehos.manifest/v3`
 
@@ -291,6 +296,19 @@ above, `schema` aside, which is `"ehos.manifest/v7"`. An `ehos.manifest/v2` to `
 `needs.mail` is not part of the authority form, as `needs.people` is not: the sending waits for
 someone who holds `ehos.mail.manage` to agree, per environment, so asking widens nothing. In the
 manifest digest the reply domains are sorted, a set, so their order makes no new version.
+
+## `ehos.manifest/v8`
+
+`ehos.manifest/v7` with one difference: `ehos_yaml` may also be `"ehos.yaml/v7"`, whose `needs`
+may hold `compute`, the CPU and memory the workload's containers ask for
+([D-143](adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md),
+[docs/ehos-yaml.md](ehos-yaml.md)). Every field, check and rule of v7 holds for v8 as written
+above, `schema` aside, which is `"ehos.manifest/v8"`. An `ehos.manifest/v2` to `v7` naming
+`ehos.yaml/v7` is refused, for the same reason as above: none ever read a request for compute.
+
+`needs.compute` is not part of the authority form: how much a workload asks for is held to its
+environment's quota, which an administrator sets, and changing it takes only the right to deploy.
+In the manifest digest each value is kept as written, so `1Gi` and `1024Mi` are two versions.
 
 ## The digests
 

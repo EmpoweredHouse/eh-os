@@ -15,7 +15,7 @@ defmodule EhosWeb.EhosYamlLive do
 
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
-  alias Ehos.Applications.EhosYaml.Mail
+  alias Ehos.Applications.EhosYaml.{Compute, Mail}
 
   @impl true
   def render(assigns) do
@@ -174,6 +174,9 @@ defmodule EhosWeb.EhosYamlLive do
       <:item :if={EhosYaml.needs_mail?(@model.version)} title="needs.mail">
         <span id="check-mail">{mail(@model.mail)}</span>
       </:item>
+      <:item :if={EhosYaml.needs_compute?(@model.version)} title="needs.compute">
+        <span id="check-compute">{compute(@model.compute)}</span>
+      </:item>
       <:item title="sign_in">
         <span id="check-sign-in">{sign_in(@model.sign_in)}</span>
       </:item>
@@ -293,6 +296,12 @@ defmodule EhosWeb.EhosYamlLive do
     "Asks to #{Mail.asked(mail)}. Someone who holds ehos.mail.manage agrees per environment, " <>
       "and it sends only as far as that agreement allows."
   end
+
+  # D-143: what its containers ask for; without it, the environment's defaults.
+  defp compute(nil),
+    do: "None: its containers take the defaults of the environment they run in."
+
+  defp compute(compute), do: "Its containers #{Compute.asked(compute)}."
 
   # D-69: whether its pages sign people in through EHOS, and for which other applications.
   defp sign_in(nil), do: "None: its pages sign nobody in through EHOS."

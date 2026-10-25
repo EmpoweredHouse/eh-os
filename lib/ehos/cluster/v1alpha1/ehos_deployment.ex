@@ -76,6 +76,23 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   @inside ~w(local localhost localdomain internal intranet private svc arpa invalid test example
              onion alt home corp lan)
 
+  # ehos.yaml/v7's compute (priv/schemas/ehos.yaml/v7.json), which a test holds these to.
+  @cpu ~S"^(?:[0-9]{1,6}m|[0-9]{1,3}(?:\.[0-9]{1,3})?)$"
+  @memory ~S"^[0-9]{1,15}(?:Ki|Mi|Gi|Ti|k|M|G|T)$"
+
+  @doc false
+  # D-143: the operator holds an EhosDeployment's compute to the same forms, as a second check.
+  @spec compute_patterns() :: %{cpu: String.t(), memory: String.t()}
+  def compute_patterns, do: %{cpu: @cpu, memory: @memory}
+
+  @doc """
+  The least memory a workload may ask for, in bytes: 16Mi (D-143). A container given less cannot
+  start: the runtime refuses a limit below a few mebibytes, and a release needs far more.
+  `ehos.yaml/v7` and the operator both hold `compute.memory` to it.
+  """
+  @spec memory_floor() :: pos_integer()
+  def memory_floor, do: 16 * 1024 * 1024
+
   @impl true
   def manifest do
     struct!(defaults(),
@@ -301,6 +318,18 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               ]
             }
           }
+        }
+      },
+      compute: %{
+        type: :object,
+        description:
+          "Present when the manifest's needs.compute asks for CPU or memory (D-143): cpu is " <>
+            "each container's request, with no CPU limit, and memory both its request and its " <>
+            "limit. A key left out takes the LimitRange's default.",
+        minProperties: 1,
+        properties: %{
+          cpu: %{type: :string, maxLength: 20, pattern: @cpu},
+          memory: %{type: :string, maxLength: 20, pattern: @memory}
         }
       },
       health: %{

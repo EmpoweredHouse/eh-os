@@ -1,5 +1,5 @@
 # A project whose contracts declare several domains names the one this image is.
-schema: ehos.yaml/v6
+schema: ehos.yaml/v7
 application: payroll
 needs:
   database:
