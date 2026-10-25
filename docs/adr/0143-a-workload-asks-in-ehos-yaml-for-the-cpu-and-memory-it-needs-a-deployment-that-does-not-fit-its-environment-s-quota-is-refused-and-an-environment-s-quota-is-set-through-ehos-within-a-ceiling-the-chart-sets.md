@@ -302,9 +302,10 @@ holds: the governance plane writes the `EhosEnvironment`, and the operator write
   defaults, so the quotas are rarely reached. With `needs.compute`, whoever may deploy can fill
   each quota on purpose, and a pod that fits its quota then waits for the node as `Pending`.
   #624 names the same gap for disk.
-  - Mitigation: EHOS's own pods and production come first by priority (above), so what waits is a
-    trial or an application, never EHOS. Out of the box the ceiling is today's quota. Whoever raises
-    it runs the server.
+  - Mitigation: EHOS's own pods and production come first by priority (above). The scheduler
+    places them first, and evicts a trial or an application when that makes room. Priority cannot
+    make room the node does not have, so a pod of EHOS that does not fit even then still waits. Out
+    of the box the ceiling is today's quota. Whoever raises it runs the server.
 - **One application can crowd out another in a shared environment.** An application that asks for
   much leaves little for the others in its environment. Another application's next deployment,
   a security fix among them, can then be refused. Out of the box the ceiling is the chart's quota,
