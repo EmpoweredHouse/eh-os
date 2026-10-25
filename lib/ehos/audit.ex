@@ -265,7 +265,7 @@ defmodule Ehos.Audit do
   the same, unrecorded, so one looping on what it may not do cannot fill the record. The refusal is
   counted against the keys in turn, up to the first past its bound, so ask once for each refusal.
   The window opens at the first refusal a key counts; `:ehos, :rate_limits, :refusals` may set
-  another limit or window.
+  another limit or window (D-145, amending D-39).
   """
   @spec recordable?([String.t()]) :: boolean()
   def recordable?(keys) do
