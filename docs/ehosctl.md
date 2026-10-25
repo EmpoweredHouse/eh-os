@@ -66,13 +66,13 @@ words, starting with "None:".
 | GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
 | GET | /api/v1/applications/:name/deployments/:id/graph | `ehosctl graph` (D-134) |
 | GET | /api/v1/applications/:name/deployments/:id/graph/:kind/:ref | `ehosctl graph --domain`, `--contract` or `--process` (D-134) |
-| GET | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
-| POST | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
-| GET | /api/v1/environment-templates/:name | EmpoweredHouse/ehos-tools#224 |
-| PATCH | /api/v1/environment-templates/:name | EmpoweredHouse/ehos-tools#224 |
-| DELETE | /api/v1/environment-templates/:name | EmpoweredHouse/ehos-tools#224 |
-| POST | /api/v1/environment-templates/:name/bindings | EmpoweredHouse/ehos-tools#224 |
-| DELETE | /api/v1/environment-templates/:name/bindings/:kind | EmpoweredHouse/ehos-tools#224 |
+| GET | /api/v1/environment-templates | `ehosctl env template list` |
+| POST | /api/v1/environment-templates | `ehosctl env template create` |
+| GET | /api/v1/environment-templates/:name | `ehosctl env template show` |
+| PATCH | /api/v1/environment-templates/:name | `ehosctl env template update` |
+| DELETE | /api/v1/environment-templates/:name | `ehosctl env template remove` |
+| POST | /api/v1/environment-templates/:name/bindings | `ehosctl env template bind` |
+| DELETE | /api/v1/environment-templates/:name/bindings/:kind | `ehosctl env template unbind` |
 | POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
 | DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
 | GET | /api/v1/installation | `ehosctl installation` |
