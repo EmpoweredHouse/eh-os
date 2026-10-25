@@ -161,12 +161,8 @@ defmodule Ehos.Deployments.Cluster do
   # D-143: the CPU and memory the workload asks for; the operator writes them into its containers.
   defp put_compute(spec, nil), do: spec
 
-  defp put_compute(spec, %EhosYaml.Compute{cpu: cpu, memory: memory}) do
-    compute =
-      %{"cpu" => cpu, "memory" => memory} |> Map.reject(fn {_key, value} -> is_nil(value) end)
-
-    Map.put(spec, "compute", compute)
-  end
+  defp put_compute(spec, %EhosYaml.Compute{} = compute),
+    do: Map.put(spec, "compute", EhosYaml.Compute.to_map(compute))
 
   defp put_sign_in(spec, nil), do: spec
 

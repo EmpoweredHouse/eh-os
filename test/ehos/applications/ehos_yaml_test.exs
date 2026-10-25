@@ -535,6 +535,8 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
   end
 
+  doctest EhosYaml.Compute
+
   describe "what the check shows" do
     setup do
       {:ok, model} = EhosYaml.validate(documented_example())

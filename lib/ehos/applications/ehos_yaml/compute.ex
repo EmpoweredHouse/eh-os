@@ -11,6 +11,21 @@ defmodule Ehos.Applications.EhosYaml.Compute do
   @type t :: %__MODULE__{cpu: String.t() | nil, memory: String.t() | nil}
 
   @doc """
+  The keys the workload names, with string keys, as `ehos.yaml` and an `EhosDeployment`'s spec
+  write them; a key it leaves out is left out.
+
+      iex> Ehos.Applications.EhosYaml.Compute.to_map(%Ehos.Applications.EhosYaml.Compute{memory: "1Gi"})
+      %{"memory" => "1Gi"}
+  """
+  @spec to_map(t()) :: %{optional(String.t()) => String.t()}
+  def to_map(%__MODULE__{cpu: cpu, memory: memory}) do
+    for {key, value} <- [{"cpu", cpu}, {"memory", memory}],
+        value != nil,
+        into: %{},
+        do: {key, value}
+  end
+
+  @doc """
   What the workload asks for, as the console says it: each key it names, the default for the one
   it leaves out, and, when it names memory, that this is also the most each container may use.
   The check page and the deploy page say it alike.

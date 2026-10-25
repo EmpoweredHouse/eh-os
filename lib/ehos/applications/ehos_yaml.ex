@@ -228,15 +228,12 @@ defmodule Ehos.Applications.EhosYaml do
   defp need("database", model), do: model.database && database(model.database, model.version)
   defp need("people", model), do: model.people && Atom.to_string(model.people)
   defp need("mail", model), do: model.mail && mail(model.mail)
-  defp need("compute", model), do: model.compute && compute(model.compute)
+  defp need("compute", model), do: model.compute && Compute.to_map(model.compute)
   defp need("secrets", model), do: Enum.map(model.secrets, &Map.from_struct/1)
   defp need("egress", model), do: Enum.map(model.egress, &Map.from_struct/1)
 
   defp mail(%Mail{level: level, reply_domains: domains}),
     do: %{"level" => Atom.to_string(level), "reply_domains" => domains}
-
-  defp compute(%Compute{} = compute),
-    do: for({key, value} <- Map.from_struct(compute), value != nil, into: %{}, do: {key, value})
 
   defp database(%Database{} = database, version) do
     keys = version |> database_keys() |> Enum.map(&String.to_existing_atom/1)
