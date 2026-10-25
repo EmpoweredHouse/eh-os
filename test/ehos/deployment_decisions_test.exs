@@ -675,8 +675,8 @@ defmodule Ehos.DeploymentDecisionsTest do
       {:ok, preview} = Deployments.preview(c.operator, c.target, Jason.encode!(reaching(@hosts)))
 
       assert preview.egress == [
-               %{host: "registry.example.org", port: 443},
-               %{host: "test.registry.example.org", port: 8443}
+               %{host: "registry.example.org", port: 443, mail_relay: false},
+               %{host: "test.registry.example.org", port: 8443, mail_relay: false}
              ]
 
       assert preview.diff.egress_added == [

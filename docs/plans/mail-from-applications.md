@@ -27,10 +27,13 @@ Agreed `external`, it mailed the address. After the withdrawal, its next message
 each call was in the audit record ([#982](https://github.com/EmpoweredHouse/eh-os/issues/982)).
 `application-mail.md` is Built.
 
+[#984](https://github.com/EmpoweredHouse/eh-os/issues/984) is done: under
+[D-141](../adr/0141-ehos-asks-an-installation-to-authenticate-to-its-mail-relay-and-a-deployment-s-review-says-when-a-host-it-reaches-is-that-relay-rather-than-refusing-it.md),
+the reviews of a deployment and a promotion mark a host that is the mail relay, and `ehosctl` warns
+of a relay with no user.
+
 **Next:** the follow-ups under the milestone, then the plan closes with it:
 
-- [#984](https://github.com/EmpoweredHouse/eh-os/issues/984): an application that names an
-  IP-admitted relay under `needs.egress` sends around its agreement;
 - [#980](https://github.com/EmpoweredHouse/eh-os/issues/980): 413 instead of 401 after a key
   rotation;
 - [#974](https://github.com/EmpoweredHouse/eh-os/issues/974): refused people reads, each

@@ -58,6 +58,7 @@ defmodule Ehos.Promotions do
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Landscape.Readers, as: ReaderCheck
+  alias Ehos.Mail.Relay, as: MailRelay
   alias Ehos.Promotions.{Promotion, Readers}
   alias Ehos.Repo
   alias Ehos.Secrets
@@ -1032,6 +1033,9 @@ defmodule Ehos.Promotions do
   - `approve?` and `withdraw?`, whether the reader may approve or refuse it, and withdraw it;
   - `candidate_active`, whether the candidate still runs, and `addresses`, where to try it while it
     does, as the overview lists them.
+  - `mail_relay`, of the hosts outside the installation it adds there, those that are the
+    installation's mail relay, as `Ehos.Mail.Relay` finds them while it waits for a decision
+    (D-141); empty to someone who does not act there and once it is decided.
   """
   @type review :: map()
 
@@ -1126,8 +1130,23 @@ defmodule Ehos.Promotions do
       readers_said: [],
       breaks: [],
       breaks_held: false,
-      requester_can_deploy: nil
+      requester_can_deploy: nil,
+      mail_relay: []
     }
+  end
+
+  # The added hosts are `host:port`; a DNS name holds no colon, so the colon splits them.
+  defp relay_added(_added, false = _requested?), do: []
+
+  defp relay_added(added, true = _requested?) do
+    added
+    |> Enum.map(fn hostport ->
+      [host, port] = String.split(hostport, ":", parts: 2)
+      %{host: host, port: String.to_integer(port)}
+    end)
+    |> MailRelay.mark()
+    |> Enum.filter(& &1.mail_relay)
+    |> Enum.map(&"#{&1.host}:#{&1.port}")
   end
 
   defp production_side(scope, promotion, at) do
@@ -1153,11 +1172,16 @@ defmodule Ehos.Promotions do
         []
       end
 
+    diff = Applications.diff(from, to)
+
     %{
       in_force: in_force && in_force.digest,
       changed: requested? and (in_force && in_force.digest) != promotion.in_force_digest,
       authority: authority,
-      diff: Applications.diff(from, to),
+      diff: diff,
+      # D-141: of the hosts it adds there, those that are the installation's mail relay, looked up
+      # while it waits for a decision, so a review that refreshes does not ask again once decided.
+      mail_relay: relay_added(diff.egress_added, requested?),
       described: Applications.described_diff(from, to),
       # Whether approving needs it: false once the promotion is decided.
       register: %{
