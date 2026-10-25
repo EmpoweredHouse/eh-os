@@ -53,13 +53,23 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
 
     # D-28: the operator owns status.
     test "writing the status of EHOS objects", %{governance: governance, tmp_dir: dir} do
+      # Each object itself it may patch, which shows the review names a resource that exists.
       checks =
-        for resource <- ehos_resources(), verb <- ["patch", "update"] do
-          {verb, "#{resource}.#{Ehos.Cluster.group()}", namespace(), subresource: "status"}
-        end
+        for crd <- Ehos.Cluster.manifests(),
+            resource = "#{crd.spec.names.plural}.#{crd.spec.group}",
+            check <- [
+              {"patch", resource, namespace(), []},
+              {"patch", resource, namespace(), subresource: "status"},
+              {"update", resource, namespace(), subresource: "status"}
+            ],
+            do: check
 
-      for {{verb, resource, _namespace, _status}, allowed} <- can_i_each(governance, checks, dir) do
-        refute allowed, "the governance plane may #{verb} #{resource}/status"
+      for {{verb, resource, _namespace, opts}, allowed} <- can_i_each(governance, checks, dir) do
+        if opts == [] do
+          assert allowed, "the governance plane may not #{verb} #{resource}"
+        else
+          refute allowed, "the governance plane may #{verb} #{resource}/status"
+        end
       end
     end
   end
