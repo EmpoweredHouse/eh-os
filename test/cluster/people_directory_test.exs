@@ -273,8 +273,10 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
              "#{verb} #{path} did not refuse the workload as a workload"
     end
 
-    assert Map.get(refusals(token), "api.call", 0) ==
-             Map.get(before, "api.call", 0) + length(routes)
+    # Recorded up to 60 a minute on each node, the rest refused unrecorded (#974): more routes than
+    # that are called here within the minute.
+    recorded = Map.get(refusals(token), "api.call", 0) - Map.get(before, "api.call", 0)
+    assert recorded >= min(length(routes), 60) and recorded <= length(routes)
 
     # Nor does sign-in's userinfo tell it anything: its credential names no person.
     assert status(request("/oauth/userinfo", headers: [{"authorization", "Bearer #{token}"}])) ==
