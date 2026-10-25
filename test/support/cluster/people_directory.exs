@@ -21,8 +21,9 @@
 #   which prints the refusal when there is none to withdraw.
 # - `"refusals"`, with `workload_id`: how many calls of the workload the audit record refused, by
 #   action.
-# - `"refused_call_age"`, with `workload_id`: how many milliseconds ago, on the governance plane's
-#   clock, the workload's latest refused call (`api.call`) was recorded, or `nil` for none.
+# - `"refused_call_age"`, with `workload_id`: how many milliseconds ago the workload's latest refused
+#   call (`api.call`) was recorded, or `nil` for none, measured on the database's clock alone, which
+#   set the row's time.
 
 alias Ehos.Accounts.Scope
 alias Ehos.Audit.Event
@@ -104,16 +105,20 @@ given = Map.new(binding())
           |> Map.new()
 
         "refused_call_age" ->
-          latest =
+          age =
             Repo.one(
               from e in Event,
                 where:
                   e.actor_id == ^given.workload_id and e.outcome == :refused and
                     e.action == "api.call",
-                select: max(e.occurred_at)
+                select:
+                  fragment(
+                    "(extract(epoch from clock_timestamp() - max(?)) * 1000)::bigint",
+                    e.occurred_at
+                  )
             )
 
-          %{age_ms: latest && DateTime.diff(DateTime.utc_now(), latest, :millisecond)}
+          %{age_ms: age}
       end
 
     Jason.encode!(result)
