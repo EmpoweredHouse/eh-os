@@ -560,6 +560,10 @@ defmodule Ehos.Secrets do
           others: non_neg_integer()
         }
 
+  @doc "What `on_template/2` gives for a template no application keeps a default on."
+  @spec none_kept() :: kept_on_template()
+  def none_kept, do: %{listed: [], others: 0}
+
   @doc """
   The applications keeping secret defaults on `template` (#986), in the order of their name: each
   `scope` may list the secrets of (`listable?/3`), with how many it keeps there and whether `scope`

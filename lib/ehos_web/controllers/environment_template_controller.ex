@@ -20,9 +20,6 @@ defmodule EhosWeb.EnvironmentTemplateController do
   alias Ehos.Secrets
   alias EhosWeb.TemplatesLive
 
-  # A template just made: no application keeps a default on it yet.
-  @none_kept %{listed: [], others: 0}
-
   @doc false
   def index(conn, _params) do
     case Templates.list(conn.assigns.current_scope) do
@@ -50,7 +47,7 @@ defmodule EhosWeb.EnvironmentTemplateController do
 
     case Templates.create(conn.assigns.current_scope, attrs) do
       {:ok, created} ->
-        conn |> put_status(:created) |> json(%{template: template(created, @none_kept)})
+        conn |> put_status(:created) |> json(%{template: template(created, Secrets.none_kept())})
 
       {:error, reason} ->
         refused(conn, reason)

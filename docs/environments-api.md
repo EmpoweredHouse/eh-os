@@ -107,7 +107,8 @@ each whose secrets the caller may list (`ehos.secret.manage` or `ehos.applicatio
 `others` counts the rest, which are not named. Never a secret's name or value (#988). A removal
 refused as `in_use` names none of them: they are in the template's `GET`.
 
-`quota` is a `ResourceQuota`'s `hard`, such as `{"pods": "10", "limits.memory": "4Gi"}`, merged key by key over the installation's ephemeral quota; `limits` is a `LimitRange`'s
+`quota` is a `ResourceQuota`'s `hard`, such as `{"pods": "10", "limits.memory": "4Gi"}`, merged key
+by key over the installation's ephemeral quota; `limits` is a `LimitRange`'s
 `limits`, which replaces the installation's for each resource it names: items of type `Container`
 with `defaultRequest`, `default`, `max` or `min`, each naming `cpu`, `memory` or `ephemeral-storage`;
 a resource it names in no item takes the installation's values for it, so limits written before the
