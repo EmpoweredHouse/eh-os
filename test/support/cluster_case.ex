@@ -133,7 +133,7 @@ defmodule Ehos.ClusterCase do
   one after another ran past ExUnit's minute while the cluster tests ran four at a time (#978).
   kubectl makes every request even when one is refused, and names the file of each one refused,
   except when a single one is refused as invalid: it then prints that refusal alone, naming no
-  file, and the manifests it named in no refusal are asked again one at a time.
+  file, and then each of the others is asked again alone to find it.
   """
   @spec create_each_as(String.t(), String.t(), [map()], Path.t()) ::
           [:allowed | {:forbidden, String.t()} | {:denied, String.t()} | {:error, String.t()}]
@@ -143,19 +143,27 @@ defmodule Ehos.ClusterCase do
 
     args = ["--as", user, "-n", namespace, "create", "--dry-run=server" | files]
     {stdout, stderr, status} = kubectl_stdout(args)
-    {refusals, unnamed} = refusals_by_file(stderr, paths)
+    refusals = refusals_by_file(stderr, paths)
+    created = length(Regex.scan(~r/ created \(server dry run\)$/m, stdout))
+
+    # One refusal named nowhere: kubectl's lone Invalid. Any other failure is left to the check.
+    lone? = status != 0 and refusals == %{} and created == length(paths) - 1
 
     answers =
       for path <- paths do
         case Map.fetch(refusals, path) do
-          {:ok, refusal} -> authorization({refusal, 1}, user)
-          :error when unnamed == [] -> :allowed
-          :error -> as(user, ["-n", namespace, "create", "--dry-run=server", "-f", path])
+          {:ok, refusal} ->
+            authorization({refusal, 1}, user)
+
+          :error when lone? ->
+            as(user, ["-n", namespace, "create", "--dry-run=server", "-f", path])
+
+          :error ->
+            :allowed
         end
       end
 
     # Every request kubectl answered without naming its file was made, so none was lost.
-    created = length(Regex.scan(~r/ created \(server dry run\)$/m, stdout))
     allowed = Enum.count(answers, &(&1 == :allowed))
 
     if created != allowed or status == 0 != (allowed == length(paths)) do
@@ -168,29 +176,22 @@ defmodule Ehos.ClusterCase do
     answers
   end
 
-  # What kubectl wrote about each file it named, from the line naming it to the next such line, and
-  # what it wrote before naming any but its warnings. A file is matched by its name, which
-  # write!/2 makes unique and plain: kubectl quotes the path as Go does, escaping what is not ASCII.
+  # What kubectl wrote about each file it named, from the line naming it to the next such line. A
+  # file is matched by its name, which write!/2 makes unique and plain: kubectl quotes the path as
+  # Go does, escaping a quote or a backslash in it.
   defp refusals_by_file(stderr, paths) do
-    {refusals, unnamed, _current} =
+    {refusals, _current} =
       stderr
       |> String.split("\n")
-      |> Enum.reduce({%{}, [], nil}, fn line, {refusals, unnamed, current} ->
+      |> Enum.reduce({%{}, nil}, fn line, {refusals, current} ->
         case Enum.find(paths, &String.contains?(line, Path.basename(&1) <> ~s("))) do
-          nil when current != nil ->
-            {Map.update!(refusals, current, &(&1 <> "\n" <> line)), unnamed, current}
-
-          nil ->
-            if String.trim(line) == "" or String.starts_with?(line, "Warning:"),
-              do: {refusals, unnamed, nil},
-              else: {refusals, [line | unnamed], nil}
-
-          path ->
-            {Map.update(refusals, path, line, &(&1 <> "\n" <> line)), unnamed, path}
+          nil when current == nil -> {refusals, nil}
+          nil -> {Map.update!(refusals, current, &(&1 <> "\n" <> line)), current}
+          path -> {Map.update(refusals, path, line, &(&1 <> "\n" <> line)), path}
         end
       end)
 
-    {refusals, Enum.reverse(unnamed)}
+    refusals
   end
 
   @doc """
