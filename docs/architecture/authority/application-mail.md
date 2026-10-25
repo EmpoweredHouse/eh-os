@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/977) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)
+**Records:** [D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md), [D-141](../../adr/0141-ehos-asks-an-installation-to-authenticate-to-its-mail-relay-and-a-deployment-s-review-says-when-a-host-it-reaches-is-that-relay-rather-than-refusing-it.md)
 
 <!-- /generated -->
 
@@ -47,8 +47,11 @@ Writing to the company's people and writing to anyone are two decisions, each ma
 - **A relay that admits the server by its address** admits an application's own connection too:
   one that names the relay's host among the hosts it reaches
   ([`needs.egress`](../../ehos-yaml.md)) sends through it as anyone in the company's
-  domain, around the mail agreement, the limit and the audit record. Only the review of the host
-  stands in the way ([#984](https://github.com/EmpoweredHouse/eh-os/issues/984)).
+  domain, around the mail agreement, the limit and the audit record. A relay that requires a user, with
+  which it proves EHOS itself, and no longer admits the server by its address closes it; without one, the reviews of a deployment and of a promotion mark
+  a host that is the relay by name, by its aliases or by its address, a mark and not a guarantee,
+  and the person who approves it decides
+  ([D-141](../../adr/0141-ehos-asks-an-installation-to-authenticate-to-its-mail-relay-and-a-deployment-s-review-says-when-a-host-it-reaches-is-that-relay-rather-than-refusing-it.md)).
 
 ## What runs today
 

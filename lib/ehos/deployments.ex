@@ -27,6 +27,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Environments.Environment
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
+  alias Ehos.Mail.Relay, as: MailRelay
   alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.Secrets
@@ -74,7 +75,10 @@ defmodule Ehos.Deployments do
     changes the authority in force, and whether the person holds it (D-52);
   - `needs`, each need with its binding (D-54);
   - `egress`, the hosts outside the installation the manifest names, each with its port (D-135):
-    part of the authority, so `diff` says which it adds and removes;
+    part of the authority, so `diff` says which it adds and removes; and `mail_relay`, whether the
+    host is the installation's mail relay, by name or by an address it resolves to, which lets the
+    application send as anyone in the company's domain where the relay admits the server by its
+    address (D-141);
   - `sign_in`, nil when the manifest declares no `sign_in`; otherwise whether the deployment adds
     it (`adds`: no deployment in force there signs people in), and each other application it
     names, whether no deployment in force there names it (`new`, `Ehos.SignIn.Agreements.named/2`)
@@ -104,7 +108,7 @@ defmodule Ehos.Deployments do
           described: Applications.described_diff(),
           register: %{needed: boolean(), held: boolean()},
           needs: [need()],
-          egress: [%{host: String.t(), port: 1..65_535}],
+          egress: [%{host: String.t(), port: 1..65_535, mail_relay: boolean()}],
           sign_in:
             %{
               adds: boolean(),
@@ -232,7 +236,8 @@ defmodule Ehos.Deployments do
       described: Applications.described_diff(from, parsed.authority),
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
-      egress: runtime.egress |> sorted_egress() |> Enum.map(&Map.from_struct/1),
+      egress:
+        runtime.egress |> sorted_egress() |> Enum.map(&Map.from_struct/1) |> MailRelay.mark(),
       sign_in: sign_in(environment, application, runtime),
       people: people(environment, application, runtime),
       mail_in_force: application && MailAgreements.asked(application, environment),

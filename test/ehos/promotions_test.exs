@@ -537,6 +537,8 @@ defmodule Ehos.PromotionsTest do
     test "waits for an approver who also holds ehos.application.register there", c do
       assert {:ok, review} = Promotions.review(c.owner, c.promotion.id)
       assert review.diff.egress_added == ["registry.example.org:443"]
+      # D-141: the installation sends no mail here, so no host is its relay.
+      assert review.mail_relay == []
       assert review.diff.capabilities_added == [] and review.diff.roles_added == []
       assert review.register.needed
 
