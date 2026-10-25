@@ -21,6 +21,17 @@ GitHub (`docs/releases.md`).
   relay that requires a user, and no longer admits the server by its address, is what closes it
   (D-141, #984).
 
+### Changed
+
+- The console's templates (#986): each template has one page, `/templates/:name`, where its seed
+  profile, whether it is the default, its resources, quota and limits are read and changed, and
+  which shows the applications that keep secret defaults on it, as far as the reader may see their
+  secrets. A new template names its resources when it is created. Quota is a table beside the
+  installation's values and the ceiling, and limits are fields for each resource, in place of a
+  LimitRange's JSON. The list counts the applications keeping defaults on each template, and offers
+  no removal it would refuse. `/templates/:name/edit` leads to the new page. A template may no
+  longer be named `new`, the console's page that creates one.
+
 ## [0.20.0] - 2026-10-24
 
 ### Added

@@ -80,6 +80,9 @@ defmodule Ehos.Environments.TemplatesTest do
       template!(operator, %{"name" => "standard"})
       assert {:error, changeset} = Templates.create(operator, %{"name" => "standard"})
       assert "is already a template's name" in errors_on(changeset).name
+
+      assert {:error, changeset} = Templates.create(operator, %{"name" => "new"})
+      assert "is reserved, the console's page for a new template" in errors_on(changeset).name
     end
 
     test "a seed profile is a plain word, since an application's seed is given it as a variable",

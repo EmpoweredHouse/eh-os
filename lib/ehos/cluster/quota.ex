@@ -43,6 +43,14 @@ defmodule Ehos.Cluster.Quota do
   # A limits item's `type` and its four kinds.
   @max_item_keys 5
 
+  @doc "The kinds a limits item may give: `defaultRequest`, `default`, `max` and `min`."
+  @spec kinds() :: [String.t()]
+  def kinds, do: @kinds
+
+  @doc "The resources a limits item may name: `cpu`, `memory` and `ephemeral-storage`."
+  @spec resources() :: [String.t()]
+  def resources, do: @resources
+
   @doc """
   `quota` with each value as a string, as a `ResourceQuota` writes it: a number from JSON or a
   values file, such as `pods: 6` or `cpu: 0.5`, becomes `"6"` or `"0.5"`. Anything else is left

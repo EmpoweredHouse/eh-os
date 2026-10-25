@@ -442,6 +442,7 @@ defmodule EhosWeb.Router do
       live "/environments/:name/landscape", LandscapeLive, :show
       live "/templates", TemplatesLive, :index
       live "/templates/new", TemplatesLive, :new
+      live "/templates/:name", TemplatesLive, :show
       live "/templates/:name/edit", TemplatesLive, :edit
       live "/resources", ResourcesLive, :index
       live "/installation", InstallationLive, :index

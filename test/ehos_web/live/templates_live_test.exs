@@ -1,5 +1,7 @@
 defmodule EhosWeb.TemplatesLiveTest do
-  # Stage 8, step 1 (#468, D-98) in the console: the templates ephemeral environments are made from.
+  # Stage 8, step 1 (#468, D-98) in the console: the templates ephemeral environments are made from;
+  # #986: one page for each template, its resources named when it is created, limits as fields, and
+  # the applications that keep secret defaults on it.
   # Not async: a template's name and the default are unique across the installation, and two tests
   # holding their sandbox transactions open on the same name or both on a default wait on each
   # other's index entries until PostgreSQL finds a deadlock. Decisions themselves are short.
@@ -13,9 +15,11 @@ defmodule EhosWeb.TemplatesLiveTest do
   import Ecto.Query
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Environments.Templates
   alias Ehos.Repo
+  alias Ehos.Secrets.Secret
 
   @moduletag evidence: "D-98"
 
@@ -25,84 +29,231 @@ defmodule EhosWeb.TemplatesLiveTest do
     %{conn: log_in_person(conn, operator), operator: Scope.for_person(operator)}
   end
 
-  test "creates a template, names its resource, makes it the default and removes it",
+  # A secret default kept on `template` for `application`, as `Ehos.Secrets.set/5` leaves its row.
+  defp keep_default(application, template, name) do
+    Repo.insert!(%Secret{
+      application_id: application.id,
+      template_id: template.id,
+      name: name,
+      path: "templates/#{template.name}/#{application.name}/#{name}",
+      current_version: 1
+    })
+  end
+
+  test "creates a template with its resources, opens its page, makes it the default and removes it",
        %{conn: conn} do
-    resource = resource_fixture(name: "trials", serves: :non_production)
+    _trials = resource_fixture(name: "trials", serves: :non_production)
     _production = resource_fixture(name: "live", serves: :production)
 
     {:ok, view, _html} = live(conn, ~p"/templates")
     assert has_element?(view, "#no-templates")
 
-    # The list opens the form on a page of its own, which goes back to the list once it creates.
-    {:ok, view, _html} =
+    {:ok, new, _html} =
       view
       |> element("#new-template")
       |> render_click()
       |> follow_redirect(conn, ~p"/templates/new")
 
-    {:ok, view, _html} =
-      view
-      |> form("#template-form", template: %{name: "standard", seed_profile: "demo"})
+    # Only resources serving non-production are offered (D-57), one choice for each kind of need.
+    assert has_element?(new, "#template-form-resource-postgres option[value=trials]")
+    refute has_element?(new, "#template-form-resource-postgres option[value=live]")
+
+    {:ok, page, _html} =
+      new
+      |> form("#template-form",
+        template: %{name: "standard", seed_profile: "demo", resources: %{postgres: "trials"}}
+      )
       |> render_submit()
-      |> follow_redirect(conn, ~p"/templates")
+      |> follow_redirect(conn, ~p"/templates/standard")
+
+    assert has_element?(page, "#flash-info", "Created standard.")
+    assert has_element?(page, "#template-binding-postgres", "trials")
+    assert has_element?(page, "#template-seed-profile[value=demo]")
+    refute has_element?(page, "#template-default")
 
     template = Templates.get_template_by_name("standard")
-    row = "#templates-#{template.id}"
-    assert has_element?(view, "#{row}-seed-profile", "demo")
-    refute has_element?(view, "#{row}-default")
+    assert template.quota == nil and template.limits == nil
 
-    # Its resources are named on its own page, where only those serving non-production are
-    # offered (D-57).
-    {:ok, edit, _html} =
-      view
-      |> element("#{row}-edit")
-      |> render_click()
-      |> follow_redirect(conn, ~p"/templates/standard/edit")
+    # Its resource is changed in place on its page.
+    page |> element("#template-unbind-postgres") |> render_click()
+    refute has_element?(page, "#template-binding-postgres")
 
-    assert has_element?(edit, "#template-bind-resource option[value=trials]")
-    refute has_element?(edit, "#template-bind-resource option[value=live]")
-
-    edit |> form("#template-bind", binding: %{resource: resource.name}) |> render_submit()
-    assert has_element?(edit, "#template-binding-postgres", "trials")
-
-    edit |> element("#template-unbind-postgres") |> render_click()
-    refute has_element?(edit, "#template-binding-postgres")
+    page |> form("#template-bind", binding: %{resource: "trials"}) |> render_submit()
+    assert has_element?(page, "#template-binding-postgres", "trials")
 
     {:ok, view, _html} = live(conn, ~p"/templates")
+    row = "#templates-#{template.id}"
+    assert has_element?(view, "#{row}-seed-profile", "demo")
+    assert has_element?(view, "#{row}-secrets", "None")
+
     view |> element("#{row}-make-default") |> render_click()
     assert has_element?(view, "#{row}-default")
 
-    view |> element("#{row}-remove") |> render_click()
-    refute has_element?(view, row)
+    {:ok, page, _html} =
+      view
+      |> element("#{row}-link")
+      |> render_click()
+      |> follow_redirect(conn, ~p"/templates/standard")
+
+    assert has_element?(page, "#template-default")
+
+    {:ok, list, _html} =
+      page
+      |> element("#template-remove")
+      |> render_click()
+      |> follow_redirect(conn, ~p"/templates")
+
+    assert has_element?(list, "#flash-info", "Removed standard.")
     assert Templates.list_templates() == []
   end
 
-  test "someone who may only see the templates gets no form", %{conn: conn, operator: operator} do
-    {:ok, template} = Templates.create(operator, %{"name" => "standard"})
+  test "changes the seed profile and makes the template the default on its page, and says a profile that is not a word",
+       %{conn: conn, operator: operator} do
+    {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
+    {:ok, page, _html} = live(conn, ~p"/templates/standard")
+
+    page
+    |> form("#template-general-form", general: %{seed_profile: "demo_small"})
+    |> render_submit()
+
+    assert has_element?(page, "#flash-info", "standard is saved.")
+    assert %{seed_profile: "demo_small"} = Templates.get_template_by_name("standard")
+
+    page
+    |> form("#template-general-form", general: %{seed_profile: "Not A Word"})
+    |> render_submit()
+
+    assert has_element?(page, "#flash-error", "Its seed profile: must be lowercase letters")
+    assert %{seed_profile: "demo_small"} = Templates.get_template_by_name("standard")
+
+    # Emptied, it has none.
+    page |> form("#template-general-form", general: %{seed_profile: ""}) |> render_submit()
+    assert %{seed_profile: nil} = Templates.get_template_by_name("standard")
+
+    refute has_element?(page, "#template-default")
+    page |> element("#template-make-default") |> render_click()
+    assert has_element?(page, "#template-default")
+    refute has_element?(page, "#template-make-default")
+    assert %{default: true} = Templates.get_template_by_name("standard")
+  end
+
+  test "saving the seed profile leaves the default where it is, though it moved after the page opened",
+       %{conn: conn, operator: operator} do
+    {:ok, _standard} = Templates.create(operator, %{"name" => "standard", "default" => true})
+    {:ok, other} = Templates.create(operator, %{"name" => "other"})
+    {:ok, page, _html} = live(conn, ~p"/templates/standard")
+
+    {:ok, _other} = Templates.update(operator, other, %{"default" => true})
+
+    page
+    |> form("#template-general-form", general: %{seed_profile: "demo"})
+    |> render_submit()
+
+    # A crafted form's default is not the form's, and is left out too.
+    render_hook(page, "general", %{
+      "general" => %{"template" => "standard", "seed_profile" => "demo", "default" => "true"}
+    })
+
+    assert %{default: false, seed_profile: "demo"} = Templates.get_template_by_name("standard")
+    assert %{default: true} = Templates.get_template_by_name("other")
+  end
+
+  test "a resource refused while the template is created leaves it made, and its page says why",
+       %{conn: conn} do
+    trials = resource_fixture(name: "trials", serves: :non_production)
+    {:ok, new, _html} = live(conn, ~p"/templates/new")
+
+    # Its class changed after the form was opened (D-57).
+    Repo.update!(Ecto.Changeset.change(trials, serves: :production))
+
+    {:ok, page, _html} =
+      new
+      |> form("#template-form", template: %{name: "standard", resources: %{postgres: "trials"}})
+      |> render_submit()
+      |> follow_redirect(conn, ~p"/templates/standard")
+
+    assert has_element?(page, "#flash-error", "Created standard, but not all its resources")
+    refute has_element?(page, "#template-binding-postgres")
+  end
+
+  test "a crafted creation binds only the kinds the form offers, each to a resource of that kind",
+       %{conn: conn} do
+    _trials = resource_fixture(name: "trials", serves: :non_production)
+    {:ok, new, _html} = live(conn, ~p"/templates/new")
+
+    render_hook(new, "create", %{
+      "template" => %{
+        "name" => "crafted",
+        "resources" => Map.new(1..50, &{"kind#{&1}", "trials"})
+      }
+    })
+
+    assert %{bindings: []} = Templates.get_template_by_name("crafted")
+
+    assert Repo.aggregate(
+             from(e in Event, where: e.action == "environment_template.bind"),
+             :count
+           ) == 0
+  end
+
+  test "someone who may only see the templates reads a template's page and gets no form",
+       %{conn: conn, operator: operator} do
+    {:ok, template} =
+      Templates.create(operator, %{
+        "name" => "standard",
+        "seed_profile" => "demo",
+        "quota" => %{"pods" => "10"}
+      })
 
     viewer_conn = log_in_person(conn, platform_viewer_fixture())
     {:ok, view, _html} = live(viewer_conn, ~p"/templates")
 
     assert has_element?(view, "#templates-#{template.id}", "standard")
     refute has_element?(view, "#new-template")
-    refute has_element?(view, "#templates-#{template.id}-edit")
+    refute has_element?(view, "#templates-#{template.id}-make-default")
     refute has_element?(view, "#templates-#{template.id}-remove")
 
-    # Its pages for changing them lead back to the list.
-    for path <- [~p"/templates/new", ~p"/templates/standard/edit"] do
-      assert {:error, {:live_redirect, %{to: "/templates"}}} = live(viewer_conn, path)
+    {:ok, page, _html} = live(viewer_conn, ~p"/templates/standard")
+    assert has_element?(page, "#template-seed-profile-text", "demo")
+    assert has_element?(page, "#template-quota-pods-text", "10")
+    assert has_element?(page, "#template-limits-fields-memory-max-text", "1Gi")
+
+    for form <- ~w(#template-general-form #template-bind #template-resources-button),
+        do: refute(has_element?(page, form))
+
+    refute has_element?(page, "#template-remove")
+    refute has_element?(page, "#template-unbind-postgres")
+
+    # A crafted change or save of theirs never shows them limits the template does not hold.
+    for event <- ["resources_change", "resources"] do
+      render_hook(page, event, %{
+        "resources" => %{"template" => "standard", "limits" => %{"memory" => %{"max" => "99Gi"}}}
+      })
     end
+
+    assert has_element?(page, "#template-limits-fields-memory-max-text", "1Gi")
+    assert has_element?(page, "#template-limits-fields-memory-whose", "the installation's")
+
+    # Creating one leads back to the list.
+    assert {:error, {:live_redirect, %{to: "/templates"}}} = live(viewer_conn, ~p"/templates/new")
+  end
+
+  test "its old address leads to its page", %{conn: conn, operator: operator} do
+    {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
+
+    assert {:error, {:live_redirect, %{to: "/templates/standard"}}} =
+             live(conn, ~p"/templates/standard/edit")
   end
 
   test "a template removed while its page is open is said so, and the list shown",
        %{conn: conn, operator: operator} do
     {:ok, template} = Templates.create(operator, %{"name" => "standard"})
-    {:ok, edit, _html} = live(conn, ~p"/templates/standard/edit")
+    {:ok, page, _html} = live(conn, ~p"/templates/standard")
 
     {:ok, _template} = Templates.remove(operator, template)
 
     {:ok, list, _html} =
-      edit
+      page
       |> form("#template-resources-form", resources: %{quota: %{"pods" => "2"}})
       |> render_submit()
       |> follow_redirect(conn, ~p"/templates")
@@ -113,7 +264,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
   test "a template that is not there is said so, and the list shown", %{conn: conn} do
     assert {:error, {:live_redirect, %{to: "/templates", flash: %{"error" => error}}}} =
-             live(conn, ~p"/templates/nothing/edit")
+             live(conn, ~p"/templates/nothing")
 
     assert error == EhosWeb.TemplatesLive.refusal(:not_found)
   end
@@ -139,63 +290,121 @@ defmodule EhosWeb.TemplatesLiveTest do
              )
   end
 
-  test "a crafted event without its fields is answered, not a crash", %{conn: conn} do
+  test "a crafted event without its fields is answered, not a crash",
+       %{conn: conn, operator: operator} do
     {:ok, view, _html} = live(conn, ~p"/templates")
 
     for {event, params} <- [
           {"create", %{}},
           {"bind", %{"binding" => "text"}},
           {"validate", %{"template" => "text"}},
-          {"unbind", %{"template" => 1}}
+          {"unbind", %{"template" => 1}},
+          {"general", %{"general" => "text"}}
         ] do
       render_hook(view, event, params)
       assert has_element?(view, "#flash-error")
     end
+
+    # A form's change that is not fields changes nothing.
+    {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
+    {:ok, page, _html} = live(conn, ~p"/templates/standard")
+    render_hook(page, "resources_change", %{"resources" => %{"limits" => "text"}})
+    render_hook(page, "resources_change", %{"other" => "text"})
+    refute has_element?(page, "#flash-error")
+    render_hook(page, "resources_change", %{"resources" => %{"limits" => %{"cpu" => "1"}}})
+    assert has_element?(page, "#template-limits-fields-cpu-whose", "the installation's")
   end
 
-  test "a crafted quota that is not an object is refused as the field, not a crash", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/templates/new")
+  test "a crafted quota or limits that are not fields are refused as the field, not a crash",
+       %{conn: conn, operator: operator} do
+    {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
+    {:ok, page, _html} = live(conn, ~p"/templates/standard")
 
-    for event <- ["validate", "create"], quota <- ["lots", ["pods"]] do
-      render_hook(view, event, %{"template" => %{"name" => "crafted", "quota" => quota}})
-      assert has_element?(view, "#template-quota-error", "is invalid")
-    end
-
-    # A value under a key the ceiling names that is not text is refused as not a quantity.
-    for event <- ["validate", "create"], value <- [%{"a" => "b"}, [%{"a" => "b"}], [-1]] do
-      render_hook(view, event, %{
-        "template" => %{"name" => "crafted", "quota" => %{"pods" => value}}
+    for quota <- ["lots", ["pods"]] do
+      render_hook(page, "resources", %{
+        "resources" => %{"template" => "standard", "quota" => quota}
       })
 
-      assert has_element?(view, "#template-quota-error", "pods is not a quantity")
+      assert has_element?(page, "#flash-error", "Its quota: is invalid.")
     end
 
-    assert Templates.get_template_by_name("crafted") == nil
+    render_hook(page, "resources", %{
+      "resources" => %{"template" => "standard", "quota" => %{"pods" => [-1]}}
+    })
+
+    assert has_element?(page, "#flash-error", "Its quota: pods is not a quantity.")
+
+    render_hook(page, "resources", %{
+      "resources" => %{"template" => "standard", "limits" => "lots"}
+    })
+
+    assert has_element?(page, "#flash-error", "Its limits: is invalid.")
+
+    render_hook(page, "resources", %{
+      "resources" => %{
+        "template" => "standard",
+        "limits" => %{"memory" => %{"max" => %{"a" => "b"}}, "gpu" => %{"max" => "1"}}
+      }
+    })
+
+    assert has_element?(page, "#flash-error", "a container's max.memory is not a quantity")
+    assert %{quota: nil, limits: nil} = Templates.get_template_by_name("standard")
+
+    # A crafted creation's quota is not the form's, and is left out.
+    {:ok, new, _html} = live(conn, ~p"/templates/new")
+
+    render_hook(new, "create", %{"template" => %{"name" => "crafted", "quota" => "lots"}})
+    assert %{quota: nil} = Templates.get_template_by_name("crafted")
   end
 
   test "someone with no platform capability cannot open it", %{conn: conn} do
     assert {:error, {:redirect, _}} = live(log_in_person(conn, person_fixture()), ~p"/templates")
   end
 
-  test "gives a template a quota and limits, changes them, and says why one above the ceiling is refused",
-       %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/templates/new")
+  test "gives a template a quota and limits as fields, changes them, and says why one above the ceiling is refused",
+       %{conn: conn, operator: operator} do
+    {:ok, template} = Templates.create(operator, %{"name" => "large"})
+    {:ok, page, _html} = live(conn, ~p"/templates/large")
 
-    view
-    |> form("#template-form",
-      template: %{
-        name: "large",
+    # Each quota key beside the installation's value and the ceiling, requests first.
+    assert has_element?(page, "#template-quota-row-pods", "Pods")
+    assert has_element?(page, "#template-quota-row-pods", "20")
+    assert has_element?(page, "#template-quota-pods[placeholder='6']")
+    assert has_element?(page, "#template-limits-explained", "the installation's ceiling")
+    assert has_element?(page, "#template-resource-bindings-explained", "serving non-production")
+
+    # A resource with no field given is the installation's, and shows its values.
+    assert has_element?(page, "#template-limits-fields-memory-whose", "the installation's")
+    assert has_element?(page, "#template-limits-fields-memory-max[placeholder='1Gi']")
+
+    # Once one is typed it is the template's own, and an empty field there is not set.
+    page
+    |> form("#template-resources-form",
+      resources: %{limits: %{"memory" => %{"max" => "2Gi"}}}
+    )
+    |> render_change()
+
+    assert has_element?(page, "#template-limits-fields-memory-whose", "its own")
+    assert has_element?(page, "#template-limits-fields-memory-default[placeholder='not set']")
+    assert has_element?(page, "#template-limits-fields-cpu-whose", "the installation's")
+
+    page
+    |> form("#template-resources-form",
+      resources: %{
         quota: %{"pods" => "10", "requests.cpu" => ""},
-        limits:
-          ~s([{"type": "Container", "defaultRequest": {"cpu": "100m", "memory": "128Mi"}, "default": {"memory": "256Mi"}, "max": {"memory": "2Gi"}}])
+        limits: %{
+          "cpu" => %{"defaultRequest" => "100m"},
+          "memory" => %{"defaultRequest" => "128Mi", "default" => "256Mi", "max" => "2Gi"}
+        }
       }
     )
     |> render_submit()
 
-    template = Templates.get_template_by_name("large")
-    assert template.quota == %{"pods" => "10"}
+    assert has_element?(page, "#flash-info", "large's quota and limits are saved.")
 
-    assert template.limits == [
+    assert %{quota: %{"pods" => "10"}, limits: limits} = Templates.get_template_by_name("large")
+
+    assert limits == [
              %{
                "type" => "Container",
                "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
@@ -204,38 +413,160 @@ defmodule EhosWeb.TemplatesLiveTest do
              }
            ]
 
+    assert has_element?(page, "#template-quota-pods[value='10']")
+    assert has_element?(page, "#template-limits-fields-memory-max[value='2Gi']")
+
     {:ok, list, _html} = live(conn, ~p"/templates")
     row = "#templates-#{template.id}"
-    assert has_element?(list, "#{row}-quota", "pods 10")
-    assert has_element?(list, "#{row}-limits")
-
-    {:ok, edit, _html} = live(conn, ~p"/templates/large/edit")
-    assert has_element?(edit, "#template-resources-quota-pods[value='10']")
-    assert has_element?(edit, "#template-limits-explained", "the installation's ceiling")
-    assert has_element?(edit, "#template-resource-bindings-explained", "serving non-production")
+    assert has_element?(list, "#{row}-quota", "Pods 10")
+    assert has_element?(list, "#{row}-limits", "its own")
 
     # Every field emptied gives the quota and limits back to the installation.
-    edit
-    |> form("#template-resources-form", resources: %{quota: %{"pods" => ""}, limits: ""})
+    page
+    |> form("#template-resources-form",
+      resources: %{
+        quota: %{"pods" => ""},
+        limits: %{
+          "cpu" => %{"defaultRequest" => ""},
+          "memory" => %{"defaultRequest" => "", "default" => "", "max" => ""}
+        }
+      }
+    )
     |> render_submit()
 
-    assert has_element?(edit, "#flash-info", "large's quota and limits are saved.")
     assert %{quota: nil, limits: nil} = Templates.get_template_by_name("large")
 
-    edit
+    page
     |> form("#template-resources-form", resources: %{quota: %{"pods" => "21"}})
     |> render_submit()
 
-    assert render(edit) =~ "Its quota: pods is more than the ceiling&#39;s 20."
+    assert has_element?(page, "#flash-error", "Its quota: pods is more than the ceiling's 20.")
     assert Templates.get_template_by_name("large").quota == nil
 
-    # In the creation form, the same reason is shown at the quota.
-    {:ok, view, _html} = live(conn, ~p"/templates/new")
-
-    view
-    |> form("#template-form", template: %{name: "huge", quota: %{"pods" => "21"}})
+    # Saved, a field shows what is stored, not the text typed for it.
+    page
+    |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => " 1Gi "}}})
     |> render_change()
 
-    assert has_element?(view, "#template-quota-error", "pods is more than the ceiling")
+    page
+    |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => " 1Gi "}}})
+    |> render_submit()
+
+    assert has_element?(page, "#flash-info", "large's quota and limits are saved.")
+    assert has_element?(page, "#template-limits-fields-memory-max[value='1Gi']")
+
+    # Saved again as it is stored, too.
+    page
+    |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => " 1Gi "}}})
+    |> render_change()
+
+    page
+    |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => " 1Gi "}}})
+    |> render_submit()
+
+    assert has_element?(page, "#template-limits-fields-memory-max[value='1Gi']")
+
+    page
+    |> form("#template-resources-form", resources: %{limits: %{"memory" => %{"max" => ""}}})
+    |> render_submit()
+
+    assert Templates.get_template_by_name("large").limits == nil
+
+    # What was typed in the limits stays while the save is refused.
+    page
+    |> form("#template-resources-form",
+      resources: %{quota: %{"pods" => "21"}, limits: %{"memory" => %{"max" => "2Gi"}}}
+    )
+    |> render_submit()
+
+    assert has_element?(page, "#flash-error", "pods is more than the ceiling's 20.")
+    assert has_element?(page, "#template-limits-fields-memory-max[value='2Gi']")
+    assert has_element?(page, "#template-limits-fields-memory-whose", "its own")
+    assert Templates.get_template_by_name("large").limits == nil
+  end
+
+  test "limits of more than one item are shown as they are, and saving the quota keeps them",
+       %{conn: conn, operator: operator} do
+    item = %{"type" => "Container", "max" => %{"memory" => "1Gi"}}
+
+    {:ok, _template} =
+      Templates.create(operator, %{"name" => "items", "limits" => [item, item]})
+
+    {:ok, page, _html} = live(conn, ~p"/templates/items")
+    assert has_element?(page, "#template-limits-items", "only the API sets")
+    refute has_element?(page, "#template-limits-fields")
+
+    page
+    |> form("#template-resources-form", resources: %{quota: %{"pods" => "10"}})
+    |> render_submit()
+
+    assert %{quota: %{"pods" => "10"}, limits: [^item, ^item]} =
+             Templates.get_template_by_name("items")
+  end
+
+  describe "the applications that keep secret defaults on a template" do
+    setup %{operator: operator} do
+      {:ok, template} = Templates.create(operator, %{"name" => "standard"})
+      alpha = Repo.insert!(%Application{name: "alpha986"})
+      beta = Repo.insert!(%Application{name: "beta986"})
+      keep_default(alpha, template, "smtp_password")
+      keep_default(alpha, template, "api_key")
+      keep_default(beta, template, "api_key")
+      %{template: template, alpha: alpha}
+    end
+
+    test "are counted in the list, which offers no removal it would refuse",
+         %{conn: conn, template: template} do
+      {:ok, view, _html} = live(conn, ~p"/templates")
+      row = "#templates-#{template.id}"
+      assert has_element?(view, "#{row}-secrets", "Kept by 2 applications")
+      refute has_element?(view, "#{row}-remove")
+    end
+
+    test "are named to whoever may list their secrets, and linked for whoever manages them",
+         %{conn: conn, alpha: alpha} do
+      # The platform operator deploys everywhere, so lists every application's, and manages none.
+      {:ok, page, _html} = live(conn, ~p"/templates/standard")
+      assert has_element?(page, "#template-secrets-app-alpha986", "2")
+      assert has_element?(page, "#template-secrets-app-beta986", "1")
+      refute has_element?(page, "#template-secrets-app-alpha986 a")
+      refute has_element?(page, "#template-secrets-others")
+      refute has_element?(page, "#template-remove")
+
+      # An administrator of one application manages its secrets, and sees the other only counted.
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.application_administrator", {:application, alpha.id})
+      {:ok, page, _html} = live(log_in_person(conn, administrator), ~p"/templates/standard")
+
+      assert has_element?(
+               page,
+               ~s(#template-secrets-app-alpha986 a[href="/applications/alpha986?tab=template-defaults"])
+             )
+
+      refute has_element?(page, "#template-secrets-app-beta986")
+      assert has_element?(page, "#template-secrets-others", "1 application")
+
+      # Someone who may list neither sees only how many keep them.
+      {:ok, page, _html} =
+        live(log_in_person(conn, platform_viewer_fixture()), ~p"/templates/standard")
+
+      refute has_element?(page, "#template-secret-applications")
+      assert has_element?(page, "#template-secrets-others", "2 applications")
+    end
+
+    test "an application named as the section's own lines keeps a row of its own",
+         %{conn: conn, template: template} do
+      keep_default(Repo.insert!(%Application{name: "others"}), template, "api_key")
+      {:ok, page, _html} = live(conn, ~p"/templates/standard")
+      assert has_element?(page, "#template-secrets-app-others", "1")
+      refute has_element?(page, "#template-secrets-others")
+    end
+
+    test "none kept is said so", %{conn: conn, operator: operator} do
+      {:ok, _template} = Templates.create(operator, %{"name" => "empty"})
+      {:ok, page, _html} = live(conn, ~p"/templates/empty")
+      assert has_element?(page, "#template-secrets-none")
+      assert has_element?(page, "#template-remove")
+    end
   end
 end
