@@ -301,8 +301,7 @@ defmodule EhosWeb.EhosYamlLive do
   defp compute(nil),
     do: "None: its containers take the defaults of the environment they run in."
 
-  defp compute(compute),
-    do: "Its containers #{Compute.asked(compute)}. The memory is also the most each may use."
+  defp compute(compute), do: "Its containers #{Compute.asked(compute)}."
 
   # D-69: whether its pages sign people in through EHOS, and for which other applications.
   defp sign_in(nil), do: "None: its pages sign nobody in through EHOS."

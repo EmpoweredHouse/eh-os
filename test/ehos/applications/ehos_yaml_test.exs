@@ -964,12 +964,13 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
 
     @tag evidence: "D-143"
-    test "what compute asks is said one way, naming the default for a key left out" do
+    test "what compute asks is said one way, naming the default for a key left out, and the limit only with memory" do
       assert EhosYaml.Compute.asked(%EhosYaml.Compute{cpu: "250m", memory: "1Gi"}) ==
-               "ask for 250m of CPU and 1Gi of memory"
+               "ask for 250m of CPU and 1Gi of memory, which is also the most each may use"
 
       assert EhosYaml.Compute.asked(%EhosYaml.Compute{memory: "1Gi"}) ==
-               "ask for the environment's default CPU and 1Gi of memory"
+               "ask for the environment's default CPU and 1Gi of memory, which is also the most " <>
+                 "each may use"
 
       assert EhosYaml.Compute.asked(%EhosYaml.Compute{cpu: "1"}) ==
                "ask for 1 of CPU and the environment's default memory"

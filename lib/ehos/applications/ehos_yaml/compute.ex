@@ -11,13 +11,19 @@ defmodule Ehos.Applications.EhosYaml.Compute do
   @type t :: %__MODULE__{cpu: String.t() | nil, memory: String.t() | nil}
 
   @doc """
-  What the workload asks for, as the console says it: each key it names, and the default for the
-  one it leaves out. The check page and the deploy page say it alike.
+  What the workload asks for, as the console says it: each key it names, the default for the one
+  it leaves out, and, when it names memory, that this is also the most each container may use.
+  The check page and the deploy page say it alike.
   """
   @spec asked(t()) :: String.t()
   def asked(%__MODULE__{cpu: cpu, memory: memory}) do
-    cpu = if cpu, do: "#{cpu} of CPU", else: "the environment's default CPU"
-    memory = if memory, do: "#{memory} of memory", else: "the environment's default memory"
-    "ask for #{cpu} and #{memory}"
+    cpu_said = if cpu, do: "#{cpu} of CPU", else: "the environment's default CPU"
+
+    memory_said =
+      if memory,
+        do: "#{memory} of memory, which is also the most each may use",
+        else: "the environment's default memory"
+
+    "ask for #{cpu_said} and #{memory_said}"
   end
 end

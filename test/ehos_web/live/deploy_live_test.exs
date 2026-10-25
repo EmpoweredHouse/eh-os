@@ -241,6 +241,8 @@ defmodule EhosWeb.DeployLiveTest do
     notice = view |> element("#deploy-compute") |> render()
     assert notice =~ "ask for 250m of CPU and 1Gi of memory"
     assert notice =~ "the most each may use"
+    assert notice =~ "refuses a pod over the quota"
+    assert notice =~ "the version running now keeps serving"
     assert notice =~ "against #{c.target.name}&#39;s quota"
   end
 
