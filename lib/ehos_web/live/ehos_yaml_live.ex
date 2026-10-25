@@ -318,16 +318,18 @@ defmodule EhosWeb.EhosYamlLive do
     "Given as #{given}, from each environment's value or its template's default."
   end
 
-  # D-135: each host with its port. The proxy that reaches them is not built yet (#883), so the
-  # page says the workload asks, not that it reaches.
+  # D-135: each host with its port, which the workload reaches through a proxy of its own in each
+  # environment it is deployed to.
   defp egress([]), do: "None: the workload reaches no host outside the installation."
 
   defp egress(egress) do
     hosts = Enum.map_join(egress, ", ", &"#{&1.host}:#{&1.port}")
 
-    "Asks to reach #{hosts} over TLS, and no other host outside the installation. A change " <>
-      "to the list needs ehos.application.register. EHOS does not give the workload its " <>
-      "proxy yet, so its connections outside the installation are still refused."
+    "Asks to reach #{hosts} over TLS, and no other host outside the installation. In each " <>
+      "environment it is deployed to, the workload is given a proxy of its own, through which " <>
+      "a client that uses it (EHOS_EGRESS_PROXY or HTTPS_PROXY) reaches them at a public " <>
+      "address. " <>
+      "A change to the list needs ehos.application.register."
   end
 
   defp database(nil), do: "None: the workload needs no database."

@@ -81,8 +81,9 @@ decoded inside a manifest.
 - **A system outside the installation is reached only by a client that uses the proxy.** A
   workload's outbound traffic is denied by default ([G-1](../../ADR.md#g-1)). `ehos.yaml/v5` names
   such hosts, EHOS decides a deployment by them as authority, and the operator gives the
-  application a proxy of its own that admits them; a client that ignores the proxy it is given is
-  refused, and the application template's client does not use it yet ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
+  application a proxy of its own that admits them. An application made from the template since
+  `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, which a Req client attaches to use the proxy;
+  a client that does not use it is refused ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
   [reaching a host outside the installation](hosts-outside.md)).
 
 ## Where the detail is
