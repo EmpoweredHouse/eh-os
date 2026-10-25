@@ -574,6 +574,8 @@ defmodule Ehos.Secrets do
   reader's grants read once.
   """
   @spec on_templates(Scope.t() | nil, [Template.t()]) :: %{Ecto.UUID.t() => kept_on_template()}
+  def on_templates(_scope, []), do: %{}
+
   def on_templates(scope, templates) do
     ids = Enum.map(templates, & &1.id)
 
@@ -589,9 +591,15 @@ defmodule Ehos.Secrets do
       |> Enum.group_by(&elem(&1, 0), fn {_id, app, count} -> {app, count} end)
 
     # The reader's grants read once, not once for each application: `listable?/3` and
-    # `manageable?/3` at `{:application, id}`, as `Ehos.Authority.scopes/2` holds them.
-    managed = Authority.scopes(principal(scope), @manage)
-    listing = managed ++ Authority.scopes(principal(scope), @deploy)
+    # `manageable?/3` at `{:application, id}`, as `Ehos.Authority.scopes/2` holds them; and not at
+    # all when no template holds a default, as most do not.
+    {managed, listing} =
+      if kept == %{} do
+        {[], []}
+      else
+        managed = Authority.scopes(principal(scope), @manage)
+        {managed, managed ++ Authority.scopes(principal(scope), @deploy)}
+      end
 
     within? = fn held, app ->
       Enum.any?(held, &Authority.contains?(&1, {:application, app.id}))

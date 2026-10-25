@@ -66,9 +66,9 @@ words, starting with "None:".
 | GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
 | GET | /api/v1/applications/:name/deployments/:id/graph | `ehosctl graph` (D-134) |
 | GET | /api/v1/applications/:name/deployments/:id/graph/:kind/:ref | `ehosctl graph --domain`, `--contract` or `--process` (D-134) |
-| GET | /api/v1/environment-templates | `ehosctl env template list` |
+| GET | /api/v1/environment-templates | `ehosctl env template list`; its `secret_defaults`, EmpoweredHouse/ehos-tools#470 |
 | POST | /api/v1/environment-templates | `ehosctl env template create` |
-| GET | /api/v1/environment-templates/:name | `ehosctl env template show` |
+| GET | /api/v1/environment-templates/:name | `ehosctl env template show`; its `secret_defaults`, EmpoweredHouse/ehos-tools#470 |
 | PATCH | /api/v1/environment-templates/:name | `ehosctl env template update` |
 | DELETE | /api/v1/environment-templates/:name | `ehosctl env template remove` |
 | POST | /api/v1/environment-templates/:name/bindings | `ehosctl env template bind` |
