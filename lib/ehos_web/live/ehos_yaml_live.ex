@@ -325,8 +325,9 @@ defmodule EhosWeb.EhosYamlLive do
   defp egress(egress) do
     hosts = Enum.map_join(egress, ", ", &"#{&1.host}:#{&1.port}")
 
-    "Asks to reach #{hosts} over TLS, and no other host outside the installation. Once " <>
-      "deployed, the workload reaches them through a proxy of its own in that environment. " <>
+    "Asks to reach #{hosts} over TLS, and no other host outside the installation. In each " <>
+      "environment it is deployed to, the workload is given a proxy of its own, through which " <>
+      "a client that uses it (HTTPS_PROXY) reaches them at a public address. " <>
       "A change to the list needs ehos.application.register."
   end
 

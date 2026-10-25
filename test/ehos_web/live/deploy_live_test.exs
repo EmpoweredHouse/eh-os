@@ -285,7 +285,7 @@ defmodule EhosWeb.DeployLiveTest do
     assert has_element?(
              view,
              "#deploy-need-egress-registry_example_org-443",
-             "its own proxy in #{c.target.name}, once deployed"
+             "its own proxy in #{c.target.name}, once deployed, for a client that uses it"
            )
 
     assert has_element?(view, "#deploy-need-database", "postgres")

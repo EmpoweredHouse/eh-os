@@ -572,7 +572,7 @@ defmodule EhosWeb.DeployLive do
   defp upload_error(_other), do: "The file could not be uploaded"
 
   # Each need as a row: a database with its binding (D-54), and each host outside the installation
-  # the manifest names (D-135), which is met by the application's proxy, not a binding.
+  # the manifest names (D-135), bound to the application's own proxy in the environment.
   defp need_rows(preview) do
     databases =
       for need <- preview.needs do
@@ -595,7 +595,9 @@ defmodule EhosWeb.DeployLive do
           id: "deploy-need-egress-#{String.replace(host.host, ".", "_")}-#{host.port}",
           need: "egress",
           asks: "#{host.host}:#{host.port} over TLS",
-          binding: {:bound, "its own proxy in #{preview.environment.name}, once deployed"}
+          binding:
+            {:bound,
+             "its own proxy in #{preview.environment.name}, once deployed, for a client that uses it"}
         }
       end
 
