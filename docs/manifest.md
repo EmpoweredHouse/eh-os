@@ -1,4 +1,4 @@
-# The application manifest, `ehos.manifest/v1` to `v6`
+# The application manifest, `ehos.manifest/v1` to `v8`
 
 An application tells EHOS what it offers in an application manifest: its capabilities, which are
 its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
@@ -291,6 +291,19 @@ above, `schema` aside, which is `"ehos.manifest/v7"`. An `ehos.manifest/v2` to `
 `needs.mail` is not part of the authority form, as `needs.people` is not: the sending waits for
 someone who holds `ehos.mail.manage` to agree, per environment, so asking widens nothing. In the
 manifest digest the reply domains are sorted, a set, so their order makes no new version.
+
+## `ehos.manifest/v8`
+
+`ehos.manifest/v7` with one difference: `ehos_yaml` may also be `"ehos.yaml/v7"`, whose `needs`
+may hold `compute`, the CPU and memory the workload's containers ask for
+([D-143](adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md),
+[docs/ehos-yaml.md](ehos-yaml.md)). Every field, check and rule of v7 holds for v8 as written
+above, `schema` aside, which is `"ehos.manifest/v8"`. An `ehos.manifest/v2` to `v7` naming
+`ehos.yaml/v7` is refused, for the same reason as above: none ever read a request for compute.
+
+`needs.compute` is not part of the authority form: how much a workload asks for is held to its
+environment's quota, which an administrator sets, and changing it takes only the right to deploy.
+In the manifest digest each value is kept as written, so `1Gi` and `1024Mi` are two versions.
 
 ## The digests
 

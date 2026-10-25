@@ -11,6 +11,12 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- `ehos.yaml/v7` lets a workload say how much CPU and memory it needs, in `needs.compute`: `cpu`
+  is each container's request, with no CPU limit, and `memory` both its request and its limit.
+  The serving container, the migration and the seed carry them; without them every container
+  takes its environment's defaults, as before. A manifest that takes v7 is an `ehos.manifest/v8`.
+  The check page, a deployment's review and the preview's `compute` show what is asked. EHOS does
+  not yet hold it to the environment's quota before deploying (D-143, #1004).
 - A deployment's and a promotion's review mark a host outside the installation that is the
   installation's mail relay, by its name, the aliases it leads through or an address it resolves
   to, and say that an application reaching a relay which admits the server by its address can send

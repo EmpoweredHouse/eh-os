@@ -961,4 +961,70 @@ defmodule Ehos.Operator.WorkloadTest do
       assert byte_size(Workload.proxy_name(long)) <= 63
     end
   end
+
+  describe "the CPU and memory it asks for (D-143)" do
+    @describetag evidence: "D-143"
+
+    defp containers(deployment),
+      do: pod(deployment)["initContainers"] ++ pod(deployment)["containers"]
+
+    test "the serving container, the migration and the seed request the CPU, and the memory as request and limit" do
+      deployment =
+        deployment(%{
+          "compute" => %{"cpu" => "250m", "memory" => "1Gi"},
+          "seed" => %{"command" => ["/app/bin/seed"]}
+        })
+
+      assert Enum.map(containers(deployment), & &1["name"]) == ["migrate", "seed", "app"]
+
+      for container <- containers(deployment) do
+        assert container["resources"] == %{
+                 "requests" => %{"cpu" => "250m", "memory" => "1Gi"},
+                 "limits" => %{"memory" => "1Gi"}
+               },
+               container["name"]
+      end
+    end
+
+    test "a key left out is left to the LimitRange, and no CPU limit is ever set" do
+      cpu_only = deployment(%{"compute" => %{"cpu" => "1.5"}})
+
+      for container <- containers(cpu_only),
+          do: assert(container["resources"] == %{"requests" => %{"cpu" => "1.5"}})
+
+      memory_only = deployment(%{"compute" => %{"memory" => "768Mi"}})
+
+      for container <- containers(memory_only) do
+        assert container["resources"] == %{
+                 "requests" => %{"memory" => "768Mi"},
+                 "limits" => %{"memory" => "768Mi"}
+               }
+      end
+    end
+
+    test "without compute, no container names its resources, as before ehos.yaml/v7" do
+      deployment = deployment(%{"seed" => %{"command" => ["/app/bin/seed"]}})
+      for container <- containers(deployment), do: refute(Map.has_key?(container, "resources"))
+    end
+
+    test "a compute that is not CPU and memory as quantities of more than nothing is refused" do
+      for compute <- [
+            %{},
+            %{"gpu" => "1"},
+            %{"cpu" => "250m", "gpu" => "1"},
+            %{"cpu" => "lots"},
+            %{"cpu" => "0"},
+            %{"memory" => "0Mi"},
+            %{"memory" => 1024},
+            %{"memory" => "999999999999999Ei"},
+            %{"memory" => String.duplicate("1", 21)},
+            "1Gi"
+          ] do
+        assert {:error, "InvalidSpec",
+                "The deployment's compute is not CPU and memory as quantities."} =
+                 Workload.from_deployment(%{"spec" => spec(%{"compute" => compute})}),
+               inspect(compute)
+      end
+    end
+  end
 end

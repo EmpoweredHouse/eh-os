@@ -25,7 +25,7 @@ defmodule EhosWeb.DeployLive do
   import EhosWeb.CapabilityComponents
 
   alias Ehos.Applications
-  alias Ehos.Applications.EhosYaml.Mail
+  alias Ehos.Applications.EhosYaml.{Compute, Mail}
   alias Ehos.Deployments
 
   @impl true
@@ -263,6 +263,10 @@ defmodule EhosWeb.DeployLive do
 
       <.notice :if={@pending.preview.mail || @pending.preview.mail_in_force} id="deploy-mail">
         {mail_said(@pending.preview)}
+      </.notice>
+
+      <.notice :if={@pending.preview.compute} id="deploy-compute">
+        {compute_said(@pending.preview)}
       </.notice>
 
       <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">
@@ -606,6 +610,14 @@ defmodule EhosWeb.DeployLive do
 
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")
+
+  # D-143: what its containers ask for. Nothing holds it to the environment's quota before the
+  # deployment yet (#1004), so the review says what Kubernetes does with a pod that does not fit.
+  defp compute_said(%{compute: compute, environment: environment}) do
+    "Its containers #{Compute.asked(struct!(Compute, compute))}: the memory is also the most " <>
+      "each may use. EHOS does not yet check this against #{environment.name}'s quota; a pod " <>
+      "that does not fit waits, and the rollout is reported stalled."
+  end
 
   # D-141: the hosts it reaches that are the installation's mail relay.
   defp relay_said([host]), do: "#{host} is"

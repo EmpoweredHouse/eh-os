@@ -30,4 +30,19 @@ defmodule Ehos.Cluster.EhosDeploymentTest do
 
     assert String.split(names, "|") == EhosYaml.V5.inside()
   end
+
+  @tag evidence: "D-143"
+  test "a deployment's compute is held to ehos.yaml/v7's patterns and lengths" do
+    compute = EhosDeployment.manifest().schema.openAPIV3Schema.properties.spec.properties.compute
+    {:ok, schema} = EhosYaml.schema("ehos.yaml/v7")
+    asked = get_in(schema, ~w(properties needs properties compute))
+
+    for key <- ~w(cpu memory) do
+      field = Map.fetch!(compute.properties, String.to_existing_atom(key))
+      assert field.pattern == asked["properties"][key]["pattern"], key
+      assert field.maxLength == asked["properties"][key]["maxLength"], key
+    end
+
+    assert compute.minProperties == asked["minProperties"]
+  end
 end

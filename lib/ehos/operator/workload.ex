@@ -43,7 +43,7 @@ defmodule Ehos.Operator.Workload do
   environment's and application's labels, by which the operator finds them again.
   """
 
-  alias Ehos.Cluster.SecretStore
+  alias Ehos.Cluster.{Quantity, SecretStore}
   alias Ehos.Operator.{Binding, Environment}
 
   # D-117: every environment's addresses, apart from what its applications hold (#828).
@@ -62,7 +62,15 @@ defmodule Ehos.Operator.Workload do
 
   @enforce_keys [:application, :environment, :image, :serves, :health, :migrate, :binding]
   defstruct @enforce_keys ++
-              [sign_in: nil, people: nil, mail: nil, seed: nil, secrets: [], egress: []]
+              [
+                sign_in: nil,
+                people: nil,
+                mail: nil,
+                compute: nil,
+                seed: nil,
+                secrets: [],
+                egress: []
+              ]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
   @type serve :: %{name: String.t(), port: 1024..65_535, public: boolean()}
@@ -92,6 +100,12 @@ defmodule Ehos.Operator.Workload do
           version_id: String.t() | nil
         }
 
+  @typedoc """
+  The CPU and memory the workload's containers ask for (D-143), each a quantity, or nil for the
+  `LimitRange`'s default.
+  """
+  @type compute :: %{cpu: String.t() | nil, memory: String.t() | nil}
+
   @typedoc "A host outside the installation the workload reaches, on its port (D-135)."
   @type egress :: {String.t(), 1..65_535}
 
@@ -99,8 +113,8 @@ defmodule Ehos.Operator.Workload do
   A deployment's workload: its application and environment, the image by digest, what it serves,
   where it is probed, the migrate command (empty when none runs), its data binding, if any,
   whether it signs people in, whether it reads the people (D-81), its seed, if it is seeded
-  (D-98), the secrets it is given, sorted by name (D-99), and the hosts outside the installation
-  it reaches through its proxy, sorted (D-135).
+  (D-98), the secrets it is given, sorted by name (D-99), the hosts outside the installation it
+  reaches through its proxy, sorted (D-135), and the CPU and memory it asks for (D-143).
   """
   @type t :: %__MODULE__{
           application: String.t(),
@@ -113,6 +127,7 @@ defmodule Ehos.Operator.Workload do
           sign_in: sign_in() | nil,
           people: :read | nil,
           mail: :internal | :external | nil,
+          compute: compute() | nil,
           seed: seed() | nil,
           secrets: [secret()],
           egress: [egress()]
@@ -161,6 +176,7 @@ defmodule Ehos.Operator.Workload do
          {:ok, sign_in} <- sign_in(spec["signIn"], application, serves),
          {:ok, people} <- people(spec["people"]),
          {:ok, mail} <- mail(spec["mail"]),
+         {:ok, compute} <- compute(spec["compute"]),
          {:ok, secrets} <- secrets(spec["secrets"], application, environment),
          {:ok, egress} <- egress(spec["egress"]),
          :ok <- proxied_apart(secrets, egress) do
@@ -176,6 +192,7 @@ defmodule Ehos.Operator.Workload do
          sign_in: sign_in,
          people: people,
          mail: mail,
+         compute: compute,
          seed: seed,
          secrets: secrets,
          egress: egress
@@ -286,6 +303,38 @@ defmodule Ehos.Operator.Workload do
   defp mail(%{"level" => "internal"}), do: {:ok, :internal}
   defp mail(%{"level" => "external"}), do: {:ok, :external}
   defp mail(_other), do: invalid("The deployment's mail names no level, internal or external.")
+
+  # D-143: the CPU and memory it asks for, each a quantity of more than nothing, as the definition
+  # holds them too; the operator parses them, so a value the API server would refuse in a pod is
+  # refused here, with a condition, rather than left as a rollout that never starts.
+  defp compute(nil), do: {:ok, nil}
+
+  defp compute(%{} = compute) when map_size(compute) in 1..2 do
+    with :ok <- known_keys(compute),
+         {:ok, cpu} <- amount(compute["cpu"], &Quantity.millicores/1),
+         {:ok, memory} <- amount(compute["memory"], &Quantity.bytes/1) do
+      {:ok, %{cpu: cpu, memory: memory}}
+    else
+      _invalid -> invalid("The deployment's compute is not CPU and memory as quantities.")
+    end
+  end
+
+  defp compute(_other),
+    do: invalid("The deployment's compute is not CPU and memory as quantities.")
+
+  defp known_keys(compute),
+    do: if(Map.keys(compute) -- ["cpu", "memory"] == [], do: :ok, else: :error)
+
+  defp amount(nil, _parse), do: {:ok, nil}
+
+  defp amount(text, parse) when is_binary(text) and byte_size(text) <= 20 do
+    case parse.(text) do
+      {:ok, amount} when amount > 0 -> {:ok, text}
+      _nothing -> :error
+    end
+  end
+
+  defp amount(_text, _parse), do: :error
 
   defp spec_names(%{"application" => application, "environment" => environment}) do
     if Ehos.Cluster.application_name?(application) and matches?(environment, @environment_pattern),
@@ -765,6 +814,7 @@ defmodule Ehos.Operator.Workload do
       "securityContext" => container_security(),
       "volumeMounts" => mounts(workload, settings, @init_tmp)
     }
+    |> put_resources(workload.compute)
   end
 
   # D-98: after the migration, as the schema's owner, with the profile its template named.
@@ -794,6 +844,26 @@ defmodule Ehos.Operator.Workload do
       "securityContext" => container_security(),
       "volumeMounts" => mounts(workload, settings, "tmp") ++ sign_in_mount(workload)
     }
+    |> put_resources(workload.compute)
+  end
+
+  # D-143: CPU as a request with no limit, so a workload that needs more is slowed down, never
+  # stopped; memory as both request and limit, so the quota counts its peak. Without compute, no
+  # `resources`, and the environment's `LimitRange` gives its defaults. The migration and the seed
+  # ask for what the serving container does, so the pod's request is the same whichever runs.
+  defp put_resources(container, nil), do: container
+
+  defp put_resources(container, %{cpu: cpu, memory: memory}) do
+    requests =
+      %{"cpu" => cpu, "memory" => memory}
+      |> Map.reject(fn {_key, value} -> is_nil(value) end)
+
+    resources =
+      if memory,
+        do: %{"requests" => requests, "limits" => %{"memory" => memory}},
+        else: %{"requests" => requests}
+
+    Map.put(container, "resources", resources)
   end
 
   defp sign_in_mount(workload) do

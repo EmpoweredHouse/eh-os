@@ -79,7 +79,8 @@ defmodule Ehos.Deployments.Cluster do
   to migrate; the seed command, with its profile, when the manifest declares one and `deployment`
   may be seeded, which only one in an ephemeral environment may (D-98); the data binding; `signIn` when the manifest declares `sign_in` (D-69), with the
   other applications it names, sorted; `people: read` when its `needs` asks to read the people
-  (D-81), and the operator gives the workload a client key for either; `egress`, the hosts outside
+  (D-81), and the operator gives the workload a client key for either; `compute`, the CPU and
+  memory it asks for, the keys it names (D-143); `egress`, the hosts outside
   the installation it names, each with its port, sorted (D-135); and `secrets`, each secret
   the manifest declares with the path and version it resolved to and whether it is pinned, sorted
   by name (D-99), which the operator reads and gives the workload. Never a value.
@@ -107,6 +108,7 @@ defmodule Ehos.Deployments.Cluster do
     |> put_sign_in(runtime.sign_in)
     |> put_people(runtime.people)
     |> put_mail(runtime.mail)
+    |> put_compute(runtime.compute)
     |> put_egress(runtime.egress)
     |> put_secrets(Map.get(deployment, :secrets, []))
   end
@@ -154,6 +156,16 @@ defmodule Ehos.Deployments.Cluster do
     mail = %{"level" => Atom.to_string(level)}
     mail = if domains == [], do: mail, else: Map.put(mail, "replyDomains", Enum.sort(domains))
     Map.put(spec, "mail", mail)
+  end
+
+  # D-143: the CPU and memory the workload asks for; the operator writes them into its containers.
+  defp put_compute(spec, nil), do: spec
+
+  defp put_compute(spec, %EhosYaml.Compute{cpu: cpu, memory: memory}) do
+    compute =
+      %{"cpu" => cpu, "memory" => memory} |> Map.reject(fn {_key, value} -> is_nil(value) end)
+
+    Map.put(spec, "compute", compute)
   end
 
   defp put_sign_in(spec, nil), do: spec

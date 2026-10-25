@@ -569,9 +569,8 @@ defmodule Ehos.Applications.ManifestV2Test do
 
     test "a document whose schema names no version is read as v1, and told every version" do
       assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
-                "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6 or ehos.manifest/v7") in refused(
-               Map.put(fixture(), "schema", "ehos.manifest/v8")
-             )
+                "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6 or ehos.manifest/v7 or " <>
+                "ehos.manifest/v8") in refused(Map.put(fixture(), "schema", "ehos.manifest/v9"))
     end
   end
 
@@ -1101,6 +1100,58 @@ defmodule Ehos.Applications.ManifestV2Test do
         )
 
       assert ab.digest == ba.digest
+    end
+  end
+
+  describe "ehos.manifest/v8 (D-143)" do
+    @describetag evidence: "D-143"
+
+    defp v8(fixture),
+      do: Map.merge(fixture, %{"schema" => "ehos.manifest/v8", "ehos_yaml" => "ehos.yaml/v7"})
+
+    defp computing(fixture, compute), do: put_in(fixture, ["needs", "compute"], compute)
+
+    @compute %{"cpu" => "250m", "memory" => "1Gi"}
+
+    test "takes an ehos.yaml/v7 with needs.compute, which v2 to v7 refuse" do
+      assert {:ok, parsed} = parse(v8(computing(fixture(), @compute)))
+      assert parsed.manifest.runtime.version == "ehos.yaml/v7"
+      assert parsed.manifest.runtime.compute == %EhosYaml.Compute{cpu: "250m", memory: "1Gi"}
+
+      for schema <- ~w(ehos.manifest/v2 ehos.manifest/v3 ehos.manifest/v4 ehos.manifest/v5
+                       ehos.manifest/v6 ehos.manifest/v7) do
+        document =
+          fixture()
+          |> computing(@compute)
+          |> Map.put("schema", schema)
+          |> Map.put("ehos_yaml", "ehos.yaml/v7")
+
+        assert [message] = refused(document), schema
+        assert message =~ "ehos_yaml: must be a version of ehos.yaml #{schema} takes"
+      end
+
+      older =
+        fixture()
+        |> computing(@compute)
+        |> Map.put("schema", "ehos.manifest/v8")
+        |> Map.put("ehos_yaml", "ehos.yaml/v6")
+
+      assert Enum.any?(refused(older), &(&1 =~ "compute"))
+    end
+
+    test "compute is not authority: a value changes the manifest digest and not the authority digest" do
+      {:ok, none} = parse(v8(fixture()))
+      {:ok, quarter} = parse(v8(computing(fixture(), @compute)))
+      {:ok, more} = parse(v8(computing(fixture(), %{@compute | "memory" => "2Gi"})))
+      {:ok, written} = parse(v8(computing(fixture(), %{@compute | "memory" => "1024Mi"})))
+
+      digests = Enum.map([none, quarter, more, written], & &1.digest)
+      assert digests == Enum.uniq(digests)
+
+      assert [none.authority_digest] ==
+               Enum.uniq(Enum.map([quarter, more, written], & &1.authority_digest))
+
+      refute Map.has_key?(quarter.authority, "needs")
     end
   end
 end

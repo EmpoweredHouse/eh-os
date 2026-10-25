@@ -27,9 +27,8 @@ it, does not belong here; that comes from its contract, through the application 
 - **A seed**, the command that fills an ephemeral environment's data.
 - **The hosts outside the installation it reaches**, by name, each with its port. Unlike every
   other need, they are authority: whoever may change what the application may do decides them.
-- **How much CPU and memory it needs**, which a deployment that does not fit its environment's
-  quota is refused for. Decided, not built yet ([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)): until then, every container gets its
-  environment's defaults.
+- **How much CPU and memory it needs**, which its containers then ask for. That a deployment
+  which does not fit its environment's quota is refused is decided, not built yet ([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
 
 The file is public. Anyone who reads the repository may read it, because it holds no value.
 
@@ -51,6 +50,7 @@ application manifest, keeping every key and its value, and the deployment carrie
 | Sending mail | A workload principal that sends only while a mail agreement stands, at a level no wider than it allows and with reply addresses only in the domains it covers ([D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)) | A level or a domain the format does not take: a domain is never an address, a pattern or a name no mail from outside reaches |
 | A seed | Run in an ephemeral environment only, after the migrations ([ephemeral environments](ephemeral-environments.md)) | Never: elsewhere EHOS leaves it out, and the operator refuses a deployment that carries one |
 | Hosts outside the installation | A proxy of the application's own that admits those names and no other, checking each in the TLS handshake ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)); a change to the list is a change of authority, which needs the right to register the application | A host is an address or a pattern, or is named twice; a deployment that changes the list, without that right |
+| CPU and memory | Its containers' requests, the memory also their limit, which its environment's quota counts ([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)) | A value is not a quantity, or asks for nothing; one that does not fit the environment's quota, once that check is built |
 
 EHOS's refusals here happen when the deployment is decided, before anything reaches the cluster; the
 operator's refusal of a seed is a second guard behind them

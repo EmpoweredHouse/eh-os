@@ -16,6 +16,7 @@ defmodule Ehos do
       Applications,
       Applications.Application,
       Applications.EhosYaml,
+      Applications.EhosYaml.Compute,
       Applications.EhosYaml.Mail,
       Applications.Manifest.NewerVersion,
       Applications.ManifestVersion,

@@ -94,6 +94,8 @@ defmodule Ehos.Deployments do
     force there ask, the widest of them, nil when none does or the application is new, so the
     review says what the deployment widens, narrows, adds or stops. Like `people`, the authority digest does not show it;
     the sending waits for someone who holds `ehos.mail.manage` to agree;
+  - `compute`, the CPU and memory the manifest asks for, the keys it names, nil when it names
+    none and its containers take the environment's defaults (D-143);
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
   @type preview :: %{
@@ -118,6 +120,7 @@ defmodule Ehos.Deployments do
           people: %{adds: boolean()} | %{removes: true} | nil,
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           mail_in_force: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
+          compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
           refusals: [String.t()]
         }
 
@@ -244,6 +247,7 @@ defmodule Ehos.Deployments do
       mail:
         runtime.mail &&
           %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
+      compute: runtime.compute && Map.from_struct(runtime.compute),
       refusals:
         refusals(environment, application, parsed, needs) ++
           if(register_needed and not register_held,

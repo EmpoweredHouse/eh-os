@@ -76,6 +76,10 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   @inside ~w(local localhost localdomain internal intranet private svc arpa invalid test example
              onion alt home corp lan)
 
+  # ehos.yaml/v7's compute (priv/schemas/ehos.yaml/v7.json), which a test holds these to.
+  @cpu ~S"^(?:[0-9]{1,6}m|[0-9]{1,3}(?:\.[0-9]{1,3})?)$"
+  @memory ~S"^[0-9]{1,15}(?:Ki|Mi|Gi|Ti|k|M|G|T)?$"
+
   @impl true
   def manifest do
     struct!(defaults(),
@@ -301,6 +305,18 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               ]
             }
           }
+        }
+      },
+      compute: %{
+        type: :object,
+        description:
+          "Present when the manifest's needs.compute asks for CPU or memory (D-143): cpu is " <>
+            "each container's request, with no CPU limit, and memory both its request and its " <>
+            "limit. A key left out takes the LimitRange's default.",
+        minProperties: 1,
+        properties: %{
+          cpu: %{type: :string, maxLength: 20, pattern: @cpu},
+          memory: %{type: :string, maxLength: 20, pattern: @memory}
         }
       },
       health: %{

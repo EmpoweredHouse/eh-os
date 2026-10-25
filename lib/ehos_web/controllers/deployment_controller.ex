@@ -250,6 +250,7 @@ defmodule EhosWeb.DeploymentController do
       people: preview.people,
       mail: preview.mail,
       mail_in_force: preview.mail_in_force,
+      compute: preview.compute,
       refusals: preview.refusals
     }
   end
