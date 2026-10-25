@@ -227,7 +227,28 @@ defmodule EhosWeb.WorkloadMailAPITest do
     # #980: without a credential that verifies, the route reads no more than any other, and answers
     # a body past that 401 with its challenge, not 413, so a workload whose credential EHOS no
     # longer takes, as after its keys rotate, learns to take a new one.
-    for header <- [[], [{"authorization", "Bearer not-a-credential"}]] do
+    # The workload's own credential, signed by a key EHOS no longer holds: a credential taken before
+    # its keys rotated.
+    {:ok, %{"sub" => workload}} = c |> credential() |> Credentials.verify("ehos")
+    %{kid: kid, jwk: jwk} = Ehos.Credentials.Keys.generate().current
+    {_modules, map} = JOSE.JWK.to_map(jwk)
+
+    {:ok, rotated_out, _claims} =
+      Joken.encode_and_sign(
+        %{
+          "iss" => Credentials.issuer(),
+          "sub" => workload,
+          "aud" => "ehos",
+          "exp" => System.os_time(:second) + 600
+        },
+        Joken.Signer.create("Ed25519", map, %{"kid" => kid})
+      )
+
+    for {header, error} <- [
+          {[], "missing"},
+          {[{"authorization", "Bearer not-a-credential"}], "malformed"},
+          {[{"authorization", "Bearer #{rotated_out}"}], "unknown_key"}
+        ] do
       conn =
         Enum.reduce(header, build_conn(), fn {name, value}, conn ->
           put_req_header(conn, name, value)
@@ -235,7 +256,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
         |> put_req_header("content-type", "application/json")
         |> post(~p"/api/v1/mail", Jason.encode!(body))
 
-      assert %{"error" => _} = json_response(conn, 401)
+      assert %{"error" => ^error} = json_response(conn, 401)
       assert [~s(Bearer realm="ehos") <> _] = get_resp_header(conn, "www-authenticate")
       # Over HTTP/1 the parser read part of the body, so the connection ends with this answer.
       assert get_resp_header(conn, "connection") == ["close"]
