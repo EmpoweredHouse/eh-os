@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-25
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-51, D-57, D-90, D-98, "#983", "#637", "#624"]
 ---
 
@@ -107,7 +107,7 @@ Chosen:
 - **deploy alone** to change what a workload asks for (1);
 - **a check by the governance plane at deploy** (1).
 
-The assistant proposed each of them, and the user chose them on 25 October 2026, under #983.
+The assistant proposed each of them. The user chose them on 25 October 2026, under #983, and accepted the record the same day.
 
 **What a workload asks for.**
 
