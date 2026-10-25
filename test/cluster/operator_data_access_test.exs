@@ -52,39 +52,45 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     assert :allowed = create_as(operator, @data, role("ehos_billing_production_app"), dir)
     assert :allowed = create_as(operator, @data, role("ehos_billing_production_owner"), dir)
 
-    for {why, manifest} <- [
-          superuser: role("ehos_x_app", %{"superuser" => true}),
-          createrole: role("ehos_x_app", %{"createrole" => true}),
-          createdb: role("ehos_x_app", %{"createdb" => true}),
-          replication: role("ehos_x_app", %{"replication" => true}),
-          bypassrls: role("ehos_x_app", %{"bypassrls" => true}),
-          membership: role("ehos_x_app", %{"inRoles" => ["apps_owner"]}),
-          client_certificate: role("ehos_x_app", %{"clientCertificate" => %{}}),
-          no_limit: Map.update!(role("ehos_x_app"), "spec", &Map.delete(&1, "connectionLimit")),
-          no_login: role("ehos_x_app", %{"login" => false}),
-          dropped_with_its_object: role("ehos_x_app", %{"databaseRoleReclaimPolicy" => "delete"}),
-          expiring: role("ehos_x_app", %{"validUntil" => "2026-10-01T00:00:00Z"}),
-          another_password: role("ehos_x_app", %{"passwordSecret" => %{"name" => "shared-app"}}),
-          apps_owner: role("apps_owner"),
-          not_an_applications: role("reader"),
-          # D-63: a role EHOS did not name, which a server it does not run may already have.
-          not_ehos: role("billing_app"),
-          # Nor one schema_name/2 could not make: an application's name starts with a letter.
-          nothing_after_the_prefix: role("ehos__app"),
-          unlabelled: unlabelled(role("ehos_x_app"))
-        ] do
-      assert {:denied, @writes} == create_as(operator, @data, manifest, dir),
-             "a database role with #{why} was admitted"
+    for {why, answer} <-
+          [
+            superuser: role("ehos_x_app", %{"superuser" => true}),
+            createrole: role("ehos_x_app", %{"createrole" => true}),
+            createdb: role("ehos_x_app", %{"createdb" => true}),
+            replication: role("ehos_x_app", %{"replication" => true}),
+            bypassrls: role("ehos_x_app", %{"bypassrls" => true}),
+            membership: role("ehos_x_app", %{"inRoles" => ["apps_owner"]}),
+            client_certificate: role("ehos_x_app", %{"clientCertificate" => %{}}),
+            no_limit: Map.update!(role("ehos_x_app"), "spec", &Map.delete(&1, "connectionLimit")),
+            no_login: role("ehos_x_app", %{"login" => false}),
+            dropped_with_its_object:
+              role("ehos_x_app", %{"databaseRoleReclaimPolicy" => "delete"}),
+            expiring: role("ehos_x_app", %{"validUntil" => "2026-10-01T00:00:00Z"}),
+            another_password:
+              role("ehos_x_app", %{"passwordSecret" => %{"name" => "shared-app"}}),
+            apps_owner: role("apps_owner"),
+            not_an_applications: role("reader"),
+            # D-63: a role EHOS did not name, which a server it does not run may already have.
+            not_ehos: role("billing_app"),
+            # Nor one schema_name/2 could not make: an application's name starts with a letter.
+            nothing_after_the_prefix: role("ehos__app"),
+            unlabelled: unlabelled(role("ehos_x_app"))
+          ]
+          |> each_created_as(operator, dir) do
+      assert {:denied, @writes} == answer, "a database role with #{why} was admitted"
     end
 
     # CloudNativePG reserves these names itself; the policy refuses them too, whichever answers.
-    for name <- [
-          "streaming_replica",
-          "postgres",
-          "pg_database_owner",
-          "cnpg_pooler_pgbouncer_app"
-        ] do
-      refute create_as(operator, @data, role(name), dir) == :allowed, "#{name} was admitted"
+    for {name, answer} <-
+          [
+            "streaming_replica",
+            "postgres",
+            "pg_database_owner",
+            "cnpg_pooler_pgbouncer_app"
+          ]
+          |> Enum.map(&{&1, role(&1)})
+          |> each_created_as(operator, dir) do
+      refute answer == :allowed, "#{name} was admitted"
     end
   end
 
@@ -151,38 +157,40 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
        %{operator: operator, tmp_dir: dir} do
     assert :allowed = create_as(operator, @data, database(["ehos_billing_production"]), dir)
 
-    for {why, manifest} <- [
-          another_database: put_in(database([]), ["spec", "name"], "ledger"),
-          another_owner: put_in(database([]), ["spec", "owner"], "ehos_billing_production_owner"),
-          template: put_in(database([]), ["spec", "isTemplate"], true),
-          dropped: put_in(database([]), ["spec", "ensure"], "absent"),
-          dropped_with_its_object:
-            put_in(database([]), ["spec", "databaseReclaimPolicy"], "delete"),
-          extension: put_in(database([]), ["spec", "extensions"], [%{"name" => "dblink"}]),
-          schema_dropped:
-            put_in(database([]), ["spec", "schemas"], [
-              %{
-                "name" => "ehos_billing_production",
-                "owner" => "ehos_billing_production_owner",
-                "ensure" => "absent"
-              }
-            ]),
-          # CloudNativePG would give PostgreSQL's own schemas to the role named.
-          public: put_in(database([]), ["spec", "schemas"], schemas(["public"])),
-          information_schema:
-            put_in(database([]), ["spec", "schemas"], schemas(["information_schema"])),
-          reserved_schema: put_in(database([]), ["spec", "schemas"], schemas(["pg_x"])),
-          # D-63: a schema EHOS did not name, owned by a role it did not either.
-          not_ehos: put_in(database([]), ["spec", "schemas"], schemas(["billing"])),
-          tablespace: put_in(database([]), ["spec", "tablespace"], "elsewhere"),
-          connection_limit: put_in(database([]), ["spec", "connectionLimit"], 0),
-          schema_given_away:
-            put_in(database([]), ["spec", "schemas"], [
-              %{"name" => "ehos_billing_production", "owner" => "ehos_payroll_production_owner"}
-            ])
-        ] do
-      assert {:denied, @writes} == create_as(operator, @data, manifest, dir),
-             "a database with #{why} was admitted"
+    for {why, answer} <-
+          [
+            another_database: put_in(database([]), ["spec", "name"], "ledger"),
+            another_owner:
+              put_in(database([]), ["spec", "owner"], "ehos_billing_production_owner"),
+            template: put_in(database([]), ["spec", "isTemplate"], true),
+            dropped: put_in(database([]), ["spec", "ensure"], "absent"),
+            dropped_with_its_object:
+              put_in(database([]), ["spec", "databaseReclaimPolicy"], "delete"),
+            extension: put_in(database([]), ["spec", "extensions"], [%{"name" => "dblink"}]),
+            schema_dropped:
+              put_in(database([]), ["spec", "schemas"], [
+                %{
+                  "name" => "ehos_billing_production",
+                  "owner" => "ehos_billing_production_owner",
+                  "ensure" => "absent"
+                }
+              ]),
+            # CloudNativePG would give PostgreSQL's own schemas to the role named.
+            public: put_in(database([]), ["spec", "schemas"], schemas(["public"])),
+            information_schema:
+              put_in(database([]), ["spec", "schemas"], schemas(["information_schema"])),
+            reserved_schema: put_in(database([]), ["spec", "schemas"], schemas(["pg_x"])),
+            # D-63: a schema EHOS did not name, owned by a role it did not either.
+            not_ehos: put_in(database([]), ["spec", "schemas"], schemas(["billing"])),
+            tablespace: put_in(database([]), ["spec", "tablespace"], "elsewhere"),
+            connection_limit: put_in(database([]), ["spec", "connectionLimit"], 0),
+            schema_given_away:
+              put_in(database([]), ["spec", "schemas"], [
+                %{"name" => "ehos_billing_production", "owner" => "ehos_payroll_production_owner"}
+              ])
+          ]
+          |> each_created_as(operator, dir) do
+      assert {:denied, @writes} == answer, "a database with #{why} was admitted"
     end
 
     # An update may add a schema, and keeps every one there was unchanged or removes its entry, as
@@ -213,6 +221,12 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     # A database is never deleted; a role is, once its schema is dropped (D-100).
     refute can_i?(operator, "delete", "databases.postgresql.cnpg.io", @data)
     assert can_i?(operator, "delete", "databaseroles.postgresql.cnpg.io", @data)
+  end
+
+  # Each case with what the API server answers its manifest, asked in one go (#978).
+  defp each_created_as(cases, user, dir) do
+    {names, manifests} = Enum.unzip(cases)
+    Enum.zip(names, create_each_as(user, @data, manifests, dir))
   end
 
   defp replace_as(user, manifest, dir),
