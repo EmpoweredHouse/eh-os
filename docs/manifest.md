@@ -13,11 +13,11 @@ generator writes against, and what EHOS checks. The rules for the digest are in
 from its `ehos.yaml`, in the application's CI (`mix eh_os_contract.manifest`). A manifest written by
 hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
-All seven versions are accepted. A v1 registers an application as it always has; a v2 or later can
+All eight versions are accepted. A v1 registers an application as it always has; a v2 or later can
 also be deployed, since a v1 says nothing about the workload. A v3 is a v2 that may carry an
 `ehos.yaml/v3`, a v4 one that may carry an `ehos.yaml/v4`, a v5 a v4 whose roles may say which
-other roles they may grant, a v6 a v5 that may carry an `ehos.yaml/v5`, and a v7 a v6 that may carry
-an `ehos.yaml/v6`.
+other roles they may grant, a v6 a v5 that may carry an `ehos.yaml/v5`, a v7 a v6 that may carry
+an `ehos.yaml/v6`, and a v8 a v7 that may carry an `ehos.yaml/v7`.
 
 ## Submitting one
 
@@ -209,6 +209,10 @@ version is unmarked.
 | --- | --- | --- |
 | `database` | `ehos.yaml` | no |
 | `people` | `ehos.yaml/v3` ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | no: a people manager agrees to it on its own |
+| `secrets` | `ehos.yaml/v4` ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) | no: people set each value per environment |
+| `egress` | `ehos.yaml/v5` ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)) | yes: a host is somewhere the application may send data |
+| `mail` | `ehos.yaml/v6` ([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)) | no: someone who holds `ehos.mail.manage` agrees to it per environment |
+| `compute` | `ehos.yaml/v7` ([D-143](adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)) | no: its environment's quota bounds it |
 
 ## `ehos.manifest/v3`
 
