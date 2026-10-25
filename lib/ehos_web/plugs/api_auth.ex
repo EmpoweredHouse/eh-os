@@ -76,10 +76,7 @@ defmodule EhosWeb.Plugs.APIAuth do
       # Bounded as a presented credential's refusals are, by the credential and the workload.
       %Workload{} = workload ->
         _ =
-          if Audit.recordable?([
-               "api_refused:credential:#{claims["jti"]}",
-               "api_refused:workload:#{workload.id}"
-             ]) do
+          if Audit.recordable?(workload_refusals(claims, workload)) do
             Audit.refused(Scope.workload(workload), "api.call", :forbidden,
               subject_id: workload.id,
               details: request(conn, claims)
@@ -184,10 +181,7 @@ defmodule EhosWeb.Plugs.APIAuth do
   # unrecorded, so a workload looping on a route it may not call cannot fill the record.
   defp refused_presented(conn, claims, scope, reason) do
     _ =
-      if Audit.recordable?([
-           "api_refused:credential:#{claims["jti"]}",
-           "api_refused:workload:#{scope.workload.id}"
-         ]) do
+      if Audit.recordable?(workload_refusals(claims, scope.workload)) do
         _ =
           Audit.refused(scope, "api.call", reason,
             scope: {:application, scope.workload.application_id, scope.workload.environment_id},
@@ -198,6 +192,11 @@ defmodule EhosWeb.Plugs.APIAuth do
 
     {:error, if(reason == :disabled, do: :disabled, else: :presented)}
   end
+
+  # What a refused call made with a workload's credential, or a person's it presented, is counted
+  # against: the credential, and all of the workload's.
+  defp workload_refusals(claims, %Workload{id: id}),
+    do: ["api_refused:credential:#{claims["jti"]}", "api_refused:workload:#{id}"]
 
   # RFC 6750: the scheme is case-insensitive, and there is exactly one credential.
   @doc false

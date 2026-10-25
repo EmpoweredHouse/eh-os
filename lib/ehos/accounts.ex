@@ -219,10 +219,11 @@ defmodule Ehos.Accounts do
   defp may_read?(scope, capability),
     do: Authority.allowed?(scope && scope.person, capability, :platform)
 
-  # Audit keeps an id that names nobody, or is not one, aside in the row's details. A workload's
-  # refusals are rows as its refused calls of EHOS's API are, counted with them against the
-  # workload (#974): one looping on a read it may not make cannot fill the record. A person's
-  # are each recorded.
+  # Audit keeps an id that names nobody, or is not one, aside in the row's details. A read refused
+  # to a workload, with its own credential or a person's it presented, is a row at most 60 a
+  # minute, as its refused calls of EHOS's API are, but counted apart from them, so those do not
+  # hide its reads (#974): one looping on a read it may not make cannot fill the record. A
+  # person's own are each recorded.
   defp refuse_reading(scope, capability, id) do
     _ =
       if recordable_reading?(scope),
@@ -233,7 +234,7 @@ defmodule Ehos.Accounts do
   end
 
   defp recordable_reading?(%Scope{workload: %Workload{id: id}}),
-    do: Audit.recordable?(["api_refused:workload:#{id}"])
+    do: Audit.recordable?(["person_read_refused:workload:#{id}"])
 
   defp recordable_reading?(_scope), do: true
 
