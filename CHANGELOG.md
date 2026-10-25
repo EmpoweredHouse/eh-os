@@ -29,7 +29,8 @@ GitHub (`docs/releases.md`).
   secrets. A new template names its resources when it is created. Quota is a table beside the
   installation's values and the ceiling, and limits are fields for each resource, in place of a
   LimitRange's JSON. The list counts the applications keeping defaults on each template, and offers
-  no removal it would refuse. `/templates/:name/edit` leads to the new page.
+  no removal it would refuse. `/templates/:name/edit` leads to the new page. A template may no
+  longer be named `new`, the console's page that creates one.
 
 ## [0.20.0] - 2026-10-24
 

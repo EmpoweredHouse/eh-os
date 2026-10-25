@@ -49,6 +49,10 @@ defmodule Ehos.Environments.Template do
     |> cast(attrs, [:name, :seed_profile, :default, :quota, :limits])
     |> validate_required([:name, :default])
     |> validate_length(:name, max: @max_name_length)
+    # #989: the console's /templates/new is the form that creates one, never a template's page.
+    |> validate_exclusion(:name, ["new"],
+      message: "is reserved, the console's page for a new template"
+    )
     |> validate_format(:name, ~r/\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\z/,
       message:
         "must be lowercase letters, digits and dashes, starting and ending with a letter or digit"
