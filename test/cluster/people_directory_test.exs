@@ -240,7 +240,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   end
 
   @tag evidence: "FM-21"
-  test "the workload's credential is refused at every other route of EHOS's API, and recorded",
+  test "the workload's credential is refused at every other route of EHOS's API, and recorded up to its bound",
        %{key: key} = context do
     assert %{"agreed" => _id} = decide("agree", context)
     on_exit(fn -> decide("withdraw", context) end)
@@ -273,10 +273,11 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
              "#{verb} #{path} did not refuse the workload as a workload"
     end
 
-    # Recorded up to 60 a minute on each node, the rest refused unrecorded (#974): more routes than
-    # that are called here within the minute.
+    # Recorded up to 60 a minute of the workload's on its one governance node, the rest refused
+    # unrecorded (#974): more routes than that are called here within the minute. Run again on the
+    # same cluster within a minute, it finds the workload's minute partly spent, and fewer rows.
     recorded = Map.get(refusals(token), "api.call", 0) - Map.get(before, "api.call", 0)
-    assert recorded >= min(length(routes), 60) and recorded <= length(routes)
+    assert recorded == min(length(routes), 60)
 
     # Nor does sign-in's userinfo tell it anything: its credential names no person.
     assert status(request("/oauth/userinfo", headers: [{"authorization", "Bearer #{token}"}])) ==
