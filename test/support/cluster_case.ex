@@ -126,6 +126,62 @@ defmodule Ehos.ClusterCase do
     do: as(user, ["-n", namespace, "create", "--dry-run=server", "-f", write!(manifest, dir)])
 
   @doc """
+  Asks the API server to create each of `manifests` in `namespace` as `user`, as `create_as/4`
+  does one, and returns each answer, in order, from a single `kubectl`.
+
+  For a test that asks many: each `kubectl` is a process to start, and a test making dozens of them
+  one after another ran past ExUnit's minute while the cluster tests ran four at a time (#978).
+  kubectl makes every request even when one is refused, and names the file of each one refused.
+  """
+  @spec create_each_as(String.t(), String.t(), [map()], Path.t()) ::
+          [:allowed | {:forbidden, String.t()} | {:denied, String.t()} | {:error, String.t()}]
+  def create_each_as(user, namespace, manifests, dir) do
+    paths = Enum.map(manifests, &write!(&1, dir))
+    files = Enum.flat_map(paths, &["-f", &1])
+
+    args = ["--as", user, "-n", namespace, "create", "--dry-run=server" | files]
+    {stdout, stderr, status} = kubectl_stdout(args)
+    refusals = refusals_by_file(stderr, paths)
+
+    answers =
+      for path <- paths do
+        case Map.fetch(refusals, path) do
+          {:ok, refusal} -> authorization({refusal, 1}, user)
+          :error -> :allowed
+        end
+      end
+
+    # Every request kubectl answered without naming its file was made, so none was lost.
+    created = length(Regex.scan(~r/ created \(server dry run\)$/m, stdout))
+    allowed = Enum.count(answers, &(&1 == :allowed))
+
+    if created != allowed or status == 0 != (allowed == length(paths)) do
+      ExUnit.Assertions.flunk(
+        "kubectl #{Enum.join(args, " ")} exited #{status}, creating #{created} of " <>
+          "#{length(paths)}, #{allowed} named in no error:\n#{stdout}\nstderr:\n#{stderr}"
+      )
+    end
+
+    answers
+  end
+
+  # What kubectl wrote about each file it named, from the line naming it to the next such line.
+  defp refusals_by_file(stderr, paths) do
+    {refusals, _current} =
+      stderr
+      |> String.split("\n")
+      |> Enum.reduce({%{}, nil}, fn line, {refusals, current} ->
+        case Enum.find(paths, &String.contains?(line, ~s("#{&1}"))) do
+          nil when current == nil -> {refusals, nil}
+          nil -> {Map.update!(refusals, current, &(&1 <> "\n" <> line)), current}
+          path -> {Map.update(refusals, path, line, &(&1 <> "\n" <> line)), path}
+        end
+      end)
+
+    refusals
+  end
+
+  @doc """
   Runs `kubectl` as `user` with `args`, which should include `--dry-run=server` for a write the
   test does not want made, and reads the answer as `create_as/4` does. The verb in a refusal is
   whatever `args` asks for.
@@ -174,6 +230,77 @@ defmodule Ehos.ClusterCase do
       {output, 0} -> output |> String.split("\n", trim: true) |> List.last() == "yes"
       {_output, _refused} -> false
     end
+  end
+
+  @doc """
+  Asks whether `user` may do each of `checks`, as `can_i?/5` asks one, and returns each check with
+  its answer, in order, from a single `kubectl`: one SelfSubjectAccessReview per check, made as
+  `user`, which is what `kubectl auth can-i` makes. A test asking dozens would otherwise start a
+  process for each (#978).
+
+  A check is `{verb, resource, namespace}`, or `{verb, resource, namespace, subresource: name}`.
+  Unlike `kubectl auth can-i`, nothing looks the resource up: one outside the core API group is
+  named with its group, `nodes.metrics.k8s.io`, or the review asks about a core resource of that
+  name, which no one holds, and is refused. The namespace is asked about as given, as kubectl
+  asks it also for a resource of no namespace.
+  """
+  @spec can_i_each(String.t(), [check], Path.t()) :: [{check, boolean()}]
+        when check:
+               {String.t(), String.t(), String.t()}
+               | {String.t(), String.t(), String.t(), keyword()}
+  def can_i_each(user, checks, dir) do
+    reviews =
+      for check <- checks do
+        %{
+          "apiVersion" => "authorization.k8s.io/v1",
+          "kind" => "SelfSubjectAccessReview",
+          "spec" => %{"resourceAttributes" => resource_attributes(check)}
+        }
+      end
+
+    list = %{"apiVersion" => "v1", "kind" => "List", "items" => reviews}
+
+    # A review writes nothing, so it is not a dry run. kubectl prints each answer as a document.
+    answered =
+      ["--as", user, "create", "-f", write!(list, dir), "-o", "yaml"]
+      |> kubectl_stdout!()
+      |> YamlElixir.read_all_from_string!()
+
+    if length(answered) != length(reviews) do
+      ExUnit.Assertions.flunk("Asked #{length(reviews)} reviews, answered #{length(answered)}")
+    end
+
+    for {check, review, answer} <- Enum.zip([checks, reviews, answered]) do
+      asked = review["spec"]["resourceAttributes"]
+
+      # The answers come in the order asked; each repeats its question, so this is checked.
+      if Map.take(answer["spec"]["resourceAttributes"], Map.keys(asked)) != asked do
+        ExUnit.Assertions.flunk("Asked #{inspect(asked)}, answered #{inspect(answer)}")
+      end
+
+      {check, answer["status"]["allowed"] == true}
+    end
+  end
+
+  defp resource_attributes({verb, resource, namespace}),
+    do: resource_attributes({verb, resource, namespace, []})
+
+  defp resource_attributes({verb, resource, namespace, opts}) do
+    {resource, group} =
+      case String.split(resource, ".", parts: 2) do
+        [resource, group] -> {resource, group}
+        [resource] -> {resource, ""}
+      end
+
+    # The API server leaves an empty field out of the answer, so the question does too.
+    %{
+      "verb" => verb,
+      "resource" => resource,
+      "group" => group,
+      "namespace" => namespace,
+      "subresource" => Keyword.get(opts, :subresource, "")
+    }
+    |> Map.reject(fn {_key, value} -> value == "" end)
   end
 
   @doc "An `EhosEnvironment` manifest named `name`."
