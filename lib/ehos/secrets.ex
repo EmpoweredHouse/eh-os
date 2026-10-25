@@ -552,27 +552,41 @@ defmodule Ehos.Secrets do
     |> Map.new()
   end
 
-  @doc """
-  The applications keeping secret defaults on `template` (#986), in the order of their name: each
-  `scope` may list the secrets of (`listable?/3`), with how many it keeps there and whether `scope`
-  may manage them; and how many others do, which are not named (D-82). Never a secret's name.
-  """
-  @spec on_template(Scope.t() | nil, Template.t()) :: %{
+  @typedoc "The applications keeping secret defaults on a template, as `on_template/2` gives them."
+  @type kept_on_template :: %{
           listed: [
             %{application: Application.t(), secrets: pos_integer(), manageable?: boolean()}
           ],
           others: non_neg_integer()
         }
-  def on_template(scope, %Template{id: id}) do
+
+  @doc """
+  The applications keeping secret defaults on `template` (#986), in the order of their name: each
+  `scope` may list the secrets of (`listable?/3`), with how many it keeps there and whether `scope`
+  may manage them; and how many others do, which are not named (D-82). Never a secret's name.
+  """
+  @spec on_template(Scope.t() | nil, Template.t()) :: kept_on_template()
+  def on_template(scope, %Template{id: id} = template),
+    do: scope |> on_templates([template]) |> Map.fetch!(id)
+
+  @doc """
+  `on_template/2` for each of `templates`, by its id (#988): one query for them all, and the
+  reader's grants read once.
+  """
+  @spec on_templates(Scope.t() | nil, [Template.t()]) :: %{Ecto.UUID.t() => kept_on_template()}
+  def on_templates(scope, templates) do
+    ids = Enum.map(templates, & &1.id)
+
     kept =
       Repo.all(
         from s in Secret,
           join: a in assoc(s, :application),
-          where: s.template_id == ^id,
-          group_by: a.id,
+          where: s.template_id in ^ids,
+          group_by: [s.template_id, a.id],
           order_by: a.name,
-          select: {a, count(s.id)}
+          select: {s.template_id, a, count(s.id)}
       )
+      |> Enum.group_by(&elem(&1, 0), fn {_id, app, count} -> {app, count} end)
 
     # The reader's grants read once, not once for each application: `listable?/3` and
     # `manageable?/3` at `{:application, id}`, as `Ehos.Authority.scopes/2` holds them.
@@ -583,15 +597,19 @@ defmodule Ehos.Secrets do
       Enum.any?(held, &Authority.contains?(&1, {:application, app.id}))
     end
 
-    {listed, others} = Enum.split_with(kept, fn {app, _count} -> within?.(listing, app) end)
+    Map.new(ids, fn id ->
+      {listed, others} =
+        Enum.split_with(Map.get(kept, id, []), fn {app, _count} -> within?.(listing, app) end)
 
-    %{
-      listed:
-        for {app, count} <- listed do
-          %{application: app, secrets: count, manageable?: within?.(managed, app)}
-        end,
-      others: length(others)
-    }
+      {id,
+       %{
+         listed:
+           for {app, count} <- listed do
+             %{application: app, secrets: count, manageable?: within?.(managed, app)}
+           end,
+         others: length(others)
+       }}
+    end)
   end
 
   @doc "Why a value is refused, for a person."

@@ -21,6 +21,10 @@ GitHub (`docs/releases.md`).
   relay that requires a user, and no longer admits the server by its address, is what closes it
   (D-141, #984).
 
+- A template in EHOS's API carries `secret_defaults`: the applications keeping secret defaults on
+  it, named with how many for each whose secrets the caller may list, and the others counted, so
+  a removal refused as `in_use` says who holds it (#988).
+
 ### Changed
 
 - The console's templates (#986): each template has one page, `/templates/:name`, where its seed
