@@ -224,7 +224,8 @@ concepts:
     area: operation
     title: What a workload asks for
     badge: built
-    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135, D-140]
+    interim: true
+    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135, D-140, D-143]
     stages: [5, 9, 11]
     pulls: [500, 512]
     gaps: [G-1, G-19]
@@ -232,7 +233,8 @@ concepts:
     area: operation
     title: Environments, and taking one down
     badge: built
-    records: [D-55, D-57, D-58, D-100, D-101]
+    interim: true
+    records: [D-55, D-57, D-58, D-100, D-101, D-143]
     stages: [5]
     pulls: [477, 484]
     gaps: [G-22]
