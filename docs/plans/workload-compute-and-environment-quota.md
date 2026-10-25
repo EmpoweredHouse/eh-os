@@ -28,6 +28,10 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 **Next:** step 1's pull request, then step 2. Steps 3 and 5 depend on neither step 1 nor step 2,
 and may run beside them, each in a session of its own.
 
+Until steps 2 and 5 are in, a deployer can fill an environment's quota with `needs.compute`, and
+Kubernetes' quota alone bounds it; EHOS's own pods have no priority above a workload's. Release
+`ehos.yaml/v7` with them, not before (#1004's review).
+
 ## Context
 
 Today every container in an environment takes the `LimitRange`'s defaults, and production's quota
@@ -98,8 +102,8 @@ only step 1 gives it something to refuse.
   that deployments already take (`held/2` in `Ehos.Deployments`). `environment_quota.set` takes it too.
 - A deployment and a promotion (D-105) that do not fit are refused before any `EhosDeployment` is
   written, and recorded (FM-21). The reason names the resource, what is needed, what is left and
-  whose quota it is. The review shows whether it fits. A rotation (`deployment.rotate`) is never
-  refused for room.
+  whose quota it is. The review shows whether it fits, the promotion's review too: today it
+  shows nothing of `needs.compute`. A rotation (`deployment.rotate`) is never refused for room.
 - `docs/architecture/operation/deployment-lifecycle.md` updated with the `ehos-dev:architecture`
   skill. A line in `CHANGELOG.md`.
 - Done when the cases in D-143's Confirmation, "The check at deploy", pass. A deployment that fits
@@ -122,6 +126,9 @@ function once both are in.
 - A narrowing below what the deployed workloads need is taken. The decision names the workloads
   that no longer fit their next rollout, and the console, the API and `ehosctl` show them. Naming
   them uses step 2's function, so it comes with step 2, or right after it if step 3 lands first.
+- An environment's limits, the chart's and a template's, name no `cpu` under `default` or `max`:
+  D-143 sets no CPU limit, and one the `LimitRange` gives makes a pod asking for more CPU invalid
+  (#1004's review). `Ehos.Cluster.Quota` and the chart's check refuse it.
 - The operator accepts a quota in a production spec. With a ceiling lowered under a spec,
   production's or the ephemeral one, it applies the ceiling's values and reports the quota clamped,
   rather than `QuotaRefused` (D-143 amends D-98). The `environments.ephemeral.ceiling` comment in
@@ -144,6 +151,10 @@ function once both are in.
 
 ehos-tools and eh-os-contract. Depends on steps 1 and 3.
 
+- `ehosctl` shows a deployment's `compute`, and a generated project writes `ehos.yaml/v7`
+  ([EmpoweredHouse/ehos-tools#481](https://github.com/EmpoweredHouse/ehos-tools/issues/481)), once
+  `eh_os_contract_auth` carries the schema
+  ([EmpoweredHouse/eh-os-contract#453](https://github.com/EmpoweredHouse/eh-os-contract/issues/453)).
 - `ehosctl env quota show | set | clear`, from step 3's issue.
 - `ehosctl verify` and the generated project's `ehos.yaml` move to `v7`. The template names no
   compute, and its comment says how to add it.
