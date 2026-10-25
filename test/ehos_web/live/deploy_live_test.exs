@@ -281,6 +281,13 @@ defmodule EhosWeb.DeployLiveTest do
              "registry.example.org:443 over TLS"
            )
 
+    # #970: the proxy the operator gives it meets the host.
+    assert has_element?(
+             view,
+             "#deploy-need-egress-registry_example_org-443",
+             "its own proxy in #{c.target.name}, once deployed"
+           )
+
     assert has_element?(view, "#deploy-need-database", "postgres")
   end
 

@@ -307,8 +307,6 @@ defmodule EhosWeb.DeployLive do
               {bound}
             <% {:refused, why} -> %>
               <span class="text-error-ink">{why}</span>
-            <% {:not_yet, why} -> %>
-              <span class="text-fg-tertiary">{why}</span>
           <% end %>
         </:col>
       </.table>
@@ -588,15 +586,16 @@ defmodule EhosWeb.DeployLive do
         }
       end
 
-    # Nothing meets a host yet: the proxy is still being built (#883). A row is named by its host
-    # and port, the host's dots as underscores, which no host has, so a #id selector reaches it.
+    # The operator gives the workload a proxy of its own in the environment that admits these hosts.
+    # A row is named by its host and port, the host's dots as underscores, which no host has, so a
+    # #id selector reaches it.
     hosts =
       for host <- preview.egress do
         %{
           id: "deploy-need-egress-#{String.replace(host.host, ".", "_")}-#{host.port}",
           need: "egress",
           asks: "#{host.host}:#{host.port} over TLS",
-          binding: {:not_yet, "nothing: EHOS does not give it its proxy yet"}
+          binding: {:bound, "its own proxy in #{preview.environment.name}, once deployed"}
         }
       end
 

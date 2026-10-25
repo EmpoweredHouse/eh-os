@@ -225,7 +225,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
     shown = conn |> open() |> paste(file <> hosts) |> text("#check-egress")
     assert shown =~ "registry.example.org:443, test.registry.example.org:8443"
     assert shown =~ "ehos.application.register"
-    assert shown =~ "still refused"
+    assert shown =~ "through a proxy of its own"
   end
 
   # D-140: the mail the workload asks to send, which waits for an agreement and is not sent yet.
