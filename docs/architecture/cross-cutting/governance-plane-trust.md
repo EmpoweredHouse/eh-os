@@ -44,8 +44,11 @@ This page states both halves, and what would contain it, which is only an idea.
   token host, by the name a tunnel is opened to and by the name its TLS asks for, so GitHub's API
   behind the same front end stays out
   ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
-  [#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); not another namespace's pods, the
-  node or the cloud's metadata service. What it leaves open: the mail relay's port, to every public
+  [#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); not another namespace's pods, but
+  every data instance and every workload's served ports, at all times, which tunnels for a person's
+  data sessions need ([D-143](../../adr/0143-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md),
+  not built yet: [#962](https://github.com/EmpoweredHouse/eh-os/issues/962)), nor the node or the
+  cloud's metadata service. What it leaves open: the mail relay's port, to every public
   address unless the relay's are given; the cluster's DNS; and whatever the installation adds in
   `governance.egress.extraRules`, which the chart applies as given
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
@@ -132,6 +135,12 @@ application, without anything in EHOS saying so
   except through the addresses every caller has, once a new pod's rules are in place
   ([G-23](../../ADR.md#g-23)). A service in the cluster with no rule on what reaches it, the
   controllers' among them, does not.
+  For a person's data sessions it reaches every data
+  instance's PostgreSQL port and each application's served ports, public or not, at all times and
+  not only during a session, the workloads' own rules admitting it there and nowhere else. Those
+  rules are the operator's, and in an environment admission holds none of its rules for connections
+  in ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)), so a compromised operator could widen them, gaining nothing it
+  lacked, as it already reaches every application's data ([D-143](../../adr/0143-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md)); none of it runs yet ([reaching an application's data](../operation/data-sessions.md)).
 - **The machine.** Nothing it can write takes control of the server underneath, though it can
   exhaust it.
 

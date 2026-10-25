@@ -7,6 +7,8 @@ consulted: [D-54, D-87, D-99, D-104, D-109, D-115, "#609", CloudNativePG 1.30's 
 
 # D-116 · A person reaches an application's database through a session EHOS decides, with a role of their own that OpenBao makes and drops, over a tunnel through EHOS's API
 
+*Amended by [D-143](0143-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md) (accepted, 23 October 2026, not built yet):* the governance plane's own egress rule, which D-125 gave it after this record, also reaches the data instances on 5432 and the environments' workload pods on any port; each workload admits it only to the ports its `serves` lists, in a rule the operator writes beside the ingress controller's. The network bounds the tunnel to that class of target, and the session's own target stays the code's to hold.
+
 Amends [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md) (a managing role on each
 instance, and what the grants Job grants and revokes), [D-55](0055-operator-realises-environments-and-deployments.md)
 (the admission policy's one exception), [D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)

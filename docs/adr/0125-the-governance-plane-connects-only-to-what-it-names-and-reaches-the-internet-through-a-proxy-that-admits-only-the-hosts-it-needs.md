@@ -9,6 +9,8 @@ consulted: ["#582", D-36, D-55, D-90, D-110, D-115, "kube-router's netpol (k3s-i
 
 *Amended by [D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md) (accepted, 22 October 2026, not built yet):* the proxy becomes Squid built with OpenSSL, in an image EHOS builds, which checks the TLS server name inside each tunnel as well as the `CONNECT` name, closing [#692](https://github.com/EmpoweredHouse/eh-os/issues/692); applications reach hosts outside the installation through proxies of the same image.
 
+*Amended by [D-143](0143-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md) (accepted, 23 October 2026, not built yet):* for a person's data sessions ([D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)), the rule also admits the data instances on 5432 and the environments' workload pods on any port, each workload admitting it only to the ports it serves; so "not another namespace's pods" no longer holds for those, and a flaw that makes the governance plane connect where it should not reaches an application's served ports, public or not, and every data instance's 5432, where it can take connections without signing in until none is left for the applications.
+
 Extends [D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md),
 which bounds what the governance plane may do in the cluster, to where it may connect.
 

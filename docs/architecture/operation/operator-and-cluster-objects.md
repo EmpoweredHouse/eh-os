@@ -108,7 +108,11 @@ environment a pod belongs to.
   (`dataResources.apiServer`).
 - **The governance plane and the ingress controller have rules of their own.** The governance
   plane reaches out to what it names, the internet through its proxy, with the mail relay's port,
-  DNS and what the installation adds left open
+  DNS and what the installation adds left open, and, for a person's data sessions, the data
+  instances on PostgreSQL's port, which admit it in a rule of the chart's, and each workload's served
+  ports, which the workload admits it to in a rule the operator writes beside the ingress
+  controller's; admission holds none of the operator's rules for connections in an environment
+  ([D-143](../../adr/0143-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md), not built yet; [`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml))
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
   [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
   Of the cluster's pods, it admits EHOS's ingress controller alone, and only to the console's two

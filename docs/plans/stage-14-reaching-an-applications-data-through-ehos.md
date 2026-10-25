@@ -13,6 +13,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 17 October 2026 (`af365177`) | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/11) |
 | 1 · The record: who is given what, by whom, and how it ends | ☑ merged on 17 October 2026; [D-116](../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) accepted by the user | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609); PR #611, PR #617 (the acceptance) |
+| 1b · The tunnel's network against D-125 | ☑ merged on 23 October 2026; [D-143](../adr/0143-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md) accepted by the user | [#962](https://github.com/EmpoweredHouse/eh-os/issues/962); PR #964 |
 | 2 · A managing role on every instance | ☐ | |
 | 3 · OpenBao issues a person's database credential | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
@@ -22,15 +23,18 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 1 (#609) is done: D-116 accepted by the user on 17 October 2026 and merged
-(PR #611, the acceptance in PR #617), with the architecture's concept "Reaching an application's data" marked Decided. No
-step of Stage 14 has code yet. Stage 8 is still in progress (its step 6).
+**Current:** the stage started on 23 October 2026, Stage 8 and Stage 16 being closed. Its plan was
+read that day against what changed after D-116 (D-117 to D-139, and the code since): the shape
+holds, and one thing collided. D-125, accepted after D-116, lets the governance plane connect only to
+what its rule names, which leaves out the data instances and the applications' pods the tunnel
+reaches. Step 1b (#962) settled it in D-143, accepted by the user on 23 October 2026, who chose
+the variant that has the governance plane reach the workloads on any port and each workload
+admit it only to the ports it serves. What the reading found for the other steps is written into them below. No step has code yet.
 
 **Next:**
 
-1. Step 2, once Stage 8 and then Stage 16 are closed (the user, 17 and 19 October 2026): the
-   managing role `ehos_sessions` on every instance, the admission policy's exception, and the
-   grants Job's new grants and `EXECUTE` revoke; its issue opened when it starts.
+1. Step 2: the managing role `ehos_sessions` on every instance, the admission policy's exception,
+   and the grants Job's new grants and `EXECUTE` revoke; its issue opened when it starts.
 
 ## Context
 
@@ -125,6 +129,14 @@ milestone. Ends with it on `main`.
   in the same pull request (the `ehos-dev:architecture` skill): a new crossing, the governance plane
   to the data instances.
 
+### 1b · The tunnel's network against D-125
+
+- D-143, amending D-116 and D-125: the governance plane's rule also reaches the data instances on
+  5432 and the environments' workload pods on any port; the instances admit it on 5432; each
+  workload admits it only to the ports of its `serves`, beside the ingress controller's rule.
+- The architecture's pages say where the governance plane will connect once step 5 builds it.
+- Depends on step 1. Ends with D-143 accepted by the user and merged.
+
 ### 2 · A managing role on every instance
 
 - The operator writes the `DatabaseRole` `ehos_sessions` on each managed instance the first time it
@@ -152,6 +164,10 @@ milestone. Ends with it on `main`.
 - The policies D-116 lists, in `initialize` for a new installation and as an upgrade step through
   `ehos-admin` for an existing one, written in `docs/INSTALLING.md`.
 - OpenBao's egress to `ehos-data` on 5432, the instances admitting it, and the data CA mounted.
+  One rule of the chart's selects every instance, as `ehos-data-from-environments` does; #523's
+  rules per instance are for an instance's own pods.
+- A binding's removal (#652) holds until its leases are revoked and its two OpenBao roles removed,
+  as it holds for its grants Job; an expiring ephemeral environment (D-133) goes the same way.
 - Tests: the chart's (the policies, the network rules); on the cluster, a credential works, works no
   more after its lease is revoked, and its open connection is gone; a torn-down binding's leases are
   revoked and its OpenBao roles removed.
@@ -168,7 +184,10 @@ milestone. Ends with it on `main`.
 - The capabilities in `Ehos.Authority`'s catalogue and the roles the record names, with
   `ehos.data.write` holding only at one application × environment; audit actions
   `data.session.open` and `data.session.end`; ending a session for its person or whoever holds
-  `ehos.role_binding.manage` there.
+  `ehos.role_binding.manage` there. Each new capability implies `ehos.console.use`, as every EHOS
+  capability does (D-131).
+- Opening a session waits for a role binding being removed and reads the person again under that
+  lock, as issuing a credential does (#553).
 - `/api/v1` routes to open, list and end sessions, and their rows in `docs/ehosctl.md`, which the
   router's test holds.
 - Tests: granted and refused at each scope, and refused for an agent; the limits; a refused request
@@ -186,9 +205,10 @@ milestone. Ends with it on `main`.
 - Checked again every fifteen seconds against the session's row and the person's role bindings,
   which also closes on one replica a session ended through another; closed at expiry; each close
   ends the session with its reason.
-- The network rules: the data instances admit the governance plane's server on 5432; an
-  environment admits it on each port an application serves, to that application's pods (the
-  operator writes both).
+- The network rules, as D-143 has them: the governance plane's rule reaches the data instances on
+  5432 and the environments' workload pods on any port (the chart); the instances admit it on 5432
+  (the chart, one rule for every instance); each workload admits it only to the ports of its `serves` (the
+  operator, beside the ingress controller's rule).
 - Tests: bytes pass both ways; the tunnel closes at expiry and on revocation; a session cannot be
   used by another person; the health port and a port the application does not serve are refused;
   the credential is never in a URL.
@@ -252,6 +272,9 @@ milestone closed.
   instance, create roles and end connections. Its password is in a Secret in `ehos-data` and in
   OpenBao, and whoever can write OpenBao's database roles can have it run any statement within that
   (D-116's consequences).
+- **Connections an instance has to give.** Sessions take up to 27 connections from an instance
+  beside its applications' (D-116), and nothing sums them against `max_connections`, which each
+  instance may now set (#524): [#536](https://github.com/EmpoweredHouse/eh-os/issues/536), open.
 - **A session holds what its person chooses to.** Its timeouts can be overridden, so an open
   transaction can block a migration until the session ends; step 4's limits and ending a session
   from the console bound it.
