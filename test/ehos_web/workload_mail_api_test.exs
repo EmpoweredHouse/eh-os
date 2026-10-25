@@ -15,6 +15,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Credentials
+  alias Ehos.Credentials.Keys
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Mail.Agreements
@@ -230,7 +231,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
     # The workload's own credential, signed by a key EHOS no longer holds: a credential taken before
     # its keys rotated.
     {:ok, %{"sub" => workload}} = c |> credential() |> Credentials.verify("ehos")
-    %{kid: kid, jwk: jwk} = Ehos.Credentials.Keys.generate().current
+    %{kid: kid, jwk: jwk} = Keys.generate().current
     {_modules, map} = JOSE.JWK.to_map(jwk)
 
     {:ok, rotated_out, _claims} =
