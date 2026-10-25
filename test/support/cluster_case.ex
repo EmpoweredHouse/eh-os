@@ -131,7 +131,9 @@ defmodule Ehos.ClusterCase do
 
   For a test that asks many: each `kubectl` is a process to start, and a test making dozens of them
   one after another ran past ExUnit's minute while the cluster tests ran four at a time (#978).
-  kubectl makes every request even when one is refused, and names the file of each one refused.
+  kubectl makes every request even when one is refused, and names the file of each one refused,
+  except when a single one is refused as invalid: it then prints that refusal alone, naming no
+  file, and the manifests it named in no refusal are asked again one at a time.
   """
   @spec create_each_as(String.t(), String.t(), [map()], Path.t()) ::
           [:allowed | {:forbidden, String.t()} | {:denied, String.t()} | {:error, String.t()}]
@@ -141,13 +143,14 @@ defmodule Ehos.ClusterCase do
 
     args = ["--as", user, "-n", namespace, "create", "--dry-run=server" | files]
     {stdout, stderr, status} = kubectl_stdout(args)
-    refusals = refusals_by_file(stderr, paths)
+    {refusals, unnamed} = refusals_by_file(stderr, paths)
 
     answers =
       for path <- paths do
         case Map.fetch(refusals, path) do
           {:ok, refusal} -> authorization({refusal, 1}, user)
-          :error -> :allowed
+          :error when unnamed == [] -> :allowed
+          :error -> as(user, ["-n", namespace, "create", "--dry-run=server", "-f", path])
         end
       end
 
@@ -165,20 +168,29 @@ defmodule Ehos.ClusterCase do
     answers
   end
 
-  # What kubectl wrote about each file it named, from the line naming it to the next such line.
+  # What kubectl wrote about each file it named, from the line naming it to the next such line, and
+  # what it wrote before naming any but its warnings. A file is matched by its name, which
+  # write!/2 makes unique and plain: kubectl quotes the path as Go does, escaping what is not ASCII.
   defp refusals_by_file(stderr, paths) do
-    {refusals, _current} =
+    {refusals, unnamed, _current} =
       stderr
       |> String.split("\n")
-      |> Enum.reduce({%{}, nil}, fn line, {refusals, current} ->
-        case Enum.find(paths, &String.contains?(line, ~s("#{&1}"))) do
-          nil when current == nil -> {refusals, nil}
-          nil -> {Map.update!(refusals, current, &(&1 <> "\n" <> line)), current}
-          path -> {Map.update(refusals, path, line, &(&1 <> "\n" <> line)), path}
+      |> Enum.reduce({%{}, [], nil}, fn line, {refusals, unnamed, current} ->
+        case Enum.find(paths, &String.contains?(line, Path.basename(&1) <> ~s("))) do
+          nil when current != nil ->
+            {Map.update!(refusals, current, &(&1 <> "\n" <> line)), unnamed, current}
+
+          nil ->
+            if String.trim(line) == "" or String.starts_with?(line, "Warning:"),
+              do: {refusals, unnamed, nil},
+              else: {refusals, [line | unnamed], nil}
+
+          path ->
+            {Map.update(refusals, path, line, &(&1 <> "\n" <> line)), unnamed, path}
         end
       end)
 
-    refusals
+    {refusals, Enum.reverse(unnamed)}
   end
 
   @doc """
