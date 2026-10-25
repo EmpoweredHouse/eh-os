@@ -153,6 +153,10 @@ defmodule Ehos.Operator.Workload do
   # The members of the private key file (D-68), and of its public half, which lacks "d".
   @private_members ~w(alg crv d kid kty use x)
   @data_ca_dir "/etc/ehos/data-ca"
+  # D-143: the least memory a workload may ask for, as `ehos.yaml/v7` holds it: 16Mi; and the
+  # forms the definition holds CPU and memory to.
+  @memory_floor 16 * 1024 * 1024
+  @compute_patterns Ehos.Cluster.V1Alpha1.EhosDeployment.compute_patterns()
 
   # #576: what the migration and the seed are given as `SECRET_KEY_BASE`, the same everywhere and
   # no key: the configuration `phx.new` writes raises at boot without one, and they seal nothing.
@@ -304,15 +308,16 @@ defmodule Ehos.Operator.Workload do
   defp mail(%{"level" => "external"}), do: {:ok, :external}
   defp mail(_other), do: invalid("The deployment's mail names no level, internal or external.")
 
-  # D-143: the CPU and memory it asks for, each a quantity of more than nothing, as the definition
-  # holds them too; the operator parses them, so a value the API server would refuse in a pod is
-  # refused here, with a condition, rather than left as a rollout that never starts.
+  # D-143: the CPU and memory it asks for, in the forms the definition holds them to, CPU more than
+  # nothing and memory at least 16Mi, as `ehos.yaml/v7` holds them; the operator checks them again,
+  # so a value a pod would not take is refused here, with a condition, rather than left as a
+  # rollout that never starts.
   defp compute(nil), do: {:ok, nil}
 
   defp compute(%{} = compute) when map_size(compute) in 1..2 do
     with :ok <- known_keys(compute),
-         {:ok, cpu} <- amount(compute["cpu"], &Quantity.millicores/1),
-         {:ok, memory} <- amount(compute["memory"], &Quantity.bytes/1) do
+         {:ok, cpu} <- amount(compute["cpu"], :cpu, &Quantity.millicores/1, 1),
+         {:ok, memory} <- amount(compute["memory"], :memory, &Quantity.bytes/1, @memory_floor) do
       {:ok, %{cpu: cpu, memory: memory}}
     else
       _invalid -> invalid("The deployment's compute is not CPU and memory as quantities.")
@@ -325,16 +330,18 @@ defmodule Ehos.Operator.Workload do
   defp known_keys(compute),
     do: if(Map.keys(compute) -- ["cpu", "memory"] == [], do: :ok, else: :error)
 
-  defp amount(nil, _parse), do: {:ok, nil}
+  defp amount(nil, _key, _parse, _least), do: {:ok, nil}
 
-  defp amount(text, parse) when is_binary(text) and byte_size(text) <= 20 do
-    case parse.(text) do
-      {:ok, amount} when amount > 0 -> {:ok, text}
-      _nothing -> :error
+  defp amount(text, key, parse, least) when is_binary(text) and byte_size(text) <= 20 do
+    with true <- Regex.match?(~r/#{Map.fetch!(@compute_patterns, key)}/, text),
+         {:ok, amount} when amount >= least <- parse.(text) do
+      {:ok, text}
+    else
+      _other -> :error
     end
   end
 
-  defp amount(_text, _parse), do: :error
+  defp amount(_text, _key, _parse, _least), do: :error
 
   defp spec_names(%{"application" => application, "environment" => environment}) do
     if Ehos.Cluster.application_name?(application) and matches?(environment, @environment_pattern),

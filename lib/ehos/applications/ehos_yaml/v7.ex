@@ -3,7 +3,8 @@ defmodule Ehos.Applications.EhosYaml.V7 do
   # D-51, D-143: `ehos.yaml/v7`, v6 and `needs.compute`. Its JSON Schema is
   # `priv/schemas/ehos.yaml/v7.json`, frozen once released. What it shares with v6 is read and
   # checked as v6 reads and checks it; the schema holds each value of `compute` to the form of a
-  # quantity, and beside it each is checked to be more than nothing and a number Kubernetes holds.
+  # quantity, CPU of at most 999.999 cores, and beside it CPU is checked to be more than nothing
+  # and memory to be at least the floor and a number Kubernetes holds.
   # A v6 file is converted to v7 by `from_v6/1`, which changes no meaning.
 
   alias Ehos.Applications.EhosYaml
@@ -26,6 +27,15 @@ defmodule Ehos.Applications.EhosYaml.V7 do
              "must be memory as a whole number of bytes with a suffix, of at most 20 " <>
                "characters: 512Mi or 1Gi"
          })
+
+  # A container given less memory than this cannot start: the runtime refuses a limit below a few
+  # mebibytes, and a release needs far more. A file meaning 512Mi that writes 512 is refused here,
+  # rather than its workload killed at every start.
+  @memory_floor 16 * 1024 * 1024
+
+  @doc "The least memory `needs.compute.memory` may ask for, in bytes: 16Mi."
+  @spec memory_floor() :: pos_integer()
+  def memory_floor, do: @memory_floor
 
   @doc "The schema's file, byte for byte as the release carries it."
   @spec document() :: String.t()
@@ -67,27 +77,44 @@ defmodule Ehos.Applications.EhosYaml.V7 do
     %{model | compute: compute}
   end
 
-  # A request of nothing would leave the workload no room at all, and one past what Kubernetes
-  # holds, a signed 64-bit number of its unit, is no request: both are refused.
+  # A request of no CPU would leave the workload no room at all; memory below the floor cannot
+  # start a container, and memory past what Kubernetes holds, a signed 64-bit number of bytes, is
+  # no request. The schema bounds CPU below what Kubernetes holds.
   defp more_than_nothing(%EhosYaml{compute: nil}), do: []
 
   defp more_than_nothing(%EhosYaml{compute: %Compute{cpu: cpu, memory: memory}}) do
-    check("cpu", cpu, &Quantity.millicores/1, "CPU") ++
-      check("memory", memory, &Quantity.bytes/1, "memory")
+    cpu(cpu) ++ memory(memory)
   end
 
-  defp check(_key, nil, _parse, _what), do: []
+  defp cpu(nil), do: []
 
-  defp check(key, value, parse, what) do
-    case parse.(value) do
-      {:ok, amount} when amount > 0 ->
+  defp cpu(cpu) do
+    case Quantity.millicores(cpu) do
+      {:ok, millicores} when millicores > 0 ->
         []
 
-      {:ok, _nothing} ->
-        [V1.error(["needs", "compute", key], "asks for no #{what} at all: name more than 0")]
+      _nothing ->
+        [V1.error(["needs", "compute", "cpu"], "asks for no CPU at all: name more than 0")]
+    end
+  end
+
+  defp memory(nil), do: []
+
+  defp memory(memory) do
+    case Quantity.bytes(memory) do
+      {:ok, bytes} when bytes >= @memory_floor ->
+        []
+
+      {:ok, _less} ->
+        [
+          V1.error(
+            ["needs", "compute", "memory"],
+            "is less than 16Mi, too little to start a container"
+          )
+        ]
 
       :error ->
-        [V1.error(["needs", "compute", key], "is more #{what} than Kubernetes can hold")]
+        [V1.error(["needs", "compute", "memory"], "is more memory than Kubernetes can hold")]
     end
   end
 end

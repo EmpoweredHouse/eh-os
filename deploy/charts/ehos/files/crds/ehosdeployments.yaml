@@ -55,7 +55,7 @@ spec:
                       type: string
                     memory:
                       maxLength: 20
-                      pattern: ^[0-9]{1,15}(?:Ki|Mi|Gi|Ti|k|M|G|T)?$
+                      pattern: ^[0-9]{1,15}(?:Ki|Mi|Gi|Ti|k|M|G|T)$
                       type: string
                   type: object
                 data:
@@ -385,7 +385,7 @@ spec:
                           type: string
                         memory:
                           maxLength: 20
-                          pattern: ^[0-9]{1,15}(?:Ki|Mi|Gi|Ti|k|M|G|T)?$
+                          pattern: ^[0-9]{1,15}(?:Ki|Mi|Gi|Ti|k|M|G|T)$
                           type: string
                       type: object
                     data:

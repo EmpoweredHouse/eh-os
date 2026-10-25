@@ -131,10 +131,10 @@
               "pattern": "^(?:[0-9]{1,6}m|[0-9]{1,3}(?:\\.[0-9]{1,3})?)$"
             },
             "memory": {
-              "description": "The memory the workload asks for, which is also the most it may use: a whole number of bytes with a suffix, `512Mi` or `1Gi`. Its own limit never stops it below what it asked for; above it, the container is stopped and started again.",
+              "description": "The memory the workload asks for, which is also the most it may use: a whole number of bytes with a suffix, `512Mi` or `1Gi`, of at least 16Mi. Its own limit never stops it below what it asked for; above it, the container is stopped and started again.",
               "type": "string",
               "maxLength": 20,
-              "pattern": "^[0-9]{1,15}(?:Ki|Mi|Gi|Ti|k|M|G|T)?$"
+              "pattern": "^[0-9]{1,15}(?:Ki|Mi|Gi|Ti|k|M|G|T)$"
             }
           }
         }

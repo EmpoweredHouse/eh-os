@@ -78,7 +78,12 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
 
   # ehos.yaml/v7's compute (priv/schemas/ehos.yaml/v7.json), which a test holds these to.
   @cpu ~S"^(?:[0-9]{1,6}m|[0-9]{1,3}(?:\.[0-9]{1,3})?)$"
-  @memory ~S"^[0-9]{1,15}(?:Ki|Mi|Gi|Ti|k|M|G|T)?$"
+  @memory ~S"^[0-9]{1,15}(?:Ki|Mi|Gi|Ti|k|M|G|T)$"
+
+  @doc false
+  # D-143: the operator holds an EhosDeployment's compute to the same forms, as a second check.
+  @spec compute_patterns() :: %{cpu: String.t(), memory: String.t()}
+  def compute_patterns, do: %{cpu: @cpu, memory: @memory}
 
   @impl true
   def manifest do

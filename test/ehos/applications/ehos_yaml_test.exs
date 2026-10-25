@@ -1001,7 +1001,7 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert {:error, [%{path: "needs.compute.cpu", message: "must be CPU as a quantity" <> _}]} =
                compute.(%{"cpu" => "250 m"})
 
-      for memory <- ["1.5Gi", "1Gb", "-1Gi", "1e9", "1gi", "1 Gi", 1024, "250m"] do
+      for memory <- ["1.5Gi", "1Gb", "-1Gi", "1e9", "1gi", "1 Gi", 1024, "250m", "512"] do
         assert {:error, [%{path: "needs.compute.memory"}]} = compute.(%{"memory" => memory}),
                inspect(memory)
       end
@@ -1015,9 +1015,15 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert {:error, [%{path: "needs.compute.cpu", message: "asks for no CPU at all" <> _}]} =
                compute.(%{"cpu" => "0m"})
 
-      assert {:error,
-              [%{path: "needs.compute.memory", message: "asks for no memory at all" <> _}]} =
-               compute.(%{"memory" => "0Gi"})
+      for memory <- ~w(0Gi 8Mi 16383Ki) do
+        assert {:error, [%{path: "needs.compute.memory", message: "is less than 16Mi" <> _}]} =
+                 compute.(%{"memory" => memory}),
+               memory
+      end
+
+      for memory <- ~w(16Mi 16384Ki 17M) do
+        assert {:ok, _model} = compute.(%{"memory" => memory}), memory
+      end
 
       assert {:error,
               [
