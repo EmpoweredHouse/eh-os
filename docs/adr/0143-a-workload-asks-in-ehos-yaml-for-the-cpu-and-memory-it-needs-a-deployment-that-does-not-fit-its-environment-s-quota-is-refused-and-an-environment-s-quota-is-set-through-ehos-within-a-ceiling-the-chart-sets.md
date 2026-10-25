@@ -53,7 +53,8 @@ live.
 1. **The application says what it needs, and the administrator keeps the last word on what an
    environment may hold.** Neither decides the other's half.
 2. **A deployment that cannot fit is refused before it reaches the cluster**, with the reason, and
-   the refusal is recorded like any other (FM-21). It is never left `Pending`.
+   the refusal is recorded like any other (FM-21). It is not left `Pending` for want of room in a
+   quota EHOS knows of.
 3. **Every change of what an environment may hold is a recorded decision**, the same through the
    console, the API and `ehosctl` ([D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md), P-4).
 4. **A small server is not filled by accident.** The chart, which whoever runs the server controls,
@@ -97,6 +98,17 @@ live.
 1. The governance plane checks it at deploy, from its own rows, counting a rollout's second copy.
 2. Kubernetes alone, as today.
 
+**When an administrator lowers a quota below what is deployed**
+
+1. It is taken, and the decision names the workloads that no longer fit their next rollout.
+2. It is refused until those workloads ask for less or are withdrawn.
+
+**When the chart lowers a ceiling below what an environment was given**
+
+1. The operator applies the ceiling's values, and reports the quota clamped.
+2. The operator refuses the environment's object (`QuotaRefused`), and the namespace keeps what it
+   had, as D-98 has it today.
+
 ## Decision outcome
 
 Chosen:
@@ -105,9 +117,13 @@ Chosen:
 - **an environment's own quota within a chart ceiling** (1);
 - **a refusal** when an ephemeral environment's quota is too small (1);
 - **deploy alone** to change what a workload asks for (1);
-- **a check by the governance plane at deploy** (1).
+- **a check by the governance plane at deploy** (1);
+- **a lowered quota taken**, naming what no longer fits (1);
+- **a lowered ceiling applied** by the operator (1), which amends D-98.
 
-The assistant proposed each of them. The user chose them on 25 October 2026, under #983, and accepted the record the same day.
+The assistant proposed each of them, and the user chose them on 25 October 2026, under #983. The
+reviews of the record found the last two, the rollout's room, the lock, and the priority of EHOS's
+own pods; the user chose those the same day, and accepted the record.
 
 **What a workload asks for.**
 
@@ -126,8 +142,8 @@ needs:
   OOM-killed below what it asked for, and never holds memory the quota did not count.
 - Either key may be left out, and that resource then takes the environment's `LimitRange` default,
   as every container does today.
-- The schema checks that each value is a quantity, and nothing more. How much is too much is the
-  environment's to say (below), not the format's.
+- The schema checks that each value is a quantity of at most 20 characters, and nothing more. How
+  much is too much is the environment's to say (below), not the format's.
 - The migration and the seed run with the same values as the serving container. A pod's request is
   then the same whichever container runs.
 - `ephemeral-storage` keeps the `LimitRange`'s defaults (#586), and the number of replicas stays
@@ -141,27 +157,42 @@ gets a version of its own ([D-52](0052-one-manifest-generated-at-deploy-offers-a
 whether the deployment fits the environment it goes to. It works from what it decided, not from
 what the cluster reports:
 
-- **Requests and limits.** It adds up `requests.cpu`, `requests.memory` and `limits.memory`, and
-  the `pods` count, over:
-  - every other workload deployed in that environment, from its recorded manifest;
-  - the version running now and the new one together, since a rollout runs both
-    (`maxUnavailable: 0`, `maxSurge: 1`);
-  - the Job that grants the new version its roles, which runs in the same namespace.
+- **What it counts.** Every key the environment's quota bounds: `requests.cpu`, `requests.memory`,
+  `limits.memory`, `ephemeral-storage`'s requests and limits, and `pods`.
+- **What it adds up.**
+  - The steady state: one copy of every application's workload in force in that environment, the
+    new version in place of the one it replaces.
+  - Room for one rollout: the extra copy of the largest of those workloads, since a rollout runs
+    the old and the new copy together (`maxUnavailable: 0`, `maxSurge: 1`). An environment that
+    keeps this room can roll out any one of its workloads, the new one, a secret's rotation, or a
+    restart the chart causes.
+  - The Job that grants the runtime role its schema, when this deployment runs one. It finishes
+    before the rollout starts, so the larger of it and the rollout's extra copy is counted, at the
+    Job's own fixed requests.
 
   The total must be within the environment's quota (below).
 - **Defaults.** A workload that names no `needs.compute`, or leaves a key out, counts at the
-  `LimitRange`'s defaults, exactly as Kubernetes will give it.
+  `LimitRange`'s defaults, exactly as Kubernetes will give it. `ephemeral-storage` always does.
+- **Its numbers.** The governance plane keeps each deployment's resolved numbers in its row when it
+  records it, so the check sums rows and decodes no manifest.
+- **One at a time.** The check and the write it allows happen in one transaction, under a lock on
+  the environment's row. Two deployments, or a deployment and a change of the quota, are then
+  decided one after the other, never both against the same old total.
 - **One container.** Each value must be within the `LimitRange`'s `max`.
 - **A refusal.** A deployment that does not fit is refused and recorded (FM-21). The reason names
   the resource, how much is needed, how much is left, and whose quota it is: the environment's own,
   its template's, or the chart's.
 - **A promotion** to production
   ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md))
-  is checked the same way, against production's quota.
+  is checked the same way, against production's quota, when its deployment is written.
+- **A rotation** of a secret (`deployment.rotate`) adds nothing to the steady state, and the room
+  for a rollout is kept for it. It is never refused for room, so a secret is never left unrotated.
 - **The review** of a deployment shows what it asks for and whether it fits.
 
 This check refuses early and says why. Kubernetes' quota stays what actually enforces it, and
-catches what the check cannot see, such as a pod left over from an earlier version.
+catches what the check cannot see, such as a pod left over from an earlier version. The operator
+also parses the compute values in an `EhosDeployment`'s spec (`Ehos.Cluster.Quantity`), and refuses
+a spec whose values are not quantities, as it does a quota.
 
 **An environment's own quota.**
 
@@ -175,17 +206,24 @@ catches what the check cannot see, such as a pod left over from an earlier versi
   may only narrow the chart's. Raising it is a `helm upgrade` by whoever runs the server, who knows
   how much the server holds. The governance plane is given `environments.quota`,
   `environments.limits` and `environments.ceiling`, as it is given the ephemeral ones.
-- **The record.** Each change is one decision, `environment.quota`, recorded with what it was and
-  what it became. Clearing it returns the environment to the chart's values.
+- **The record.** Each change is one decision, `environment.set_quota`, recorded with what it was
+  and what it became. Clearing it returns the environment to the chart's values.
 - **Where it goes.** The governance plane writes it into the environment's `EhosEnvironment` spec.
   The operator applies it, and holds it to `environments.ceiling` as a second check. It no longer
   refuses a quota in a spec that is not ephemeral, only one above that ceiling.
-- **The ceiling lowered.** When the chart lowers the ceiling below what an environment was given,
-  the operator refuses that environment's object (`QuotaRefused`). Its namespace keeps what it
-  had, as D-98 says for an ephemeral one.
-- **Narrowing.** A quota lowered below what the workloads deployed there need for a rollout is
-  refused, naming them. Kubernetes would not stop their running pods, but their next deployment
-  would not fit.
+- **The ceiling lowered.** When the chart lowers a ceiling below what an environment was given,
+  the operator applies each key at the lower of the two, and reports the environment's quota as
+  clamped in its status. Lowering the ceiling then takes effect at once, as whoever runs an
+  overloaded server needs it to. The same holds for `environments.ephemeral.ceiling`, which amends
+  D-98: there the operator refused the object (`QuotaRefused`) and the namespace kept what it had.
+  The operator still refuses a spec that names a key the ceiling does not bound, or a value that is
+  not a quantity.
+- **Narrowing.** A quota may be lowered below what the workloads deployed there need, and the
+  administrator keeps the last word. Their running pods are not stopped. The decision records which
+  workloads no longer fit their next rollout, and the console, the API and `ehosctl` show them.
+  Their next deployment is refused until the quota or their request changes.
+- **The ephemeral ceiling's default** stays `environments.quota`, the chart's own, not
+  `environments.ceiling`.
 
 **Ephemeral environments.** Nothing changes in how they get their quota. A deployment that does not
 fit its template's quota is refused like any other, and the reason names the template and the
@@ -194,6 +232,21 @@ much one ephemeral environment may hold on this server.
 
 **Authority.** Changing `needs.compute` takes nothing beyond `ehos.application.deploy`. A workload
 gets only what its environment's quota, set by an administrator, leaves for it.
+
+**EHOS's own pods first.** A workload's request is now real room taken on the node, and the
+environments' quotas together may promise more than the node has (below). EHOS's own pods, its
+databases, OpenBao and the ingress controller get a `PriorityClass` above every workload's, and an
+ephemeral environment's workloads one below production's. When memory runs short, the scheduler
+then places EHOS before any application, and production before a trial, also after a node restarts.
+
+**What a compromised governance plane gains.** It can set any environment's quota within the chart's
+ceiling, down to nothing, so that no pod there starts again. It could already withdraw every
+deployment and remove every environment
+([D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)),
+so this is no new reach. The operator's hold to the ceiling keeps it from raising any quota beyond
+what whoever runs the server allowed. [D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)
+holds: the governance plane writes the `EhosEnvironment`, and the operator writes the
+`ResourceQuota`.
 
 ### Consequences
 
@@ -224,11 +277,26 @@ gets only what its environment's quota, set by an administrator, leaves for it.
   differ from what the cluster holds, for instance a pod of an earlier version still terminating.
   - Mitigation: Kubernetes' quota still refuses, and the console shows what is used (D-90). The
     check errs only as far as a rollout stalling, as today.
-- **The sum is not bounded.** The ceiling bounds each environment, not their sum: two production
-  environments each at the ceiling can promise more than the server has. #624 already names the
-  same gap for disk.
-  - Mitigation: whoever raises the ceiling runs the server. Out of the box the ceiling is today's
-    quota, so nothing is promised that is not promised now.
+- **The sum is not bounded, and a deployer can now reach it.** The ceiling bounds each
+  environment, not their sum: two production environments each at the ceiling, or six ephemeral
+  ones each at theirs, can promise more than the server has. Today every container asks for the
+  defaults, so the quotas are rarely reached. With `needs.compute`, whoever may deploy can fill
+  each quota on purpose, and a pod that fits its quota then waits for the node as `Pending`.
+  #624 names the same gap for disk.
+  - Mitigation: EHOS's own pods and production come first by priority (above), so what waits is a
+    trial or an application, never EHOS. Out of the box the ceiling is today's quota. Whoever raises
+    it runs the server.
+- **One application can crowd out another in a shared environment.** An application that asks for
+  much leaves little for the others in its environment. Another application's next deployment,
+  a security fix among them, can then be refused. Out of the box the ceiling is the chart's quota,
+  so EHOS cannot raise it without a `helm upgrade`. A promotion approved by the first application's
+  process owner does not protect the second.
+  - Mitigation: the refusal names the quota and what each workload takes, and the administrator can
+    lower the first application's room only by withdrawing it. A share per application within an
+    environment is left to when two applications share a production environment.
+- **A narrowed quota defers its cost.** A quota lowered below what is deployed stops nothing now,
+  and refuses those workloads' next deployment.
+  - Mitigation: the decision and the interfaces name them when the quota is lowered.
 - **A refused ephemeral deployment.** A developer whose workload asks for more than the template
   allows needs an administrator to change the template, or a smaller request.
   - Mitigation: the reason says which.
@@ -246,7 +314,7 @@ gets only what its environment's quota, set by an administrator, leaves for it.
   container, the migration and the seed carry those requests and the memory limit, and no CPU
   limit. Without it, they carry no `resources`, as today.
 - **The check at deploy.** It refuses, before any `EhosDeployment` is written:
-  - a deployment whose two copies with the others do not fit the quota;
+  - a deployment whose steady state with the room for one rollout does not fit the quota;
   - one whose memory is above the `LimitRange`'s `max`;
   - a promotion that does not fit production's quota.
 
@@ -254,10 +322,16 @@ gets only what its environment's quota, set by an administrator, leaves for it.
   is written.
 - **An environment's own quota.**
   - It is set, changed and cleared through the console, the API and `ehosctl`, each recorded as
-    `environment.quota`, and a refusal through any of them leaves the same row (P-4, FM-21).
-  - It is refused above `environments.ceiling`, and below what its deployed workloads need for a
-    rollout.
-  - The operator refuses a spec above the ceiling (`QuotaRefused`) and applies one within it.
+    `environment.set_quota`, and a refusal through any of them leaves the same row (P-4, FM-21).
+  - It is refused above `environments.ceiling`. Lowered below what its deployed workloads need, it
+    is taken, and the decision names those workloads.
+  - The operator applies a spec within the ceiling. With the ceiling lowered under it, it applies
+    the ceiling's values and reports the quota clamped, for a production and an ephemeral
+    environment alike.
+- **One at a time.** Two deployments to one environment, each fitting alone and not together, are
+  decided one after the other: one is written and the other refused.
+- **Priority.** On a cluster, EHOS's own pods carry the higher `PriorityClass`, and a production
+  workload's pod a higher one than an ephemeral one's.
 - **On a cluster.** A workload asking for 1 GiB of memory runs with that request and limit in
   production after its quota is raised through EHOS. The namespace's `ResourceQuota` shows the new
   values.
@@ -336,6 +410,28 @@ gets only what its environment's quota, set by an administrator, leaves for it.
   - Good: nothing to build, and the cluster is the truth.
   - Bad: the failure is a stalled rollout and an event only `kubectl` shows, not a decision. That
     is the state #983 describes.
+
+### When an administrator lowers a quota below what is deployed
+
+- **Taken, naming what no longer fits.**
+  - Good: the administrator keeps the last word (the first driver). A deployer who asked for much
+    cannot hold a quota up.
+  - Bad: the cost comes later, at those workloads' next deployment.
+- **Refused.**
+  - Good: no deployment is ever refused for a quota lowered under it.
+  - Bad: a deployer decides when an administrator may narrow an environment.
+
+### When the chart lowers a ceiling below what an environment was given
+
+- **Applied.**
+  - Good: lowering the ceiling relieves an overloaded server at once. Narrowing a quota stops no
+    running pod.
+  - Bad: an environment's quota can differ from what EHOS recorded for it, until someone sets it
+    again. Its status says so.
+- **Refused.**
+  - Good: the namespace never holds what EHOS did not decide.
+  - Bad: the ceiling, the lever of whoever runs the server, does nothing to environments made before
+    it moved.
 
 ## More information
 

@@ -7,6 +7,8 @@ consulted: []
 
 # D-98 · An ephemeral environment belongs to one application, is made from a template by whoever may deploy it, seeds itself, and is removed by the governance plane when it expires
 
+*Amended by [D-143](0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md) (accepted, 25 October 2026):* when the chart lowers `environments.ephemeral.ceiling` below what an ephemeral environment was given, the operator applies the ceiling's values and reports the quota clamped, rather than refusing the environment's object.
+
 *Amended by [D-133](0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md) (accepted, 22 October 2026):* an ephemeral environment of no application, which only the release command makes, is taken down whole by whoever holds `ehos.environment.manage` on the whole platform, and expires like any other.
 
 ## Context and problem statement
