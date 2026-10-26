@@ -1,0 +1,90 @@
+defmodule Ehos.Environments.QuotasTest do
+  # D-143: the quota and limits the governance plane counts a deployment against: production's from
+  # EHOS_ENVIRONMENT_QUOTA, as the operator holds them, and an ephemeral environment's own, filled
+  # with the chart's ephemeral ceiling and limits and held to the ceiling.
+  #
+  # Not async: one test lowers the ephemeral ceiling every test reads from the application's
+  # environment.
+  use Ehos.DataCase, async: false
+
+  alias Ehos.Environments.{Environment, Quotas}
+
+  @moduletag evidence: "D-143"
+
+  @limits [
+    %{
+      "type" => "Container",
+      "defaultRequest" => %{"cpu" => "100m", "memory" => "256Mi"},
+      "default" => %{"memory" => "512Mi"}
+    }
+  ]
+
+  test "EHOS_ENVIRONMENT_QUOTA is read as the operator holds a quota and its limits" do
+    json =
+      Jason.encode!(%{
+        "quota" => %{"requests.memory" => "8Gi", "pods" => 30},
+        "limits" => @limits
+      })
+
+    assert {:ok, %{quota: %{"requests.memory" => "8Gi", "pods" => "30"}, limits: @limits}} =
+             Quotas.settings(json)
+
+    assert Quotas.from_env!(%{"EHOS_ENVIRONMENT_QUOTA" => json})[:settings].quota["pods"] == "30"
+    assert Quotas.from_env!(%{}) == []
+
+    for {json, why} <- [
+          {"[]", "not a JSON object of quota and limits"},
+          {~s({"quota": {"requests.memory": "lots"}, "limits": []}),
+           "quota: requests.memory is not a quantity"},
+          {Jason.encode!(%{"quota" => %{"limits.memory" => "1Gi"}, "limits" => []}),
+           "limits: give no default for limits.memory"}
+        ] do
+      assert {:error, message} = Quotas.settings(json)
+      assert message =~ why, json
+    end
+
+    assert_raise ArgumentError, ~r/EHOS_ENVIRONMENT_QUOTA/, fn ->
+      Quotas.from_env!(%{"EHOS_ENVIRONMENT_QUOTA" => "[]"})
+    end
+  end
+
+  test "an environment that is not ephemeral holds production's quota and limits" do
+    production = %Environment{type: :production, name: "production"}
+
+    assert %{quota: %{"requests.memory" => "4Gi"}, limits: [_item], whose: whose} =
+             Quotas.of(production)
+
+    assert whose ==
+             "production's quota, the installation's for every environment that is not ephemeral,"
+  end
+
+  test "an ephemeral environment's own quota is filled with the ceiling's keys and held to it" do
+    environment = %Environment{
+      type: :ephemeral,
+      name: "try",
+      quota: %{"requests.memory" => "3Gi", "pods" => "6"},
+      limits: []
+    }
+
+    assert %{quota: quota, limits: [_item]} = Quotas.of(environment)
+    assert quota["requests.memory"] == "3Gi"
+    assert quota["limits.memory"] == "8Gi"
+
+    before = Application.get_env(:ehos, Ehos.Environments.Ephemeral)
+
+    Application.put_env(:ehos, Ehos.Environments.Ephemeral,
+      settings: %{ceiling: %{"requests.memory" => "2Gi", "pods" => "20"}}
+    )
+
+    on_exit(fn -> Application.put_env(:ehos, Ehos.Environments.Ephemeral, before || []) end)
+
+    assert Quotas.of(environment).quota == %{"requests.memory" => "2Gi", "pods" => "6"}
+  end
+
+  test "an ephemeral environment of no quota of its own holds the chart's ephemeral one" do
+    assert %{quota: %{"requests.memory" => "1Gi"}, whose: whose} =
+             Quotas.of(%Environment{type: :ephemeral, name: "try"})
+
+    assert whose == "try's quota, the installation's for ephemeral environments,"
+  end
+end

@@ -24,7 +24,8 @@ defmodule Ehos.Deployments do
   alias Ehos.Credentials
   alias Ehos.Deployments.{Cluster, Deployment, Source}
   alias Ehos.Environments
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Quotas}
+  alias Ehos.Cluster.Room
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
   alias Ehos.Mail.Relay, as: MailRelay
@@ -279,7 +280,65 @@ defmodule Ehos.Deployments do
           do: sentence(reason, details, about)
 
     for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
-      naming ++ unresolved_secrets(application, environment, runtime)
+      naming ++
+      unresolved_secrets(application, environment, runtime) ++
+      room(environment, application, runtime)
+  end
+
+  # D-143: whether the environment has room for the deployment: its container within the limits,
+  # and the steady state, one pod of each application in force there with this one in place of
+  # the one it replaces, with room for one more pod, the largest of those, the one replaced and
+  # the grants Job, within every key the quota bounds (`Ehos.Cluster.Room`). Read from the specs of
+  # the deployments in force, which carry what each asked for; a sentence for each reason.
+  defp room(environment, application, %EhosYaml{compute: compute}) do
+    %{quota: quota, limits: limits, whose: whose} = Quotas.of(environment)
+    given = compute |> compute_map() |> Room.compute_resources() |> Room.given(limits)
+
+    pod = fn spec ->
+      spec["compute"] |> Room.compute_resources() |> Room.given(limits) |> Room.footprint()
+    end
+
+    {others, replaced} = in_force_specs(environment, application)
+    steady = [Room.footprint(given) | Enum.map(others, pod)]
+    extra = [Room.footprint(Room.given(Room.grants_job(), limits)) | Enum.map(replaced, pod)]
+
+    for(
+      reason <- Room.refusals(given, limits),
+      do: "needs.compute in #{environment.name}: #{reason}"
+    ) ++
+      for %{key: key, needed: needed, quota: bound} <- Room.shortfalls(quota, steady, extra) do
+        "#{key}: the applications in #{environment.name} with this one, and room for one " <>
+          "rollout, need #{needed}, and #{whose} holds #{bound}"
+      end
+  end
+
+  defp compute_map(nil), do: nil
+  defp compute_map(%EhosYaml.Compute{} = compute), do: EhosYaml.Compute.to_map(compute)
+
+  # The specs of the latest deployment in force of each other application in `environment`, and of
+  # `application`'s own, the one a deployment of it replaces, if any.
+  defp in_force_specs(environment, application) do
+    own = application && application.id
+
+    specs =
+      Repo.all(
+        from d in Deployment,
+          where: d.environment_id == ^environment.id and d.state in @in_force,
+          distinct: d.application_id,
+          order_by: [asc: d.application_id, desc: d.inserted_at, desc: d.id],
+          select: {d.application_id, d.spec}
+      )
+
+    {for({id, spec} <- specs, id != own, do: spec || %{}),
+     for({id, spec} <- specs, id == own, do: spec || %{})}
+  end
+
+  # The same, under the environment's lock, as the decision refuses it: its reasons recorded.
+  defp roomy(environment, application, runtime) do
+    case room(environment, application, runtime) do
+      [] -> :ok
+      reasons -> {:error, :no_room, details: %{"room" => reasons}}
+    end
   end
 
   @doc """
@@ -413,6 +472,7 @@ defmodule Ehos.Deployments do
           | :not_its_environment
           | :secret_unresolved
           | :secrets_unavailable
+          | :no_room
           | Ecto.Changeset.t()
 
   @summaries %{
@@ -434,7 +494,9 @@ defmodule Ehos.Deployments do
       "the environment is an ephemeral one that belongs to another application",
     secret_unresolved:
       "a secret the manifest declares has no value in the environment; its preview says which",
-    secrets_unavailable: "the secret store did not answer, and the manifest declares secrets"
+    secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
+    no_room:
+      "the environment's quota has no room for what the deployment asks for; its preview says why"
   }
 
   @doc """
@@ -654,6 +716,7 @@ defmodule Ehos.Deployments do
          :ok <- first_refusal(naming(environment, name, runtime)),
          :ok <- first_refusal(kept(environment, known, runtime)),
          {:ok, secrets} <- resolved_secrets(known, environment, runtime),
+         :ok <- roomy(environment, known, runtime),
          # D-132: a promotion's check of the readers there, under the environment's lock, so it
          # sees every deployment decided there before it.
          {:ok, checked} <- checked(Keyword.get(opts, :check), environment) do
@@ -1430,6 +1493,8 @@ defmodule Ehos.Deployments do
     do: "the version in force in #{about["environment"]} changed after the preview"
 
   defp sentence(:not_found, _details, about), do: "#{about["environment"]} was removed meanwhile"
+
+  defp sentence(:no_room, %{"room" => [_ | _] = reasons}, _about), do: Enum.join(reasons, "; ")
 
   defp sentence(:not_its_environment, _details, about),
     do: "#{about["environment"]} is an ephemeral environment of another application"

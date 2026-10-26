@@ -17,16 +17,15 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-143 in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995) |
 | 1 · `ehos.yaml/v7` asks for compute, and the pod carries it | ☑ | [#1004](https://github.com/EmpoweredHouse/eh-os/issues/1004); [#1005](https://github.com/EmpoweredHouse/eh-os/pull/1005) |
-| 2 · A deployment that does not fit is refused | ☐ | |
+| 2 · A deployment that does not fit is refused | ◐ | [#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006) |
 | 3 · An environment's own quota | ☐ | |
 | 4 · `ehosctl`, the client and the template | ☐ | |
 | 5 · EHOS's own pods first | ☐ | |
 | 6 · On a server: a workload that needs 1 GiB | ☐ | |
 
-**Current:** step 1 is done: a workload asks for CPU and memory in `ehos.yaml/v7`, and its containers
-carry them ([#1004](https://github.com/EmpoweredHouse/eh-os/issues/1004)).
+**Current:** step 2 is under way in [#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006).
 
-**Next:** step 2. Steps 3 and 5 depend on neither step 1 nor step 2,
+**Next:** step 2's pull request. Steps 3 and 5 depend on neither step 1 nor step 2,
 and may run beside them, each in a session of its own.
 
 Until steps 2 and 5 are in, a deployer can fill an environment's quota with `needs.compute`, and
@@ -86,8 +85,10 @@ eh-os, and eh-os-contract for the schema `eh_os_contract_auth` carries (D-111). 
 eh-os. Depends on step 1 for the values it counts. It can count the defaults without step 1, but
 only step 1 gives it something to refuse.
 
-- The governance plane is given `environments.quota` and `environments.limits`, as it is given the
-  ephemeral ones (`Ehos.Environments.Ephemeral`).
+- The governance plane is given `environments.quota` and `environments.limits`, as
+  `EHOS_ENVIRONMENT_QUOTA`, as it is given the ephemeral ones (`Ehos.Environments.Ephemeral`).
+- The arithmetic is a pure module in `Ehos.Cluster`, which the operator uses for the grants Job's
+  resources too, so the two read one definition of what a pod takes.
 - Each deployment's row keeps its own `needs.compute` when it is recorded. The defaults are resolved
   against the environment's limits when the check runs, so it sums rows and decodes no manifest.
 - A pure function computes what an environment holds, as D-143's "The check at deploy" says:

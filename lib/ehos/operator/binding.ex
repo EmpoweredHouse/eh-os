@@ -423,10 +423,8 @@ defmodule Ehos.Operator.Binding do
             %{"name" => "EHOS_SCHEMA", "value" => binding.schema},
             %{"name" => "EHOS_RUNTIME_ROLE", "value" => role_name(binding, :app)}
           ],
-          "resources" => %{
-            "requests" => %{"cpu" => "50m", "memory" => "128Mi"},
-            "limits" => %{"memory" => "256Mi"}
-          },
+          # D-143: as the governance plane counts it in the room a deployment needs.
+          "resources" => Ehos.Cluster.Room.grants_job(),
           "securityContext" => %{
             "allowPrivilegeEscalation" => false,
             "readOnlyRootFilesystem" => true,

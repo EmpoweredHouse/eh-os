@@ -5,6 +5,8 @@ defmodule Ehos.Cluster.QuotaTest do
 
   alias Ehos.Cluster.Quota
 
+  doctest Ehos.Cluster.Quota, only: [container_defaults: 1]
+
   @moduletag evidence: "D-98"
 
   @ceiling %{
