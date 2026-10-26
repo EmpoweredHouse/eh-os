@@ -73,11 +73,38 @@ defmodule Ehos.BundleTest do
     assert refused_at(index(full ++ [file("graph/one.more.json", 1)])) == [["graph"]]
   end
 
+  test "refuses a size written with a fraction, which JSON Schema's integer takes" do
+    assert refused_at(index([file("graph/a.json", 1.0)])) == [[]]
+  end
+
+  # EHOS will read an index from a request: a body of wrong entries costs what 512 of them do.
+  test "refuses a list or a mapping far past its bounds before the schema reads it" do
+    many = for _n <- 1..40_000, do: %{"x" => 1}
+    {time, {:error, [reason]}} = :timer.tc(fn -> Bundle.validate(index(many)) end)
+    assert reason.path == ["graph"]
+    assert time < 100_000
+
+    keys = Map.new(1..40_000, &{"k#{&1}", &1})
+    assert {:error, [%{path: []}]} = Bundle.validate(Map.merge(index(), keys))
+  end
+
+  test "says at most 50 reasons, each cut to 256 characters, at the worst its bounds let through" do
+    wrong = for _n <- 1..512, do: %{"path" => 1, "bytes" => "x", "sha256" => nil}
+    {time, {:error, reasons}} = :timer.tc(fn -> Bundle.validate(index(wrong)) end)
+    assert length(reasons) == 51
+    assert List.last(reasons).message =~ ~r/^and \d+ more, not listed$/
+    assert time < 2_000_000
+
+    long = String.duplicate("k", 10_000)
+    assert {:error, [%{path: [key]}]} = Bundle.validate(Map.put(index(), long, true))
+    assert String.length(key) == 256
+  end
+
   test "names each path once, as a file system that ignores case reads it" do
     assert refused_at(index([file("graph/a.json"), file("graph/A.json")])) == [["graph"]]
   end
 
-  test "is served by no one yet, and published as priv/schemas holds it" do
+  test "is the version priv/schemas holds" do
     assert {:ok, %{"title" => "ehos.bundle/v1"}} = Bundle.schema("ehos.bundle/v1")
     assert Bundle.versions() == ["ehos.bundle/v1"]
   end

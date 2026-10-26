@@ -17,9 +17,10 @@ it is registered or deployed.
 mix eh_os_contract.bundle --output-dir bundle
 ```
 
-It writes the manifest as `mix eh_os_contract.manifest` does, every graph document as
-`mix eh_os_contract.graph --output-dir` does, and `bundle.json`, into a directory that does not
-exist yet or is empty. It refuses one that holds anything, so a document of a contract removed
+A project with no contracts has no manifest to send, and gets no bundle: the command refuses it
+as `mix eh_os_contract.manifest` does. Otherwise it writes the manifest as that command does,
+every graph document as `mix eh_os_contract.graph --output-dir` does, and `bundle.json`, into a
+directory that does not exist yet or is empty. It refuses one that holds anything, so a document of a contract removed
 since an earlier run is never sent with the rest. It checks the index it writes against the schema
 below and the rules beside it, and writes no bundle EHOS would refuse.
 
@@ -51,13 +52,13 @@ released version is frozen: any change is a new version.
 | --- | --- | --- |
 | `schema` | yes | `ehos.bundle/v1`. An index without it is refused, never guessed at |
 | `manifest` | yes | The manifest, as a file: `path` is `ehos.manifest.json` |
-| `graph` | yes | Each graph document, as a file, at most 512; empty for an application with no contracts. `path` is in `graph/`: a letter or digit, then letters, digits, `.`, `_` or `-`, ending in `.json` |
+| `graph` | yes | Each graph document, as a file, at most 512. `mix eh_os_contract.bundle` writes at least the domain's; an index written otherwise may list none. `path` is in `graph/`: a letter or digit, then letters, digits, `.`, `_` or `-`, ending in `.json` |
 
 A file is `{"path", "bytes", "sha256"}`:
 
 | Field | What it holds |
 | --- | --- |
-| `path` | Relative to the directory that holds `bundle.json`, with `/` between its parts, at most 255 characters |
+| `path` | Relative to the directory that holds `bundle.json`, with `/` between its parts, at most 255 characters, `graph/` included: a domain module's name past about 240 characters makes a document the command refuses |
 | `bytes` | Its size, from 1 to 1048576 bytes (1 MiB), as EHOS reads a manifest and a graph document |
 | `sha256` | The SHA-256 of its bytes, in lowercase hexadecimal |
 

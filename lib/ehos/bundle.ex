@@ -27,6 +27,12 @@ defmodule Ehos.Bundle do
 
   @type error :: Schema.error()
 
+  @fields ~w(schema manifest graph)
+  # More keys than any version names is refused before the schema reads them, whatever they are.
+  @max_keys 8
+  @max_reasons 50
+  @max_length 256
+
   @doc "The versions of `bundle.json` EHOS reads."
   @spec versions() :: [String.t()]
   def versions, do: @versions |> Map.keys() |> Enum.sort()
@@ -41,27 +47,91 @@ defmodule Ehos.Bundle do
   EHOS does not read, is refused before any schema reads it.
   """
   @spec validate(term()) :: {:ok, map()} | {:error, [error()]}
-  def validate(%{"schema" => version} = index) when is_map_key(@schemas, version) do
+  def validate(index) do
+    case check(index) do
+      {:ok, index} -> {:ok, index}
+      {:error, reasons} -> {:error, finish(reasons)}
+    end
+  end
+
+  defp check(%{"schema" => version} = index) when is_map_key(@schemas, version) do
     schema = Map.fetch!(@schemas, version)
 
     # A built root holds compiled patterns, which a module attribute cannot, so it is built at
     # each read, in under a millisecond.
-    with {:ok, index} <- Schema.validate(index, Schema.build!(schema), schema, %{}),
+    with :ok <- bounded(index),
+         # As written, not as JSV casts it: JSV gives 1.0 back as 1.
+         :ok <- integers(index),
+         {:ok, index} <- Schema.validate(index, Schema.build!(schema), schema, %{}),
          :ok <- total(index),
          :ok <- once(index) do
       {:ok, index}
     end
   end
 
-  def validate(%{"schema" => _other}),
+  defp check(%{"schema" => _other}),
     do:
       refused(
         ["schema"],
         "must be a version of bundle.json EHOS reads: #{Enum.join(versions(), ", ")}"
       )
 
-  def validate(%{}), do: refused(["schema"], "is required")
-  def validate(_other), do: refused([], "must be a mapping of keys to values")
+  defp check(%{}), do: refused(["schema"], "is required")
+  defp check(_other), do: refused([], "must be a mapping of keys to values")
+
+  # The reasons are found by walking the document from its root, once each: a list or a mapping
+  # far past what a version takes is refused before the schema reads it, so a body of wrong
+  # entries costs what 512 of them do.
+  defp bounded(index) do
+    cond do
+      map_size(index) > @max_keys ->
+        refused([], "must hold #{Enum.join(@fields, ", ")} and nothing else")
+
+      is_list(index["graph"]) and length(index["graph"]) > Landscape.max_documents() ->
+        refused(["graph"], "must list at most #{Landscape.max_documents()}")
+
+      Enum.any?(List.wrap(index["graph"]), &(is_map(&1) and map_size(&1) > @max_keys)) or
+          (is_map(index["manifest"]) and map_size(index["manifest"]) > @max_keys) ->
+        refused([], "a file must hold path, bytes and sha256 and nothing else")
+
+      true ->
+        :ok
+    end
+  end
+
+  # JSON Schema's integer takes 1.0; a size is compared with a file's, byte for byte.
+  defp integers(index) do
+    files = [index["manifest"] | List.wrap(index["graph"])]
+
+    if Enum.all?(files, &(not is_map(&1) or not is_float(&1["bytes"]))),
+      do: :ok,
+      else: refused([], "a file's bytes must be written as an integer, without a fraction")
+  end
+
+  # In a stable order, at most `@max_reasons`, each cut, as a manifest's are.
+  defp finish(reasons) do
+    reasons =
+      reasons
+      |> Enum.map(fn reason ->
+        %{
+          reason
+          | path: Enum.map(reason.path, &cut/1),
+            message: Ehos.Text.cut(reason.message, @max_length)
+        }
+      end)
+      |> Enum.uniq()
+
+    case Enum.split(reasons, @max_reasons) do
+      {listed, []} ->
+        listed
+
+      {listed, rest} ->
+        listed ++ [%{path: [], line: nil, message: "and #{length(rest)} more, not listed"}]
+    end
+  end
+
+  defp cut(part) when is_binary(part), do: Ehos.Text.cut(part, @max_length)
+  defp cut(part), do: part
 
   defp total(%{"graph" => graph}) do
     max = Landscape.max_total_bytes()
