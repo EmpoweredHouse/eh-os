@@ -9,19 +9,22 @@ consulted: [D-36, D-46, D-47, D-70, D-81, D-122, D-125, D-135]
 
 *Amended on 26 October 2026 ([#1023](https://github.com/EmpoweredHouse/eh-os/issues/1023)):* EHOS
 sends the application's HTML as the application wrote it, and no longer cleans it with
-`html_sanitize_ex`. The cleaning protected nothing a mail program does not protect: mail programs
-apply their own rules to scripts, forms, frames and CSS whatever EHOS does, and the one thing CSS can
-do alone, fetch a resource through `url(…)`, an `<img>` from `https` already does. It did break every
-designed message: it removed uppercase colours such as `#F0EEE9`, every font name, `max-width`,
-`<style>` and Outlook's conditional comments, so the design system's own layout (D-122) reached the
-inbox full-width, in the default font and colours. The risk the record names, that an application's
-message goes out under the same address as EHOS's sign-in links, is in its words and links, which
-the cleaning never touched; its mitigations stay. Weighed and rejected: widening the CSS check to
-what mail programs render, and keeping only the element rules (no scripts, forms, frames or event
-attributes) while passing CSS through. Both keep a policy that protects nothing the mail program
-does not, at the cost of a dependency and every application's layout. The limits stay as they are:
-512 KB of text and HTML together, the recipients, the attachments. Point 5 and the confirmation
-below are read with this.
+`html_sanitize_ex`. The cleaning broke every designed message: it removed uppercase colours such as
+`#F0EEE9`, every font name, `max-width`, `<style>` and Outlook's conditional comments, so the design
+system's own layout (D-122) reached the inbox full-width, in the default font and colours. What it
+protected, mail programs protect themselves: they apply their own rules to scripts, forms, frames,
+CSS and the schemes of links, whatever EHOS does, and the one thing CSS can do alone, fetch a
+resource through `url(…)`, an `<img>` from `https` already does. What is given up: EHOS no longer
+removes forms, `javascript:` and `data:` links, or a `<meta>` refresh before they reach a mail
+program that might honour them, and an application's scripts and forms go out from the same
+address and relay as EHOS's sign-in links, which a receiving filter may score worse. The risk this
+record names, an application's message that looks like one of EHOS's, was always in its words and
+its `https` links, which the cleaning let through; its mitigations stay. Weighed and rejected:
+widening the CSS check to what mail programs render, and keeping only the element rules (no
+scripts, forms, frames or event attributes) while passing CSS through. Both keep a policy that
+mostly repeats the mail program's, at the cost of a dependency and every application's layout. The
+limits stay as they are: 512 KB of text and HTML together, the recipients, the attachments.
+Development's mailbox, which shows a message on the console's origin, shows its HTML sandboxed.
 
 ## Context and problem statement
 
@@ -130,6 +133,7 @@ writes its own message (driver 4), which option 3 does not allow.
    - EHOS cleans the HTML with `html_sanitize_ex` (1.5.6 on hex.pm). Scripts, forms, frames, event
      attributes and `javascript:` addresses are removed. Links, images, tables and inline styles,
      which mail clients render, are kept, and so are `cid:` references to inline attachments.
+     *Amended on 26 October 2026: no longer; the HTML is sent as written (above).*
    - A subject longer than 255 characters, or text and HTML together over 512 KB, is refused.
 6. **Attachments travel in the call.** Each attachment has a `filename`, a `content_type` and its
    content in base64. With `inline: true` and a `content_id`, it is shown inside the HTML instead,
@@ -246,8 +250,9 @@ writes its own message (driver 4), which option 3 does not allow.
 - An application that asks for `external` and is agreed `internal` cannot send to an address. One
   that is agreed `external` but whose deployment in force asks only for `internal` cannot either.
 - Each recipient gets a message of its own, with no other recipient's address in it.
-- HTML with a script, a form, an event attribute or a `javascript:` link arrives without them. A
-  message without HTML arrives as text alone.
+- ~~HTML with a script, a form, an event attribute or a `javascript:` link arrives without them.~~
+  Since the amendment, an application's HTML arrives byte for byte. A message without HTML arrives
+  as text alone.
 - An attachment is delivered with its name and content type, an inline one is shown where the HTML
   references it, and each recipient's message carries the same attachments.
 - An executable, a script, an encrypted archive, a name with a path and attachments over the limit
