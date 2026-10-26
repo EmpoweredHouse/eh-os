@@ -46,6 +46,10 @@ defmodule Ehos.Mailer.MessageTest do
 
     for deliver <- [
           &Ehos.Accounts.PersonNotifier.deliver_invitation(&1, url, nil),
+          &Ehos.Accounts.PersonNotifier.deliver_invitation(&1, url, %Ehos.Accounts.Person{
+            email: "anna@example.com",
+            name: "Anna"
+          }),
           &Ehos.Accounts.PersonNotifier.deliver_login_instructions(&1, url),
           &Ehos.Accounts.PersonNotifier.deliver_update_email_instructions(&1, url)
         ] do
@@ -56,7 +60,8 @@ defmodule Ehos.Mailer.MessageTest do
              |> Enum.uniq() ==
                [[url]]
 
-      refute email.html_body =~ ~r/<(img|link|script|iframe|object)\b|\ssrc=|url\(|@import/i
+      refute email.html_body =~
+               ~r/<(img|link|script|iframe|object|embed|svg|video|audio|source|picture|meta\s+http-equiv|form)\b|\s(src|srcset|background|poster|action|xlink:href|data)=|url\(|image-set\(|@import/i
     end
   end
 end
