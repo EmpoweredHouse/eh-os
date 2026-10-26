@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)
+**Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md), [D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21)
 
@@ -31,9 +31,11 @@ sent is cut to a short length, and a row keeps no address from an email change o
 an invitation's row keeps the address invited; a row is shown with the current address of each
 person it names ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)).
 Where refusals could come in a flood, from a pipeline's token exchanges for example, each governance
-node counts them and records one row a minute for each reason, with the count; a pipeline's
-credential refused on a route it may not call is a row up to a limit a minute, and past it is
-neither recorded nor counted. Other refusals
+node counts them and records one row a minute for each reason, with the count. Four credentials
+EHOS's API refuses before any route decides (a workload's own, a person's a workload presented, a
+pipeline's, and a person's without the console), and a workload's refused read of the people, are a
+row up to 60 a minute for each key the refusal is counted against, and past that are refused
+unrecorded, with no count kept ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)). Other refusals
 are not bounded so: some write a row for every call
 ([#236](https://github.com/EmpoweredHouse/eh-os/issues/236))
 ([where a permission stops something](../authority/enforcement-points.md#what-is-recorded), which
