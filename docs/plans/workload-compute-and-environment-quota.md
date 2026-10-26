@@ -17,20 +17,21 @@ accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), a
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-143 in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995) |
 | 1 · `ehos.yaml/v7` asks for compute, and the pod carries it | ☑ | [#1004](https://github.com/EmpoweredHouse/eh-os/issues/1004); [#1005](https://github.com/EmpoweredHouse/eh-os/pull/1005) |
-| 2 · A deployment that does not fit is refused | ◐ | [#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006) |
+| 2 · A deployment that does not fit is refused | ☑ | [#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006); [#1007](https://github.com/EmpoweredHouse/eh-os/pull/1007) |
 | 3 · An environment's own quota | ☐ | |
 | 4 · `ehosctl`, the client and the template | ☐ | |
 | 5 · EHOS's own pods first | ☐ | |
 | 6 · On a server: a workload that needs 1 GiB | ☐ | |
 
-**Current:** step 2 is under way in [#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006).
+**Current:** steps 1 and 2 are done: a workload asks for CPU and memory in `ehos.yaml/v7`, and a
+deployment or a promotion that does not fit its environment's quota is refused, `no_room`
+([#1006](https://github.com/EmpoweredHouse/eh-os/issues/1006)).
 
-**Next:** step 2's pull request. Steps 3 and 5 depend on neither step 1 nor step 2,
-and may run beside them, each in a session of its own.
+**Next:** step 3, an environment's own quota; step 5 may run beside it.
 
-Until steps 2 and 5 are in, a deployer can fill an environment's quota with `needs.compute`, and
-Kubernetes' quota alone bounds it; EHOS's own pods have no priority above a workload's. Release
-`ehos.yaml/v7` with them, not before (#1004's review).
+Until step 5 is in, EHOS's own pods have no priority above a workload's, and the quotas of all
+environments together may promise more than the node has. Release `ehos.yaml/v7` with it, not
+before (#1004's review).
 
 ## Context
 
