@@ -7,6 +7,14 @@ consulted: []
 
 # D-145 · A credential refused before a route decides, and a workload's refused reads of the people, are recorded up to 60 a minute, and past that refused unrecorded
 
+*Amended on 26 October 2026 ([#1000](https://github.com/EmpoweredHouse/eh-os/issues/1000), Emil):*
+a workload's refused `mail.send` is bounded too, counted apart from its other refusals. A refusal
+past the bound is counted by the key it was past, emitted as telemetry and written to EHOS's own
+logs once a minute on each node (`Ehos.Audit.Unrecorded`), never to the record: the count option 3
+asked for, kept where it cannot grow the record. The tests the Confirmation lacked are written
+(`test/ehos/audit/recordable_test.exs`, `test/ehos/audit/unrecorded_test.exs`,
+`test/ehos/mail_test.exs`, `test/ehos_web/grant_api_test.exs`).
+
 ## Context and problem statement
 
 [D-39](0039-audit-record-of-platform-decisions.md) makes every platform decision a row in an

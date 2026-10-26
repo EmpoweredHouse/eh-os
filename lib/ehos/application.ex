@@ -74,7 +74,9 @@ defmodule Ehos.Application do
       {Task.Supervisor, name: Ehos.Deployments.Rotations, max_children: 8},
       # D-110: GitHub's OIDC keys, and the exchanges refused before a trust is known, counted.
       Ehos.DeploymentIdentities.GitHubKeys,
-      Ehos.DeploymentIdentities.Refusals
+      Ehos.DeploymentIdentities.Refusals,
+      # D-145, #1000: the refusals past the audit record's bound, counted into EHOS's own logs.
+      Ehos.Audit.Unrecorded
     ] ++
       trusted() ++
       tls() ++

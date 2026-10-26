@@ -14,7 +14,7 @@ defmodule Ehos.MailTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Audit.Event
+  alias Ehos.Audit.{Event, Unrecorded}
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
   alias Ehos.Mail
@@ -119,6 +119,45 @@ defmodule Ehos.MailTest do
              Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
 
     assert [%{reason: "not_agreed"}, %{reason: "not_agreed"}] = events(:refused)
+  end
+
+  # D-145, #1000: a workload looping on a message it may not send is refused each time, a row up to
+  # the bound and counted past it; a person's refusals are each a row.
+  test "is refused each time, but a row only up to the bound, and counted past it", c do
+    limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
+
+    Elixir.Application.put_env(
+      :ehos,
+      :rate_limits,
+      Map.put(Map.new(limits), :refusals, %{limit: 2, window_ms: 60_000})
+    )
+
+    on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
+
+    test = self()
+    handler = "mail-unrecorded-#{c.scope.workload.id}"
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        Unrecorded.event(),
+        fn _event, %{count: 1}, %{key: key}, _config -> send(test, {:unrecorded, key}) end,
+        nil
+      )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    for _ <- 1..3 do
+      assert {:error, :not_agreed, _} =
+               Mail.send_mail(c.scope, message([%{"person" => c.reader.id}]))
+    end
+
+    assert [_, _] = events(:refused)
+    key = "mail_refused:workload:#{c.scope.workload.id}"
+    assert_received {:unrecorded, ^key}
+
+    for _ <- 1..3, do: assert({:error, :forbidden, _} = Mail.send_mail(c.admin, message([])))
+    assert length(events(:refused)) == 5
   end
 
   test "is refused to a person, even one who holds every capability", c do

@@ -33,9 +33,10 @@ person it names ([D-46](../../adr/0046-audit-records-own-account-links-and-api-r
 Where refusals could come in a flood, from a pipeline's token exchanges for example, each governance
 node counts them and records one row a minute for each reason, with the count. Four credentials
 EHOS's API refuses before any route decides (a workload's own, a person's a workload presented, a
-pipeline's, and a person's without the console), and a workload's refused read of the people, are a
-row up to 60 a minute for each key the refusal is counted against, and past that are refused
-unrecorded, with no count kept ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)). Other refusals
+pipeline's, and a person's without the console), and a workload's refused read of the people or
+refused mail, are a row up to 60 a minute for each key the refusal is counted against. Past that
+they are refused unrecorded, and counted only in EHOS's own logs, one line a minute for each key on
+each node ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)). Other refusals
 are not bounded so: some write a row for every call
 ([#236](https://github.com/EmpoweredHouse/eh-os/issues/236))
 ([where a permission stops something](../authority/enforcement-points.md#what-is-recorded), which

@@ -103,6 +103,11 @@ many recipients, people by their ids, addresses by their domain only, how many a
 types and their size together, and how many the relay took. Never the subject, a body, a reply
 address, an address, or a file's name or content.
 
+A workload's refused calls are rows up to 60 a minute, on each node of the governance plane. Past
+that, a call is refused all the same and left out of the record, so a workload looping on a message
+it may not send cannot fill it. How many were left out is written to EHOS's own logs once a minute
+([D-145](adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), #1000).
+
 ## Mail coming in
 
 EHOS receives no mail. How an application reads the answers sent to its reply domains is in D-140's

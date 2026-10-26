@@ -96,9 +96,10 @@ Some refusals are recorded elsewhere, or not at all:
   sample, and does the same for a trusted repository's exchanges past its limit;
 - four credentials refused before any route decides (a workload's own, a person's a workload
   presented, a pipeline's, and a person's own refused for want of the console), and a workload's
-  refused read of the people, are a row up to 60 a minute for each key the refusal is counted
-  against, and past that are refused unrecorded, with no count kept; a disabled person's own
-  credential is still a row each time
+  refused read of the people or refused mail, are a row up to 60 a minute for each key the refusal
+  is counted against, and past that are refused unrecorded, counted only in EHOS's own logs, one
+  line a minute for each key on each node; a disabled person's own credential is still a row each
+  time
   ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md));
 - the cluster's refusals, and its writes, would stay in the cluster's own audit log, which no
   installation keeps yet ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)); a dropped
