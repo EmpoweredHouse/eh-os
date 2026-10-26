@@ -108,7 +108,8 @@ as one digest deployed twice is two deployments with two names (D-129).
 **Who registers.** A pipeline's credential, from any ref its trust accepts
 ([D-110](0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)):
 registering deploys nothing and reaches no environment, so D-121's limit on a pull request's
-credential is unchanged. A person holding `ehos.application.deploy` on the application, with
+credential is unchanged. A trust that accepts a branch, such as `main`, gives that branch's runs
+D-110's reach as well (below, under Consequences). A person holding `ehos.application.deploy` on the application, with
 `ehosctl builds register`; their build has no token's fields and shows as stated by them. Each
 registration, and each refused, is in the audit record as `build.register`.
 
@@ -196,10 +197,13 @@ Whether these need ehos-tools' own records (`T-xx`), for the template's new step
 - Bad, because the title, author, time and commit list are what the run read from its checkout, and
   a git author and commit time are what whoever made the commit wrote. They are shown as stated by
   the run, under the link that checks them.
-- Bad, because a pipeline on `main` now needs a trust that accepts `refs/heads/main`, so the
-  administrator who sets trusts decides that per application, and a repository whose `main` is not
-  protected lets anyone who can push to it register builds there. The console's warnings on a trust
-  (D-110) say so for a branch ref without a protected ref, as they do for tags.
+- Bad, because a pipeline on `main` now needs a trust that accepts `refs/heads/main`, and under
+  D-110 a branch's credential does more than register: it reaches every ephemeral environment of
+  the application, not one pull request's (D-121). The administrator who sets trusts decides that
+  per application; the template's instructions ask for the trust to require a protected ref, so only
+  what a ruleset lets onto `main` runs with it, and the console's warning on a trust that accepts a
+  branch without one (D-110) stays. A credential that may only register, from a ref a trust accepts
+  for that alone, would narrow it further; it is left for when builds exist.
 - Bad, because builds take room: a bundle per push and per pull request's push, graph documents
   included. Graph documents are kept once per application (D-123), and an unused build goes after
   30 days.
