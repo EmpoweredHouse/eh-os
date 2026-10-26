@@ -17,20 +17,25 @@ defmodule EhosWeb.EnvironmentTemplateController do
 
   alias Ehos.Environments.{Template, TemplateBinding, Templates}
   alias Ehos.Resources
+  alias Ehos.Secrets
   alias EhosWeb.TemplatesLive
 
   @doc false
   def index(conn, _params) do
     case Templates.list(conn.assigns.current_scope) do
-      {:ok, templates} -> json(conn, %{templates: Enum.map(templates, &template/1)})
-      {:error, :forbidden} -> unreadable(conn)
+      {:ok, templates} ->
+        kept = Secrets.on_templates(conn.assigns.current_scope, templates)
+        json(conn, %{templates: Enum.map(templates, &template(&1, kept[&1.id]))})
+
+      {:error, :forbidden} ->
+        unreadable(conn)
     end
   end
 
   @doc false
   def show(conn, %{"name" => name}) do
     case Templates.fetch(conn.assigns.current_scope, name) do
-      {:ok, found} -> json(conn, %{template: template(found)})
+      {:ok, found} -> json(conn, %{template: template(conn, found)})
       {:error, :forbidden} -> unreadable(conn)
       {:error, :not_found} -> no_template(conn)
     end
@@ -41,8 +46,11 @@ defmodule EhosWeb.EnvironmentTemplateController do
     attrs = Map.take(params, ["name", "seed_profile", "default", "quota", "limits"])
 
     case Templates.create(conn.assigns.current_scope, attrs) do
-      {:ok, created} -> conn |> put_status(:created) |> json(%{template: template(created)})
-      {:error, reason} -> refused(conn, reason)
+      {:ok, created} ->
+        conn |> put_status(:created) |> json(%{template: template(created, Secrets.none_kept())})
+
+      {:error, reason} ->
+        refused(conn, reason)
     end
   end
 
@@ -54,7 +62,7 @@ defmodule EhosWeb.EnvironmentTemplateController do
     with :ok <- Templates.may_manage(scope, "environment_template.update", %{"name" => name}),
          {:ok, found} <- template_named(name),
          {:ok, updated} <- Templates.update(scope, found, attrs) do
-      json(conn, %{template: template(updated)})
+      json(conn, %{template: template(conn, updated)})
     else
       {:error, reason} -> refused(conn, reason)
     end
@@ -119,7 +127,10 @@ defmodule EhosWeb.EnvironmentTemplateController do
 
   defp resource(_params), do: {:error, :resource_required}
 
-  defp template(%Template{} = found) do
+  defp template(conn, %Template{} = found),
+    do: template(found, Secrets.on_template(conn.assigns.current_scope, found))
+
+  defp template(%Template{} = found, kept) do
     %{
       name: found.name,
       seed_profile: found.seed_profile,
@@ -127,7 +138,13 @@ defmodule EhosWeb.EnvironmentTemplateController do
       # D-98: its own, or null for the chart's.
       quota: found.quota,
       limits: found.limits,
-      bindings: Enum.map(found.bindings, &listed_binding/1)
+      bindings: Enum.map(found.bindings, &listed_binding/1),
+      # #988: the applications keeping secret defaults on it, named as far as the caller may list
+      # their secrets (D-103), the others counted; it cannot be removed while any are.
+      secret_defaults: %{
+        applications: Enum.map(kept.listed, &%{name: &1.application.name, secrets: &1.secrets}),
+        others: kept.others
+      }
     }
   end
 

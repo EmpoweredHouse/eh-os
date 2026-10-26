@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: ["#962", D-55, D-116, D-125, D-135, D-136, "deploy/charts/ehos/templates/governance-egress.yaml", "deploy/charts/ehos/templates/ingress-controller.yaml", "Ehos.Operator.Workload.network_policy/2", "Kubernetes NetworkPolicy semantics (networking.k8s.io/v1)"]
 ---
 
-# D-143 · The governance plane reaches the data instances and the environments' workloads for a session's tunnel, and each workload admits it only to the ports it serves
+# D-144 · The governance plane reaches the data instances and the environments' workloads for a session's tunnel, and each workload admits it only to the ports it serves
 
 Amends [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)
 (the network its tunnel needs) and

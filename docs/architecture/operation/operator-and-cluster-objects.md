@@ -112,7 +112,7 @@ environment a pod belongs to.
   instances on PostgreSQL's port, which admit it in a rule of the chart's, and each workload's served
   ports, which the workload admits it to in a rule the operator writes beside the ingress
   controller's. That rule admits connections in, and in an environment admission holds the
-  operator's rules only for a pod's way out, above, not those ([D-143](../../adr/0143-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md), not built yet; [`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml))
+  operator's rules only for a pod's way out, above, not those ([D-144](../../adr/0144-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md), not built yet; [`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml))
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md);
   [the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
   Of the cluster's pods, it admits EHOS's ingress controller alone, and only to the console's two

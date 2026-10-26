@@ -12,9 +12,11 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
   import Ehos.ResourcesFixtures
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Environments.Templates
   alias Ehos.Repo
+  alias Ehos.Secrets.Secret
 
   @moduletag evidence: "D-98"
 
@@ -59,7 +61,8 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
              "default" => true,
              "quota" => nil,
              "limits" => nil,
-             "bindings" => []
+             "bindings" => [],
+             "secret_defaults" => %{"applications" => [], "others" => 0}
            }
 
     assert %{"binding" => %{"kind" => "postgres", "resource" => "trials"}} =
@@ -95,6 +98,61 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
              |> json_response(200)
 
     assert Templates.list_templates() == []
+  end
+
+  # #988: why a removal is refused as in_use, which the console's template page shows too.
+  test "names the applications keeping secret defaults on a template to whoever may list their secrets, and counts the others",
+       c do
+    {:ok, template} = Templates.create(Scope.for_person(c.operator), %{"name" => "standard"})
+    {:ok, _other} = Templates.create(Scope.for_person(c.operator), %{"name" => "other"})
+    alpha = Repo.insert!(%Application{name: "alpha988"})
+    beta = Repo.insert!(%Application{name: "beta988"})
+
+    for {app, name} <- [{alpha, "smtp_password"}, {alpha, "api_key"}, {beta, "api_key"}] do
+      Repo.insert!(%Secret{
+        application_id: app.id,
+        template_id: template.id,
+        name: name,
+        path: "templates/standard/#{app.name}/#{name}",
+        current_version: 1
+      })
+    end
+
+    # The platform operator deploys everywhere, so lists every application's.
+    assert %{"templates" => [%{"name" => "other"} = other, %{"name" => "standard"} = standard]} =
+             c.conn
+             |> as(c.operator)
+             |> get(~p"/api/v1/environment-templates")
+             |> json_response(200)
+
+    assert other["secret_defaults"] == %{"applications" => [], "others" => 0}
+
+    assert standard["secret_defaults"] == %{
+             "applications" => [
+               %{"name" => "alpha988", "secrets" => 2},
+               %{"name" => "beta988", "secrets" => 1}
+             ],
+             "others" => 0
+           }
+
+    # An administrator of one application is named that one, and counts the other.
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.application_administrator", {:application, alpha.id})
+
+    assert %{"template" => %{"secret_defaults" => kept}} =
+             c.conn
+             |> as(administrator)
+             |> get(~p"/api/v1/environment-templates/standard")
+             |> json_response(200)
+
+    assert kept == %{"applications" => [%{"name" => "alpha988", "secrets" => 2}], "others" => 1}
+
+    # Someone who may list neither is told only how many.
+    assert %{"template" => %{"secret_defaults" => %{"applications" => [], "others" => 2}}} =
+             c.conn
+             |> as(platform_viewer_fixture())
+             |> get(~p"/api/v1/environment-templates/standard")
+             |> json_response(200)
   end
 
   test "refuses a resource serving production, as the page does", c do

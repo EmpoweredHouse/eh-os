@@ -7,17 +7,19 @@ defmodule EhosWeb.Plugs.Parsers do
 
   The credential is verified here, before the body is read, so a caller without one does not make
   a node read the larger body; `EhosWeb.Plugs.APIAuth` verifies it again, and decides, in the
-  router. The larger limit is asked of `Ehos.Mail` at each such request, so an installation's
-  setting holds whenever the endpoint was built.
+  router. With a credential that does not verify, or none, a body past the default limit is
+  answered as `APIAuth` answers that credential, 401 with its challenge, rather than 413 (#980): a
+  workload whose credential EHOS no longer accepts, as after its keys rotate, learns to take a new
+  one, rather than that a message the larger limit takes is too large. The larger limit is asked of `Ehos.Mail` at each such request,
+  so an installation's setting holds whenever the endpoint was built.
   """
 
   @behaviour Plug
 
-  import Plug.Conn, only: [get_req_header: 2]
-
   alias Ehos.Credentials
   alias Ehos.Workloads
   alias Ehos.Workloads.Workload
+  alias EhosWeb.Plugs.{APIAuth, OAuthRefusals}
 
   @mail ["api", "v1", "mail"]
 
@@ -26,29 +28,53 @@ defmodule EhosWeb.Plugs.Parsers do
 
   @impl true
   def call(%Plug.Conn{method: "POST", path_info: @mail} = conn, %{opts: opts, default: default}) do
-    if workload?(conn) do
-      mail =
-        opts
-        |> Keyword.put(:parsers, [:json])
-        |> Keyword.put(:length, Ehos.Mail.max_body_bytes())
-        |> Plug.Parsers.init()
+    case caller(conn) do
+      :workload ->
+        mail =
+          opts
+          |> Keyword.put(:parsers, [:json])
+          |> Keyword.put(:length, Ehos.Mail.max_body_bytes())
+          |> Plug.Parsers.init()
 
-      Plug.Parsers.call(conn, mail)
-    else
-      Plug.Parsers.call(conn, default)
+        Plug.Parsers.call(conn, mail)
+
+      :other ->
+        Plug.Parsers.call(conn, default)
+
+      # #980: parsed as any other, and refused by `APIAuth` in the router; but past the default
+      # limit, 401 as `APIAuth` answers it rather than 413, since the message may well be one the
+      # route takes from a workload whose credential EHOS no longer accepts.
+      {:refused, reason} ->
+        try do
+          Plug.Parsers.call(conn, default)
+        rescue
+          # The parser read part of the body, which this connection does not know of: over HTTP/1
+          # it is closed, as OAuthRefusals closes its own, so nothing left of it is read as the
+          # next request.
+          Plug.Parsers.RequestTooLargeError ->
+            conn |> OAuthRefusals.close() |> APIAuth.unauthorized(reason)
+        end
     end
   end
 
   def call(conn, %{default: default}), do: Plug.Parsers.call(conn, default)
 
-  defp workload?(conn) do
-    with ["Bearer " <> token] <- get_req_header(conn, "authorization"),
-         {:ok, %{"sub" => id} = claims} when not is_map_key(claims, "act") <-
-           Credentials.verify(token, "ehos"),
-         %Workload{} <- Workloads.fetch(id) do
-      true
+  # A workload's credential, another that verifies (a person's, refused in the router), or why
+  # there is none that does.
+  defp caller(conn) do
+    with {:ok, token} <- APIAuth.bearer(conn),
+         {:ok, claims} <- Credentials.verify(token, "ehos") do
+      kind(claims)
     else
-      _none -> false
+      {:error, reason} -> {:refused, reason}
     end
   end
+
+  # A workload's own credential names it as `sub`; one it exchanged for a person names it in `act`.
+  defp kind(%{"act" => _}), do: :other
+
+  defp kind(%{"sub" => id}),
+    do: if(match?(%Workload{}, Workloads.fetch(id)), do: :workload, else: :other)
+
+  defp kind(_claims), do: :other
 end

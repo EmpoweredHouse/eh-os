@@ -13,7 +13,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ on `main` on 17 October 2026 (`af365177`) | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/11) |
 | 1 · The record: who is given what, by whom, and how it ends | ☑ merged on 17 October 2026; [D-116](../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) accepted by the user | [#609](https://github.com/EmpoweredHouse/eh-os/issues/609); PR #611, PR #617 (the acceptance) |
-| 1b · The tunnel's network against D-125 | ☑ merged on 25 October 2026; [D-143](../adr/0143-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md) accepted by the user | [#962](https://github.com/EmpoweredHouse/eh-os/issues/962); PR #964 |
+| 1b · The tunnel's network against D-125 | ☑ merged on 25 October 2026; [D-144](../adr/0144-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md) accepted by the user | [#962](https://github.com/EmpoweredHouse/eh-os/issues/962); PR #964 |
 | 2 · A managing role on every instance | ☐ | |
 | 3 · OpenBao issues a person's database credential | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
@@ -27,7 +27,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 read that day against what changed after D-116 (D-117 to D-139, and the code since): the shape
 holds, and one thing collided. D-125, accepted after D-116, lets the governance plane connect only to
 what its rule names, which leaves out the data instances and the applications' pods the tunnel
-reaches. Step 1b (#962) settled it in D-143, accepted by the user on 23 October 2026, who chose
+reaches. Step 1b (#962) settled it in D-144, accepted by the user on 23 October 2026, who chose
 the variant that has the governance plane reach the workloads on any port and each workload
 admit it only to the ports it serves. What the reading found for the other steps is written into them below. No step has code yet.
 
@@ -53,7 +53,7 @@ Nobody but a workload reaches an application's database today, and that is by de
   ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
 - **Who can reach the instance**: each instance's network rules admit the environment namespaces on
   5432 and CloudNativePG's operator; `pg_hba` admits application roles to the `apps` database only,
-  over TLS. The governance plane cannot reach it today; D-143 has it reach every instance on 5432
+  over TLS. The governance plane cannot reach it today; D-144 has it reach every instance on 5432
   for a session's tunnel, from step 5.
 - **So a person's only way in** is a kubeconfig: read the Secret, `kubectl port-forward`.
   [D-87](../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
@@ -132,11 +132,11 @@ milestone. Ends with it on `main`.
 
 ### 1b · The tunnel's network against D-125
 
-- D-143, amending D-116 and D-125: the governance plane's rule also reaches the data instances on
+- D-144, amending D-116 and D-125: the governance plane's rule also reaches the data instances on
   5432 and the environments' workload pods on any port; the instances admit it on 5432; each
   workload admits it only to the ports of its `serves`, beside the ingress controller's rule.
 - The architecture's pages say where the governance plane will connect once step 5 builds it.
-- Depends on step 1. Ends with D-143 accepted by the user and merged.
+- Depends on step 1. Ends with D-144 accepted by the user and merged.
 
 ### 2 · A managing role on every instance
 
@@ -206,7 +206,7 @@ milestone. Ends with it on `main`.
 - Checked again every fifteen seconds against the session's row and the person's role bindings,
   which also closes on one replica a session ended through another; closed at expiry; each close
   ends the session with its reason.
-- The network rules, as D-143 has them: the governance plane's rule reaches the data instances on
+- The network rules, as D-144 has them: the governance plane's rule reaches the data instances on
   5432 and the environments' workload pods on any port (the chart); the instances admit it on 5432
   (the chart, one rule for every instance); each workload admits it only to the ports of its `serves` (the
   operator, beside the ingress controller's rule).

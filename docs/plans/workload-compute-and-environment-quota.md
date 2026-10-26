@@ -1,0 +1,186 @@
+# A workload's compute and an environment's quota
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests. The reasons, decisions
+and evidence go on the step's issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything
+this plan opens goes under the
+[Workload compute and environment quota milestone](https://github.com/EmpoweredHouse/eh-os/milestone/20).
+The plan runs beside the stages, as the user decided on 25 October 2026. It builds
+[D-143](../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md),
+accepted that day in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995), and closes
+[#983](https://github.com/EmpoweredHouse/eh-os/issues/983).
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 0 · The decision | ☑ | D-143 in [#995](https://github.com/EmpoweredHouse/eh-os/pull/995) |
+| 1 · `ehos.yaml/v7` asks for compute, and the pod carries it | ☐ | [#1004](https://github.com/EmpoweredHouse/eh-os/issues/1004) |
+| 2 · A deployment that does not fit is refused | ☐ | |
+| 3 · An environment's own quota | ☐ | |
+| 4 · `ehosctl`, the client and the template | ☐ | |
+| 5 · EHOS's own pods first | ☐ | |
+| 6 · On a server: a workload that needs 1 GiB | ☐ | |
+
+**Current:** nothing started.
+
+**Next:** step 1, [#1004](https://github.com/EmpoweredHouse/eh-os/issues/1004), opened and not started. Steps 3 and 5 depend on neither
+step 1 nor step 2, and may run beside them, each in a session of its own.
+
+## Context
+
+Today every container in an environment takes the `LimitRange`'s defaults, and production's quota
+is the chart's `environments.quota`, the same for every production environment and changed only by
+`helm upgrade` (#983). D-143 decides three changes:
+
+- what a workload asks for, said in `ehos.yaml`;
+- a check at deploy against the environment's quota;
+- an environment's own quota, set through EHOS within a chart ceiling.
+
+What is there to build on:
+
+- How `ehos.yaml` grows (D-51): a frozen schema per version, a parser and a conversion from the one
+  before. `needs.mail` (D-140, `Ehos.Applications.EhosYaml.V6`) was the latest key added end to end.
+- The ephemeral quota of D-98:
+  - `Ehos.Cluster.Quota`, which checks a quota and limits against a ceiling;
+  - `Ehos.Environments.Ephemeral`, the chart's ephemeral settings as the governance plane reads
+    them;
+  - the `quota` and `limits` columns of `environments`, which only ephemeral rows fill today;
+  - `Ehos.Operator.Environment.resources/2`, which refuses a quota in a production spec;
+  - the template's form in the console, the API and `ehosctl`.
+- `Ehos.Operator.Workload`, which writes the serving container, the migration and the seed with no
+  `resources`, and rolls out with `maxUnavailable: 0, maxSurge: 1`.
+- D-90's listing of the quotas and what is used, which the installation page shows.
+
+## Steps
+
+### 1 · `ehos.yaml/v7` asks for compute, and the pod carries it
+
+eh-os, and eh-os-contract for the schema `eh_os_contract_auth` carries (D-111). Depends on nothing.
+
+- `priv/schemas/ehos.yaml/v7.json` with `needs.compute`: `cpu`, a quantity of CPU, and `memory`, a
+  quantity of bytes, each optional, each at most 20 characters, nothing else.
+- `EhosYaml.V7` with `from_v6`, and the next `ehos.manifest` version.
+- The cluster spec and the `EhosDeployment` CRD carry `compute`. The operator writes it into the
+  serving container, the migration and the seed:
+  - `cpu` as a request, with no CPU limit;
+  - `memory` as both the request and the limit.
+
+  Without it, the operator writes no `resources`, as today. The operator parses the values
+  (`Ehos.Cluster.Quantity`) and refuses a spec whose values are not quantities.
+- The deployment's review shows what is asked. `docs/ehos-yaml.md` regenerated, and a line in
+  `CHANGELOG.md`.
+- Done when:
+  - a `v7` document is read, and a `v6` one converts to no compute;
+  - a value that is not a quantity is refused with its reason;
+  - the pod spec carries the values with `compute` and no `resources` without it.
+
+### 2 · A deployment that does not fit is refused
+
+eh-os. Depends on step 1 for the values it counts. It can count the defaults without step 1, but
+only step 1 gives it something to refuse.
+
+- The governance plane is given `environments.quota` and `environments.limits`, as it is given the
+  ephemeral ones (`Ehos.Environments.Ephemeral`).
+- Each deployment's row keeps its own `needs.compute` when it is recorded. The defaults are resolved
+  against the environment's limits when the check runs, so it sums rows and decodes no manifest.
+- A pure function computes what an environment holds, as D-143's "The check at deploy" says:
+  - one copy of each application's workload in force, the new version in place of the old;
+  - one extra copy, the larger of the largest of them and the copy being replaced;
+  - or the grants Job (50m, 128 MiB, a 256 MiB limit), when it is larger;
+  - every key the quota bounds, `ephemeral-storage` included;
+  - a missing key counted at the `LimitRange`'s default.
+
+  It is held to the environment's quota (its own, its template's, or the chart's) and to the
+  `LimitRange`'s `max`.
+- The check and the write run in one transaction under the advisory lock on the environment's id
+  that deployments already take (`held/2` in `Ehos.Deployments`). `environment_quota.set` takes it too.
+- A deployment and a promotion (D-105) that do not fit are refused before any `EhosDeployment` is
+  written, and recorded (FM-21). The reason names the resource, what is needed, what is left and
+  whose quota it is. The review shows whether it fits. A rotation (`deployment.rotate`) is never
+  refused for room.
+- `docs/architecture/operation/deployment-lifecycle.md` updated with the `ehos-dev:architecture`
+  skill. A line in `CHANGELOG.md`.
+- Done when the cases in D-143's Confirmation, "The check at deploy", pass. A deployment that fits
+  must still be written.
+
+### 3 · An environment's own quota
+
+eh-os, and ehos-tools for `ehosctl`. Depends on nothing. Step 2's narrowing check uses its
+function once both are in.
+
+- A new chart value `environments.ceiling`, empty by default, meaning `environments.quota`. The
+  chart's schema and the governance plane's settings read it as `environments.ephemeral.ceiling` is
+  read.
+- `Ehos.Environments` sets, changes and clears an environment's `quota` and `limits` with
+  `ehos.environment.manage`:
+  - for an environment that is not ephemeral, merged over the chart's and held to
+    `environments.ceiling` with `Ehos.Cluster.Quota`;
+  - recorded with what it was and what it became;
+  - written into the `EhosEnvironment` spec.
+- A narrowing below what the deployed workloads need is taken. The decision names the workloads
+  that no longer fit their next rollout, and the console, the API and `ehosctl` show them. Naming
+  them uses step 2's function, so it comes with step 2, or right after it if step 3 lands first.
+- The operator accepts a quota in a production spec. With a ceiling lowered under a spec,
+  production's or the ephemeral one, it applies the ceiling's values and reports the quota clamped,
+  rather than `QuotaRefused` (D-143 amends D-98). The `environments.ephemeral.ceiling` comment in
+  `values.yaml` changes with it.
+- The console's environment page gets a quota form, as a template's. EHOS's API gets
+  `PATCH /api/v1/environments/:name` with `quota` and `limits`, its row in `docs/ehosctl.md` and
+  `docs/environments-api.md`, and an issue in ehos-tools for `ehosctl`.
+- `docs/architecture/operation/environments.md` updated. A line in `CHANGELOG.md`.
+- Done when:
+  - it is set, changed and cleared through the console and the API, each recorded as
+    `environment_quota.set`;
+  - it is refused without `ehos.environment.manage`, above the ceiling, and for an ephemeral
+    environment;
+  - the operator applies a spec within the ceiling, and clamps one above it, its limits held to the
+    clamped quota.
+- `docs/architecture/cross-cutting/governance-plane-trust.md` says the governance plane can set any
+  environment's quota within the ceiling, down to nothing (D-143).
+
+### 4 · `ehosctl`, the client and the template
+
+ehos-tools and eh-os-contract. Depends on steps 1 and 3.
+
+- `ehosctl env quota show | set | clear`, from step 3's issue.
+- `ehosctl verify` and the generated project's `ehos.yaml` move to `v7`. The template names no
+  compute, and its comment says how to add it.
+- `eh_os_contract_auth` carries the v7 schema and the manifest version step 1 made.
+- Done when a generated project passes CI with a `v7` file, and `ehosctl env quota set` is recorded
+  as the console's change is (P-4).
+
+### 5 · EHOS's own pods first
+
+eh-os, the chart. Depends on nothing.
+
+- Three `PriorityClass`es:
+  - EHOS's own pods, its databases, OpenBao and the ingress controller, above every workload;
+  - production workloads in the middle;
+  - ephemeral workloads below them.
+
+  The operator names the workloads' class by the environment's type.
+- A chart test holds every pod of the chart to the highest class.
+- Done when, on a cluster whose memory runs short, a trial's pod waits and EHOS's and production's
+  are scheduled.
+
+### 6 · On a server: a workload that needs 1 GiB
+
+eh-os, on the local cluster and in CI's Cluster job, then on a trial installation.
+
+- A cluster test:
+  - a workload asks for 1 GiB of memory;
+  - its deployment to production is refused under the chart's quota, with the reason;
+  - production's quota is raised through EHOS within the ceiling;
+  - the deployment is written again, and the pod carries the request and the limit.
+- The same by hand on a trial installation through `ehosctl`, with what was seen on #983.
+- Done when the test passes in the Cluster job and on the server. D-143's concepts in
+  `docs/architecture/maturity.yml` then name the pull requests.
+
+## Not in this plan
+
+- Replicas, a memory limit above the request, and a size for the migration of its own: each a key
+  added later (D-143, "Revisit").
+- A bound on the sum of all environments' quotas: [#624](https://github.com/EmpoweredHouse/eh-os/issues/624).
+- `ephemeral-storage` in `needs.compute`: the `LimitRange`'s defaults stay (#586).

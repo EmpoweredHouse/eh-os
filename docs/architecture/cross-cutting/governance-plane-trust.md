@@ -46,7 +46,7 @@ This page states both halves, and what would contain it, which is only an idea.
   ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
   [#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); of other namespaces' pods, only every
   data instance's PostgreSQL port and every workload's served ports, at all times, which tunnels for
-  a person's data sessions need ([D-143](../../adr/0143-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md),
+  a person's data sessions need ([D-144](../../adr/0144-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md),
   not built yet: [#962](https://github.com/EmpoweredHouse/eh-os/issues/962)), nor the node or the
   cloud's metadata service. What it leaves open: the mail relay's port, to every public
   address unless the relay's are given; the cluster's DNS; and whatever the installation adds in
@@ -140,7 +140,7 @@ application, without anything in EHOS saying so
   not only during a session, the workloads' own rules admitting it there and nowhere else. Those
   rules are the operator's, and in an environment admission holds none of its rules for connections
   in ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)), so a compromised operator could widen them, gaining nothing it
-  lacked, as it already reaches every application's data ([D-143](../../adr/0143-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md)); none of it runs yet ([reaching an application's data](../operation/data-sessions.md)).
+  lacked, as it already reaches every application's data ([D-144](../../adr/0144-the-governance-plane-reaches-the-data-instances-and-the-environments-workloads-for-a-session-s-tunnel-and-each-workload-admits-it-only-to-the-ports-it-serves.md)); none of it runs yet ([reaching an application's data](../operation/data-sessions.md)).
 - **The machine.** Nothing it can write takes control of the server underneath, though it can
   exhaust it.
 

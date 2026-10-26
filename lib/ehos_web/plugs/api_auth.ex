@@ -197,7 +197,16 @@ defmodule EhosWeb.Plugs.APIAuth do
   end
 
   # RFC 6750: the scheme is case-insensitive, and there is exactly one credential.
-  defp bearer(conn) do
+  @doc false
+  # #980: the 401 this plug answers a credential it does not take, for `EhosWeb.Plugs.Parsers` to
+  # answer before it reads a body, as this plug would after.
+  @spec unauthorized(Plug.Conn.t(), atom()) :: Plug.Conn.t()
+  def unauthorized(conn, reason), do: refuse(conn, reason)
+
+  @doc false
+  # The bearer token of the request, as this plug reads it.
+  @spec bearer(Plug.Conn.t()) :: {:ok, String.t()} | {:error, :missing}
+  def bearer(conn) do
     with [header] <- get_req_header(conn, "authorization"),
          [scheme, token] when token != "" <- String.split(header, " ", parts: 2),
          "bearer" <- String.downcase(scheme) do
