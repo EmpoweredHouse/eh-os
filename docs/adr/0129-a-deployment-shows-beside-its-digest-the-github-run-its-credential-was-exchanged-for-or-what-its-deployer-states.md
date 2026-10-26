@@ -7,6 +7,10 @@ consulted: []
 
 # D-129 · A deployment shows, beside its digest, the GitHub run its credential was exchanged for, or what its deployer states
 
+*Amended by [D-146](0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md) (26 October 2026):* a deployment made from a build takes its name from the
+build, which CI registers with the commit GitHub's token names; D-129's sources name a deployment
+made from files.
+
 ## Context and problem statement
 
 The console names every version of an application's code by its image digest,
