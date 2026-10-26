@@ -1194,8 +1194,10 @@ defmodule EhosWeb.PromotionsLive do
   defp compare_missing(["same_repository"]),
     do: "Not compared: production and the candidate come from different repositories."
 
-  defp compare_missing(["in_force_unknown"]),
-    do: "Not compared: EHOS does not know which deployment production ran when it was asked for."
+  defp compare_missing(["in_force_unknown" | candidate]) do
+    "Not compared: EHOS does not know which deployment production ran when it was asked for." <>
+      if(candidate == [], do: "", else: " The candidate names no commit GitHub's token gave.")
+  end
 
   defp compare_missing(missing) do
     parts =

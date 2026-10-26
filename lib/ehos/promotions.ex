@@ -1021,6 +1021,11 @@ defmodule Ehos.Promotions do
   - `promotion`, with its application, environments and candidate;
   - `in_force`, the digest of the version in force in production now, and `changed`, whether it
     is no longer the one at the request, which refuses the approval;
+  - `compare`, GitHub's comparison of the deployment active in production when it was asked for
+    with the candidate, `%{url: url, missing: []}`, or `%{url: nil, missing: reasons}`: `in_force`
+    or `candidate` for one that names no commit GitHub's token gave, `same_repository`, or
+    `in_force_unknown` when EHOS does not know that deployment; nil when nothing was in force
+    (D-146);
   - `authority`, `"unchanged"` or `"changed"` against it, or, once the promotion is decided,
     against the version in force when it was asked for (`in_force_digest`), with `diff` and
     `described` as an activation's review shows them, and `register`, whether approving also needs
@@ -1249,7 +1254,13 @@ defmodule Ehos.Promotions do
         nil
 
       :unknown ->
-        %{url: nil, missing: ["in_force_unknown"]}
+        # Whether the candidate names a commit is told as well: it lacks one whatever ran.
+        {:error, missing} = Source.compare(nil, promotion.candidate.source)
+
+        %{
+          url: nil,
+          missing: ["in_force_unknown" | if(:to in missing, do: ["candidate"], else: [])]
+        }
 
       in_force ->
         case Source.compare(in_force.source, promotion.candidate.source) do
@@ -1269,8 +1280,22 @@ defmodule Ehos.Promotions do
        ),
        do: kept
 
-  defp in_force_deployment(%Promotion{in_force_digest: nil} = promotion, requested?, _changed?) do
-    running = requested? && running(promotion.application, promotion.environment)
+  # A kept one read without its preload would fall to what runs now: refused rather than told.
+  defp in_force_deployment(
+         %Promotion{
+           in_force_deployment: %Ecto.Association.NotLoaded{},
+           in_force_deployment_id: id
+         },
+         _requested?,
+         _changed?
+       )
+       when is_binary(id),
+       do: raise(ArgumentError, "a promotion is reviewed with its in-force deployment preloaded")
+
+  defp in_force_deployment(%Promotion{in_force_digest: nil} = promotion, requested?, changed?) do
+    running =
+      requested? and not changed? and running(promotion.application, promotion.environment)
+
     running || :none
   end
 

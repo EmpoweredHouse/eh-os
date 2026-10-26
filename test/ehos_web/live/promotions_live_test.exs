@@ -1405,6 +1405,25 @@ defmodule EhosWeb.PromotionsLiveTest do
              )
     end
 
+    test "says when EHOS does not know what production ran", c do
+      Repo.update_all(from(p in Promotion, where: p.id == ^c.promotion.id),
+        set: [in_force_deployment_id: nil]
+      )
+
+      Repo.update_all(
+        from(d in Deployment,
+          where: d.environment_id == ^c.production.id and d.state == :active
+        ),
+        set: [state: :failed]
+      )
+
+      assert has_element?(
+               reviewed(c, c.promotion),
+               "#review-compare-missing[data-missing=in_force_unknown]",
+               "EHOS does not know which deployment production ran"
+             )
+    end
+
     test "is shown to no one who does not act in production", c do
       tester = person_fixture()
 

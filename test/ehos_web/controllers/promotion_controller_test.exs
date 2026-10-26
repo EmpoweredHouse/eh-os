@@ -272,8 +272,9 @@ defmodule EhosWeb.PromotionControllerTest do
     %{"promotion" => %{"id" => id}} = json_response(request(build_conn(), c), 201)
     review = build_conn() |> as(c.owner) |> get(~p"/api/v1/promotions/#{id}")
 
-    # A version is in force in production with no deployment running it.
-    assert %{"compare" => %{"url" => nil, "missing" => ["in_force_unknown"]}} =
+    # A version is in force in production with no deployment running it, and the candidate was
+    # deployed by a person who stated nothing.
+    assert %{"compare" => %{"url" => nil, "missing" => ["in_force_unknown", "candidate"]}} =
              json_response(review, 200)
   end
 

@@ -1174,6 +1174,20 @@ defmodule Ehos.PromotionsTest do
       assert Repo.reload!(promotion).in_force_deployment_id == nil
       assert {:ok, %{there?: true, compare: nil}} = Promotions.review(c.owner, promotion.id)
     end
+
+    test "is none once production changed, though a deployment runs there now", c do
+      promotion = requested!(c)
+      {:ok, v2, _} = Applications.submit_manifest(c.admin, File.read!(@v2))
+      {:ok, _} = Applications.activate(c.admin, v2, c.production)
+      other = candidate(c, ephemeral(c, "prod-#{System.unique_integer([:positive])}"), @later)
+
+      # As if it ran in production: what runs there is not what the request was made against.
+      Repo.update_all(from(d in Deployment, where: d.id == ^other.id),
+        set: [environment_id: c.production.id]
+      )
+
+      assert {:ok, %{changed: true, compare: nil}} = Promotions.review(c.owner, promotion.id)
+    end
   end
 
   defp first_version(c) do
