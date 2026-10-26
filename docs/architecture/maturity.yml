@@ -266,7 +266,7 @@ concepts:
     title: Promotion to production
     badge: built
     interim: true
-    records: [D-105, D-108, D-119, D-128, D-129, D-132]
+    records: [D-105, D-108, D-119, D-128, D-129, D-132, D-146]
     stages: [8]
     pulls: [517, 520, 527, 873]
     gaps: [G-16, G-17]
@@ -282,7 +282,7 @@ concepts:
     title: A deployment and its lifecycle
     badge: built
     interim: true
-    records: [D-52, D-55, D-65, D-67, D-100, D-105]
+    records: [D-52, D-55, D-65, D-67, D-100, D-105, D-146]
     stages: [5]
     pulls: [484, 527]
     gaps: [G-5]

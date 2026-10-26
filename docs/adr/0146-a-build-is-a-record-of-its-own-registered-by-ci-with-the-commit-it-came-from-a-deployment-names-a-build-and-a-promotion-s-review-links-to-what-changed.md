@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-26
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -286,7 +286,8 @@ Tests to write when it is built; none exists yet:
 No issue yet: proposed from a conversation with the installation administrator on 26 October 2026,
 about taxvision's candidates. A plan to build it opens the issues, one per repository's part.
 
-This record amends D-129 once accepted: a deployment's name comes from its build when it has one, and
+Accepted by Emil on 26 October 2026, after
+[#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) proposed it. It amends D-129: a deployment's name comes from its build when it has one, and
 from D-129's sources otherwise. It changes what the architecture names (a build, between a pipeline
 and a deployment, in [Operation](../architecture/operation.md)); the pull request that builds it
 updates `docs/architecture/` with it.
