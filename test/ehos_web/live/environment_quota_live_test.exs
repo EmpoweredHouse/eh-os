@@ -1,0 +1,120 @@
+defmodule EhosWeb.EnvironmentQuotaLiveTest do
+  # D-143 (#1013): the environment page sets, changes and clears an environment's own quota and
+  # limits, as the API does, through the same decision.
+  use EhosWeb.ConnCase, async: true, group: :office_application
+
+  import Ecto.Query
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Mox
+
+  alias Ehos.Audit.Event
+  alias Ehos.Environments.ClusterMock
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-143"
+
+  setup :verify_on_exit!
+
+  @ready %{ready: true, reason: "Realised", message: "In place.", deleting: false}
+
+  setup %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, @ready} end)
+    stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+    %{
+      conn: log_in_person(conn, administrator),
+      production: environment_fixture(%{type: "production"})
+    }
+  end
+
+  defp allowed,
+    do:
+      Repo.aggregate(
+        from(e in Event, where: e.action == "environment_quota.set" and e.outcome == :allowed),
+        :count
+      )
+
+  test "sets, changes and clears the quota and limits, beside the installation's and the ceiling",
+       %{conn: conn, production: production} do
+    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+
+    assert has_element?(view, "#environment-quota-table-row-requests-memory", "4Gi")
+    assert has_element?(view, "#environment-quota-table-requests-memory")
+
+    view
+    |> form("#environment-quota-form", %{
+      "resources" => %{
+        "quota" => %{"requests.memory" => "2Gi", "pods" => ""},
+        "limits" => %{"memory" => %{"default" => "1Gi"}}
+      }
+    })
+    |> render_submit()
+
+    assert render(view) =~ "quota and limits are saved"
+    production = Repo.reload!(production)
+    assert production.quota == %{"requests.memory" => "2Gi"}
+    assert [%{"type" => "Container", "default" => %{"memory" => "1Gi"}}] = production.limits
+
+    view
+    |> form("#environment-quota-form", %{
+      "resources" => %{
+        "quota" => %{"requests.memory" => ""},
+        "limits" => %{"memory" => %{"default" => ""}}
+      }
+    })
+    |> render_submit()
+
+    production = Repo.reload!(production)
+    assert production.quota == nil and production.limits == nil
+    assert allowed() == 2
+  end
+
+  test "says why a quota above the ceiling is refused", %{conn: conn, production: production} do
+    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+
+    html =
+      view
+      |> form("#environment-quota-form", %{
+        "resources" => %{"quota" => %{"requests.memory" => "64Gi"}}
+      })
+      |> render_submit()
+
+    assert html =~ "Its quota: requests.memory is more than the ceiling&#39;s 4Gi."
+    assert Repo.reload!(production).quota == nil
+  end
+
+  test "shows what the operator held to the ceiling", %{conn: conn, production: production} do
+    stub(ClusterMock, :environment_status, fn _name ->
+      {:ok, Map.put(@ready, :clamped, "pods 30 is held to the ceiling's 20")}
+    end)
+
+    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+    render_async(view)
+
+    assert has_element?(view, "#environment-quota-clamped", "pods 30 is held to the ceiling's 20")
+  end
+
+  test "is not offered for an ephemeral environment", %{conn: conn} do
+    ephemeral = environment_fixture()
+    {:ok, view, _html} = live(conn, ~p"/environments/#{ephemeral.name}")
+    refute has_element?(view, "#environment-quota")
+  end
+
+  test "shows the quota, without a form, to someone who may not change it", %{
+    conn: conn,
+    production: production
+  } do
+    reader = person_fixture()
+    bind_role(reader, "ehos.application_administrator")
+    conn = log_in_person(conn, reader)
+
+    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+
+    assert has_element?(view, "#environment-quota-table-requests-memory-text")
+    refute has_element?(view, "#environment-quota-button")
+  end
+end

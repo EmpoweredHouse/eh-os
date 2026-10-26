@@ -205,6 +205,8 @@ defmodule EhosWeb.Router do
       get "/applications/:name/deployments/:id/graph/:kind/:ref", DeploymentGraphController, :show
 
       get "/environments", EnvironmentController, :index
+      # D-143 (#1013): an environment's own quota and limits.
+      patch "/environments/:name", EnvironmentController, :update
       post "/environments/:name/bindings", EnvironmentController, :bind
       delete "/environments/:name/bindings/:id", EnvironmentController, :unbind
       # Stage 8, step 1 (#468, D-98): the templates ephemeral environments are made from.
