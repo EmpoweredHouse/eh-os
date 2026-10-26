@@ -129,13 +129,13 @@ defmodule Ehos.MixProject do
        app: false,
        compile: false,
        depth: 1},
-      # D-72: the EmpoweredHouse design system's tokens, its Tailwind and daisyUI layer and its
-      # fonts. Not on Hex: from ehos-tools, which is private, pinned to the commit tagged
-      # `ehos_design-v0.2.0`, which carries the listbox's components (D-86).
-      {:ehos_design, "~> 0.2.0",
+      # D-72: the EmpoweredHouse design system's tokens, its Tailwind and daisyUI layer, its fonts
+      # and its mail layout. Not on Hex: from ehos-tools, which is private, pinned to the commit
+      # tagged `ehos_design-v0.4.0`, which carries EhosDesign.Mail (D-122).
+      {:ehos_design, "~> 0.4.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
-       ref: "ca48a79808e1a05a07bd4c0794cd535eb6cf9eb6"},
+       ref: "9a94f7c27346c593eba1d0286cd9f36342100f36"},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
       # same one an application's dashboard draws with. Not on Hex: from eh-os-contract, which is
       # private, pinned to the commit of EmpoweredHouse/eh-os-contract#412, after the one tagged
@@ -150,10 +150,6 @@ defmodule Ehos.MixProject do
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
-      # D-122: the HTML of EHOS's mail is written in HEEx, and premailex moves its stylesheet into
-      # inline styles, reading the HTML with Floki, which is plain Elixir.
-      {:premailex, "~> 1.0"},
-      {:floki, "~> 0.38"},
       {:req, "~> 0.5"},
       # D-80: the people API is rate-limited per principal, in memory on each node.
       {:hammer, "~> 7.5"},
