@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-10-26
+
 ### Added
 
 - A promotion's review links to GitHub's comparison of what production ran when it was asked for
