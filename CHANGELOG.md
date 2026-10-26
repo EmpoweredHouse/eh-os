@@ -74,6 +74,14 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** `POST /api/v1/mail` sends an application's `html` as given. EHOS no longer
+  cleans it: `<style>`, comments, classes and every inline style reach the mail program, so a
+  designed layout keeps its colours, fonts and width. An application that relied on EHOS removing
+  scripts, forms or frames removes them itself, or asks EHOS to refuse them with
+  `"verify_html": true`: the call is then refused, `invalid`, for a script, a form, a frame, an
+  object, an event attribute, a refreshing `<meta>` or an address whose scheme is not `http`,
+  `https`, `mailto`, `tel` or `cid`, a UNC path included, read as a browser reads the HTML,
+  comments and stylesheets included (D-140, #1023).
 - The console's templates (#986): each template has one page, `/templates/:name`, where its seed
   profile, whether it is the default, its resources, quota and limits are read and changed, and
   which shows the applications that keep secret defaults on it, as far as the reader may see their
