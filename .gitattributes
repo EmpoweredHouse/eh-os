@@ -1,3 +1,0 @@
-# The mail's copy of the design system's tokens, read when EHOS compiles (D-122), is checked byte
-# for byte against the ehos_design package's file, so git must never convert its line endings.
-priv/mail/colors_and_type.css -text

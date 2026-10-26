@@ -543,6 +543,28 @@ defmodule EhosWeb.PromotionsLive do
             {@review.promotion.in_force_digest || "none"}
           </span>
         </:item>
+        <%!-- D-146: what the candidate changes in production's code, on GitHub, from the commits
+        GitHub's token named for each; otherwise what is missing to compare them. --%>
+        <:item :if={@review.compare} title="What it changes">
+          <a
+            :if={@review.compare.url}
+            id="review-compare"
+            href={@review.compare.url}
+            class="underline"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Compare on GitHub
+          </a>
+          <span
+            :if={!@review.compare.url}
+            id="review-compare-missing"
+            data-missing={Enum.join(@review.compare.missing, " ")}
+            class="text-fg-secondary"
+          >
+            {compare_missing(@review.compare.missing)}
+          </span>
+        </:item>
         <:item title="Capabilities added">
           <.capability_list
             names={@review.diff.capabilities_added}
@@ -1167,4 +1189,24 @@ defmodule EhosWeb.PromotionsLive do
 
   defp relay_said([host]), do: "#{host} is"
   defp relay_said(hosts), do: Enum.join(hosts, ", ") <> " are"
+
+  # D-146: why the review gives no comparison, as `Ehos.Promotions.review/3` names it.
+  defp compare_missing(["same_repository"]),
+    do: "Not compared: production and the candidate come from different repositories."
+
+  defp compare_missing(["in_force_unknown" | candidate]) do
+    "Not compared: EHOS does not know which deployment production ran when it was asked for." <>
+      if(candidate == [], do: "", else: " The candidate names no commit GitHub's token gave.")
+  end
+
+  defp compare_missing(missing) do
+    parts =
+      Enum.map(missing, fn
+        "in_force" -> "production's deployment"
+        "candidate" -> "the candidate"
+      end)
+
+    "Not compared: #{Enum.join(parts, " and ")} #{if length(parts) > 1, do: "name", else: "names"} " <>
+      "no commit GitHub's token gave."
+  end
 end

@@ -229,7 +229,7 @@ when it was audited ([at `04d7e78a`](https://github.com/EmpoweredHouse/eh-os/blo
 | What must be true to deliver it | [REQUIREMENTS.md](REQUIREMENTS.md) |
 | How each property and requirement is proven | [TESTING.md](TESTING.md), and [evidence/](evidence/) for what has been |
 | What gets built, in what order | [ROADMAP.md](ROADMAP.md), and the plans in [plans/](plans/) |
-| The fields of `ehos.yaml` and of the application manifest | [ehos-yaml.md](ehos-yaml.md), [manifest.md](manifest.md) |
+| The fields of `ehos.yaml`, of the application manifest and of a bundle | [ehos-yaml.md](ehos-yaml.md), [manifest.md](manifest.md), [bundle.md](bundle.md) |
 | The commands of `ehosctl` | [ehosctl.md](ehosctl.md) |
 | How to install EHOS and deploy an application | [INSTALLING.md](INSTALLING.md) |
 | How to run EHOS on this machine | [DEVELOPMENT.md](DEVELOPMENT.md) |

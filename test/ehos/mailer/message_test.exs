@@ -1,140 +1,68 @@
 defmodule Ehos.Mailer.MessageTest do
-  # D-122: the layout every message is rendered in. What each message says is in
-  # Ehos.Accounts.PersonNotifierTest.
+  # D-122: a message is mailed in ehos_design's layout, whose own tests check the layout; what each
+  # message says is in Ehos.Accounts.PersonNotifierTest.
   use ExUnit.Case, async: true
 
-  alias Ehos.Mailer.{Message, Theme}
+  alias Ehos.Accounts.{Person, PersonNotifier}
+  alias Ehos.Mailer.Message
 
   @moduletag evidence: "D-122"
 
   @url "https://console.example.test/people/log-in/SFMyNTY.abc-def_123?a=1&b=2"
 
-  defp message(overrides \\ %{}) do
-    Map.merge(
-      %{
-        installation: "office",
-        subject: "Your sign-in link for office",
-        preview: "It works once, within 15 minutes.",
-        label: "Sign-in link",
-        heading: "Sign in to office",
-        paragraphs: ["Someone asked to sign in.", "If it was you, use the button below."],
-        action: "Sign in",
-        url: @url,
-        link_hint: "If the button does not work, open this link:",
-        notice: ["This link works once, within 15 minutes. Do not forward it."],
-        footer: ["Sent by EHOS for office, https://console.example.test."]
-      },
-      overrides
-    )
-  end
+  @message %{
+    lang: "en",
+    brand: "EHOS",
+    context: "office",
+    subject: "Your sign-in link for office",
+    preview: "It works once, within 15 minutes.",
+    label: "Sign-in link",
+    heading: "Sign in to office",
+    body: [
+      {:paragraph, "Someone asked to sign in."},
+      {:action,
+       %{label: "Sign in", url: @url, hint: "If the button does not work, open this link:"}},
+      {:notice, ["This link works once, within 15 minutes. Do not forward it."]}
+    ],
+    footer: ["Sent by EHOS for office, https://console.example.test."]
+  }
 
-  # The values of every `attr="…"` in `html`.
-  defp attribute(html, name) do
-    ~r/\s#{name}="([^"]*)"/
-    |> Regex.scan(html, capture: :all_but_first)
-    |> List.flatten()
-  end
+  test "an email has the subject, and the layout's HTML and text parts of the same words" do
+    email = Message.email("jan@example.com", {"EHOS", "no-reply@example.com"}, @message)
 
-  test "an email has the subject, an HTML part and a text part, each with every line and the link" do
-    message = message()
-    email = Message.email("jan@example.com", {"EHOS", "no-reply@example.com"}, message)
-
-    assert email.subject == message.subject
+    assert email.subject == @message.subject
     assert email.to == [{"", "jan@example.com"}]
     assert email.from == {"EHOS", "no-reply@example.com"}
-
-    escaped_url = String.replace(@url, "&", "&amp;")
-    assert email.html_body =~ ~s(href="#{escaped_url}")
-    assert email.text_body =~ "\n#{@url}\n"
-
-    lines =
-      [message.installation, message.heading, message.action] ++
-        message.paragraphs ++ message.notice ++ message.footer
-
-    for line <- lines do
-      assert email.text_body =~ line
-      assert email.html_body =~ Phoenix.HTML.html_escape(line) |> Phoenix.HTML.safe_to_string()
-    end
-
-    # Under a button the HTML offers the link written out; the text part has only the link.
-    assert email.html_body =~ message.link_hint
-    refute email.text_body =~ message.link_hint
+    assert email.html_body == EhosDesign.Mail.html(@message)
+    assert email.text_body == EhosDesign.Mail.text(@message)
+    assert email.html_body =~ ~s(href="#{String.replace(@url, "&", "&amp;")}")
+    assert email.text_body =~ "Sign in:\n#{@url}\n"
+    assert email.text_body =~ ~r/\AEHOS · office\n/
   end
 
-  test "the HTML links nowhere but the message's link, and fetches nothing when it is opened" do
-    html = Message.html(message())
+  # The package holds its layout to this on its own fixtures; here, on EHOS's own messages.
+  test "each of EHOS's messages links only to its own link, and fetches nothing when opened" do
+    person = %Person{email: "jan@example.com", confirmed_at: DateTime.utc_now()}
+    url = "https://console.example.test/people/log-in/SFMyNTY.abc"
 
-    assert attribute(html, "href") |> Enum.uniq() == [String.replace(@url, "&", "&amp;")]
-    assert attribute(html, "src") == []
-    refute html =~ ~r/<(img|link|script|iframe|object)\b/i
-    refute html =~ ~r/url\(/i
-    refute html =~ ~r/@import/i
-  end
-
-  test "the HTML is styled with the light theme's tokens, inline, and no custom property" do
-    html = Message.html(message())
-    tokens = Theme.tokens()
-
-    for key <- [
-          :canvas,
-          :surface,
-          :border,
-          :divider,
-          :text_primary,
-          :text_secondary,
-          :lime,
-          :on_accent
+    for deliver <- [
+          &PersonNotifier.deliver_invitation(&1, url, nil),
+          &PersonNotifier.deliver_invitation(&1, url, %Person{
+            email: "anna@example.com",
+            name: "Anna"
+          }),
+          &PersonNotifier.deliver_login_instructions(&1, url),
+          &PersonNotifier.deliver_update_email_instructions(&1, url)
         ] do
-      assert html =~ tokens[key], "the HTML does not use #{key}, #{tokens[key]}"
+      {:ok, email} = deliver.(person)
+
+      assert ~r/\shref="([^"]*)"/
+             |> Regex.scan(email.html_body, capture: :all_but_first)
+             |> Enum.uniq() ==
+               [[url]]
+
+      refute email.html_body =~
+               ~r/<(img|link|script|iframe|object|embed|svg|video|audio|source|picture|meta\s+http-equiv|form)\b|\s(src|srcset|background|poster|action|xlink:href|data)=|url\(|image-set\(|@import/i
     end
-
-    refute html =~ "var(--"
-    assert html =~ ~s(lang="en")
-  end
-
-  test "a value with markup in it is shown as text, in every part" do
-    html =
-      Message.html(
-        message(%{
-          installation: ~s(<b>"x"</b>),
-          paragraphs: ["<script>alert(1)</script> invited you."],
-          url: ~s(https://example.test/"><img src=x>)
-        })
-      )
-
-    refute html =~ "<script"
-    refute html =~ "<b>"
-    refute html =~ "<img"
-    assert html =~ "&lt;script&gt;alert(1)&lt;/script&gt; invited you."
-    assert html =~ "&lt;b&gt;&quot;x&quot;&lt;/b&gt;"
-  end
-
-  test "the stylesheet is written into each element, and the narrow screen's rules stay in the head" do
-    html = Message.html(message())
-    tokens = Theme.tokens()
-    [button] = Regex.run(~r/<a[^>]*class="button"[^>]*>/, html)
-
-    assert button =~ ~s(style=")
-
-    assert html =~
-             ~r/<td[^>]*class="button-cell"[^>]*bgcolor="#{tokens.lime}"[^>]*style="[^"]*background-color: #{tokens.lime}/
-
-    assert button =~ "color: #{tokens.on_accent}"
-    assert html =~ ~r/<td[^>]*class="panel"[^>]*style="[^"]*border: 1px solid #{tokens.border}/
-    assert html =~ ~r/<style[^>]*>.*@media only screen and \(max-width: 600px\)/s
-    assert html =~ ~r/^<!DOCTYPE html>/
-
-    # A collapsed border is drawn square around the panel's rounded background.
-    assert html =~ ~r/<table[^>]*class="container"[^>]*style="[^"]*border-collapse: separate/
-  end
-
-  # premailex keeps a comment only when it starts exactly so; without them Outlook for Windows,
-  # which ignores max-width, stretches the panel across the window.
-  test "Outlook's fixed width survives premailex" do
-    html = Message.html(message())
-
-    assert html =~ ~s(<!--[if mso]><table role="presentation" width="560")
-    assert html =~ "<!--[if mso]></td></tr></table><![endif]-->"
-    assert html =~ ~r/<div[^>]*class="preview"[^>]*style="[^"]*mso-hide: all/
   end
 end

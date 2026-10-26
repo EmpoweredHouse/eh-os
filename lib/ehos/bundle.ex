@@ -1,0 +1,158 @@
+defmodule Ehos.Bundle do
+  @moduledoc """
+  A bundle's index, `bundle.json` (D-146): the files a deployment of one image takes, written
+  together by `mix eh_os_contract.bundle` beside that image, each named by its path, its size and
+  its SHA-256. `docs/bundle.md` says what a bundle is and who reads it.
+
+  EHOS owns the format. Each version is a JSON Schema in `priv/schemas/ehos.bundle/`, frozen once
+  released and copied unchanged into eh-os-contract, which checks what it writes against it.
+  Beside the schema, `validate/1` keeps the two rules a schema cannot state: the graph documents
+  hold at most `Ehos.Landscape.max_total_bytes/0` in all, and no path is named twice.
+
+  It checks the index, never the files: whoever reads the files checks each against its size and
+  digest.
+  """
+
+  alias Ehos.Applications.EhosYaml.Schema
+  alias Ehos.Landscape
+
+  @versions %{"ehos.bundle/v1" => "v1.json"}
+  @dir Path.expand("../../priv/schemas/ehos.bundle", __DIR__)
+
+  for {_version, file} <- @versions, do: @external_resource(Path.join(@dir, file))
+
+  @schemas Map.new(@versions, fn {version, file} ->
+             {version, @dir |> Path.join(file) |> File.read!() |> Jason.decode!()}
+           end)
+
+  @type error :: Schema.error()
+
+  @fields ~w(schema manifest graph)
+  # More keys than any version names is refused before the schema reads them, whatever they are.
+  @max_keys 8
+  @max_reasons 50
+  @max_length 256
+
+  @doc "The versions of `bundle.json` EHOS reads."
+  @spec versions() :: [String.t()]
+  def versions, do: @versions |> Map.keys() |> Enum.sort()
+
+  @doc "The JSON Schema of a version, as `priv/schemas/` holds it."
+  @spec schema(String.t()) :: {:ok, map()} | :error
+  def schema(version), do: Map.fetch(@schemas, version)
+
+  @doc """
+  `{:ok, index}` for a decoded `bundle.json` its version's schema and the rules beside it take, or
+  `{:error, reasons}`, each at the path of the value it is about. One without `schema`, or with one
+  EHOS does not read, is refused before any schema reads it, and so is a list or a mapping far
+  past what a version takes, with one reason at its place. At most 50 reasons are given, in the
+  order found, and then one more saying how many were left out; each part of a path and each
+  message is cut to 256 characters.
+  """
+  @spec validate(term()) :: {:ok, map()} | {:error, [error()]}
+  def validate(index) do
+    case check(index) do
+      {:ok, index} -> {:ok, index}
+      {:error, reasons} -> {:error, finish(reasons)}
+    end
+  end
+
+  defp check(%{"schema" => version} = index) when is_map_key(@schemas, version) do
+    schema = Map.fetch!(@schemas, version)
+
+    # A built root holds compiled patterns, which a module attribute cannot, so it is built at
+    # each read, in under a millisecond.
+    with :ok <- bounded(index),
+         # As written, not as JSV casts it: JSV gives 1.0 back as 1.
+         :ok <- integers(index),
+         {:ok, index} <- Schema.validate(index, Schema.build!(schema), schema, %{}),
+         :ok <- total(index),
+         :ok <- once(index) do
+      {:ok, index}
+    end
+  end
+
+  defp check(%{"schema" => _other}),
+    do:
+      refused(
+        ["schema"],
+        "must be a version of bundle.json EHOS reads: #{Enum.join(versions(), ", ")}"
+      )
+
+  defp check(%{}), do: refused(["schema"], "is required")
+  defp check(_other), do: refused([], "must be a mapping of keys to values")
+
+  # The reasons are found by walking the document from its root, once each: a list or a mapping
+  # far past what a version takes is refused before the schema reads it, so a body of wrong
+  # entries costs what 512 of them do.
+  defp bounded(index) do
+    cond do
+      map_size(index) > @max_keys ->
+        refused([], "must hold #{Enum.join(@fields, ", ")} and nothing else")
+
+      is_list(index["graph"]) and length(index["graph"]) > Landscape.max_documents() ->
+        refused(["graph"], "must list at most #{Landscape.max_documents()}")
+
+      Enum.any?(List.wrap(index["graph"]), &(is_map(&1) and map_size(&1) > @max_keys)) or
+          (is_map(index["manifest"]) and map_size(index["manifest"]) > @max_keys) ->
+        refused([], "a file must hold path, bytes and sha256 and nothing else")
+
+      true ->
+        :ok
+    end
+  end
+
+  # JSON Schema's integer takes 1.0; a size is compared with a file's, byte for byte.
+  defp integers(index) do
+    files = [index["manifest"] | List.wrap(index["graph"])]
+
+    if Enum.all?(files, &(not is_map(&1) or not is_float(&1["bytes"]))),
+      do: :ok,
+      else: refused([], "a file's bytes must be written as an integer, without a fraction")
+  end
+
+  # In a stable order, at most `@max_reasons`, each cut, as a manifest's are.
+  defp finish(reasons) do
+    reasons =
+      reasons
+      |> Enum.map(fn reason ->
+        %{
+          reason
+          | path: Enum.map(reason.path, &cut/1),
+            message: Ehos.Text.cut(reason.message, @max_length)
+        }
+      end)
+      |> Enum.uniq()
+
+    case Enum.split(reasons, @max_reasons) do
+      {listed, []} ->
+        listed
+
+      {listed, rest} ->
+        listed ++ [%{path: [], line: nil, message: "and #{length(rest)} more, not listed"}]
+    end
+  end
+
+  defp cut(part) when is_binary(part), do: Ehos.Text.cut(part, @max_length)
+  defp cut(part), do: part
+
+  defp total(%{"graph" => graph}) do
+    max = Landscape.max_total_bytes()
+
+    if graph |> Enum.map(& &1["bytes"]) |> Enum.sum() > max,
+      do: refused(["graph"], "must hold at most #{max} bytes of graph documents in all"),
+      else: :ok
+  end
+
+  # Paths are compared as a file system that ignores case would, so that two names cannot be one
+  # file where the bundle is unpacked.
+  defp once(%{"manifest" => manifest, "graph" => graph}) do
+    paths = Enum.map([manifest | graph], &String.downcase(&1["path"]))
+
+    if length(Enum.uniq(paths)) == length(paths),
+      do: :ok,
+      else: refused(["graph"], "must name each path once")
+  end
+
+  defp refused(path, message), do: {:error, [%{path: path, line: nil, message: message}]}
+end

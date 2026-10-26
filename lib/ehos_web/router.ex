@@ -371,6 +371,8 @@ defmodule EhosWeb.Router do
     # routes exist only in development, so the policy is lifted for them alone.
     pipeline :dev_tools do
       plug :drop_content_security_policy
+      # An application's message is shown as it was sent, scripts included (#1023).
+      plug EhosWeb.Plugs.SandboxedMailbox
     end
 
     # D-123: the graph canvas under the console's own policy, which is the point of the page, so

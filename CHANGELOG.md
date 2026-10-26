@@ -11,6 +11,11 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- A promotion's review links to GitHub's comparison of what production ran when it was asked for
+  and the candidate, when both were deployed with a pipeline's credential from one repository, and
+  otherwise says which of the two names no commit GitHub's token gave. It is part of production's
+  side of the review, in the console and as `compare` in `GET /api/v1/promotions/:id`; a promotion
+  keeps the deployment it compares with (D-146, #1012).
 - `ehos.yaml/v7` lets a workload say how much CPU and memory it needs, in `needs.compute`: `cpu`
   is each container's request, with no CPU limit, and `memory` both its request and its limit.
   The serving container, the migration and the seed carry them; without them every container
@@ -76,6 +81,14 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** `POST /api/v1/mail` sends an application's `html` as given. EHOS no longer
+  cleans it: `<style>`, comments, classes and every inline style reach the mail program, so a
+  designed layout keeps its colours, fonts and width. An application that relied on EHOS removing
+  scripts, forms or frames removes them itself, or asks EHOS to refuse them with
+  `"verify_html": true`: the call is then refused, `invalid`, for a script, a form, a frame, an
+  object, an event attribute, a refreshing `<meta>` or an address whose scheme is not `http`,
+  `https`, `mailto`, `tel` or `cid`, a UNC path included, read as a browser reads the HTML,
+  comments and stylesheets included (D-140, #1023).
 - **Breaking:** an environment's limits may no longer give a CPU limit: the chart, a template and
   an environment's own refuse `cpu` under `default` or `max`, which made a container asking for
   more CPU invalid. The operator drops such a limit from an environment it applies (D-143, #1013).
@@ -92,6 +105,19 @@ GitHub (`docs/releases.md`).
   LimitRange's JSON. The list counts the applications keeping defaults on each template, and offers
   no removal it would refuse. `/templates/:name/edit` leads to the new page. A template may no
   longer be named `new`, the console's page that creates one.
+
+### Security
+
+- Bandit 1.14.0, from 1.12.5, for the advisories published against it on 26 October 2026. Those
+  that reach EHOS, which serves HTTP/1.1: a chunked request body sent as 1-byte chunks used many
+  times its size in memory (EEF-CVE-2026-111101); a bare CR or LF in a chunk extension let a
+  request be smuggled (EEF-CVE-2026-114216); a long `Content-Length` or `Host` port took quadratic
+  time to parse (EEF-CVE-2026-113436); a LiveView socket could be made to hold far more than its
+  message limit with 1-byte continuation frames (EEF-CVE-2026-114213), and kept receiving frames
+  after the server closed it (EEF-CVE-2026-110314); and a request target's authority went
+  unchecked, a large port wrapping (EEF-CVE-2026-105660), which EHOS never acted on. The HTTP/2 ones, EEF-CVE-2026-105659
+  among them, are fixed too, though EHOS does not serve HTTP/2. `mix hex.audit` no longer lets any
+  advisory pass (#510, #492).
 
 ## [0.20.0] - 2026-10-24
 
