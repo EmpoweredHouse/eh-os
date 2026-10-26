@@ -64,7 +64,9 @@ defmodule Ehos.Operator.EnvironmentController do
     result =
       with {:ok, axn} <- hold(axn),
            {:ok, settings} <- settings(),
-           {:ok, quota, limits} <- Environment.resources(axn.resource["spec"] || %{}, settings),
+           {:ok, quota, limits, held} <-
+             Environment.resources(axn.resource["spec"] || %{}, settings),
+           axn = clamped(axn, held),
            :ok <- make_namespace(axn.conn, name),
            :ok <- make_role_binding(axn.conn, name, settings),
            :ok <- apply_contents(axn.conn, Environment.contents(name, settings, quota, limits)),
@@ -421,9 +423,34 @@ defmodule Ehos.Operator.EnvironmentController do
     end
   end
 
-  defp ready(axn, status, reason, message) do
-    ready = %{
-      "type" => "Ready",
+  # D-143: a spec above the ceiling is applied at the ceiling's values, and its status says so, since
+  # the namespace then holds less than EHOS recorded for it, until the quota is set again.
+  defp clamped(axn, []),
+    do:
+      condition(
+        axn,
+        "QuotaClamped",
+        "False",
+        "WithinCeiling",
+        "The quota and limits are applied as the spec names them."
+      )
+
+  defp clamped(axn, held),
+    do:
+      condition(
+        axn,
+        "QuotaClamped",
+        "True",
+        "AboveCeiling",
+        "Applied within the installation's ceiling: #{Enum.join(held, "; ")}."
+      )
+
+  defp ready(axn, status, reason, message),
+    do: condition(axn, "Ready", status, reason, message)
+
+  defp condition(axn, type, status, reason, message) do
+    condition = %{
+      "type" => type,
       "status" => status,
       "reason" => reason,
       "message" => message,
@@ -433,7 +460,11 @@ defmodule Ehos.Operator.EnvironmentController do
     now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
 
     Axn.update_status(axn, fn status ->
-      Map.put(status, "conditions", Condition.put(Map.get(status, "conditions", []), ready, now))
+      Map.put(
+        status,
+        "conditions",
+        Condition.put(Map.get(status, "conditions", []), condition, now)
+      )
     end)
   end
 

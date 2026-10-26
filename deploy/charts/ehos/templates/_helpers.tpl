@@ -272,6 +272,7 @@ refuses rather than start an operator with no quota or network rules to apply.
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
       "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
+      "ceiling" (include "ehos.environmentCeiling" . | fromJson)
       "ingressController" (required (printf "environments.ingressController %s" $reuse) $environments.ingressController)
       "dns" (required (printf "environments.dns %s" $reuse) $environments.dns)
       "databaseRoles" (required (printf "environments.databaseRoles %s" $reuse) $environments.databaseRoles)
@@ -296,7 +297,54 @@ the operator's settings hold them.
 {{- include "ehos.productionLimitsCover" $environments -}}
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
-      "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)) -}}
+      "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
+      "ceiling" (include "ehos.environmentCeiling" . | fromJson)) -}}
+{{- end -}}
+
+{{- /*
+D-143: the most an environment that is not ephemeral may be given, its own quota included:
+environments.ceiling, each key it leaves out held at environments.quota's value, so an empty one is
+environments.quota and an environment's own quota may only narrow it. Refused here as the
+governance plane refuses it at start: an object of at most 16 quantities, which environments.quota
+is within, key by key.
+*/ -}}
+{{- define "ehos.environmentCeiling" -}}
+{{- $environments := .Values.environments | default dict -}}
+{{- $quota := $environments.quota | default dict -}}
+{{- $given := $environments.ceiling | default dict -}}
+{{- if not (kindIs "map" $given) -}}
+{{- fail "environments.ceiling is not an object of quantities (D-143)" -}}
+{{- end -}}
+{{- $ceiling := merge (deepCopy $given) $quota -}}
+{{- if gt (len $ceiling) 16 -}}
+{{- fail "environments.ceiling names more than 16 keys with environments.quota's (D-143)" -}}
+{{- end -}}
+{{- range $key, $value := $given -}}
+{{- $most := include "ehos.quantity" (dict "name" (printf "environments.ceiling.%s" $key) "value" $value) | float64 -}}
+{{- if hasKey $quota $key -}}
+{{- $amount := include "ehos.quantity" (dict "name" (printf "environments.quota.%s" $key) "value" (index $quota $key)) | float64 -}}
+{{- if gt $amount $most -}}
+{{- fail (printf "environments.quota.%s must be at most environments.ceiling's %v (D-143)" $key $value) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $ceiling -}}
+{{- end -}}
+
+{{- /*
+D-143: an environment's limits give no container a CPU limit, so none names cpu under default or
+max: a pod asking for more CPU than a LimitRange's default limit would be invalid (#1013).
+*/ -}}
+{{- define "ehos.noCpuLimit" -}}
+{{- range $item := (.limits | default list) -}}
+{{- if kindIs "map" $item -}}
+{{- range $kind := list "default" "max" -}}
+{{- if hasKey (get $item $kind | default dict) "cpu" -}}
+{{- fail (printf "%s: a container's %s.cpu gives it a CPU limit, which EHOS sets none of (D-143)" $.name $kind) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{- /*
@@ -308,6 +356,7 @@ limits of an installation's own lack a resource the chart's quota gained, epheme
 them. The ephemeral ones are held by ehos.ephemeralQuota.
 */ -}}
 {{- define "ehos.productionLimitsCover" -}}
+{{- include "ehos.noCpuLimit" (dict "name" "environments.limits" "limits" .limits) -}}
 {{- $covered := dict -}}
 {{- range $item := (.limits | default list) -}}
 {{- if and (kindIs "map" $item) (eq (get $item "type") "Container") -}}
@@ -758,6 +807,7 @@ quota bounds the disk and its limits must give every container a default for it.
 {{- if gt (len $limits) 16 -}}
 {{- fail "environments.ephemeral.limits has more than 16 items (D-98)" -}}
 {{- end -}}
+{{- include "ehos.noCpuLimit" (dict "name" "environments.ephemeral.limits" "limits" $limits) -}}
 {{- $filled := merge (deepCopy $quota) $ceiling -}}
 {{- $covered := dict -}}
 {{- range $item := $limits -}}

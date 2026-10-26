@@ -46,7 +46,11 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     |> EnvironmentController.call(EnvironmentController.init([]))
   end
 
-  defp ready(result), do: Enum.find(status(result)["conditions"], &(&1["type"] == "Ready"))
+  defp ready(result), do: condition(result, "Ready")
+  defp clamped(result), do: condition(result, "QuotaClamped")
+
+  defp condition(result, type),
+    do: Enum.find(status(result)["conditions"], &(&1["type"] == type))
 
   defp our_namespace(opts \\ []) do
     namespace = put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid)
@@ -243,23 +247,50 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert_received {"ResourceQuota", %{"hard" => %{"pods" => "6", "requests.cpu" => "500m"}}}
     end
 
-    test "above the ceiling are refused, and nothing is made" do
+    # D-143 amends D-98: a spec above a ceiling lowered under it is applied at the ceiling's values.
+    @tag evidence: "D-143"
+    test "above the ceiling are applied at the ceiling's values, and reported clamped" do
+      expect_resources(self())
+
+      spec = %{
+        "type" => "ephemeral",
+        "quota" => %{"pods" => "30", "limits.memory" => "1Gi"},
+        "limits" => [
+          %{
+            "type" => "Container",
+            "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
+            "default" => %{"memory" => "256Mi"},
+            "max" => %{"memory" => "2Gi"}
+          }
+        ]
+      }
+
+      result = run(:add, ephemeral(spec))
+
+      assert %{"status" => "True"} = ready(result)
+      assert_received {"ResourceQuota", %{"hard" => %{"pods" => "20", "limits.memory" => "1Gi"}}}
+      assert_received {"LimitRange", %{"limits" => [%{"max" => %{"memory" => "1Gi"}}]}}
+
+      assert %{"status" => "True", "reason" => "AboveCeiling", "message" => message} =
+               clamped(result)
+
+      assert message =~ "pods 30 is held to the ceiling's 20"
+      assert message =~ "max.memory 2Gi is held to 1Gi"
+    end
+
+    test "within the ceiling are reported as applied" do
+      expect_resources(self())
+
+      result = run(:add, ephemeral(%{"type" => "ephemeral", "quota" => %{"pods" => "5"}}))
+
+      assert %{"status" => "False", "reason" => "WithinCeiling"} = clamped(result)
+    end
+
+    test "that are not quantities are refused, and nothing is made" do
       for spec <- [
-            %{"type" => "ephemeral", "quota" => %{"pods" => "30"}},
-            %{"type" => "ephemeral", "quota" => %{"limits.ephemeral-storage" => "1Ti"}},
-            %{
-              "type" => "ephemeral",
-              "quota" => %{"limits.memory" => "1Gi"},
-              "limits" => [
-                %{
-                  "type" => "Container",
-                  "defaultRequest" => %{"cpu" => "100m", "memory" => "128Mi"},
-                  "default" => %{"memory" => "256Mi"},
-                  "max" => %{"memory" => "2Gi"}
-                }
-              ]
-            },
-            %{"type" => "production", "quota" => %{"pods" => "1"}},
+            %{"type" => "ephemeral", "quota" => %{"pods" => "lots"}},
+            %{"type" => "ephemeral", "quota" => "six"},
+            %{"type" => "production", "quota" => %{"requests.memory" => "much"}},
             # Limits with no quota to hold them to are not taken for the chart's.
             %{"type" => "ephemeral", "limits" => []}
           ] do
@@ -271,6 +302,73 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
         assert message =~ "quota"
       end
+    end
+  end
+
+  # D-143: an environment that is not ephemeral may have a quota of its own, within
+  # environments.ceiling, by default the chart's quota.
+  describe "a production environment's own quota and limits (D-143)" do
+    @describetag evidence: "D-143"
+
+    defp production(spec),
+      do: put_in(environment(3, finalizers: [@finalizer]), ["spec"], spec)
+
+    test "is merged over the chart's, and its limits replace the chart's for what they name" do
+      expect_resources(self())
+
+      limits = [
+        %{
+          "type" => "Container",
+          "defaultRequest" => %{"memory" => "128Mi"},
+          "default" => %{"memory" => "256Mi"}
+        }
+      ]
+
+      spec = %{"type" => "production", "quota" => %{"pods" => "8"}, "limits" => limits}
+      result = run(:add, production(spec))
+
+      assert %{"status" => "True"} = ready(result)
+
+      assert_received {"ResourceQuota",
+                       %{"hard" => %{"pods" => "8", "requests.memory" => "4Gi"} = hard}}
+
+      assert hard["limits.ephemeral-storage"] == "20Gi"
+
+      assert_received {"LimitRange",
+                       %{
+                         "limits" => [
+                           %{
+                             "defaultRequest" => %{
+                               "memory" => "128Mi",
+                               "cpu" => "100m",
+                               "ephemeral-storage" => "64Mi"
+                             },
+                             "default" => %{"memory" => "256Mi"}
+                           }
+                         ]
+                       }}
+
+      assert %{"status" => "False"} = clamped(result)
+    end
+
+    test "without one, gets the chart's" do
+      expect_resources(self())
+
+      assert %{"status" => "True"} = ready(run(:add, production(%{"type" => "production"})))
+      assert_received {"ResourceQuota", %{"hard" => %{"pods" => "20", "requests.cpu" => "2"}}}
+    end
+
+    test "above the ceiling is applied at the ceiling's values, and reported clamped" do
+      expect_resources(self())
+
+      spec = %{"type" => "production", "quota" => %{"requests.memory" => "16Gi"}}
+      result = run(:add, production(spec))
+
+      assert %{"status" => "True"} = ready(result)
+      assert_received {"ResourceQuota", %{"hard" => %{"requests.memory" => "4Gi"}}}
+
+      assert %{"status" => "True", "message" => message} = clamped(result)
+      assert message =~ "requests.memory 16Gi is held to the ceiling's 4Gi"
     end
   end
 

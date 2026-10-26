@@ -403,8 +403,9 @@ environments:
     # -- An ephemeral environment's `LimitRange` `limits`, unless its template names its own: items
     # of type `Container` with `defaultRequest`, `default`, `max` or `min`, each `cpu`, `memory` or
     # `ephemeral-storage`, `min` ≤ `defaultRequest` ≤ `default` ≤ `max`, a default for each
-    # `requests.*` and `limits.*` the quota bounds, and none more than the quota allows. A resource
-    # a template's limits name nowhere takes its values from these.
+    # `requests.*` and `limits.*` the quota bounds, none more than the quota allows, and no `cpu`
+    # under `default` or `max` (D-143). A resource a template's limits name nowhere takes its values
+    # from these.
     limits:
       - type: Container
         defaultRequest:
@@ -419,10 +420,10 @@ environments:
           ephemeral-storage: 1Gi
     # -- The most any ephemeral environment may get, its template's quota included: the only keys a
     # template may name, each at most this; a key the quota leaves out takes the ceiling's value.
-    # Empty: `environments.quota`, production's. A key added here reaches every ephemeral namespace.
-    # A value lowered below what an environment was given makes the operator refuse that
-    # environment's object (`QuotaRefused`): its namespace keeps what it had, its network rules
-    # included, until the environment is removed.
+    # Empty: `environments.quota`, not `environments.ceiling`. A key added here reaches every
+    # ephemeral namespace. A value lowered below what an environment was given is applied to it at
+    # once: the operator holds its quota, and its limits within it, to the ceiling, and reports the
+    # quota clamped in the environment's status (D-143).
     ceiling: {}
   # -- The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running
   # copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`). The
@@ -437,9 +438,15 @@ environments:
     requests.ephemeral-storage: 2Gi
     limits.ephemeral-storage: 20Gi
     pods: "20"
+  # -- The most an environment that is not ephemeral may be given when its own quota is set through
+  # EHOS (D-143), key by key. A key left out is held at `environments.quota`'s value, so empty means
+  # `environments.quota`: an environment's own quota may then only narrow it. `environments.quota`
+  # must be within it. Raise it only as far as the server holds. A value lowered below what an
+  # environment was given is applied to it at once, and the quota is reported clamped in its status.
+  ceiling: {}
   # -- The `LimitRange`'s `limits`: what a container gets when it asks for nothing, and the most it
   # may ask for. The quota counts requests and memory and disk limits, so every container must have
-  # them. A container that writes more to the node's disk than its `ephemeral-storage` limit is
+  # them. No `cpu` under `default` or `max`: EHOS gives no container a CPU limit (D-143). A container that writes more to the node's disk than its `ephemeral-storage` limit is
   # evicted, alone (#586).
   limits:
     - type: Container

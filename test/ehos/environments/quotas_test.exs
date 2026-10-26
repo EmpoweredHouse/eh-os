@@ -90,9 +90,9 @@ defmodule Ehos.Environments.QuotasTest do
              Quota.normalized_limits(environments["limits"])
   end
 
-  # Until the operator clamps a quota above a lowered ceiling (the plan's step 3), it keeps the
-  # namespace's, and the governance plane counts what the namespace holds.
-  test "a quota above a lowered ceiling is counted as the namespace keeps it" do
+  # #1006's review: the operator clamps a quota above a lowered ceiling (#1013), and the governance
+  # plane counts what the namespace then holds.
+  test "a quota above a lowered ceiling is counted at the ceiling's, as the operator clamps it" do
     before = Application.get_env(:ehos, Ehos.Environments.Ephemeral)
 
     Application.put_env(:ehos, Ehos.Environments.Ephemeral,
@@ -107,6 +107,70 @@ defmodule Ehos.Environments.QuotasTest do
       quota: %{"requests.memory" => "3Gi"}
     }
 
-    assert Quotas.of(environment).quota == %{"requests.memory" => "3Gi", "pods" => "20"}
+    assert %{quota: quota, whose: whose} = Quotas.of(environment)
+    assert quota == %{"requests.memory" => "2Gi", "pods" => "20"}
+    assert whose =~ "held to the installation's ceiling"
+  end
+
+  describe "an environment's own quota (#1013)" do
+    setup do
+      before = Application.get_env(:ehos, Quotas)
+      on_exit(fn -> Application.put_env(:ehos, Quotas, before || []) end)
+    end
+
+    test "is merged over the chart's, its limits over the chart's for what they name" do
+      production = %Environment{
+        type: :production,
+        name: "production",
+        quota: %{"pods" => "8"},
+        limits: [%{"type" => "Container", "default" => %{"memory" => "1Gi"}}]
+      }
+
+      assert %{quota: quota, limits: [item], whose: "the quota of production, its own"} =
+               Quotas.of(production)
+
+      assert quota["pods"] == "8"
+      assert quota["requests.memory"] == "4Gi"
+      assert item["default"]["memory"] == "1Gi"
+      assert item["defaultRequest"]["cpu"] == "100m"
+    end
+
+    test "above the ceiling is counted at the ceiling's" do
+      Application.put_env(:ehos, Quotas,
+        settings: %{ceiling: Map.put(Quotas.settings().quota, "requests.memory", "6Gi")}
+      )
+
+      production = %Environment{
+        type: :production,
+        name: "production",
+        quota: %{"requests.memory" => "16Gi"}
+      }
+
+      assert %{quota: %{"requests.memory" => "6Gi"}, whose: whose} = Quotas.of(production)
+      assert whose == "the quota of production, its own, held to the installation's ceiling"
+    end
+  end
+
+  test "EHOS_ENVIRONMENT_QUOTA's ceiling is the quota's where it says nothing, and holds the quota" do
+    json = fn ceiling ->
+      Jason.encode!(%{
+        "quota" => %{"requests.memory" => "4Gi", "pods" => "20"},
+        "limits" => @limits,
+        "ceiling" => ceiling
+      })
+    end
+
+    assert {:ok, %{ceiling: %{"requests.memory" => "16Gi", "pods" => "20"}}} =
+             Quotas.settings(json.(%{"requests.memory" => "16Gi"}))
+
+    assert {:ok, %{ceiling: %{"requests.memory" => "4Gi"}}} =
+             Quotas.settings(
+               Jason.encode!(%{"quota" => %{"requests.memory" => "4Gi"}, "limits" => @limits})
+             )
+
+    assert {:error, "the environments' quota: requests.memory is more than the ceiling's 2Gi"} =
+             Quotas.settings(json.(%{"requests.memory" => "2Gi"}))
+
+    assert {:error, "the environments' ceiling: is not an object"} = Quotas.settings(json.([]))
   end
 end

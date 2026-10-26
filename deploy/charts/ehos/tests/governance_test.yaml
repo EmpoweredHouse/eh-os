@@ -187,6 +187,67 @@ tests:
 
   # D-98: an ephemeral environment's quota is held to the ceiling, by default production's quota,
   # in the chart as the governance plane and the operator hold it at start.
+  # D-143 (#1013): the most an environment that is not ephemeral may be given, by default its quota.
+  - it: gives the governance plane environments.ceiling, each key it leaves out at the quota's
+    set:
+      environments.ceiling:
+        requests.memory: 16Gi
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_QUOTA")].value
+          pattern: '"ceiling":\{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"16Gi"\}'
+
+  - it: refuses a quota above environments.ceiling
+    set:
+      environments.ceiling:
+        requests.memory: 2Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.quota.requests.memory must be at most environments.ceiling's 2Gi"
+
+  - it: refuses a ceiling that is not quantities
+    set:
+      environments.ceiling:
+        pods: many
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ceiling.pods"
+
+  # D-143: an environment's limits give no container a CPU limit.
+  - it: refuses a CPU limit in production's limits
+    set:
+      environments.limits:
+        - type: Container
+          defaultRequest:
+            cpu: 100m
+            memory: 256Mi
+            ephemeral-storage: 64Mi
+          default:
+            memory: 512Mi
+            ephemeral-storage: 1Gi
+          max:
+            cpu: "1"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.limits: a container's max.cpu gives it a CPU limit"
+
+  - it: refuses a CPU limit in the ephemeral limits
+    set:
+      environments.ephemeral.limits:
+        - type: Container
+          defaultRequest:
+            cpu: 100m
+            memory: 256Mi
+          default:
+            cpu: 500m
+            memory: 512Mi
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ephemeral.limits: a container's default.cpu gives it a CPU limit"
+
   - it: refuses an ephemeral quota above the ceiling
     set:
       environments.ephemeral.quota.pods: 30
@@ -317,31 +378,31 @@ tests:
           defaultRequest:
             cpu: 100m
             memory: 256Mi
-          default:
-            memory: 512Mi
           max:
-            cpu: 0
+            memory: 0
     asserts:
       - failedTemplate:
-          errorPattern: "a container's defaultRequest.cpu is more than its max"
+          errorPattern: "a container's defaultRequest.memory is more than its max"
 
   - it: holds a default with no default request to the quota's requests, as Kubernetes copies it
     set:
       environments.ephemeral.limits:
         - type: Container
+          defaultRequest:
+            cpu: 100m
           default:
-            cpu: "1"
-            memory: 512Mi
+            memory: 2Gi
     asserts:
       - failedTemplate:
-          errorPattern: "a container's defaultRequest.cpu is more than the quota's requests.cpu"
+          errorPattern: "a container's defaultRequest.memory is more than the quota's requests.memory"
 
   - it: takes a max alone, which defaults the default and the default request, as Kubernetes does
     set:
       environments.ephemeral.limits:
         - type: Container
-          max:
+          defaultRequest:
             cpu: 100m
+          max:
             memory: 256Mi
             ephemeral-storage: 512Mi
     documentSelector:
@@ -350,7 +411,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_EPHEMERAL")].value
-          pattern: '"limits":\[\{"max"'
+          pattern: '"limits":\[\{"defaultRequest":\{"cpu":"100m"\},"max"'
 
   - it: holds a container's min to the quota's requests, as every container asks for at least it
     set:
@@ -900,7 +961,7 @@ tests:
             - name: EHOS_EPHEMERAL
               value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"defaultHours":24,"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"maxHours":168,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
             - name: EHOS_ENVIRONMENT_QUOTA
-              value: '{"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"2Gi","memory":"2Gi"},"type":"Container"}],"quota":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"}}'
+              value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"2Gi","memory":"2Gi"},"type":"Container"}],"quota":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"}}'
             - name: EHOS_DATA_RESOURCES
               value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
             - name: DATABASE_URL

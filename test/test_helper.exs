@@ -31,6 +31,12 @@ ephemeral = environments["ephemeral"]
     "ehosCa" => true,
     # D-113: the chart's defaults, D-66's limits.
     "signIn" => %{"absolute" => 43_200, "idle" => 3_600},
+    # D-143: an empty ceiling is production's quota.
+    "ceiling" =>
+      if(environments["ceiling"] in [nil, %{}],
+        do: environments["quota"],
+        else: environments["ceiling"]
+      ),
     "ephemeral" => %{
       "quota" => ephemeral["quota"],
       "limits" => ephemeral["limits"],
