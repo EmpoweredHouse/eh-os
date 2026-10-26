@@ -24,17 +24,6 @@ GitHub (`docs/releases.md`).
   takes its environment's defaults, as before. A manifest that takes v7 is an `ehos.manifest/v8`.
   The check page, the review of a deployment and the preview's `compute` show what is asked (D-143,
   #1004).
-- **Breaking:** a deployment or a promotion that does not fit its environment's quota is refused
-  before it reaches the cluster, `no_room`: EHOS counts one pod of each application in force there,
-  the new version in place of the old, and room for one more pod for the rollout, against every key
-  the quota bounds, and holds the container to the environment's limits: their most, their least,
-  and the CPU limit they give. The refusal and the preview say how much is needed and how much whose
-  quota holds; the preview's `room` says whether it fits, and a promotion's review what its
-  candidate asks for. A rotation of a secret is never refused for it. The chart gives the governance
-  plane production's quota and limits as `EHOS_ENVIRONMENT_QUOTA` (D-143, #1006). Before upgrading,
-  check that production's quota has room for each application's pods and one more: a deployment
-  0.20.0 took may now be refused until `environments.quota` is raised, and an image of 0.21.0 run
-  under an older chart counts against the chart's default quota.
 - A deployment's and a promotion's review mark a host outside the installation that is the
   installation's mail relay, by its name, the aliases it leads through or an address it resolves
   to, and say that an application reaching a relay which admits the server by its address can send
@@ -62,8 +51,20 @@ GitHub (`docs/releases.md`).
   LimitRange's JSON. The list counts the applications keeping defaults on each template, and offers
   no removal it would refuse. `/templates/:name/edit` leads to the new page.
 - **Breaking:** a template may no longer be named `new`, the console's page that creates one: the
-  API refuses the name, 422, and a template already named so is reached only through the API.
-  Rename it before upgrading (#989).
+  API refuses the name, 422. A template already named so keeps working, but its page is no longer
+  reachable in the console; read and change it through the API (#986).
+- **Breaking:** a deployment or a promotion that does not fit its environment's quota is refused
+  before it reaches the cluster, `no_room`: EHOS counts one pod of each application in force there,
+  the new version in place of the old, and room for one more pod for the rollout, against every key
+  the quota bounds, and holds the container to the environment's limits: their most, their least,
+  and the CPU limit they give. The refusal and the preview say how much is needed and how much whose
+  quota holds; the preview's `room` says whether it fits, and a promotion's review what its
+  candidate asks for. A rotation of a secret is never refused for it. The chart gives the governance
+  plane production's quota and limits as `EHOS_ENVIRONMENT_QUOTA` (D-143, #1006). Before upgrading,
+  check that each environment's quota has room for its applications' pods and one more: a deployment
+  0.20.0 took may now be refused until production's `environments.quota` or `environments.limits`,
+  or an ephemeral environment's template, allow it. Upgrade the chart with the image: under an older
+  chart EHOS checks against the quota and limits built into it, whatever the installation set.
 
 ### Fixed
 
@@ -99,7 +100,7 @@ GitHub (`docs/releases.md`).
   (EEF-CVE-2026-65625 to EEF-CVE-2026-65632). They concern JWE, ECDSA, RSA private keys, key
   agreement and exporting keys; EHOS decrypts no JWE and verifies only Ed25519 signatures and
   GitHub's RS256 ones, so none was found to reach it. They are fixed all the same, and
-  `mix hex.audit` lets none pass (#1030).
+  `mix hex.audit` is clean again (#1030).
 - Bandit 1.14.0, from 1.12.5, for the advisories published against it on 26 October 2026. Those
   that reach EHOS, which serves HTTP/1.1: a chunked request body sent as 1-byte chunks used many
   times its size in memory (EEF-CVE-2026-111101); a bare CR or LF in a chunk extension let a
@@ -108,8 +109,8 @@ GitHub (`docs/releases.md`).
   message limit with 1-byte continuation frames (EEF-CVE-2026-114213), and kept receiving frames
   after the server closed it (EEF-CVE-2026-110314); and a request target's authority went
   unchecked, a large port wrapping (EEF-CVE-2026-105660), which EHOS never acted on. The HTTP/2
-  ones, EEF-CVE-2026-105659 among them, are fixed too, though EHOS does not serve HTTP/2
-  (#510, #492).
+  ones, EEF-CVE-2026-105659 among them, are fixed too, though EHOS does not serve HTTP/2.
+  `mix hex.audit` no longer lets any advisory pass (#510, #492).
 
 ## [0.20.0] - 2026-10-24
 
