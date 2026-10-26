@@ -67,7 +67,7 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
   end
 
   @tag evidence: "D-98"
-  test "writes an ephemeral environment's quota and limits, which production never names",
+  test "writes an environment's own quota and limits, and only what it names",
        context do
     test = self()
 
@@ -100,6 +100,21 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
     assert :ok = Kubernetes.apply_environment(%Environment{name: "old", type: :ephemeral})
     assert_received {:body, %{"spec" => %{"type" => "ephemeral"} = spec}}
     refute Map.has_key?(spec, "quota")
+
+    # D-143: a production environment's own, as it names them, and none once it is cleared.
+    assert :ok =
+             Kubernetes.apply_environment(%Environment{
+               name: "eu",
+               type: :production,
+               quota: %{"pods" => "8"}
+             })
+
+    assert_received {:body, %{"spec" => spec}}
+    assert spec == %{"type" => "production", "quota" => %{"pods" => "8"}}
+
+    assert :ok = Kubernetes.apply_environment(%Environment{name: "eu", type: :production})
+    assert_received {:body, %{"spec" => %{"type" => "production"} = spec}}
+    assert spec == %{"type" => "production"}
   end
 
   test "deletes the object, and one that is gone already is no error", context do

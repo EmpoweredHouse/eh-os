@@ -118,6 +118,28 @@ defmodule Ehos.Environments.Quotas do
   defp held({:error, why}, field), do: {:error, "the environments' #{field}: #{why}"}
 
   @doc """
+  `:ok` when `quota` and `limits`, an environment's own (D-143), merged over the chart's are within
+  `environments.ceiling`, naming only keys it names, and the limits a container's within that
+  quota; otherwise `{:error, field, sentence}`, `field` being `:quota` or `:limits`. Nil is the
+  chart's.
+  """
+  @spec check_own(term(), term()) :: :ok | {:error, :quota | :limits, String.t()}
+  def check_own(quota, limits) do
+    settings = settings()
+
+    with {:quota, true} <- {:quota, is_map(quota || %{}) || {:error, "is not an object"}},
+         merged = Map.merge(settings.quota, Quota.normalized(quota || %{})),
+         {:quota, :ok} <- {:quota, Quota.check(merged, settings.ceiling)},
+         limits =
+           (limits || []) |> Quota.normalized_limits() |> Quota.filled_limits(settings.limits),
+         {:limits, :ok} <- {:limits, Quota.check_limits(limits, merged)} do
+      :ok
+    else
+      {field, {:error, why}} -> {:error, field, why}
+    end
+  end
+
+  @doc """
   What `environment`'s namespace holds, as the operator writes it (`Ehos.Operator.Environment`):
 
     * an ephemeral one's quota and limits filled with the chart's ephemeral ceiling and limits, or

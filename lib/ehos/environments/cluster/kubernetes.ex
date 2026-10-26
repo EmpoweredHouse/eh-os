@@ -28,10 +28,17 @@ defmodule Ehos.Environments.Cluster.Kubernetes do
     |> run()
   end
 
-  # D-98: an ephemeral environment's quota and limits, which the operator applies; production's
-  # are the chart's, and its spec names none.
+  # D-98: an ephemeral environment's quota and limits, which the operator applies.
   defp spec("ephemeral", %Environment{quota: quota, limits: limits}) when is_map(quota),
     do: %{"type" => "ephemeral", "quota" => quota, "limits" => limits || []}
+
+  # D-143: any other's own, which the operator merges over the chart's; only what it names, so a
+  # server-side apply drops what a clearing took away.
+  defp spec("production", %Environment{quota: quota, limits: limits}) do
+    %{"type" => "production"}
+    |> then(&if(is_map(quota), do: Map.put(&1, "quota", quota), else: &1))
+    |> then(&if(is_list(limits), do: Map.put(&1, "limits", limits), else: &1))
+  end
 
   defp spec(type, _environment), do: %{"type" => type}
 

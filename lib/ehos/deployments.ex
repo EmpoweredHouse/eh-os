@@ -295,9 +295,12 @@ defmodule Ehos.Deployments do
   # force and of the grants Job, within every key the quota bounds (`Ehos.Cluster.Room`). Read from the specs of
   # the deployments in force, which carry what each asked for: a sentence for each reason, and whose
   # quota it is.
-  defp room(environment, application, %EhosYaml{compute: compute}) do
+  defp room(environment, application, %EhosYaml{compute: compute}),
+    do: room_for(environment, application, compute_map(compute))
+
+  defp room_for(environment, application, compute) do
     %{quota: quota, limits: limits, whose: whose} = Quotas.of(environment)
-    given = compute |> compute_map() |> Room.compute_resources() |> Room.given(limits)
+    given = compute |> Room.compute_resources() |> Room.given(limits)
 
     pod = fn asked ->
       asked |> Room.compute_resources() |> Room.given(limits) |> Room.footprint()
@@ -342,6 +345,38 @@ defmodule Ehos.Deployments do
       for {id, rows} <- Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1)), id != own, do: rows
 
     {others, for({id, compute} <- rows, id == own, do: compute)}
+  end
+
+  @doc """
+  The names of the applications deployed in `environment` whose next rollout would not fit its
+  quota as it is now (D-143, "Narrowing"): a deployment of what their latest deployment in force
+  asks for, counted as a deployment's room is. What a quota lowered below what is deployed names.
+  """
+  @spec no_longer_fit(Environment.t()) :: [String.t()]
+  def no_longer_fit(%Environment{} = environment) do
+    Repo.all(
+      from d in Deployment,
+        join: a in assoc(d, :application),
+        where: d.environment_id == ^environment.id and d.state in @in_force,
+        order_by: [asc: a.name, desc: d.inserted_at, desc: d.id],
+        select: {a, fragment("?->'compute'", d.spec)}
+    )
+    |> Enum.uniq_by(fn {application, _compute} -> application.id end)
+    |> Enum.reject(fn {application, compute} ->
+      match?({[], _whose}, room_for(environment, application, compute))
+    end)
+    |> Enum.map(fn {application, _compute} -> application.name end)
+  end
+
+  @doc """
+  Takes the lock every deployment, promotion and change of a quota in `environment` takes until
+  the transaction ends (D-143, "One at a time"): decided one after the other, never two against
+  the same old total.
+  """
+  @spec lock_environment(Environment.t()) :: :ok
+  def lock_environment(%Environment{id: id}) do
+    _locked = locked(id)
+    :ok
   end
 
   # The same, under the environment's lock, as the decision refuses it: its reasons recorded.
