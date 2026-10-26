@@ -93,15 +93,35 @@ defmodule Ehos.Cluster.RoomTest do
   end
 
   describe "what a pod takes" do
-    test "each key in thousandths of its unit, and one pod" do
+    test "each key in its unit, millicores or bytes, and one pod" do
       assert pod(%{"cpu" => "250m", "memory" => "1Gi"}) == %{
                "requests.cpu" => 250,
-               "requests.memory" => 1024 * 1024 * 1024 * 1000,
-               "limits.memory" => 1024 * 1024 * 1024 * 1000,
-               "requests.ephemeral-storage" => 64 * 1024 * 1024 * 1000,
-               "limits.ephemeral-storage" => 1024 * 1024 * 1024 * 1000,
-               "pods" => 1000
+               "requests.memory" => 1024 * 1024 * 1024,
+               "limits.memory" => 1024 * 1024 * 1024,
+               "requests.ephemeral-storage" => 64 * 1024 * 1024,
+               "limits.ephemeral-storage" => 1024 * 1024 * 1024,
+               "pods" => 1
              }
+    end
+
+    # Millibytes would pass a signed 64-bit number above 8 PiB; bytes do not before 8 EiB.
+    test "memory too large for thousandths of a byte is counted, and refused for its size" do
+      huge = pod(%{"memory" => "9000Ti"})
+      assert huge["requests.memory"] == 9000 * Integer.pow(1024, 4)
+
+      assert [%{key: "limits.memory", quota: "8Gi"}, %{key: "requests.memory", quota: "4Gi"}] =
+               Room.shortfalls(@quota, [huge], [])
+
+      given = Room.given(Room.compute_resources(%{"memory" => "9000Ti"}), @limits)
+
+      assert Room.refusals(given, @limits) == [
+               "memory 9000Ti is more than the most one container may have there, 2Gi"
+             ]
+    end
+
+    test "a compute that does not read as quantities takes the limits' defaults" do
+      assert pod(%{"memory" => 12, "cpu" => "lots"}) == pod(nil)
+      assert Room.compute_resources(["1Gi"]) == %{}
     end
   end
 

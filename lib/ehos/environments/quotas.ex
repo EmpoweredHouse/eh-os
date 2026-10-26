@@ -12,7 +12,7 @@ defmodule Ehos.Environments.Quotas do
   else, as it does on `EHOS_EPHEMERAL`.
   """
 
-  alias Ehos.Cluster.{Quantity, Quota}
+  alias Ehos.Cluster.Quota
   alias Ehos.Environments.{Environment, Ephemeral, Template}
   alias Ehos.Repo
 
@@ -97,11 +97,11 @@ defmodule Ehos.Environments.Quotas do
   defp held({:error, why}, field), do: {:error, "the environments' #{field}: #{why}"}
 
   @doc """
-  What `environment`'s namespace holds: an ephemeral one's quota and limits filled with the chart's
-  ephemeral ceiling and limits, each key it shares with the ceiling at the lower of the two, so a
-  ceiling lowered under it narrows what a deployment may use at once (D-143), or the chart's
-  ephemeral ones when it has none of its own; any other's, the chart's for every environment that
-  is not ephemeral.
+  What `environment`'s namespace holds, as the operator writes it (`Ehos.Operator.Environment`): an
+  ephemeral one's quota and limits filled with the chart's ephemeral ceiling and limits, or the
+  chart's ephemeral ones when it has none of its own; any other's, the chart's for every
+  environment that is not ephemeral. A quota above a ceiling lowered under it is counted as the
+  namespace keeps it, until the operator clamps it (D-143, the plan's step 3).
   """
   @spec of(Environment.t()) :: t()
   def of(%Environment{type: :ephemeral, quota: quota} = environment) when is_map(quota) do
@@ -113,8 +113,7 @@ defmodule Ehos.Environments.Quotas do
       |> Quota.filled_limits(ephemeral.limits)
 
     %{
-      quota:
-        quota |> Quota.normalized() |> Quota.filled(ephemeral.ceiling) |> lower(ephemeral.ceiling),
+      quota: quota |> Quota.normalized() |> Quota.filled(ephemeral.ceiling),
       limits: limits,
       whose: whose(environment)
     }
@@ -128,21 +127,6 @@ defmodule Ehos.Environments.Quotas do
   def of(%Environment{} = environment) do
     settings = settings()
     %{quota: settings.quota, limits: settings.limits, whose: whose(environment)}
-  end
-
-  # Each key at the lower of its value and the ceiling's; a value that is not a quantity is left
-  # for the operator to refuse.
-  defp lower(quota, ceiling) do
-    Map.new(quota, fn {key, value} ->
-      with %{^key => most} <- ceiling,
-           {:ok, amount} <- Quantity.millicores(value),
-           {:ok, bound} <- Quantity.millicores(most),
-           true <- amount > bound do
-        {key, most}
-      else
-        _within -> {key, value}
-      end
-    end)
   end
 
   defp whose(%Environment{type: :ephemeral, name: name, template_id: id}) when is_binary(id) do

@@ -1,11 +1,8 @@
 defmodule Ehos.Environments.QuotasTest do
   # D-143: the quota and limits the governance plane counts a deployment against: production's from
   # EHOS_ENVIRONMENT_QUOTA, as the operator holds them, and an ephemeral environment's own, filled
-  # with the chart's ephemeral ceiling and limits and held to the ceiling.
-  #
-  # Not async: one test lowers the ephemeral ceiling every test reads from the application's
-  # environment.
-  use Ehos.DataCase, async: false
+  # with the chart's ephemeral ceiling and limits.
+  use Ehos.DataCase, async: true
 
   alias Ehos.Environments.{Environment, Quotas}
 
@@ -58,7 +55,7 @@ defmodule Ehos.Environments.QuotasTest do
              "the quota of production, the installation's for every environment that is not ephemeral"
   end
 
-  test "an ephemeral environment's own quota is filled with the ceiling's keys and held to it" do
+  test "an ephemeral environment's own quota is filled with the ceiling's keys, as the operator fills it" do
     environment = %Environment{
       type: :ephemeral,
       name: "try",
@@ -69,16 +66,6 @@ defmodule Ehos.Environments.QuotasTest do
     assert %{quota: quota, limits: [_item]} = Quotas.of(environment)
     assert quota["requests.memory"] == "3Gi"
     assert quota["limits.memory"] == "8Gi"
-
-    before = Application.get_env(:ehos, Ehos.Environments.Ephemeral)
-
-    Application.put_env(:ehos, Ehos.Environments.Ephemeral,
-      settings: %{ceiling: %{"requests.memory" => "2Gi", "pods" => "20"}}
-    )
-
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Environments.Ephemeral, before || []) end)
-
-    assert Quotas.of(environment).quota == %{"requests.memory" => "2Gi", "pods" => "6"}
   end
 
   test "an ephemeral environment of no quota of its own holds the chart's ephemeral one" do
@@ -86,5 +73,17 @@ defmodule Ehos.Environments.QuotasTest do
              Quotas.of(%Environment{type: :ephemeral, name: "try"})
 
     assert whose == "the quota of try, the installation's for ephemeral environments"
+  end
+
+  # #1006's review: the defaults, which hold before a chart gives EHOS_ENVIRONMENT_QUOTA, are the
+  # chart's own.
+  test "the defaults are the chart's environments.quota and environments.limits" do
+    %{"environments" => environments} =
+      YamlElixir.read_from_file!("deploy/charts/ehos/values.yaml")
+
+    assert Quotas.settings().quota == Ehos.Cluster.Quota.normalized(environments["quota"])
+
+    assert Quotas.settings().limits ==
+             Ehos.Cluster.Quota.normalized_limits(environments["limits"])
   end
 end

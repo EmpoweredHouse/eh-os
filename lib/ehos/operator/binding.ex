@@ -424,7 +424,8 @@ defmodule Ehos.Operator.Binding do
             %{"name" => "EHOS_SCHEMA", "value" => binding.schema},
             %{"name" => "EHOS_RUNTIME_ROLE", "value" => role_name(binding, :app)}
           ],
-          # D-143: as the governance plane counts it in the room a deployment needs.
+          # D-143: the grants Job's, as the governance plane counts it beside a rollout; the reclaim
+          # Job runs as an environment is taken down, when no rollout needs the room.
           "resources" => Room.grants_job(),
           "securityContext" => %{
             "allowPrivilegeEscalation" => false,

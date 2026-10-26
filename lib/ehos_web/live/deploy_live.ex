@@ -265,7 +265,7 @@ defmodule EhosWeb.DeployLive do
         {mail_said(@pending.preview)}
       </.notice>
 
-      <.notice :if={@pending.preview.compute} id="deploy-compute">
+      <.notice id="deploy-compute">
         {compute_said(@pending.preview)}
       </.notice>
 
@@ -613,13 +613,18 @@ defmodule EhosWeb.DeployLive do
 
   # D-143: what its containers ask for, and whether the environment has room for it with a second
   # pod for its rollout; why not is among the refusals below.
-  defp compute_said(%{compute: compute, room: %{fits: fits, whose: whose}}) do
+  defp compute_said(%{compute: compute, room: %{fits: fits, whose: whose}} = preview) do
+    asked =
+      if compute,
+        do: "Its containers #{Compute.asked(struct!(Compute, compute))}.",
+        else: "Its containers take the defaults of #{preview.environment.name}."
+
     room =
       if fits,
         do: "It fits #{whose}, with room for its rollout.",
         else: "It does not fit #{whose}, as the refusals below say."
 
-    "Its containers #{Compute.asked(struct!(Compute, compute))}. " <> room
+    asked <> " " <> room
   end
 
   # D-141: the hosts it reaches that are the installation's mail relay.

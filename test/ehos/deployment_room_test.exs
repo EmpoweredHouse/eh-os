@@ -109,6 +109,42 @@ defmodule Ehos.DeploymentRoomTest do
              Deployments.deploy(c.admin, c.environment, @image, manifest(%{"memory" => "400Mi"}))
   end
 
+  # #1006's review: of the application's own deployments in force, whichever runs is replaced, so the
+  # largest is what the rollout needs room beside.
+  test "of the application's own deployments in force, the largest is counted for the rollout",
+       c do
+    small = manifest(%{"memory" => "256Mi"})
+    {:ok, first} = Deployments.deploy(c.admin, c.environment, @image, small)
+    {:ok, second} = Deployments.deploy(c.admin, c.environment, @image, small)
+
+    assert Repo.reload!(first).state in Deployment.in_force()
+    assert Repo.reload!(second).state in Deployment.in_force()
+
+    # The older one asked for more, and may be the one running.
+    Repo.update_all(from(d in Deployment, where: d.id == ^first.id),
+      set: [spec: put_in(first.spec, ["compute"], %{"memory" => "900Mi"})]
+    )
+
+    assert Deployments.deploy(c.admin, c.environment, @image, small) == {:error, :no_room}
+  end
+
+  # #1006's review: refused for room before OpenBao is asked for the secrets.
+  test "one that cannot fit is refused for room before its secrets are resolved", c do
+    # OpenBao answers, and the secret has no value: once it was refused as unresolved.
+    Req.Test.stub(Ehos.Cluster.SecretStore, fn conn ->
+      Req.Test.json(conn, %{"auth" => %{"client_token" => "t"}})
+    end)
+
+    document =
+      %{"memory" => "1Gi"}
+      |> manifest()
+      |> Jason.decode!()
+      |> put_in(["needs", "secrets"], [%{"name" => "api_token"}])
+      |> Jason.encode!()
+
+    assert Deployments.deploy(c.admin, c.environment, @image, document) == {:error, :no_room}
+  end
+
   test "a deployment that names no compute counts at the limits' defaults", c do
     for name <- ~w(ledger billing lending) do
       assert {:ok, _} = Deployments.deploy(c.admin, c.environment, @image, manifest(nil, name))

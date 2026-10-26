@@ -230,7 +230,7 @@ defmodule Ehos.Deployments do
     register_held = Authority.allowed?(principal(scope), @register, at)
     runtime = parsed.manifest.runtime
     needs = needs(environment, parsed.manifest.application, runtime)
-    room = room(environment, application, runtime)
+    {room, whose} = room(environment, application, runtime)
 
     %{
       application: parsed.manifest.application,
@@ -253,7 +253,7 @@ defmodule Ehos.Deployments do
         runtime.mail &&
           %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
       compute: runtime.compute && Map.from_struct(runtime.compute),
-      room: %{fits: room == [], whose: Quotas.of(environment).whose},
+      room: %{fits: room == [], whose: whose},
       refusals:
         refusals(environment, application, parsed, needs, room) ++
           if(register_needed and not register_held,
@@ -293,55 +293,61 @@ defmodule Ehos.Deployments do
   # and the steady state, one pod of each application in force there with this one in place of
   # the one it replaces, with room for one more pod, the largest of those, the one replaced and
   # the grants Job, within every key the quota bounds (`Ehos.Cluster.Room`). Read from the specs of
-  # the deployments in force, which carry what each asked for; a sentence for each reason.
+  # the deployments in force, which carry what each asked for: a sentence for each reason, and whose
+  # quota it is.
   defp room(environment, application, %EhosYaml{compute: compute}) do
     %{quota: quota, limits: limits, whose: whose} = Quotas.of(environment)
     given = compute |> compute_map() |> Room.compute_resources() |> Room.given(limits)
 
-    pod = fn spec ->
-      spec["compute"] |> Room.compute_resources() |> Room.given(limits) |> Room.footprint()
+    pod = fn asked ->
+      asked |> Room.compute_resources() |> Room.given(limits) |> Room.footprint()
     end
 
-    {others, replaced} = in_force_specs(environment, application)
+    {others, replaced} = in_force_compute(environment, application)
     steady = [Room.footprint(given) | Enum.map(others, pod)]
     extra = [Room.footprint(Room.given(Room.grants_job(), limits)) | Enum.map(replaced, pod)]
 
-    for(
-      reason <- Room.refusals(given, limits),
-      do: "needs.compute in #{environment.name}: #{reason}"
-    ) ++
-      for %{key: key, needed: needed, quota: bound} <- Room.shortfalls(quota, steady, extra) do
-        "#{key}: the applications in #{environment.name} with this one, and room for one " <>
-          "rollout, need #{needed}; #{whose}, holds #{bound}"
-      end
+    reasons =
+      for(
+        reason <- Room.refusals(given, limits),
+        do: "needs.compute in #{environment.name}: #{reason}"
+      ) ++
+        for %{key: key, needed: needed, quota: bound} <- Room.shortfalls(quota, steady, extra) do
+          "#{key}: the applications in #{environment.name} with this one, and room for one " <>
+            "rollout, need #{needed}; #{whose}, holds #{bound}"
+        end
+
+    {reasons, whose}
   end
 
   defp compute_map(nil), do: nil
   defp compute_map(%EhosYaml.Compute{} = compute), do: EhosYaml.Compute.to_map(compute)
 
-  # The specs of the latest deployment in force of each other application in `environment`, and of
-  # `application`'s own, the one a deployment of it replaces, if any.
-  defp in_force_specs(environment, application) do
+  # What the deployments in force in `environment` ask for, as their specs carry it: the latest of
+  # each other application's, and every one of `application`'s own, of which a deployment replaces
+  # whichever runs, so the largest is counted for the rollout. Only `compute` is read.
+  defp in_force_compute(environment, application) do
     own = application && application.id
 
-    specs =
+    rows =
       Repo.all(
         from d in Deployment,
           where: d.environment_id == ^environment.id and d.state in @in_force,
-          distinct: d.application_id,
           order_by: [asc: d.application_id, desc: d.inserted_at, desc: d.id],
-          select: {d.application_id, d.spec}
+          select: {d.application_id, fragment("?->'compute'", d.spec)}
       )
 
-    {for({id, spec} <- specs, id != own, do: spec || %{}),
-     for({id, spec} <- specs, id == own, do: spec || %{})}
+    others =
+      for {id, compute} <- Enum.uniq_by(rows, &elem(&1, 0)), id != own, do: compute
+
+    {others, for({id, compute} <- rows, id == own, do: compute)}
   end
 
   # The same, under the environment's lock, as the decision refuses it: its reasons recorded.
   defp roomy(environment, application, runtime) do
     case room(environment, application, runtime) do
-      [] -> :ok
-      reasons -> {:error, :no_room, details: %{"room" => reasons}}
+      {[], _whose} -> :ok
+      {reasons, _whose} -> {:error, :no_room, details: %{"room" => reasons}}
     end
   end
 
@@ -354,13 +360,8 @@ defmodule Ehos.Deployments do
   def refusals(%Environment{} = environment, %Application{} = application, parsed) do
     needs = needs(environment, parsed.manifest.application, parsed.manifest.runtime)
 
-    refusals(
-      environment,
-      application,
-      parsed,
-      needs,
-      room(environment, application, parsed.manifest.runtime)
-    )
+    {room, _whose} = room(environment, application, parsed.manifest.runtime)
+    refusals(environment, application, parsed, needs, room)
   end
 
   defp unresolved_secrets(application, environment, runtime) do
@@ -726,8 +727,9 @@ defmodule Ehos.Deployments do
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(naming(environment, name, runtime)),
          :ok <- first_refusal(kept(environment, known, runtime)),
-         {:ok, secrets} <- resolved_secrets(known, environment, runtime),
+         # D-143: before OpenBao is asked, so a deployment that cannot fit is refused at once.
          :ok <- roomy(environment, known, runtime),
+         {:ok, secrets} <- resolved_secrets(known, environment, runtime),
          # D-132: a promotion's check of the readers there, under the environment's lock, so it
          # sees every deployment decided there before it.
          {:ok, checked} <- checked(Keyword.get(opts, :check), environment) do

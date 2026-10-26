@@ -9,10 +9,9 @@ defmodule Ehos.Cluster.Room do
   migration and seed ask for what its serving container does, so its pod takes what that one
   container takes; a pod is counted once under `pods`.
 
-  An amount is a whole number of thousandths of its unit, millicores or millibytes or a thousandth
-  of a pod, as `Ehos.Cluster.Quantity.millicores/1` reads every quantity, so every key compares
-  with its quota's value alike. A quota's bare `cpu`, `memory` and `ephemeral-storage` bound
-  requests, as `requests.*` do.
+  An amount is a whole number in its key's unit: millicores of CPU, bytes of memory and of disk, and
+  pods, as `Ehos.Cluster.Quantity` reads each within a signed 64-bit number. A quota's bare `cpu`,
+  `memory` and `ephemeral-storage` bound requests, as `requests.*` do.
 
   A deployment fits when the steady state, one pod of each application in force in the
   environment, the new version in place of the one it replaces, and room for one more pod, the
@@ -26,8 +25,10 @@ defmodule Ehos.Cluster.Room do
   @resources ~w(cpu memory ephemeral-storage)
   @keys for scope <- ~w(requests limits), resource <- @resources, do: "#{scope}.#{resource}"
 
-  # The Job that grants a binding's runtime role its schema (`Ehos.Operator.Binding`), which runs
-  # in the environment's namespace before a workload's rollout.
+  # A Job the operator runs as a schema's owner in the environment's namespace (`Ehos.Operator.Binding`):
+  # the one that grants the runtime role its schema before a workload's rollout, which the room
+  # counts, and the one that reclaims an ephemeral environment's data as it is taken down, which
+  # runs when no rollout does.
   @grants_job %{
     "requests" => %{"cpu" => "50m", "memory" => "128Mi"},
     "limits" => %{"memory" => "256Mi"}
@@ -36,13 +37,16 @@ defmodule Ehos.Cluster.Room do
   @typedoc "A container's `resources`: `requests` and `limits`, each a resource to a quantity."
   @type resources :: %{optional(String.t()) => %{optional(String.t()) => String.t()}}
 
-  @typedoc "What a pod takes: each key it counts under, to an amount in thousandths."
+  @typedoc "What a pod takes: each key it counts under, to an amount in that key's unit."
   @type footprint :: %{String.t() => non_neg_integer()}
 
   @typedoc "A key a deployment does not fit: what it would need there, and the quota's bound."
   @type shortfall :: %{key: String.t(), needed: String.t(), quota: String.t()}
 
-  @doc "The grants Job's container `resources`, which the operator writes and the room counts."
+  @doc """
+  The container `resources` of the Jobs the operator runs as a schema's owner, the grants and the
+  reclaim Job: what the room counts for the grants Job beside a rollout.
+  """
   @spec grants_job() :: resources()
   def grants_job, do: @grants_job
 
@@ -56,14 +60,22 @@ defmodule Ehos.Cluster.Room do
   @spec compute_resources(%{optional(String.t()) => String.t()} | nil) :: resources()
   def compute_resources(nil), do: %{}
 
-  def compute_resources(compute) do
-    requests = Map.take(compute, ["cpu", "memory"])
+  def compute_resources(compute) when is_map(compute) do
+    # Only what reads as a quantity is named; anything else takes the limits' default, as a key
+    # left out does.
+    requests =
+      for {resource, value} <- Map.take(compute, ["cpu", "memory"]),
+          match?({:ok, _amount}, amount(resource, value)),
+          into: %{},
+          do: {resource, value}
 
-    case compute do
+    case requests do
       %{"memory" => memory} -> %{"requests" => requests, "limits" => %{"memory" => memory}}
       _no_memory -> %{"requests" => requests}
     end
   end
+
+  def compute_resources(_other), do: %{}
 
   @doc """
   What a container naming `resources` is given in a namespace with `limits`, as the API server
@@ -92,8 +104,8 @@ defmodule Ehos.Cluster.Room do
     for scope <- ~w(requests limits),
         {resource, value} <- Map.get(given, scope, %{}),
         resource in @resources,
-        {:ok, amount} <- [Quantity.millicores(value)],
-        into: %{"pods" => 1000},
+        {:ok, amount} <- [amount(resource, value)],
+        into: %{"pods" => 1},
         do: {"#{scope}.#{resource}", amount}
   end
 
@@ -107,7 +119,7 @@ defmodule Ehos.Cluster.Room do
     for {key, bound} <- Enum.sort(quota),
         counted = counted_as(key),
         counted != nil,
-        {:ok, most} <- [Quantity.millicores(bound)],
+        {:ok, most} <- [amount(resource_of(counted), bound)],
         needed = sum(steady, counted) + largest(steady ++ extra, counted),
         needed > most,
         do: %{key: key, needed: said(counted, needed), quota: bound}
@@ -136,25 +148,34 @@ defmodule Ehos.Cluster.Room do
   end
 
   defp above(value, max, resource) do
-    if more?(value, max),
+    if more?(value, max, resource),
       do: "#{resource} #{value} is more than the most one container may have there, #{max}"
   end
 
   defp below(value, min, resource) do
-    if more?(min, value),
+    if more?(min, value, resource),
       do: "#{resource} #{value} is less than the least one container may ask for there, #{min}"
   end
 
   defp over_limit(request, limit, resource) do
-    if more?(request, limit),
+    if more?(request, limit, resource),
       do: "#{resource} #{request} is more than the #{limit} limit every container is given there"
   end
 
-  defp more?(a, b) when is_binary(a) and is_binary(b) do
-    with {:ok, a} <- Quantity.millicores(a), {:ok, b} <- Quantity.millicores(b), do: a > b
+  defp more?(a, b, resource) do
+    case {amount(resource, a), amount(resource, b)} do
+      {{:ok, a}, {:ok, b}} -> a > b
+      _unreadable -> false
+    end
   end
 
-  defp more?(_a, _b), do: false
+  # A value in its resource's unit: millicores of CPU, bytes otherwise, and a pod count.
+  defp amount("cpu", value), do: Quantity.millicores(value)
+  defp amount("pods", value), do: Quantity.count(value)
+  defp amount(_bytes, value), do: Quantity.bytes(value)
+
+  defp resource_of("pods"), do: "pods"
+  defp resource_of(key), do: key |> String.split(".") |> List.last()
 
   # The key a quota bounds, as a footprint counts it.
   defp counted_as("pods"), do: "pods"
@@ -169,11 +190,10 @@ defmodule Ehos.Cluster.Room do
 
   # An amount as a person reads it: CPU in cores or millicores, bytes in the largest binary unit
   # that divides them, pods as a count.
-  defp said("pods", amount), do: Integer.to_string(div(amount, 1000))
-
+  defp said("pods", amount), do: Integer.to_string(amount)
   defp said("requests.cpu", amount), do: cpu(amount)
   defp said("limits.cpu", amount), do: cpu(amount)
-  defp said(_bytes, amount), do: bytes(div(amount, 1000))
+  defp said(_bytes, amount), do: bytes(amount)
 
   defp cpu(millicores) when rem(millicores, 1000) == 0,
     do: Integer.to_string(div(millicores, 1000))

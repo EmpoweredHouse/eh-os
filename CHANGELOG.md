@@ -20,7 +20,8 @@ GitHub (`docs/releases.md`).
 - A deployment or a promotion that does not fit its environment's quota is refused before it
   reaches the cluster, `no_room`: EHOS counts one pod of each application in force there, the new
   version in place of the old, and room for one more pod for the rollout, against every key the
-  quota bounds, and holds the container to the environment's limits. The refusal and the preview
+  quota bounds, and holds the container to the environment's limits: their most, their least,
+  and the CPU limit they give. The refusal and the preview
   say how much is needed and how much whose quota holds; the preview's `room` says whether it
   fits, and a promotion's review what its candidate asks for. A rotation of a secret is never
   refused for it. The chart gives the governance plane production's quota and limits as

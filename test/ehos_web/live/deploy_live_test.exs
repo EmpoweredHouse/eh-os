@@ -215,7 +215,7 @@ defmodule EhosWeb.DeployLiveTest do
 
   # D-143: the review says what the containers ask for, and that nothing holds it to the quota yet.
   @tag evidence: "D-143"
-  test "says the CPU and memory the containers ask for, and nothing for a manifest that names none",
+  test "says the CPU and memory the containers ask for, or the defaults, and whether they fit",
        c do
     cluster_takes_it()
 
@@ -229,7 +229,9 @@ defmodule EhosWeb.DeployLiveTest do
 
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
     preview(view, c.target, %{image: @image, manifest: computing.(nil)})
-    refute has_element?(view, "#deploy-compute")
+
+    assert view |> element("#deploy-compute") |> render() =~
+             "Its containers take the defaults of #{c.target.name}. It fits the quota of"
 
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
