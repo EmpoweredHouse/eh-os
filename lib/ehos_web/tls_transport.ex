@@ -79,18 +79,44 @@ defmodule EhosWeb.TLSTransport do
 
   @impl ThousandIsland.Transport
   def handshake(socket) do
-    deadline = System.monotonic_time(:millisecond) + setting(:handshake_timeout, 10_000)
-
-    with {:ok, client} <- proxy_header(socket, deadline),
+    with {:ok, client} <- client(socket),
          :ok <- admit(client),
          {:ok, port} <- :inet.port(socket),
-         {:ok, tls} <- tls_handshake(socket, :persistent_term.get({__MODULE__, port}), deadline) do
-      Process.put({__MODULE__, :client}, client)
+         {:ok, tls} <-
+           tls_handshake(socket, :persistent_term.get({__MODULE__, port}), deadline()) do
       {:ok, tls}
     else
       {:error, reason} ->
         _ = :gen_tcp.close(socket)
         {:error, reason}
+    end
+  end
+
+  # The client the header names, read once in the connection's process: Thousand Island asks for
+  # the peer's address before the handshake, and keeps what it is told (`peername/1`).
+  defp client(socket) do
+    case Process.get({__MODULE__, :client}) do
+      nil ->
+        with {:ok, client} <- proxy_header(socket, deadline()) do
+          Process.put({__MODULE__, :client}, client)
+          {:ok, client}
+        end
+
+      client ->
+        {:ok, client}
+    end
+  end
+
+  # One deadline for the header and the handshake, from the first time either is waited for.
+  defp deadline do
+    case Process.get({__MODULE__, :deadline}) do
+      nil ->
+        deadline = System.monotonic_time(:millisecond) + setting(:handshake_timeout, 10_000)
+        Process.put({__MODULE__, :deadline}, deadline)
+        deadline
+
+      deadline ->
+        deadline
     end
   end
 
@@ -195,10 +221,18 @@ defmodule EhosWeb.TLSTransport do
   @impl ThousandIsland.Transport
   def sockname(socket), do: transport(socket).sockname(socket)
 
+  # Before the handshake, the header is read here: a connection without a valid one is closed.
   @impl ThousandIsland.Transport
-  def peername(socket) do
+  def peername(socket) when is_port(socket) do
+    with {:error, reason} <- client(socket) do
+      _ = :gen_tcp.close(socket)
+      {:error, reason}
+    end
+  end
+
+  def peername(tls_socket) do
     case Process.get({__MODULE__, :client}) do
-      nil -> transport(socket).peername(socket)
+      nil -> SSL.peername(tls_socket)
       client -> {:ok, client}
     end
   end
