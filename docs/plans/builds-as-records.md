@@ -35,8 +35,8 @@ run in a session of its own.
 The console names a version by its image digest. Since D-129 a deployment made with a pipeline's
 credential also shows the repository, ref, commit and run GitHub's token named, with the commit and
 the run linked (`EhosWeb.SourceComponents`), and one a person made shows the commit and ref they
-stated. A candidate a person deployed without `--commit` shows the digest alone, as taxvision's did
-on 26 October 2026, and a promotion's review says nothing of what it changes. What `main` builds is
+stated. A candidate a person deployed without `--commit` shows the digest alone, as one did on 26
+October 2026, and a promotion's review says nothing of what it changes. What `main` builds is
 unknown to EHOS until someone deploys it by hand, pairing an image and a manifest from the
 `ehos-deployment` artifact.
 
@@ -66,14 +66,21 @@ eh-os. Depends on nothing.
 - A promotion's review shows a link to GitHub's comparison, `/compare/<in force>...<candidate>`,
   when the version in force in production and the candidate both have a `github_run` source of the
   same repository; otherwise it says which of the two names no commit GitHub's token gave. Built
-  from those two sources alone, never from a stated field.
-- The API's review gives the same as `compare`, next to the candidate's `source`;
-  `docs/promotions-api.md` says so.
+  from those two sources alone, never from a stated field, each path segment encoded.
+- It is part of production's side of the review: shown only when `in_force` is (to whoever is
+  `there`), and against the same version in force, `in_force_digest`'s once the promotion is decided,
+  so a decided one never compares the candidate with itself.
+- A source keeps a repository's name, not its id, so this step compares names; step 3 keeps the id,
+  and the comparison moves to it then.
+- The API's review gives the same as `compare`, inside production's side; `docs/promotions-api.md`
+  says so.
 - A line in `CHANGELOG.md`.
 - Done when:
   - the link appears for two `github_run` sources of one repository;
   - it does not appear when either is `stated` or missing, or when the repositories differ, and the
     review says why;
+  - a reader who does not see production's side gets neither the link nor the reason;
+  - a decided promotion compares against the version in force when it was asked for;
   - D-105's tests are unchanged.
 
 ### 2 · The bundle, and one command that writes it
@@ -98,45 +105,68 @@ eh-os for the bundle's schema, eh-os-contract for the command. Depends on nothin
 eh-os. Depends on step 2 for the bundle's form.
 
 - An `application_builds` table and `Ehos.Builds`:
-  - the bundle: image digest, manifest bytes and digest, graph documents kept through
-    `Ehos.Landscape` once per application;
+  - the bundle: image digest, manifest bytes and digest, `bundle.json`'s digest, and graph documents
+    kept once per application in `Ehos.Landscape`'s table, linked to the build by a table of their
+    own, since `Ehos.Landscape.keep/2` links them to a deployment today;
   - the token's fields, from the exchange found by the credential's `jti`, as
-    `Ehos.Deployments.Source` finds them, never from the request;
-  - the stated fields of D-146, each with a bounded form, extending `Ehos.Deployments.Source`'s
-    checks: title, author name, commit time; a pull request's number, head commit and title; at most
-    100 earlier commits, each a full commit and a title;
+    `Ehos.Deployments.Source` finds them, never from the request, with the repository's id and the
+    workflow (`job_workflow_ref`) added, which `Source.run/1` does not carry today;
+  - the stated fields of D-146, each with its form: commits, refs and numbers in ASCII as
+    `Ehos.Deployments.Source` checks them; titles and author names normalised to NFC, at most 200
+    bytes, refused with a `Cc` or `Cf` character; a commit time; a pull request's number, head
+    commit and title; at most 100 earlier commits, each a full commit and a title;
   - when it was registered and by which principal.
-- `POST /api/v1/applications/:name/builds`, taken by a pipeline's credential from any ref its trust
-  accepts, and by a person holding `ehos.application.deploy`; `GET` lists an application's builds by
-  ref, newest first. One build per run attempt: the same attempt gets its build back, a different
-  bundle from it is refused. Each registration, allowed or refused, is `build.register` in the
-  audit record. `docs/builds-api.md`, the routes' rows in `docs/ehosctl.md`, and an issue in
-  ehos-tools for step 6.
+- `POST /api/v1/applications/:name/builds`, taken by a person holding `ehos.application.deploy` and
+  by a pipeline's credential from any ref its trust accepts: the POST alone joins the routes of
+  `:deployment_identity_api`, with its `Ehos.Authority` rule beside the one for making an
+  environment. `GET` lists an application's builds by ref, newest first, for people.
+- One build per run attempt: a unique index on the application, the repository's id, the run and the
+  attempt, and an insert that on conflict returns the build there when the image's and
+  `bundle.json`'s digests match, and refuses otherwise.
+- At most 60 registrations a minute per application; past them 429, counted rather than recorded, as
+  `Ehos.DeploymentIdentities.Exchange` counts. Each other registration, allowed or refused, is
+  `build.register` in the audit record.
+- `docs/builds-api.md`, the routes' rows in `docs/ehosctl.md`, an issue in ehos-tools for step 6, and
+  a line in `CHANGELOG.md`.
 - `Ehos.Builds.Expirer`, as `Ehos.Environments.Expirer`: a build no deployment names is removed 30
-  days after it was registered, its graph documents with it unless something else keeps them,
-  recorded as `build.expire`.
+  days after it was registered, or as its application's 201st unused build, oldest first; its graph
+  documents with it unless something else keeps them, a deletion path `Ehos.Landscape` does not have
+  today. Each pass is bounded, takes the build's row lock and checks again that nothing names it,
+  and is recorded as `build.expire`. Indexes on `registered_at` and on the graph links back it.
 - `docs/architecture/operation/` gets the build, with the `ehos-dev:architecture` skill: a concept
   page, or a section of `deployment-lifecycle.md`, as the skill decides, and the badges with it.
-- Done when D-146's Confirmation's first three cases and the expiry pass, and a pull request's
-  credential that registers a build still deploys only to its own environment.
+- Done when:
+  - D-146's Confirmation's cases on a build's fields, on one build per run attempt (two at once
+    included), on the route and its rate, and on a stated field's form pass;
+  - a pull request's credential that registers a build still deploys only to its own environment;
+  - an unused build expires after 30 days and as the 201st. That a used one is kept is step 4's.
 
 ### 4 · A deployment names a build
 
 eh-os. Depends on step 3.
 
-- `POST /api/v1/deployments` takes `build`, a build's id, in place of the image, the manifest and
-  the graph documents. The deployment is decided by the same `Ehos.Deployments.deploy`, keeps
-  `build_id`, and its name is its build's. `latest` with a `ref` resolves to the newest build from
-  that ref, server-side, so `ehosctl` and the console mean the same.
+- `POST /api/v1/deployments` takes `build` in place of the image, the manifest and the graph
+  documents: a build's id, looked up within the application deployed; a commit; or `latest` with a
+  `ref`. A commit and `latest` resolve server-side, so `ehosctl` and the console mean the same, to
+  the newest build whose commit or ref GitHub's token named; a build stated by a person is deployed
+  by id alone.
+- The deployment is decided by the same `Ehos.Deployments.deploy`, keeps `build_id` (indexed, its
+  foreign key restricting a delete), and its name is its build's. It takes the build's row lock, as
+  the expirer does.
 - A promotion keeps its candidate's build, so production's deployment shows it, as D-129's name is
   kept today.
 - `docs/deployments-api.md` and the route's row in `docs/ehosctl.md`. A line in `CHANGELOG.md`.
-- Done when a deployment by `build` is decided as one from the same files, refused where that one
-  would be, keeps its build, and a promotion of it carries the build to production.
+- Done when:
+  - a deployment by `build` is decided as one from the same files, refused where that one would be,
+    keeps its build, and a promotion of it carries the build to production;
+  - another application's build id is not found, and the refusal is recorded;
+  - a commit or `latest` never resolves to a stated build, even one whose stated ref matches;
+  - a build a deployment names is not expired, and deploying a build being expired either keeps it
+    or is refused.
 
 ### 5 · Builds in the console
 
-eh-os. Depends on steps 3 and 4.
+eh-os. Depends on steps 1, 3 and 4.
 
 - The application's page lists its builds by ref: commit title, author, commit time, when
   registered, ref or pull request, links to the commit and the run built from the token's fields;
@@ -146,10 +176,14 @@ eh-os. Depends on steps 3 and 4.
   fields, the digest beside it.
 - A promotion's review shows the commits between production's and the candidate's when the version
   in force's commit is among those the candidate's build stated, as stated by the run, under step
-  1's link. The API gives them as `changes`.
+  1's link and within production's side of the review. The API gives them as `changes`.
 - `docs/DESIGN.md`'s rules; a line in `CHANGELOG.md`.
-- Done when each of those places shows a build-made deployment's build, a files-made one as today,
-  and the review's list appears only when the in-force commit is in the build's list.
+- Done when:
+  - each of those places shows a build-made deployment's build, and a files-made one as today;
+  - the review's list appears only when the in-force commit is in the build's list, and only to
+    whoever sees production's side;
+  - no link is made from a stated field, and a stated title with another script is shown under
+    "stated by".
 
 ### 6 · `ehosctl`
 
@@ -186,9 +220,11 @@ ehos-tools, `ehos_app`. Depends on step 6.
 
 eh-os, ehos-tools, on a trial installation, then CI's Cluster job where it reaches.
 
-- Two pull requests of a generated application merged; `main`'s build registered by CI; deployed
-  with `ehosctl deploy --build latest --ref refs/heads/main` to an ephemeral environment; promoted;
-  the review shows the comparison link and both pull requests' titles.
+- First a build of `main` deployed and promoted, so production's commit is one `main`'s history
+  holds: a pull request's candidate has a test-merge commit no branch holds (D-146).
+- Then two pull requests of a generated application merged; `main`'s build registered by CI;
+  deployed with `ehosctl deploy --build latest --ref refs/heads/main` to an ephemeral environment;
+  promoted; the review shows the comparison link and both pull requests' titles.
 - A person's build registered with `ehosctl builds register` shows as stated by them.
 - What was seen goes on the step's issue. D-146's concepts in `docs/architecture/maturity.yml` then
   name the pull requests, and the interim notes on the promotion and deployment pages go.

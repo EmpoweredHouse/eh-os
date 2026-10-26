@@ -11,6 +11,9 @@ consulted: [D-31, D-33, D-37, D-39, D-47, D-52, D-81, D-89, D-98, D-100, D-103, 
 `actor_not_permitted`, the plug refuses the credential as `deployment_identity`, and a pipeline
 names the environments it makes `<application>-…`.
 
+*Amended by [D-146](0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md) (26 October 2026):* the plug admits a pipeline's credential on
+`POST /api/v1/applications/:name/builds` as well, to register a build, which deploys nothing.
+
 Amends [D-39](0039-audit-record-of-platform-decisions.md) for one kind of refusal: exchanges
 anyone can send that match no trust are counted into one row a minute (see *What is recorded*).
 
