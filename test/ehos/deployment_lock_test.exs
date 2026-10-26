@@ -195,6 +195,39 @@ defmodule Ehos.DeploymentLockTest do
     assert Task.await(deploy) == {:error, :changed}
   end
 
+  # D-143: the room is counted under the environment's lock, so two deployments that each fit alone
+  # and not together are decided one after the other, and the second sees the first.
+  @tag evidence: "D-143"
+  test "two deployments that fit apart and not together: the second waits, and is refused for room",
+       c do
+    other = "roomy#{binary_part(Ecto.UUID.generate(), 0, 8)}"
+    on_exit(fn -> remove_application(other) end)
+
+    computing = fn document ->
+      document
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v8", "ehos_yaml" => "ehos.yaml/v7"})
+      |> Map.put("needs", %{"compute" => %{"memory" => "400Mi"}})
+      |> Jason.encode!()
+    end
+
+    first = computing.(c.first)
+    second = computing.(manifest(other, ["#{other}.flag_entry"]))
+
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, _deployment} = Deployments.deploy(c.admin, c.environment, @image, first)
+      end)
+
+    {deploy, backend} =
+      Ehos.Unboxed.async(fn -> Deployments.deploy(c.admin, c.environment, @image, second) end)
+
+    await_waiting_on_lock(deploy, backend, "advisory")
+    Ehos.Unboxed.commit(holder)
+
+    assert Task.await(deploy) == {:error, :no_room}
+  end
+
   test "the application's row, held by a deployment, does not stop a version being submitted",
        c do
     holder =

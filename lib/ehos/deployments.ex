@@ -21,10 +21,11 @@ defmodule Ehos.Deployments do
   alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Authority
+  alias Ehos.Cluster.Room
   alias Ehos.Credentials
   alias Ehos.Deployments.{Cluster, Deployment, Source}
   alias Ehos.Environments
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Quotas}
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
   alias Ehos.Mail.Relay, as: MailRelay
@@ -96,6 +97,8 @@ defmodule Ehos.Deployments do
     the sending waits for someone who holds `ehos.mail.manage` to agree;
   - `compute`, the CPU and memory the manifest asks for, the keys it names, nil when it names
     none and its containers take the environment's defaults (D-143);
+  - `room`, whether the environment has room for it, with one more pod for a rollout, and whose
+    quota it is counted against, as a refusal names it (D-143); why not is in `refusals`;
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
   @type preview :: %{
@@ -121,6 +124,7 @@ defmodule Ehos.Deployments do
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           mail_in_force: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
+          room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
         }
 
@@ -226,6 +230,7 @@ defmodule Ehos.Deployments do
     register_held = Authority.allowed?(principal(scope), @register, at)
     runtime = parsed.manifest.runtime
     needs = needs(environment, parsed.manifest.application, runtime)
+    {room, whose} = room(environment, application, runtime)
 
     %{
       application: parsed.manifest.application,
@@ -248,8 +253,9 @@ defmodule Ehos.Deployments do
         runtime.mail &&
           %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
       compute: runtime.compute && Map.from_struct(runtime.compute),
+      room: %{fits: room == [], whose: whose},
       refusals:
-        refusals(environment, application, parsed, needs) ++
+        refusals(environment, application, parsed, needs, room) ++
           if(register_needed and not register_held,
             do: [
               "it puts another authority in force in #{environment.name}, which also needs " <>
@@ -262,7 +268,7 @@ defmodule Ehos.Deployments do
 
   # Why the deployment would be refused, but for the authority it needs: its needs, its names, what
   # the environment keeps of the application, and its secrets.
-  defp refusals(environment, application, parsed, needs) do
+  defp refusals(environment, application, parsed, needs, room) do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
 
@@ -279,7 +285,71 @@ defmodule Ehos.Deployments do
           do: sentence(reason, details, about)
 
     for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
-      naming ++ unresolved_secrets(application, environment, runtime)
+      naming ++
+      unresolved_secrets(application, environment, runtime) ++ room
+  end
+
+  # D-143: whether the environment has room for the deployment: its container within the limits,
+  # and the steady state, one pod of each application in force there with this one in place of
+  # what it replaces, with room for one more pod, the largest of those, of its own deployments in
+  # force and of the grants Job, within every key the quota bounds (`Ehos.Cluster.Room`). Read from the specs of
+  # the deployments in force, which carry what each asked for: a sentence for each reason, and whose
+  # quota it is.
+  defp room(environment, application, %EhosYaml{compute: compute}) do
+    %{quota: quota, limits: limits, whose: whose} = Quotas.of(environment)
+    given = compute |> compute_map() |> Room.compute_resources() |> Room.given(limits)
+
+    pod = fn asked ->
+      asked |> Room.compute_resources() |> Room.given(limits) |> Room.footprint()
+    end
+
+    {others, replaced} = in_force_compute(environment, application)
+    steady = [Room.footprint(given) | Enum.map(others, &Room.largest(Enum.map(&1, pod)))]
+    extra = [Room.footprint(Room.given(Room.grants_job(), limits)) | Enum.map(replaced, pod)]
+
+    reasons =
+      for(
+        reason <- Room.refusals(given, limits),
+        do: "needs.compute in #{environment.name}: #{reason}"
+      ) ++
+        for %{key: key, needed: needed, quota: bound} <- Room.shortfalls(quota, steady, extra) do
+          "#{key}: the applications in #{environment.name} with this one, and room for one " <>
+            "rollout, need #{needed}; #{whose}, holds #{bound}"
+        end
+
+    {reasons, whose}
+  end
+
+  defp compute_map(nil), do: nil
+  defp compute_map(%EhosYaml.Compute{} = compute), do: EhosYaml.Compute.to_map(compute)
+
+  # What the deployments in force in `environment` ask for, as their specs carry it: each other
+  # application's, grouped by application, and `application`'s own, of which a deployment replaces
+  # whichever runs. Any of an application's may be the one running, so each counts at the largest.
+  # Only `compute` is read.
+  defp in_force_compute(environment, application) do
+    own = application && application.id
+
+    rows =
+      Repo.all(
+        from d in Deployment,
+          where: d.environment_id == ^environment.id and d.state in @in_force,
+          order_by: [asc: d.application_id, desc: d.inserted_at, desc: d.id],
+          select: {d.application_id, fragment("?->'compute'", d.spec)}
+      )
+
+    others =
+      for {id, rows} <- Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1)), id != own, do: rows
+
+    {others, for({id, compute} <- rows, id == own, do: compute)}
+  end
+
+  # The same, under the environment's lock, as the decision refuses it: its reasons recorded.
+  defp roomy(environment, application, runtime) do
+    case room(environment, application, runtime) do
+      {[], _whose} -> :ok
+      {reasons, _whose} -> {:error, :no_room, details: %{"room" => reasons}}
+    end
   end
 
   @doc """
@@ -290,7 +360,9 @@ defmodule Ehos.Deployments do
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]
   def refusals(%Environment{} = environment, %Application{} = application, parsed) do
     needs = needs(environment, parsed.manifest.application, parsed.manifest.runtime)
-    refusals(environment, application, parsed, needs)
+
+    {room, _whose} = room(environment, application, parsed.manifest.runtime)
+    refusals(environment, application, parsed, needs, room)
   end
 
   defp unresolved_secrets(application, environment, runtime) do
@@ -413,6 +485,7 @@ defmodule Ehos.Deployments do
           | :not_its_environment
           | :secret_unresolved
           | :secrets_unavailable
+          | :no_room
           | Ecto.Changeset.t()
 
   @summaries %{
@@ -434,7 +507,9 @@ defmodule Ehos.Deployments do
       "the environment is an ephemeral one that belongs to another application",
     secret_unresolved:
       "a secret the manifest declares has no value in the environment; its preview says which",
-    secrets_unavailable: "the secret store did not answer, and the manifest declares secrets"
+    secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
+    no_room:
+      "the environment's quota has no room for what the deployment asks for; its preview says why"
   }
 
   @doc """
@@ -653,6 +728,8 @@ defmodule Ehos.Deployments do
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(naming(environment, name, runtime)),
          :ok <- first_refusal(kept(environment, known, runtime)),
+         # D-143: before OpenBao is asked, so a deployment that cannot fit is refused at once.
+         :ok <- roomy(environment, known, runtime),
          {:ok, secrets} <- resolved_secrets(known, environment, runtime),
          # D-132: a promotion's check of the readers there, under the environment's lock, so it
          # sees every deployment decided there before it.
@@ -1431,6 +1508,8 @@ defmodule Ehos.Deployments do
 
   defp sentence(:not_found, _details, about), do: "#{about["environment"]} was removed meanwhile"
 
+  defp sentence(:no_room, %{"room" => [_ | _] = reasons}, _about), do: Enum.join(reasons, "; ")
+
   defp sentence(:not_its_environment, _details, about),
     do: "#{about["environment"]} is an ephemeral environment of another application"
 
@@ -1726,7 +1805,7 @@ defmodule Ehos.Deployments do
 
   # The reasons the decision records, as sentence/3 knows them; the record keeps them as text.
   @recorded ~w(forbidden unbound name_too_long host_too_long name_taken object_taken
-               database_kept schema_taken binding_moved changed not_found)a
+               database_kept schema_taken binding_moved changed not_found no_room)a
             |> Map.new(&{Atom.to_string(&1), &1})
 
   # How many deployments, and how many refusals, an application's page shows in an environment.

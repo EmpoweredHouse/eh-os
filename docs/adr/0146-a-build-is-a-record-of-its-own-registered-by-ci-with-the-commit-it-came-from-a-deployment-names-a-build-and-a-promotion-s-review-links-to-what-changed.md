@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-26
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -13,7 +13,7 @@ The console names a version of an application by its image digest, `sha256:f2966
 [D-129](0129-a-deployment-shows-beside-its-digest-the-github-run-its-credential-was-exchanged-for-or-what-its-deployer-states.md)
 shows beside it where its deployment came from: the GitHub run whose token a pipeline exchanged, or
 what a person states with `ehosctl deploy --commit --ref`. On 26 October 2026 the installation
-administrator, reading taxvision's candidates and promotions, still could not say what a candidate
+administrator, reading an application's candidates and promotions, still could not say what a candidate
 was: its deployment had been made by a person, without `--commit`, so it showed the digest alone.
 Even where a commit is shown, the console gives no link to it, no title, author or date, and nothing
 of what a promotion would change in production.
@@ -90,38 +90,60 @@ A **build** belongs to one application. It holds:
 - **the bundle**: the image, by the digest of its index; the manifest, as its bytes, digested as a
   deployment's is (D-52); and the graph documents, within D-123's bounds (at most 512, 32 MiB in
   all), kept once per application as D-123 keeps a deployment's;
-- **from GitHub's token**, when a pipeline registered it: the repository, ref, commit, event, workflow,
-  `run_id` and `run_attempt`, taken from the exchange that issued the credential, as D-129 takes a
-  deployment's. For a pull request the commit is GitHub's test merge, as in D-129;
+- **from GitHub's token**, when a pipeline registered it: the repository, by its id and its name,
+  ref, commit, event, workflow (`job_workflow_ref`), `run_id` and `run_attempt`, taken from the
+  exchange that issued the credential, as D-129 takes a deployment's, the repository's id and the
+  workflow added. For a pull request the commit is GitHub's test merge, as in D-129;
 - **stated by the run**, or by the person who registered it: the commit's title (its first line),
-  author name and commit time; for a pull request, its number, head commit and title; and the commits
+  author name and commit time, an RFC 3339 time in UTC no later than its registration; for a pull request, its number, head commit and title; and the commits
   before it, at most 100, each its full commit and title, newest first, following first parents, so
   that on a branch merged by pull requests each is one pull request. Every field has a bounded form,
-  as D-129's stated commit and ref do, in printable characters, and the server checks the form, never
-  the truth;
+  and the server checks the form, never the truth: a commit, a ref and a number as D-129's stated
+  commit and ref are, in ASCII; a title and an author's name, which are rightly not ASCII ("Müller"),
+  in Unicode normalised to NFC, at most 256 characters, as GitHub bounds a pull request's title,
+  with no control character (Unicode's `Cc`) and no bidirectional control (U+202A to U+202E, U+2066
+  to U+2069), so that one cannot be made to read as another or as a label; a joiner, which an emoji
+  or a Persian name rightly holds, is taken. `ehosctl` strips what the server refuses and shortens
+  what is longer, on a character's boundary, before it sends a stated field, so a commit's title
+  never fails a pipeline; another client is refused;
 - **observed by EHOS**: when it was registered, and by which principal.
 
-A build is registered once per run attempt: the same run attempt registering again gets the build it
-registered, and a different bundle from it is refused. The same bundle from two runs is two builds,
+A build is registered once per run attempt, by repository: the same run attempt of the same
+repository registering again gets the build it registered, whoever wins a race to register it, and a
+different bundle from it, by the digests of the image and of `bundle.json`, is refused. The same bundle from two runs is two builds,
 as one digest deployed twice is two deployments with two names (D-129).
 
 **Who registers.** A pipeline's credential, from any ref its trust accepts
-([D-110](0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)):
-registering deploys nothing and reaches no environment, so D-121's limit on a pull request's
+([D-110](0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)),
+on one route more than D-110 lists, `POST /api/v1/applications/:name/builds`, and on no route that
+reads builds: registering deploys nothing and reaches no environment, so D-121's limit on a pull request's
 credential is unchanged. A trust that accepts a branch, such as `main`, gives that branch's runs
 D-110's reach as well (below, under Consequences). A person holding `ehos.application.deploy` on the application, with
 `ehosctl builds register`; their build has no token's fields and shows as stated by them. Each
-registration, and each refused, is in the audit record as `build.register`.
+registration, and each refused, is in the audit record as `build.register`. Registering takes
+`ehos.application.deploy` on the application, the clause by which a pipeline's credential already
+makes an environment, which reaches no environment and so has no D-121 pin. At most 60
+registrations a minute are taken per application on each node of the governance plane; past them the
+answer is 429 and the refusals are counted, not each recorded, as D-110's exchange counts.
 
-**How long a build is kept.** A build that a deployment names is kept as long as that deployment.
-One that none names is removed 30 days after it was registered, the time a merged change is tried in;
-its bundle's graph documents with it, unless another build or a deployment keeps them.
+**How long a build is kept.** A build that a deployment names is kept for good, as that deployment's
+row and files are, whatever became of the deployment since. One that none names is removed 30 days
+after it was registered, the time a merged change is tried in, and sooner when one ref holds more
+than 50 such builds, the oldest of that ref first, so pushes to one ref, a pull request's, never
+remove another ref's builds and the newest of every ref stays; its bundle's graph documents go with it, unless another
+build or a deployment keeps them. Removing a build and deploying it are decided under one lock on the
+build, so a deployment never names a build being removed.
 
 ### A deployment names a build
 
-`POST /api/v1/deployments` takes `build`, a build's id, in place of the image,
-manifest and graph documents; `ehosctl deploy <app> --env E --build <id | commit>` sends it, and
-`--build latest --ref <ref>` the newest build registered from that ref. EHOS assumes no branch: a
+`POST /api/v1/deployments` takes `build` in place of the image, manifest and graph documents: a
+build's id, which must be a build of the application deployed and is otherwise not found; a commit;
+or `latest` with a `ref`. EHOS resolves a commit or `latest` within one repository, which the
+request names when the application trusts more than one, to the build whose commit or ref GitHub's
+token named with the highest run and attempt, never one a person or a run stated: a build stated by a
+person is deployed by its id alone, so a stated ref cannot pass for CI's `latest`, and an old run run
+again does not pass a newer run. `ehosctl deploy <app> --env E --build <id | commit>` and `--build
+latest --ref <ref>`, each with `--repository` where it is needed, send them. EHOS assumes no branch: a
 trust accepts whatever refs its administrator names (D-110), a team's flow may build `main`,
 `develop`, `release/*` or tags, and EHOS, which asks GitHub nothing, does not know a repository's
 default branch. So builds are kept and listed by ref, and "latest" always names one; `main` is only
@@ -148,12 +170,20 @@ is a rule about what may reach production, and needs its own record once builds 
 - **Wherever a version is listed** (candidates, promotions, a promotion's review, "In force",
   "Before"), a deployment from a build shows the build's commit title, author, time and links, under
   D-129's two labels, with "stated by the run" for the run's fields; the digest stays beside it.
-- **A promotion's review** shows what it changes in production: when the candidate's build and the
-  version in force both name a commit of the same repository from GitHub's token, a link to GitHub's
+- **A promotion's review** shows what it changes in production. A version in force is a manifest
+  version, which deployments of several images share, so a promotion keeps, when it is asked for,
+  the deployment active in production then, and the review compares with that one; while none is
+  kept, with the one active now. When the candidate's build and that deployment both name a commit
+  of the same repository from GitHub's token, a link to GitHub's
   comparison of the two (`/compare/<in force>...<candidate>`); and, when the version in force's commit
   is among the commits the candidate's build stated, those between the two, titled, as stated by the
-  run. The link is what a reader checks the list against. Otherwise, the review says what is missing
-  to compare.
+  run. The link is what a reader checks the list against, and no stated commit is ever a link.
+  Otherwise, the review says what is missing to compare. Both are part of production's side of the
+  review, shown only to whoever production's side is shown to today, and a decided promotion
+  compares with the deployment it kept, never the candidate with itself.
+  Production made from a pull request's candidate has a test-merge commit that no branch's history
+  holds, so the list appears once production came from a branch's build; the link appears either
+  way.
 
 The API gives the same: a build's `source` as D-129's `github_run` or `stated`, its `stated` fields
 apart from the token's, and a promotion's `compare` link and `changes`.
@@ -226,18 +256,27 @@ Tests to write when it is built; none exists yet:
 - A build registered with a pipeline's credential carries its exchange's repository, ref, commit,
   event, workflow, run and attempt, never a commit sent in the request in their place; a person's
   carries none of them and is `stated`.
-- The same run attempt registering twice gets one build, and a second, different bundle from it is
-  refused; one bundle from two runs is two builds.
+- The same run attempt registering twice, at once included, gets one build, and a second, different
+  bundle from it is refused; one bundle from two runs is two builds.
+- A pipeline's credential is admitted on `POST /api/v1/applications/:name/builds` and still refused
+  on every other route D-110 does not list; registrations past 60 a minute are refused and counted.
 - A pull request's credential registers a build and still deploys only to its own environment
   (D-121's tests, unchanged).
 - A deployment by `build` is decided as one from the same image, manifest and graph documents, and is
-  refused where that one would be; it keeps its build.
-- A stated field outside its form, a non-ASCII look-alike included, is refused, and is shown only
-  under "stated by".
+  refused where that one would be; it keeps its build. Another application's build id is not found.
+  A commit or `latest` resolves only to a build whose commit or ref GitHub's token named.
+- A stated field outside its form is refused: a non-ASCII commit or ref, a title or name with a
+  control character or a bidirectional control, a title past 256 characters, a commit time after
+  its registration; a title or name in another script, or with a joiner, is taken, and `ehosctl`
+  sends a too-long or controlled title shortened and stripped rather than failing. A
+  stated field is shown only under "stated by", and no link is made from one.
 - A promotion's review gives the comparison link only when both commits come from GitHub's token for
   the same repository, and the list only when the version in force's commit is among the build's
-  stated commits.
-- An unused build is removed after 30 days, and a used one is not.
+  stated commits; both only to whoever sees production's side of the review, and a decided
+  promotion compares with the deployment active in production when it was asked for.
+- An unused build is removed after 30 days, or as the 51st unused one of its ref, and a used one is
+  not; a pull request's pushes remove no other ref's builds; a commit or `latest` resolves within
+  one repository, to the highest run and attempt; a deployment of a build being removed either keeps it or is refused.
 - D-105's tests, unchanged: approving, pinning and the collision check read no build.
 - In ehos-tools, the template's workflow test holds that `publish` registers the build and `preview`
   deploys it by id; in eh-os-contract, that `eh_os_contract.bundle` writes the files the bundle's
@@ -284,9 +323,11 @@ Tests to write when it is built; none exists yet:
 ## More information
 
 No issue yet: proposed from a conversation with the installation administrator on 26 October 2026,
-about taxvision's candidates. A plan to build it opens the issues, one per repository's part.
+about an application's candidates. A plan to build it opens the issues, one per repository's part.
 
-This record amends D-129 once accepted: a deployment's name comes from its build when it has one, and
+Accepted by Emil on 26 October 2026, after
+[#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) proposed it. It amends D-110 by one route a pipeline's credential is admitted on, to register a build, and
+D-129: a deployment's name comes from its build when it has one, and
 from D-129's sources otherwise. It changes what the architecture names (a build, between a pipeline
 and a deployment, in [Operation](../architecture/operation.md)); the pull request that builds it
 updates `docs/architecture/` with it.
