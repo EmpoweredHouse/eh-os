@@ -1032,7 +1032,9 @@ defmodule Ehos.Promotions do
     or asked for the promotion;
   - `approve?` and `withdraw?`, whether the reader may approve or refuse it, and withdraw it;
   - `candidate_active`, whether the candidate still runs, and `addresses`, where to try it while it
-    does, as the overview lists them.
+    does, as the overview lists them;
+  - `compute`, the CPU and memory the candidate's containers ask for, nil when it names none
+    (D-143); whether production has room for it is among `refusals`;
   - `mail_relay`, of the hosts outside the installation it adds there, those that are the
     installation's mail relay, as `Ehos.Mail.Relay` finds them while it waits for a decision
     (D-141); empty to someone who does not act there and once it is decided.
@@ -1100,6 +1102,8 @@ defmodule Ehos.Promotions do
       candidate_active: promotion.candidate.state == :active,
       # #764: where to try it, beside the decision, as the overview lists it while it runs.
       addresses: candidate_addresses(promotion),
+      # D-143: what its containers ask for, as the candidate's spec carries it.
+      compute: compute(promotion.candidate),
       withdraw?:
         person != nil and
           (person.id == promotion.requested_by_id or Authority.allowed?(person, @deploy, at))
@@ -1107,6 +1111,11 @@ defmodule Ehos.Promotions do
     |> Map.merge(if there?, do: production_side(scope, promotion, at), else: unseen())
     |> approvable()
   end
+
+  defp compute(%{spec: %{"compute" => %{} = compute}}),
+    do: %EhosYaml.Compute{cpu: compute["cpu"], memory: compute["memory"]}
+
+  defp compute(_candidate), do: nil
 
   defp candidate_addresses(%Promotion{candidate: %{state: :active} = candidate} = promotion),
     do:

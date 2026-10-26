@@ -263,6 +263,42 @@ defmodule Ehos.Cluster.Quota do
   defp keys("requests", resource), do: ["requests.#{resource}", resource]
   defp keys("limits", resource), do: ["limits.#{resource}"]
 
+  @doc """
+  What `limits` give a container, as the API server takes each item of type `Container`
+  (`SetDefaults_LimitRangeItem`): `defaultRequest`, `default`, `max` and `min`, each a resource to
+  a quantity, a default not given being its max and a default request not given its default, or
+  else its min. Where several items give one, as the API server applies them: a later item's
+  default and default request over an earlier's, and the strictest bound, the least `max` and the
+  greatest `min`, since every item's bounds are enforced.
+
+      iex> Ehos.Cluster.Quota.container_defaults([%{"type" => "Container", "max" => %{"memory" => "2Gi"}}])
+      %{"default" => %{"memory" => "2Gi"}, "defaultRequest" => %{"memory" => "2Gi"}, "max" => %{"memory" => "2Gi"}}
+  """
+  @spec container_defaults(limits()) :: %{String.t() => %{String.t() => String.t()}}
+  def container_defaults(limits) when is_list(limits) do
+    for %{"type" => "Container"} = item <- limits,
+        item = effective(item),
+        {kind, %{} = resources} <- item,
+        kind in @kinds,
+        reduce: %{} do
+      defaults -> Map.update(defaults, kind, resources, &Map.merge(&1, resources, bound(kind)))
+    end
+  end
+
+  # A later item's default over an earlier's; of two bounds, the stricter, and a readable one over
+  # one that is not a quantity.
+  defp bound("max"), do: fn _resource, a, b -> stricter(a, b, &Kernel.</2) end
+  defp bound("min"), do: fn _resource, a, b -> stricter(a, b, &Kernel.>/2) end
+  defp bound(_default), do: fn _resource, _earlier, later -> later end
+
+  defp stricter(a, b, stricter?) do
+    case {amount(a), amount(b)} do
+      {{:ok, x}, {:ok, y}} -> if stricter?.(y, x), do: b, else: a
+      {nil, _b} -> b
+      {_a, nil} -> a
+    end
+  end
+
   # A container item as the API server takes it (`SetDefaults_LimitRangeItem`): a default it does
   # not give is its max, and a default request it does not give is its default, or else its min.
   defp effective(item) do

@@ -28,6 +28,25 @@ defmodule Ehos.Landscape.ReadingTest do
 
   setup :verify_on_exit!
 
+  # D-143: dozens of applications in one environment, more than the chart's ephemeral quota has
+  # room for, which this module does not test.
+  setup do
+    room = %{
+      "requests.cpu" => "64",
+      "requests.memory" => "256Gi",
+      "limits.memory" => "512Gi",
+      "pods" => "256"
+    }
+
+    before = Application.get_env(:ehos, Ehos.Environments.Ephemeral)
+
+    Application.put_env(:ehos, Ehos.Environments.Ephemeral,
+      settings: %{quota: room, ceiling: room}
+    )
+
+    on_exit(fn -> Application.put_env(:ehos, Ehos.Environments.Ephemeral, before || []) end)
+  end
+
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")

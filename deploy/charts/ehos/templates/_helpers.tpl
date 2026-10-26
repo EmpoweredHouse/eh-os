@@ -286,6 +286,20 @@ refuses rather than start an operator with no quota or network rules to apply.
 {{- end -}}
 
 {{- /*
+D-143: the quota and limits of every environment that is not ephemeral, as EHOS_ENVIRONMENT_QUOTA, so
+the governance plane counts a deployment against what the operator writes into its namespace; held as
+the operator's settings hold them.
+*/ -}}
+{{- define "ehos.environmentQuota" -}}
+{{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
+{{- $environments := .Values.environments | default dict -}}
+{{- include "ehos.productionLimitsCover" $environments -}}
+{{- toJson (dict
+      "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
+      "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)) -}}
+{{- end -}}
+
+{{- /*
 #586: production's limits give a default for each requests.* and limits.* key its quota bounds, as
 Kubernetes defaults a LimitRange item of type Container: a default request from any of
 defaultRequest, default, max and min, a default limit from default or max. A quota bounding a key no container is given refuses

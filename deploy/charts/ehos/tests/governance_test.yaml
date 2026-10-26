@@ -899,6 +899,8 @@ tests:
               value: "{}"
             - name: EHOS_EPHEMERAL
               value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"defaultHours":24,"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"maxHours":168,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
+            - name: EHOS_ENVIRONMENT_QUOTA
+              value: '{"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"2Gi","memory":"2Gi"},"type":"Container"}],"quota":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"}}'
             - name: EHOS_DATA_RESOURCES
               value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
             - name: DATABASE_URL
@@ -920,7 +922,8 @@ tests:
   # D-39: the same settings, but the server connects as the runtime role, whose password is one
   # variable more. D-33: the directory of the signing keys is one more, the server's alone, and
   # #464: the store's address and password file two more, D-99: OpenBao's address, role, CA and
-  # token four more, and D-113: the two sign-in limits two more.
+  # token four more, and D-113: the two sign-in limits two more. D-143: production's quota and
+  # limits are one more for both.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -928,10 +931,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 13
+          count: 14
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 25
+          count: 26
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none
