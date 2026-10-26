@@ -64,26 +64,27 @@ defmodule Ehos.Operator.EnvironmentController do
     result =
       with {:ok, axn} <- hold(axn),
            {:ok, settings} <- settings(),
-           {:ok, quota, limits, held} <-
+           {:ok, quota, limits, applied} <-
              Environment.resources(axn.resource["spec"] || %{}, settings),
-           axn = clamped(axn, held),
            :ok <- make_namespace(axn.conn, name),
            :ok <- make_role_binding(axn.conn, name, settings),
            :ok <- apply_contents(axn.conn, Environment.contents(name, settings, quota, limits)),
            :ok <- pull_credential(axn.conn, name, settings) do
-        {:ok, axn}
+        {:ok, axn, applied}
       else
         {:error, reason, message} -> {:error, axn, reason, message}
       end
 
     case result do
-      {:ok, axn} ->
+      {:ok, axn, applied} ->
         axn
         |> ready(
           "True",
           "Realised",
-          "The environment's namespace, quota and network rules are in place."
+          "The environment's namespace, quota and network rules are in place." <>
+            dropped(applied.dropped)
         )
+        |> clamped(applied.held)
         |> announce(action)
 
       {:error, axn, reason, message} ->
@@ -91,6 +92,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
         axn
         |> ready("False", reason, message)
+        |> not_clamped()
         |> announce(action, reason: reason, message: message)
     end
   end
@@ -424,7 +426,8 @@ defmodule Ehos.Operator.EnvironmentController do
   end
 
   # D-143: a spec above the ceiling is applied at the ceiling's values, and its status says so, since
-  # the namespace then holds less than EHOS recorded for it, until the quota is set again.
+  # the namespace then holds less than EHOS recorded for it, until the quota is set again. Said only
+  # once the namespace holds it: a pass that applied nothing says nothing of what it holds.
   defp clamped(axn, []),
     do:
       condition(
@@ -444,6 +447,21 @@ defmodule Ehos.Operator.EnvironmentController do
         "AboveCeiling",
         "Applied within the installation's ceiling: #{Enum.join(held, "; ")}."
       )
+
+  defp not_clamped(axn),
+    do:
+      condition(
+        axn,
+        "QuotaClamped",
+        "Unknown",
+        "NotApplied",
+        "The quota and limits were not applied on this pass; the Ready condition says why."
+      )
+
+  # D-143: a CPU limit from limits made before EHOS refused one is left out, which is no matter of
+  # the ceiling (#1013's review).
+  defp dropped([]), do: ""
+  defp dropped(dropped), do: " Left out: #{Enum.join(dropped, "; ")}."
 
   defp ready(axn, status, reason, message),
     do: condition(axn, "Ready", status, reason, message)

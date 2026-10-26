@@ -127,11 +127,11 @@ defmodule Ehos.Environments.Quotas do
   def check_own(quota, limits) do
     settings = settings()
 
-    with {:quota, true} <- {:quota, is_map(quota || %{}) || {:error, "is not an object"}},
-         merged = Map.merge(settings.quota, Quota.normalized(quota || %{})),
+    {merged, limits} =
+      Quota.own(quota, limits, settings.quota, settings.limits, settings.ceiling)
+
+    with {:quota, true} <- {:quota, is_map(merged) || {:error, "is not an object"}},
          {:quota, :ok} <- {:quota, Quota.check(merged, settings.ceiling)},
-         limits =
-           (limits || []) |> Quota.normalized_limits() |> Quota.filled_limits(settings.limits),
          {:limits, :ok} <- {:limits, Quota.check_limits(limits, merged)} do
       :ok
     else
@@ -154,15 +154,9 @@ defmodule Ehos.Environments.Quotas do
   def of(%Environment{type: :ephemeral, quota: quota} = environment) when is_map(quota) do
     ephemeral = Ephemeral.settings()
 
-    limits =
-      (environment.limits || [])
-      |> Quota.normalized_limits()
-      |> Quota.filled_limits(ephemeral.limits)
-
     quota
-    |> Quota.normalized()
-    |> Quota.filled(ephemeral.ceiling)
-    |> held(limits, ephemeral.ceiling, environment)
+    |> Quota.own(environment.limits, %{}, ephemeral.limits, ephemeral.ceiling)
+    |> held(ephemeral.ceiling, environment)
   end
 
   def of(%Environment{type: :ephemeral} = environment) do
@@ -173,18 +167,13 @@ defmodule Ehos.Environments.Quotas do
   def of(%Environment{} = environment) do
     settings = settings()
 
-    limits =
-      (environment.limits || [])
-      |> Quota.normalized_limits()
-      |> Quota.filled_limits(settings.limits)
-
-    settings.quota
-    |> Map.merge(Quota.normalized(environment.quota || %{}))
-    |> held(limits, settings.ceiling, environment)
+    environment.quota
+    |> Quota.own(environment.limits, settings.quota, settings.limits, settings.ceiling)
+    |> held(settings.ceiling, environment)
   end
 
-  defp held(quota, limits, ceiling, environment) do
-    {quota, limits, held} = Quota.applied(quota, limits, ceiling)
+  defp held({quota, limits}, ceiling, environment) do
+    {quota, limits, held, _dropped} = Quota.applied(quota, limits, ceiling)
 
     whose =
       if held == [],

@@ -267,11 +267,17 @@ defmodule Ehos.Operator.EnvironmentTest do
       # A production spec cannot raise a key the chart's ceiling left out above the quota's.
       {:ok, settings} = read.(%{"requests.memory" => "16Gi"})
 
-      assert {:ok, %{"pods" => "20"}, _limits, [_held]} =
+      assert {:ok, %{"pods" => "20"}, _limits, %{held: [_held]}} =
                Environment.resources(
                  %{"type" => "production", "quota" => %{"pods" => "100000"}},
                  settings
                )
+
+      # #1013's review: a key only the ceiling names bounds a production namespace too.
+      {:ok, settings} = read.(%{"services.loadbalancers" => "0"})
+
+      assert {:ok, %{"services.loadbalancers" => "0"}, _limits, _applied} =
+               Environment.resources(%{"type" => "production"}, settings)
     end
 
     test "read the log collector, and none when the chart names none (D-93)" do

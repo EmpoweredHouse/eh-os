@@ -254,22 +254,22 @@ defmodule Ehos.Operator.Environment do
     * any other's own quota merged key by key over the chart's `environments.quota`, and its own
       limits over `environments.limits` for each resource they name, or the chart's alone.
 
-  Each key the ceiling bounds is applied at the lower of the spec and the ceiling, and the limits
-  are held to that quota (`Ehos.Cluster.Quota.clamped/2`, `clamped_limits/2`): the operator cannot
+  Built with `Ehos.Cluster.Quota.own/5`, as the governance plane counts it. Each key the ceiling
+  bounds is applied at the lower of the spec and the ceiling, and the limits are held to that quota
+  (`Ehos.Cluster.Quota.applied/3`), `held` saying what was, and `dropped` the CPU limits left out
+  (D-143): the operator cannot
   tell a ceiling lowered under a spec from a spec written too high, and treats both alike, which
   amends D-98's refusal. A value that is not a quantity is still refused, as `QuotaRefused`.
   """
   @spec resources(map(), t()) ::
-          {:ok, map(), [map()], [String.t()]} | {:error, String.t(), String.t()}
+          {:ok, map(), [map()], %{held: [String.t()], dropped: [String.t()]}}
+          | {:error, String.t(), String.t()}
   def resources(%{"type" => "production"} = spec, %__MODULE__{} = settings) do
-    with {:ok, own} <- own_quota(spec) do
-      quota = Map.merge(settings.quota, own)
+    ceiling = settings.ceiling
 
-      limits =
-        spec |> Map.get("limits", []) |> own_limits() |> Quota.filled_limits(settings.limits)
-
-      held(quota, limits, settings.ceiling || settings.quota)
-    end
+    spec["quota"]
+    |> Quota.own(spec["limits"], settings.quota, settings.limits, ceiling)
+    |> held(ceiling)
   end
 
   # A key the ceiling no longer names only narrows the namespace, and is kept. A key the spec leaves
@@ -278,36 +278,27 @@ defmodule Ehos.Operator.Environment do
   # limits name nowhere gets the chart's ephemeral limits for it, for the same reason:
   # ephemeral-storage (#586) reaches the limits of environments made before it, which the quota
   # filled with it would refuse otherwise.
-  def resources(%{"quota" => _quota} = spec, %__MODULE__{ephemeral: ephemeral}) do
-    with {:ok, own} <- own_quota(spec) do
-      limits =
-        spec |> Map.get("limits", []) |> own_limits() |> Quota.filled_limits(ephemeral.limits)
-
-      held(Quota.filled(own, ephemeral.ceiling), limits, ephemeral.ceiling)
-    end
+  def resources(%{"quota" => quota} = spec, %__MODULE__{ephemeral: ephemeral}) do
+    quota
+    |> Quota.own(spec["limits"], %{}, ephemeral.limits, ephemeral.ceiling)
+    |> held(ephemeral.ceiling)
   end
 
   def resources(%{"limits" => _limits}, %__MODULE__{}),
     do: {:error, "QuotaRefused", "The environment's limits name no quota to hold them to."}
 
   def resources(_ephemeral_spec, %__MODULE__{ephemeral: ephemeral}),
-    do: {:ok, ephemeral.quota, ephemeral.limits, []}
+    do: {:ok, ephemeral.quota, ephemeral.limits, %{held: [], dropped: []}}
 
-  defp own_quota(spec) do
-    case spec |> Map.get("quota", %{}) |> Quota.normalized() do
-      quota when is_map(quota) -> {:ok, quota}
-      _other -> refused("is not an object of quantities")
-    end
-  end
+  defp held({quota, _limits}, _ceiling) when not is_map(quota),
+    do: refused("is not an object of quantities")
 
-  defp own_limits(limits), do: limits |> Quota.normalized_limits() |> then(&(&1 || []))
-
-  defp held(quota, limits, ceiling) do
-    {quota, limits, held} = Quota.applied(quota, limits, ceiling)
+  defp held({quota, limits}, ceiling) do
+    {quota, limits, held, dropped} = Quota.applied(quota, limits, ceiling)
 
     with :ok <- Quota.check(Map.take(quota, Map.keys(ceiling)), ceiling),
          :ok <- Quota.check_limits(limits, quota) do
-      {:ok, quota, limits, held}
+      {:ok, quota, limits, %{held: held, dropped: dropped}}
     else
       {:error, why} -> refused(why)
     end

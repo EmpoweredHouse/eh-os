@@ -411,7 +411,7 @@ defmodule Ehos.Cluster.QuotaTest do
   end
 
   describe "clamped_limits/2" do
-    test "holds what a container is given to the quota, keeps the order, and drops a CPU limit" do
+    test "holds what a container is given to the quota, and keeps the order" do
       limits = [
         %{
           "type" => "Container",
@@ -424,7 +424,7 @@ defmodule Ehos.Cluster.QuotaTest do
 
       quota = %{"requests.cpu" => "1", "requests.memory" => "2Gi", "limits.memory" => "512Mi"}
 
-      assert {[clamped], held} = Quota.clamped_limits(limits, quota)
+      assert {_quota, [clamped], held, dropped} = Quota.applied(quota, limits, quota)
 
       assert clamped == %{
                "type" => "Container",
@@ -434,7 +434,7 @@ defmodule Ehos.Cluster.QuotaTest do
                "max" => %{"memory" => "512Mi"}
              }
 
-      assert "a container's default.cpu is dropped: EHOS sets no CPU limit" in held
+      assert dropped == ["a container's default.cpu is not applied: EHOS sets no CPU limit"]
       assert "a container's max.memory 4Gi is held to 512Mi" in held
       assert "a container's defaultRequest.memory 1Gi is held to 512Mi" in held
       assert :ok = Quota.check_limits([clamped], quota)
@@ -445,6 +445,57 @@ defmodule Ehos.Cluster.QuotaTest do
       assert {^limits, []} = Quota.clamped_limits(limits, %{"requests.cpu" => "1"})
       assert {[%{"type" => "Pod"}], []} = Quota.clamped_limits([%{"type" => "Pod"}], %{})
       assert {:nope, []} = Quota.clamped_limits(:nope, %{})
+    end
+  end
+
+  # #1013's review: dropping a CPU limit keeps the CPU request Kubernetes took from it.
+  describe "without_cpu_limit/1" do
+    test "keeps the request a dropped default or max gave, and an item's own" do
+      assert {[item], [_dropped]} =
+               Quota.without_cpu_limit([
+                 %{
+                   "type" => "Container",
+                   "defaultRequest" => %{"memory" => "256Mi"},
+                   "default" => %{"cpu" => "500m", "memory" => "512Mi"}
+                 }
+               ])
+
+      assert item["defaultRequest"] == %{"memory" => "256Mi", "cpu" => "500m"}
+      assert item["default"] == %{"memory" => "512Mi"}
+      assert :ok = Quota.check_limits([item], %{"requests.cpu" => "2"})
+
+      assert {[item], [_max]} =
+               Quota.without_cpu_limit([
+                 %{
+                   "type" => "Container",
+                   "defaultRequest" => %{"cpu" => "100m"},
+                   "max" => %{"cpu" => "1"}
+                 }
+               ])
+
+      assert item["defaultRequest"] == %{"cpu" => "100m"}
+      assert item["max"] == %{}
+
+      limits = [%{"type" => "Container", "defaultRequest" => %{"cpu" => "100m"}}]
+      assert {^limits, []} = Quota.without_cpu_limit(limits)
+      assert {:nope, []} = Quota.without_cpu_limit(:nope)
+    end
+  end
+
+  # #1013's review: an environment's own quota is given every key only the ceiling names.
+  describe "own/5" do
+    test "merges over the installation's, and fills what only the ceiling names" do
+      assert {%{"pods" => "8", "requests.memory" => "4Gi", "services.loadbalancers" => "0"},
+              [%{"type" => "Container"}]} =
+               Quota.own(
+                 %{"pods" => 8},
+                 nil,
+                 %{"pods" => "20", "requests.memory" => "4Gi"},
+                 [%{"type" => "Container"}],
+                 %{"pods" => "20", "requests.memory" => "4Gi", "services.loadbalancers" => "0"}
+               )
+
+      assert {"six", []} = Quota.own("six", [], %{}, [], %{})
     end
   end
 end

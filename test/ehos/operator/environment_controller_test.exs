@@ -286,6 +286,35 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert %{"status" => "False", "reason" => "WithinCeiling"} = clamped(result)
     end
 
+    # #1013's review: a CPU limit an older template gave is left out, which is no clamp, and its
+    # CPU request kept.
+    test "a CPU limit is left out and said so, and reported as no clamp" do
+      expect_resources(self())
+
+      spec = %{
+        "type" => "ephemeral",
+        "quota" => %{"pods" => "5"},
+        "limits" => [
+          %{
+            "type" => "Container",
+            "defaultRequest" => %{"memory" => "128Mi"},
+            "default" => %{"cpu" => "500m", "memory" => "256Mi"}
+          }
+        ]
+      }
+
+      result = run(:add, ephemeral(spec))
+
+      assert %{"status" => "True", "message" => message} = ready(result)
+      assert message =~ "Left out: a container's default.cpu is not applied"
+      assert %{"status" => "False"} = clamped(result)
+
+      assert_received {"LimitRange",
+                       %{"limits" => [%{"defaultRequest" => %{"cpu" => "500m"}} = item]}}
+
+      refute Map.has_key?(item["default"], "cpu")
+    end
+
     test "that are not quantities are refused, and nothing is made" do
       for spec <- [
             %{"type" => "ephemeral", "quota" => %{"pods" => "lots"}},
@@ -301,6 +330,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                inspect(spec)
 
         assert message =~ "quota"
+        # Nothing was applied on that pass, so nothing is said of a clamp.
+        assert %{"status" => "Unknown", "reason" => "NotApplied"} = clamped(result)
       end
     end
   end
