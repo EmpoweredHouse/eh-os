@@ -30,10 +30,19 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- An application's workload refused a read of the people is recorded at most 60 times a minute,
+  where each refused read was a row: a workload looping on a read it may not make, as any that asks
+  to send mail can now try, filled the audit record by up to the people API's 600 calls a minute.
+  Its own credential refused on any other route is bounded as a person's credential it presents
+  already was, at most 60 rows a minute of one credential and 60 of all the workload's, counted
+  apart from the presented ones. Past the bound it is refused all the same, unrecorded. A person's
+  own refused reads are each recorded, as before (#974).
+
 - The `ehos.yaml` check and the deploy page no longer say that an application's hosts outside the
   installation are still refused: the check says that in each environment it is deployed to the
   workload is given a proxy of its own, through which a client that uses it reaches them, and the
   deploy page's needs table binds each host to that proxy (D-135, #970).
+
 - `POST /api/v1/mail` answers a body past 8 MB under a credential that does not verify, or none,
   401 with its challenge, where it answered 413: a workload whose credential EHOS no
   longer takes, as after its keys rotate, was told its message was too large instead of to take a
