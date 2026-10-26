@@ -802,13 +802,14 @@ defmodule EhosWeb.EnvironmentLive do
   end
 
   # The applications whose next deployment would not fit, for whoever may change the quota: they
-  # are the ones to tell when it is lowered.
+  # are the ones to tell when it is lowered. Read once the page is connected, not for its first
+  # render as well.
   defp quota_loaded(socket, environment) do
     socket
     |> assign(:limits_fields, TemplateResources.fields(environment.limits))
     |> assign(
       :no_longer_fit,
-      if(socket.assigns.manage? and environment.type != :ephemeral,
+      if(socket.assigns.manage? and environment.type != :ephemeral and connected?(socket),
         do: Deployments.no_longer_fit(environment),
         else: []
       )
