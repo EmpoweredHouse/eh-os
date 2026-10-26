@@ -63,6 +63,7 @@ words, starting with "None:".
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
 | GET | /api/v1/environments/:name | `ehosctl env show` |
+| PATCH | /api/v1/environments/:name | EmpoweredHouse/ehos-tools#486, for `ehosctl env quota set` and `clear`: an environment's own quota and limits (D-143) |
 | GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
 | GET | /api/v1/applications/:name/deployments/:id/graph | `ehosctl graph` (D-134) |
 | GET | /api/v1/applications/:name/deployments/:id/graph/:kind/:ref | `ehosctl graph --domain`, `--contract` or `--process` (D-134) |
@@ -138,6 +139,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | environment.extend | `POST /api/v1/environments/:name/extend` |
 | environment.expire | None: the governance plane's own decision when an ephemeral environment's expiry passes, which no person takes (D-100) |
 | environment.remove | `DELETE /api/v1/environments/:name` |
+| environment_quota.set | `PATCH /api/v1/environments/:name` (D-143) |
 | environment_template.bind | `POST /api/v1/environment-templates/:name/bindings` |
 | environment_template.create | `POST /api/v1/environment-templates` |
 | environment_template.remove | `DELETE /api/v1/environment-templates/:name` |
