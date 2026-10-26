@@ -26,7 +26,7 @@ defmodule Ehos.Applications.Manifest.Role do
   end
 
   # D-112: the versions in which a role may carry a grant rule.
-  @grant_rules ~w(ehos.manifest/v5 ehos.manifest/v6 ehos.manifest/v7)
+  @grant_rules ~w(ehos.manifest/v5 ehos.manifest/v6 ehos.manifest/v7 ehos.manifest/v8)
 
   @doc false
   @spec changeset(

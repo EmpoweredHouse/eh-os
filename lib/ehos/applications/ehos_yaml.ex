@@ -20,14 +20,15 @@ defmodule Ehos.Applications.EhosYaml do
 
   A refusal lists every reason with the path of the value it is about and the line it is on.
 
-  `ehos.yaml/v1` to `ehos.yaml/v6` exist; v2 adds `sign_in` (D-69), v3 `needs.people` (D-81),
+  `ehos.yaml/v1` to `ehos.yaml/v7` exist; v2 adds `sign_in` (D-69), v3 `needs.people` (D-81),
   v4 `needs.database.seed` (D-98) and `needs.secrets` (D-99), v5 `needs.egress` (D-135), v6
-  `needs.mail` (D-140). Each later version adds a
+  `needs.mail` (D-140), v7 `needs.compute` (D-143). Each later version adds a
   schema, a parser and a conversion from the one before it, which changes no meaning (D-51):
   `converted/1` gives a document of an older version in the newest.
   """
 
   alias Ehos.Applications.EhosYaml.{
+    Compute,
     Database,
     Egress,
     Health,
@@ -42,6 +43,7 @@ defmodule Ehos.Applications.EhosYaml do
     V4,
     V5,
     V6,
+    V7,
     Yaml
   }
 
@@ -56,6 +58,7 @@ defmodule Ehos.Applications.EhosYaml do
     :sign_in,
     :people,
     :mail,
+    :compute,
     serves: [],
     secrets: [],
     egress: []
@@ -65,7 +68,8 @@ defmodule Ehos.Applications.EhosYaml do
   A file as EHOS reads it: the version it was written in, the application it names, if any, the
   database it needs, if any, what it serves, where it is probed, whether it signs people in,
   whether it reads the people (`:read`, D-81), the secrets it is given (D-99), the hosts
-  outside the installation it reaches (D-135), and the mail it asks to send (D-140).
+  outside the installation it reaches (D-135), the mail it asks to send (D-140), and the CPU and
+  memory it asks for (D-143).
   """
   @type t :: %__MODULE__{
           version: String.t(),
@@ -76,6 +80,7 @@ defmodule Ehos.Applications.EhosYaml do
           sign_in: SignIn.t() | nil,
           people: :read | nil,
           mail: Mail.t() | nil,
+          compute: Compute.t() | nil,
           secrets: [Secret.t()],
           egress: [Egress.t()]
         }
@@ -92,9 +97,10 @@ defmodule Ehos.Applications.EhosYaml do
     "ehos.yaml/v3" => V3,
     "ehos.yaml/v4" => V4,
     "ehos.yaml/v5" => V5,
-    "ehos.yaml/v6" => V6
+    "ehos.yaml/v6" => V6,
+    "ehos.yaml/v7" => V7
   }
-  @latest "ehos.yaml/v6"
+  @latest "ehos.yaml/v7"
   @max_bytes 65_536
   @max_errors 50
   @max_length 256
@@ -181,6 +187,7 @@ defmodule Ehos.Applications.EhosYaml do
   def converted(%{"schema" => "ehos.yaml/v3"} = document), do: converted(V4.from_v3(document))
   def converted(%{"schema" => "ehos.yaml/v4"} = document), do: converted(V5.from_v4(document))
   def converted(%{"schema" => "ehos.yaml/v5"} = document), do: converted(V6.from_v5(document))
+  def converted(%{"schema" => "ehos.yaml/v6"} = document), do: converted(V7.from_v6(document))
   def converted(%{"schema" => @latest} = document), do: {:ok, document}
   def converted(_document), do: :error
 
@@ -213,7 +220,7 @@ defmodule Ehos.Applications.EhosYaml do
 
   # Every key the version's needs has, as the file gives it or nil: database as a mapping of the
   # keys the version's database has, people as its one value, mail as its level and reply domains,
-  # secrets and egress as lists, empty for none.
+  # compute as the keys it names, secrets and egress as lists, empty for none.
   defp needs(model) do
     for key <- need_keys(model.version), into: %{}, do: {key, need(key, model)}
   end
@@ -221,6 +228,7 @@ defmodule Ehos.Applications.EhosYaml do
   defp need("database", model), do: model.database && database(model.database, model.version)
   defp need("people", model), do: model.people && Atom.to_string(model.people)
   defp need("mail", model), do: model.mail && mail(model.mail)
+  defp need("compute", model), do: model.compute && Compute.to_map(model.compute)
   defp need("secrets", model), do: Enum.map(model.secrets, &Map.from_struct/1)
   defp need("egress", model), do: Enum.map(model.egress, &Map.from_struct/1)
 
@@ -243,6 +251,10 @@ defmodule Ehos.Applications.EhosYaml do
   @doc "Whether `version` has `needs.mail` (D-140)."
   @spec needs_mail?(String.t()) :: boolean()
   def needs_mail?(version), do: "mail" in need_keys(version)
+
+  @doc "Whether `version` has `needs.compute` (D-143)."
+  @spec needs_compute?(String.t()) :: boolean()
+  def needs_compute?(version), do: "compute" in need_keys(version)
 
   @doc "Whether `version` has `needs.people` (D-81)."
   @spec needs_people?(String.t()) :: boolean()

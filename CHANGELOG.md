@@ -11,6 +11,14 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- `ehos.yaml/v7` lets a workload say how much CPU and memory it needs, in `needs.compute`: `cpu`
+  is each container's request, with no CPU limit, and `memory` both its request and its limit.
+  The serving container, the migration and the seed carry them; without them every container
+  takes its environment's defaults, as before. A manifest that takes v7 is an `ehos.manifest/v8`.
+  The check page, the review of a deployment and the preview's `compute` show what is asked. EHOS
+  does not yet hold it to the environment's quota before deploying: until it does, Kubernetes'
+  quota is what bounds it, and a pod over it is refused and its rollout reported stalled (D-143,
+  #1004).
 - A deployment's and a promotion's review mark a host outside the installation that is the
   installation's mail relay, by its name, the aliases it leads through or an address it resolves
   to, and say that an application reaching a relay which admits the server by its address can send
@@ -21,6 +29,19 @@ GitHub (`docs/releases.md`).
   what closes it (D-141, #984).
 
 ### Fixed
+
+- An application's workload refused a read of the people is recorded at most 60 times a minute,
+  where each refused read was a row: a workload looping on a read it may not make, as any that asks
+  to send mail can now try, filled the audit record by up to the people API's 600 calls a minute.
+  Its own credential refused on any other route is bounded as a person's credential it presents
+  already was, at most 60 rows a minute of one credential and 60 of all the workload's, counted
+  apart from the presented ones. Past the bound it is refused all the same, unrecorded. A person's
+  own refused reads are each recorded, as before (#974).
+
+- The `ehos.yaml` check and the deploy page no longer say that an application's hosts outside the
+  installation are still refused: the check says that in each environment it is deployed to the
+  workload is given a proxy of its own, through which a client that uses it reaches them, and the
+  deploy page's needs table binds each host to that proxy (D-135, #970).
 
 - `POST /api/v1/mail` answers a body past 8 MB under a credential that does not verify, or none,
   401 with its challenge, where it answered 413: a workload whose credential EHOS no

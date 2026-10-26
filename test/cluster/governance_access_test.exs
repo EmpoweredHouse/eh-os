@@ -52,10 +52,32 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
     end
 
     # D-28: the operator owns status.
-    test "writing the status of EHOS objects", %{governance: governance} do
-      for resource <- ehos_resources(), verb <- ["patch", "update"] do
-        refute can_i?(governance, verb, resource, namespace(), subresource: "status"),
-               "the governance plane may #{verb} #{resource}/status"
+    test "writing the status of EHOS objects", %{governance: governance, tmp_dir: dir} do
+      # Each object itself it may patch, which shows the reviews name the resource as its Role does.
+      checks =
+        for crd <- Ehos.Cluster.manifests(),
+            resource = "#{crd.spec.names.plural}.#{crd.spec.group}",
+            check <- [
+              {"patch", resource, namespace(), []},
+              {"patch", resource, namespace(), subresource: "status"},
+              {"update", resource, namespace(), subresource: "status"}
+            ],
+            do: check
+
+      for {{verb, resource, _namespace, opts}, allowed} <- can_i_each(governance, checks, dir) do
+        if opts == [] do
+          assert allowed, "the governance plane may not #{verb} #{resource}"
+        else
+          refute allowed, "the governance plane may #{verb} #{resource}/status"
+        end
+      end
+
+      # The operator may write the status it is refused, so the reviews ask about it as RBAC names it.
+      status = for {_verb, _resource, _namespace, [subresource: _]} = check <- checks, do: check
+
+      for {{verb, resource, _namespace, _status}, allowed} <-
+            can_i_each(service_account("operator"), status, dir) do
+        assert allowed, "the operator may not #{verb} #{resource}/status"
       end
     end
   end
@@ -63,31 +85,45 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
   # D-90: beyond EHOS objects, it may list what the installation uses, and nothing more.
   @tag evidence: "D-90"
   test "the governance plane's service account may list nodes, quotas and metrics, and only list",
-       %{governance: governance} do
-    for resource <- ~w(nodes resourcequotas nodes.metrics.k8s.io pods.metrics.k8s.io),
-        namespace <- [namespace(), "default"] do
-      assert can_i?(governance, "list", resource, namespace),
-             "the governance plane may not list #{resource} in #{namespace}"
+       %{governance: governance, tmp_dir: dir} do
+    # The governance plane lists each with no namespace (Ehos.Installation.Cluster.Kubernetes), as
+    # it is authorized, so a binding in a namespace could not answer for it; quotas and pod metrics,
+    # in a namespace, are asked about there too.
+    usage =
+      for {resource, namespaces} <- [
+            {"nodes", [""]},
+            {"nodes.metrics.k8s.io", [""]},
+            {"resourcequotas", ["", namespace(), "default"]},
+            {"pods.metrics.k8s.io", ["", namespace(), "default"]}
+          ],
+          namespace <- namespaces,
+          verb <- ~w(list get watch create update patch delete deletecollection),
+          do: {verb, resource, namespace}
 
-      for verb <- ~w(get watch create update patch delete) do
-        refute can_i?(governance, verb, resource, namespace),
-               "the governance plane may #{verb} #{resource} in #{namespace}"
-      end
+    for {{verb, resource, namespace}, allowed} <- can_i_each(governance, usage, dir) do
+      where = if namespace == "", do: "cluster-wide", else: "in #{namespace}"
+
+      assert allowed == (verb == "list"),
+             "the governance plane may#{if allowed, do: "", else: " not"} #{verb} #{resource} " <>
+               where
     end
 
-    for {verb, resource, opts} <- [
-          {"get", "pods", []},
-          {"list", "pods", []},
-          {"get", "secrets", []},
-          {"list", "secrets", []},
-          {"list", "configmaps", []},
-          {"list", "namespaces", []},
-          {"get", "nodes", [subresource: "proxy"]},
-          {"get", "pods", [subresource: "log"]},
-          {"create", "pods", [subresource: "exec"]}
-        ] do
-      refute can_i?(governance, verb, resource, namespace(), opts),
-             "the governance plane may #{verb} #{resource} #{inspect(opts)}"
+    beyond =
+      for {verb, resource, opts} <- [
+            {"get", "pods", []},
+            {"list", "pods", []},
+            {"get", "secrets", []},
+            {"list", "secrets", []},
+            {"list", "configmaps", []},
+            {"list", "namespaces", []},
+            {"get", "nodes", [subresource: "proxy"]},
+            {"get", "pods", [subresource: "log"]},
+            {"create", "pods", [subresource: "exec"]}
+          ],
+          do: {verb, resource, namespace(), opts}
+
+    for {{verb, resource, _namespace, opts}, allowed} <- can_i_each(governance, beyond, dir) do
+      refute allowed, "the governance plane may #{verb} #{resource} #{inspect(opts)}"
     end
   end
 

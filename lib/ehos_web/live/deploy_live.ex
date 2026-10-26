@@ -25,7 +25,7 @@ defmodule EhosWeb.DeployLive do
   import EhosWeb.CapabilityComponents
 
   alias Ehos.Applications
-  alias Ehos.Applications.EhosYaml.Mail
+  alias Ehos.Applications.EhosYaml.{Compute, Mail}
   alias Ehos.Deployments
 
   @impl true
@@ -265,6 +265,10 @@ defmodule EhosWeb.DeployLive do
         {mail_said(@pending.preview)}
       </.notice>
 
+      <.notice :if={@pending.preview.compute} id="deploy-compute">
+        {compute_said(@pending.preview)}
+      </.notice>
+
       <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">
         <.notice :if={@pending.preview.sign_in.adds} id="deploy-sign-in-added">
           This deployment signs people in to {@pending.preview.application} through EHOS: its
@@ -307,8 +311,6 @@ defmodule EhosWeb.DeployLive do
               {bound}
             <% {:refused, why} -> %>
               <span class="text-error-ink">{why}</span>
-            <% {:not_yet, why} -> %>
-              <span class="text-fg-tertiary">{why}</span>
           <% end %>
         </:col>
       </.table>
@@ -574,7 +576,7 @@ defmodule EhosWeb.DeployLive do
   defp upload_error(_other), do: "The file could not be uploaded"
 
   # Each need as a row: a database with its binding (D-54), and each host outside the installation
-  # the manifest names (D-135), which is met by the application's proxy, not a binding.
+  # the manifest names (D-135), bound to the application's own proxy in the environment.
   defp need_rows(preview) do
     databases =
       for need <- preview.needs do
@@ -588,15 +590,18 @@ defmodule EhosWeb.DeployLive do
         }
       end
 
-    # Nothing meets a host yet: the proxy is still being built (#883). A row is named by its host
-    # and port, the host's dots as underscores, which no host has, so a #id selector reaches it.
+    # The operator gives the workload a proxy of its own in the environment that admits these hosts.
+    # A row is named by its host and port, the host's dots as underscores, which no host has, so a
+    # #id selector reaches it.
     hosts =
       for host <- preview.egress do
         %{
           id: "deploy-need-egress-#{String.replace(host.host, ".", "_")}-#{host.port}",
           need: "egress",
           asks: "#{host.host}:#{host.port} over TLS",
-          binding: {:not_yet, "nothing: EHOS does not give it its proxy yet"}
+          binding:
+            {:bound,
+             "its own proxy in #{preview.environment.name}, once deployed, for a client that uses it"}
         }
       end
 
@@ -605,6 +610,15 @@ defmodule EhosWeb.DeployLive do
 
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")
+
+  # D-143: what its containers ask for. Nothing holds it to the environment's quota before the
+  # deployment yet (#1004), so the review says what Kubernetes does with a pod that does not fit.
+  defp compute_said(%{compute: compute, environment: environment}) do
+    "Its containers #{Compute.asked(struct!(Compute, compute))}. EHOS does not yet check this " <>
+      "against #{environment.name}'s quota: the cluster refuses a pod over the quota or the " <>
+      "most one container may have there, and one that fits them but no server waits. Either " <>
+      "way the rollout is reported stalled, and the version running now, if any, keeps serving."
+  end
 
   # D-141: the hosts it reaches that are the installation's mail relay.
   defp relay_said([host]), do: "#{host} is"

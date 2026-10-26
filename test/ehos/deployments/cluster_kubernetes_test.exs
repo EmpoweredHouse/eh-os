@@ -127,6 +127,17 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
     assert Cluster.spec(reading, @id)["people"] == "read"
   end
 
+  @tag evidence: "D-143"
+  test "the spec has compute only when the manifest's needs asks for it, with the keys it names" do
+    refute Map.has_key?(Cluster.spec(deployment(), @id), "compute")
+
+    both = put_in(deployment().runtime.compute, %EhosYaml.Compute{cpu: "250m", memory: "1Gi"})
+    assert Cluster.spec(both, @id)["compute"] == %{"cpu" => "250m", "memory" => "1Gi"}
+
+    memory = put_in(deployment().runtime.compute, %EhosYaml.Compute{memory: "768Mi"})
+    assert Cluster.spec(memory, @id)["compute"] == %{"memory" => "768Mi"}
+  end
+
   # D-69: what the operator keys a client key on, written only for a manifest declaring sign_in.
   test "the spec has signIn only when the manifest declares sign_in, its applications sorted" do
     refute Map.has_key?(Cluster.spec(deployment(), @id), "signIn")

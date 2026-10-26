@@ -92,23 +92,28 @@ defmodule Ehos.Cluster.AddressesAccessTest do
 
   test "cert-manager's and CloudNativePG's service accounts write no Service, Ingress or RoleBinding in either",
        %{tmp_dir: dir} do
-    for account <- [@cert_manager, @cloudnative_pg],
-        namespace <- [@addresses, @ingress],
-        manifest <- [service(), ingress(), role_binding()] do
-      result = create_as(account, namespace, manifest, dir)
+    # Each account's requests in a namespace are asked in one go (#978).
+    for account <- [@cert_manager, @cloudnative_pg], namespace <- [@addresses, @ingress] do
+      manifests = [service(), ingress(), role_binding()]
 
-      # Where RBAC already refuses, the policy is not asked; where it admits, the policy refuses.
-      assert result == {:denied, @writers} or match?({:forbidden, _}, result),
-             "#{account} wrote a #{manifest["kind"]} in #{namespace}: #{inspect(result)}"
-    end
+      for {manifest, result} <-
+            Enum.zip(manifests, create_each_as(account, namespace, manifests, dir)) do
+        # Where RBAC already refuses, the policy is not asked; where it admits, the policy refuses.
+        assert result == {:denied, @writers} or match?({:forbidden, _}, result),
+               "#{account} wrote a #{manifest["kind"]} in #{namespace}: #{inspect(result)}"
 
-    # Each may write these anywhere (cert-manager's ACME solvers, CloudNativePG's instances), so
-    # here it is the policy that refuses.
-    for namespace <- [@addresses, @ingress] do
-      assert create_as(@cert_manager, namespace, service(), dir) == {:denied, @writers}
-      assert create_as(@cert_manager, namespace, ingress(), dir) == {:denied, @writers}
-      assert create_as(@cloudnative_pg, namespace, service(), dir) == {:denied, @writers}
-      assert create_as(@cloudnative_pg, namespace, role_binding(), dir) == {:denied, @writers}
+        # Each may write these anywhere (cert-manager's ACME solvers, CloudNativePG's instances),
+        # so here it is the policy that refuses.
+        if {account, manifest["kind"]} in [
+             {@cert_manager, "Service"},
+             {@cert_manager, "Ingress"},
+             {@cloudnative_pg, "Service"},
+             {@cloudnative_pg, "RoleBinding"}
+           ] do
+          assert result == {:denied, @writers},
+                 "the policy did not refuse #{account} a #{manifest["kind"]} in #{namespace}"
+        end
+      end
     end
   end
 

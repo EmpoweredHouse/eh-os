@@ -12,6 +12,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
   import Ehos.ResourcesFixtures
   import Mox
 
+  alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Credentials
@@ -339,6 +340,40 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       assert c
              |> api(token, :get, ~p"/api/v1/people/#{c.admin.person.id}")
              |> json_response(403)
+    end
+
+    # #974: a workload looping on a read it may not make is refused each time, and recorded up to
+    # the bound, which opens again once the window has passed; its refused calls elsewhere are
+    # counted apart, and a person's own refused reads are each recorded.
+    test "is refused each time, but recorded only up to the bound in a window", c do
+      limits = Application.get_env(:ehos, :rate_limits, %{})
+      Application.put_env(:ehos, :rate_limits, %{refusals: %{limit: 2, window_ms: 2_000}})
+      on_exit(fn -> Application.put_env(:ehos, :rate_limits, limits) end)
+
+      token = credential(c)
+      person = c.admin.person
+
+      for path <- [~p"/api/v1/people", ~p"/api/v1/people/#{person.id}", ~p"/api/v1/people"] do
+        assert c |> api(token, :get, path) |> json_response(403)
+      end
+
+      assert [_, _] = events("person.read", :refused)
+
+      # Its calls elsewhere, with one credential and then another, are bounded by the workload.
+      other = credential(c)
+
+      for token <- [token, other, other],
+          do: assert(c |> api(token, :get, ~p"/api/v1/me/roles") |> json_response(403))
+
+      assert [_, _] = events("api.call", :refused)
+
+      reader = Scope.for_person(person_fixture())
+      for _ <- 1..3, do: assert({:error, :forbidden} = Accounts.read_person(reader, person.id))
+      assert length(events("person.read", :refused)) == 5
+
+      Process.sleep(2_100)
+      assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
+      assert length(events("person.read", :refused)) == 6
     end
 
     test "reads them at the old paths too, through 0.5, and is refused elsewhere there", c do

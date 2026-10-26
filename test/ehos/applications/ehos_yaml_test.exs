@@ -430,21 +430,21 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
 
     @tag evidence: "D-81"
-    test "a v2 file is the same file in v3, which reads nobody, and on to v6" do
+    test "a v2 file is the same file in v3, which reads nobody, and on to v7" do
       v2 = %{"schema" => "ehos.yaml/v2", "sign_in" => %{}}
-      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v6"}}
+      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v7"}}
       assert EhosYaml.V3.from_v2(v2) == %{v2 | "schema" => "ehos.yaml/v3"}
     end
 
     @tag evidence: "D-98"
-    test "a v3 file is the same file in v4, which seeds nothing, and on to v6" do
+    test "a v3 file is the same file in v4, which seeds nothing, and on to v7" do
       v3 = %{"schema" => "ehos.yaml/v3", "needs" => %{"people" => "read"}}
-      assert EhosYaml.converted(v3) == {:ok, %{v3 | "schema" => "ehos.yaml/v6"}}
+      assert EhosYaml.converted(v3) == {:ok, %{v3 | "schema" => "ehos.yaml/v7"}}
       assert EhosYaml.V4.from_v3(v3) == %{v3 | "schema" => "ehos.yaml/v4"}
     end
 
     @tag evidence: "D-135"
-    test "a v4 file is the same file in v5, which reaches no host, and on to v6" do
+    test "a v4 file is the same file in v5, which reaches no host, and on to v7" do
       v4 = %{
         "schema" => "ehos.yaml/v4",
         "needs" => %{"database" => %{"engine" => "postgres", "seed" => ["/app/bin/seed"]}},
@@ -457,53 +457,72 @@ defmodule Ehos.Applications.EhosYamlTest do
                EhosYaml.read(%{v4 | "schema" => "ehos.yaml/v5"})
 
       assert {:ok, %EhosYaml{egress: []}} = EhosYaml.read(v4)
-      assert EhosYaml.converted(v4) == {:ok, %{v4 | "schema" => "ehos.yaml/v6"}}
+      assert EhosYaml.converted(v4) == {:ok, %{v4 | "schema" => "ehos.yaml/v7"}}
     end
 
     @tag evidence: "D-140"
-    test "a v5 file is the same file in v6, which sends no mail, and a v6 file is kept as it is" do
+    test "a v5 file is the same file in v6, which sends no mail, and on to v7" do
       v5 = %{
         "schema" => "ehos.yaml/v5",
         "needs" => %{"egress" => [%{"host" => "registry.example.org"}]},
         "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
       }
 
-      assert {:ok, v6} = EhosYaml.converted(v5)
+      v6 = EhosYaml.V6.from_v5(v5)
       assert v6 == %{v5 | "schema" => "ehos.yaml/v6"}
 
       assert {:ok, %EhosYaml{version: "ehos.yaml/v6", mail: nil, egress: [_host]}} =
                EhosYaml.read(v6)
 
       assert {:ok, %EhosYaml{mail: nil}} = EhosYaml.read(v5)
+      assert EhosYaml.converted(v5) == {:ok, %{v5 | "schema" => "ehos.yaml/v7"}}
+    end
 
-      assert EhosYaml.converted(v6) == {:ok, v6}
-      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v7"}) == :error
+    @tag evidence: "D-143"
+    test "a v6 file is the same file in v7, which asks for the defaults, and a v7 file is kept as it is" do
+      v6 = %{
+        "schema" => "ehos.yaml/v6",
+        "needs" => %{"mail" => %{"level" => "internal"}},
+        "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+      }
+
+      assert {:ok, v7} = EhosYaml.converted(v6)
+      assert v7 == %{v6 | "schema" => "ehos.yaml/v7"}
+
+      assert {:ok, %EhosYaml{version: "ehos.yaml/v7", compute: nil, mail: %{level: :internal}}} =
+               EhosYaml.read(v7)
+
+      assert {:ok, %EhosYaml{compute: nil}} = EhosYaml.read(v6)
+
+      assert EhosYaml.converted(v7) == {:ok, v7}
+      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v8"}) == :error
       assert EhosYaml.converted("not a document") == :error
     end
   end
 
   describe "versions" do
-    test "v1 to v6, the newest" do
+    test "v1 to v7, the newest" do
       assert EhosYaml.versions() == [
                "ehos.yaml/v1",
                "ehos.yaml/v2",
                "ehos.yaml/v3",
                "ehos.yaml/v4",
                "ehos.yaml/v5",
-               "ehos.yaml/v6"
+               "ehos.yaml/v6",
+               "ehos.yaml/v7"
              ]
 
-      assert EhosYaml.latest() == "ehos.yaml/v6"
+      assert EhosYaml.latest() == "ehos.yaml/v7"
     end
 
     test "each version's schema is the file the release carries, byte for byte" do
-      for version <- ~w(v1 v2 v3 v4 v5 v6) do
+      for version <- ~w(v1 v2 v3 v4 v5 v6 v7) do
         assert EhosYaml.schema_document("ehos.yaml/" <> version) ==
                  {:ok, File.read!("priv/schemas/ehos.yaml/#{version}.json")}
       end
 
-      assert EhosYaml.schema_document("ehos.yaml/v7") == :error
-      assert EhosYaml.schema("ehos.yaml/v7") == :error
+      assert EhosYaml.schema_document("ehos.yaml/v8") == :error
+      assert EhosYaml.schema("ehos.yaml/v8") == :error
     end
 
     test "every schema in priv/schemas/ehos.yaml is a version EHOS accepts, named by its title" do
@@ -515,6 +534,8 @@ defmodule Ehos.Applications.EhosYamlTest do
       end
     end
   end
+
+  doctest EhosYaml.Compute
 
   describe "what the check shows" do
     setup do
@@ -559,7 +580,7 @@ defmodule Ehos.Applications.EhosYamlTest do
       for version <- EhosYaml.versions() do
         {:ok, schema} = EhosYaml.schema(version)
         keys = schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
-        assert keys -- ~w(database people secrets egress mail) == [], version
+        assert keys -- ~w(database people secrets egress mail compute) == [], version
       end
     end
 
@@ -901,6 +922,120 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert {:error, [%{path: "needs.mail"}]} = EhosYaml.read(v5)
       {:ok, v5_model} = EhosYaml.read(Map.put(base, "schema", "ehos.yaml/v5"))
       refute Map.has_key?(EhosYaml.to_map(v5_model)["needs"], "mail")
+    end
+
+    @tag evidence: "D-143"
+    test "a v7 file's compute is read as written, shown, its manifest an ehos.manifest/v8, and v6 has no such key" do
+      base = %{"health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}}
+
+      v7 =
+        Map.merge(base, %{
+          "schema" => "ehos.yaml/v7",
+          "needs" => %{"compute" => %{"cpu" => "250m", "memory" => "1Gi"}}
+        })
+
+      assert {:ok, %EhosYaml{compute: compute} = model} = EhosYaml.read(v7)
+      assert compute == %EhosYaml.Compute{cpu: "250m", memory: "1Gi"}
+      assert EhosYaml.to_map(model)["needs"]["compute"] == %{"cpu" => "250m", "memory" => "1Gi"}
+
+      assert {"schema", "ehos.manifest/v8, in place of ehos.yaml/v7"} in EhosYaml.manifest_additions(
+               model
+             )
+
+      memory_only = put_in(v7, ["needs", "compute"], %{"memory" => "768Mi"})
+
+      assert {:ok, %EhosYaml{compute: %EhosYaml.Compute{cpu: nil, memory: "768Mi"}} = only} =
+               EhosYaml.read(memory_only)
+
+      assert EhosYaml.to_map(only)["needs"]["compute"] == %{"memory" => "768Mi"}
+
+      for cpu <- ~w(1 1.5 0.25 2000m 1m 0.001) do
+        assert {:ok, _model} = EhosYaml.read(put_in(v7, ["needs", "compute"], %{"cpu" => cpu})),
+               cpu
+      end
+
+      assert {:ok, %EhosYaml{compute: nil} = none} =
+               EhosYaml.read(Map.put(base, "schema", "ehos.yaml/v7"))
+
+      assert EhosYaml.to_map(none)["needs"]["compute"] == nil
+
+      v6 = Map.put(v7, "schema", "ehos.yaml/v6")
+      assert {:error, [%{path: "needs.compute"}]} = EhosYaml.read(v6)
+      {:ok, v6_model} = EhosYaml.read(Map.put(base, "schema", "ehos.yaml/v6"))
+      refute Map.has_key?(EhosYaml.to_map(v6_model)["needs"], "compute")
+    end
+
+    @tag evidence: "D-143"
+    test "what compute asks is said one way, naming the default for a key left out, and the limit only with memory" do
+      assert EhosYaml.Compute.asked(%EhosYaml.Compute{cpu: "250m", memory: "1Gi"}) ==
+               "ask for 250m of CPU and 1Gi of memory, which is also the most each may use"
+
+      assert EhosYaml.Compute.asked(%EhosYaml.Compute{memory: "1Gi"}) ==
+               "ask for the environment's default CPU and 1Gi of memory, which is also the most " <>
+                 "each may use"
+
+      assert EhosYaml.Compute.asked(%EhosYaml.Compute{cpu: "1"}) ==
+               "ask for 1 of CPU and the environment's default memory"
+    end
+
+    @tag evidence: "D-143"
+    test "compute names cpu or memory, each a quantity of more than nothing that Kubernetes holds" do
+      base = %{
+        "schema" => "ehos.yaml/v7",
+        "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+      }
+
+      compute = fn compute -> EhosYaml.read(Map.put(base, "needs", %{"compute" => compute})) end
+
+      assert {:error, [%{path: "needs.compute", message: "must name cpu, memory or both"}]} =
+               compute.(%{})
+
+      assert {:error, [%{path: "needs.compute.gpu"}]} = compute.(%{"gpu" => "1"})
+      assert {:error, [%{path: "needs.compute"}]} = compute.("1Gi")
+
+      for cpu <- ["250 m", "-1", "1.2345", "1e3", "250M", "0.5Gi", 1, "1234567m"] do
+        assert {:error, [%{path: "needs.compute.cpu", message: message}]} =
+                 compute.(%{"cpu" => cpu}),
+               inspect(cpu)
+
+        assert message =~ "must be" or message =~ "must match", inspect(cpu)
+      end
+
+      assert {:error, [%{path: "needs.compute.cpu", message: "must be CPU as a quantity" <> _}]} =
+               compute.(%{"cpu" => "250 m"})
+
+      for memory <- ["1.5Gi", "1Gb", "-1Gi", "1e9", "1gi", "1 Gi", 1024, "250m", "512"] do
+        assert {:error, [%{path: "needs.compute.memory"}]} = compute.(%{"memory" => memory}),
+               inspect(memory)
+      end
+
+      assert {:error, [%{path: "needs.compute.memory", message: "must be memory as" <> _}]} =
+               compute.(%{"memory" => "1.5Gi"})
+
+      assert {:error, [%{path: "needs.compute.memory", message: "must be" <> _}]} =
+               compute.(%{"memory" => String.duplicate("1", 21)})
+
+      assert {:error, [%{path: "needs.compute.cpu", message: "asks for no CPU at all" <> _}]} =
+               compute.(%{"cpu" => "0m"})
+
+      for memory <- ~w(0Gi 8Mi 16383Ki) do
+        assert {:error, [%{path: "needs.compute.memory", message: "is less than 16Mi" <> _}]} =
+                 compute.(%{"memory" => memory}),
+               memory
+      end
+
+      for memory <- ~w(16Mi 16384Ki 17M) do
+        assert {:ok, _model} = compute.(%{"memory" => memory}), memory
+      end
+
+      assert {:error,
+              [
+                %{
+                  path: "needs.compute.memory",
+                  message: "is more memory than Kubernetes can hold"
+                }
+              ]} =
+               compute.(%{"memory" => "999999999999999Ti"})
     end
 
     @tag evidence: "D-140"

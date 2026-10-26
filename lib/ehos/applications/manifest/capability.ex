@@ -23,7 +23,8 @@ defmodule Ehos.Applications.Manifest.Capability do
     "ehos.manifest/v4" => [:command, :query, :record],
     "ehos.manifest/v5" => [:command, :query, :record],
     "ehos.manifest/v6" => [:command, :query, :record],
-    "ehos.manifest/v7" => [:command, :query, :record]
+    "ehos.manifest/v7" => [:command, :query, :record],
+    "ehos.manifest/v8" => [:command, :query, :record]
   }
 
   @primary_key false

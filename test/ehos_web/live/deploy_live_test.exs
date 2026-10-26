@@ -213,6 +213,39 @@ defmodule EhosWeb.DeployLiveTest do
     assert notice =~ "sends only as far as that agreement allows"
   end
 
+  # D-143: the review says what the containers ask for, and that nothing holds it to the quota yet.
+  @tag evidence: "D-143"
+  test "says the CPU and memory the containers ask for, and nothing for a manifest that names none",
+       c do
+    cluster_takes_it()
+
+    computing = fn compute ->
+      v2()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v8", "ehos_yaml" => "ehos.yaml/v7"})
+      |> then(&if(compute, do: put_in(&1, ["needs", "compute"], compute), else: &1))
+      |> Jason.encode!()
+    end
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.target, %{image: @image, manifest: computing.(nil)})
+    refute has_element?(view, "#deploy-compute")
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    preview(view, c.target, %{
+      image: @image,
+      manifest: computing.(%{"cpu" => "250m", "memory" => "1Gi"})
+    })
+
+    notice = view |> element("#deploy-compute") |> render()
+    assert notice =~ "ask for 250m of CPU and 1Gi of memory"
+    assert notice =~ "the most each may use"
+    assert notice =~ "refuses a pod over the quota"
+    assert notice =~ "the version running now, if any, keeps serving"
+    assert notice =~ "against #{c.target.name}&#39;s quota"
+  end
+
   # D-140: the review says what the deployment changes of mail against the deployment in force,
   # which the authority digest does not show.
   @tag evidence: "D-140"
@@ -279,6 +312,13 @@ defmodule EhosWeb.DeployLiveTest do
              view,
              "#deploy-need-egress-registry_example_org-443",
              "registry.example.org:443 over TLS"
+           )
+
+    # #970: the proxy the operator gives it meets the host.
+    assert has_element?(
+             view,
+             "#deploy-need-egress-registry_example_org-443",
+             "its own proxy in #{c.target.name}, once deployed, for a client that uses it"
            )
 
     assert has_element?(view, "#deploy-need-database", "postgres")

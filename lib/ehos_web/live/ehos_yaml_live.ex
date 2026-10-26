@@ -15,7 +15,7 @@ defmodule EhosWeb.EhosYamlLive do
 
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
-  alias Ehos.Applications.EhosYaml.Mail
+  alias Ehos.Applications.EhosYaml.{Compute, Mail}
 
   @impl true
   def render(assigns) do
@@ -174,6 +174,9 @@ defmodule EhosWeb.EhosYamlLive do
       <:item :if={EhosYaml.needs_mail?(@model.version)} title="needs.mail">
         <span id="check-mail">{mail(@model.mail)}</span>
       </:item>
+      <:item :if={EhosYaml.needs_compute?(@model.version)} title="needs.compute">
+        <span id="check-compute">{compute(@model.compute)}</span>
+      </:item>
       <:item title="sign_in">
         <span id="check-sign-in">{sign_in(@model.sign_in)}</span>
       </:item>
@@ -294,6 +297,12 @@ defmodule EhosWeb.EhosYamlLive do
       "and it sends only as far as that agreement allows."
   end
 
+  # D-143: what its containers ask for; without it, the environment's defaults.
+  defp compute(nil),
+    do: "None: its containers take the defaults of the environment they run in."
+
+  defp compute(compute), do: "Its containers #{Compute.asked(compute)}."
+
   # D-69: whether its pages sign people in through EHOS, and for which other applications.
   defp sign_in(nil), do: "None: its pages sign nobody in through EHOS."
 
@@ -318,16 +327,18 @@ defmodule EhosWeb.EhosYamlLive do
     "Given as #{given}, from each environment's value or its template's default."
   end
 
-  # D-135: each host with its port. The proxy that reaches them is not built yet (#883), so the
-  # page says the workload asks, not that it reaches.
+  # D-135: each host with its port, which the workload reaches through a proxy of its own in each
+  # environment it is deployed to.
   defp egress([]), do: "None: the workload reaches no host outside the installation."
 
   defp egress(egress) do
     hosts = Enum.map_join(egress, ", ", &"#{&1.host}:#{&1.port}")
 
-    "Asks to reach #{hosts} over TLS, and no other host outside the installation. A change " <>
-      "to the list needs ehos.application.register. EHOS does not give the workload its " <>
-      "proxy yet, so its connections outside the installation are still refused."
+    "Asks to reach #{hosts} over TLS, and no other host outside the installation. In each " <>
+      "environment it is deployed to, the workload is given a proxy of its own, through which " <>
+      "a client that uses it (EHOS_EGRESS_PROXY or HTTPS_PROXY) reaches them at a public " <>
+      "address. " <>
+      "A change to the list needs ehos.application.register."
   end
 
   defp database(nil), do: "None: the workload needs no database."

@@ -258,6 +258,30 @@ defmodule Ehos.Audit do
     |> insert!()
   end
 
+  @doc """
+  Whether a refusal a caller can repeat at will, as a credential calling EHOS's API can, is to be a
+  row: at most 60 a minute of each of `keys`, each naming what the refusal is counted against, a
+  credential or a principal, on each node (`Ehos.RateLimit`). Past them the caller is refused all
+  the same, unrecorded, so one looping on what it may not do cannot fill the record. The refusal is
+  counted against the keys in turn, up to the first past its bound, so ask once for each refusal.
+  The window opens at the first refusal a key counts; `:ehos, :rate_limits, :refusals` may set
+  another limit or window (D-145, amending D-39).
+  """
+  @spec recordable?([String.t()]) :: boolean()
+  def recordable?(keys) do
+    %{limit: limit, window_ms: window_ms} =
+      Map.merge(
+        %{limit: 60, window_ms: 60_000},
+        :ehos
+        |> Elixir.Application.get_env(:rate_limits, %{})
+        |> Map.new()
+        |> Map.get(:refusals, %{})
+        |> Map.new()
+      )
+
+    Enum.all?(keys, &match?({:allow, _count}, Ehos.RateLimit.hit(&1, window_ms, limit)))
+  end
+
   # What the decision learned is added to what the caller knew; their details are merged.
   defp merge(entry, more) do
     Keyword.merge(entry, more, fn

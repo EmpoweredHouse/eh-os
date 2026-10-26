@@ -225,7 +225,8 @@ defmodule EhosWeb.EhosYamlLiveTest do
     shown = conn |> open() |> paste(file <> hosts) |> text("#check-egress")
     assert shown =~ "registry.example.org:443, test.registry.example.org:8443"
     assert shown =~ "ehos.application.register"
-    assert shown =~ "still refused"
+    assert shown =~ "is given a proxy of its own"
+    refute shown =~ "still refused"
   end
 
   # D-140: the mail the workload asks to send, which waits for an agreement and is not sent yet.
@@ -250,6 +251,34 @@ defmodule EhosWeb.EhosYamlLiveTest do
     assert shown =~ "to people in EHOS's directory only, with replies to reply.office.example.org"
     assert shown =~ "ehos.mail.manage"
     assert shown =~ "sends only as far as that agreement allows"
+  end
+
+  # D-143: the CPU and memory the containers ask for, the environment's defaults without it.
+  @tag evidence: "D-143"
+  test "a v7 file shows the CPU and memory it asks for, and v6 has no such row", %{conn: conn} do
+    file = """
+    schema: ehos.yaml/v7
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert conn |> open() |> paste(file) |> text("#check-compute") =~
+             "take the defaults of the environment"
+
+    v6 = String.replace(file, "ehos.yaml/v7", "ehos.yaml/v6")
+    refute conn |> open() |> paste(v6) |> has_element?("#check-compute")
+
+    compute = "needs:\n  compute:\n    memory: 1Gi\n"
+    shown = conn |> open() |> paste(file <> compute) |> text("#check-compute")
+    assert shown =~ "ask for the environment's default CPU and 1Gi of memory"
+    assert shown =~ "the most each may use"
+
+    cpu = "needs:\n  compute:\n    cpu: 250m\n"
+    shown = conn |> open() |> paste(file <> cpu) |> text("#check-compute")
+    assert shown =~ "ask for 250m of CPU and the environment's default memory"
+    refute shown =~ "the most each may use"
   end
 
   test "an uploaded file is checked as a pasted one is", %{conn: conn} do

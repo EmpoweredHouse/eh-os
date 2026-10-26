@@ -21,6 +21,8 @@ document is read, and its row keeps nothing from it.
 
 *Amended by [D-110](0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md) (accepted, 16 October 2026):* an exchange of a GitHub Actions token refused before its repository is known to be trusted, which anyone can send, is counted rather than recorded row by row: each governance node inserts one row a minute per reason, with the count and a bounded sample.
 
+*Amended by [D-145](0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md) (proposed, 25 October 2026):* a credential EHOS's API refuses before any route decides, and a workload's refused read of the people, are rows up to 60 a minute of the credential and of the principal's refusals of that kind, and past that are refused unrecorded; a refusal a route decides, and a person's own with a credential that may open the console, stay a row each.
+
 ## Context and problem statement
 
 [D-24](0024-identity-issued-by-ehos.md) says every decision is audited, refusals as carefully as
