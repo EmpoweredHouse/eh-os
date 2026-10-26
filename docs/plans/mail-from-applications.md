@@ -36,7 +36,7 @@ large message under a credential EHOS no longer accepts gets 401, so the client 
 [#999](https://github.com/EmpoweredHouse/eh-os/pull/999): a workload's refused people reads, and a
 credential EHOS's API refuses before any route decides, are recorded up to 60 a minute, under
 [D-145](../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md),
-still proposed.
+accepted on 26 October 2026.
 
 **Next:** the follow-ups under the milestone, then the plan closes with it:
 

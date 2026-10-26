@@ -93,9 +93,12 @@ Some refusals are recorded elsewhere, or not at all:
   `EhosWeb.StorableText`);
 - a pipeline's token exchange refused before its trust is known gets no row of its own: each
   governance node counts them and records one row a minute for each reason, with the count and a
-  sample, and does the same for a trusted repository's exchanges past its limit; a pipeline's
-  credential refused on a route it may not call is a row up to a limit a minute, and past it is
-  neither recorded nor counted, as is a person's own credential refused for want of the console;
+  sample, and does the same for a trusted repository's exchanges past its limit;
+- a credential refused before any route decides (a workload's own, a person's a workload presented,
+  a pipeline's, or a person's own refused for want of the console), and a workload's refused read
+  of the people, are a row up to 60 a minute for each key the refusal is counted against, and past
+  that neither recorded nor counted
+  ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md));
 - the cluster's refusals, and its writes, would stay in the cluster's own audit log, which no
   installation keeps yet ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)); a dropped
   packet is recorded nowhere.
