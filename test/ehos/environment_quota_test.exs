@@ -19,6 +19,7 @@ defmodule Ehos.EnvironmentQuotaTest do
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments
   alias Ehos.Environments.{ClusterMock, Environment}
+  alias Ehos.Environments.Quotas
 
   @moduletag evidence: "D-143"
 
@@ -112,15 +113,15 @@ defmodule Ehos.EnvironmentQuotaTest do
   end
 
   test "is taken up to a ceiling the chart raised", c do
-    before = Application.get_env(:ehos, Ehos.Environments.Quotas)
+    before = Application.get_env(:ehos, Quotas)
 
-    Application.put_env(:ehos, Ehos.Environments.Quotas,
+    Application.put_env(:ehos, Quotas,
       settings: %{
-        ceiling: Map.put(Ehos.Environments.Quotas.settings().quota, "requests.memory", "16Gi")
+        ceiling: Map.put(Quotas.settings().quota, "requests.memory", "16Gi")
       }
     )
 
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Environments.Quotas, before || []) end)
+    on_exit(fn -> Application.put_env(:ehos, Quotas, before || []) end)
 
     assert {:ok, %{environment: %{quota: %{"requests.memory" => "16Gi"}}}} =
              Environments.set_quota(c.admin, c.production, %{

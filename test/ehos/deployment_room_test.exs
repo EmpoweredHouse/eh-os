@@ -20,6 +20,7 @@ defmodule Ehos.DeploymentRoomTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments.Quotas
 
   @moduletag evidence: "D-143"
 
@@ -187,13 +188,11 @@ defmodule Ehos.DeploymentRoomTest do
 
   test "production's quota is the chart's, and a promotion's check is refused as a deployment is",
        c do
-    before = Application.get_env(:ehos, Ehos.Environments.Quotas)
+    before = Application.get_env(:ehos, Quotas)
 
-    Application.put_env(:ehos, Ehos.Environments.Quotas,
-      settings: %{quota: %{"requests.memory" => "768Mi"}}
-    )
+    Application.put_env(:ehos, Quotas, settings: %{quota: %{"requests.memory" => "768Mi"}})
 
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Environments.Quotas, before || []) end)
+    on_exit(fn -> Application.put_env(:ehos, Quotas, before || []) end)
 
     production = environment_fixture(%{type: "production"})
     {:ok, parsed} = Manifest.parse(manifest(%{"memory" => "512Mi"}))
@@ -216,8 +215,8 @@ defmodule Ehos.DeploymentRoomTest do
   # not a ceiling the chart lowered under it is refused, and the reason names the ceiling.
   test "a ceiling lowered under an environment's own quota narrows what its next deployment may use",
        c do
-    before = Application.get_env(:ehos, Ehos.Environments.Quotas)
-    on_exit(fn -> Application.put_env(:ehos, Ehos.Environments.Quotas, before || []) end)
+    before = Application.get_env(:ehos, Quotas)
+    on_exit(fn -> Application.put_env(:ehos, Quotas, before || []) end)
 
     production =
       %{type: "production"}
@@ -225,9 +224,9 @@ defmodule Ehos.DeploymentRoomTest do
       |> Ecto.Changeset.change(quota: %{"requests.memory" => "2Gi"})
       |> Repo.update!()
 
-    Application.put_env(:ehos, Ehos.Environments.Quotas,
+    Application.put_env(:ehos, Quotas,
       settings: %{
-        ceiling: Map.put(Ehos.Environments.Quotas.settings().quota, "requests.memory", "768Mi")
+        ceiling: Map.put(Quotas.settings().quota, "requests.memory", "768Mi")
       }
     )
 

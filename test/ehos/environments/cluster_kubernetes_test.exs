@@ -8,6 +8,7 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
   import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
   import Plug.Conn, only: [get_req_header: 2]
 
+  alias Ehos.Environments.Cluster
   alias Ehos.Environments.Cluster.Kubernetes
   alias Ehos.Environments.Environment
   alias Ehos.FakeKubernetes
@@ -163,6 +164,7 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
                 ready: true,
                 reason: "Realised",
                 message: "ok",
+                clamped: nil,
                 deleting: false
               }}
 
@@ -175,6 +177,7 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
              ready: false,
              reason: "NotApplied",
              message: "no",
+             clamped: nil,
              deleting: true
            }
 
@@ -183,8 +186,30 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
              ready: :unknown,
              reason: nil,
              message: nil,
+             clamped: nil,
              deleting: false
            }
+  end
+
+  # D-143 (#1013): what the operator held to the ceiling, from its QuotaClamped condition.
+  test "reads what the operator held to the ceiling" do
+    ready = %{"type" => "Ready", "status" => "True", "reason" => "Realised"}
+
+    clamped = %{
+      "type" => "QuotaClamped",
+      "status" => "True",
+      "reason" => "AboveCeiling",
+      "message" =>
+        "Applied within the installation's ceiling: pods 30 is held to the ceiling's 20."
+    }
+
+    within = %{clamped | "status" => "False", "reason" => "WithinCeiling"}
+
+    assert %{clamped: "Applied within" <> _} =
+             Cluster.status(%{"status" => %{"conditions" => [ready, clamped]}})
+
+    assert %{clamped: nil} =
+             Cluster.status(%{"status" => %{"conditions" => [ready, within]}})
   end
 
   test "is refused when no connection is configured" do
