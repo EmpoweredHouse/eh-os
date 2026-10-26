@@ -200,8 +200,13 @@ defmodule Ehos.Mail do
         ids_reasons("in_reply_to", params["in_reply_to"]) ++
         ids_reasons("references", params["references"]) ++
         attachment_reasons ++
-        inline_reasons(attachments, params["html"]) ++
-        verify_reasons(params["verify_html"], params["html"])
+        inline_reasons(attachments, params["html"])
+
+    # The HTML is verified only once it is within the limit: reading it costs time.
+    reasons =
+      if reasons == [],
+        do: verify_reasons(params["verify_html"], params["html"]),
+        else: reasons
 
     case reasons do
       [] ->
@@ -324,81 +329,156 @@ defmodule Ehos.Mail do
 
   # #1023: on the application's request, `"verify_html": true`, its HTML is refused when it holds
   # what could run, submit or reach outside the web when a mail program honours it: a script, a
-  # form, a frame, an object or a <base>/<meta> that redirects, an event attribute, or an address
-  # in a link, a source or a stylesheet's url() whose scheme is not one a message needs (a UNC path
-  # included, which Outlook for Windows may open over SMB). The HTML is never changed: it is sent
-  # as written or not at all.
-  @verified_elements ~w(script form iframe frame frameset object embed applet base meta)
-  @address_attributes ~w(href src action formaction background poster data xlink:href)
+  # form, a frame, an object, a <base>, a <meta> that refreshes or sets a cookie, an event
+  # attribute, or an address in an attribute or a stylesheet whose scheme is not one a message
+  # needs (a UNC path included, which Outlook for Windows may open over SMB). The HTML is never
+  # changed: it is sent as written or not at all.
+  #
+  # It is read as a browser reads it, with LazyHTML's HTML5 parser, so markup a browser runs cannot
+  # hide from the check in what another parser takes for a comment or an attribute's text. The
+  # text of every comment is read as HTML too, since Outlook for Windows renders what its
+  # conditional comments hold. At most @max_verify_reasons reasons are gathered, in one pass.
+  @verified_elements ~w(script form iframe frame frameset object embed applet base)
+  @address_attributes ~w(href src action formaction background poster data xlink:href dynsrc
+                         lowsrc cite longdesc codebase classid archive profile icon manifest usemap)
+  @animations ~w(set animate animatemotion animatetransform)
   @address_schemes ~w(http https mailto tel cid)
+  @max_verify_reasons 20
 
   defp verify_reasons(nil, _html), do: []
   defp verify_reasons(false, _html), do: []
 
   defp verify_reasons(true, html) when is_binary(html) do
-    case Floki.parse_document(html) do
-      {:ok, document} ->
-        document
-        |> Floki.traverse_and_update([], fn
-          {tag, attributes, children}, found when is_binary(tag) ->
-            {{tag, attributes, children},
-             found ++ element_reasons(tag, attributes) ++ stylesheet_reasons(tag, children)}
-
-          other, found ->
-            {other, found}
-        end)
-        |> elem(1)
-        |> Enum.uniq()
-        |> Enum.take(20)
-        |> Enum.map(&("html: " <> &1))
-
-      {:error, _reason} ->
-        ["html: could not be read to verify it"]
-    end
+    html
+    |> verify_document([], 0)
+    |> Enum.reverse()
+    |> Enum.uniq()
+    |> Enum.take(@max_verify_reasons)
+    |> Enum.map(&("html: " <> &1))
   end
 
   defp verify_reasons(true, _no_html), do: []
   defp verify_reasons(_other, _html), do: ["verify_html: must be true or false"]
 
-  defp element_reasons(tag, attributes) do
+  # The comments' text is read once more as HTML, all of it in one document, and no deeper.
+  defp verify_document(html, found, depth) do
+    {found, comments} =
+      html
+      |> LazyHTML.from_document()
+      |> LazyHTML.to_tree()
+      |> verify_nodes({found, []})
+
+    if comments == [] or depth > 0,
+      do: found,
+      else: comments |> Enum.reverse() |> Enum.join("\n") |> verify_document(found, depth + 1)
+  end
+
+  defp verify_nodes(_nodes, {found, _comments} = acc) when length(found) >= @max_verify_reasons,
+    do: acc
+
+  defp verify_nodes([], acc), do: acc
+
+  defp verify_nodes([{:comment, text} | rest], {found, comments}),
+    do: verify_nodes(rest, {found, [text | comments]})
+
+  defp verify_nodes([{tag, attributes, children} | rest], {found, comments})
+       when is_binary(tag) do
+    found = Enum.reverse(element_reasons(tag, attributes, children), found)
+    verify_nodes(rest, verify_nodes(children, {found, comments}))
+  end
+
+  defp verify_nodes([_text | rest], acc), do: verify_nodes(rest, acc)
+
+  defp element_reasons(tag, attributes, children) do
+    tag = String.downcase(tag)
+
     element =
-      if tag in @verified_elements and (tag != "meta" or redirects?(attributes)),
+      if tag in @verified_elements or (tag == "meta" and refreshes?(attributes)),
         do: ["has a <#{tag}>"],
         else: []
 
-    element ++
-      Enum.flat_map(attributes, fn {name, value} ->
-        name = String.downcase(name)
+    stylesheet =
+      if tag == "style",
+        do: children |> Enum.filter(&is_binary/1) |> Enum.join() |> style_reasons(),
+        else: []
 
-        cond do
-          String.starts_with?(name, "on") -> ["has an event attribute, #{name}"]
-          name in @address_attributes -> address_reasons(name, value)
-          name == "style" -> style_reasons(value)
-          true -> []
-        end
-      end)
+    element ++ stylesheet ++ Enum.flat_map(attributes, &attribute_reasons(tag, &1))
   end
 
-  defp stylesheet_reasons("style", children),
-    do: children |> Enum.filter(&is_binary/1) |> Enum.join() |> style_reasons()
+  defp attribute_reasons(tag, {name, value}) do
+    name = String.downcase(name)
 
-  defp stylesheet_reasons(_tag, _children), do: []
+    cond do
+      String.starts_with?(name, "on") ->
+        ["has an event attribute, #{name}"]
 
-  defp redirects?(attributes),
-    do: Enum.any?(attributes, fn {name, _value} -> String.downcase(name) == "http-equiv" end)
+      name in @address_attributes ->
+        address_reasons(name, value)
 
+      name in ["srcset", "imagesrcset"] ->
+        srcset_reasons(name, value)
+
+      name == "ping" ->
+        value |> String.split() |> Enum.flat_map(&address_reasons(name, &1))
+
+      name == "style" ->
+        style_reasons(value)
+
+      tag in @animations and name in ["to", "from", "by", "values"] ->
+        animation_reasons(name, value)
+
+      true ->
+        []
+    end
+  end
+
+  defp refreshes?(attributes) do
+    Enum.any?(attributes, fn {name, value} ->
+      String.downcase(name) == "http-equiv" and
+        String.downcase(String.trim(value)) in ["refresh", "set-cookie"]
+    end)
+  end
+
+  defp srcset_reasons(name, srcset) do
+    srcset
+    |> String.split(",")
+    |> Enum.flat_map(fn candidate -> candidate |> String.split() |> Enum.take(1) end)
+    |> Enum.flat_map(&address_reasons(name, &1))
+  end
+
+  defp animation_reasons(name, value),
+    do: value |> String.split(";") |> Enum.flat_map(&address_reasons(name, &1))
+
+  # CSS reads `\66 ile` as `file` and `u\72l(` as `url(`, so the escapes are decoded first; then
+  # every url(…) and every quoted string, which is how @import and image-set() name an address.
   defp style_reasons(css) do
-    ~r/url\(\s*['"]?([^'")]*)/i
-    |> Regex.scan(css, capture: :all_but_first)
-    |> Enum.flat_map(fn [address] -> address_reasons("style url()", address) end)
+    css = css_unescape(css)
+
+    unquoted = Regex.scan(~r/url\(\s*([^'")\s][^)\s]*)/i, css, capture: :all_but_first)
+    quoted = Regex.scan(~r/"([^"]*)"|'([^']*)'/, css, capture: :all_but_first)
+
+    (unquoted ++ quoted)
+    |> List.flatten()
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.flat_map(&address_reasons("a stylesheet", &1))
   end
+
+  defp css_unescape(css) do
+    Regex.replace(~r/\\(?:([0-9a-fA-F]{1,6})\s?|(.))/su, css, fn
+      _all, "", char -> char
+      _all, hex, _char -> hex |> String.to_integer(16) |> codepoint()
+    end)
+  end
+
+  defp codepoint(code) when code in 0..0x10FFFF and code not in 0xD800..0xDFFF, do: <<code::utf8>>
+  defp codepoint(_code), do: "�"
 
   # A browser ignores whitespace and control characters inside a scheme, `java\tscript:` too.
   defp address_reasons(where, address) do
     address = String.replace(address, ~r/[\x00-\x20]/, "")
 
     cond do
-      String.starts_with?(address, ["\\", "/\\", "\\/"]) ->
+      String.starts_with?(address, ["\\\\", "/\\", "\\/"]) ->
         ["#{where}: a UNC path is not allowed"]
 
       match = Regex.run(~r/\A([a-zA-Z][a-zA-Z0-9+.\-]*):/, address) ->

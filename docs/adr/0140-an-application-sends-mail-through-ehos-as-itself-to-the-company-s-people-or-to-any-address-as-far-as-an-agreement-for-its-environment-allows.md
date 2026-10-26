@@ -255,7 +255,8 @@ writes its own message (driver 4), which option 3 does not allow.
   that is agreed `external` but whose deployment in force asks only for `internal` cannot either.
 - Each recipient gets a message of its own, with no other recipient's address in it.
 - ~~HTML with a script, a form, an event attribute or a `javascript:` link arrives without them.~~
-  Since the amendment, an application's HTML arrives byte for byte. A message without HTML arrives
+  Since the amendment, an application's HTML arrives as written, or, with `verify_html`, is refused
+  for what could run, submit or reach outside the web. A message without HTML arrives
   as text alone.
 - An attachment is delivered with its name and content type, an inline one is shown where the HTML
   references it, and each recipient's message carries the same attachments.

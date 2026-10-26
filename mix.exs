@@ -129,7 +129,9 @@ defmodule Ehos.MixProject do
       {:phoenix_html, "~> 4.1"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
       {:phoenix_live_view, "~> 1.1.0"},
-      {:lazy_html, ">= 0.1.0", only: :test},
+      # #1023: an application's HTML, verified on request, is read as a browser reads it, with
+      # lexbor's HTML5 parser; the tests read the console's pages with it too.
+      {:lazy_html, "~> 0.1.13"},
       {:mox, "~> 1.2", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},

@@ -378,13 +378,70 @@ defmodule Ehos.MailTest do
             "html: has a <script>",
             "html: has a <form>",
             "html: has a <meta>",
-            "html: style url(): the scheme ms-msdt: is not allowed",
-            "html: style url(): the scheme smb: is not allowed"
+            "html: a stylesheet: the scheme ms-msdt: is not allowed",
+            "html: a stylesheet: the scheme smb: is not allowed"
           ] do
         assert reason in reasons, reason
       end
 
       assert_no_email_sent()
+    end
+
+    # What another parser than a browser's, or a stylesheet's escapes, would hide.
+    test "reads the HTML as a browser does, comments and stylesheets included", c do
+      agree(c, :internal)
+      to = [%{"person" => c.reader.id}]
+
+      cases = [
+        {~s[<img/src="x"/onerror=alert(1)>], "html: has an event attribute, onerror"},
+        {~s(<!--><img src=x onerror=1>-->), "html: has an event attribute, onerror"},
+        {~s(<!-- x --!><img onerror=1>-->), "html: has an event attribute, onerror"},
+        {~s(<!--[if mso]><v:fill src="file://host/x"/><![endif]-->),
+         "html: src: the scheme file: is not allowed"},
+        {~s(<img srcset="https://a.example.org/1.png 1x, file://host/2.png 2x">),
+         "html: srcset: the scheme file: is not allowed"},
+        {~s(<svg><set attributeName="href" to="javascript:x"/></svg>),
+         "html: to: the scheme javascript: is not allowed"},
+        {~s[<style>@import 'file://host/x.css';</style>],
+         "html: a stylesheet: the scheme file: is not allowed"},
+        {~s[<p style="background: url(fil\\65://host/x.png)">a</p>],
+         "html: a stylesheet: the scheme file: is not allowed"},
+        {~s[<p style="background: u\\72l(smb://host/x)">a</p>],
+         "html: a stylesheet: the scheme smb: is not allowed"},
+        {~s(<meta http-equiv="Refresh" content="0;url=https://a.example.org">),
+         "html: has a <meta>"}
+      ]
+
+      for {html, reason} <- cases do
+        assert {:error, :invalid, reasons} =
+                 Mail.send_mail(c.scope, message(to, %{"html" => html, "verify_html" => true}))
+
+        assert reason in reasons, "#{html}: #{inspect(reasons)}"
+      end
+
+      # A content type, as mail frameworks write it, is no redirect.
+      ok = ~s(<meta http-equiv="Content-Type" content="text/html; charset=utf-8"><p>Hi</p>)
+
+      assert {:ok, _} =
+               Mail.send_mail(c.scope, message(to, %{"html" => ok, "verify_html" => true}))
+
+      assert_email_sent(fn email -> assert email.html_body == ok end)
+    end
+
+    test "verifies only HTML within the limit, and gathers a bounded list of reasons", c do
+      agree(c, :internal)
+      to = [%{"person" => c.reader.id}]
+      many = String.duplicate(~s(<b onx=1 oy=1 href="javascript:x">a</b>), 2000)
+
+      assert {:error, :invalid, reasons} =
+               Mail.send_mail(c.scope, message(to, %{"html" => many, "verify_html" => true}))
+
+      assert length(reasons) <= 20
+
+      big = String.duplicate("<b onx=1>a</b>", 40_000)
+
+      assert {:error, :invalid, ["text, html: must be at most 512 KB together"]} =
+               Mail.send_mail(c.scope, message(to, %{"html" => big, "verify_html" => true}))
     end
 
     test "sends a designed message it verifies as written, and verifies nothing unasked", c do
