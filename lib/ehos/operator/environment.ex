@@ -50,7 +50,7 @@ defmodule Ehos.Operator.Environment do
     * `quota` — the `ResourceQuota`'s `hard`;
     * `limits` — the `LimitRange`'s `limits`;
     * `ceiling` — the most an environment that is not ephemeral may be given, its own quota
-      included (D-143): `environments.ceiling`, or nil, from a chart before it, for `quota`;
+      included (D-143): `environments.ceiling`, each key it leaves out at `quota`'s value;
     * `ephemeral` — an ephemeral environment's, unless its spec names its own, and the ceiling its
       spec is held to: `%{quota: …, limits: …, ceiling: …}` (D-98);
     * `ingress_controller` and `dns` — where they run: `%{"namespace" => …, "podLabels" => …,
@@ -83,7 +83,7 @@ defmodule Ehos.Operator.Environment do
           namespace_role: String.t(),
           quota: map(),
           limits: [map()],
-          ceiling: map() | nil,
+          ceiling: map(),
           ingress_controller: peer(),
           dns: peer(),
           image: String.t(),
@@ -142,7 +142,7 @@ defmodule Ehos.Operator.Environment do
     with {:ok, map} <- decode(json),
          {:ok, quota} <- fetch(map, "quota", &is_map/1, "an object"),
          {:ok, limits} <- fetch(map, "limits", &is_list/1, "a list"),
-         {:ok, ceiling} <- ceiling(map),
+         {:ok, ceiling} <- ceiling(map, quota),
          {:ok, ingress_controller} <- peer(map, "ingressController"),
          {:ok, dns} <- peer(map, "dns"),
          {:ok, roles} <- fetch(map, "databaseRoles", &is_map/1, "an object"),
@@ -209,12 +209,26 @@ defmodule Ehos.Operator.Environment do
     end
   end
 
-  # D-143: absent from a chart before it, which is the quota's own; held as the chart holds it.
-  defp ceiling(map) do
-    case Map.fetch(map, "ceiling") do
-      :error -> {:ok, nil}
-      {:ok, ceiling} when is_map(ceiling) -> {:ok, Quota.normalized(ceiling)}
-      {:ok, _other} -> {:error, "the environment settings' ceiling is not an object"}
+  # D-143: absent from a chart before it, which is the quota's own; held as the chart and the
+  # governance plane hold it: each key it leaves out at the quota's value, so every key the quota
+  # bounds is bounded, and the quota within it (#1013's review).
+  defp ceiling(map, quota) do
+    quota = Quota.normalized(quota)
+
+    with {:ok, given} <- given_ceiling(map),
+         ceiling = Quota.filled(given, quota),
+         :ok <- Quota.check(ceiling, ceiling),
+         :ok <- Quota.check(quota, ceiling) do
+      {:ok, ceiling}
+    else
+      {:error, why} -> {:error, "the environment settings' ceiling: #{why}"}
+    end
+  end
+
+  defp given_ceiling(map) do
+    case Map.get(map, "ceiling", %{}) do
+      ceiling when is_map(ceiling) -> {:ok, Quota.normalized(ceiling)}
+      _other -> {:error, "is not an object"}
     end
   end
 

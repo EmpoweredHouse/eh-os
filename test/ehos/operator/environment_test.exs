@@ -243,6 +243,37 @@ defmodule Ehos.Operator.EnvironmentTest do
   end
 
   describe "settings" do
+    # #1013's review: a ceiling leaving a key out holds it at the quota's value, so the operator
+    # bounds every key the quota does whatever the chart sent, and refuses a quota above it.
+    test "fill environments.ceiling with the quota's keys, and refuse a quota above it" do
+      read = fn ceiling ->
+        @settings_json
+        |> Jason.decode!()
+        |> Map.put("quota", %{"pods" => "20", "requests.memory" => "4Gi"})
+        |> Map.put("ceiling", ceiling)
+        |> Jason.encode!()
+        |> Environment.settings({"ehos-system", "ehos-operator"}, "role", @image)
+      end
+
+      assert {:ok, %Environment{ceiling: %{"pods" => "20", "requests.memory" => "16Gi"}}} =
+               read.(%{"requests.memory" => "16Gi"})
+
+      assert {:error,
+              "the environment settings' ceiling: requests.memory is more than the ceiling's 2Gi"} =
+               read.(%{"requests.memory" => "2Gi"})
+
+      assert {:error, "the environment settings' ceiling: is not an object"} = read.([])
+
+      # A production spec cannot raise a key the chart's ceiling left out above the quota's.
+      {:ok, settings} = read.(%{"requests.memory" => "16Gi"})
+
+      assert {:ok, %{"pods" => "20"}, _limits, [_held]} =
+               Environment.resources(
+                 %{"type" => "production", "quota" => %{"pods" => "100000"}},
+                 settings
+               )
+    end
+
     test "read the log collector, and none when the chart names none (D-93)" do
       assert settings().telemetry == nil
 
