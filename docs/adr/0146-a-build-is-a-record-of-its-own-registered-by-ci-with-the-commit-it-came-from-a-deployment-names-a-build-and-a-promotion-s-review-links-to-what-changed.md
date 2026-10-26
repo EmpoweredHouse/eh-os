@@ -95,14 +95,17 @@ A **build** belongs to one application. It holds:
   exchange that issued the credential, as D-129 takes a deployment's, the repository's id and the
   workflow added. For a pull request the commit is GitHub's test merge, as in D-129;
 - **stated by the run**, or by the person who registered it: the commit's title (its first line),
-  author name and commit time; for a pull request, its number, head commit and title; and the commits
+  author name and commit time, an RFC 3339 time in UTC no later than its registration; for a pull request, its number, head commit and title; and the commits
   before it, at most 100, each its full commit and title, newest first, following first parents, so
   that on a branch merged by pull requests each is one pull request. Every field has a bounded form,
   and the server checks the form, never the truth: a commit, a ref and a number as D-129's stated
   commit and ref are, in ASCII; a title and an author's name, which are rightly not ASCII ("Müller"),
-  in Unicode normalised to NFC, at most 200 bytes, with no control or format character (Unicode's
-  `Cc` and `Cf`, so no bidirectional override and no zero-width character), so that one cannot be
-  made to read as another or as a label;
+  in Unicode normalised to NFC, at most 256 characters, as GitHub bounds a pull request's title,
+  with no control character (Unicode's `Cc`) and no bidirectional control (U+202A to U+202E, U+2066
+  to U+2069), so that one cannot be made to read as another or as a label; a joiner, which an emoji
+  or a Persian name rightly holds, is taken. `ehosctl` strips what the server refuses and shortens
+  what is longer, on a character's boundary, before it sends a stated field, so a commit's title
+  never fails a pipeline; another client is refused;
 - **observed by EHOS**: when it was registered, and by which principal.
 
 A build is registered once per run attempt, by repository: the same run attempt of the same
@@ -117,14 +120,17 @@ reads builds: registering deploys nothing and reaches no environment, so D-121's
 credential is unchanged. A trust that accepts a branch, such as `main`, gives that branch's runs
 D-110's reach as well (below, under Consequences). A person holding `ehos.application.deploy` on the application, with
 `ehosctl builds register`; their build has no token's fields and shows as stated by them. Each
-registration, and each refused, is in the audit record as `build.register`. At most 60 registrations
-a minute are taken per application; past them the answer is 429 and the refusals are counted, not
-each recorded, as D-110's exchange does.
+registration, and each refused, is in the audit record as `build.register`. Registering takes
+`ehos.application.deploy` on the application, the clause by which a pipeline's credential already
+makes an environment, which reaches no environment and so has no D-121 pin. At most 60
+registrations a minute are taken per application on each node of the governance plane; past them the
+answer is 429 and the refusals are counted, not each recorded, as D-110's exchange counts.
 
 **How long a build is kept.** A build that a deployment names is kept for good, as that deployment's
 row and files are, whatever became of the deployment since. One that none names is removed 30 days
-after it was registered, the time a merged change is tried in, and sooner when an application holds
-more than 200 such builds, the oldest first; its bundle's graph documents go with it, unless another
+after it was registered, the time a merged change is tried in, and sooner when one ref holds more
+than 50 such builds, the oldest of that ref first, so pushes to one ref, a pull request's, never
+remove another ref's builds and the newest of every ref stays; its bundle's graph documents go with it, unless another
 build or a deployment keeps them. Removing a build and deploying it are decided under one lock on the
 build, so a deployment never names a build being removed.
 
@@ -132,10 +138,12 @@ build, so a deployment never names a build being removed.
 
 `POST /api/v1/deployments` takes `build` in place of the image, manifest and graph documents: a
 build's id, which must be a build of the application deployed and is otherwise not found; a commit;
-or `latest` with a `ref`. EHOS resolves a commit or `latest` to the newest build whose commit or ref
-GitHub's token named, never one a person or a run stated: a build stated by a person is deployed by
-its id alone, so a stated ref cannot pass for CI's `latest`. `ehosctl deploy <app> --env E --build
-<id | commit>` and `--build latest --ref <ref>` send them. EHOS assumes no branch: a
+or `latest` with a `ref`. EHOS resolves a commit or `latest` within one repository, which the
+request names when the application trusts more than one, to the build whose commit or ref GitHub's
+token named with the highest run and attempt, never one a person or a run stated: a build stated by a
+person is deployed by its id alone, so a stated ref cannot pass for CI's `latest`, and an old run run
+again does not pass a newer run. `ehosctl deploy <app> --env E --build <id | commit>` and `--build
+latest --ref <ref>`, each with `--repository` where it is needed, send them. EHOS assumes no branch: a
 trust accepts whatever refs its administrator names (D-110), a team's flow may build `main`,
 `develop`, `release/*` or tags, and EHOS, which asks GitHub nothing, does not know a repository's
 default branch. So builds are kept and listed by ref, and "latest" always names one; `main` is only
@@ -162,14 +170,17 @@ is a rule about what may reach production, and needs its own record once builds 
 - **Wherever a version is listed** (candidates, promotions, a promotion's review, "In force",
   "Before"), a deployment from a build shows the build's commit title, author, time and links, under
   D-129's two labels, with "stated by the run" for the run's fields; the digest stays beside it.
-- **A promotion's review** shows what it changes in production: when the candidate's build and the
-  version in force both name a commit of the same repository from GitHub's token, a link to GitHub's
+- **A promotion's review** shows what it changes in production. A version in force is a manifest
+  version, which deployments of several images share, so a promotion keeps, when it is asked for,
+  the deployment active in production then, and the review compares with that one; while none is
+  kept, with the one active now. When the candidate's build and that deployment both name a commit
+  of the same repository from GitHub's token, a link to GitHub's
   comparison of the two (`/compare/<in force>...<candidate>`); and, when the version in force's commit
   is among the commits the candidate's build stated, those between the two, titled, as stated by the
   run. The link is what a reader checks the list against, and no stated commit is ever a link.
   Otherwise, the review says what is missing to compare. Both are part of production's side of the
-  review, shown only to whoever production's side is shown to today, and compare against the version
-  in force the review compares against: the one in force when a decided promotion was asked for.
+  review, shown only to whoever production's side is shown to today, and a decided promotion
+  compares with the deployment it kept, never the candidate with itself.
   Production made from a pull request's candidate has a test-merge commit that no branch's history
   holds, so the list appears once production came from a branch's build; the link appears either
   way.
@@ -255,13 +266,17 @@ Tests to write when it is built; none exists yet:
   refused where that one would be; it keeps its build. Another application's build id is not found.
   A commit or `latest` resolves only to a build whose commit or ref GitHub's token named.
 - A stated field outside its form is refused: a non-ASCII commit or ref, a title or name with a
-  bidirectional override or a zero-width character; a title or name in another script is taken. A
+  control character or a bidirectional control, a title past 256 characters, a commit time after
+  its registration; a title or name in another script, or with a joiner, is taken, and `ehosctl`
+  sends a too-long or controlled title shortened and stripped rather than failing. A
   stated field is shown only under "stated by", and no link is made from one.
 - A promotion's review gives the comparison link only when both commits come from GitHub's token for
   the same repository, and the list only when the version in force's commit is among the build's
-  stated commits; both only to whoever sees production's side of the review.
-- An unused build is removed after 30 days, or as the 201st unused one of its application, and a
-  used one is not; a deployment of a build being removed either keeps it or is refused.
+  stated commits; both only to whoever sees production's side of the review, and a decided
+  promotion compares with the deployment active in production when it was asked for.
+- An unused build is removed after 30 days, or as the 51st unused one of its ref, and a used one is
+  not; a pull request's pushes remove no other ref's builds; a commit or `latest` resolves within
+  one repository, to the highest run and attempt; a deployment of a build being removed either keeps it or is refused.
 - D-105's tests, unchanged: approving, pinning and the collision check read no build.
 - In ehos-tools, the template's workflow test holds that `publish` registers the build and `preview`
   deploys it by id; in eh-os-contract, that `eh_os_contract.bundle` writes the files the bundle's
