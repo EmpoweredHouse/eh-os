@@ -27,8 +27,9 @@ defmodule Ehos.Audit.Unrecorded do
   def event, do: @event
 
   @doc """
-  Counts one refusal left unrecorded, by the key that was past its bound. Never blocks the caller;
-  without the counter running, it is only emitted as telemetry.
+  Counts one refusal left unrecorded, by the key that was past its bound. The count is a cast, which
+  never waits on the counter; a handler attached to the telemetry event runs in the caller, so it
+  must not block. Without the counter running, it is only emitted as telemetry.
   """
   @spec count(String.t()) :: :ok
   def count(key) when is_binary(key) do
