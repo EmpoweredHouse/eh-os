@@ -162,7 +162,8 @@ defmodule Ehos.MixProject do
       {:jcs, "~> 0.2.0"},
       # D-33: credentials are Ed25519-signed JWTs, signed and checked with Joken over JOSE.
       {:joken, "~> 2.7"},
-      {:jose, "~> 1.11"},
+      # 1.11.13 at least: 1.11.12 has eight advisories (EEF-CVE-2026-65625 to EEF-CVE-2026-65632).
+      {:jose, ">= 1.11.13 and < 2.0.0"},
       # D-64, D-66: the OpenID Connect provider's protocol core, behind EHOS's own endpoints and
       # stores, without attesto_phoenix. Pinned exactly: every upgrade is reviewed as EHOS's code.
       {:attesto, "== 2.1.0"},
