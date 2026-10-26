@@ -611,13 +611,15 @@ defmodule EhosWeb.DeployLive do
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")
 
-  # D-143: what its containers ask for. Nothing holds it to the environment's quota before the
-  # deployment yet (#1004), so the review says what Kubernetes does with a pod that does not fit.
-  defp compute_said(%{compute: compute, environment: environment}) do
-    "Its containers #{Compute.asked(struct!(Compute, compute))}. EHOS does not yet check this " <>
-      "against #{environment.name}'s quota: the cluster refuses a pod over the quota or the " <>
-      "most one container may have there, and one that fits them but no server waits. Either " <>
-      "way the rollout is reported stalled, and the version running now, if any, keeps serving."
+  # D-143: what its containers ask for, and whether the environment has room for it with a second
+  # pod for its rollout; why not is among the refusals below.
+  defp compute_said(%{compute: compute, room: %{fits: fits, whose: whose}}) do
+    room =
+      if fits,
+        do: "It fits #{whose}, with room for its rollout.",
+        else: "It does not fit #{whose}, as the refusals below say."
+
+    "Its containers #{Compute.asked(struct!(Compute, compute))}. " <> room
   end
 
   # D-141: the hosts it reaches that are the installation's mail relay.

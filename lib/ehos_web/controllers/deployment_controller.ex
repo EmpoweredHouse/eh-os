@@ -251,6 +251,7 @@ defmodule EhosWeb.DeploymentController do
       mail: preview.mail,
       mail_in_force: preview.mail_in_force,
       compute: preview.compute,
+      room: preview.room,
       refusals: preview.refusals
     }
   end

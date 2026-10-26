@@ -97,6 +97,8 @@ defmodule Ehos.Deployments do
     the sending waits for someone who holds `ehos.mail.manage` to agree;
   - `compute`, the CPU and memory the manifest asks for, the keys it names, nil when it names
     none and its containers take the environment's defaults (D-143);
+  - `room`, whether the environment has room for it, with one more pod for a rollout, and whose
+    quota it is counted against, as a refusal names it (D-143); why not is in `refusals`;
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
   @type preview :: %{
@@ -122,6 +124,7 @@ defmodule Ehos.Deployments do
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           mail_in_force: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
+          room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
         }
 
@@ -227,6 +230,7 @@ defmodule Ehos.Deployments do
     register_held = Authority.allowed?(principal(scope), @register, at)
     runtime = parsed.manifest.runtime
     needs = needs(environment, parsed.manifest.application, runtime)
+    room = room(environment, application, runtime)
 
     %{
       application: parsed.manifest.application,
@@ -249,8 +253,9 @@ defmodule Ehos.Deployments do
         runtime.mail &&
           %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
       compute: runtime.compute && Map.from_struct(runtime.compute),
+      room: %{fits: room == [], whose: Quotas.of(environment).whose},
       refusals:
-        refusals(environment, application, parsed, needs) ++
+        refusals(environment, application, parsed, needs, room) ++
           if(register_needed and not register_held,
             do: [
               "it puts another authority in force in #{environment.name}, which also needs " <>
@@ -263,7 +268,7 @@ defmodule Ehos.Deployments do
 
   # Why the deployment would be refused, but for the authority it needs: its needs, its names, what
   # the environment keeps of the application, and its secrets.
-  defp refusals(environment, application, parsed, needs) do
+  defp refusals(environment, application, parsed, needs, room) do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
 
@@ -281,8 +286,7 @@ defmodule Ehos.Deployments do
 
     for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
       naming ++
-      unresolved_secrets(application, environment, runtime) ++
-      room(environment, application, runtime)
+      unresolved_secrets(application, environment, runtime) ++ room
   end
 
   # D-143: whether the environment has room for the deployment: its container within the limits,
@@ -308,7 +312,7 @@ defmodule Ehos.Deployments do
     ) ++
       for %{key: key, needed: needed, quota: bound} <- Room.shortfalls(quota, steady, extra) do
         "#{key}: the applications in #{environment.name} with this one, and room for one " <>
-          "rollout, need #{needed}, and #{whose} holds #{bound}"
+          "rollout, need #{needed}; #{whose}, holds #{bound}"
       end
   end
 
@@ -349,7 +353,14 @@ defmodule Ehos.Deployments do
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]
   def refusals(%Environment{} = environment, %Application{} = application, parsed) do
     needs = needs(environment, parsed.manifest.application, parsed.manifest.runtime)
-    refusals(environment, application, parsed, needs)
+
+    refusals(
+      environment,
+      application,
+      parsed,
+      needs,
+      room(environment, application, parsed.manifest.runtime)
+    )
   end
 
   defp unresolved_secrets(application, environment, runtime) do

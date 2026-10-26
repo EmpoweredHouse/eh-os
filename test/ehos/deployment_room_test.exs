@@ -70,7 +70,7 @@ defmodule Ehos.DeploymentRoomTest do
 
     reason =
       "requests.memory: the applications in #{c.environment.name} with this one, and room for " <>
-        "one rollout, need 2Gi, and #{c.environment.name}'s quota, the installation's for " <>
+        "one rollout, need 2Gi; the quota of #{c.environment.name}, the installation's for " <>
         "ephemeral environments, holds 1Gi"
 
     assert reason in preview.refusals
@@ -138,7 +138,7 @@ defmodule Ehos.DeploymentRoomTest do
     application = Repo.get!(Ehos.Applications.Application, version.application_id)
 
     assert ("requests.memory: the applications in #{production.name} with this one, and room " <>
-              "for one rollout, need 1Gi, and #{production.name}'s quota, the installation's for " <>
+              "for one rollout, need 1Gi; the quota of #{production.name}, the installation's for " <>
               "every environment that is not ephemeral, holds 768Mi") in Deployments.refusals(
              production,
              application,

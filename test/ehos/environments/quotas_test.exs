@@ -55,7 +55,7 @@ defmodule Ehos.Environments.QuotasTest do
              Quotas.of(production)
 
     assert whose ==
-             "production's quota, the installation's for every environment that is not ephemeral,"
+             "the quota of production, the installation's for every environment that is not ephemeral"
   end
 
   test "an ephemeral environment's own quota is filled with the ceiling's keys and held to it" do
@@ -85,6 +85,6 @@ defmodule Ehos.Environments.QuotasTest do
     assert %{quota: %{"requests.memory" => "1Gi"}, whose: whose} =
              Quotas.of(%Environment{type: :ephemeral, name: "try"})
 
-    assert whose == "try's quota, the installation's for ephemeral environments,"
+    assert whose == "the quota of try, the installation's for ephemeral environments"
   end
 end

@@ -42,7 +42,7 @@ defmodule Ehos.Environments.Quotas do
 
   @typedoc """
   What an environment's namespace holds: its quota, its limits, and whose they are, as a refusal
-  names them.
+  names them: "the quota of <environment>, <where it came from>".
   """
   @type t :: %{quota: Quota.quota(), limits: Quota.limits(), whose: String.t()}
 
@@ -147,14 +147,14 @@ defmodule Ehos.Environments.Quotas do
 
   defp whose(%Environment{type: :ephemeral, name: name, template_id: id}) when is_binary(id) do
     case Repo.get(Template, id) do
-      %Template{name: template} -> "#{name}'s quota, from template #{template},"
-      nil -> "#{name}'s quota"
+      %Template{name: template} -> "the quota of #{name}, from template #{template}"
+      nil -> "the quota of #{name}, from its template"
     end
   end
 
   defp whose(%Environment{type: :ephemeral, name: name}),
-    do: "#{name}'s quota, the installation's for ephemeral environments,"
+    do: "the quota of #{name}, the installation's for ephemeral environments"
 
   defp whose(%Environment{name: name}),
-    do: "#{name}'s quota, the installation's for every environment that is not ephemeral,"
+    do: "the quota of #{name}, the installation's for every environment that is not ephemeral"
 end

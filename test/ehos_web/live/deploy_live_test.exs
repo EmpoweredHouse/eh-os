@@ -235,15 +235,18 @@ defmodule EhosWeb.DeployLiveTest do
 
     preview(view, c.target, %{
       image: @image,
-      manifest: computing.(%{"cpu" => "250m", "memory" => "1Gi"})
+      manifest: computing.(%{"cpu" => "250m", "memory" => "512Mi"})
     })
 
     notice = view |> element("#deploy-compute") |> render()
-    assert notice =~ "ask for 250m of CPU and 1Gi of memory"
+    assert notice =~ "ask for 250m of CPU and 512Mi of memory"
     assert notice =~ "the most each may use"
-    assert notice =~ "refuses a pod over the quota"
-    assert notice =~ "the version running now, if any, keeps serving"
-    assert notice =~ "against #{c.target.name}&#39;s quota"
+    assert notice =~ "It fits the quota of #{c.target.name}"
+    assert notice =~ "with room for its rollout"
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.target, %{image: @image, manifest: computing.(%{"memory" => "1Gi"})})
+    assert view |> element("#deploy-compute") |> render() =~ "It does not fit the quota of"
   end
 
   # D-140: the review says what the deployment changes of mail against the deployment in force,
