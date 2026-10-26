@@ -93,6 +93,11 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- jose 1.11.13, from 1.11.12, for the eight advisories published against it on 26 October 2026
+  (EEF-CVE-2026-65625 to EEF-CVE-2026-65632). EHOS signs and verifies only Ed25519 tokens of its
+  own and GitHub's RS256 ones, with the algorithm fixed before a token is read, and decrypts no
+  JWE, so none was found to reach it; they are fixed all the same, and `mix hex.audit` lets none
+  pass.
 - Bandit 1.14.0, from 1.12.5, for the advisories published against it on 26 October 2026. Those
   that reach EHOS, which serves HTTP/1.1: a chunked request body sent as 1-byte chunks used many
   times its size in memory (EEF-CVE-2026-111101); a bare CR or LF in a chunk extension let a
