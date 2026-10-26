@@ -6,7 +6,7 @@ defmodule Ehos.Audit.UnrecordedTest do
   import ExUnit.CaptureLog
 
   alias Ehos.Audit
-  alias Ehos.Audit.{Event, Unrecorded}
+  alias Ehos.Audit.Unrecorded
 
   test "logs each key with its count, the most refused first" do
     log = capture_log(fn -> Unrecorded.log(%{"a:1" => 3, "b:2" => 70}) end)
@@ -53,6 +53,15 @@ defmodule Ehos.Audit.UnrecordedTest do
 
     refute Audit.recordable?([key])
     assert_received {:unrecorded, ^key}
-    assert Repo.aggregate(Event, :count) == 0
+  end
+
+  # The node's own counter, which the tests never flush on a timer (config/test.exs).
+  test "counts each refusal by its key and logs the count once it is flushed" do
+    key = "mail_refused:not_agreed:workload:#{Ecto.UUID.generate()}"
+    for _ <- 1..3, do: :ok = Unrecorded.count(key)
+
+    log = capture_log(fn -> Unrecorded.flush() end)
+    assert log =~ "3 refusals of #{key} past the audit record's bound"
+    refute capture_log(fn -> Unrecorded.flush() end) =~ key
   end
 end

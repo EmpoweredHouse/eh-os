@@ -35,8 +35,8 @@ node counts them and records one row a minute for each reason, with the count. F
 EHOS's API refuses before any route decides (a workload's own, a person's a workload presented, a
 pipeline's, and a person's without the console), and a workload's refused read of the people or
 refused mail, are a row up to 60 a minute for each key the refusal is counted against. Past that
-they are refused unrecorded, and counted only in EHOS's own logs, one line a minute for each key on
-each node ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)). Other refusals
+they are refused unrecorded, and counted only in EHOS's own logs: once a minute on each node, one
+line for each of the 100 most refused keys, and the rest summed ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)). Other refusals
 are not bounded so: some write a row for every call
 ([#236](https://github.com/EmpoweredHouse/eh-os/issues/236))
 ([where a permission stops something](../authority/enforcement-points.md#what-is-recorded), which

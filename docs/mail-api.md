@@ -98,14 +98,15 @@ about, such as `to[1].address`:
 
 ## What is recorded
 
-Every call, sent or refused, is `mail.send` in the audit record, under the workload: the level, how
+Every call sent, and every refused one up to the bound below, is `mail.send` in the audit record, under the workload: the level, how
 many recipients, people by their ids, addresses by their domain only, how many attachments, their
 types and their size together, and how many the relay took. Never the subject, a body, a reply
 address, an address, or a file's name or content.
 
-A workload's refused calls are rows up to 60 a minute, on each node of the governance plane. Past
-that, a call is refused all the same and left out of the record, so a workload looping on a message
-it may not send cannot fill it. How many were left out is written to EHOS's own logs once a minute
+A workload's refused calls are rows up to 60 a minute for each reason, on each node of the
+governance plane. Past that, a call is refused all the same and left out of the record, so a
+workload looping on a message it may not send cannot fill it. How many were left out is written to
+EHOS's own logs once a minute: one line for each of the 100 most refused keys, and the rest summed
 ([D-145](adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), #1000).
 
 ## Mail coming in

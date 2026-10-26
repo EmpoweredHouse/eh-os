@@ -153,11 +153,16 @@ defmodule Ehos.MailTest do
     end
 
     assert [_, _] = events(:refused)
-    key = "mail_refused:workload:#{c.scope.workload.id}"
+    key = "mail_refused:not_agreed:workload:#{c.scope.workload.id}"
     assert_received {:unrecorded, ^key}
 
+    # Counted for each reason: those 60 do not hide a refusal of another kind.
+    agree(c, :internal)
+    assert {:error, :invalid, _} = Mail.send_mail(c.scope, %{})
+    assert [_, _, %{reason: "invalid"}] = events(:refused)
+
     for _ <- 1..3, do: assert({:error, :forbidden, _} = Mail.send_mail(c.admin, message([])))
-    assert length(events(:refused)) == 5
+    assert length(events(:refused)) == 6
   end
 
   test "is refused to a person, even one who holds every capability", c do

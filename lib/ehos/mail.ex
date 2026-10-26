@@ -96,7 +96,7 @@ defmodule Ehos.Mail do
           optional(:reason) => String.t()
         }
 
-  @typedoc "Why a call is refused; each is recorded, with its reasons where it has them."
+  @typedoc "Why a call is refused; recorded with its reasons where it has them, up to D-145's bound."
   @type refusal ::
           :forbidden
           | :mail_disabled
@@ -138,10 +138,10 @@ defmodule Ehos.Mail do
       {:ok, results}
     else
       # D-145, #1000: a workload looping on a message it may not send is a row up to the bound,
-      # counted apart from its other refusals.
+      # counted apart for each reason, so 60 malformed calls do not hide one beyond its agreement.
       {:error, reason, reasons} = refused ->
         _event =
-          if Audit.recordable?(["mail_refused:workload:#{workload.id}"]) do
+          if Audit.recordable?(["mail_refused:#{reason}:workload:#{workload.id}"]) do
             Audit.refused(
               scope,
               "mail.send",

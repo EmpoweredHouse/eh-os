@@ -76,6 +76,8 @@ defmodule Ehos.Audit.Unrecorded do
     {:ok, %{}}
   end
 
+  # The map is not bounded within a minute, only what is logged: each key is a credential EHOS
+  # verified or a principal it knows, and Hammer's table already holds the same keys.
   @impl true
   def handle_cast({:count, key}, counts), do: {:noreply, Map.update(counts, key, 1, &(&1 + 1))}
 
