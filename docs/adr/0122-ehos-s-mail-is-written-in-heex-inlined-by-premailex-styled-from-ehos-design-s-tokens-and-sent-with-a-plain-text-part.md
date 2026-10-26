@@ -7,6 +7,17 @@ consulted: [D-36, D-72, "#663"]
 
 # D-122 · EHOS's mail is written in HEEx, inlined by premailex, styled from `ehos_design`'s tokens, and sent with a plain-text part
 
+*Amended on 26 October 2026 ([ehos-tools#488](https://github.com/EmpoweredHouse/ehos-tools/issues/488)):*
+the layout lives in `ehos_design` as `EhosDesign.Mail`, from release 0.4.0
+([D-72](0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)), so an application
+that mails through EHOS (D-140) renders in it too. A message's body is a list of blocks given as
+data (`:paragraph`, `:rows`, `:action`, `:notice`), from which the package renders both parts, so
+they cannot say different things. The package reads its own tokens when it compiles: the copy in
+`priv/mail/` and the test that held it equal are gone, and a raised `ehos_design` changes EHOS's
+mail with the console, which is read for both. `Ehos.Mailer.Message` builds the Swoosh email
+around the package's two parts, and `Ehos.Accounts.PersonNotifier` gives `brand: "EHOS"` and the
+installation as its `context`. What follows is read with this.
+
 ## Context and problem statement
 
 An installation mails a person three things: an invitation, a sign-in link, and a link that

@@ -1,7 +1,8 @@
 defmodule Ehos.Accounts.PersonNotifier do
   @moduledoc """
   The emails sign-in sends (D-24): an invitation, a sign-in link, and a link that confirms a new
-  address. Each is rendered in `Ehos.Mailer.Message`'s layout, as HTML and as plain text (D-122).
+  address. Each is rendered in `ehos_design`'s mail layout, `EhosDesign.Mail`, as HTML and as plain
+  text (D-122).
 
   The words of each message are in one function here, as whole sentences that read the same
   under a button and in plain text, so that a translation can take them over: which language a
@@ -66,7 +67,7 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   @spec invitation(Person.t(), String.t(), Person.t() | nil) :: Message.t()
   defp invitation(person, url, inviter) do
-    {%{installation: installation} = base, console} = base(url)
+    {%{context: installation} = base, console} = base()
     minutes = PersonToken.magic_link_validity_in_minutes()
 
     invited =
@@ -83,22 +84,24 @@ defmodule Ehos.Accounts.PersonNotifier do
       preview: "Accept it within #{minutes} minutes, with the link inside.",
       label: "Invitation",
       heading: "You are invited to #{installation}",
-      paragraphs: [
-        invited,
-        "Open the link below to confirm your address, #{person.email}, and sign in."
-      ],
-      action: "Accept and sign in",
-      notice: [
-        login_link_notice(minutes),
-        "If it has expired, ask for a new one on the sign-in page: #{console}#{@log_in_path}",
-        "If you did not expect this invitation, ignore this message."
+      body: [
+        {:paragraph, invited},
+        {:paragraph,
+         "Open the link below to confirm your address, #{person.email}, and sign in."},
+        action("Accept and sign in", url),
+        {:notice,
+         [
+           login_link_notice(minutes),
+           "If it has expired, ask for a new one on the sign-in page: #{console}#{@log_in_path}",
+           "If you did not expect this invitation, ignore this message."
+         ]}
       ]
     })
   end
 
   @spec sign_in(Person.t(), String.t()) :: Message.t()
   defp sign_in(person, url) do
-    {%{installation: installation} = base, _console} = base(url)
+    {%{context: installation} = base, _console} = base()
     minutes = PersonToken.magic_link_validity_in_minutes()
 
     Map.merge(base, %{
@@ -106,13 +109,15 @@ defmodule Ehos.Accounts.PersonNotifier do
       preview: "It works once, within #{minutes} minutes.",
       label: "Sign-in link",
       heading: "Sign in to #{installation}",
-      paragraphs: [
-        "Someone asked to sign in to #{installation} as #{person.email}. If it was you, open the link below."
-      ],
-      action: "Sign in",
-      notice: [
-        login_link_notice(minutes),
-        "If you did not ask for it, ignore this message: nobody can sign in without the link."
+      body: [
+        {:paragraph,
+         "Someone asked to sign in to #{installation} as #{person.email}. If it was you, open the link below."},
+        action("Sign in", url),
+        {:notice,
+         [
+           login_link_notice(minutes),
+           "If you did not ask for it, ignore this message: nobody can sign in without the link."
+         ]}
       ]
     })
   end
@@ -120,7 +125,7 @@ defmodule Ehos.Accounts.PersonNotifier do
   # Sent to the address asked for, which may be a stranger's when it was mistyped.
   @spec address_change(Person.t(), String.t()) :: Message.t()
   defp address_change(person, url) do
-    {%{installation: installation} = base, _console} = base(url)
+    {%{context: installation} = base, _console} = base()
     days = PersonToken.change_email_validity_in_days()
 
     Map.merge(base, %{
@@ -128,31 +133,39 @@ defmodule Ehos.Accounts.PersonNotifier do
       preview: "Nothing changes until it is confirmed.",
       label: "Address change",
       heading: "Confirm your new address",
-      paragraphs: [
-        "Someone who signs in to #{installation} asked to sign in as #{person.email} from now on.",
-        "If it was you, open the link below while signed in to #{installation}. Nothing changes until you do."
-      ],
-      action: "Confirm my new address",
-      notice: [
-        "This link works once, within #{days} days. Do not forward it.",
-        "If you did not ask for this change, ignore this message: no account changes."
+      body: [
+        {:paragraph,
+         "Someone who signs in to #{installation} asked to sign in as #{person.email} from now on."},
+        {:paragraph,
+         "If it was you, open the link below while signed in to #{installation}. Nothing changes until you do."},
+        action("Confirm my new address", url),
+        {:notice,
+         [
+           "This link works once, within #{days} days. Do not forward it.",
+           "If you did not ask for this change, ignore this message: no account changes."
+         ]}
       ]
     })
   end
 
-  # What every message has: the installation, the link, and who sent it; and the console's address.
-  defp base(url) do
+  # What every message has: EHOS's name, the installation beside it, and who sent it; and the
+  # console's address.
+  defp base do
     %{name: name, console: console} = Ehos.Installation.description()
     # The name the installer gave the installation, or its console's host when it was given none.
     installation = if is_binary(name), do: name, else: URI.parse(console).host
 
     {%{
-       installation: installation,
-       url: url,
-       link_hint: "If the button does not work, open this link:",
+       lang: "en",
+       brand: "EHOS",
+       context: installation,
        footer: ["Sent by EHOS for #{installation}, #{console}."]
      }, console}
   end
+
+  # The button, and the link written out under it for a mail program that shows no button.
+  defp action(label, url),
+    do: {:action, %{label: label, url: url, hint: "If the button does not work, open this link:"}}
 
   defp login_link_notice(minutes) do
     "This link works once, within #{minutes} minutes. Do not forward it: " <>
