@@ -72,12 +72,16 @@ defmodule Ehos.Dev.Ehosctl do
 
   # One downloaded before whose SHA-256 is still the pinned one is run again, with no token and
   # no request: `down` after a check, on the same machine, needs neither. The path is in the
-  # caller's directory, `_build/ehosctl/<version>` or a test's own; never a request's.
+  # caller's directory, `_build/ehosctl/<version>` or a test's own; never a request's. CI restores
+  # that directory from a cache (#867), so only a file of a binary's size is read, never a link,
+  # whose target could change after the check, nor a device or a pipe.
   # sobelow_skip ["Traversal.FileModule"]
   defp kept?(path, pinned) do
-    case File.read(path) do
-      {:ok, bytes} -> sha256(bytes) == pinned
-      {:error, _reason} -> false
+    with {:ok, %File.Stat{type: :regular, size: size}} when size <= @max_bytes <- File.lstat(path),
+         {:ok, bytes} <- File.read(path) do
+      sha256(bytes) == pinned
+    else
+      _other -> false
     end
   end
 
