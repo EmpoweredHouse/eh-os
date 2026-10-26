@@ -45,6 +45,13 @@ defmodule Ehos.Dev.Ehosctl do
   @spec dir() :: Path.t()
   def dir, do: Path.expand("_build/ehosctl/#{@version}")
 
+  @doc "What to say when `binary/3` needs a token to download the release and was given none."
+  @spec no_token_message() :: String.t()
+  def no_token_message do
+    "Set EHOSCTL_RELEASE_TOKEN to a GitHub token that reads EmpoweredHouse/ehos-tools' " <>
+      "releases, where ehosctl #{@version} is downloaded from"
+  end
+
   @doc """
   Downloads the pinned release's binary for this machine into `dir` as `ehosctl`, executable by
   this user alone, once it matches the release's `SHA256SUMS` and the SHA-256 pinned here; one

@@ -130,9 +130,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   defp ehosctl do
     case Ehosctl.binary(Ehosctl.dir(), System.get_env("EHOSCTL_RELEASE_TOKEN")) do
       {:error, :no_token} ->
-        {:error,
-         "Set EHOSCTL_RELEASE_TOKEN to a GitHub token that reads EmpoweredHouse/ehos-tools' " <>
-           "releases, where ehosctl #{Ehosctl.version()} is downloaded from"}
+        {:error, Ehosctl.no_token_message()}
 
       result ->
         result

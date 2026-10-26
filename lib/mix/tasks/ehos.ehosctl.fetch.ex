@@ -36,10 +36,7 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
         Mix.shell().info(path)
 
       {:error, :no_token} ->
-        Mix.raise(
-          "Set EHOSCTL_RELEASE_TOKEN to a GitHub token that reads EmpoweredHouse/ehos-tools' " <>
-            "releases, where ehosctl #{Ehosctl.version()} is downloaded from"
-        )
+        Mix.raise(Ehosctl.no_token_message())
 
       {:error, message} ->
         Mix.raise(message)

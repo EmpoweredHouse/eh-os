@@ -803,7 +803,13 @@ jobs:
       # missed it saves it for its own reruns as soon as it is fetched. The cache is not
       # trusted: `mix ehos.ehosctl.fetch` keeps a restored binary only when its SHA-256 is the
       # pinned one and downloads it otherwise, checked against the release's SHA256SUMS and the
-      # pin. The token reads ehos-tools alone, and this step's `mix` alone holds it.
+      # pin. The token reads ehos-tools alone. The project is compiled first, without it, so the
+      # fetch's `mix` evaluates the pull request's `mix.exs` and those of the dependencies it
+      # locks, as the deps step above does with a wider token, but compiles nothing; a download
+      # that stalls ends the step within minutes rather than the job after its hour.
+      - name: Compile
+        run: mix compile
+
       - id: ehosctl-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -820,6 +826,7 @@ jobs:
           permission-contents: read
 
       - name: Fetch the ehosctl release eh-os pins
+        timeout-minutes: 10
         env:
           EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
         run: mix ehos.ehosctl.fetch
