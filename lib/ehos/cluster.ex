@@ -20,6 +20,7 @@ defmodule Ehos.Cluster do
     exports: [
       Quantity,
       Quota,
+      Room,
       SecretStore,
       V1Alpha1.EhosApplication,
       V1Alpha1.EhosDeployment,

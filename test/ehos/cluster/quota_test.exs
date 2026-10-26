@@ -5,6 +5,8 @@ defmodule Ehos.Cluster.QuotaTest do
 
   alias Ehos.Cluster.Quota
 
+  doctest Ehos.Cluster.Quota, only: [container_defaults: 1]
+
   @moduletag evidence: "D-98"
 
   @ceiling %{
@@ -289,5 +291,42 @@ defmodule Ehos.Cluster.QuotaTest do
         assert Quota.filled_limits(odd, @installation) == odd
       end
     end
+  end
+
+  # D-143: the API server applies every item of a LimitRange: a later default over an earlier,
+  # and every bound, so the strictest one holds.
+  test "of several container items, the later default and the strictest bound are what a container gets" do
+    limits = [
+      %{
+        "type" => "Container",
+        "default" => %{"memory" => "512Mi"},
+        "max" => %{"memory" => "4Gi"},
+        "min" => %{"cpu" => "10m"}
+      },
+      %{
+        "type" => "Container",
+        "default" => %{"memory" => "1Gi"},
+        "max" => %{"memory" => "2Gi"},
+        "min" => %{"cpu" => "50m"}
+      },
+      %{"type" => "Container", "max" => %{"memory" => "3Gi"}, "min" => %{"cpu" => "20m"}}
+    ]
+
+    defaults = Quota.container_defaults(limits)
+
+    assert defaults["max"] == %{"memory" => "2Gi"}
+    assert defaults["min"] == %{"cpu" => "50m"}
+    # The third item gives its max as its default, as the API server does.
+    assert defaults["default"]["memory"] == "3Gi"
+  end
+
+  test "of two bounds one of which is not a quantity, the readable one holds" do
+    limits = [
+      %{"type" => "Container", "max" => %{"memory" => "lots"}},
+      %{"type" => "Container", "max" => %{"memory" => "2Gi"}}
+    ]
+
+    assert Quota.container_defaults(limits)["max"] == %{"memory" => "2Gi"}
+    assert Quota.container_defaults(Enum.reverse(limits))["max"] == %{"memory" => "2Gi"}
   end
 end

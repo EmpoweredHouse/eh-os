@@ -425,7 +425,9 @@ environments:
     # included, until the environment is removed.
     ceiling: {}
   # -- The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running
-  # copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`).
+  # copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`). The
+  # governance plane refuses a deployment that would not fit them, with this and the limits below
+  # (D-143).
   # `ephemeral-storage` is the node's disk its containers write to, their logs and `/tmp`
   # included (#586).
   quota:

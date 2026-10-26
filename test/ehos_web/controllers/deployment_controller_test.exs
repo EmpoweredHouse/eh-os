@@ -355,7 +355,10 @@ defmodule EhosWeb.DeploymentControllerTest do
         |> put_in(["needs", "compute"], %{"memory" => "1Gi"})
         |> Jason.encode!()
 
-      assert %{"compute" => %{"cpu" => nil, "memory" => "1Gi"}} =
+      assert %{
+               "compute" => %{"cpu" => nil, "memory" => "1Gi"},
+               "room" => %{"fits" => false, "whose" => "the quota of " <> _}
+             } =
                c.conn
                |> preview(c.administrator, %{environment: c.target.name}, computing)
                |> json_response(200)
