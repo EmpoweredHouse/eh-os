@@ -11,6 +11,11 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- A promotion's review links to GitHub's comparison of what production ran when it was asked for
+  and the candidate, when both were deployed with a pipeline's credential from one repository, and
+  otherwise says which of the two names no commit GitHub's token gave. It is part of production's
+  side of the review, in the console and as `compare` in `GET /api/v1/promotions/:id`; a promotion
+  keeps the deployment it compares with (D-146, #1012).
 - `ehos.yaml/v7` lets a workload say how much CPU and memory it needs, in `needs.compute`: `cpu`
   is each container's request, with no CPU limit, and `memory` both its request and its limit.
   The serving container, the migration and the seed carry them; without them every container

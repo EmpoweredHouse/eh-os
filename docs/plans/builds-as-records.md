@@ -16,7 +16,7 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-146 in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008), accepted in [#1011](https://github.com/EmpoweredHouse/eh-os/pull/1011) |
-| 1 · What a promotion changes, from the commits EHOS holds today | ☐ | |
+| 1 · What a promotion changes, from the commits EHOS holds today | ◐ | [#1012](https://github.com/EmpoweredHouse/eh-os/issues/1012) |
 | 2 · The bundle, and one command that writes it | ☐ | |
 | 3 · A build, registered | ☐ | |
 | 4 · A deployment names a build | ☐ | |
@@ -25,7 +25,7 @@ proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accep
 | 7 · The template registers and deploys builds | ☐ | |
 | 8 · On a server: merged, built, tried and promoted | ☐ | |
 
-**Current:** nothing started.
+**Current:** step 1, in [#1012](https://github.com/EmpoweredHouse/eh-os/issues/1012).
 
 **Next:** step 1, which needs nothing else, and step 2, which needs nothing in eh-os's code; each may
 run in a session of its own.

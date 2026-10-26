@@ -54,7 +54,7 @@ defmodule Ehos.Promotions do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Deployments
-  alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.{Deployment, Source}
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Landscape.Readers, as: ReaderCheck
@@ -546,6 +546,8 @@ defmodule Ehos.Promotions do
         manifest_digest: candidate.manifest_digest,
         authority_digest: candidate.authority_digest,
         in_force_digest: in_force && in_force.digest,
+        # D-146: what its review compares the candidate with; the version alone names no image.
+        in_force_deployment_id: running_id(application, environment),
         state: :requested,
         requested_by_id: scope.person.id,
         # D-132: a break on purpose of nothing is an ordinary request.
@@ -1131,6 +1133,7 @@ defmodule Ehos.Promotions do
     %{
       in_force: nil,
       changed: false,
+      compare: nil,
       authority: nil,
       diff: nil,
       described: nil,
@@ -1186,6 +1189,7 @@ defmodule Ehos.Promotions do
     %{
       in_force: in_force && in_force.digest,
       changed: requested? and (in_force && in_force.digest) != promotion.in_force_digest,
+      compare: compare(promotion, requested?),
       authority: authority,
       diff: diff,
       # D-141: of the hosts it adds there, those that are the installation's mail relay, looked up
@@ -1234,6 +1238,42 @@ defmodule Ehos.Promotions do
 
   defp person_of(%Scope{person: person}), do: person
   defp person_of(_scope), do: nil
+
+  # D-146, #1012: GitHub's comparison of production's deployment with the candidate, from the
+  # commits GitHub's token named for each, or what is missing to make it. Nil when nothing ran in
+  # production to compare with.
+  defp compare(promotion, requested?) do
+    case in_force_deployment(promotion, requested?) do
+      :none ->
+        nil
+
+      in_force ->
+        case Source.compare(in_force && in_force.source, promotion.candidate.source) do
+          {:ok, url} -> %{url: url, missing: []}
+          {:error, missing} -> %{url: nil, missing: Enum.map(missing, &missing/1)}
+        end
+    end
+  end
+
+  # The deployment kept when it was asked for; while none is kept, the one running now, but only
+  # while it waits: once approved, that is its own deployment, the candidate compared with itself.
+  # Nil for one that ran then and is no longer known.
+  defp in_force_deployment(%Promotion{in_force_deployment_id: id}, _requested?)
+       when is_binary(id),
+       do: Repo.get!(Deployment, id)
+
+  defp in_force_deployment(%Promotion{in_force_digest: nil} = promotion, true = _requested?),
+    do: running(promotion.application, promotion.environment) || :none
+
+  defp in_force_deployment(promotion, true = _requested?),
+    do: running(promotion.application, promotion.environment)
+
+  defp in_force_deployment(%Promotion{in_force_digest: nil}, false = _requested?), do: :none
+  defp in_force_deployment(_promotion, false = _requested?), do: nil
+
+  defp missing(:from), do: "in_force"
+  defp missing(:to), do: "candidate"
+  defp missing(:repository), do: "same_repository"
 
   defp in_force_when_asked(%Promotion{in_force_digest: nil}), do: nil
 
@@ -1518,6 +1558,13 @@ defmodule Ehos.Promotions do
         preload: [:deployment, :candidate]
     )
     |> Map.new(&{&1.environment_id, &1})
+  end
+
+  defp running_id(application, environment) do
+    case running(application, environment) do
+      %Deployment{id: id} -> id
+      nil -> nil
+    end
   end
 
   # What production runs: its newest deployment that is active. A rotation still starting has not

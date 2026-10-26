@@ -5,7 +5,9 @@ defmodule Ehos.Promotions.Promotion do
   A candidate is a deployment `active` in an ephemeral environment of its application. The
   promotion keeps what its approval binds to: the candidate's image, by digest, its manifest
   version and both of that manifest's digests, and `in_force_digest`, the digest of the version in
-  force in production when it was requested, or nil for none.
+  force in production when it was requested, or nil for none. `in_force_deployment` is the
+  deployment active in production then, which its review compares the candidate with (D-146); nil
+  when none ran, and for a promotion asked for before it was kept.
 
   Its state is `requested` until it is decided, once:
 
@@ -43,6 +45,7 @@ defmodule Ehos.Promotions.Promotion do
     field :manifest_digest, :string
     field :authority_digest, :string
     field :in_force_digest, :string
+    belongs_to :in_force_deployment, Deployment
     field :state, Ecto.Enum, values: @states
     field :reason, :string
     # D-132: why it breaks its readers on purpose, and whose subscriptions it broke when asked.

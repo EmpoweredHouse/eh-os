@@ -1336,4 +1336,87 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert reviewed(c, promotion) |> element("#promotion-compute") |> render() =~
              "ask for 250m of CPU and 512Mi of memory, which is also the most each may use"
   end
+
+  # D-146 (#1012): the review links to GitHub's comparison of production's deployment with the
+  # candidate, from the commits GitHub's token named for each, within production's side.
+  describe "a review's comparison with production" do
+    @describetag evidence: "D-146"
+
+    @production_commit String.duplicate("1", 40)
+    @candidate_commit String.duplicate("2", 40)
+
+    defp run(commit),
+      do: %{
+        "kind" => "github_run",
+        "repository" => "acme/office",
+        "ref" => "refs/heads/main",
+        "commit" => commit,
+        "run_id" => 7,
+        "run_attempt" => 1
+      }
+
+    defp sourced(id, source),
+      do: Repo.update_all(from(d in Deployment, where: d.id == ^id), set: [source: source])
+
+    setup c do
+      promotion = promoted(c, build_conn())
+      {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^approved.deployment.id),
+        set: [state: :active]
+      )
+
+      sourced(approved.deployment.id, run(@production_commit))
+
+      {:ok, next} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2))
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^next.id), set: [state: :active])
+      sourced(next.id, run(@candidate_commit))
+
+      {:ok, promotion} =
+        Promotions.request(Scope.for_person(c.developer), "ledger", next.id, c.production.name)
+
+      %{promotion: promotion, next: next}
+    end
+
+    test "links to GitHub's comparison of the two commits", c do
+      view = reviewed(c, c.promotion)
+
+      assert has_element?(
+               view,
+               "#review-compare[href='https://github.com/acme/office/compare/" <>
+                 "#{@production_commit}...#{@candidate_commit}']"
+             )
+
+      refute has_element?(view, "#review-compare-missing")
+    end
+
+    test "says which side names no commit GitHub's token gave", c do
+      sourced(c.next.id, %{"kind" => "stated", "commit" => @candidate_commit})
+      view = reviewed(c, c.promotion)
+
+      refute has_element?(view, "#review-compare")
+
+      assert has_element?(
+               view,
+               "#review-compare-missing[data-missing=candidate]",
+               "the candidate names no commit"
+             )
+    end
+
+    test "is shown to no one who does not act in production", c do
+      tester = person_fixture()
+
+      bind_role(
+        tester,
+        "ehos.application_administrator",
+        {:application, c.candidate.application_id, c.ephemeral.id}
+      )
+
+      view = reviewed(c, c.promotion, as: tester)
+      refute has_element?(view, "#review-compare")
+      refute has_element?(view, "#review-compare-missing")
+    end
+  end
 end

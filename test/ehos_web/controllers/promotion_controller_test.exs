@@ -266,6 +266,17 @@ defmodule EhosWeb.PromotionControllerTest do
     assert %{"error" => "forbidden"} = json_response(stranger, 403)
   end
 
+  # D-146 (#1012): production's side says what it would take to compare the candidate with it.
+  @tag evidence: "D-146"
+  test "a review gives the comparison with production, or what is missing for it", c do
+    %{"promotion" => %{"id" => id}} = json_response(request(build_conn(), c), 201)
+    review = build_conn() |> as(c.owner) |> get(~p"/api/v1/promotions/#{id}")
+
+    # Nothing runs in production, and the candidate was deployed by a person who stated nothing.
+    assert %{"compare" => %{"url" => nil, "missing" => ["in_force", "candidate"]}} =
+             json_response(review, 200)
+  end
+
   test "an unknown promotion is not found", c do
     unknown =
       build_conn()

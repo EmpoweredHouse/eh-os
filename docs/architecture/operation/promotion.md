@@ -28,6 +28,12 @@ stated, shown as theirs ([D-129](../../adr/0129-a-deployment-shows-beside-its-di
 digest alone. The name is read by whoever approves, and decides nothing: what is approved is the
 digest.
 
+A promotion's review links to GitHub's comparison of what production ran when it was asked for and
+the candidate, `/compare/<in force>...<candidate>`, when both name a commit GitHub's token gave, of
+one repository; otherwise it says which side names none. The link is built from those two names
+alone, never from a stated one, and is part of production's side of the review
+([D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
+
 ## A promotion
 
 A promotion is a record of its own, with its own states: requested, then approved, refused or
@@ -134,11 +140,12 @@ D-105 names how what runs departs from the target, which is D-16's build stage (
 
 D-146 names how the name a candidate is shown by departs from the target. EHOS learns of a version
 only when it is deployed, so a candidate a person deployed without stating a commit is shown by its
-digest alone, and a review says nothing of what a promotion changes. In the target, CI registers
+digest alone, and a review compares it with production only when both were deployed by a pipeline.
+In the target, CI registers
 each **build** it publishes, the image with the manifest and graph documents one command wrote, and
 the commit GitHub's token names; a candidate made from a build is named by its commit's title,
-author and time, and a promotion's review links to GitHub's comparison of production's commit and
-the candidate's
+author and time, and a promotion's review lists, beside the comparison, the commits between
+production's and the candidate's
 ([D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
 
 ## Where what runs falls short
