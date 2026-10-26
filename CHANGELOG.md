@@ -15,10 +15,16 @@ GitHub (`docs/releases.md`).
   is each container's request, with no CPU limit, and `memory` both its request and its limit.
   The serving container, the migration and the seed carry them; without them every container
   takes its environment's defaults, as before. A manifest that takes v7 is an `ehos.manifest/v8`.
-  The check page, the review of a deployment and the preview's `compute` show what is asked. EHOS
-  does not yet hold it to the environment's quota before deploying: until it does, Kubernetes'
-  quota is what bounds it, and a pod over it is refused and its rollout reported stalled (D-143,
+  The check page, the review of a deployment and the preview's `compute` show what is asked (D-143,
   #1004).
+- A deployment or a promotion that does not fit its environment's quota is refused before it
+  reaches the cluster, `no_room`: EHOS counts one pod of each application in force there, the new
+  version in place of the old, and room for one more pod for the rollout, against every key the
+  quota bounds, and holds the container to the environment's limits. The refusal and the preview
+  say how much is needed and how much whose quota holds; the preview's `room` says whether it
+  fits, and a promotion's review what its candidate asks for. A rotation of a secret is never
+  refused for it. The chart gives the governance plane production's quota and limits as
+  `EHOS_ENVIRONMENT_QUOTA` (D-143, #1006).
 - A deployment's and a promotion's review mark a host outside the installation that is the
   installation's mail relay, by its name, the aliases it leads through or an address it resolves
   to, and say that an application reaching a relay which admits the server by its address can send
