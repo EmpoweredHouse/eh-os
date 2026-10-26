@@ -78,6 +78,9 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- /* D-98: how long ephemeral environments live, and how many there may be. */}}
 - name: EHOS_EPHEMERAL
   value: {{ include "ehos.ephemeralSettings" . | quote }}
+{{- /* D-143: production's quota and limits, which a deployment is counted against. */}}
+- name: EHOS_ENVIRONMENT_QUOTA
+  value: {{ include "ehos.environmentQuota" . | quote }}
 {{- /* D-54: the data resources bin/migrate registers. */}}
 - name: EHOS_DATA_RESOURCES
   value: {{ include "ehos.dataResourcesSettings" . | quote }}

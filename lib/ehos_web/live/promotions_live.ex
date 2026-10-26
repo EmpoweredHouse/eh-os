@@ -35,6 +35,7 @@ defmodule EhosWeb.PromotionsLive do
   import EhosWeb.CapabilityComponents
   import EhosWeb.SourceComponents
 
+  alias Ehos.Applications.EhosYaml.Compute
   alias Ehos.Authority
   alias Ehos.Deployments
   alias Ehos.Promotions
@@ -603,6 +604,11 @@ defmodule EhosWeb.PromotionsLive do
       <%!-- D-141: a host it adds that is the installation's mail relay, which the approver should know. --%>
       <.notice :if={@review.mail_relay != []} id="promotion-mail-relay">
         {relay_said(@review.mail_relay)} this installation's mail server. Where it admits the server by its address, {@review.promotion.application.name} can send through it as anyone in the company's domain, around its mail agreement and the audit record. Approve it only if that is meant; only a relay that requires a user, and no longer admits the server by its address, closes it.
+      </.notice>
+
+      <%!-- D-143: what its containers ask for; whether production has room is among its refusals. --%>
+      <.notice :if={@review.compute} id="promotion-compute">
+        Its containers {Compute.asked(@review.compute)}.
       </.notice>
 
       <p :if={not @review.there?} id="production-unseen" class="text-sm text-fg-tertiary">

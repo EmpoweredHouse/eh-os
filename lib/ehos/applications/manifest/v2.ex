@@ -57,9 +57,8 @@ defmodule Ehos.Applications.Manifest.V2 do
     # D-140: asking to send mail widens nothing until someone who holds `ehos.mail.manage`
     # agrees, per environment, as reading the people waits for a people manager.
     "mail" => :runtime,
-    # D-143: how much a workload asks for is bounded by its environment's quota, which an
-    # administrator sets, and changing it takes only the right to deploy. Kubernetes' quota holds
-    # it; the governance plane's check at deploy is the plan's step 2, not built yet.
+    # D-143: how much a workload asks for is held to its environment's quota at deploy, which an
+    # administrator sets, and changing it takes only the right to deploy.
     "compute" => :runtime,
     "secrets" => :runtime,
     "egress" => :authority

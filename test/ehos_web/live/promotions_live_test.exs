@@ -1302,4 +1302,38 @@ defmodule EhosWeb.PromotionsLiveTest do
     {:ok, view, _html} = c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger")
     assert has_element?(view, "#application-promotions")
   end
+
+  # D-143: the approver reads what the candidate's containers ask for; whether production has room
+  # is among the refusals.
+  @tag evidence: "D-143"
+  test "a promotion's review says the CPU and memory its candidate asks for, and nothing for one that names none",
+       c do
+    {:ok, plain} =
+      Promotions.request(
+        Scope.for_person(c.developer),
+        "ledger",
+        c.candidate.id,
+        c.production.name
+      )
+
+    refute has_element?(reviewed(c, plain), "#promotion-compute")
+
+    computing =
+      File.read!(@v2)
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v8", "ehos_yaml" => "ehos.yaml/v7"})
+      |> put_in(["needs", "compute"], %{"cpu" => "250m", "memory" => "512Mi"})
+      |> Jason.encode!()
+
+    {:ok, candidate} =
+      Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, computing)
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+    {:ok, promotion} =
+      Promotions.request(Scope.for_person(c.developer), "ledger", candidate.id, c.production.name)
+
+    assert reviewed(c, promotion) |> element("#promotion-compute") |> render() =~
+             "ask for 250m of CPU and 512Mi of memory, which is also the most each may use"
+  end
 end
