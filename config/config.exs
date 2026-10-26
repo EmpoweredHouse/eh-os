@@ -54,8 +54,7 @@ config :ehos, EhosWeb.Endpoint,
     websocket_options: [max_fragmented_message_size: 262_144],
     # HTTP/1.1 only, here and on the HTTPS listener that takes these options when the governance
     # plane ends the console's TLS (EhosWeb.TLSCertificate.listener_options/4, D-117): HTTP/2 would
-    # be a stack that serves EHOS nothing, and most of Bandit's advisories have been in it
-    # (EEF-CVE-2026-105659 and those Bandit 1.14 fixed).
+    # be a stack that serves EHOS nothing (EEF-CVE-2026-105659 was in it).
     http_2_options: [enabled: false]
   ],
   render_errors: [

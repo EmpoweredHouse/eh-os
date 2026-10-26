@@ -119,11 +119,12 @@ defmodule EhosWeb.EndpointTest do
     # 1.13.0 refused as stale and answered 500 (#510).
     @tag evidence: "#510"
     test "answers a body too large at an ordinary path 413 over a real connection" do
-      server =
-        start_supervised!({Bandit, plug: Endpoint, port: 0, ip: :loopback, startup_log: false})
+      # The listener's own options, HTTP/1.1 alone among them, on a port of the test's.
+      options = Keyword.merge(Endpoint.config(:http), port: 0, startup_log: false)
+      server = start_supervised!({Bandit, [plug: Endpoint] ++ options})
 
       {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-      {:ok, socket} = :gen_tcp.connect(~c"localhost", port, [:binary, active: false])
+      {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
       # One byte more than Plug.Parsers' default length, which the endpoint keeps.
       body = String.duplicate("a", 8_000_001)
 
