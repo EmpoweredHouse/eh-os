@@ -32,11 +32,16 @@ each call was in the audit record ([#982](https://github.com/EmpoweredHouse/eh-o
 the reviews of a deployment and a promotion mark a host that is the mail relay, and `ehosctl` warns
 of a relay with no user. [#980](https://github.com/EmpoweredHouse/eh-os/issues/980) is done too: a
 large message under a credential EHOS no longer accepts gets 401, so the client renews it.
+[#974](https://github.com/EmpoweredHouse/eh-os/issues/974) is done in
+[#999](https://github.com/EmpoweredHouse/eh-os/pull/999): a workload's refused people reads, and a
+credential EHOS's API refuses before any route decides, are recorded up to 60 a minute, under
+[D-145](../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md),
+still proposed.
 
 **Next:** the follow-ups under the milestone, then the plan closes with it:
 
-- [#974](https://github.com/EmpoweredHouse/eh-os/issues/974): refused people reads, each
-  recorded;
+- [#1000](https://github.com/EmpoweredHouse/eh-os/issues/1000): a workload's refused mail is
+  recorded each time, and nothing counts the refusals past a bound;
 - in ehos-tools, EmpoweredHouse/ehos-tools#466 (a project's image cannot fetch Tailwind) and
   EmpoweredHouse/ehos-tools#460 (sign-in turned on by mail or people alone).
 
