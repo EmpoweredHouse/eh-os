@@ -21,7 +21,9 @@ defmodule EhosWeb.TLSTransport do
   front hides it, every client counts as one.
 
   A connection without a valid header is closed: only the ingress controller is meant to reach
-  this port. The header is believed as it comes, so a pod in the cluster that reaches the port
+  this port. The header is read when Thousand Island first asks for the peer's address, before
+  the handshake, so such a connection is closed before Thousand Island's connection telemetry
+  starts. The header is believed as it comes, so a pod in the cluster that reaches the port
   directly can name any address, and so use up that address's share or set the `remote_ip` a
   request is seen from; nothing of EHOS decides by `remote_ip`. A `LOCAL` header, which Traefik
   sends for its own health checks, and a `PROXY` one whose family is unspecified count against the
