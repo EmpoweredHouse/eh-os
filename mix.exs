@@ -131,11 +131,12 @@ defmodule Ehos.MixProject do
        depth: 1},
       # D-72: the EmpoweredHouse design system's tokens, its Tailwind and daisyUI layer, its fonts
       # and its mail layout. Not on Hex: from ehos-tools, which is private, pinned to the commit
-      # tagged `ehos_design-v0.4.0`, which carries EhosDesign.Mail (D-122).
-      {:ehos_design, "~> 0.4.0",
+      # tagged `ehos_design-v0.4.1`, which carries EhosDesign.Mail (D-122) with the wordmark's
+      # spacing as EHOS's layout had it.
+      {:ehos_design, "~> 0.4.1",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
-       ref: "9a94f7c27346c593eba1d0286cd9f36342100f36"},
+       ref: "cc5610bdb1038192d0a64efa0718a2ee9f9cd988"},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
       # same one an application's dashboard draws with. Not on Hex: from eh-os-contract, which is
       # private, pinned to the commit of EmpoweredHouse/eh-os-contract#412, after the one tagged

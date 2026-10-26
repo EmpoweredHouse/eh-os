@@ -132,7 +132,7 @@ day; MJML was the assistant's first proposal.
 - `test/ehos/mailer/message_test.exs`: an email carries the layout's two parts, and each of
   EHOS's three messages links only to its own link and names no image, stylesheet or script.
 - Since the amendment, the layout's own properties are held by `ehos_design`'s tests
-  ([ehos-tools](https://github.com/EmpoweredHouse/ehos-tools/tree/ehos_design-v0.4.0/packages/ehos_design/test/ehos_design)):
+  ([ehos-tools](https://github.com/EmpoweredHouse/ehos-tools/tree/ehos_design-v0.4.1/packages/ehos_design/test/ehos_design)):
   `mail_test.exs`, every block in both parts, nothing but an action's link named, the stylesheet
   inlined with the narrow screen's rules left in `<style>`, Outlook's conditional width kept, every
   value escaped; `mail/theme_test.exs`, the tokens the light theme's and safe in a stylesheet, and
