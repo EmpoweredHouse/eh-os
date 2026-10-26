@@ -339,6 +339,20 @@ defmodule Ehos.MailTest do
     assert_email_sent(fn email -> assert email.html_body == html end)
   end
 
+  test "sends what a mail program might not show as given too: scripts, forms and their links",
+       c do
+    agree(c, :internal)
+
+    html =
+      ~s[<p onclick="x()">Hi</p><script>x()</script><form action="https://a.example.org">] <>
+        ~s[<input name="p"></form><a href="javascript:x()">a</a>]
+
+    assert {:ok, _} =
+             Mail.send_mail(c.scope, message([%{"person" => c.reader.id}], %{"html" => html}))
+
+    assert_email_sent(fn email -> assert email.html_body == html end)
+  end
+
   test "refuses a message that is not one, every reason at once", c do
     agree(c, :external)
 

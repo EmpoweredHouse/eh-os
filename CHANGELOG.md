@@ -74,7 +74,7 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
-- `POST /api/v1/mail` sends an application's `html` as given, byte for byte. EHOS no longer
+- **Breaking:** `POST /api/v1/mail` sends an application's `html` as given. EHOS no longer
   cleans it: `<style>`, comments, classes and every inline style reach the mail program, so a
   designed layout keeps its colours, fonts and width. An application that relied on EHOS removing
   scripts, forms or frames removes them itself (D-140, #1023).
