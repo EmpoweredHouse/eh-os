@@ -10,12 +10,12 @@ this plan opens goes under the
 [Builds as records milestone](https://github.com/EmpoweredHouse/eh-os/milestone/21).
 The plan runs beside the stages, as the user decided on 26 October 2026. It builds
 [D-146](../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md),
-proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accepted that day in the
-pull request that brings this plan.
+proposed in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008) and accepted that day in
+[#1011](https://github.com/EmpoweredHouse/eh-os/pull/1011), which brings this plan.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision | ☑ | D-146 in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008), accepted with this plan |
+| 0 · The decision | ☑ | D-146 in [#1008](https://github.com/EmpoweredHouse/eh-os/pull/1008), accepted in [#1011](https://github.com/EmpoweredHouse/eh-os/pull/1011) |
 | 1 · What a promotion changes, from the commits EHOS holds today | ☐ | |
 | 2 · The bundle, and one command that writes it | ☐ | |
 | 3 · A build, registered | ☐ | |
