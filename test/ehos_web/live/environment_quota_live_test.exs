@@ -48,7 +48,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     view
     |> form("#environment-quota-form", %{
       "resources" => %{
-        "quota" => %{"requests.memory" => "2Gi", "pods" => ""},
+        "quota" => %{"requests.memory" => " 2Gi ", "pods" => ""},
         "limits" => %{"memory" => %{"default" => "1Gi"}}
       }
     })

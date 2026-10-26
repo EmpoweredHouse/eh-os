@@ -609,9 +609,9 @@ defmodule EhosWeb.EnvironmentLive do
 
     attrs =
       if socket.assigns.limits_fields == :items,
-        do: %{"quota" => quota_given(fields)},
+        do: %{"quota" => TemplateResources.quota_given(fields)},
         else: %{
-          "quota" => quota_given(fields),
+          "quota" => TemplateResources.quota_given(fields),
           "limits" => TemplateResources.given(given(params, "resources", "limits"))
         }
 
@@ -621,7 +621,8 @@ defmodule EhosWeb.EnvironmentLive do
          socket
          |> put_flash(:info, saved(updated, names))
          |> assign(:environment, preloaded(updated))
-         |> quota_loaded(updated)}
+         |> assign(:limits_fields, TemplateResources.fields(updated.limits))
+         |> assign(:no_longer_fit, names)}
 
       {:error, :not_found} ->
         {:noreply,
@@ -815,15 +816,6 @@ defmodule EhosWeb.EnvironmentLive do
       )
     )
   end
-
-  defp quota_given(quota) when is_map(quota) do
-    case Map.reject(quota, fn {_key, value} -> value in [nil, ""] end) do
-      empty when map_size(empty) == 0 -> nil
-      given -> given
-    end
-  end
-
-  defp quota_given(other), do: other
 
   defp saved(environment, []), do: "#{environment.name}'s quota and limits are saved."
 

@@ -644,20 +644,11 @@ defmodule EhosWeb.TemplatesLive do
   # they are kept.
   defp resources_given(params) do
     Map.new(params, fn
-      {"quota", quota} -> {"quota", quota_given(quota)}
+      {"quota", quota} -> {"quota", TemplateResources.quota_given(quota)}
       {"limits", limits} -> {"limits", TemplateResources.given(limits)}
       other -> other
     end)
   end
-
-  defp quota_given(quota) when is_map(quota) do
-    case Map.reject(quota, fn {_key, value} -> value in [nil, ""] end) do
-      empty when map_size(empty) == 0 -> nil
-      given -> given
-    end
-  end
-
-  defp quota_given(other), do: other
 
   # Only for whoever may change them: anyone else's view shows the stored limits alone.
   defp keep_typed(

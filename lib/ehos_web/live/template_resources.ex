@@ -129,6 +129,25 @@ defmodule EhosWeb.TemplateResources do
 
   def given(other), do: other
 
+  @doc """
+  The quota fields a form sent as the decision takes them: each value trimmed, an empty one the
+  installation's and so left out, and nil, the installation's whole, when none is left. Anything
+  that is not fields is kept as it is, for the decision to refuse.
+  """
+  @spec quota_given(term()) :: term()
+  def quota_given(quota) when is_map(quota) do
+    given =
+      for {key, value} <- quota,
+          value = if(is_binary(value), do: String.trim(value), else: value),
+          value not in [nil, ""],
+          into: %{},
+          do: {key, value}
+
+    if given == %{}, do: nil, else: given
+  end
+
+  def quota_given(other), do: other
+
   defp at(map, key) when is_map(map) do
     case Map.get(map, key) do
       value when is_binary(value) -> String.trim(value)
