@@ -3,6 +3,7 @@ defmodule Ehos.Mailer.MessageTest do
   # message says is in Ehos.Accounts.PersonNotifierTest.
   use ExUnit.Case, async: true
 
+  alias Ehos.Accounts.{Person, PersonNotifier}
   alias Ehos.Mailer.Message
 
   @moduletag evidence: "D-122"
@@ -41,17 +42,17 @@ defmodule Ehos.Mailer.MessageTest do
 
   # The package holds its layout to this on its own fixtures; here, on EHOS's own messages.
   test "each of EHOS's messages links only to its own link, and fetches nothing when opened" do
-    person = %Ehos.Accounts.Person{email: "jan@example.com", confirmed_at: DateTime.utc_now()}
+    person = %Person{email: "jan@example.com", confirmed_at: DateTime.utc_now()}
     url = "https://console.example.test/people/log-in/SFMyNTY.abc"
 
     for deliver <- [
-          &Ehos.Accounts.PersonNotifier.deliver_invitation(&1, url, nil),
-          &Ehos.Accounts.PersonNotifier.deliver_invitation(&1, url, %Ehos.Accounts.Person{
+          &PersonNotifier.deliver_invitation(&1, url, nil),
+          &PersonNotifier.deliver_invitation(&1, url, %Person{
             email: "anna@example.com",
             name: "Anna"
           }),
-          &Ehos.Accounts.PersonNotifier.deliver_login_instructions(&1, url),
-          &Ehos.Accounts.PersonNotifier.deliver_update_email_instructions(&1, url)
+          &PersonNotifier.deliver_login_instructions(&1, url),
+          &PersonNotifier.deliver_update_email_instructions(&1, url)
         ] do
       {:ok, email} = deliver.(person)
 
