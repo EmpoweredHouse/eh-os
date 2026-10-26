@@ -353,6 +353,75 @@ defmodule Ehos.MailTest do
     assert_email_sent(fn email -> assert email.html_body == html end)
   end
 
+  describe "verify_html" do
+    test "refuses, on request, HTML with what could run, submit or reach outside the web", c do
+      agree(c, :internal)
+      to = [%{"person" => c.reader.id}]
+
+      html = """
+      <p onClick="x()">Hi <a href="java\tscript:x()">a</a> <a href="search-ms:query=x">b</a></p>
+      <img src="file://host/share/a.png"><img src="\\\\host\\share\\b.png">
+      <script>x()</script><form action="https://a.example.org"><input></form>
+      <meta http-equiv="refresh" content="0;url=https://a.example.org">
+      <div style="background: url('ms-msdt:x')"></div><style>p { background: url(smb://host/x) }</style>
+      """
+
+      assert {:error, :invalid, reasons} =
+               Mail.send_mail(c.scope, message(to, %{"html" => html, "verify_html" => true}))
+
+      for reason <- [
+            "html: has an event attribute, onclick",
+            "html: href: the scheme javascript: is not allowed",
+            "html: href: the scheme search-ms: is not allowed",
+            "html: src: the scheme file: is not allowed",
+            "html: src: a UNC path is not allowed",
+            "html: has a <script>",
+            "html: has a <form>",
+            "html: has a <meta>",
+            "html: style url(): the scheme ms-msdt: is not allowed",
+            "html: style url(): the scheme smb: is not allowed"
+          ] do
+        assert reason in reasons, reason
+      end
+
+      assert_no_email_sent()
+    end
+
+    test "sends a designed message it verifies as written, and verifies nothing unasked", c do
+      agree(c, :internal)
+      to = [%{"person" => c.reader.id}]
+
+      {:ok, %{html_body: html}} =
+        PersonNotifier.deliver_invitation(c.reader, "https://console.example.test/x", nil)
+
+      assert_email_sent()
+
+      html =
+        html <>
+          ~s(<a href="mailto:a@example.org">m</a><a href="tel:+48123">t</a><img src="cid:logo">)
+
+      assert {:ok, _} =
+               Mail.send_mail(c.scope, message(to, %{"html" => html, "verify_html" => true}))
+
+      assert_email_sent(fn email -> assert email.html_body == html end)
+
+      unsafe = ~s[<a href="javascript:x()">a</a>]
+
+      for verify <- [false, nil] do
+        assert {:ok, _} =
+                 Mail.send_mail(
+                   c.scope,
+                   message(to, %{"html" => unsafe, "verify_html" => verify})
+                 )
+
+        assert_email_sent(fn email -> assert email.html_body == unsafe end)
+      end
+
+      assert {:error, :invalid, ["verify_html: must be true or false"]} =
+               Mail.send_mail(c.scope, message(to, %{"html" => unsafe, "verify_html" => "yes"}))
+    end
+  end
+
   test "refuses a message that is not one, every reason at once", c do
     agree(c, :external)
 

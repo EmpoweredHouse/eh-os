@@ -9,7 +9,8 @@ defmodule Ehos.Mail do
      with no mail agreement in force (`:not_agreed`);
   2. reads the message, refusing every reason at once (`:invalid`): at most 50 recipients, each a
      person's id or an address; a subject of at most 255 characters on one line; a text; an HTML
-     part, sent as the application wrote it; text and HTML together at most 512 KB; a reply address;
+     part, sent as the application wrote it, or, with `verify_html`, refused when it holds what
+     could run, submit or reach outside the web; text and HTML together at most 512 KB; a reply address;
      the ids of the messages it answers, at most 20 of each; and at most 20 attachments, 10 MB
      together once decoded (`:ehos, :mail_attachment_bytes` may set another), each a file name cut
      to its last path segment, a content type and its content in base64, inline with a content id
@@ -199,7 +200,8 @@ defmodule Ehos.Mail do
         ids_reasons("in_reply_to", params["in_reply_to"]) ++
         ids_reasons("references", params["references"]) ++
         attachment_reasons ++
-        inline_reasons(attachments, params["html"])
+        inline_reasons(attachments, params["html"]) ++
+        verify_reasons(params["verify_html"], params["html"])
 
     case reasons do
       [] ->
@@ -319,6 +321,97 @@ defmodule Ehos.Mail do
   end
 
   defp html(_none), do: nil
+
+  # #1023: on the application's request, `"verify_html": true`, its HTML is refused when it holds
+  # what could run, submit or reach outside the web when a mail program honours it: a script, a
+  # form, a frame, an object or a <base>/<meta> that redirects, an event attribute, or an address
+  # in a link, a source or a stylesheet's url() whose scheme is not one a message needs (a UNC path
+  # included, which Outlook for Windows may open over SMB). The HTML is never changed: it is sent
+  # as written or not at all.
+  @verified_elements ~w(script form iframe frame frameset object embed applet base meta)
+  @address_attributes ~w(href src action formaction background poster data xlink:href)
+  @address_schemes ~w(http https mailto tel cid)
+
+  defp verify_reasons(nil, _html), do: []
+  defp verify_reasons(false, _html), do: []
+
+  defp verify_reasons(true, html) when is_binary(html) do
+    case Floki.parse_document(html) do
+      {:ok, document} ->
+        document
+        |> Floki.traverse_and_update([], fn
+          {tag, attributes, children}, found when is_binary(tag) ->
+            {{tag, attributes, children},
+             found ++ element_reasons(tag, attributes) ++ stylesheet_reasons(tag, children)}
+
+          other, found ->
+            {other, found}
+        end)
+        |> elem(1)
+        |> Enum.uniq()
+        |> Enum.take(20)
+        |> Enum.map(&("html: " <> &1))
+
+      {:error, _reason} ->
+        ["html: could not be read to verify it"]
+    end
+  end
+
+  defp verify_reasons(true, _no_html), do: []
+  defp verify_reasons(_other, _html), do: ["verify_html: must be true or false"]
+
+  defp element_reasons(tag, attributes) do
+    element =
+      if tag in @verified_elements and (tag != "meta" or redirects?(attributes)),
+        do: ["has a <#{tag}>"],
+        else: []
+
+    element ++
+      Enum.flat_map(attributes, fn {name, value} ->
+        name = String.downcase(name)
+
+        cond do
+          String.starts_with?(name, "on") -> ["has an event attribute, #{name}"]
+          name in @address_attributes -> address_reasons(name, value)
+          name == "style" -> style_reasons(value)
+          true -> []
+        end
+      end)
+  end
+
+  defp stylesheet_reasons("style", children),
+    do: children |> Enum.filter(&is_binary/1) |> Enum.join() |> style_reasons()
+
+  defp stylesheet_reasons(_tag, _children), do: []
+
+  defp redirects?(attributes),
+    do: Enum.any?(attributes, fn {name, _value} -> String.downcase(name) == "http-equiv" end)
+
+  defp style_reasons(css) do
+    ~r/url\(\s*['"]?([^'")]*)/i
+    |> Regex.scan(css, capture: :all_but_first)
+    |> Enum.flat_map(fn [address] -> address_reasons("style url()", address) end)
+  end
+
+  # A browser ignores whitespace and control characters inside a scheme, `java\tscript:` too.
+  defp address_reasons(where, address) do
+    address = String.replace(address, ~r/[\x00-\x20]/, "")
+
+    cond do
+      String.starts_with?(address, ["\\", "/\\", "\\/"]) ->
+        ["#{where}: a UNC path is not allowed"]
+
+      match = Regex.run(~r/\A([a-zA-Z][a-zA-Z0-9+.\-]*):/, address) ->
+        scheme = match |> Enum.at(1) |> String.downcase()
+
+        if scheme in @address_schemes,
+          do: [],
+          else: ["#{where}: the scheme #{scheme}: is not allowed"]
+
+      true ->
+        []
+    end
+  end
 
   defp attachments(nil, _bytes), do: {[], []}
 

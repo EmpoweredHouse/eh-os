@@ -24,6 +24,10 @@ widening the CSS check to what mail programs render, and keeping only the elemen
 scripts, forms, frames or event attributes) while passing CSS through. Both keep a policy that
 mostly repeats the mail program's, at the cost of a dependency and every application's layout. The
 limits stay as they are: 512 KB of text and HTML together, the recipients, the attachments.
+An application that wants the old guard asks for it per message,
+`"verify_html": true`, and EHOS then refuses, never changes, HTML with a script, a form, a frame,
+an event attribute, or an address whose scheme a message does not need (a UNC path included, which
+Outlook for Windows may open over SMB); the user chose this opt-in over a check for everyone.
 Development's mailbox, which shows a message on the console's origin, shows its HTML sandboxed.
 
 ## Context and problem statement

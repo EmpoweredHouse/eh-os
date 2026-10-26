@@ -41,6 +41,7 @@ Content-Type: application/json
 | `subject` | 1 to 255 characters on one line |
 | `text` | The message as plain text; required |
 | `html` | Optional. Sent as given: EHOS does not clean it, and what a mail program shows of it is the mail program's to decide (D-140, amended by #1023). HTML that is only blanks is none. `text` and `html` together are at most 512 KB |
+| `verify_html` | Optional, `false` when not given. With `true`, EHOS refuses `html` that holds a script, a form, a frame, an object, an embed, an applet, a `<base>`, a `<meta http-equiv>`, an event attribute (`on…`), or an address in `href`, `src`, `action`, `formaction`, `background`, `poster`, `data` or a stylesheet's `url()` whose scheme is not `http`, `https`, `mailto`, `tel` or `cid`, a UNC path (`\\host\share`) included. Each is a reason of the `invalid` refusal; the HTML is never changed, only sent as written or refused |
 | `reply_to` | Optional: a person, an address in a reply domain the agreement covers, or under `external` any address |
 | `in_reply_to`, `references` | Optional: at most 20 message ids each, `<id@domain>`, so a mail program threads the messages |
 | `attachments` | Optional: at most 20 files, 10 MB together once decoded, each with its `filename`, cut to its last path segment and holding no quote or semicolon, its `content_type` and its `content` in base64. One with `"inline": true` and a `content_id` is an image the HTML shows as `<img src="cid:<content_id>">`. Every recipient's message carries the same files |
