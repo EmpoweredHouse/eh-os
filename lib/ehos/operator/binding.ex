@@ -23,6 +23,7 @@ defmodule Ehos.Operator.Binding do
   environment's and application's labels.
   """
 
+  alias Ehos.Cluster.Room
   alias Ehos.Operator.Environment
 
   @enforce_keys [:application, :environment, :resource, :schema]
@@ -424,7 +425,7 @@ defmodule Ehos.Operator.Binding do
             %{"name" => "EHOS_RUNTIME_ROLE", "value" => role_name(binding, :app)}
           ],
           # D-143: as the governance plane counts it in the room a deployment needs.
-          "resources" => Ehos.Cluster.Room.grants_job(),
+          "resources" => Room.grants_job(),
           "securityContext" => %{
             "allowPrivilegeEscalation" => false,
             "readOnlyRootFilesystem" => true,

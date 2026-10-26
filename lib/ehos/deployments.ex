@@ -21,11 +21,11 @@ defmodule Ehos.Deployments do
   alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Authority
+  alias Ehos.Cluster.Room
   alias Ehos.Credentials
   alias Ehos.Deployments.{Cluster, Deployment, Source}
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Quotas}
-  alias Ehos.Cluster.Room
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
   alias Ehos.Mail.Relay, as: MailRelay

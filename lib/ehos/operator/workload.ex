@@ -43,7 +43,7 @@ defmodule Ehos.Operator.Workload do
   environment's and application's labels, by which the operator finds them again.
   """
 
-  alias Ehos.Cluster.{Quantity, SecretStore}
+  alias Ehos.Cluster.{Quantity, Room, SecretStore}
   alias Ehos.Operator.{Binding, Environment}
 
   # D-117: every environment's addresses, apart from what its applications hold (#828).
@@ -867,7 +867,7 @@ defmodule Ehos.Operator.Workload do
     compute =
       Map.reject(%{"cpu" => cpu, "memory" => memory}, fn {_key, value} -> is_nil(value) end)
 
-    Map.put(container, "resources", Ehos.Cluster.Room.compute_resources(compute))
+    Map.put(container, "resources", Room.compute_resources(compute))
   end
 
   defp sign_in_mount(workload) do
