@@ -37,13 +37,13 @@ large message under a credential EHOS no longer accepts gets 401, so the client 
 credential EHOS's API refuses before any route decides, are recorded up to 60 a minute, under
 [D-145](../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md),
 accepted on 26 October 2026.
+[#1000](https://github.com/EmpoweredHouse/eh-os/issues/1000) is done in
+[#1010](https://github.com/EmpoweredHouse/eh-os/pull/1010): a workload's refused mail is bounded for
+each reason, and each node counts the refusals past any bound in EHOS's own logs. In ehos-tools,
+EmpoweredHouse/ehos-tools#466 (a project's image cannot fetch Tailwind) and
+EmpoweredHouse/ehos-tools#460 (sign-in turned on by mail or people alone) are closed too.
 
-**Next:** the follow-ups under the milestone, then the plan closes with it:
-
-- [#1000](https://github.com/EmpoweredHouse/eh-os/issues/1000): a workload's refused mail is
-  recorded each time, and nothing counts the refusals past a bound;
-- in ehos-tools, EmpoweredHouse/ehos-tools#466 (a project's image cannot fetch Tailwind) and
-  EmpoweredHouse/ehos-tools#460 (sign-in turned on by mail or people alone).
+**Next:** nothing is left under the milestone; the plan closes with it.
 
 ## Context
 
