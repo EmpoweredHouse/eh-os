@@ -135,7 +135,7 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
 
     Accounts.request_login_link(nil, person.email, fn token ->
       send(test, {:link, token})
-      token
+      "https://ehos.test/people/log-in/#{token}"
     end)
   end
 

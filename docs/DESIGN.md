@@ -16,7 +16,7 @@ works this way is [D-72](adr/0072-the-design-system-is-a-library-ehos-design-kep
 | Tokens as Tailwind utilities, the daisyUI theme, the fonts' declarations, daisyUI's components brought to the rules | `ehos_design`'s `priv/css/ehos_design.css` | A pull request to ehos-tools, released as a new version |
 | Fonts, with their licence | `ehos_design`'s `priv/static/ehos_design/fonts/`, served by `EhosWeb.Endpoint` at `/ehos_design/fonts/` | The package |
 | Which version of the package the console uses | `mix.exs`, pinned to the commit of its release tag | Anyone, with the chart's copy below |
-| The emails EHOS sends, with the tokens they use resolved for mail | `lib/ehos/mailer/` (`Ehos.Mailer.Message`, its HEEx layout and text template, `Ehos.Mailer.Stylesheet` and `Ehos.Mailer.Theme`), the tokens read from `priv/mail/colors_and_type.css`, a copy kept equal to the package's by a test ([D-122](adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)) | Anyone; the copy by whoever raises the package |
+| The emails EHOS sends | `lib/ehos/mailer/message.ex` (`Ehos.Mailer.Message`) around `ehos_design`'s mail layout, `EhosDesign.Mail`, which reads the package's own tokens; the words of each message in `Ehos.Accounts.PersonNotifier` ([D-122](adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)) | Anyone; the layout in ehos-tools |
 | The console's shell around the package: Tailwind's sources, heroicons, daisyUI, LiveView's variants | `assets/css/app.css` | Anyone |
 | Components | `lib/ehos_web/components/core_components.ex`, the shell in `layouts.ex`; the design system's own, such as the listbox, in `ehos_design`'s `EhosDesign.Components` ([D-86](adr/0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md)), their look from the design system's source | Anyone here; the design system's in ehos-tools, their look in Claude Design |
 
@@ -160,23 +160,25 @@ Use the component before writing markup: it already follows the rules.
 ## Email
 
 Mail programs ignore custom properties, external stylesheets, Tailwind and web fonts, and Outlook
-for Windows lays out with Word's engine. So EHOS's emails are written in HEEx as tables, with a
-stylesheet made from the tokens' values, not `var(…)`, which `premailex` writes into each element's
-`style` before the message is sent
+for Windows lays out with Word's engine. So the design system's mail layout, `ehos_design`'s
+`EhosDesign.Mail`, is written in HEEx as tables, with a stylesheet made from the tokens' values,
+not `var(…)`, which `premailex` writes into each element's `style` before the message is sent. EHOS
+renders its messages in it, and so can an application that mails through EHOS
 ([D-122](adr/0122-ehos-s-mail-is-written-in-heex-inlined-by-premailex-styled-from-ehos-design-s-tokens-and-sent-with-a-plain-text-part.md)).
 The rules above hold, with these for mail:
 
-- **One layout.** Every message is rendered by `Ehos.Mailer.Message`: the console's name as text with
-  the installation's name in a mono label beside it, one panel on the canvas, a mono label, a
-  heading, the text, one lime button, the link written out under it, a hairline, what the reader
-  must know of the link, and a footer saying who sent it. A new message is new words for this
-  layout, not new markup.
+- **One layout.** Every message is rendered by `EhosDesign.Mail`, through `Ehos.Mailer.Message`:
+  the brand as text ("EHOS") with the installation's name in a mono label beside it, one panel on
+  the canvas, a mono label, a heading, and the body as blocks: paragraphs, one lime button with the
+  link written out under it, and, after a hairline, what the reader must know of the link; then a
+  footer saying who sent it. A new message is new words and blocks for this layout, not new
+  markup; a block it lacks is added to the package.
 - **Light theme only.** `canvas`, `surface-3` for the panel, `border-soft` as a solid colour (laid
   over the canvas for the panel's border, over the panel for the divider inside it),
   `text-primary`, `-secondary` and `-tertiary`, `accent-ink` for the written-out link, and `lime`
   with `on-accent` for the button. Mail programs that darken messages do it themselves.
 - **No remote content.** No image, font, stylesheet or tracking pixel; the wordmark is text. The
-  only link the HTML makes is the message's own, and a test holds that; the console's address in
+  only link the HTML makes is the message's own, and tests here and in the package hold that; the console's address in
   the footer, and the sign-in page an invitation names, are written as text.
 - **Every message has a plain-text part** with the same words and the same link, rendered from the
   same data as the HTML; only the small label, the preview line and the hint above the written-out
@@ -208,10 +210,9 @@ maintainer takes it to the design system, and it arrives with the next refresh.
 
 To move the console to a new release, change the `ref:` of `ehos_design` in `mix.exs` to the commit
 its tag `ehos_design-vX.Y.Z` points to, and the version requirement with it, then run
-`mix deps.get`. If the release changed the tokens, `test/ehos/mailer/theme_test.exs` fails until
-`priv/mail/colors_and_type.css` is replaced with the package's `priv/css/colors_and_type.css`,
-which it says how to do. Read the package's changelog for removed
-or renamed tokens, and look at the console in both themes.
+`mix deps.get`. The mail follows the release's tokens too. Read the package's changelog for
+removed or renamed tokens, and look at the console in both themes and at a message in the
+development mailbox, `/dev/mailbox`.
 
 One thing is open: whether the family's marks may be committed is for the founders, so the console
 shows its name as text.

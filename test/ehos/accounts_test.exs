@@ -565,12 +565,12 @@ defmodule Ehos.AccountsTest do
       email = unique_person_email()
 
       assert {:ok, %Person{name: "Ada"}, _delivery} =
-               Accounts.invite_person(scope, email, &"/#{&1}", name: "Ada")
+               Accounts.invite_person(scope, email, &tokened/1, name: "Ada")
 
       other = unique_person_email()
 
       assert {:error, %Ecto.Changeset{}} =
-               Accounts.invite_person(scope, other, &"/#{&1}", name: "Ada\u0000")
+               Accounts.invite_person(scope, other, &tokened/1, name: "Ada\u0000")
 
       refute Accounts.get_person_by_email(other)
     end
@@ -581,10 +581,10 @@ defmodule Ehos.AccountsTest do
       scope = Scope.for_person(manager)
       email = unique_person_email()
 
-      {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}", name: "Ada")
-      {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}", name: "")
-      {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}", name: "   ")
-      {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}")
+      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1, name: "Ada")
+      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1, name: "")
+      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1, name: "   ")
+      {:ok, _, _} = Accounts.invite_person(scope, email, &tokened/1)
 
       assert Accounts.get_person_by_email(email).name == "Ada"
     end
@@ -685,13 +685,15 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  defp tokened(token), do: "[TOKEN]#{token}[TOKEN]"
+  # An absolute link, as the console's own are: the mail's layout leads a button nowhere else.
+  defp tokened(token), do: "https://ehos.test/token/#{token}"
 
   # The token of the link in the one message mailed.
   defp sent_token do
     assert_received {:email, %Swoosh.Email{text_body: body}}
     refute_received {:email, _another}
-    [_, token | _] = String.split(body, "[TOKEN]")
+    [_, rest] = String.split(body, "https://ehos.test/token/", parts: 2)
+    [token | _] = String.split(rest, "\n")
     {:ok, token} = Base.url_decode64(token, padding: false)
     token
   end
