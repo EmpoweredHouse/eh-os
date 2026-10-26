@@ -25,7 +25,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 [stage-15.md](../evidence/stage-15.md). The parked follow-ups stay in its milestone, each with its
 reason on its issue.
 
-Open follow-ups in eh-os: #450, #451, #452, #458, #463, #466, #492. In ehos-tools:
+Open follow-ups in eh-os: #450, #451, #452, #458, #463, #466. In ehos-tools:
 EmpoweredHouse/ehos-tools#225, EmpoweredHouse/ehos-tools#231, EmpoweredHouse/ehos-tools#233,
 EmpoweredHouse/ehos-tools#234, EmpoweredHouse/ehos-tools#239.
 

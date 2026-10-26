@@ -36,7 +36,7 @@ defmodule Ledger.MixProject do
        git: "https://github.com/EmpoweredHouse/eh-os-contract.git",
        ref: @ehos_contract,
        sparse: "packages/eh_os_contract_auth"},
-      {:bandit, "~> 1.5"},
+      {:bandit, "~> 1.14"},
       {:plug, "~> 1.16"},
       {:jason, "~> 1.4"}
     ]
