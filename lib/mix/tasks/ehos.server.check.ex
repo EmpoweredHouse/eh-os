@@ -128,9 +128,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   # The pinned release's binary, in this checkout's `_build`, checked by its SHA-256: the one
   # there already, as after a check on this machine, or downloaded with EHOSCTL_RELEASE_TOKEN.
   defp ehosctl do
-    dir = Path.expand("_build/ehosctl/#{Ehosctl.version()}")
-
-    case Ehosctl.binary(dir, System.get_env("EHOSCTL_RELEASE_TOKEN")) do
+    case Ehosctl.binary(Ehosctl.dir(), System.get_env("EHOSCTL_RELEASE_TOKEN")) do
       {:error, :no_token} ->
         {:error,
          "Set EHOSCTL_RELEASE_TOKEN to a GitHub token that reads EmpoweredHouse/ehos-tools' " <>

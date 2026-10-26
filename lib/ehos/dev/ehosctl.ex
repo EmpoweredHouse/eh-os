@@ -38,6 +38,14 @@ defmodule Ehos.Dev.Ehosctl do
   def version, do: @version
 
   @doc """
+  Where this checkout keeps the pinned release's binary, `_build/ehosctl/<version>`: the server
+  check, the cluster tests and `mix ehos.ehosctl.fetch` share it, so a binary downloaded once is
+  run again, checked by its SHA-256, with nothing asked of GitHub (#867).
+  """
+  @spec dir() :: Path.t()
+  def dir, do: Path.expand("_build/ehosctl/#{@version}")
+
+  @doc """
   Downloads the pinned release's binary for this machine into `dir` as `ehosctl`, executable by
   this user alone, once it matches the release's `SHA256SUMS` and the SHA-256 pinned here; one
   already there whose SHA-256 is the pinned one is kept, with nothing asked of GitHub.
