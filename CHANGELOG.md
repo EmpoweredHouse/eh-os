@@ -37,6 +37,13 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- An application's workload refused `mail.send` is recorded at most 60 times a minute for each
+  reason it is refused for, where each refusal was a row: as its refused reads of the people are,
+  but counted apart for each reason, so its malformed calls do not hide one beyond its agreement.
+  Every refusal left out of the audit record past such a bound is now counted: each node of the
+  governance plane writes to EHOS's own logs, once a minute, how many refusals of each credential
+  or principal it left out, for the 100 most refused and the rest summed (#1000).
+
 - An application's workload refused a read of the people is recorded at most 60 times a minute,
   where each refused read was a row: a workload looping on a read it may not make, as any that asks
   to send mail can now try, filled the audit record by up to the people API's 600 calls a minute.

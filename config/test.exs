@@ -96,6 +96,7 @@ config :ehos, Ehos.DeploymentIdentities.GitHubKeys,
 
 config :ehos, Ehos.DeploymentIdentities.Trusted, enabled: false
 config :ehos, Ehos.DeploymentIdentities.Refusals, interval_ms: nil
+config :ehos, Ehos.Audit.Unrecorded, interval_ms: nil
 
 # #464: the log store is Req.Test's, with a password of the tests' own.
 config :ehos, Ehos.Telemetry,
