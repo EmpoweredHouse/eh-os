@@ -44,7 +44,10 @@ defmodule Ehos.Bundle do
   @doc """
   `{:ok, index}` for a decoded `bundle.json` its version's schema and the rules beside it take, or
   `{:error, reasons}`, each at the path of the value it is about. One without `schema`, or with one
-  EHOS does not read, is refused before any schema reads it.
+  EHOS does not read, is refused before any schema reads it, and so is a list or a mapping far
+  past what a version takes, with one reason at its place. At most 50 reasons are given, in the
+  order found, and then one more saying how many were left out; each part of a path and each
+  message is cut to 256 characters.
   """
   @spec validate(term()) :: {:ok, map()} | {:error, [error()]}
   def validate(index) do
