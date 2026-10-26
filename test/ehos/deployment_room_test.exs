@@ -126,6 +126,14 @@ defmodule Ehos.DeploymentRoomTest do
     )
 
     assert Deployments.deploy(c.admin, c.environment, @image, small) == {:error, :no_room}
+
+    # The application's history says why, as the refusal's record does (#1007's review).
+    application = Applications.get_application_by_name("ledger")
+
+    {:ok, history} = Deployments.history(c.admin, application, c.environment)
+    assert [%{kind: :refused, why: why} | _] = history.before
+
+    assert why =~ "requests.memory: the applications in #{c.environment.name} with this one"
   end
 
   # #1006's second review: another application's several deployments in force count at the largest.

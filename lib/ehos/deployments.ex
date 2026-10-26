@@ -1805,7 +1805,7 @@ defmodule Ehos.Deployments do
 
   # The reasons the decision records, as sentence/3 knows them; the record keeps them as text.
   @recorded ~w(forbidden unbound name_too_long host_too_long name_taken object_taken
-               database_kept schema_taken binding_moved changed not_found)a
+               database_kept schema_taken binding_moved changed not_found no_room)a
             |> Map.new(&{Atom.to_string(&1), &1})
 
   # How many deployments, and how many refusals, an application's page shows in an environment.
