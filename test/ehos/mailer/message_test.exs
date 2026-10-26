@@ -32,11 +32,29 @@ defmodule Ehos.Mailer.MessageTest do
     assert email.subject == @message.subject
     assert email.to == [{"", "jan@example.com"}]
     assert email.from == {"EHOS", "no-reply@example.com"}
-    assert email.html_body == EhosDesign.Mail.html(@message)
-    assert email.text_body == EhosDesign.Mail.text(@message)
-
     assert email.html_body =~ ~s(href="#{String.replace(@url, "&", "&amp;")}")
     assert email.text_body =~ "Sign in:\n#{@url}\n"
     assert email.text_body =~ ~r/\AEHOS · office\n/
+  end
+
+  # The package holds its layout to this on its own fixtures; here, on EHOS's own messages.
+  test "each of EHOS's messages links only to its own link, and fetches nothing when opened" do
+    person = %Ehos.Accounts.Person{email: "jan@example.com", confirmed_at: DateTime.utc_now()}
+    url = "https://console.example.test/people/log-in/SFMyNTY.abc"
+
+    for deliver <- [
+          &Ehos.Accounts.PersonNotifier.deliver_invitation(&1, url, nil),
+          &Ehos.Accounts.PersonNotifier.deliver_login_instructions(&1, url),
+          &Ehos.Accounts.PersonNotifier.deliver_update_email_instructions(&1, url)
+        ] do
+      {:ok, email} = deliver.(person)
+
+      assert ~r/\shref="([^"]*)"/
+             |> Regex.scan(email.html_body, capture: :all_but_first)
+             |> Enum.uniq() ==
+               [[url]]
+
+      refute email.html_body =~ ~r/<(img|link|script|iframe|object)\b|\ssrc=|url\(|@import/i
+    end
   end
 end

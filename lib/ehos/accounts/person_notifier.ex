@@ -4,6 +4,9 @@ defmodule Ehos.Accounts.PersonNotifier do
   address. Each is rendered in `ehos_design`'s mail layout, `EhosDesign.Mail`, as HTML and as plain
   text (D-122).
 
+  Each link must be absolute, as the console's are: the layout raises `ArgumentError` on any
+  other, since it leads a button only to an `http`, `https` or `mailto` link.
+
   The words of each message are in one function here, as whole sentences that read the same
   under a button and in plain text, so that a translation can take them over: which language a
   message is in is open on #663.
@@ -156,7 +159,6 @@ defmodule Ehos.Accounts.PersonNotifier do
     installation = if is_binary(name), do: name, else: URI.parse(console).host
 
     {%{
-       lang: "en",
        brand: "EHOS",
        context: installation,
        footer: ["Sent by EHOS for #{installation}, #{console}."]

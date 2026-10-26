@@ -129,13 +129,15 @@ day; MJML was the assistant's first proposal.
   a text part, each carrying the link and the installation's name; the text part never mentions
   the button; the stated lifetimes are `Ehos.Accounts.PersonToken`'s; an inviter's name with
   markup in it shows as text.
-- `test/ehos/mailer/message_test.exs`: the layout puts every line in both parts; the HTML links
-  only to the message's link and names no image, stylesheet or other origin; the stylesheet is
-  written into each element, with the narrow screen's rules left in `<style>`; any value with
-  markup in it is escaped.
-- `test/ehos/mailer/theme_test.exs`: the mail's copy of the tokens is `ehos_design`'s file, the
-  values the layout uses are the light theme's and cannot end a rule or the stylesheet, and a
-  stylesheet missing what the mail uses is refused.
+- `test/ehos/mailer/message_test.exs`: each of EHOS's three messages links only to its own link
+  and names no image, stylesheet or script.
+- Since the amendment, the layout's own properties are held by `ehos_design`'s tests
+  ([ehos-tools](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_design/test/ehos_design)):
+  `mail_test.exs`, every block in both parts, nothing but an action's link named, the stylesheet
+  inlined with the narrow screen's rules left in `<style>`, Outlook's conditional width kept, every
+  value escaped; `mail/theme_test.exs`, the tokens the light theme's and safe in a stylesheet, and
+  a stylesheet missing what the mail uses refused; `mail/floki_config_test.exs`, values escaped
+  whatever a host configures for Floki. They replace `theme_test.exs`, which held the copy.
 - Reviewed by eye in the development mailbox, `/dev/mailbox`.
 
 ## Pros and cons of the options
