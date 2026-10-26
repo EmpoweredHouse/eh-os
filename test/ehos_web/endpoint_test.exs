@@ -137,9 +137,11 @@ defmodule EhosWeb.EndpointTest do
           body
         ])
 
-      {:ok, response} = :gen_tcp.recv(socket, 0, 5_000)
+      # The whole status line, however TCP splits it.
+      :ok = :inet.setopts(socket, packet: :line)
+      {:ok, status_line} = :gen_tcp.recv(socket, 0, 5_000)
 
-      assert ["HTTP/1.1 413 " <> _status | _rest] = String.split(response, "\r\n")
+      assert "HTTP/1.1 413 " <> _reason = status_line
     end
 
     test "serves the session cookie with the options session_options/0 gives" do
