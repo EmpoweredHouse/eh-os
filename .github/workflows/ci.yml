@@ -184,6 +184,7 @@ jobs:
 
       - id: ehosctl-release
         if: github.event_name == 'push' && steps.ehosctl-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
           app-id: ${{ secrets.EHOS_CI_APP_ID }}
@@ -192,8 +193,9 @@ jobs:
           repositories: ehos-tools
           permission-contents: read
 
-      # Best effort: a download that stalls ends the step within minutes and leaves main's Check
-      # green, since `mix check` passed; the next Cluster run fetches it itself.
+      # Best effort, the token's step above too: a download that stalls ends the step within
+      # minutes and leaves main's Check green, since `mix check` passed; the next Cluster run
+      # fetches it itself.
       - id: ehosctl-fetch
         name: Fetch the ehosctl release eh-os pins
         if: github.event_name == 'push' && steps.ehosctl-cache.outputs.cache-hit != 'true'
@@ -808,10 +810,10 @@ jobs:
       # missed it saves it for its own reruns as soon as it is fetched. The cache is not
       # trusted: `mix ehos.ehosctl.fetch` keeps a restored binary only when its SHA-256 is the
       # pinned one and downloads it otherwise, checked against the release's SHA256SUMS and the
-      # pin. The token reads ehos-tools alone. The project is compiled first, without it, so the
-      # fetch's `mix` evaluates the pull request's `mix.exs` and those of the dependencies it
-      # locks, as the deps step above does with a wider token, but compiles nothing; a download
-      # that stalls ends the step within minutes rather than the job after its hour.
+      # pin. The token reads ehos-tools alone. The project is compiled first, without it, so no
+      # dependency's build runs with it; the fetch's `mix` still runs the pull request's code and
+      # evaluates the `mix.exs` files it locks, as the deps step above does with a wider token. A
+      # download that stalls ends the step within minutes rather than the job after its hour.
       - name: Compile
         run: mix compile
 

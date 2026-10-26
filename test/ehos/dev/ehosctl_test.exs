@@ -114,6 +114,19 @@ defmodule Ehos.Dev.EhosctlTest do
              {:error, :no_token}
   end
 
+  test "reads no file at the binary's path larger than a binary", %{tmp_dir: dir} do
+    path = Path.join(dir, "ehosctl")
+    # Sparse: its size is past the bound, and nothing is written.
+    {:ok, file} = :file.open(path, [:write, :raw])
+    {:ok, _position} = :file.position(file, 100 * 1024 * 1024 + 1)
+    :ok = :file.truncate(file)
+    :ok = :file.close(file)
+    pinned = sha256(File.read!(path)) <> "  ehosctl_linux_x64\n"
+
+    assert Ehosctl.binary(dir, "", asset: "ehosctl_linux_x64", pinned: pinned) ==
+             {:error, :no_token}
+  end
+
   test "replaces a binary that is not the pinned one with the download, writing through no link",
        %{tmp_dir: dir} do
     github()
