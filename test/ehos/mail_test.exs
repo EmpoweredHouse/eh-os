@@ -1,7 +1,7 @@
 defmodule Ehos.MailTest do
   # D-140: an application's workload sends mail through EHOS as far as its mail agreement allows:
   # to people only at internal, to any address at external; one message to each recipient, from
-  # MAIL_FROM under the application's name, its own HTML cleaned; nothing sent when anything is
+  # MAIL_FROM under the application's name, its own HTML as written; nothing sent when anything is
   # refused; every call recorded without its content. Not async: one test turns mail off, and one
   # sets the day's limit, in the application's environment.
   use Ehos.DataCase, async: false
@@ -12,7 +12,7 @@ defmodule Ehos.MailTest do
   import Mox
   import Swoosh.TestAssertions
 
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{PersonNotifier, Scope}
   alias Ehos.Applications
   alias Ehos.Audit.{Event, Unrecorded}
   alias Ehos.Deployments
@@ -311,51 +311,32 @@ defmodule Ehos.MailTest do
     end)
   end
 
-  test "cleans the HTML of what runs, submits or embeds, and keeps what mail renders", c do
+  # D-140, amended by #1023: the HTML is the application's, sent as it wrote it. EHOS's own
+  # invitation is the fixture: a <style> with the narrow screen's rules, Outlook's conditional
+  # comments, classes, and inline styles with uppercase colours and quoted font names.
+  test "sends the application's HTML byte for byte", c do
     agree(c, :internal)
 
-    html = """
-    <p style="color:red;background:url(javascript:steal());width:expression(steal())" onclick="steal()">Hi <a href="javascript:steal()">bad</a> <a href="https://a.example.org/x">ok</a></p>
-    <script>steal()</script><style>p{color:blue}</style>
-    <form action="https://evil.example.org"><input name="password"></form>
-    <iframe src="https://evil.example.org"></iframe>
-    <table cellpadding="4"><tr><td bgcolor="#ffffff">cell</td></tr></table>
-    <img src="cid:logo"><img src="data:image/png;base64,AAAA"><hr style="border-top:1px solid #cccccc">
-    """
+    {:ok, %{html_body: html}} =
+      PersonNotifier.deliver_invitation(c.reader, "https://console.example.test/x", nil)
+
+    assert_email_sent(fn email -> assert email.html_body == html end)
+
+    for kept <- [
+          "<style>",
+          "@media",
+          "<!--[if mso]>",
+          ~s(class="panel"),
+          ~s("Albert Sans"),
+          "#F0EEE9"
+        ] do
+      assert html =~ kept, kept
+    end
 
     assert {:ok, _} =
              Mail.send_mail(c.scope, message([%{"person" => c.reader.id}], %{"html" => html}))
 
-    assert_email_sent(fn email ->
-      html = email.html_body
-
-      for gone <- [
-            "onclick",
-            "javascript:",
-            "<script",
-            ">steal()",
-            "p{color",
-            "<form",
-            "<input",
-            "<iframe",
-            "data:",
-            "expression",
-            "url("
-          ] do
-        refute html =~ gone, gone
-      end
-
-      for kept <- [
-            ~s(style="color: red;),
-            ~s(href="https://a.example.org/x"),
-            ~s(bgcolor="#ffffff"),
-            ~s(cellpadding="4"),
-            ~s(src="cid:logo"),
-            ~s(<hr style="border-top: 1px solid #cccccc")
-          ] do
-        assert html =~ kept, kept
-      end
-    end)
+    assert_email_sent(fn email -> assert email.html_body == html end)
   end
 
   test "refuses a message that is not one, every reason at once", c do
@@ -548,11 +529,11 @@ defmodule Ehos.MailTest do
     end
   end
 
-  test "drops HTML that cleans to nothing, and refuses an id list past one header line", c do
+  test "drops HTML that is only blanks, and refuses an id list past one header line", c do
     agree(c, :internal)
     to = [%{"person" => c.reader.id}]
 
-    assert {:ok, _} = Mail.send_mail(c.scope, message(to, %{"html" => "<script>x()</script>  "}))
+    assert {:ok, _} = Mail.send_mail(c.scope, message(to, %{"html" => " \n "}))
     assert_email_sent(fn email -> assert email.html_body == nil end)
 
     ids = for i <- 1..20, do: "<#{String.duplicate("a", 60)}#{i}@reply.office.example.org>"

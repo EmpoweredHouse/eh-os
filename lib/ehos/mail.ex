@@ -9,7 +9,7 @@ defmodule Ehos.Mail do
      with no mail agreement in force (`:not_agreed`);
   2. reads the message, refusing every reason at once (`:invalid`): at most 50 recipients, each a
      person's id or an address; a subject of at most 255 characters on one line; a text; an HTML
-     part, cleaned by `Ehos.Mail.Scrubber`; text and HTML together at most 512 KB; a reply address;
+     part, sent as the application wrote it; text and HTML together at most 512 KB; a reply address;
      the ids of the messages it answers, at most 20 of each; and at most 20 attachments, 10 MB
      together once decoded (`:ehos, :mail_attachment_bytes` may set another), each a file name cut
      to its last path segment, a content type and its content in base64, inline with a content id
@@ -43,7 +43,6 @@ defmodule Ehos.Mail do
   alias Ehos.Audit
   alias Ehos.Environments.Environment
   alias Ehos.Mail.Agreements
-  alias Ehos.Mail.Scrubber
   alias Ehos.Mailer
   alias Ehos.Repo
   alias Ehos.Workloads.Workload
@@ -313,10 +312,10 @@ defmodule Ehos.Mail do
       else: []
   end
 
-  # Empty HTML, or HTML that cleans down to nothing, is none: the text is the message.
+  # Empty HTML is none: the text is the message. Any other is sent as the application wrote it
+  # (D-140, amended by #1023): what a mail program renders of it is the mail program's to decide.
   defp html(html) when is_binary(html) do
-    cleaned = clean(html)
-    if String.trim(cleaned) == "", do: nil, else: cleaned
+    if String.trim(html) == "", do: nil, else: html
   end
 
   defp html(_none), do: nil
@@ -523,21 +522,6 @@ defmodule Ehos.Mail do
   end
 
   defp ids_reasons(key, _ids), do: ["#{key}: must list at most #{@max_ids} message ids"]
-
-  # D-140: the application's HTML keeps what mail programs render; a script's or a stylesheet's
-  # text goes with its element rather than being left as words in the message.
-  defp clean(html) do
-    case Floki.parse_document(html) do
-      {:ok, document} ->
-        document
-        |> Floki.filter_out("script, style, head, title, template, noscript, iframe, object")
-        |> Floki.raw_html()
-        |> HtmlSanitizeEx.Scrubber.scrub(Scrubber)
-
-      {:error, _reason} ->
-        HtmlSanitizeEx.Scrubber.scrub(html, Scrubber)
-    end
-  end
 
   # D-140: at internal, people only, and a reply to a person or an agreed reply domain; a person
   # must be one not disabled at any level. Each person is resolved to their address here, and the

@@ -40,7 +40,7 @@ Content-Type: application/json
 | `to` | 1 to 50 recipients, each `{"person": id}`, a person in EHOS's directory not disabled, whose address EHOS looks up and never returns, or `{"address": …}`, only under an `external` agreement. Each gets a message of its own |
 | `subject` | 1 to 255 characters on one line |
 | `text` | The message as plain text; required |
-| `html` | Optional. Cleaned before it is sent: scripts, stylesheets, forms, frames, event attributes and addresses but `http`, `https`, `mailto` and an image's `cid:` are removed; formatting, tables, links, images and inline styles are kept. `text` and `html` together are at most 512 KB |
+| `html` | Optional. Sent as given, byte for byte: EHOS does not clean it, and what a mail program shows of it is the mail program's to decide (D-140, amended by #1023). HTML that is only blanks is none. `text` and `html` together are at most 512 KB |
 | `reply_to` | Optional: a person, an address in a reply domain the agreement covers, or under `external` any address |
 | `in_reply_to`, `references` | Optional: at most 20 message ids each, `<id@domain>`, so a mail program threads the messages |
 | `attachments` | Optional: at most 20 files, 10 MB together once decoded, each with its `filename`, cut to its last path segment and holding no quote or semicolon, its `content_type` and its `content` in base64. One with `"inline": true` and a `content_id` is an image the HTML shows as `<img src="cid:<content_id>">`. Every recipient's message carries the same files |

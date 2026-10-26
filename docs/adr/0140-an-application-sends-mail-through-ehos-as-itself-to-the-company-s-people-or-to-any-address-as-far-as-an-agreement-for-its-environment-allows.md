@@ -7,6 +7,22 @@ consulted: [D-36, D-46, D-47, D-70, D-81, D-122, D-125, D-135]
 
 # D-140 · An application sends mail through EHOS as itself, to the company's people or to any address, as far as an agreement for its environment allows
 
+*Amended on 26 October 2026 ([#1023](https://github.com/EmpoweredHouse/eh-os/issues/1023)):* EHOS
+sends the application's HTML as the application wrote it, and no longer cleans it with
+`html_sanitize_ex`. The cleaning protected nothing a mail program does not protect: mail programs
+apply their own rules to scripts, forms, frames and CSS whatever EHOS does, and the one thing CSS can
+do alone, fetch a resource through `url(…)`, an `<img>` from `https` already does. It did break every
+designed message: it removed uppercase colours such as `#F0EEE9`, every font name, `max-width`,
+`<style>` and Outlook's conditional comments, so the design system's own layout (D-122) reached the
+inbox full-width, in the default font and colours. The risk the record names, that an application's
+message goes out under the same address as EHOS's sign-in links, is in its words and links, which
+the cleaning never touched; its mitigations stay. Weighed and rejected: widening the CSS check to
+what mail programs render, and keeping only the element rules (no scripts, forms, frames or event
+attributes) while passing CSS through. Both keep a policy that protects nothing the mail program
+does not, at the cost of a dependency and every application's layout. The limits stay as they are:
+512 KB of text and HTML together, the recipients, the attachments. Point 5 and the confirmation
+below are read with this.
+
 ## Context and problem statement
 
 EHOS sends mail, but only its own: sign-in links, address changes and invitations, over the

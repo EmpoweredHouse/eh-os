@@ -26,8 +26,8 @@ Writing to the company's people and writing to anyone are two decisions, each ma
 
 ## What leaves
 
-- The message is the application's own: its subject, its text, its HTML with scripts and forms
-  removed, and attachments up to a bounded size, with executables, scripts and encrypted archives
+- The message is the application's own: its subject, its text, its HTML as the application wrote
+  it, and attachments up to a bounded size, with executables, scripts and encrypted archives
   refused.
 - Each recipient gets a message of its own, from the installation's sending address under the
   application's name. At `internal` the mail API gives the application no address. One that also
