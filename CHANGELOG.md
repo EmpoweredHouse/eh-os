@@ -83,6 +83,19 @@ GitHub (`docs/releases.md`).
   no removal it would refuse. `/templates/:name/edit` leads to the new page. A template may no
   longer be named `new`, the console's page that creates one.
 
+### Security
+
+- Bandit 1.14.0, from 1.12.5, for the advisories published against it on 26 October 2026. Those
+  that reach EHOS, which serves HTTP/1.1: a chunked request body sent as 1-byte chunks used many
+  times its size in memory (EEF-CVE-2026-111101); a bare CR or LF in a chunk extension let a
+  request be smuggled (EEF-CVE-2026-114216); a long `Content-Length` or `Host` port took quadratic
+  time to parse (EEF-CVE-2026-113436); a LiveView socket could be made to hold far more than its
+  message limit with 1-byte continuation frames (EEF-CVE-2026-114213), and kept receiving frames
+  after the server closed it (EEF-CVE-2026-110314); and a request target's authority went
+  unchecked, a large port wrapping (EEF-CVE-2026-105660), which EHOS never acted on. The HTTP/2 ones, EEF-CVE-2026-105659
+  among them, are fixed too, though EHOS does not serve HTTP/2. `mix hex.audit` no longer lets any
+  advisory pass (#510, #492).
+
 ## [0.20.0] - 2026-10-24
 
 ### Added
