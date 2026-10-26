@@ -267,7 +267,7 @@ refuses rather than start an operator with no quota or network rules to apply.
 {{- define "ehos.environmentSettings" -}}
 {{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
 {{- $environments := .Values.environments | default dict -}}
-{{- include "ehos.productionLimitsCover" $environments -}}
+{{- include "ehos.productionLimitsCover" (dict "limits" $environments.limits "quota" (include "ehos.environmentCeiling" . | fromJson)) -}}
 {{- $collector := include "ehos.telemetryCollectorPeer" . -}}
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
@@ -294,7 +294,7 @@ the operator's settings hold them.
 {{- define "ehos.environmentQuota" -}}
 {{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
 {{- $environments := .Values.environments | default dict -}}
-{{- include "ehos.productionLimitsCover" $environments -}}
+{{- include "ehos.productionLimitsCover" (dict "limits" $environments.limits "quota" (include "ehos.environmentCeiling" . | fromJson)) -}}
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
       "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
@@ -348,7 +348,8 @@ max: a pod asking for more CPU than a LimitRange's default limit would be invali
 {{- end -}}
 
 {{- /*
-#586: production's limits give a default for each requests.* and limits.* key its quota bounds, as
+#586: production's limits give a default for each requests.* and limits.* key its quota bounds,
+and each its ceiling bounds, which an environment's own quota is filled with (D-143), as
 Kubernetes defaults a LimitRange item of type Container: a default request from any of
 defaultRequest, default, max and min, a default limit from default or max. A quota bounding a key no container is given refuses
 every pod, so the chart refuses first: a list in a values file replaces the chart's whole, so

@@ -142,7 +142,7 @@ defmodule Ehos.Operator.Environment do
     with {:ok, map} <- decode(json),
          {:ok, quota} <- fetch(map, "quota", &is_map/1, "an object"),
          {:ok, limits} <- fetch(map, "limits", &is_list/1, "a list"),
-         {:ok, ceiling} <- ceiling(map, quota),
+         {:ok, ceiling} <- ceiling(map, quota, limits),
          {:ok, ingress_controller} <- peer(map, "ingressController"),
          {:ok, dns} <- peer(map, "dns"),
          {:ok, roles} <- fetch(map, "databaseRoles", &is_map/1, "an object"),
@@ -212,23 +212,27 @@ defmodule Ehos.Operator.Environment do
   # D-143: absent from a chart before it, which is the quota's own; held as the chart and the
   # governance plane hold it: each key it leaves out at the quota's value, so every key the quota
   # bounds is bounded, and the quota within it (#1013's review).
-  defp ceiling(map, quota) do
+  defp ceiling(map, quota, limits) do
     quota = Quota.normalized(quota)
 
     with {:ok, given} <- given_ceiling(map),
          ceiling = Quota.filled(given, quota),
-         :ok <- Quota.check(ceiling, ceiling),
-         :ok <- Quota.check(quota, ceiling) do
+         :ok <- setting(Quota.check(ceiling, ceiling), "ceiling"),
+         :ok <- setting(Quota.check(quota, ceiling), "quota"),
+         # An environment's own quota is filled with the keys only the ceiling names, so the
+         # limits give a default for those too, as the chart and the governance plane hold them.
+         :ok <- setting(Quota.check_limits(Quota.normalized_limits(limits), ceiling), "limits") do
       {:ok, ceiling}
-    else
-      {:error, why} -> {:error, "the environment settings' ceiling: #{why}"}
     end
   end
+
+  defp setting(:ok, _field), do: :ok
+  defp setting({:error, why}, field), do: {:error, "the environment settings' #{field}: #{why}"}
 
   defp given_ceiling(map) do
     case Map.get(map, "ceiling", %{}) do
       ceiling when is_map(ceiling) -> {:ok, Quota.normalized(ceiling)}
-      _other -> {:error, "is not an object"}
+      _other -> {:error, "the environment settings' ceiling: is not an object"}
     end
   end
 
@@ -278,7 +282,8 @@ defmodule Ehos.Operator.Environment do
   # limits name nowhere gets the chart's ephemeral limits for it, for the same reason:
   # ephemeral-storage (#586) reaches the limits of environments made before it, which the quota
   # filled with it would refuse otherwise.
-  def resources(%{"quota" => quota} = spec, %__MODULE__{ephemeral: ephemeral}) do
+  def resources(%{"quota" => quota} = spec, %__MODULE__{ephemeral: ephemeral})
+      when not is_nil(quota) do
     quota
     |> Quota.own(spec["limits"], %{}, ephemeral.limits, ephemeral.ceiling)
     |> held(ephemeral.ceiling)

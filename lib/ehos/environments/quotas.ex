@@ -102,7 +102,9 @@ defmodule Ehos.Environments.Quotas do
          ceiling = Quota.filled(ceiling, quota),
          :ok <- held(Quota.check(ceiling, ceiling), "ceiling"),
          :ok <- held(Quota.check(quota, ceiling), "quota"),
-         :ok <- held(Quota.check_limits(limits, quota), "limits") do
+         # An environment's own quota is filled with the keys only the ceiling names (D-143), so
+         # the limits give a default for those too (#1013's review).
+         :ok <- held(Quota.check_limits(limits, ceiling), "limits") do
       {:ok, %{quota: quota, limits: limits, ceiling: ceiling}}
     else
       {:error, message} when is_binary(message) ->

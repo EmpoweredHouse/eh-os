@@ -131,8 +131,9 @@ defmodule EhosWeb.TemplateResources do
 
   @doc """
   The quota fields a form sent as the decision takes them: each value trimmed, an empty one the
-  installation's and so left out, and nil, the installation's whole, when none is left. Anything
-  that is not fields is kept as it is, for the decision to refuse.
+  installation's and so left out, and nil, the installation's whole, when none is left. Fields that
+  are not text, which only a crafted request sends, are kept for the decision to refuse; anything
+  that is not fields is kept as it is.
   """
   @spec quota_given(term()) :: term()
   def quota_given(quota) when is_map(quota) do

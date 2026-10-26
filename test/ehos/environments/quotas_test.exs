@@ -172,5 +172,10 @@ defmodule Ehos.Environments.QuotasTest do
              Quotas.settings(json.(%{"requests.memory" => "2Gi"}))
 
     assert {:error, "the environments' ceiling: is not an object"} = Quotas.settings(json.([]))
+
+    # #1013's second review: the limits give a default for each key only the ceiling names.
+    assert {:error,
+            "the environments' limits: give no default for requests.ephemeral-storage" <> _} =
+             Quotas.settings(json.(%{"requests.ephemeral-storage" => "2Gi"}))
   end
 end

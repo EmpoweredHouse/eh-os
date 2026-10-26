@@ -278,6 +278,21 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert message =~ "max.memory 2Gi is held to 1Gi"
     end
 
+    # #1013's second review: a failure after the quota is applied keeps saying it is clamped.
+    test "a clamp is still said when the pull credential fails after the quota is applied" do
+      KubeMock
+      |> expect(:create, 2, fn _conn, _manifest -> :ok end)
+      |> expect(:apply, 6, fn _conn, _manifest -> :ok end)
+      |> expect(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
+        {:error, :timeout}
+      end)
+
+      result = run(:add, ephemeral(%{"type" => "ephemeral", "quota" => %{"pods" => "30"}}))
+
+      assert %{"status" => "False", "reason" => "PullCredentialNotApplied"} = ready(result)
+      assert %{"status" => "True", "reason" => "AboveCeiling"} = clamped(result)
+    end
+
     test "within the ceiling are reported as applied" do
       expect_resources(self())
 

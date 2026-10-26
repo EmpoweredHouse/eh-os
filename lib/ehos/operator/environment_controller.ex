@@ -68,11 +68,14 @@ defmodule Ehos.Operator.EnvironmentController do
              Environment.resources(axn.resource["spec"] || %{}, settings),
            :ok <- make_namespace(axn.conn, name),
            :ok <- make_role_binding(axn.conn, name, settings),
-           :ok <- apply_contents(axn.conn, Environment.contents(name, settings, quota, limits)),
-           :ok <- pull_credential(axn.conn, name, settings) do
-        {:ok, axn, applied}
+           :ok <- apply_contents(axn.conn, Environment.contents(name, settings, quota, limits)) do
+        # The quota is in place from here, whatever the pull credential does (#1013's review).
+        case pull_credential(axn.conn, name, settings) do
+          :ok -> {:ok, axn, applied}
+          {:error, reason, message} -> {:error, axn, reason, message, applied}
+        end
       else
-        {:error, reason, message} -> {:error, axn, reason, message}
+        {:error, reason, message} -> {:error, axn, reason, message, nil}
       end
 
     case result do
@@ -87,12 +90,12 @@ defmodule Ehos.Operator.EnvironmentController do
         |> clamped(applied.held)
         |> announce(action)
 
-      {:error, axn, reason, message} ->
+      {:error, axn, reason, message, applied} ->
         Logger.warning("Environment #{name} is not realised: #{reason}: #{message}")
 
         axn
         |> ready("False", reason, message)
-        |> not_clamped()
+        |> then(&if(applied, do: clamped(&1, applied.held), else: not_clamped(&1)))
         |> announce(action, reason: reason, message: message)
     end
   end
@@ -427,7 +430,8 @@ defmodule Ehos.Operator.EnvironmentController do
 
   # D-143: a spec above the ceiling is applied at the ceiling's values, and its status says so, since
   # the namespace then holds less than EHOS recorded for it, until the quota is set again. Said only
-  # once the namespace holds it: a pass that applied nothing says nothing of what it holds.
+  # once the namespace holds it: a pass that stopped before the quota was applied says nothing of
+  # what it holds.
   defp clamped(axn, []),
     do:
       condition(

@@ -10,7 +10,13 @@ defmodule Ehos.Operator.EnvironmentTest do
 
   @settings_json Jason.encode!(%{
                    "quota" => %{"pods" => "20", "requests.cpu" => "2"},
-                   "limits" => [%{"type" => "Container", "default" => %{"memory" => "512Mi"}}],
+                   "limits" => [
+                     %{
+                       "type" => "Container",
+                       "defaultRequest" => %{"cpu" => "100m"},
+                       "default" => %{"memory" => "512Mi"}
+                     }
+                   ],
                    "ingressController" => %{
                      "namespace" => "kube-system",
                      "podLabels" => %{"app.kubernetes.io/name" => "traefik"},
@@ -143,7 +149,13 @@ defmodule Ehos.Operator.EnvironmentTest do
                %{"hard" => %{"pods" => "20", "requests.cpu" => "2"}}
 
       assert by_name[{"LimitRange", "ehos-environment"}]["spec"]["limits"] ==
-               [%{"type" => "Container", "default" => %{"memory" => "512Mi"}}]
+               [
+                 %{
+                   "type" => "Container",
+                   "defaultRequest" => %{"cpu" => "100m"},
+                   "default" => %{"memory" => "512Mi"}
+                 }
+               ]
     end
 
     # #586: a quota that starts bounding a resource refuses every pod made before the default for
@@ -259,8 +271,13 @@ defmodule Ehos.Operator.EnvironmentTest do
                read.(%{"requests.memory" => "16Gi"})
 
       assert {:error,
-              "the environment settings' ceiling: requests.memory is more than the ceiling's 2Gi"} =
+              "the environment settings' quota: requests.memory is more than the ceiling's 2Gi"} =
                read.(%{"requests.memory" => "2Gi"})
+
+      # #1013's second review: a key only the ceiling names reaches every production namespace, so
+      # the limits must give a default for it.
+      assert {:error, "the environment settings' limits: give no default for limits.cpu" <> _} =
+               read.(%{"limits.cpu" => "4"})
 
       assert {:error, "the environment settings' ceiling: is not an object"} = read.([])
 
@@ -272,6 +289,11 @@ defmodule Ehos.Operator.EnvironmentTest do
                  %{"type" => "production", "quota" => %{"pods" => "100000"}},
                  settings
                )
+
+      # #1013's second review: an ephemeral spec whose quota is null is the chart's ephemeral one,
+      # as the governance plane counts it, not the whole ceiling.
+      assert {:ok, %{"pods" => "6"}, _limits, _applied} =
+               Environment.resources(%{"type" => "ephemeral", "quota" => nil}, settings)
 
       # #1013's review: a key only the ceiling names bounds a production namespace too.
       {:ok, settings} = read.(%{"services.loadbalancers" => "0"})

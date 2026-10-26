@@ -408,7 +408,7 @@ defmodule Ehos.Cluster.Quota do
   def own(quota, limits, base_quota, base_limits, ceiling) do
     quota =
       case normalized(quota || %{}) do
-        own when is_map(own) -> own |> then(&Map.merge(base_quota, &1)) |> filled(ceiling)
+        own when is_map(own) -> base_quota |> Map.merge(own) |> filled(ceiling)
         other -> other
       end
 

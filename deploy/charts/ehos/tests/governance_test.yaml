@@ -208,6 +208,16 @@ tests:
       - failedTemplate:
           errorPattern: "environments.quota.requests.memory must be at most environments.ceiling's 2Gi"
 
+  # #1013's second review: an environment's own quota is filled with the keys only the ceiling
+  # names, so the limits must give a default for them.
+  - it: refuses a ceiling key the limits give no default for
+    set:
+      environments.ceiling:
+        limits.cpu: "4"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.limits give no default for limits.cpu"
+
   - it: refuses a ceiling that is not quantities
     set:
       environments.ceiling:
