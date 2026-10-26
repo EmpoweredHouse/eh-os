@@ -291,8 +291,8 @@ defmodule Ehos.Deployments do
 
   # D-143: whether the environment has room for the deployment: its container within the limits,
   # and the steady state, one pod of each application in force there with this one in place of
-  # the one it replaces, with room for one more pod, the largest of those, the one replaced and
-  # the grants Job, within every key the quota bounds (`Ehos.Cluster.Room`). Read from the specs of
+  # what it replaces, with room for one more pod, the largest of those, of its own deployments in
+  # force and of the grants Job, within every key the quota bounds (`Ehos.Cluster.Room`). Read from the specs of
   # the deployments in force, which carry what each asked for: a sentence for each reason, and whose
   # quota it is.
   defp room(environment, application, %EhosYaml{compute: compute}) do
@@ -304,7 +304,7 @@ defmodule Ehos.Deployments do
     end
 
     {others, replaced} = in_force_compute(environment, application)
-    steady = [Room.footprint(given) | Enum.map(others, pod)]
+    steady = [Room.footprint(given) | Enum.map(others, &Room.largest(Enum.map(&1, pod)))]
     extra = [Room.footprint(Room.given(Room.grants_job(), limits)) | Enum.map(replaced, pod)]
 
     reasons =
@@ -323,9 +323,10 @@ defmodule Ehos.Deployments do
   defp compute_map(nil), do: nil
   defp compute_map(%EhosYaml.Compute{} = compute), do: EhosYaml.Compute.to_map(compute)
 
-  # What the deployments in force in `environment` ask for, as their specs carry it: the latest of
-  # each other application's, and every one of `application`'s own, of which a deployment replaces
-  # whichever runs, so the largest is counted for the rollout. Only `compute` is read.
+  # What the deployments in force in `environment` ask for, as their specs carry it: each other
+  # application's, grouped by application, and `application`'s own, of which a deployment replaces
+  # whichever runs. Any of an application's may be the one running, so each counts at the largest.
+  # Only `compute` is read.
   defp in_force_compute(environment, application) do
     own = application && application.id
 
@@ -338,7 +339,7 @@ defmodule Ehos.Deployments do
       )
 
     others =
-      for {id, compute} <- Enum.uniq_by(rows, &elem(&1, 0)), id != own, do: compute
+      for {id, rows} <- Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1)), id != own, do: rows
 
     {others, for({id, compute} <- rows, id == own, do: compute)}
   end

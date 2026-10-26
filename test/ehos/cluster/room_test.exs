@@ -84,6 +84,18 @@ defmodule Ehos.Cluster.RoomTest do
              ) == []
     end
 
+    test "a bound or a value that is not a quantity refuses nothing" do
+      given = %{"requests" => %{"memory" => "lots"}, "limits" => %{"memory" => "lots"}}
+      assert Room.refusals(given, @limits) == []
+
+      limits = [%{"type" => "Container", "max" => %{"memory" => "lots"}}]
+
+      assert Room.refusals(
+               Room.given(Room.compute_resources(%{"memory" => "1Gi"}), limits),
+               limits
+             ) == []
+    end
+
     test "the grants Job's resources are its own, and ephemeral-storage the limits' default" do
       assert Room.given(Room.grants_job(), @limits) == %{
                "requests" => %{"cpu" => "50m", "memory" => "128Mi", "ephemeral-storage" => "64Mi"},
@@ -122,6 +134,18 @@ defmodule Ehos.Cluster.RoomTest do
     test "a compute that does not read as quantities takes the limits' defaults" do
       assert pod(%{"memory" => 12, "cpu" => "lots"}) == pod(nil)
       assert Room.compute_resources(["1Gi"]) == %{}
+    end
+  end
+
+  describe "an application's several deployments" do
+    test "count at the largest of each key" do
+      a = pod(%{"cpu" => "1", "memory" => "256Mi"})
+      b = pod(%{"cpu" => "250m", "memory" => "1Gi"})
+      largest = Room.largest([a, b])
+
+      assert largest["requests.cpu"] == 1000
+      assert largest["requests.memory"] == 1024 * 1024 * 1024
+      assert largest["pods"] == 1
     end
   end
 

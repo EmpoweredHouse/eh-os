@@ -213,7 +213,8 @@ defmodule EhosWeb.DeployLiveTest do
     assert notice =~ "sends only as far as that agreement allows"
   end
 
-  # D-143: the review says what the containers ask for, and that nothing holds it to the quota yet.
+  # D-143: the review says what the containers ask for, or that they take the defaults, and whether
+  # the environment has room for it.
   @tag evidence: "D-143"
   test "says the CPU and memory the containers ask for, or the defaults, and whether they fit",
        c do

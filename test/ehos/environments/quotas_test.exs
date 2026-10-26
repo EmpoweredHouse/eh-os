@@ -2,8 +2,11 @@ defmodule Ehos.Environments.QuotasTest do
   # D-143: the quota and limits the governance plane counts a deployment against: production's from
   # EHOS_ENVIRONMENT_QUOTA, as the operator holds them, and an ephemeral environment's own, filled
   # with the chart's ephemeral ceiling and limits.
-  use Ehos.DataCase, async: true
+  # Not async: one test lowers the ephemeral ceiling every test reads from the application's
+  # environment.
+  use Ehos.DataCase, async: false
 
+  alias Ehos.Cluster.Quota
   alias Ehos.Environments.{Environment, Quotas}
 
   @moduletag evidence: "D-143"
@@ -81,9 +84,29 @@ defmodule Ehos.Environments.QuotasTest do
     %{"environments" => environments} =
       YamlElixir.read_from_file!("deploy/charts/ehos/values.yaml")
 
-    assert Quotas.settings().quota == Ehos.Cluster.Quota.normalized(environments["quota"])
+    assert Quotas.settings().quota == Quota.normalized(environments["quota"])
 
     assert Quotas.settings().limits ==
-             Ehos.Cluster.Quota.normalized_limits(environments["limits"])
+             Quota.normalized_limits(environments["limits"])
+  end
+
+  # Until the operator clamps a quota above a lowered ceiling (the plan's step 3), it keeps the
+  # namespace's, and the governance plane counts what the namespace holds.
+  test "a quota above a lowered ceiling is counted as the namespace keeps it" do
+    before = Application.get_env(:ehos, Ehos.Environments.Ephemeral)
+
+    Application.put_env(:ehos, Ehos.Environments.Ephemeral,
+      settings: %{ceiling: %{"requests.memory" => "2Gi", "pods" => "20"}}
+    )
+
+    on_exit(fn -> Application.put_env(:ehos, Ehos.Environments.Ephemeral, before || []) end)
+
+    environment = %Environment{
+      type: :ephemeral,
+      name: "try",
+      quota: %{"requests.memory" => "3Gi"}
+    }
+
+    assert Quotas.of(environment).quota == %{"requests.memory" => "3Gi", "pods" => "20"}
   end
 end

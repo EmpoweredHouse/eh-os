@@ -285,15 +285,17 @@ defmodule Ehos.Cluster.Quota do
     end
   end
 
-  # A later item's default over an earlier's; of two bounds, the stricter.
-  defp bound("max"), do: fn _resource, a, b -> if lesser?(b, a), do: b, else: a end
-  defp bound("min"), do: fn _resource, a, b -> if lesser?(a, b), do: b, else: a end
+  # A later item's default over an earlier's; of two bounds, the stricter, and a readable one over
+  # one that is not a quantity.
+  defp bound("max"), do: fn _resource, a, b -> stricter(a, b, &Kernel.</2) end
+  defp bound("min"), do: fn _resource, a, b -> stricter(a, b, &Kernel.>/2) end
   defp bound(_default), do: fn _resource, _earlier, later -> later end
 
-  defp lesser?(a, b) do
+  defp stricter(a, b, stricter?) do
     case {amount(a), amount(b)} do
-      {{:ok, a}, {:ok, b}} -> a < b
-      _unreadable -> false
+      {{:ok, x}, {:ok, y}} -> if stricter?.(y, x), do: b, else: a
+      {nil, _b} -> b
+      {_a, nil} -> a
     end
   end
 

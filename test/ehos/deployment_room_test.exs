@@ -128,6 +128,28 @@ defmodule Ehos.DeploymentRoomTest do
     assert Deployments.deploy(c.admin, c.environment, @image, small) == {:error, :no_room}
   end
 
+  # #1006's second review: another application's several deployments in force count at the largest.
+  test "of another application's deployments in force, the largest is counted", c do
+    {:ok, first} =
+      Deployments.deploy(c.admin, c.environment, @image, manifest(%{"memory" => "256Mi"}))
+
+    {:ok, _second} =
+      Deployments.deploy(c.admin, c.environment, @image, manifest(%{"memory" => "256Mi"}))
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^first.id),
+      set: [spec: put_in(first.spec, ["compute"], %{"memory" => "600Mi"})]
+    )
+
+    # 600Mi of ledger's, 256Mi of billing's, and room for ledger's 600Mi again: 1456Mi.
+    assert Deployments.deploy(
+             c.admin,
+             c.environment,
+             @image,
+             manifest(%{"memory" => "256Mi"}, "billing")
+           ) ==
+             {:error, :no_room}
+  end
+
   # #1006's review: refused for room before OpenBao is asked for the secrets.
   test "one that cannot fit is refused for room before its secrets are resolved", c do
     # OpenBao answers, and the secret has no value: once it was refused as unresolved.

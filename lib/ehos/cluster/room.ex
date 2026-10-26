@@ -14,10 +14,15 @@ defmodule Ehos.Cluster.Room do
   `memory` and `ephemeral-storage` bound requests, as `requests.*` do.
 
   A deployment fits when the steady state, one pod of each application in force in the
-  environment, the new version in place of the one it replaces, and room for one more pod, the
-  largest of the steady state's, the one being replaced and the grants Job, key by key, are within
-  every key the quota bounds: a rollout runs the old and the new pod together (`maxSurge: 1`), and
-  the grants Job runs beside the pod in force before the rollout starts.
+  environment, the new version in place of what it replaces, and room for one more pod, the largest
+  of the steady state's, the deployments in force it may replace and the grants Job, key by key,
+  are within every key the quota bounds: a rollout runs the old and the new pod together
+  (`maxSurge: 1`), and the grants Job runs beside the pod in force before the rollout starts.
+  An application with several deployments in force counts at the largest, key by key
+  (`largest/1`), since any of them may be the one running.
+
+  `Ehos.Cluster.Quota` still reads a limit or a quota's value in thousandths, so a memory value
+  there above about 8 PiB is not a quantity to it.
   """
 
   alias Ehos.Cluster.{Quantity, Quota}
@@ -108,6 +113,11 @@ defmodule Ehos.Cluster.Room do
         into: %{"pods" => 1},
         do: {"#{scope}.#{resource}", amount}
   end
+
+  @doc "Of several pods' footprints, the largest of each key, which none of them takes more of."
+  @spec largest([footprint()]) :: footprint()
+  def largest(footprints),
+    do: Enum.reduce(footprints, %{}, &Map.merge(&2, &1, fn _key, a, b -> max(a, b) end))
 
   @doc """
   The keys `quota` bounds that the steady state, `steady`, with room for one more pod, the largest

@@ -312,11 +312,21 @@ defmodule Ehos.Cluster.QuotaTest do
       %{"type" => "Container", "max" => %{"memory" => "3Gi"}, "min" => %{"cpu" => "20m"}}
     ]
 
-    defaults = Ehos.Cluster.Quota.container_defaults(limits)
+    defaults = Quota.container_defaults(limits)
 
     assert defaults["max"] == %{"memory" => "2Gi"}
     assert defaults["min"] == %{"cpu" => "50m"}
     # The third item gives its max as its default, as the API server does.
     assert defaults["default"]["memory"] == "3Gi"
+  end
+
+  test "of two bounds one of which is not a quantity, the readable one holds" do
+    limits = [
+      %{"type" => "Container", "max" => %{"memory" => "lots"}},
+      %{"type" => "Container", "max" => %{"memory" => "2Gi"}}
+    ]
+
+    assert Quota.container_defaults(limits)["max"] == %{"memory" => "2Gi"}
+    assert Quota.container_defaults(Enum.reverse(limits))["max"] == %{"memory" => "2Gi"}
   end
 end
