@@ -537,6 +537,50 @@ defmodule EhosWeb.GrantAPITest do
       assert is_nil(Accounts.get_person_by_email("x@client.example"))
     end
 
+    # D-145: a workload's own refused calls are rows up to the bound, counted apart from a person's
+    # credential it presented, so its own cannot hide that one.
+    test "a workload's own refusals past the bound do not hide a presented credential's",
+         context do
+      limits = Elixir.Application.get_env(:ehos, :rate_limits, %{})
+
+      Elixir.Application.put_env(
+        :ehos,
+        :rate_limits,
+        Map.put(Map.new(limits), :refusals, %{limit: 2, window_ms: 60_000})
+      )
+
+      on_exit(fn -> Elixir.Application.put_env(:ehos, :rate_limits, limits) end)
+
+      workload = workload(context)
+      {:ok, workloads} = Credentials.issue_for_workload(workload, context.client.client_id)
+
+      for _call <- 1..3 do
+        assert %{"error" => "workload"} =
+                 workloads.token
+                 |> grant(%{"email" => "x@client.example", "role" => "office.client"})
+                 |> json_response(403)
+      end
+
+      refused = fn ->
+        Repo.all(
+          from e in Event,
+            where: e.action == "api.call" and e.outcome == :refused,
+            select: e.subject_id
+        )
+      end
+
+      assert [_, _] = refused.()
+
+      assert %{"error" => "presented"} =
+               context
+               |> exchanged(context.grace)
+               |> as()
+               |> get(~p"/api/v1/me/roles")
+               |> json_response(403)
+
+      assert context.grace.id in refused.()
+    end
+
     test "a presented credential cannot do what the person's own could", context do
       # Grace manages bindings there; her own credential binds, the one her application presented
       # does not.

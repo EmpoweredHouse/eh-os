@@ -39,7 +39,7 @@ defmodule Ehos.Audit do
   alias Ehos.Accounts.{Person, Principal, Scope}
   alias Ehos.Agents.Agent
   alias Ehos.Applications.Application
-  alias Ehos.Audit.Event
+  alias Ehos.Audit.{Event, Unrecorded}
   alias Ehos.Authority
   alias Ehos.Environments.Environment
   alias Ehos.Repo
@@ -265,7 +265,8 @@ defmodule Ehos.Audit do
   the same, unrecorded, so one looping on what it may not do cannot fill the record. The refusal is
   counted against the keys in turn, up to the first past its bound, so ask once for each refusal.
   The window opens at the first refusal a key counts; `:ehos, :rate_limits, :refusals` may set
-  another limit or window (D-145, amending D-39).
+  another limit or window (D-145, amending D-39). A refusal past the bound is counted, by the key
+  it was past, in EHOS's own logs (`Ehos.Audit.Unrecorded`, #1000).
   """
   @spec recordable?([String.t()]) :: boolean()
   def recordable?(keys) do
@@ -279,7 +280,14 @@ defmodule Ehos.Audit do
         |> Map.new()
       )
 
-    Enum.all?(keys, &match?({:allow, _count}, Ehos.RateLimit.hit(&1, window_ms, limit)))
+    case Enum.find(keys, &match?({:deny, _ms}, Ehos.RateLimit.hit(&1, window_ms, limit))) do
+      nil ->
+        true
+
+      past ->
+        :ok = Unrecorded.count(past)
+        false
+    end
   end
 
   # What the decision learned is added to what the caller knew; their details are merged.

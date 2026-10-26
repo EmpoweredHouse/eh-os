@@ -29,7 +29,8 @@ defmodule Ehos.Mail do
   Every call is recorded as `mail.send`, sent or refused, with the level, how many recipients,
   people by their ids and the domains of addresses, how many attachments, their types and size,
   and how many the relay took: never the subject, a body, a reply address, an address or a file's
-  name or content (D-46).
+  name or content (D-46). A workload's refused calls are rows up to 60 a minute, and past that are
+  refused unrecorded, counted only in EHOS's own logs (D-145, #1000).
   """
 
   import Ecto.Query, only: [from: 2]
@@ -95,7 +96,7 @@ defmodule Ehos.Mail do
           optional(:reason) => String.t()
         }
 
-  @typedoc "Why a call is refused; each is recorded, with its reasons where it has them."
+  @typedoc "Why a call is refused; recorded with its reasons where it has them, up to D-145's bound."
   @type refusal ::
           :forbidden
           | :mail_disabled
@@ -136,14 +137,18 @@ defmodule Ehos.Mail do
 
       {:ok, results}
     else
+      # D-145, #1000: a workload looping on a message it may not send is a row up to the bound,
+      # counted apart for each reason, so 60 malformed calls do not hide one beyond its agreement.
       {:error, reason, reasons} = refused ->
         _event =
-          Audit.refused(
-            scope,
-            "mail.send",
-            reason,
-            entry ++ [details: %{"reasons" => Enum.map(reasons, &Audit.given/1)}]
-          )
+          if Audit.recordable?(["mail_refused:#{reason}:workload:#{workload.id}"]) do
+            Audit.refused(
+              scope,
+              "mail.send",
+              reason,
+              entry ++ [details: %{"reasons" => Enum.map(reasons, &Audit.given/1)}]
+            )
+          end
 
         refused
     end
