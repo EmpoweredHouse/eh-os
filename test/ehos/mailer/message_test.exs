@@ -32,6 +32,8 @@ defmodule Ehos.Mailer.MessageTest do
     assert email.subject == @message.subject
     assert email.to == [{"", "jan@example.com"}]
     assert email.from == {"EHOS", "no-reply@example.com"}
+    assert email.html_body == EhosDesign.Mail.html(@message)
+    assert email.text_body == EhosDesign.Mail.text(@message)
     assert email.html_body =~ ~s(href="#{String.replace(@url, "&", "&amp;")}")
     assert email.text_body =~ "Sign in:\n#{@url}\n"
     assert email.text_body =~ ~r/\AEHOS · office\n/
