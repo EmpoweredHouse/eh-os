@@ -135,6 +135,8 @@ function once both are in.
   production's or the ephemeral one, it applies the ceiling's values and reports the quota clamped,
   rather than `QuotaRefused` (D-143 amends D-98). The `environments.ephemeral.ceiling` comment in
   `values.yaml` changes with it.
+  `Ehos.Environments.Quotas.of/1` counts the clamped quota with it, so the governance plane and
+  the operator keep reading one quota (#1006's review).
 - The console's environment page gets a quota form, as a template's. EHOS's API gets
   `PATCH /api/v1/environments/:name` with `quota` and `limits`, its row in `docs/ehosctl.md` and
   `docs/environments-api.md`, and an issue in ehos-tools for `ehosctl`.
