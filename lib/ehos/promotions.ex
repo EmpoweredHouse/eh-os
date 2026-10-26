@@ -1185,11 +1185,12 @@ defmodule Ehos.Promotions do
       end
 
     diff = Applications.diff(from, to)
+    changed? = requested? and (in_force && in_force.digest) != promotion.in_force_digest
 
     %{
       in_force: in_force && in_force.digest,
-      changed: requested? and (in_force && in_force.digest) != promotion.in_force_digest,
-      compare: compare(promotion, requested?),
+      changed: changed?,
+      compare: compare(promotion, requested?, changed?),
       authority: authority,
       diff: diff,
       # D-141: of the hosts it adds there, those that are the installation's mail relay, looked up
@@ -1242,34 +1243,41 @@ defmodule Ehos.Promotions do
   # D-146, #1012: GitHub's comparison of production's deployment with the candidate, from the
   # commits GitHub's token named for each, or what is missing to make it. Nil when nothing ran in
   # production to compare with.
-  defp compare(promotion, requested?) do
-    case in_force_deployment(promotion, requested?) do
+  defp compare(promotion, requested?, changed?) do
+    case in_force_deployment(promotion, requested?, changed?) do
       :none ->
         nil
 
+      :unknown ->
+        %{url: nil, missing: ["in_force_unknown"]}
+
       in_force ->
-        case Source.compare(in_force && in_force.source, promotion.candidate.source) do
+        case Source.compare(in_force.source, promotion.candidate.source) do
           {:ok, url} -> %{url: url, missing: []}
           {:error, missing} -> %{url: nil, missing: Enum.map(missing, &missing/1)}
         end
     end
   end
 
-  # The deployment kept when it was asked for; while none is kept, the one running now, but only
-  # while it waits: once approved, that is its own deployment, the candidate compared with itself.
-  # Nil for one that ran then and is no longer known.
-  defp in_force_deployment(%Promotion{in_force_deployment_id: id}, _requested?)
-       when is_binary(id),
-       do: Repo.get!(Deployment, id)
+  # The deployment kept when it was asked for. While none is kept, the one running now, but only
+  # while it waits and production has not moved since: once approved, that is its own deployment,
+  # the candidate compared with itself. `:unknown` when one ran then that is not known now.
+  defp in_force_deployment(
+         %Promotion{in_force_deployment: %Deployment{} = kept},
+         _requested?,
+         _changed?
+       ),
+       do: kept
 
-  defp in_force_deployment(%Promotion{in_force_digest: nil} = promotion, true = _requested?),
-    do: running(promotion.application, promotion.environment) || :none
+  defp in_force_deployment(%Promotion{in_force_digest: nil} = promotion, requested?, _changed?) do
+    running = requested? && running(promotion.application, promotion.environment)
+    running || :none
+  end
 
-  defp in_force_deployment(promotion, true = _requested?),
-    do: running(promotion.application, promotion.environment)
+  defp in_force_deployment(promotion, true = _requested?, false = _changed?),
+    do: running(promotion.application, promotion.environment) || :unknown
 
-  defp in_force_deployment(%Promotion{in_force_digest: nil}, false = _requested?), do: :none
-  defp in_force_deployment(_promotion, false = _requested?), do: nil
+  defp in_force_deployment(_promotion, _requested?, _changed?), do: :unknown
 
   defp missing(:from), do: "in_force"
   defp missing(:to), do: "candidate"
@@ -1711,7 +1719,13 @@ defmodule Ehos.Promotions do
            Repo.one(
              from p in Promotion,
                where: p.id == ^id,
-               preload: [:application, :environment, :manifest_version, candidate: :environment]
+               preload: [
+                 :application,
+                 :environment,
+                 :manifest_version,
+                 :in_force_deployment,
+                 candidate: :environment
+               ]
            ) do
       {:ok, promotion}
     else

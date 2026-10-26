@@ -9,5 +9,10 @@ defmodule Ehos.Repo.Migrations.AddInForceDeploymentToPromotions do
       add :in_force_deployment_id,
           references(:deployments, type: :binary_id, on_delete: :restrict)
     end
+
+    # Its foreign key restricts deleting a deployment, which looks for promotions naming it.
+    create index(:promotions, [:in_force_deployment_id],
+             where: "in_force_deployment_id IS NOT NULL"
+           )
   end
 end

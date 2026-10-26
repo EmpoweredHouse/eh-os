@@ -1133,8 +1133,36 @@ defmodule Ehos.PromotionsTest do
         set: [in_force_deployment_id: nil]
       )
 
-      assert {:ok, %{compare: %{url: nil, missing: ["in_force"]}}} =
+      assert {:ok, %{compare: %{url: nil, missing: ["in_force_unknown"]}}} =
                Promotions.review(c.owner, c.promotion.id)
+    end
+
+    test "of one asked for before the deployment was kept, once production moved, is unknown",
+         c do
+      Repo.update_all(from(p in Promotion, where: p.id == ^c.promotion.id),
+        set: [in_force_deployment_id: nil]
+      )
+
+      {:ok, _} = Applications.activate(c.admin, first_version(c), c.production)
+
+      assert {:ok, %{changed: true, compare: %{url: nil, missing: ["in_force_unknown"]}}} =
+               Promotions.review(c.owner, c.promotion.id)
+    end
+
+    test "asked for while nothing was active in production, compares with what runs while it waits",
+         c do
+      Repo.update_all(from(d in Deployment, where: d.id == ^c.running.id), set: [state: :failed])
+      other = candidate(c, ephemeral(c, "other-#{System.unique_integer([:positive])}"), @later)
+      sourced(other, run("acme/office", @candidate_commit))
+      {:ok, waiting} = request(c, nil, other)
+      assert Repo.reload!(waiting).in_force_deployment_id == nil
+
+      assert {:ok, %{compare: %{url: nil, missing: ["in_force_unknown"]}}} =
+               Promotions.review(c.owner, waiting.id)
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^c.running.id), set: [state: :active])
+      assert {:ok, %{compare: %{url: url}}} = Promotions.review(c.owner, waiting.id)
+      assert url =~ "/compare/#{@production_commit}...#{@candidate_commit}"
     end
   end
 

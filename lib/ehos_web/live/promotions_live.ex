@@ -1194,6 +1194,9 @@ defmodule EhosWeb.PromotionsLive do
   defp compare_missing(["same_repository"]),
     do: "Not compared: production and the candidate come from different repositories."
 
+  defp compare_missing(["in_force_unknown"]),
+    do: "Not compared: EHOS does not know which deployment production ran when it was asked for."
+
   defp compare_missing(missing) do
     parts =
       Enum.map(missing, fn
