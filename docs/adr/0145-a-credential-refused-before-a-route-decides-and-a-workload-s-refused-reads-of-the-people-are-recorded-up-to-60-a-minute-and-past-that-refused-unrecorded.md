@@ -9,10 +9,11 @@ consulted: []
 
 *Amended on 26 October 2026 ([#1000](https://github.com/EmpoweredHouse/eh-os/issues/1000), Emil):*
 a workload's refused `mail.send` is bounded too, counted apart from its other refusals and for each
-reason. A refusal
-past the bound is counted by the key it was past, emitted as telemetry and written to EHOS's own
-logs once a minute on each node (`Ehos.Audit.Unrecorded`), never to the record: the count option 3
-asked for, kept where it cannot grow the record. The tests the Confirmation lacked are written
+of its five reasons, so at most 60 rows a minute for each reason: a workload's malformed calls do
+not hide one beyond its agreement. A refusal past the bound is counted by the key it was past,
+emitted as telemetry and written to EHOS's own logs once a minute on each node
+(`Ehos.Audit.Unrecorded`), never to the record: the count option 3 asked for, kept where it cannot
+grow the record. The tests the Confirmation lacked are written
 (`test/ehos/audit/recordable_test.exs`, `test/ehos/audit/unrecorded_test.exs`,
 `test/ehos/mail_test.exs`, `test/ehos_web/grant_api_test.exs`).
 

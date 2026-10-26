@@ -156,7 +156,7 @@ defmodule Ehos.MailTest do
     key = "mail_refused:not_agreed:workload:#{c.scope.workload.id}"
     assert_received {:unrecorded, ^key}
 
-    # Counted for each reason: those 60 do not hide a refusal of another kind.
+    # Counted for each reason: those past the bound do not hide a refusal of another kind.
     agree(c, :internal)
     assert {:error, :invalid, _} = Mail.send_mail(c.scope, %{})
     assert [_, _, %{reason: "invalid"}] = events(:refused)

@@ -31,7 +31,7 @@ defmodule Ehos.Audit.UnrecordedTest do
     refute capture_log(fn -> Unrecorded.log(%{}) end) =~ "past the audit record's bound"
   end
 
-  test "a refusal past the bound is emitted with its key, and is no row" do
+  test "a refusal past the bound is not recordable, and is emitted with its key" do
     key = "api_refused:credential:#{Ecto.UUID.generate()}"
     test = self()
     handler = "unrecorded-#{key}"
