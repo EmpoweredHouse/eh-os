@@ -115,6 +115,32 @@ defmodule EhosWeb.EndpointTest do
       assert {"x-content-type-options", "nosniff"} in headers
     end
 
+    # Phoenix renders a parser's refusal on the conn from before the body was read, which Bandit
+    # 1.13.0 refused as stale and answered 500 (#510).
+    @tag evidence: "#510"
+    test "answers a body too large at an ordinary path 413 over a real connection" do
+      server =
+        start_supervised!({Bandit, plug: Endpoint, port: 0, ip: :loopback, startup_log: false})
+
+      {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+      {:ok, socket} = :gen_tcp.connect(~c"localhost", port, [:binary, active: false])
+      # One byte more than Plug.Parsers' default length, which the endpoint keeps.
+      body = String.duplicate("a", 8_000_001)
+
+      # The server may answer and close before the whole body is written.
+      _sent =
+        :gen_tcp.send(socket, [
+          "POST /people/log-in HTTP/1.1\r\nhost: localhost\r\n",
+          "content-type: application/x-www-form-urlencoded\r\n",
+          "content-length: #{byte_size(body)}\r\n\r\n",
+          body
+        ])
+
+      {:ok, response} = :gen_tcp.recv(socket, 0, 5_000)
+
+      assert ["HTTP/1.1 413 " <> _status | _rest] = String.split(response, "\r\n")
+    end
+
     test "serves the session cookie with the options session_options/0 gives" do
       conn = get(build_conn(), "/people/log-in")
 
