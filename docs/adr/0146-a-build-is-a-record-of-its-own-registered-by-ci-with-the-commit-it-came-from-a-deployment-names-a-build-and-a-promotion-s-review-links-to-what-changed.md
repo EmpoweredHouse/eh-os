@@ -120,10 +120,14 @@ its bundle's graph documents with it, unless another build or a deployment keeps
 ### A deployment names a build
 
 `POST /api/v1/deployments` takes `build`, a build's id, in place of the image,
-manifest and graph documents; `ehosctl deploy <app> --env E --build <id | commit | latest>` sends it,
-`latest` being the newest build registered from the trust's default ref (`refs/heads/main` in the
-template). The deployment is decided exactly as one made from the same files (`Ehos.Deployments`),
-keeps the build it was made from, and its name is the build's.
+manifest and graph documents; `ehosctl deploy <app> --env E --build <id | commit>` sends it, and
+`--build latest --ref <ref>` the newest build registered from that ref. EHOS assumes no branch: a
+trust accepts whatever refs its administrator names (D-110), a team's flow may build `main`,
+`develop`, `release/*` or tags, and EHOS, which asks GitHub nothing, does not know a repository's
+default branch. So builds are kept and listed by ref, and "latest" always names one; `main` is only
+the template's default, in its workflow and its instructions. The deployment is decided exactly as
+one made from the same files (`Ehos.Deployments`), keeps the build it was made from, and its name is
+the build's.
 
 Deploying an image and a manifest as files stays, for an application built outside CI and for every
 client made before this; such a deployment keeps D-129's name or none, and the console shows it as
@@ -173,8 +177,9 @@ apart from the token's, and a promotion's `compare` link and `changes`.
   request, registers the build after the index is pushed, which needs `id-token: write` and the trust
   to accept `refs/heads/main` as well as `refs/pull/*/merge`; `preview` deploys that build. A
   repository whose trust accepts only pull requests keeps today's behaviour on `main`, and `publish`
-  says how to add the ref. The checkout needs enough history for the 100 commits
-  (`fetch-depth: 101`).
+  says how to add the ref. A team with another flow changes the workflow's `push` branches and the
+  trust's refs alike; nothing else names `main`. The checkout needs enough history for the 100
+  commits (`fetch-depth: 101`).
 
 Whether these need ehos-tools' own records (`T-xx`), for the template's new step and for what
 `ehosctl` reads from a checkout, is ehos-tools' to decide.
