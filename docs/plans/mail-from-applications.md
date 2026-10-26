@@ -21,29 +21,32 @@ accepted that day in [#967](https://github.com/EmpoweredHouse/eh-os/pull/967).
 | 4 · The client, `ehosctl` and the template | ☑ | [#979](https://github.com/EmpoweredHouse/eh-os/issues/979); [EmpoweredHouse/eh-os-contract#437](https://github.com/EmpoweredHouse/eh-os-contract/pull/437), [#438](https://github.com/EmpoweredHouse/eh-os-contract/pull/438); [EmpoweredHouse/ehos-tools#458](https://github.com/EmpoweredHouse/ehos-tools/pull/458), [#461](https://github.com/EmpoweredHouse/ehos-tools/pull/461), [#463](https://github.com/EmpoweredHouse/ehos-tools/pull/463); [#981](https://github.com/EmpoweredHouse/eh-os/pull/981) |
 | 5 · On a server: the company's relay, both levels | ☑ | [#982](https://github.com/EmpoweredHouse/eh-os/issues/982); [#985](https://github.com/EmpoweredHouse/eh-os/pull/985), [#987](https://github.com/EmpoweredHouse/eh-os/pull/987) |
 
-**Current:** every step is done. On a trial installation sending through the company's relay,
-an application agreed `internal` mailed a person with an attachment and was refused an address.
-Agreed `external`, it mailed the address. After the withdrawal, its next message was refused, and
-each call was in the audit record ([#982](https://github.com/EmpoweredHouse/eh-os/issues/982)).
-`application-mail.md` is Built.
+**Current:** the plan is done (26 October 2026). An application asks in `ehos.yaml/v6` to send
+mail, someone who holds `ehos.mail.manage` agrees per environment, and the workload sends through
+`POST /api/v1/mail`, released in EHOS 0.20.0, eh-os-contract 0.10.0 (`eh_os_contract_auth` 0.7.0),
+`ehos_app` 0.21.0 and `ehosctl` 0.27.0. Step 5 showed both levels on a trial installation with the
+company's relay ([#982](https://github.com/EmpoweredHouse/eh-os/issues/982)).
 
-[#984](https://github.com/EmpoweredHouse/eh-os/issues/984) is done: under
-[D-141](../adr/0141-ehos-asks-an-installation-to-authenticate-to-its-mail-relay-and-a-deployment-s-review-says-when-a-host-it-reaches-is-that-relay-rather-than-refusing-it.md),
-the reviews of a deployment and a promotion mark a host that is the mail relay, and `ehosctl` warns
-of a relay with no user. [#980](https://github.com/EmpoweredHouse/eh-os/issues/980) is done too: a
-large message under a credential EHOS no longer accepts gets 401, so the client renews it.
-[#974](https://github.com/EmpoweredHouse/eh-os/issues/974) is done in
-[#999](https://github.com/EmpoweredHouse/eh-os/pull/999): a workload's refused people reads, and a
-credential EHOS's API refuses before any route decides, are recorded up to 60 a minute, under
-[D-145](../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md),
-accepted on 26 October 2026.
-[#1000](https://github.com/EmpoweredHouse/eh-os/issues/1000) is done in
-[#1010](https://github.com/EmpoweredHouse/eh-os/pull/1010): a workload's refused mail is bounded for
-each reason, and each node counts the refusals past any bound in EHOS's own logs. In ehos-tools,
-EmpoweredHouse/ehos-tools#466 (a project's image cannot fetch Tailwind) and
-EmpoweredHouse/ehos-tools#460 (sign-in turned on by mail or people alone) are closed too.
+Every follow-up under the [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/19) is
+closed, and the milestone with them:
 
-**Next:** nothing is left under the milestone; the plan closes with it.
+- [#984](https://github.com/EmpoweredHouse/eh-os/issues/984), under
+  [D-141](../adr/0141-ehos-asks-an-installation-to-authenticate-to-its-mail-relay-and-a-deployment-s-review-says-when-a-host-it-reaches-is-that-relay-rather-than-refusing-it.md):
+  the reviews of a deployment and a promotion mark a host that is the mail relay, and `ehosctl`
+  warns of a relay with no user;
+- [#980](https://github.com/EmpoweredHouse/eh-os/issues/980): a large message under a credential
+  EHOS no longer accepts gets 401, so the client renews it;
+- [#974](https://github.com/EmpoweredHouse/eh-os/issues/974) and
+  [#1000](https://github.com/EmpoweredHouse/eh-os/issues/1000), under
+  [D-145](../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md):
+  a workload's refusals are recorded within bounds, and those past them counted;
+- in ehos-tools, EmpoweredHouse/ehos-tools#466 (a project's image fetches Tailwind with curl) and
+  EmpoweredHouse/ehos-tools#460 (sign-in only where `ehos.yaml` declares it).
+
+They are on `main` for the next release of EHOS, and of `ehos_app` and `ehosctl`. What it left,
+outside the plan: [#998](https://github.com/EmpoweredHouse/eh-os/issues/998),
+EmpoweredHouse/ehos-tools#477, EmpoweredHouse/ehos-tools#480 and
+EmpoweredHouse/eh-os-contract#454.
 
 ## Context
 
