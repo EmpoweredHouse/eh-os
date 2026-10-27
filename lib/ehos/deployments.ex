@@ -298,28 +298,25 @@ defmodule Ehos.Deployments do
   # the deployments in force, which carry what each asked for: a sentence for each reason, and whose
   # quota it is.
   defp room(environment, application, %EhosYaml{compute: compute}) do
+    held = Quotas.of(environment)
+
     room_in(
-      Quotas.of(environment),
+      held,
       environment,
       application && application.id,
       compute_map(compute),
-      in_force_compute(environment)
+      in_force_pods(in_force_compute(environment), held.limits)
     )
   end
 
-  # Of `rows`, the deployments in force there as `in_force_compute/1` reads them, a deployment of
+  # Of `pods`, the deployments in force there as `in_force_pods/2` counts them, a deployment of
   # application `own` asking for `compute` against `held`, the environment's quota and limits.
-  defp room_in(held, environment, own, compute, rows) do
+  defp room_in(held, environment, own, compute, pods) do
     %{quota: quota, limits: limits, whose: whose} = held
     given = compute |> Room.compute_resources() |> Room.given(limits)
 
-    pod = fn asked ->
-      asked |> Room.compute_resources() |> Room.given(limits) |> Room.footprint()
-    end
-
-    {others, replaced} = split(rows, own)
-    steady = [Room.footprint(given) | Enum.map(others, &Room.largest(Enum.map(&1, pod)))]
-    extra = [Room.footprint(Room.given(Room.grants_job(), limits)) | Enum.map(replaced, pod)]
+    steady = [Room.footprint(given) | for({id, pod} <- pods.largest, id != own, do: pod)]
+    extra = [pods.grants_job | Map.get(pods.each, own, [])]
 
     reasons =
       for(
@@ -332,6 +329,27 @@ defmodule Ehos.Deployments do
         end
 
     {reasons, whose}
+  end
+
+  # What each deployment in force, and the grants Job, takes under `limits`, counted once (#1021):
+  # each application's pods, of which a deployment of it replaces whichever runs, and the largest of
+  # them, key by key, since any may be the one running, which is what the application counts at
+  # beside another's.
+  defp in_force_pods(rows, limits) do
+    each =
+      Enum.group_by(
+        rows,
+        &elem(&1, 0),
+        fn {_id, asked} ->
+          asked |> Room.compute_resources() |> Room.given(limits) |> Room.footprint()
+        end
+      )
+
+    %{
+      each: each,
+      largest: Map.new(each, fn {id, pods} -> {id, Room.largest(pods)} end),
+      grants_job: Room.footprint(Room.given(Room.grants_job(), limits))
+    }
   end
 
   defp compute_map(nil), do: nil
@@ -348,31 +366,21 @@ defmodule Ehos.Deployments do
     )
   end
 
-  # Each other application's, grouped by application, and application `own`'s, of which a
-  # deployment replaces whichever runs. Any of an application's may be the one running, so each
-  # counts at the largest.
-  defp split(rows, own) do
-    others =
-      for {id, rows} <- Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1)), id != own, do: rows
-
-    {others, for({id, compute} <- rows, id == own, do: compute)}
-  end
-
   @doc """
   The names of the applications deployed in `environment` whose next rollout would not fit its
   quota as it is now (D-143, "Narrowing"): a deployment of what their latest deployment in force
   asks for, counted as a deployment's room is. What a quota lowered below what is deployed names.
-  Reads the deployments in force and the quota once.
+  Reads the deployments in force and the quota, and counts each one's pod, once.
   """
   @spec no_longer_fit(Environment.t()) :: [String.t()]
   def no_longer_fit(%Environment{} = environment) do
     rows = in_force_compute(environment)
     held = Quotas.of(environment)
-    latest = Enum.uniq_by(rows, &elem(&1, 0))
+    pods = in_force_pods(rows, held.limits)
 
     unfit =
-      for {id, compute} <- latest,
-          not match?({[], _whose}, room_in(held, environment, id, compute, rows)),
+      for {id, compute} <- Enum.uniq_by(rows, &elem(&1, 0)),
+          not match?({[], _whose}, room_in(held, environment, id, compute, pods)),
           do: id
 
     if unfit == [],

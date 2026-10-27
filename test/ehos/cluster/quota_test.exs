@@ -498,4 +498,27 @@ defmodule Ehos.Cluster.QuotaTest do
       assert {"six", []} = Quota.own("six", [], %{}, [], %{})
     end
   end
+
+  # #1021: a value a fraction of a thousandth above a bound is above it, as Kubernetes holds it.
+  describe "a value a fraction above a bound" do
+    test "is refused by check/2 and clamped by clamped/2" do
+      assert {:error, "requests.cpu is more than the ceiling's 2"} =
+               Quota.check(%{"requests.cpu" => "2.0004"}, %{"requests.cpu" => "2"})
+
+      assert {%{"requests.cpu" => "2"}, ["requests.cpu 2.0004 is held to the ceiling's 2"]} =
+               Quota.clamped(%{"requests.cpu" => "2.0004"}, %{"requests.cpu" => "2"})
+
+      # The same amount written two ways is equal, and within its bound.
+      assert :ok = Quota.check(%{"requests.memory" => "1024Mi"}, %{"requests.memory" => "1Gi"})
+      assert {%{"pods" => "20"}, []} = Quota.clamped(%{"pods" => "20"}, %{"pods" => "2e1"})
+    end
+
+    test "in limits, is held to the quota" do
+      assert {:error, "a container's max.memory is more than the quota's limits.memory, 1Gi"} =
+               Quota.check_limits(
+                 [%{"type" => "Container", "max" => %{"memory" => "1073741824.0004"}}],
+                 %{"limits.memory" => "1Gi"}
+               )
+    end
+  end
 end

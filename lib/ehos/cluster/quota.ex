@@ -175,15 +175,17 @@ defmodule Ehos.Cluster.Quota do
          {:ok, amount} <- amount(value) || {:error, "#{key} is not a quantity"},
          {:ok, most} <-
            amount(ceiling[key]) || {:error, "#{key} is not a quantity in the ceiling"} do
-      if amount > most, do: {:error, "#{key} is more than the ceiling's #{ceiling[key]}"}
+      if Decimal.gt?(amount, most),
+        do: {:error, "#{key} is more than the ceiling's #{ceiling[key]}"}
     end
   end
 
-  # In thousandths of the quantity's unit, so cores, bytes and counts all compare.
+  # Exactly, in the quantity's unit, so cores, bytes and counts all compare, and a value a fraction
+  # above a bound is above it, as Kubernetes holds it (#1021).
   defp amount(value) when is_binary(value) do
-    case Quantity.millicores(value) do
-      {:ok, amount} when amount >= 0 -> {:ok, amount}
-      _not_one -> nil
+    case Quantity.exact(value) do
+      {:ok, amount} -> if Decimal.negative?(amount), do: nil, else: {:ok, amount}
+      :error -> nil
     end
   end
 
@@ -301,8 +303,8 @@ defmodule Ehos.Cluster.Quota do
 
   # A later item's default over an earlier's; of two bounds, the stricter, and a readable one over
   # one that is not a quantity.
-  defp bound("max"), do: fn _resource, a, b -> stricter(a, b, &Kernel.</2) end
-  defp bound("min"), do: fn _resource, a, b -> stricter(a, b, &Kernel.>/2) end
+  defp bound("max"), do: fn _resource, a, b -> stricter(a, b, &Decimal.lt?/2) end
+  defp bound("min"), do: fn _resource, a, b -> stricter(a, b, &Decimal.gt?/2) end
   defp bound(_default), do: fn _resource, _earlier, later -> later end
 
   defp stricter(a, b, stricter?) do
@@ -338,7 +340,7 @@ defmodule Ehos.Cluster.Quota do
          %{^key => bound} <- quota,
          {:ok, asked} <- amount(asked),
          {:ok, most} <- amount(bound),
-         true <- asked > most do
+         true <- Decimal.gt?(asked, most) do
       {:error, "a container's #{kind}.#{resource} is more than the quota's #{key}, #{bound}"}
     else
       _within -> nil
@@ -361,7 +363,8 @@ defmodule Ehos.Cluster.Quota do
     given
     |> Enum.chunk_every(2, 1, :discard)
     |> Enum.find_value(fn [{lower, a}, {higher, b}] ->
-      if a > b, do: {:error, "a container's #{lower}.#{resource} is more than its #{higher}"}
+      if Decimal.gt?(a, b),
+        do: {:error, "a container's #{lower}.#{resource} is more than its #{higher}"}
     end)
   end
 
@@ -439,16 +442,22 @@ defmodule Ehos.Cluster.Quota do
   `requests.cpu` still finds a default. Limits of another shape are left as they are.
   """
   @spec without_cpu_limit(term()) :: {term(), [String.t()]}
-  def without_cpu_limit(limits) when is_list(limits) and length(limits) <= @max_keys do
+  def without_cpu_limit(limits), do: each_item(limits, &without_cpu_limit_item/2)
+
+  # Each item of limits of the shape `check_limits/2` takes, bounded before anything is read, given
+  # to `fun` with the sentences so far; limits of another shape are left as they are, with none.
+  # One walk for every change the operator makes to limits, so none is made to limits another
+  # leaves alone (#1021).
+  defp each_item(limits, fun) when is_list(limits) and length(limits) <= @max_keys do
     if Enum.all?(limits, &(is_map(&1) and &1["type"] == "Container" and small?(&1))),
       do:
         limits
-        |> Enum.map_reduce([], &without_cpu_limit_item/2)
-        |> then(fn {items, dropped} -> {items, Enum.reverse(dropped)} end),
+        |> Enum.map_reduce([], fun)
+        |> then(fn {items, said} -> {items, Enum.reverse(said)} end),
       else: {limits, []}
   end
 
-  def without_cpu_limit(limits), do: {limits, []}
+  defp each_item(limits, _fun), do: {limits, []}
 
   defp without_cpu_limit_item(item, dropped) do
     request = get_in(effective(item), ["defaultRequest", "cpu"])
@@ -491,7 +500,7 @@ defmodule Ehos.Cluster.Quota do
     |> Enum.map_reduce([], fn {key, value}, held ->
       with {:ok, most} <- amount(ceiling[key]),
            {:ok, asked} <- amount(value),
-           true <- asked > most do
+           true <- Decimal.gt?(asked, most) do
         {{key, ceiling[key]}, ["#{key} #{value} is held to the ceiling's #{ceiling[key]}" | held]}
       else
         _within -> {{key, value}, held}
@@ -509,16 +518,7 @@ defmodule Ehos.Cluster.Quota do
   another shape are left as they are, for `check_limits/2` to refuse.
   """
   @spec clamped_limits(term(), quota()) :: {term(), [String.t()]}
-  def clamped_limits(limits, quota) when is_list(limits) and length(limits) <= @max_keys do
-    if Enum.all?(limits, &(is_map(&1) and &1["type"] == "Container" and small?(&1))),
-      do:
-        limits
-        |> Enum.map_reduce([], &clamped_item(&1, quota, &2))
-        |> then(fn {items, held} -> {items, Enum.reverse(held)} end),
-      else: {limits, []}
-  end
-
-  def clamped_limits(limits, _quota), do: {limits, []}
+  def clamped_limits(limits, quota), do: each_item(limits, &clamped_item(&1, quota, &2))
 
   defp clamped_item(item, quota, held) do
     Enum.reduce(@resources, {item, held}, &clamped_resource(&2, quota, &1))
@@ -536,15 +536,22 @@ defmodule Ehos.Cluster.Quota do
         with value when is_binary(value) <- get_in(effective, [kind, resource]),
              {:ok, amount} <- amount(value) do
           bounds = [above | Enum.map(bounds_of(kind, resource), &bound_in(quota, &1))]
-          lowest = Enum.min_by([{amount, value} | Enum.reject(bounds, &is_nil/1)], &elem(&1, 0))
-          {[{kind, value, lowest}], lowest}
+
+          lowest =
+            Enum.min_by(
+              [{amount, value} | Enum.reject(bounds, &is_nil/1)],
+              &elem(&1, 0),
+              Decimal
+            )
+
+          {[{kind, value, amount, lowest}], lowest}
         else
           _not_given -> {[], above}
         end
       end)
 
-    Enum.reduce(values, {item, held}, fn {kind, value, {lowest, text}}, {item, held} ->
-      if amount(value) == {:ok, lowest},
+    Enum.reduce(values, {item, held}, fn {kind, value, amount, {lowest, text}}, {item, held} ->
+      if Decimal.equal?(amount, lowest),
         do: {item, held},
         else:
           {given(item, kind, resource, text),

@@ -47,44 +47,66 @@ defmodule Ehos.Cluster.Quantity do
   @pattern ~r/\A([+-]?(?:[0-9]{1,19}(?:\.[0-9]{0,9})?|\.[0-9]{1,9}))(?:([eE][+-]?[0-9]{1,2})|(Ki|Mi|Gi|Ti|Pi|Ei|[numkMGTPE])?)\z/
 
   @doc """
-  The quantity in CPU millicores, rounded half up: `"2"` is 2000, `"299373016n"` is 299.
+  The quantity in CPU millicores, rounded half up, or as `rounding` says (`:floor`, `:ceiling`):
+  `"2"` is 2000, `"299373016n"` is 299.
 
       iex> Ehos.Cluster.Quantity.millicores("250m")
       {:ok, 250}
   """
-  @spec millicores(term()) :: {:ok, integer()} | :error
-  def millicores(text), do: scaled(text, 3)
+  @spec millicores(term(), Decimal.rounding()) :: {:ok, integer()} | :error
+  def millicores(text, rounding \\ :half_up), do: scaled(text, 3, rounding)
 
   @doc """
-  The quantity in bytes, rounded half up: `"4Gi"` is 4294967296, `"1k"` is 1000.
+  The quantity in bytes, rounded half up, or as `rounding` says: `"4Gi"` is 4294967296, `"1k"` is
+  1000.
 
       iex> Ehos.Cluster.Quantity.bytes("512Mi")
       {:ok, 536870912}
   """
-  @spec bytes(term()) :: {:ok, integer()} | :error
-  def bytes(text), do: scaled(text, 0)
+  @spec bytes(term(), Decimal.rounding()) :: {:ok, integer()} | :error
+  def bytes(text, rounding \\ :half_up), do: scaled(text, 0, rounding)
 
-  @doc "The quantity as an integer: a pod count, `\"20\"`."
-  @spec count(term()) :: {:ok, integer()} | :error
-  def count(text), do: scaled(text, 0)
+  @doc """
+  The quantity exactly, in its base unit, cores, bytes or a count, as a `Decimal`: what Kubernetes
+  stores, for comparing one bound with another where rounding to a whole unit would let a value a
+  fraction above a bound through (#1021). Taken only where `millicores/1` takes it.
 
-  defp scaled(text, power) when is_binary(text) and byte_size(text) <= @max_length do
+      iex> Ehos.Cluster.Quantity.exact("2.0004")
+      {:ok, Decimal.new("2.0004")}
+  """
+  @spec exact(term()) :: {:ok, Decimal.t()} | :error
+  def exact(text) do
+    with {:ok, number} <- parsed(text),
+         {:ok, _millicores} <- number |> scale(3, :half_up) |> bounded() do
+      {:ok, Decimal.normalize(number)}
+    end
+  end
+
+  @doc "The quantity as an integer: a pod count, `\"20\"`, rounded as `rounding` says."
+  @spec count(term(), Decimal.rounding()) :: {:ok, integer()} | :error
+  def count(text, rounding \\ :half_up), do: scaled(text, 0, rounding)
+
+  defp scaled(text, power, rounding) do
+    with {:ok, number} <- parsed(text), do: number |> scale(power, rounding) |> bounded()
+  end
+
+  # The number the text says, in its base unit, before any rounding.
+  defp parsed(text) when is_binary(text) and byte_size(text) <= @max_length do
     case Regex.run(@pattern, text) do
-      [_all, number | suffix] -> bounded(number |> Decimal.new() |> scale(suffix, power))
+      [_all, number | suffix] -> {:ok, number |> Decimal.new() |> multiply(suffix)}
       nil -> :error
     end
   end
 
-  defp scaled(_text, _power), do: :error
+  defp parsed(_text), do: :error
 
   defp bounded(amount) when abs(amount) <= @max_integer, do: {:ok, amount}
   defp bounded(_amount), do: :error
 
-  defp scale(number, suffix, power) do
+  defp scale(number, power, rounding) do
     number
-    |> multiply(suffix)
     |> Decimal.mult(Decimal.new(1, 1, power))
-    |> Decimal.round(0, :half_up)
+    |> Decimal.round(0, rounding)
     |> Decimal.to_integer()
   end
 

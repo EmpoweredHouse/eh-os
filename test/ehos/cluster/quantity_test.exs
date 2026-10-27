@@ -71,4 +71,28 @@ defmodule Ehos.Cluster.QuantityTest do
     assert Quantity.bytes("7Ei") == {:ok, 7 * Integer.pow(2, 60)}
     assert Quantity.millicores("0.000000001") == {:ok, 0}
   end
+
+  # #1021: exactly, for holding one bound to another.
+  test "reads a quantity exactly, and only what millicores/1 takes" do
+    assert Quantity.exact("2.0004") == {:ok, Decimal.new("2.0004")}
+    assert {:ok, exact} = Quantity.exact("1Gi")
+    assert Decimal.equal?(exact, 1_073_741_824)
+    assert {:ok, exact} = Quantity.exact("250m")
+    assert Decimal.equal?(exact, Decimal.new("0.25"))
+    assert Quantity.exact("lots") == :error
+    assert Quantity.exact(nil) == :error
+    assert Quantity.exact("9Ei") == :error
+  end
+
+  # #1021: a rounding of one's own, for what a pod takes and what a quota holds.
+  test "rounds as asked, by suffix and exponent alike" do
+    assert Quantity.millicores("1500u", :floor) == {:ok, 1}
+    assert Quantity.millicores("1500u", :ceiling) == {:ok, 2}
+    assert Quantity.millicores("1e-4", :ceiling) == {:ok, 1}
+    assert Quantity.millicores("1e-4", :floor) == {:ok, 0}
+    assert Quantity.bytes("1.5", :floor) == {:ok, 1}
+    assert Quantity.bytes("0.5Ki", :ceiling) == {:ok, 512}
+    assert Quantity.count("2.1", :ceiling) == {:ok, 3}
+    assert Quantity.millicores("250m") == Quantity.millicores("250m", :half_up)
+  end
 end
