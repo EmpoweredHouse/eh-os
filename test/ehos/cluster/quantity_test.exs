@@ -83,4 +83,16 @@ defmodule Ehos.Cluster.QuantityTest do
     assert Quantity.exact(nil) == :error
     assert Quantity.exact("9Ei") == :error
   end
+
+  # #1021: a rounding of one's own, for what a pod takes and what a quota holds.
+  test "rounds as asked, by suffix and exponent alike" do
+    assert Quantity.millicores("1500u", :floor) == {:ok, 1}
+    assert Quantity.millicores("1500u", :ceiling) == {:ok, 2}
+    assert Quantity.millicores("1e-4", :ceiling) == {:ok, 1}
+    assert Quantity.millicores("1e-4", :floor) == {:ok, 0}
+    assert Quantity.bytes("1.5", :floor) == {:ok, 1}
+    assert Quantity.bytes("0.5Ki", :ceiling) == {:ok, 512}
+    assert Quantity.count("2.1", :ceiling) == {:ok, 3}
+    assert Quantity.millicores("250m") == Quantity.millicores("250m", :half_up)
+  end
 end
