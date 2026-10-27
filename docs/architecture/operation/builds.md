@@ -30,7 +30,15 @@ and a manifest someone paired
   registered, and a different bundle from it is refused. At most 60 registrations a minute are
   taken per application on each node ([builds-api.md](../../builds-api.md)).
 - **Read by whoever reads the application's promotions**, newest first, by ref.
-- **Removed once unused.** A build no deployment names goes 30 days after it was registered, or as
+- **Deployed by name.** A deployment names a build by its id, a commit or `latest` of a ref, which
+  EHOS resolves among the builds GitHub's token named, never one a person stated. It is decided
+  as one from the build's files is, keeps the build and its name, and a promotion carries both to
+  production ([a deployment and its lifecycle](deployment-lifecycle.md)). The runtime role may lock
+  no build's row, so a deployment and an expiry take the same lock of the build's own: the
+  deployment waits for it, before it keeps the application's documents, and an expiry leaves a
+  build another holds.
+- **Kept while named, removed once unused.** A build a deployment names is kept for good. One no
+  deployment names goes 30 days after it was registered, or as
   its ref's 51st unused one, so one ref's pushes never remove another's; its graph documents go with
   it unless a deployment or another build keeps them. The governance plane decides it on each node,
   as an ephemeral environment's expiry is ([ephemeral environments](ephemeral-environments.md)):
@@ -41,11 +49,8 @@ and a manifest someone paired
 
 This is being built in [builds as records](../../plans/builds-as-records.md):
 
-- **No deployment names a build yet.** Deploying one by its id, a commit or `latest` of a ref is
-  step 4; until then, a candidate is deployed from files as before
-  ([a deployment and its lifecycle](deployment-lifecycle.md)).
-- **Every build counts as unused** until a deployment can name one (step 4), so a build is removed
-  by its age and its ref's count alone.
+- **Deploying from files stays**, for an application built outside CI and for every client
+  made before builds; such a deployment keeps D-129's name or none.
 - **The console shows no build yet** (step 5), and `ehosctl` registers none
   ([EmpoweredHouse/ehos-tools#498](https://github.com/EmpoweredHouse/ehos-tools/issues/498)).
 - **The binding between the image and the commit is the run's word**, as D-146 says: a workflow on

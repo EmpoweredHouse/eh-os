@@ -128,7 +128,9 @@ who registered it, and null for an agent.
 
 ## How long a build is kept
 
-A build no deployment names is removed 30 days after it was registered, or as the 51st unused build
+A build a deployment names is kept for good, as that deployment is, and is deployed by its id, a
+commit or `latest` of a ref ([manifest.md](manifest.md#deploying-a-build)). A build no deployment
+names is removed 30 days after it was registered, or as the 51st unused build
 of its ref in its repository, the oldest of that ref first, so pushes to one ref, a pull request's,
 never remove another ref's; a person's builds, which no token named a ref of, are counted as
 theirs. Its graph documents go with it unless a deployment or another build keeps them. The
