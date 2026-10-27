@@ -61,8 +61,10 @@ Application.put_env(
 # docs/TESTING.md carry `@tag evidence: "FM-16"` so the evidence record can list them.
 ExUnit.configure(exclude: [:cluster, :known_defect])
 
-# Stage 7's closing test downloads ehosctl's release with the token in EHOSCTL_RELEASE_TOKEN: it is
-# taken out of the environment here, before any test starts a process that would inherit it.
+# Stage 7's and Stage 16's closing tests download ehosctl's release with the token in
+# EHOSCTL_RELEASE_TOKEN when it is not in _build/ehosctl yet (CI fetches it before, and gives the
+# tests no token, #867): it is taken out of the environment here, before any test starts a
+# process that would inherit it.
 :ok = Ehos.Ehosctl.take_release_token()
 # #960: a message a test waits for (assert_receive, assert_patch, assert_redirect) waits a second,
 # not ExUnit's 100 ms: on a machine running several suites at once, a LiveView's answer to a

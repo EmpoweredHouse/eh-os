@@ -102,6 +102,31 @@ defmodule Ehos.Dev.EhosctlTest do
     refute_received {:asked, _path, _token}
   end
 
+  # #867's review: the binary is kept in _build, which CI restores from a cache; a link there is
+  # not run, even to the pinned build, since what it points to can change after the check.
+  test "keeps no link at the binary's path, even to the pinned build", %{tmp_dir: dir} do
+    elsewhere = Path.join(dir, "elsewhere")
+    File.write!(elsewhere, @binary)
+    File.ln_s!(elsewhere, Path.join(dir, "ehosctl"))
+    pinned = sha256(@binary) <> "  ehosctl_linux_x64\n"
+
+    assert Ehosctl.binary(dir, "", asset: "ehosctl_linux_x64", pinned: pinned) ==
+             {:error, :no_token}
+  end
+
+  test "reads no file at the binary's path larger than a binary", %{tmp_dir: dir} do
+    path = Path.join(dir, "ehosctl")
+    # Sparse: its size is past the bound, and nothing is written.
+    {:ok, file} = :file.open(path, [:write, :raw])
+    {:ok, _position} = :file.position(file, 100 * 1024 * 1024 + 1)
+    :ok = :file.truncate(file)
+    :ok = :file.close(file)
+    pinned = sha256(File.read!(path)) <> "  ehosctl_linux_x64\n"
+
+    assert Ehosctl.binary(dir, "", asset: "ehosctl_linux_x64", pinned: pinned) ==
+             {:error, :no_token}
+  end
+
   test "replaces a binary that is not the pinned one with the download, writing through no link",
        %{tmp_dir: dir} do
     github()

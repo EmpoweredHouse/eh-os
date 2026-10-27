@@ -38,6 +38,21 @@ defmodule Ehos.Dev.Ehosctl do
   def version, do: @version
 
   @doc """
+  Where this checkout keeps the pinned release's binary, `_build/ehosctl/<version>`: the server
+  check, the cluster tests and `mix ehos.ehosctl.fetch` share it, so a binary downloaded once is
+  run again, checked by its SHA-256, with nothing asked of GitHub (#867).
+  """
+  @spec dir() :: Path.t()
+  def dir, do: Path.expand("_build/ehosctl/#{@version}")
+
+  @doc "What to say when `binary/3` needs a token to download the release and was given none."
+  @spec no_token_message() :: String.t()
+  def no_token_message do
+    "Set EHOSCTL_RELEASE_TOKEN to a GitHub token that reads EmpoweredHouse/ehos-tools' " <>
+      "releases, where ehosctl #{@version} is downloaded from"
+  end
+
+  @doc """
   Downloads the pinned release's binary for this machine into `dir` as `ehosctl`, executable by
   this user alone, once it matches the release's `SHA256SUMS` and the SHA-256 pinned here; one
   already there whose SHA-256 is the pinned one is kept, with nothing asked of GitHub.
@@ -64,12 +79,16 @@ defmodule Ehos.Dev.Ehosctl do
 
   # One downloaded before whose SHA-256 is still the pinned one is run again, with no token and
   # no request: `down` after a check, on the same machine, needs neither. The path is in the
-  # caller's directory, `_build/ehosctl/<version>` or a test's own; never a request's.
+  # caller's directory, `_build/ehosctl/<version>` or a test's own; never a request's. CI restores
+  # that directory from a cache (#867), so only a file of a binary's size is read: the binary's
+  # own path is never a link, whose target could change after the check, nor a device or a pipe.
   # sobelow_skip ["Traversal.FileModule"]
   defp kept?(path, pinned) do
-    case File.read(path) do
-      {:ok, bytes} -> sha256(bytes) == pinned
-      {:error, _reason} -> false
+    with {:ok, %File.Stat{type: :regular, size: size}} when size <= @max_bytes <- File.lstat(path),
+         {:ok, bytes} <- File.read(path) do
+      sha256(bytes) == pinned
+    else
+      _other -> false
     end
   end
 

@@ -231,7 +231,9 @@ the API leaves, and refused the installation's reading, compared with the consol
 
 - `EHOSCTL_RELEASE_TOKEN`, a token that reads `ehos-tools`' releases (`gh auth token` does), to
   download the release's binary for this machine and check it against `SHA256SUMS` and the SHA-256
-  `Ehos.Ehosctl` pins for it; or
+  `Ehos.Dev.Ehosctl` pins for it. It is kept in `_build/ehosctl/<version>`, which the server check
+  shares, and run from there while its SHA-256 is the pinned one, with no token;
+  `mix ehos.ehosctl.fetch` puts it there ahead of the tests, as CI's Cluster job does; or
   `EHOSCTL_TEST_BINARY`, a binary of your own to run instead, such as one built in ehos-tools'
   `packages/ehosctl` with `MIX_ENV=prod BURRITO_TARGET=macos_arm64 mix release`;
 - `EHOS_LEDGER_CHECKOUT`, a checkout of `ehos-ledger` of its own, since `verify` builds and tests it
