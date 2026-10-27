@@ -9,14 +9,47 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-10-27
+
 ### Added
 
+- An application's builds: its CI registers each build it publishes with
+  `POST /api/v1/applications/:name/builds`. A build is the image, pinned by digest, the bundle
+  `mix eh_os_contract.bundle` wrote (its manifest, graph documents and `bundle.json`, each checked
+  against its size and SHA-256), and the commit, ref and run GitHub's token names, never what the
+  request says. A person may register one too, stated by them. One build is kept per run attempt,
+  and at most 60 registrations a minute are taken per application. `GET
+  /api/v1/applications/:name/builds` lists them, newest first, by ref, and EHOS serves the
+  bundle's schema at `/schemas/ehos.bundle/v1.json` (D-146, #1032).
+- A build no deployment names is removed 30 days after it was registered, or as its ref's 51st
+  unused build, oldest first, with the graph documents nothing else keeps, by the governance plane
+  itself every ten minutes and recorded as `build.expire` (D-146, #1032).
+- A deployment can name a build in place of its files:
+  `POST /api/v1/deployments?environment=E&application=A&build=…`, with a build's id, a commit, or
+  `latest` and a `ref` in full (`refs/heads/main`). A commit and `latest` resolve among the builds
+  GitHub's token named, to the highest run and then attempt, within `repository` when builds of
+  more than one match. The deployment is decided as one from the same files, is named as its build
+  is, and keeps it, as its promotion to production does; a deployment's answer and an
+  application's history give its `build`. A build a deployment names is kept for good (D-146,
+  #1037).
+- The application's page has a Builds tab: the builds its CI registered, newest first and by ref,
+  each with its commit and run linked from GitHub's token and its title, author and time as the
+  run stated them. "Deploy to an ephemeral environment" opens the deploy page for that build, which
+  offers the application's own ephemeral environments where the person may deploy, previews the
+  build's manifest there and deploys the build once confirmed (D-146, #1045).
 - Wherever a version is listed (candidates, a promotion's review, "In force", "Before"), a
   deployment made from a build shows the build: its commit and run from GitHub's token, linked,
   and its title, author and time as the run stated them. A promotion's review lists the commits
   between production's and the candidate's, as the candidate's run stated them, when production's
   commit is among them; `GET /api/v1/promotions/:id` gives them as `changes`, and the candidate's
   `build` (D-146, #1045).
+- An environment that is not ephemeral can be given its own quota and limits, on its page in the
+  console and with `PATCH /api/v1/environments/:name`, by whoever holds `ehos.environment.manage`:
+  merged over the chart's, within the chart's new `environments.ceiling`, which is empty by default
+  and then `environments.quota`. Each change is recorded as `environment_quota.set`, with what it
+  was and what it became. A quota lowered below what is deployed is taken, and the answer's
+  `no_longer_fit`, the page and the record name the applications whose next deployment no longer
+  fits; an ephemeral environment is refused, `ephemeral` (D-143, #1013).
 - When the server runs short of memory, EHOS's own pods come first, then production's, then an
   ephemeral environment's. The chart installs three `PriorityClass`es:
   - `ehos-platform` for the governance plane, the operator, OpenBao, the governance plane's
@@ -33,37 +66,6 @@ GitHub (`docs/releases.md`).
   shared kubectl.kubernetes.io/restartedAt="$(date -u +%FT%TZ)" --overwrite`, and the same for
   `trial` and, in `ehos-system`, `ehos-governance-db`, restarts one, which a cluster of one
   instance is down for. An uninstall keeps the three classes (D-143, #1039).
-- The application's page has a Builds tab: the builds its CI registered, newest first and by ref,
-  each with its commit and run linked from GitHub's token and its title, author and time as the
-  run stated them. "Deploy to an ephemeral environment" opens the deploy page for that build, which
-  offers the application's own ephemeral environments where the person may deploy, previews the
-  build's manifest there and deploys the build once confirmed (D-146, #1045).
-- An environment that is not ephemeral can be given its own quota and limits, on its page in the
-  console and with `PATCH /api/v1/environments/:name`, by whoever holds `ehos.environment.manage`:
-  merged over the chart's, within the chart's new `environments.ceiling`, which is empty by default
-  and then `environments.quota`. Each change is recorded as `environment_quota.set`, with what it
-  was and what it became. A quota lowered below what is deployed is taken, and the answer's
-  `no_longer_fit`, the page and the record name the applications whose next deployment no longer
-  fits; an ephemeral environment is refused, `ephemeral` (D-143, #1013).
-- An application's builds: its CI registers each build it publishes with
-  `POST /api/v1/applications/:name/builds`. A build is the image, pinned by digest, the bundle
-  `mix eh_os_contract.bundle` wrote (its manifest, graph documents and `bundle.json`, each checked
-  against its size and SHA-256), and the commit, ref and run GitHub's token names, never what the
-  request says. A person may register one too, stated by them. One build is kept per run attempt,
-  and at most 60 registrations a minute are taken per application. `GET
-  /api/v1/applications/:name/builds` lists them, newest first, by ref, and EHOS serves the
-  bundle's schema at `/schemas/ehos.bundle/v1.json` (D-146, #1032).
-- A build no deployment names is removed 30 days after it was registered, or as its ref's 51st
-  unused build, oldest first, with the graph documents nothing else keeps, by the governance plane
-  itself every ten minutes and recorded as `build.expire` (D-146, #1032).
-- A deployment can name a build in place of its files:
-  `POST /api/v1/deployments?environment=E&application=A&build=…`, with a build's id, a commit, or
-  `latest` and a `ref` in full (`refs/heads/main`). A commit and `latest` resolve among the builds
-  GitHub's token named, to the highest run and then attempt, within `repository` when builds of
-  more than one match. The
-  deployment is decided as one from the same files, is named as its build is, and keeps it, as its
-  promotion to production does; a deployment's answer and an application's history give its
-  `build`. A build a deployment names is kept for good (D-146, #1037).
 
 ### Changed
 
